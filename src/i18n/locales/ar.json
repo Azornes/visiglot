@@ -476,7 +476,18 @@
     "batchStatusQueued": "في الانتظار",
     "batchPreviewBefore": "قبل",
     "batchPreviewAfter": "بعد (الاستبدال)",
-    "batchDownloadPngBtn": "تنزيل PNG"
+    "batchDownloadPngBtn": "تنزيل PNG",
+    "batchExportCbzTooltip": "تنزيل جميع صفحات المانغا والقصص المصورة المعالجة كأرشيف .cbz",
+    "batchExportZipTooltip": "تنزيل جميع الصفحات المعالجة كأرشيف .zip",
+    "batchRerenderBtn": "إعادة التصيير",
+    "batchRerenderTooltip": "تحديث معاينة الاستبدال النصي باستخدام الترجمة المعدّلة",
+    "batchEditTranslationPlaceholder": "عدّل نص الترجمة ثم انقر على إعادة التصيير لتحديث المعاينة...",
+    "batchArchiveExported": "تم تصدير {{count}} صفحة كأرشيف {{format}}",
+    "dropImageOverlayTitle": "أسقط الصورة أو الصور لتشغيل OCR",
+    "dropImageOverlayDesc": "أسقط صورة واحدة للترجمة الفورية، أو صورتين فأكثر لفتح المعالجة الدفعية للقصص المصورة",
+    "pastedImageProcessing": "جاري استخراج النص من الصورة: {{name}}...",
+    "pastedImageDone": "اكتمل استخراج النص من الصورة",
+    "pastedImageError": "فشل استخراج النص من الصورة: {{error}}"
   },
   "subtitles": {
     "title": "استوديو الترجمة",
@@ -3798,5 +3809,13 @@
       "httpTtsTitle": "خادم HTTP TTS مخصص (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "تركيب كلام عبر خادم HTTP محلي أو بعيد متوافق مع معيار OpenAI Audio."
     }
+  },
+  "selectionBar": {
+    "toolbarAria": "إجراءات سريعة للنص المحدد",
+    "addGlossary": "+ القاموس",
+    "explainInAi": "اشرح بالذكاء الاصطناعي",
+    "listen": "استماع",
+    "copy": "نسخ",
+    "copied": "تم النسخ"
   }
 }

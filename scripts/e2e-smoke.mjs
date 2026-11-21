@@ -159,14 +159,76 @@ async function main() {
       await page.locator('[data-testid="language-presets-close-btn"]').click();
       await page.locator('[data-testid="language-presets-modal-body"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      // Step 2.0: Batch Image / Comics OCR & Inpainting modal open/close
+      // Step 2.0: Batch Image / Comics OCR & Inpainting modal — CBZ/ZIP export buttons + live edit & re-render
       const batchOcrBtn = page.locator('[data-testid="ocr-open-batch-btn"]').first();
       await batchOcrBtn.waitFor({ state: 'visible', timeout: 5000 });
       await batchOcrBtn.click();
       await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="batch-download-cbz-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="batch-download-zip-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      // Upload a synthetic 1x1 PNG into Batch OCR, edit translation, and trigger Re-render
+      const tinyPngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      await page.locator('[data-testid="batch-ocr-file-input"]').setInputFiles({
+        name: 'manga_page_01.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(tinyPngB64, 'base64'),
+      });
+      const batchEditTa = page.locator('[data-testid="batch-edit-translation-textarea"]');
+      await batchEditTa.waitFor({ state: 'visible', timeout: 5000 });
+      await batchEditTa.fill('Edited comic bubble line');
+      const rerenderBtn = page.locator('[data-testid="batch-rerender-btn"]');
+      await rerenderBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await rerenderBtn.click();
+      await page.waitForTimeout(250);
+      assert(
+        await page.locator('[data-testid="batch-download-cbz-btn"]').isEnabled(),
+        'CBZ export button should be enabled when batch queue has an image'
+      );
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
-      steps.push('PASS: Batch Image / Comics OCR & Inpainting modal opened and closed cleanly');
+      steps.push('PASS: Batch Image / Comics OCR modal verified (CBZ/ZIP buttons, live edit & canvas re-render)');
+
+      // Step 2.0b: Drag-over overlay + Ctrl+V image paste directly onto OCR view (2 images -> auto-opens Batch modal preloaded)
+      await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="ocr-view-root"]');
+        if (!root) return;
+        const dt = new DataTransfer();
+        dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'drag_test.png', { type: 'image/png' }));
+        root.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      });
+      await page.locator('[data-testid="ocr-image-drop-overlay"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="ocr-view-root"]');
+        if (!root) return;
+        const dt = new DataTransfer();
+        dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'drag_test.png', { type: 'image/png' }));
+        root.dispatchEvent(new DragEvent('dragleave', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      });
+      await page.locator('[data-testid="ocr-image-drop-overlay"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      await page.evaluate((b64) => {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const f1 = new File([bytes], 'pasted_page_1.png', { type: 'image/png' });
+        const f2 = new File([bytes], 'pasted_page_2.png', { type: 'image/png' });
+        const dt = new DataTransfer();
+        dt.items.add(f1);
+        dt.items.add(f2);
+        const evt = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+        window.dispatchEvent(evt);
+      }, tinyPngB64);
+      await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="batch-ocr-modal"]').getByText('pasted_page_1.png').waitFor({ state: 'visible', timeout: 5000 });
+      const batchModalText = await page.locator('[data-testid="batch-ocr-modal"]').innerText();
+      assert(
+        batchModalText.includes('pasted_page_1.png') && batchModalText.includes('pasted_page_2.png'),
+        'Pasting 2 images onto OCR view should open Batch OCR modal preloaded with both files'
+      );
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
+      steps.push('PASS: OCR Drag & Drop overlay and Ctrl+V image paste auto-preload verified cleanly');
 
       // Step 2a: Game / Scene Profiles Bar & Watch ROI toggle
       await page.locator('[data-testid="game-profiles-bar"]').waitFor({ state: 'visible', timeout: 5000 });
@@ -479,7 +541,33 @@ async function main() {
       await page.locator('[data-testid="quick-glossary-save-btn"]').click();
       await page.locator('[data-testid="quick-glossary-form"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      steps.push('PASS: History view search, provider filter, pin/favorites, tags, export menu, and 1-click Quick Glossary verified');
+      // Verify refactored HistoryEntryCard + Floating Text Selection Action Toolbar
+      await page.locator('[data-testid="history-entry-card-e2e-hist-1"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="history-source-text-e2e-hist-1"]');
+        if (!el) return;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const textNode = walker.nextNode();
+        if (!textNode || !textNode.textContent) return;
+        const range = document.createRange();
+        range.setStart(textNode, 0);
+        range.setEnd(textNode, Math.min(14, textNode.textContent.length));
+        const sel = window.getSelection();
+        if (!sel) return;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 400, clientY: 300 }));
+      });
+      const selToolbar = page.locator('[data-testid="text-selection-toolbar"]');
+      await selToolbar.waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="selection-bar-glossary"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('[data-testid="selection-bar-explain"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('[data-testid="selection-bar-tts"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.locator('[data-testid="selection-bar-copy"]').waitFor({ state: 'visible', timeout: 3000 });
+      await page.keyboard.press('Escape');
+      await selToolbar.waitFor({ state: 'hidden', timeout: 5000 });
+
+      steps.push('PASS: History view search, provider filter, pin/favorites, tags, export menu, Quick Glossary, and TextSelectionToolbar verified');
 
       // Step 5: AI Assistant (Chat) view — persistent threads sidebar, new thread, search, send flow
       const chatNav = page.locator('aside button').filter({ hasText: /AI Assistant|Asystent AI|Chat/i }).first();

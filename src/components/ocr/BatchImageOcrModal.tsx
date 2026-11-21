@@ -1,5 +1,6 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   CheckCircle2,
   Download,
   FileJson,
@@ -8,6 +9,7 @@ import {
   Layers,
   Loader2,
   Play,
+  RefreshCw,
   RotateCcw,
   Square,
   Trash2,
@@ -21,6 +23,12 @@ import { logger } from '../../services/logger';
 import { solveBlockLayout } from '../../layoutSolver';
 import { downloadTextFile } from '../../utils/download';
 import { applyGlossaryPostProcess } from '../../utils/glossary';
+import {
+  buildComicArchiveFilename,
+  createZipArchive,
+  dataUrlToUint8Array,
+  downloadBinaryArchive,
+} from '../../utils/zipArchive';
 import type { AppSettings, DetectedLine } from '../../types';
 import {
   createBatchImageItem,
@@ -39,6 +47,9 @@ export interface BatchImageOcrModalProps {
   onClose: () => void;
   settings: AppSettings;
   ocrEngine: string;
+  initialFiles?: File[];
+  onConsumeInitialFiles?: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 function readFileAsDataUrl(file: File): Promise<{ dataUrl: string; width: number; height: number }> {
@@ -59,7 +70,8 @@ function readFileAsDataUrl(file: File): Promise<{ dataUrl: string; width: number
 async function renderInpaintedCanvasDataUrl(
   sourceDataUrl: string,
   translatedText: string,
-  lines?: DetectedLine[]
+  lines?: DetectedLine[],
+  preferEditedText = false
 ): Promise<string | undefined> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return undefined;
 
@@ -84,7 +96,9 @@ async function renderInpaintedCanvasDataUrl(
 
         if (lines && lines.length > 0) {
           lines.forEach((line, idx) => {
-            const lineTrans = line.translated_text || transLines[idx] || (lines.length === 1 ? translatedText : line.text);
+            const lineTrans = preferEditedText
+              ? transLines[idx] || (lines.length === 1 ? translatedText : line.translated_text || line.text)
+              : line.translated_text || transLines[idx] || (lines.length === 1 ? translatedText : line.text);
             if (!lineTrans.trim()) return;
             const pad = 4;
             const rx = Math.max(0, line.x - pad);
@@ -142,12 +156,16 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
   onClose,
   settings,
   ocrEngine,
+  initialFiles,
+  onConsumeInitialFiles,
+  onShowToast,
 }) => {
   const { t } = useTranslation();
   const [items, setItems] = useState<BatchImageItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<'after' | 'before'>('after');
   const [isRunning, setIsRunning] = useState(false);
+  const [isRerendering, setIsRerendering] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const abortRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -180,6 +198,45 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
       setSelectedId((prev) => prev || loaded[0].id);
     }
   }, []);
+
+  const lastConsumedFilesRef = useRef<File[] | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isOpen || !initialFiles || initialFiles.length === 0) return;
+    if (lastConsumedFilesRef.current === initialFiles) return;
+    lastConsumedFilesRef.current = initialFiles;
+
+    const filesToLoad = initialFiles.filter((f) => f.type.startsWith('image/'));
+    if (filesToLoad.length === 0) {
+      onConsumeInitialFiles?.();
+      return;
+    }
+
+    void (async () => {
+      const loaded: BatchImageItem[] = [];
+      for (const file of filesToLoad) {
+        try {
+          const { dataUrl, width, height } = await readFileAsDataUrl(file);
+          loaded.push(
+            createBatchImageItem({
+              fileName: file.name,
+              mimeType: file.type || 'image/png',
+              sourceDataUrl: dataUrl,
+              width,
+              height,
+            })
+          );
+        } catch (err) {
+          logger.error('BatchOCR', `Failed to load ${file.name}`, err);
+        }
+      }
+      if (loaded.length > 0) {
+        setItems((prev) => enqueueBatchImages(prev, loaded));
+        setSelectedId((prev) => prev || loaded[0].id);
+      }
+      onConsumeInitialFiles?.();
+    })();
+  }, [isOpen, initialFiles, onConsumeInitialFiles]);
 
   const handleStartBatch = async () => {
     if (isRunning || items.length === 0) return;
@@ -295,6 +352,61 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
     );
   };
 
+  const handleExportArchive = (format: 'cbz' | 'zip') => {
+    const exportable = items.filter((item) => Boolean(item.renderedDataUrl || item.sourceDataUrl));
+    if (exportable.length === 0) return;
+
+    const entries = exportable.map((item, idx) => {
+      const dataUrl = item.renderedDataUrl || item.sourceDataUrl;
+      const mimeMatch = /^data:image\/([a-z0-9+.-]+);/i.exec(dataUrl);
+      const rawExt = mimeMatch ? mimeMatch[1].replace('jpeg', 'jpg') : 'png';
+      return {
+        name: buildComicArchiveFilename(idx, item.fileName, rawExt),
+        data: dataUrlToUint8Array(dataUrl),
+      };
+    });
+
+    const archiveBytes = createZipArchive(entries);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const mimeType = format === 'cbz' ? 'application/vnd.comicbook+zip' : 'application/zip';
+    downloadBinaryArchive(archiveBytes, `visiglot-comic-${stamp}.${format}`, mimeType);
+    onShowToast?.(
+      t('ocr.batchArchiveExported', { count: entries.length, format: format.toUpperCase() }),
+      'success'
+    );
+  };
+
+  const handleEditSelectedTranslation = (nextText: string) => {
+    if (!selectedItem) return;
+    setItems((prev) => updateBatchItem(prev, selectedItem.id, { translatedText: nextText }));
+  };
+
+  const handleRerenderSelected = async () => {
+    if (!selectedItem || isRerendering) return;
+    setIsRerendering(true);
+    try {
+      const nextRendered = await renderInpaintedCanvasDataUrl(
+        selectedItem.sourceDataUrl,
+        selectedItem.translatedText || '',
+        selectedItem.lines,
+        true
+      );
+      if (nextRendered) {
+        setItems((prev) =>
+          updateBatchItem(prev, selectedItem.id, {
+            renderedDataUrl: nextRendered,
+            status: selectedItem.status === 'queued' ? 'done' : selectedItem.status,
+          })
+        );
+        setPreviewMode('after');
+      }
+    } catch (err) {
+      logger.error('BatchOCR', `Failed to re-render ${selectedItem.fileName}`, err);
+    } finally {
+      setIsRerendering(false);
+    }
+  };
+
   return (
     <Modal
       isOpen={isOpen}
@@ -365,6 +477,28 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="batch-download-cbz-btn"
+              onClick={() => handleExportArchive('cbz')}
+              disabled={items.length === 0 || isRunning}
+              className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              title={t('ocr.batchExportCbzTooltip')}
+            >
+              <Archive size={12} className="text-[var(--accent)]" />
+              <span>CBZ</span>
+            </button>
+            <button
+              type="button"
+              data-testid="batch-download-zip-btn"
+              onClick={() => handleExportArchive('zip')}
+              disabled={items.length === 0 || isRunning}
+              className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              title={t('ocr.batchExportZipTooltip')}
+            >
+              <Archive size={12} />
+              <span>ZIP</span>
+            </button>
             <button
               type="button"
               data-testid="batch-ocr-export-txt-btn"
@@ -595,13 +729,31 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
                         {selectedItem.recognizedText || '—'}
                       </div>
                     </div>
-                    <div className="p-2 rounded border border-[var(--border)] bg-[var(--panel)]">
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--accent)] font-semibold mb-1">
-                        {t('quickPopup.translationLabel')}
+                    <div className="p-2 rounded border border-[var(--border)] bg-[var(--panel)] flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] uppercase tracking-wider text-[var(--accent)] font-semibold">
+                          {t('quickPopup.translationLabel')}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="batch-rerender-btn"
+                          onClick={() => void handleRerenderSelected()}
+                          disabled={isRunning || isRerendering || !selectedItem.translatedText.trim()}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--control-bg)] border border-[var(--border)] text-[var(--accent)] hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-40"
+                          title={t('ocr.batchRerenderTooltip')}
+                        >
+                          <RefreshCw size={10} className={isRerendering ? 'animate-spin' : ''} />
+                          <span>{t('ocr.batchRerenderBtn')}</span>
+                        </button>
                       </div>
-                      <div className="whitespace-pre-wrap break-words text-[var(--fg-heading)] max-h-24 overflow-y-auto">
-                        {selectedItem.translatedText || '—'}
-                      </div>
+                      <textarea
+                        data-testid="batch-edit-translation-textarea"
+                        value={selectedItem.translatedText}
+                        onChange={(e) => handleEditSelectedTranslation(e.target.value)}
+                        placeholder={t('ocr.batchEditTranslationPlaceholder')}
+                        rows={3}
+                        className="w-full min-h-[64px] max-h-28 resize-y rounded bg-[var(--bg)] border border-[var(--border)] focus:border-[var(--accent)] outline-none px-2 py-1 text-xs text-[var(--fg-heading)] leading-relaxed"
+                      />
                     </div>
                   </div>
                 </>

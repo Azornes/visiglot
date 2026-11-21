@@ -476,7 +476,18 @@
     "batchStatusQueued": "Queued",
     "batchPreviewBefore": "Before",
     "batchPreviewAfter": "After (Inpainted)",
-    "batchDownloadPngBtn": "Download PNG"
+    "batchDownloadPngBtn": "Download PNG",
+    "batchExportCbzTooltip": "Download all processed comic/manga pages as a .cbz archive",
+    "batchExportZipTooltip": "Download all processed pages as a .zip archive",
+    "batchRerenderBtn": "Re-render",
+    "batchRerenderTooltip": "Update the inpainted canvas preview using the edited translation text",
+    "batchEditTranslationPlaceholder": "Edit translated text and click Re-render to update the inpainting preview...",
+    "batchArchiveExported": "Exported {{count}} page(s) as {{format}} archive",
+    "dropImageOverlayTitle": "Drop image(s) to run OCR",
+    "dropImageOverlayDesc": "Drop 1 image for instant OCR & translation, or 2+ images to open Batch Comics OCR",
+    "pastedImageProcessing": "Running OCR on image: {{name}}...",
+    "pastedImageDone": "Image OCR completed",
+    "pastedImageError": "Image OCR failed: {{error}}"
   },
   "subtitles": {
     "title": "Subtitle Studio",
@@ -3798,5 +3809,13 @@
       "httpTtsTitle": "Custom HTTP TTS Server (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "Speech synthesis via a local or remote OpenAI Audio-compatible HTTP server."
     }
+  },
+  "selectionBar": {
+    "toolbarAria": "Selected text quick actions",
+    "addGlossary": "+ Glossary",
+    "explainInAi": "Explain in AI",
+    "listen": "Listen",
+    "copy": "Copy",
+    "copied": "Copied"
   }
 }
