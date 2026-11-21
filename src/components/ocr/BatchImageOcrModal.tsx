@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
+  ArrowDown,
+  ArrowDownAZ,
+  ArrowUp,
   CheckCircle2,
   Download,
   FileJson,
@@ -8,13 +12,18 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  Maximize2,
   Play,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Square,
   Trash2,
   Upload,
+  X,
   XCircle,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { Modal } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
@@ -23,6 +32,7 @@ import { logger } from '../../services/logger';
 import { solveBlockLayout } from '../../layoutSolver';
 import { downloadTextFile } from '../../utils/download';
 import { applyGlossaryPostProcess } from '../../utils/glossary';
+import { applyTextCleanupRules } from '../../utils/textCleanupRules';
 import {
   buildComicArchiveFilename,
   createZipArchive,
@@ -31,15 +41,21 @@ import {
 } from '../../utils/zipArchive';
 import type { AppSettings, DetectedLine } from '../../types';
 import {
+  DEFAULT_BATCH_INPAINTING_OPTIONS,
+  applyOpacityToColor,
+  clampInpaintingOptions,
   createBatchImageItem,
   enqueueBatchImages,
   formatBatchResultsAsJson,
   formatBatchResultsAsTxt,
   getBatchQueueSummary,
+  moveBatchItem,
   removeBatchItem,
   retryFailedBatchItems,
+  sortBatchItemsNaturally,
   updateBatchItem,
   type BatchImageItem,
+  type BatchInpaintingOptions,
 } from '../../utils/batchOcrQueue';
 
 export interface BatchImageOcrModalProps {
@@ -67,13 +83,19 @@ function readFileAsDataUrl(file: File): Promise<{ dataUrl: string; width: number
   });
 }
 
+type BatchPreviewZoom = 'fit' | 100 | 150 | 200;
+const BATCH_ZOOM_STEPS: readonly BatchPreviewZoom[] = ['fit', 100, 150, 200];
+
 async function renderInpaintedCanvasDataUrl(
   sourceDataUrl: string,
   translatedText: string,
   lines?: DetectedLine[],
-  preferEditedText = false
+  preferEditedText = false,
+  inpaintingOptions?: Partial<BatchInpaintingOptions>
 ): Promise<string | undefined> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return undefined;
+  const opts = clampInpaintingOptions(inpaintingOptions);
+  const scaleFactor = opts.fontScalePct / 100;
 
   return new Promise((resolve) => {
     const img = new Image();
@@ -82,7 +104,7 @@ async function renderInpaintedCanvasDataUrl(
         const canvas = document.createElement('canvas');
         canvas.width = img.naturalWidth || 800;
         canvas.height = img.naturalHeight || 600;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) {
           resolve(undefined);
           return;
@@ -106,14 +128,18 @@ async function renderInpaintedCanvasDataUrl(
             const rw = Math.min(canvas.width - rx, Math.max(24, line.width + pad * 2));
             const rh = Math.min(canvas.height - ry, Math.max(18, line.height + pad * 2));
 
-            ctx.fillStyle = line.bg_color || 'rgba(18, 22, 30, 0.92)';
+            ctx.fillStyle = applyOpacityToColor(
+              line.bg_color || 'rgba(18, 22, 30, 0.92)',
+              opts.bgOpacityPct
+            );
             ctx.fillRect(rx, ry, rw, rh);
 
             const solved = solveBlockLayout({ ...line, translated_text: lineTrans }, 0);
             ctx.fillStyle = line.text_color || '#ffffff';
-            ctx.font = `${solved.fontWeight ?? 600} ${Math.max(11, Math.round(solved.fontSizePx))}px "Roboto Condensed", sans-serif`;
+            const scaledFont = Math.max(9, Math.round(solved.fontSizePx * scaleFactor));
+            ctx.font = `${solved.fontWeight ?? 600} ${scaledFont}px "Roboto Condensed", sans-serif`;
             ctx.textBaseline = 'middle';
-            const lineHeight = Math.max(13, Math.round(solved.lineHeightPx));
+            const lineHeight = Math.max(11, Math.round(solved.lineHeightPx * scaleFactor));
             const startY = ry + rh / 2 - ((solved.lines.length - 1) * lineHeight) / 2;
             solved.lines.forEach((lStr, lIdx) => {
               ctx.fillText(lStr, rx + 4, startY + lIdx * lineHeight, Math.max(20, rw - 8));
@@ -122,14 +148,20 @@ async function renderInpaintedCanvasDataUrl(
         } else if (translatedText.trim()) {
           // Fallback subtitle banner at bottom when structured line boxes are unavailable
           const bannerH = Math.min(Math.max(54, Math.round(canvas.height * 0.16)), 140);
-          ctx.fillStyle = 'rgba(14, 18, 24, 0.88)';
+          ctx.fillStyle = applyOpacityToColor('rgba(14, 18, 24, 0.88)', opts.bgOpacityPct);
           ctx.fillRect(0, canvas.height - bannerH, canvas.width, bannerH);
           ctx.fillStyle = '#ffffff';
-          const fontSize = Math.max(14, Math.min(24, Math.round(bannerH * 0.34)));
+          const baseFontSize = Math.max(14, Math.min(24, Math.round(bannerH * 0.34)));
+          const fontSize = Math.max(10, Math.round(baseFontSize * scaleFactor));
           ctx.font = `600 ${fontSize}px "Roboto Condensed", sans-serif`;
           ctx.textBaseline = 'middle';
           const snippet = translatedText.replace(/\s+/g, ' ').trim();
-          ctx.fillText(snippet, 16, canvas.height - bannerH / 2, canvas.width - 32);
+          ctx.fillText(
+            snippet,
+            16,
+            canvas.height - bannerH / 2,
+            Math.max(16, canvas.width - 32)
+          );
         }
 
         resolve(canvas.toDataURL('image/png'));
@@ -164,6 +196,11 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
   const [items, setItems] = useState<BatchImageItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<'after' | 'before'>('after');
+  const [inpaintingOpts, setInpaintingOpts] = useState<BatchInpaintingOptions>(
+    DEFAULT_BATCH_INPAINTING_OPTIONS
+  );
+  const [previewZoom, setPreviewZoom] = useState<BatchPreviewZoom>('fit');
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [isRerendering, setIsRerendering] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -172,6 +209,20 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
 
   const summary = getBatchQueueSummary(items);
   const selectedItem = items.find((i) => i.id === selectedId) || items[0] || null;
+  const zoomIndex = BATCH_ZOOM_STEPS.indexOf(previewZoom);
+
+  useEffect(() => {
+    if (!isLightboxOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setIsLightboxOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isLightboxOpen]);
 
   const handleAddFiles = useCallback(async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
@@ -272,22 +323,38 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
           })
         );
 
+        const cleanupEnabled = Boolean(settings.translation.cleanup_rules_enabled);
+        const cleanupRules = settings.translation.cleanup_rules;
+        const preCleanedCandidate = applyTextCleanupRules(
+          recognized,
+          cleanupRules,
+          'pre',
+          cleanupEnabled
+        ).text;
+        const sourceForTranslation = preCleanedCandidate.trim() ? preCleanedCandidate : recognized;
+
         let translated = '';
-        if (recognized && settings.translation.active_provider !== 'Disabled') {
+        if (sourceForTranslation && settings.translation.active_provider !== 'Disabled') {
           const rawTranslated = await api.translateText(
-            recognized,
+            sourceForTranslation,
             settings.translation.source_language,
             settings.translation.target_language,
             settings.translation.active_provider
           );
-          translated = settings.translation.glossary_enabled
+          const afterGlossary = settings.translation.glossary_enabled
             ? applyGlossaryPostProcess(rawTranslated, settings.translation.glossary_entries || [], {
                 sourceLang: settings.translation.source_language,
                 targetLang: settings.translation.target_language,
               }).text
             : rawTranslated;
+          translated = applyTextCleanupRules(
+            afterGlossary,
+            cleanupRules,
+            'post',
+            cleanupEnabled
+          ).text;
         } else {
-          translated = recognized;
+          translated = sourceForTranslation;
         }
         if (abortRef.current) break;
 
@@ -301,7 +368,9 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
         const renderedDataUrl = await renderInpaintedCanvasDataUrl(
           item.sourceDataUrl,
           translated,
-          ocrRes.lines
+          ocrRes.lines,
+          false,
+          inpaintingOpts
         );
 
         setItems((prev) =>
@@ -381,6 +450,14 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
     setItems((prev) => updateBatchItem(prev, selectedItem.id, { translatedText: nextText }));
   };
 
+  const handleSortNaturally = () => {
+    setItems((prev) => sortBatchItemsNaturally(prev));
+  };
+
+  const handleMoveItem = (id: string, direction: 'up' | 'down') => {
+    setItems((prev) => moveBatchItem(prev, id, direction));
+  };
+
   const handleRerenderSelected = async () => {
     if (!selectedItem || isRerendering) return;
     setIsRerendering(true);
@@ -389,7 +466,8 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
         selectedItem.sourceDataUrl,
         selectedItem.translatedText || '',
         selectedItem.lines,
-        true
+        true,
+        inpaintingOpts
       );
       if (nextRendered) {
         setItems((prev) =>
@@ -406,6 +484,64 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
       setIsRerendering(false);
     }
   };
+
+  const handleRerenderAll = async () => {
+    if (isRunning || isRerendering) return;
+    const targets = items.filter((item) => item.translatedText.trim().length > 0);
+    if (targets.length === 0) return;
+    setIsRerendering(true);
+    try {
+      const updatedMap = new Map<string, string>();
+      for (const item of targets) {
+        const rendered = await renderInpaintedCanvasDataUrl(
+          item.sourceDataUrl,
+          item.translatedText,
+          item.lines,
+          true,
+          inpaintingOpts
+        );
+        if (rendered) {
+          updatedMap.set(item.id, rendered);
+        }
+      }
+      if (updatedMap.size > 0) {
+        setItems((prev) =>
+          prev.map((item) => {
+            const rendered = updatedMap.get(item.id);
+            if (!rendered) return item;
+            return {
+              ...item,
+              renderedDataUrl: rendered,
+              status: item.status === 'queued' ? 'done' : item.status,
+            };
+          })
+        );
+        setPreviewMode('after');
+      }
+    } catch (err) {
+      logger.error('BatchOCR', 'Failed to re-render all pages', err);
+    } finally {
+      setIsRerendering(false);
+    }
+  };
+
+  const handleZoomOut = () => {
+    if (zoomIndex > 0) {
+      setPreviewZoom(BATCH_ZOOM_STEPS[zoomIndex - 1]);
+    }
+  };
+
+  const handleZoomIn = () => {
+    if (zoomIndex < BATCH_ZOOM_STEPS.length - 1) {
+      setPreviewZoom(BATCH_ZOOM_STEPS[zoomIndex + 1]);
+    }
+  };
+
+  const activePreviewSrc = selectedItem
+    ? previewMode === 'after' && selectedItem.renderedDataUrl
+      ? selectedItem.renderedDataUrl
+      : selectedItem.sourceDataUrl
+    : '';
 
   return (
     <Modal
@@ -472,6 +608,19 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
               >
                 <RotateCcw size={12} />
                 <span>{t('ocr.batchRetryFailedBtn', { count: summary.error })}</span>
+              </button>
+            )}
+
+            {items.length > 1 && !isRunning && (
+              <button
+                type="button"
+                data-testid="batch-sort-natural-btn"
+                onClick={handleSortNaturally}
+                className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1 cursor-pointer"
+                title={t('ocr.batchSortNaturalTooltip')}
+              >
+                <ArrowDownAZ size={13} className="text-[var(--accent)]" />
+                <span>{t('ocr.batchSortNaturalBtn')}</span>
               </button>
             )}
           </div>
@@ -591,7 +740,7 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
         ) : (
           <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-3 min-h-0 overflow-hidden">
             {/* Left Queue List */}
-            <div className="md:col-span-4 border border-[var(--border)] rounded-lg bg-[var(--bg)] overflow-y-auto p-2 space-y-1.5 max-h-[420px]">
+            <div className="md:col-span-4 border border-[var(--border)] rounded-lg bg-[var(--bg)] overflow-y-auto p-2 space-y-1.5 max-h-[460px]">
               {items.map((item, idx) => {
                 const isSelected = selectedItem?.id === item.id;
                 return (
@@ -638,17 +787,48 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
                       </div>
                     </div>
                     {!isRunning && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setItems((prev) => removeBatchItem(prev, item.id));
-                        }}
-                        className="p-1 rounded text-[var(--fg-dim)] hover:text-rose-400 cursor-pointer"
-                        title={t('common.delete')}
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          data-testid={`batch-move-up-${idx}`}
+                          disabled={idx === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMoveItem(item.id, 'up');
+                          }}
+                          className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--fg-heading)] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                          aria-label={`${t('ocr.batchMoveUpTooltip')} ${item.fileName}`}
+                          title={t('ocr.batchMoveUpTooltip')}
+                        >
+                          <ArrowUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`batch-move-down-${idx}`}
+                          disabled={idx === items.length - 1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMoveItem(item.id, 'down');
+                          }}
+                          className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--fg-heading)] cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                          aria-label={`${t('ocr.batchMoveDownTooltip')} ${item.fileName}`}
+                          title={t('ocr.batchMoveDownTooltip')}
+                        >
+                          <ArrowDown size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setItems((prev) => removeBatchItem(prev, item.id));
+                          }}
+                          className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--c-errored)] cursor-pointer"
+                          aria-label={`${t('common.delete')} ${item.fileName}`}
+                          title={t('common.delete')}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     )}
                   </div>
                 );
@@ -656,7 +836,7 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
             </div>
 
             {/* Right Before/After Preview & Text Pane */}
-            <div className="md:col-span-8 border border-[var(--border)] rounded-lg bg-[var(--bg)] p-3 flex flex-col gap-2.5 min-h-0 overflow-y-auto max-h-[420px]">
+            <div className="md:col-span-8 border border-[var(--border)] rounded-lg bg-[var(--bg)] p-3 flex flex-col gap-2.5 min-h-0 overflow-y-auto max-h-[460px]">
               {selectedItem && (
                 <>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -685,37 +865,161 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
                       </button>
                     </div>
 
-                    {selectedItem.renderedDataUrl && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {/* Zoom & Fullscreen Controls */}
+                      <div className="inline-flex items-center rounded border border-[var(--border)] bg-[var(--control-bg)] overflow-hidden">
+                        <button
+                          type="button"
+                          data-testid="batch-zoom-out-btn"
+                          onClick={handleZoomOut}
+                          disabled={zoomIndex <= 0}
+                          className="p-1 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] cursor-pointer disabled:opacity-35"
+                          aria-label={t('ocr.batchZoomOutTooltip')}
+                          title={t('ocr.batchZoomOutTooltip')}
+                        >
+                          <ZoomOut size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewZoom('fit')}
+                          className="px-1.5 py-0.5 text-[10px] font-mono text-[var(--fg)] border-x border-[var(--border)] cursor-pointer hover:text-[var(--accent)]"
+                          title={t('ocr.batchZoomFit')}
+                        >
+                          {previewZoom === 'fit' ? t('ocr.batchZoomFit') : `${previewZoom}%`}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="batch-zoom-in-btn"
+                          onClick={handleZoomIn}
+                          disabled={zoomIndex >= BATCH_ZOOM_STEPS.length - 1}
+                          className="p-1 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] cursor-pointer disabled:opacity-35"
+                          aria-label={t('ocr.batchZoomInTooltip')}
+                          title={t('ocr.batchZoomInTooltip')}
+                        >
+                          <ZoomIn size={12} />
+                        </button>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() =>
-                          downloadDataUrl(
-                            selectedItem.renderedDataUrl!,
-                            `translated-${selectedItem.fileName.replace(/\.[^.]+$/, '')}.png`
-                          )
-                        }
-                        className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
+                        data-testid="batch-lightbox-btn"
+                        onClick={() => setIsLightboxOpen(true)}
+                        className="p-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer"
+                        aria-label={t('ocr.batchFullscreenTooltip')}
+                        title={t('ocr.batchFullscreenTooltip')}
                       >
-                        <Download size={12} />
-                        <span>{t('ocr.batchDownloadPngBtn')}</span>
+                        <Maximize2 size={12} />
                       </button>
-                    )}
+
+                      {selectedItem.renderedDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadDataUrl(
+                              selectedItem.renderedDataUrl!,
+                              `translated-${selectedItem.fileName.replace(/\.[^.]+$/, '')}.png`
+                            )
+                          }
+                          className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download size={12} />
+                          <span>{t('ocr.batchDownloadPngBtn')}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="rounded-lg border border-[var(--border)] bg-black/25 flex items-center justify-center p-2 min-h-[190px] max-h-[240px] overflow-hidden">
-                    <img
-                      src={
-                        previewMode === 'after' && selectedItem.renderedDataUrl
-                          ? selectedItem.renderedDataUrl
-                          : selectedItem.sourceDataUrl
+                  {/* Inpainting Visual Style Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1 text-[var(--fg-dim)] font-medium">
+                        <SlidersHorizontal size={11} className="text-[var(--accent)]" />
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 text-[var(--fg-dim)]">
+                        <span>{t('ocr.batchFontScaleLabel')}</span>
+                        <input
+                          type="range"
+                          data-testid="batch-font-scale-slider"
+                          min={70}
+                          max={150}
+                          step={5}
+                          value={inpaintingOpts.fontScalePct}
+                          onChange={(e) =>
+                            setInpaintingOpts((prev) =>
+                              clampInpaintingOptions({
+                                ...prev,
+                                fontScalePct: Number(e.target.value),
+                              })
+                            )
+                          }
+                          className="w-20 accent-[var(--accent)] cursor-pointer"
+                        />
+                        <span className="font-mono text-[var(--fg-heading)] w-9 text-right">
+                          {inpaintingOpts.fontScalePct}%
+                        </span>
+                      </label>
+
+                      <label className="inline-flex items-center gap-1.5 text-[var(--fg-dim)]">
+                        <span>{t('ocr.batchBgOpacityLabel')}</span>
+                        <input
+                          type="range"
+                          data-testid="batch-bg-opacity-slider"
+                          min={40}
+                          max={100}
+                          step={4}
+                          value={inpaintingOpts.bgOpacityPct}
+                          onChange={(e) =>
+                            setInpaintingOpts((prev) =>
+                              clampInpaintingOptions({
+                                ...prev,
+                                bgOpacityPct: Number(e.target.value),
+                              })
+                            )
+                          }
+                          className="w-20 accent-[var(--accent)] cursor-pointer"
+                        />
+                        <span className="font-mono text-[var(--fg-heading)] w-9 text-right">
+                          {inpaintingOpts.bgOpacityPct}%
+                        </span>
+                      </label>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="batch-rerender-all-btn"
+                      onClick={() => void handleRerenderAll()}
+                      disabled={
+                        isRunning ||
+                        isRerendering ||
+                        !items.some((i) => i.translatedText.trim().length > 0)
                       }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--control-bg)] border border-[var(--border)] text-[var(--accent)] hover:border-[var(--accent)] transition-colors cursor-pointer disabled:opacity-40"
+                      title={t('ocr.batchRerenderAllTooltip')}
+                    >
+                      <RefreshCw size={10} className={isRerendering ? 'animate-spin' : ''} />
+                      <span>{t('ocr.batchRerenderAllBtn')}</span>
+                    </button>
+                  </div>
+
+                  <div className="rounded-lg border border-[var(--border)] bg-black/25 flex items-center justify-center p-2 min-h-[160px] max-h-[220px] overflow-auto">
+                    <img
+                      src={activePreviewSrc}
                       alt={selectedItem.fileName}
-                      className="max-h-[220px] max-w-full object-contain rounded"
+                      style={
+                        previewZoom === 'fit'
+                          ? undefined
+                          : { width: `${previewZoom}%`, maxWidth: 'none' }
+                      }
+                      className={
+                        previewZoom === 'fit'
+                          ? 'max-h-[200px] max-w-full object-contain rounded'
+                          : 'h-auto rounded'
+                      }
                     />
                   </div>
 
                   {selectedItem.error && (
-                    <div className="p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+                    <div className="p-2 rounded bg-[var(--c-errored)]/10 border border-[var(--c-errored)]/30 text-[var(--c-errored)] text-xs">
                       {selectedItem.error}
                     </div>
                   )}
@@ -762,6 +1066,52 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = ({
           </div>
         )}
       </div>
+
+      {/* Portaled Fullscreen Preview Lightbox */}
+      {isLightboxOpen &&
+        selectedItem &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid="batch-preview-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedItem.fileName}
+            onClick={() => setIsLightboxOpen(false)}
+            className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-6"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center justify-between gap-4 w-full max-w-5xl mb-3 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--panel)]"
+            >
+              <span className="text-xs font-semibold text-[var(--fg-heading)] truncate">
+                {selectedItem.fileName} —{' '}
+                {previewMode === 'after' ? t('ocr.batchPreviewAfter') : t('ocr.batchPreviewBefore')}
+              </span>
+              <button
+                type="button"
+                data-testid="batch-lightbox-close-btn"
+                onClick={() => setIsLightboxOpen(false)}
+                className="p-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] cursor-pointer"
+                aria-label={t('common.close')}
+                title={t('common.close')}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-[92vw] max-h-[82vh] overflow-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2"
+            >
+              <img
+                src={activePreviewSrc}
+                alt={selectedItem.fileName}
+                className="max-w-full max-h-[78vh] object-contain rounded"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </Modal>
   );
 };

@@ -9,7 +9,7 @@ pub use ai_media::{
     LlmProviderProfile, LlmSettings, SpeechSettings, SubtitleSettings, TtsSettings,
 };
 pub use ocr_translation::{
-    GlossaryEntry, OcrSettings, RegexRule, TextCleanSettings, TranslationSettings,
+    GlossaryEntry, OcrSettings, RegexRule, TextCleanSettings, TextCleanupRule, TranslationSettings,
 };
 pub use ui::UiSettings;
 
