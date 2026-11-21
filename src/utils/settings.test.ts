@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_LLM_SETTINGS,
+  DEFAULT_TTS_SETTINGS,
   createDefaultAppSettings,
+  hydrateAppSettingsForm,
   setSettingField,
   switchLlmProvider,
   resetLlmProviderToDefault,
@@ -263,3 +266,66 @@ test('createDefaultAppSettings returns fresh instances and applies overrides cle
   first.disabled_plugins?.push('test_plugin');
   assert.deepEqual(second.disabled_plugins, []);
 });
+
+test('createDefaultAppSettings matches canonical Rust TTS and LLM defaults', () => {
+  const defaults = createDefaultAppSettings();
+  assert.equal(defaults.tts.active_provider, DEFAULT_TTS_SETTINGS.active_provider);
+  assert.equal(defaults.tts.voice, 'default');
+  assert.equal(defaults.tts.piper_voice, 'pl_PL-gosia-medium');
+  assert.equal(defaults.tts.pocket_tier, '18.2m');
+  assert.equal(defaults.llm.api_url, DEFAULT_LLM_SETTINGS.api_url);
+  assert.equal(defaults.llm.model, 'gpt-4o-mini');
+  assert.deepEqual(defaults.llm.providers, {});
+
+  // Ensure nested providers map is not shared between instances
+  const another = createDefaultAppSettings();
+  assert.notEqual(defaults.llm.providers, another.llm.providers);
+});
+
+test('hydrateAppSettingsForm fills missing llm/tts/plugin_configs and applies legacy openai_* fallbacks', () => {
+  const partial = {
+    ...mockSettings,
+    translation: {
+      ...mockSettings.translation,
+      openai_api_url: 'https://legacy.example/v1',
+      openai_api_key: 'sk-legacy',
+      openai_model: 'gpt-4-turbo',
+    },
+    llm: {
+      ...mockSettings.llm,
+      api_url: '',
+      api_key: '',
+      model: '',
+      translation_model: '',
+    },
+    tts: undefined as unknown as AppSettings['tts'],
+    plugin_configs: undefined,
+  };
+
+  const hydrated = hydrateAppSettingsForm(partial);
+  assert.equal(hydrated.llm.api_url, 'https://legacy.example/v1');
+  assert.equal(hydrated.llm.api_key, 'sk-legacy');
+  assert.equal(hydrated.llm.model, 'gpt-4-turbo');
+  assert.equal(hydrated.llm.translation_model, 'gpt-4-turbo');
+  assert.equal(hydrated.tts.piper_voice, 'pl_PL-gosia-medium');
+  assert.equal(hydrated.tts.pocket_tier, '18.2m');
+  assert.equal(hydrated.tts.voice, 'default');
+  assert.deepEqual(hydrated.plugin_configs, {});
+
+  // Explicit llm values must not be overwritten by legacy translation fields
+  const explicit = hydrateAppSettingsForm({
+    ...partial,
+    llm: {
+      ...mockSettings.llm,
+      api_url: 'https://explicit.example/v1',
+      api_key: 'sk-explicit',
+      model: 'gpt-4o',
+      translation_model: 'gpt-4o-mini',
+    },
+  });
+  assert.equal(explicit.llm.api_url, 'https://explicit.example/v1');
+  assert.equal(explicit.llm.api_key, 'sk-explicit');
+  assert.equal(explicit.llm.model, 'gpt-4o');
+  assert.equal(explicit.llm.translation_model, 'gpt-4o-mini');
+});
+

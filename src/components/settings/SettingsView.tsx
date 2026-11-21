@@ -22,7 +22,6 @@ import type {
   GrokWebStatus,
   TextCleanSettings,
   LlmSettings,
-  TtsSettings,
   PluginConfigField,
   SystemFontFamily,
 } from '../../types';
@@ -78,6 +77,9 @@ import { translationMemory } from '../../utils/translationMemory';
 import { serializeSettingsBackup, parseAndMergeSettingsBackup } from '../../utils/settingsBackup';
 import type { HistoryItem } from '../../types';
 import {
+  DEFAULT_LLM_SETTINGS,
+  DEFAULT_TTS_SETTINGS,
+  hydrateAppSettingsForm,
   setSettingField,
   switchLlmProvider,
   resetLlmProviderToDefault,
@@ -172,42 +174,6 @@ const LanguagePresetsModal = lazyWithRetry(
   { label: 'LanguagePresetsModal', reloadPath: '/src/components/ocr/LanguagePresetsModal.tsx' }
 );
 
-const DEFAULT_TTS_SETTINGS: TtsSettings = {
-  active_provider: 'web_speech',
-  voice: 'default',
-  speed: 1.0,
-  pitch: 1.0,
-  volume: 1.0,
-  auto_read_ocr: false,
-  auto_read_translation: false,
-  auto_read_clipboard: false,
-  openai_api_key: '',
-  openai_model: 'tts-1',
-  openai_voice: 'alloy',
-  custom_endpoint: '',
-  custom_model: '',
-  piper_voice: 'pl_PL-gosia-medium',
-  piper_models_dir: '',
-  pocket_tier: '18.2m',
-  pocket_models_dir: '',
-};
-
-const DEFAULT_LLM_SETTINGS: LlmSettings = {
-  api_url: 'https://api.openai.com/v1',
-  api_key: '',
-  model: 'gpt-4o-mini',
-  translation_model: 'gpt-4o-mini',
-  vision_model: 'gpt-4o',
-  audio_model: 'whisper-1',
-  tts_model: 'tts-1',
-  chat_model: 'gpt-4o-mini',
-  temperature: 0.3,
-  max_tokens: 2048,
-  system_prompt: '',
-  provider_preset: 'openai',
-  providers: {},
-};
-
 interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
@@ -244,23 +210,7 @@ export const SettingsView = memo(({
     await changeLanguage(norm);
   };
 
-  const [formData, setFormData] = useState<AppSettings>(() => ({
-    ...settings,
-    llm: {
-      ...DEFAULT_LLM_SETTINGS,
-      ...(settings.llm || {}),
-      api_url: settings.llm?.api_url || settings.translation?.openai_api_url || DEFAULT_LLM_SETTINGS.api_url,
-      api_key: settings.llm?.api_key || settings.translation?.openai_api_key || '',
-      model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
-      translation_model:
-        settings.llm?.translation_model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.translation_model,
-    },
-    tts: {
-      ...DEFAULT_TTS_SETTINGS,
-      ...(settings.tts || {}),
-    },
-    plugin_configs: settings.plugin_configs || {},
-  }));
+  const [formData, setFormData] = useState<AppSettings>(() => hydrateAppSettingsForm(settings));
   const [localActiveTab, setLocalActiveTab] = useState<SettingsTabId>('appearance');
   const [localPluginSubTab, setLocalPluginSubTab] = useState<PluginSubTabId>('installed');
   const [localSelectedPluginKey, setLocalSelectedPluginKey] = useState<string | null>(null);
@@ -1121,22 +1071,7 @@ export const SettingsView = memo(({
 
   const handleReset = () => {
     setSettingsErrorBanner(null);
-    setFormData({
-      ...settings,
-      llm: {
-        ...DEFAULT_LLM_SETTINGS,
-        ...(settings.llm || {}),
-        api_url: settings.llm?.api_url || settings.translation?.openai_api_url || DEFAULT_LLM_SETTINGS.api_url,
-        api_key: settings.llm?.api_key || settings.translation?.openai_api_key || '',
-        model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
-        translation_model:
-          settings.llm?.translation_model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.translation_model,
-      },
-      tts: {
-        ...DEFAULT_TTS_SETTINGS,
-        ...(settings.tts || {}),
-      },
-    });
+    setFormData(hydrateAppSettingsForm(settings));
     const parsed = parseFloat(settings.ui?.scaling || '100%');
     document.documentElement.style.zoom =
       !isNaN(parsed) && parsed >= 50 && parsed <= 250 ? `${parsed / 100}` : '1';

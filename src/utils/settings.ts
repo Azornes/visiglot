@@ -1,4 +1,67 @@
-import type { AppSettings, LlmProviderProfile, LlmSettings } from '../types';
+import type { AppSettings, LlmProviderProfile, LlmSettings, TtsSettings } from '../types';
+
+export const DEFAULT_LLM_SETTINGS: Readonly<LlmSettings> = {
+  api_url: 'https://api.openai.com/v1',
+  api_key: '',
+  model: 'gpt-4o-mini',
+  translation_model: 'gpt-4o-mini',
+  vision_model: 'gpt-4o',
+  audio_model: 'whisper-1',
+  tts_model: 'tts-1',
+  chat_model: 'gpt-4o-mini',
+  temperature: 0.3,
+  max_tokens: 2048,
+  system_prompt: '',
+  provider_preset: 'openai',
+  providers: {},
+};
+
+export const DEFAULT_TTS_SETTINGS: Readonly<TtsSettings> = {
+  active_provider: 'web_speech',
+  voice: 'default',
+  speed: 1.0,
+  pitch: 1.0,
+  volume: 1.0,
+  auto_read_ocr: false,
+  auto_read_translation: false,
+  auto_read_clipboard: false,
+  openai_api_key: '',
+  openai_model: 'tts-1',
+  openai_voice: 'alloy',
+  custom_endpoint: '',
+  custom_model: '',
+  piper_voice: 'pl_PL-gosia-medium',
+  piper_models_dir: '',
+  pocket_tier: '18.2m',
+  pocket_models_dir: '',
+};
+
+/**
+ * Hydrates AppSettings for form editing/resetting with canonical LLM/TTS defaults
+ * and legacy `translation.openai_*` fallbacks.
+ */
+export function hydrateAppSettingsForm(settings: AppSettings): AppSettings {
+  return {
+    ...settings,
+    llm: {
+      ...DEFAULT_LLM_SETTINGS,
+      ...(settings.llm || {}),
+      api_url: settings.llm?.api_url || settings.translation?.openai_api_url || DEFAULT_LLM_SETTINGS.api_url,
+      api_key: settings.llm?.api_key || settings.translation?.openai_api_key || '',
+      model: settings.llm?.model || settings.translation?.openai_model || DEFAULT_LLM_SETTINGS.model,
+      translation_model:
+        settings.llm?.translation_model ||
+        settings.translation?.openai_model ||
+        DEFAULT_LLM_SETTINGS.translation_model,
+      providers: { ...(settings.llm?.providers || {}) },
+    },
+    tts: {
+      ...DEFAULT_TTS_SETTINGS,
+      ...(settings.tts || {}),
+    },
+    plugin_configs: settings.plugin_configs || {},
+  };
+}
 
 export interface DefaultAppSettingsOverrides {
   ocr?: Partial<AppSettings['ocr']>;
@@ -67,19 +130,9 @@ export function createDefaultAppSettings(
       ...overrides.translation,
     },
     llm: {
-      api_url: 'https://api.openai.com/v1',
-      api_key: '',
-      model: 'gpt-4o-mini',
-      translation_model: 'gpt-4o-mini',
-      vision_model: 'gpt-4o',
-      audio_model: 'whisper-1',
-      tts_model: 'tts-1',
-      chat_model: 'gpt-4o-mini',
-      temperature: 0.3,
-      max_tokens: 2048,
-      system_prompt: '',
-      provider_preset: 'openai',
+      ...DEFAULT_LLM_SETTINGS,
       ...overrides.llm,
+      providers: { ...(overrides.llm?.providers || {}) },
     },
     subtitles: {
       default_chunk_size: 50,
@@ -113,23 +166,7 @@ export function createDefaultAppSettings(
       ...overrides.speech,
     },
     tts: {
-      active_provider: 'web_speech',
-      voice: '',
-      speed: 1.0,
-      pitch: 1.0,
-      volume: 1.0,
-      auto_read_ocr: false,
-      auto_read_translation: false,
-      auto_read_clipboard: false,
-      openai_api_key: '',
-      openai_model: 'tts-1',
-      openai_voice: 'alloy',
-      custom_endpoint: '',
-      custom_model: '',
-      piper_voice: 'pl_PL-darkman-medium',
-      piper_models_dir: '',
-      pocket_tier: 'base_18.2m',
-      pocket_models_dir: '',
+      ...DEFAULT_TTS_SETTINGS,
       ...overrides.tts,
     },
     ui: {
