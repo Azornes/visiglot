@@ -20,6 +20,7 @@ export interface OcrSourceCardProps {
   onUpdateSettings: (settings: AppSettings) => void;
   inputMode: OcrInputMode;
   onSelectInputMode: (mode: OcrInputMode) => void;
+  onPrefetchInputMode?: (mode: OcrInputMode) => void;
   hookStatus: HookStatus;
   isRecording: boolean;
   recordingSeconds: number;
@@ -32,6 +33,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
   onUpdateSettings,
   inputMode,
   onSelectInputMode,
+  onPrefetchInputMode,
   hookStatus,
   isRecording,
   recordingSeconds,
@@ -112,6 +114,8 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
                 role="button"
                 tabIndex={0}
                 data-testid={`ocr-input-mode-${mode.id}`}
+                onMouseEnter={() => onPrefetchInputMode?.(mode.id)}
+                onFocus={() => onPrefetchInputMode?.(mode.id)}
                 onClick={() => onSelectInputMode(mode.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { memo, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import type { SubtitleEntry } from '../../types';
 import { useTranslation } from '../../i18n';
 import {
@@ -38,7 +38,7 @@ interface SubtitleTableViewProps {
   qaIssuesByRow?: Map<number, SubtitleQaIssue[]>;
 }
 
-export const SubtitleTableView = ({
+export const SubtitleTableView = memo(({
   entries,
   selectedIndices,
   activeTranslatingIndices,
@@ -95,9 +95,32 @@ export const SubtitleTableView = ({
     return () => ro.disconnect();
   }, []);
 
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    setScrollTop(e.currentTarget.scrollTop);
-  };
+  const scrollRafRef = useRef<number | null>(null);
+  const pendingScrollTopRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
+
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    pendingScrollTopRef.current = e.currentTarget.scrollTop;
+    if (scrollRafRef.current === null) {
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        setScrollTop(pendingScrollTopRef.current);
+      });
+    }
+  }, []);
+
+  const selectedSet = useMemo(() => new Set(selectedIndices), [selectedIndices]);
+  const activeTranslatingSet = useMemo(
+    () => new Set(activeTranslatingIndices),
+    [activeTranslatingIndices]
+  );
 
   const totalHeight = entries.length * ROW_HEIGHT;
   const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
@@ -136,12 +159,14 @@ export const SubtitleTableView = ({
     }
   }, [editingCell]);
 
-  // Close context menu on outside click or escape
+  // Close context menu on outside click only while menu is open
+  const isContextMenuOpen = contextMenu !== null;
   useEffect(() => {
+    if (!isContextMenuOpen) return;
     const handleWindowClick = () => setContextMenu(null);
     window.addEventListener('click', handleWindowClick);
     return () => window.removeEventListener('click', handleWindowClick);
-  }, []);
+  }, [isContextMenuOpen]);
 
   const handleRowClick = (index: number, e: React.MouseEvent) => {
     if (editingCell) return;
@@ -209,7 +234,7 @@ export const SubtitleTableView = ({
     e.stopPropagation();
 
     // If right-clicked row is not in current selection, select it
-    if (!selectedIndices.includes(index)) {
+    if (!selectedSet.has(index)) {
       onSelectIndex(index, false, false);
     }
 
@@ -328,16 +353,34 @@ export const SubtitleTableView = ({
   const allSelected = entries.length > 0 && selectedIndices.length === entries.length;
   const someSelected = selectedIndices.length > 0 && !allSelected;
 
-  const effectiveIndices =
-    selectedIndices.length > 0
-      ? selectedIndices
-      : contextMenu?.index
-      ? [contextMenu.index]
-      : [];
-  const selectedEntries = entries.filter((e) => effectiveIndices.includes(e.index));
-  const canShiftUp = effectiveIndices.length > 0 && Math.min(...effectiveIndices) > 1;
-  const canShiftDown =
-    effectiveIndices.length > 0 && Math.max(...effectiveIndices) < entries.length;
+  const effectiveIndices = useMemo(() => {
+    if (selectedIndices.length > 0) return selectedIndices;
+    return contextMenu?.index ? [contextMenu.index] : [];
+  }, [selectedIndices, contextMenu?.index]);
+
+  const { canShiftUp, canShiftDown } = useMemo(() => {
+    if (!contextMenu || contextMenu.target !== 'row' || effectiveIndices.length === 0) {
+      return { canShiftUp: false, canShiftDown: false };
+    }
+    let minIdx = Infinity;
+    let maxIdx = -Infinity;
+    for (let i = 0; i < effectiveIndices.length; i++) {
+      const idx = effectiveIndices[i];
+      if (idx < minIdx) minIdx = idx;
+      if (idx > maxIdx) maxIdx = idx;
+    }
+    return {
+      canShiftUp: minIdx > 1,
+      canShiftDown: maxIdx < entries.length,
+    };
+  }, [contextMenu, effectiveIndices, entries.length]);
+
+  const getSelectedEntries = useCallback(() => {
+    if (effectiveIndices.length === 0) return [];
+    const lookup =
+      selectedIndices.length > 0 ? selectedSet : new Set(effectiveIndices);
+    return entries.filter((e) => lookup.has(e.index));
+  }, [effectiveIndices, selectedIndices.length, selectedSet, entries]);
 
   return (
     <div
@@ -429,8 +472,8 @@ export const SubtitleTableView = ({
               className="divide-y divide-[var(--border)]"
             >
               {visibleEntries.map((entry) => {
-                const isSelected = selectedIndices.includes(entry.index);
-                const isTranslating = activeTranslatingIndices.includes(entry.index);
+                const isSelected = selectedSet.has(entry.index);
+                const isTranslating = activeTranslatingSet.has(entry.index);
 
                 // Row background color based on status (Agent Monitor palette)
                 let rowStyle = 'hover:bg-[var(--panel-hover)]';
@@ -689,7 +732,7 @@ export const SubtitleTableView = ({
           <button
             type="button"
             onClick={async () => {
-              const textToCopy = selectedEntries
+              const textToCopy = getSelectedEntries()
                 .map((e) => e.original_text)
                 .join('\n');
               await writeTextToClipboard(textToCopy);
@@ -704,7 +747,7 @@ export const SubtitleTableView = ({
           <button
             type="button"
             onClick={async () => {
-              const textToCopy = selectedEntries
+              const textToCopy = getSelectedEntries()
                 .map((e) => e.translated_text)
                 .filter(Boolean)
                 .join('\n');
@@ -799,4 +842,4 @@ export const SubtitleTableView = ({
       )}
     </div>
   );
-};
+});
