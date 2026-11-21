@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { CopyButton, EmptyState, Modal, soundEffects } from '../../shared-ui';
+import { CopyButton, downloadTextFile, EmptyState, Modal, soundEffects } from '../../shared-ui';
 import {
   BENCHMARK_SCHEMA_VERSION,
   exportAllMeasuredBenchmarksJson,
@@ -59,18 +59,6 @@ export interface SnapshotDiffModalProps {
     estimatedWarmLatencyMs: number;
   } | null;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
-}
-
-function triggerFileDownload(content: string, filename: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 function formatSignedNumber(value: number, suffix = ''): string {
@@ -263,7 +251,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const label = `Visiglot ${stamp}`;
     const json = serializeEnhancedSnapshotJson(currentLiveRows, label);
-    triggerFileDownload(json, `visiglot-benchmark-snapshot-${stamp}.json`, 'application/json');
+    downloadTextFile(json, `visiglot-benchmark-snapshot-${stamp}.json`, 'application/json');
     soundEffects.playSuccessChime();
     onShowToast?.(
       t('benchmarks.snapshotDiff.exportedSnapshotToast', {
@@ -276,7 +264,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
   const handleDownloadFullRawSnapshot = () => {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const json = exportAllMeasuredBenchmarksJson();
-    triggerFileDownload(json, `visiglot-benchmarks-full-${stamp}.json`, 'application/json');
+    downloadTextFile(json, `visiglot-benchmarks-full-${stamp}.json`, 'application/json');
     soundEffects.playSuccessChime();
     onShowToast?.(
       t('benchmarks.snapshotDiff.exportedSnapshotToast', {
@@ -288,7 +276,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
 
   const handleDownloadMarkdown = () => {
     const stamp = new Date().toISOString().slice(0, 10);
-    triggerFileDownload(markdownReport, `visiglot-benchmark-report-${stamp}.md`, 'text/markdown;charset=utf-8');
+    downloadTextFile(markdownReport, `visiglot-benchmark-report-${stamp}.md`, 'text/markdown;charset=utf-8');
     soundEffects.playSuccessChime();
     onShowToast?.(
       t('benchmarks.snapshotDiff.downloadedMarkdownToast', {

@@ -12,7 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { EmptyState, soundEffects } from '../../shared-ui';
+import { downloadTextFile, EmptyState, soundEffects } from '../../shared-ui';
 import {
   appendHistoryEntry,
   buildEngineTrendSeries,
@@ -172,18 +172,6 @@ function formatDelta(value: number | null, unit: string): string {
   return `${sign}${value}${unit}`;
 }
 
-function triggerJsonDownload(content: string, filename: string): void {
-  const blob = new Blob([content], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
   currentLiveRows,
   schemaVersion,
@@ -267,7 +255,7 @@ export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
   const handleExportHistory = () => {
     const stamp = new Date().toISOString().slice(0, 10);
     const json = serializeBenchmarkHistoryJson(history);
-    triggerJsonDownload(json, `visiglot-benchmark-history-${stamp}.json`);
+    downloadTextFile(json, `visiglot-benchmark-history-${stamp}.json`, 'application/json');
     soundEffects.playSuccessChime();
   };
 
