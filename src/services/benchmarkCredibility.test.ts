@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { computeCer, computeChrfScore } from './benchmark/pureMetrics.ts';
 import {
-  calcCerPct,
-  calcChrfPct,
   REAL_WORLD_BENCHMARK_SCENES,
   EMPTY_FRAME_BENCHMARK_SCENES,
   CONTEXTUAL_DIALOGUE_PACKS,
@@ -202,8 +201,8 @@ test('True End-to-End pipeline rewards accurate OCR over garbled or missed OCR b
   assert.ok(perfectRun.e2eScore > degradedRun.e2eScore);
   assert.ok(perfectRun.e2eTranslationChrfPct > degradedRun.e2eTranslationChrfPct);
   assert.ok(perfectRun.avgOcrAccuracyPct > degradedRun.avgOcrAccuracyPct);
-  assert.equal(calcCerPct('hello', 'hello'), 0);
-  assert.ok(calcChrfPct('Złam pieczęć', 'Złam obsydianową pieczęć') > 40);
+  assert.equal(computeCer('hello', 'hello'), 0);
+  assert.ok(computeChrfScore('Złam pieczęć', 'Złam obsydianową pieczęć') > 40);
 });
 
 test('Multi-line contextual dialogue packs check gender continuity, polite register, and terminology consistency', () => {

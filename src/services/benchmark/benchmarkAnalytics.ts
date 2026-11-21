@@ -23,10 +23,8 @@ import {
   type HeatmapMatrix,
   type HeatmapRow,
 } from '../benchmarkInsights.ts';
-import {
-  computeCer,
-  evaluateTranslationSample,
-} from '../benchmarkScoring.ts';
+import { computeCer } from './pureMetrics.ts';
+import { evaluateTranslationSample } from '../benchmarkScoring.ts';
 import { VISUAL_BENCHMARK_SCENES } from '../benchmarkCatalogData.ts';
 import type {
   BenchmarkUseCaseId,

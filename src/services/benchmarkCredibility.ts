@@ -9,92 +9,11 @@ import {
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
 import { bt } from './benchmarkI18n.ts';
-
-// ---------------------------------------------------------------------------
-// Standalone lightweight pure metrics (zero circular dependency on benchmarkEngine)
-// ---------------------------------------------------------------------------
-
-export function levenshtein(a: readonly string[], b: readonly string[]): number {
-  const m = a.length;
-  const n = b.length;
-  if (m === 0) return n;
-  if (n === 0) return m;
-  let prev = new Int32Array(n + 1);
-  let curr = new Int32Array(n + 1);
-  for (let j = 0; j <= n; j++) prev[j] = j;
-  for (let i = 1; i <= m; i++) {
-    curr[0] = i;
-    for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-    }
-    const tmp = prev;
-    prev = curr;
-    curr = tmp;
-  }
-  return prev[n];
-}
-
-export function calcCerPct(recognized: string, reference: string): number {
-  const normRec = recognized.trim().replace(/\s+/g, ' ');
-  const normRef = reference.trim().replace(/\s+/g, ' ');
-  if (normRef.length === 0) return normRec.length === 0 ? 0 : 100;
-  const dist = levenshtein(Array.from(normRec), Array.from(normRef));
-  return Math.min(100, Number(((dist / normRef.length) * 100).toFixed(2)));
-}
-
-export function calcChrfPct(hypothesis: string, reference: string): number {
-  const hyp = hypothesis.trim().toLowerCase().replace(/\s+/g, ' ');
-  const ref = reference.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (!ref && !hyp) return 100;
-  if (!ref || !hyp) return 0;
-  if (hyp === ref) return 100;
-
-  let totalF = 0;
-  let validOrders = 0;
-  const betaSq = 4;
-
-  for (let n = 1; n <= 4; n++) {
-    if (hyp.length < n || ref.length < n) continue;
-    validOrders++;
-    const hypCounts = new Map<string, number>();
-    for (let i = 0; i <= hyp.length - n; i++) {
-      const gram = hyp.slice(i, i + n);
-      hypCounts.set(gram, (hypCounts.get(gram) ?? 0) + 1);
-    }
-    const refCounts = new Map<string, number>();
-    for (let i = 0; i <= ref.length - n; i++) {
-      const gram = ref.slice(i, i + n);
-      refCounts.set(gram, (refCounts.get(gram) ?? 0) + 1);
-    }
-    let matches = 0;
-    let totalHyp = 0;
-    let totalRef = 0;
-    for (const [gram, count] of hypCounts.entries()) {
-      totalHyp += count;
-      matches += Math.min(count, refCounts.get(gram) ?? 0);
-    }
-    for (const count of refCounts.values()) totalRef += count;
-    const precision = totalHyp > 0 ? matches / totalHyp : 0;
-    const recall = totalRef > 0 ? matches / totalRef : 0;
-    if (precision + recall > 0) {
-      totalF += ((1 + betaSq) * precision * recall) / (betaSq * precision + recall);
-    }
-  }
-  if (validOrders === 0) return 0;
-  return Number(((totalF / validOrders) * 100).toFixed(1));
-}
-
-export function calcRectOverflowPct(inner: Rect, outer: Rect): number {
-  const innerArea = Math.max(0, inner.w) * Math.max(0, inner.h);
-  if (innerArea <= 0) return 0;
-  const x1 = Math.max(inner.x, outer.x);
-  const y1 = Math.max(inner.y, outer.y);
-  const x2 = Math.min(inner.x + inner.w, outer.x + outer.w);
-  const y2 = Math.min(inner.y + inner.h, outer.y + outer.h);
-  const insideArea = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
-  return Number(((Math.max(0, innerArea - insideArea) / innerArea) * 100).toFixed(2));
-}
+import {
+  computeCer,
+  computeChrfScore,
+  computeRectOverflowPct,
+} from './benchmark/pureMetrics.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Scene Origins, Real-World Raster PNG Pack & Empty-Frame FP Pack
@@ -583,7 +502,7 @@ export function evaluateE2ePipelineRun(params: {
 
     const ocrAccuracyPct = droppedByOcr
       ? 0
-      : Math.max(0, Number((100 - calcCerPct(cleanedOcrText, gt.sourceText)).toFixed(1)));
+      : Math.max(0, Number((100 - computeCer(cleanedOcrText, gt.sourceText)).toFixed(1)));
 
     const groundTruthTranslation =
       gt.translations[translatorId] ||
@@ -597,7 +516,7 @@ export function evaluateE2ePipelineRun(params: {
 
     const chrfVsRefPct = droppedByOcr || !e2eTranslatedText
       ? 0
-      : calcChrfPct(e2eTranslatedText, groundTruthTranslation);
+      : computeChrfScore(e2eTranslatedText, groundTruthTranslation);
 
     const detectedRect = agg?.unionRect ?? {
       x: gt.tightBounds.x,
@@ -632,7 +551,7 @@ export function evaluateE2ePipelineRun(params: {
 
     const safeOverflowPct = droppedByOcr
       ? 0
-      : calcRectOverflowPct(solved.renderBox, safeBounds);
+      : computeRectOverflowPct(solved.renderBox, safeBounds);
 
     sumOcrAcc += ocrAccuracyPct;
     sumChrf += chrfVsRefPct;
@@ -924,7 +843,7 @@ export function evaluateContextualDialoguePack(params: {
   for (let i = 0; i < pack.turns.length; i++) {
     const turn = pack.turns[i];
     const hyp = (parsed.lines[i] || '').trim();
-    const chrfScore = hyp ? calcChrfPct(hyp, turn.referenceTranslation) : 0;
+    const chrfScore = hyp ? computeChrfScore(hyp, turn.referenceTranslation) : 0;
     chrfSum += chrfScore;
 
     const issues: string[] = [];
@@ -1251,7 +1170,7 @@ export function evaluateRealWorldOcrSceneScores(
       if (matchReport) {
         const agg = matchReport.matchesByBlockId[blk.id];
         if (agg && agg.unionRect) {
-          acc = Math.max(0, 100 - calcCerPct(agg.recognizedText, blk.sourceText));
+          acc = Math.max(0, 100 - computeCer(agg.recognizedText, blk.sourceText));
           boxedCount++;
           iouSum += deps.computeIoU(agg.unionRect, blk.tightBounds);
         }
@@ -1610,7 +1529,7 @@ export function analyzeTranslatorCloneOverlap(
           exact++;
           chrfSum += 100;
         } else {
-          chrfSum += calcChrfPct(normS, normC);
+          chrfSum += computeChrfScore(normS, normC);
         }
       }
 

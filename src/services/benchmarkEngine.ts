@@ -221,8 +221,8 @@ import {
   computeBoundingBoxIoU,
   computeRectOverflowPct,
   computeChrfScore,
-  evaluateTranslationSample,
-} from './benchmarkScoring.ts';
+} from './benchmark/pureMetrics.ts';
+import { evaluateTranslationSample } from './benchmarkScoring.ts';
 import {
   BENCHMARK_USE_CASES,
   BASE_CORPUS_DEFINITIONS,

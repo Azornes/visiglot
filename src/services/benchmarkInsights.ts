@@ -1,4 +1,4 @@
-import { calcChrfPct } from './benchmarkCredibility.ts';
+import { computeChrfScore } from './benchmark/pureMetrics.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Score Attribution & Tail Latency Stability (P95 / P50)
@@ -298,7 +298,7 @@ export function analyzeOcrSimilarityOverlap(
         if (normC === normS) {
           simSum += 100;
         } else {
-          simSum += calcChrfPct(normS, normC);
+          simSum += computeChrfScore(normS, normC);
         }
       }
 
@@ -376,7 +376,7 @@ export function extractCloneMatchEvidence(params: {
     const normA = tA.toLowerCase().replace(/\s+/g, ' ');
     const normB = tB.toLowerCase().replace(/\s+/g, ' ');
     const exactMatch = normA === normB;
-    const similarityPct = exactMatch ? 100 : Math.round(calcChrfPct(tA, tB));
+    const similarityPct = exactMatch ? 100 : Math.round(computeChrfScore(tA, tB));
     out.push({
       sampleKey: smp.rawSampleKey,
       sourceText: smp.sourceText,
