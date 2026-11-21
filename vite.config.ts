@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
@@ -46,9 +48,27 @@ function resolveDevPort(): number {
 const devPort = resolveDevPort()
 const isHmrDisabled = process.env.DISABLE_HMR === 'true'
 
+function resolveAppVersion(): string {
+  try {
+    const raw = fs.readFileSync(path.resolve(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8')
+    const parsed = JSON.parse(raw) as { version?: unknown }
+    if (typeof parsed.version === 'string' && parsed.version.trim().length > 0) {
+      return parsed.version.trim()
+    }
+  } catch {
+    // Fallback when src-tauri/tauri.conf.json is unavailable
+  }
+  return '3.1.0'
+}
+
+const appVersion = resolveAppVersion()
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: {
+    __VISIGLOT_APP_VERSION__: JSON.stringify(appVersion),
+  },
   server: {
     host: '0.0.0.0',
     port: devPort,
