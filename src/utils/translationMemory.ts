@@ -44,6 +44,8 @@ const ENABLED_KEY = 'visiglot_tm_enabled_v1';
 const DEFAULT_MAX_ENTRIES = 5000;
 const DEFAULT_FUZZY_THRESHOLD = 0.9;
 
+export const NO_GLOSSARY_FINGERPRINT = 'no-gloss';
+
 export function normalizeTmText(text: string): string {
   return text
     .normalize('NFKC')
@@ -52,26 +54,67 @@ export function normalizeTmText(text: string): string {
     .trim();
 }
 
-function buildContextKey(
+export function buildTmContextKey(
   sourceLang: string,
   targetLang: string,
   provider: string,
-  glossaryFingerprint: string
+  glossaryFingerprint: string = NO_GLOSSARY_FINGERPRINT
 ): string {
-  return `${sourceLang.trim().toLowerCase()}|${targetLang.trim().toLowerCase()}|${provider.trim().toLowerCase()}|${glossaryFingerprint}`;
+  const fp = glossaryFingerprint.trim() || NO_GLOSSARY_FINGERPRINT;
+  return `${sourceLang.trim().toLowerCase()}|${targetLang.trim().toLowerCase()}|${provider.trim().toLowerCase()}|${fp}`;
+}
+
+export function buildTmEntryKey(contextKey: string, normalizedSource: string): string {
+  return `${contextKey}::${normalizedSource}`;
+}
+
+export function createTranslationMemoryEntry(params: {
+  sourceText: string;
+  translatedText: string;
+  sourceLang: string;
+  targetLang: string;
+  provider: string;
+  glossaryFingerprint?: string;
+  updatedAt?: number;
+  hits?: number;
+}): TranslationMemoryEntry | null {
+  const normalizedSource = normalizeTmText(params.sourceText);
+  const translatedText = params.translatedText.trim();
+  if (!normalizedSource || !translatedText) return null;
+
+  const contextKey = buildTmContextKey(
+    params.sourceLang,
+    params.targetLang,
+    params.provider,
+    params.glossaryFingerprint ?? NO_GLOSSARY_FINGERPRINT
+  );
+  const key = buildTmEntryKey(contextKey, normalizedSource);
+
+  return {
+    key,
+    contextKey,
+    sourceText: params.sourceText.trim(),
+    normalizedSource,
+    translatedText,
+    provider: params.provider,
+    sourceLang: params.sourceLang,
+    targetLang: params.targetLang,
+    hits: params.hits ?? 0,
+    updatedAt: params.updatedAt ?? Date.now(),
+  };
 }
 
 export function computeGlossaryFingerprint(
   enabled: boolean | undefined,
   entries: readonly GlossaryEntry[] | undefined
 ): string {
-  if (!enabled || !entries || entries.length === 0) return 'no-gloss';
+  if (!enabled || !entries || entries.length === 0) return NO_GLOSSARY_FINGERPRINT;
   const active = entries
     .filter((e) => e.enabled && e.source.trim() && e.target.trim())
     .map((e) => `${e.source.trim()}=>${e.target.trim()}:${e.case_sensitive ? 1 : 0}:${e.is_regex ? 1 : 0}`)
     .sort()
     .join('|');
-  if (!active) return 'no-gloss';
+  if (!active) return NO_GLOSSARY_FINGERPRINT;
   // Fast deterministic FNV-1a 32-bit hash
   let hash = 0x811c9dc5;
   for (let i = 0; i < active.length; i++) {
@@ -184,13 +227,13 @@ export class TranslationMemoryCache {
     const normalized = normalizeTmText(params.text);
     if (!normalized) return null;
 
-    const contextKey = buildContextKey(
+    const contextKey = buildTmContextKey(
       params.sourceLang,
       params.targetLang,
       params.provider,
       params.glossaryFingerprint
     );
-    const exactKey = `${contextKey}::${normalized}`;
+    const exactKey = buildTmEntryKey(contextKey, normalized);
 
     const exactIdx = this.entries.findIndex((e) => e.key === exactKey);
     if (exactIdx >= 0) {
@@ -255,18 +298,17 @@ export class TranslationMemoryCache {
     provider: string;
     glossaryFingerprint: string;
   }): void {
-    const normalized = normalizeTmText(params.text);
-    const translated = params.translatedText.trim();
-    if (!normalized || !translated) return;
+    const draft = createTranslationMemoryEntry({
+      sourceText: params.text,
+      translatedText: params.translatedText,
+      sourceLang: params.sourceLang,
+      targetLang: params.targetLang,
+      provider: params.provider,
+      glossaryFingerprint: params.glossaryFingerprint,
+    });
+    if (!draft) return;
 
-    const contextKey = buildContextKey(
-      params.sourceLang,
-      params.targetLang,
-      params.provider,
-      params.glossaryFingerprint
-    );
-    const key = `${contextKey}::${normalized}`;
-    const existingIdx = this.entries.findIndex((e) => e.key === key);
+    const existingIdx = this.entries.findIndex((e) => e.key === draft.key);
     const prevHits = existingIdx >= 0 ? this.entries[existingIdx].hits : 0;
 
     if (existingIdx >= 0) {
@@ -274,16 +316,8 @@ export class TranslationMemoryCache {
     }
 
     this.entries.unshift({
-      key,
-      contextKey,
-      sourceText: params.text.trim(),
-      normalizedSource: normalized,
-      translatedText: translated,
-      provider: params.provider,
-      sourceLang: params.sourceLang,
-      targetLang: params.targetLang,
+      ...draft,
       hits: prevHits,
-      updatedAt: Date.now(),
     });
 
     if (this.entries.length > this.maxEntries) {

@@ -148,3 +148,22 @@ test('TranslationMemoryCache supports exportEntries/importEntries and high-capac
   assert.ok(hit);
   assert.equal(hit.entry.translatedText, 'Rozdział 1: Przebudzenie');
 });
+
+test('TranslationMemoryCache produces canonical NFKC key and contextKey format', () => {
+  const tm = new TranslationMemoryCache({ persistToStorage: false });
+  const fp = computeGlossaryFingerprint(false, []);
+  tm.record({
+    text: '  Hello,  ＷＯＲＬＤ! ',
+    translatedText: 'Witaj, świecie!',
+    sourceLang: 'EN',
+    targetLang: 'PL',
+    provider: 'GoogleFree',
+    glossaryFingerprint: fp,
+  });
+
+  const [entry] = tm.exportEntries();
+  assert.equal(entry.normalizedSource, 'hello, world!');
+  assert.equal(entry.contextKey, 'en|pl|googlefree|no-gloss');
+  assert.equal(entry.key, 'en|pl|googlefree|no-gloss::hello, world!');
+});
+
