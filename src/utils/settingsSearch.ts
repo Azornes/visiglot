@@ -1,3 +1,5 @@
+import { rankQuickSearchItems, type QuickSearchItem } from '../shared-ui/utils/quickSearch.ts';
+
 export type SearchableSettingsTabId =
   | 'general'
   | 'appearance'
@@ -147,12 +149,8 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   },
 ];
 
-function normalizeQuery(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+interface IndexedSettingsQuickSearchItem extends QuickSearchItem<SearchableSettingsTabId> {
+  entry: SettingsSearchEntry;
 }
 
 /**
@@ -164,42 +162,17 @@ export function searchSettingsIndex(
   translate: (key: string) => string,
   entries: readonly SettingsSearchEntry[] = SETTINGS_SEARCH_INDEX
 ): SettingsSearchMatch[] {
-  const normalized = normalizeQuery(query);
-  if (!normalized) return [];
+  const items: IndexedSettingsQuickSearchItem[] = entries.map((entry) => ({
+    id: entry.id,
+    targetId: entry.tab,
+    title: translate(entry.titleKey),
+    description: translate(entry.descriptionKey),
+    keywords: entry.keywords,
+    entry,
+  }));
 
-  const tokens = normalized.split(/\s+/).filter(Boolean);
-  const matches: SettingsSearchMatch[] = [];
-
-  for (const entry of entries) {
-    const title = normalizeQuery(translate(entry.titleKey));
-    const description = normalizeQuery(translate(entry.descriptionKey));
-    const tabId = normalizeQuery(entry.tab);
-    const keywordsNorm = entry.keywords.map(normalizeQuery);
-
-    let score = 0;
-    let allTokensMatched = true;
-
-    for (const token of tokens) {
-      let tokenScore = 0;
-      if (title === token) tokenScore = 100;
-      else if (title.startsWith(token)) tokenScore = 70;
-      else if (title.includes(token)) tokenScore = 50;
-      else if (tabId.includes(token)) tokenScore = 45;
-      else if (keywordsNorm.some((kw) => kw === token)) tokenScore = 40;
-      else if (keywordsNorm.some((kw) => kw.includes(token))) tokenScore = 25;
-      else if (description.includes(token)) tokenScore = 15;
-
-      if (tokenScore === 0) {
-        allTokensMatched = false;
-        break;
-      }
-      score += tokenScore;
-    }
-
-    if (allTokensMatched && score > 0) {
-      matches.push({ entry, score });
-    }
-  }
-
-  return matches.sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
+  return rankQuickSearchItems(query, items).map(({ item, score }) => ({
+    entry: item.entry,
+    score,
+  }));
 }
