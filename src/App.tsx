@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, Suspense, type SyntheticEvent } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, startTransition, Suspense, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -109,14 +109,46 @@ const TAB_PREFETCH_LOADERS: Record<AppTab, () => Promise<unknown>> = {
   benchmarks: loadBenchmarkView,
 };
 
+const IDLE_PREFETCH_ORDER: readonly AppTab[] = [
+  'history',
+  'chat',
+  'subtitles',
+  'settings',
+  'benchmarks',
+  'ocr',
+];
+
 const prefetchedTabs = new Set<AppTab>();
 
-function prefetchTabChunk(tab: AppTab) {
-  if (prefetchedTabs.has(tab)) return;
+function prefetchTabChunk(tab: AppTab): Promise<unknown> {
+  if (prefetchedTabs.has(tab)) return Promise.resolve();
   prefetchedTabs.add(tab);
-  void TAB_PREFETCH_LOADERS[tab]().catch(() => {
+  return TAB_PREFETCH_LOADERS[tab]().catch(() => {
     prefetchedTabs.delete(tab);
   });
+}
+
+function resolveSidebarNavButton(
+  target: HTMLElement | null
+): { tab: AppTab; button: HTMLElement } | null {
+  if (!target) return null;
+  const navBtn = target.closest<HTMLElement>('[data-testid^="sidebar-nav-"]');
+  if (navBtn) {
+    const tabCandidate = navBtn.getAttribute('data-testid')?.slice('sidebar-nav-'.length);
+    if (tabCandidate && isValidAppTab(tabCandidate)) {
+      return { tab: tabCandidate, button: navBtn };
+    }
+    return null;
+  }
+  const footer = target.closest<HTMLElement>('.sidebar-footer');
+  if (footer) {
+    const footerItem = target.closest<HTMLElement>('.sidebar-nav-item');
+    const footerItems = footer.querySelectorAll('.sidebar-nav-item');
+    if (footerItem && footerItems.length > 0 && footerItem === footerItems[footerItems.length - 1]) {
+      return { tab: 'settings', button: footerItem };
+    }
+  }
+  return null;
 }
 
 const OcrView = lazyWithRetry(loadOcrView, {
@@ -160,11 +192,61 @@ export function App() {
   const activeTab: AppTab = currentLocation.tab;
   const [visitedTabs, setVisitedTabs] = useState<Set<AppTab>>(() => new Set<AppTab>([activeTab]));
 
-  if (!visitedTabs.has(activeTab)) {
-    const next = new Set(visitedTabs);
-    next.add(activeTab);
-    setVisitedTabs(next);
-  }
+  useEffect(() => {
+    if (visitedTabs.has(activeTab)) return;
+    startTransition(() => {
+      setVisitedTabs((prev) => {
+        if (prev.has(activeTab)) return prev;
+        const next = new Set(prev);
+        next.add(activeTab);
+        return next;
+      });
+    });
+  }, [activeTab, visitedTabs]);
+
+  useEffect(() => {
+    const lifecycle = { cancelled: false };
+    let startTimerId: number | null = null;
+    let stepTimerId: number | null = null;
+    let idleId: number | null = null;
+    let idx = 0;
+
+    const scheduleNext = () => {
+      if (lifecycle.cancelled) return;
+      while (idx < IDLE_PREFETCH_ORDER.length && prefetchedTabs.has(IDLE_PREFETCH_ORDER[idx])) {
+        idx += 1;
+      }
+      if (idx >= IDLE_PREFETCH_ORDER.length) return;
+      const nextTab = IDLE_PREFETCH_ORDER[idx];
+      idx += 1;
+
+      const runStep = () => {
+        if (lifecycle.cancelled) return;
+        void prefetchTabChunk(nextTab).finally(() => {
+          if (!lifecycle.cancelled) {
+            scheduleNext();
+          }
+        });
+      };
+
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(runStep, { timeout: 2000 });
+      } else {
+        stepTimerId = window.setTimeout(runStep, 180);
+      }
+    };
+
+    startTimerId = window.setTimeout(scheduleNext, 450);
+
+    return () => {
+      lifecycle.cancelled = true;
+      if (startTimerId !== null) window.clearTimeout(startTimerId);
+      if (stepTimerId !== null) window.clearTimeout(stepTimerId);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, []);
 
   const lastSettingsLocationRef = useRef<NavLocation>({
     tab: 'settings',
@@ -178,6 +260,7 @@ export function App() {
   }, [currentLocation]);
 
   const handleSelectTab = useCallback((tab: AppTab) => {
+    void prefetchTabChunk(tab);
     setTabHistoryState((prev) => {
       const current = getCurrentLocation(prev);
       if (current.tab === tab) {
@@ -306,9 +389,12 @@ export function App() {
   }, [activeTab, currentLocation.settingsTab, ocrStatus, t]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ocr_active_tab', activeTab);
-    } catch {}
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem('ocr_active_tab', activeTab);
+      } catch {}
+    }, 150);
+    return () => window.clearTimeout(timer);
   }, [activeTab]);
 
   const [settings, setSettings] = useState<AppSettings>(() => {
@@ -716,25 +802,23 @@ export function App() {
   );
 
   const handleShellPrefetch = useCallback((e: SyntheticEvent<HTMLElement>) => {
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
-    const navBtn = target.closest<HTMLElement>('[data-testid^="sidebar-nav-"]');
-    if (navBtn) {
-      const tabCandidate = navBtn.getAttribute('data-testid')?.slice('sidebar-nav-'.length);
-      if (tabCandidate && isValidAppTab(tabCandidate)) {
-        prefetchTabChunk(tabCandidate);
-      }
-      return;
-    }
-    const footer = target.closest<HTMLElement>('.sidebar-footer');
-    if (footer) {
-      const footerItem = target.closest<HTMLElement>('.sidebar-nav-item');
-      const footerItems = footer.querySelectorAll('.sidebar-nav-item');
-      if (footerItem && footerItems.length > 0 && footerItem === footerItems[footerItems.length - 1]) {
-        prefetchTabChunk('settings');
-      }
+    if (prefetchedTabs.size >= IDLE_PREFETCH_ORDER.length) return;
+    const resolved = resolveSidebarNavButton(e.target as HTMLElement | null);
+    if (resolved) {
+      void prefetchTabChunk(resolved.tab);
     }
   }, []);
+
+  const handleShellPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const resolved = resolveSidebarNavButton(e.target as HTMLElement | null);
+      if (!resolved) return;
+      if ((resolved.button as HTMLButtonElement).disabled) return;
+      handleSelectTab(resolved.tab);
+    },
+    [handleSelectTab]
+  );
 
   const handleAskAiExplain = useCallback(
     (req: Omit<ExplainNuanceRequest, 'id'>) => {
@@ -985,6 +1069,7 @@ export function App() {
       className="contents"
       onMouseOver={handleShellPrefetch}
       onFocus={handleShellPrefetch}
+      onPointerDown={handleShellPointerDown}
     >
     <AppShell<AppTab>
       theme={theme}
@@ -1106,12 +1191,12 @@ export function App() {
     >
       <main className="flex-1 overflow-hidden flex flex-col relative">
         <AppErrorBoundary variant="embedded" resetKey={activeTab} appTitle={t('nav.brandTitle')}>
-          <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-            {visitedTabs.has('ocr') && (
-              <div
-                className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'ocr' ? '' : 'hidden'}`}
-                style={{ display: activeTab === 'ocr' ? undefined : 'none' }}
-              >
+          {visitedTabs.has('ocr') && (
+            <div
+              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'ocr' ? '' : 'hidden'}`}
+              style={{ display: activeTab === 'ocr' ? undefined : 'none' }}
+            >
+              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
                 <OcrView
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
@@ -1124,14 +1209,16 @@ export function App() {
                   onShowToast={showToast}
                   onOpenLogViewer={handleOpenLogViewer}
                 />
-              </div>
-            )}
+              </Suspense>
+            </div>
+          )}
 
-            {visitedTabs.has('subtitles') && (
-              <div
-                className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'subtitles' ? '' : 'hidden'}`}
-                style={{ display: activeTab === 'subtitles' ? undefined : 'none' }}
-              >
+          {visitedTabs.has('subtitles') && (
+            <div
+              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'subtitles' ? '' : 'hidden'}`}
+              style={{ display: activeTab === 'subtitles' ? undefined : 'none' }}
+            >
+              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
                 <SubtitleView
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
@@ -1141,42 +1228,48 @@ export function App() {
                   onGoBack={handleGoBack}
                   onAskAiExplain={handleAskAiExplain}
                 />
-              </div>
-            )}
+              </Suspense>
+            </div>
+          )}
 
-            {visitedTabs.has('chat') && (
-              <div
-                className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'chat' ? '' : 'hidden'}`}
-                style={{ display: activeTab === 'chat' ? undefined : 'none' }}
-              >
+          {visitedTabs.has('chat') && (
+            <div
+              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'chat' ? '' : 'hidden'}`}
+              style={{ display: activeTab === 'chat' ? undefined : 'none' }}
+            >
+              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
                 <ChatView
                   settings={settings}
                   pendingExplainRequest={pendingExplainRequest}
                   onConsumeExplainRequest={handleConsumeExplainRequest}
                   onQuickAddGlossary={handleQuickAddGlossary}
                 />
-              </div>
-            )}
+              </Suspense>
+            </div>
+          )}
 
-            {visitedTabs.has('benchmarks') && (
-              <div
-                className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'benchmarks' ? '' : 'hidden'}`}
-                style={{ display: activeTab === 'benchmarks' ? undefined : 'none' }}
-              >
+          {visitedTabs.has('benchmarks') && (
+            <div
+              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'benchmarks' ? '' : 'hidden'}`}
+              style={{ display: activeTab === 'benchmarks' ? undefined : 'none' }}
+            >
+              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
                 <BenchmarkView
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
                   onShowToast={showToast}
                   onNavigateSettings={handleNavigateSettingsTab}
                 />
-              </div>
-            )}
+              </Suspense>
+            </div>
+          )}
 
-            {visitedTabs.has('history') && (
-              <div
-                className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'history' ? '' : 'hidden'}`}
-                style={{ display: activeTab === 'history' ? undefined : 'none' }}
-              >
+          {visitedTabs.has('history') && (
+            <div
+              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'history' ? '' : 'hidden'}`}
+              style={{ display: activeTab === 'history' ? undefined : 'none' }}
+            >
+              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
                 <HistoryView
                   history={history}
                   onClearHistory={handleClearHistory}
@@ -1192,14 +1285,16 @@ export function App() {
                   isActive={activeTab === 'history'}
                   onAddToBenchmark={handleAddHistoryToBenchmark}
                 />
-              </div>
-            )}
+              </Suspense>
+            </div>
+          )}
 
-            {visitedTabs.has('settings') && (
-              <div
-                className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'settings' ? '' : 'hidden'}`}
-                style={{ display: activeTab === 'settings' ? undefined : 'none' }}
-              >
+          {visitedTabs.has('settings') && (
+            <div
+              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'settings' ? '' : 'hidden'}`}
+              style={{ display: activeTab === 'settings' ? undefined : 'none' }}
+            >
+              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
                 <SettingsView
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
@@ -1211,9 +1306,9 @@ export function App() {
                   onNavigate={handleNavigateSettings}
                   onOpenLogViewer={handleOpenLogViewer}
                 />
-              </div>
-            )}
-          </Suspense>
+              </Suspense>
+            </div>
+          )}
         </AppErrorBoundary>
       </main>
     </AppShell>
