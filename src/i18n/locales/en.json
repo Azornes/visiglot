@@ -18,7 +18,8 @@
       "tts": "Speech Synthesis (TTS)",
       "subtitles": "Subtitles",
       "plugins": "Plugins & Extensions",
-      "diagnostics": "Diagnostics & Logs"
+      "diagnostics": "Diagnostics & Logs",
+      "about": "About"
     },
     "openLogsErrorTitle": "Open event log to inspect error details"
   },
@@ -1309,6 +1310,15 @@
     "appearanceSearchDesc": "Theme, accent color, font scale, contrast, and sidebar layout",
     "backupDesc": "Export or restore all settings, hotkeys, regex rules, and presets as JSON",
     "backupTitle": "Backup & Restore Profile",
+    "aboutDescription": "High-performance desktop studio for screen OCR, live in-place translation, voice dictation, and subtitle processing powered by Tauri 2 and Rust.",
+    "aboutIssuesDesc": "Report bugs, suggest features, or track upcoming improvements",
+    "aboutIssuesLabel": "Issue Tracker",
+    "aboutRepoDesc": "Main desktop application source code, releases, and documentation",
+    "aboutRepoLabel": "Visiglot (GitHub)",
+    "aboutSearchDesc": "Application version, license, author, shared-ui version, and project links",
+    "aboutSharedUiDesc": "Shared React 19 + Tailwind v4 UI components, themes, and i18n primitives",
+    "aboutSharedUiLabel": "shared-ui (GitHub)",
+    "aboutSubtitle": "OCR, live translation, and subtitle studio",
     "diagnosticsSearchDesc": "Event logs, app version, hardware info, and diagnostic reports",
     "downloadingModel": "Downloading model...",
     "edgeLangUnsupported": "Edge On-Device speech does not support language \"{{lang}}\".",
@@ -3053,6 +3063,7 @@
       "settingsHotkeysDesc": "Global capture, overlay, and dictation keyboard shortcuts",
       "settingsPluginsDesc": "Installed extensions, community marketplace, and custom plugins",
       "settingsDiagnosticsDesc": "System info, GPU status, and diagnostic report export",
+      "settingsAboutDesc": "Application version, license, shared-ui info, and project links",
       "toggleThemeTitle": "Toggle Light / Dark Theme",
       "switchToLight": "Switch interface to Light mode",
       "switchToDark": "Switch interface to Dark mode",

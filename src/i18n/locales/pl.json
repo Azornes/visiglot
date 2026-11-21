@@ -18,7 +18,8 @@
       "tts": "Synteza mowy (TTS)",
       "subtitles": "Napisy filmowe",
       "plugins": "Wtyczki i Rozszerzenia",
-      "diagnostics": "Diagnostyka i Logi"
+      "diagnostics": "Diagnostyka i Logi",
+      "about": "O programie"
     },
     "openLogsErrorTitle": "Otwórz dziennik zdarzeń, aby sprawdzić szczegóły błędu"
   },
@@ -1310,6 +1311,15 @@
     "appearanceSearchDesc": "Motyw, kolor akcentu, skala czcionek, kontrast i układ paska bocznego",
     "backupDesc": "Eksportuj lub przywróć ustawienia, skróty, reguły Regex i presety jako JSON",
     "backupTitle": "Kopia zapasowa i przywracanie profilu",
+    "aboutDescription": "Wydajna aplikacja desktopowa do OCR ekranu, tłumaczenia na żywo, dyktowania głosem i obróbki napisów oparta na Tauri 2 i Rust.",
+    "aboutIssuesDesc": "Zgłaszaj błędy, proponuj nowe funkcje lub śledź postęp prac",
+    "aboutIssuesLabel": "Zgłoszenia błędów (Issues)",
+    "aboutRepoDesc": "Kod źródłowy głównej aplikacji desktopowej, wydania i dokumentacja",
+    "aboutRepoLabel": "Visiglot (GitHub)",
+    "aboutSearchDesc": "Wersja aplikacji, licencja, autor, wersja shared-ui oraz linki projektu",
+    "aboutSharedUiDesc": "Współdzielone komponenty UI React 19 + Tailwind v4, motywy i tłumaczenia",
+    "aboutSharedUiLabel": "shared-ui (GitHub)",
+    "aboutSubtitle": "Studio OCR, tłumaczeń na żywo i napisów",
     "diagnosticsSearchDesc": "Dziennik zdarzeń, wersja aplikacji, informacje o sprzęcie i raporty diagnostyczne",
     "downloadingModel": "Pobieranie modelu...",
     "edgeLangUnsupported": "Rozpoznawanie mowy Edge On-Device nie obsługuje języka „{{lang}}”.",
@@ -3053,6 +3063,7 @@
       "settingsHotkeysDesc": "Globalne skróty przechwytywania, nakładki i dyktowania",
       "settingsPluginsDesc": "Zainstalowane rozszerzenia, katalog wtyczek i własne dodatki",
       "settingsDiagnosticsDesc": "Informacje o systemie, GPU i eksport raportu diagnostycznego",
+      "settingsAboutDesc": "Wersja aplikacji, licencja, informacje o shared-ui oraz linki projektu",
       "toggleThemeTitle": "Przełącz motyw Jasny / Ciemny",
       "switchToLight": "Przełącz interfejs na tryb jasny",
       "switchToDark": "Przełącz interfejs na tryb ciemny",

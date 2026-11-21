@@ -25,7 +25,8 @@ export type SettingsTabId =
   | 'tts'
   | 'subtitles'
   | 'plugins'
-  | 'diagnostics';
+  | 'diagnostics'
+  | 'about';
 
 export type PluginSubTabId = 'installed' | 'marketplace';
 
@@ -69,6 +70,7 @@ export const VALID_SETTINGS_TABS: SettingsTabId[] = [
   'subtitles',
   'plugins',
   'diagnostics',
+  'about',
 ];
 
 export const DEFAULT_SETTINGS_TAB: SettingsTabId = 'appearance';
