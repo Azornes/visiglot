@@ -266,7 +266,7 @@ push_repo() {
   GIT_TERMINAL_PROMPT=0 git -C "$dir" \
     -c "url.https://x-access-token:${GITHUB_SECRET}@github.com/.insteadOf=https://github.com/" \
     -c "url.https://x-access-token:${GITHUB_SECRET}@github.com/.insteadOf=git@github.com:" \
-    push -u "$PUSH_REMOTE" "HEAD:${branch}"
+    push -u --follow-tags "$PUSH_REMOTE" "HEAD:${branch}"
 }
 
 # --status mode: fast pre-commit overview in 1 tool call
