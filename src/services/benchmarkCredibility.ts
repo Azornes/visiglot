@@ -13,6 +13,8 @@ import {
   computeCer,
   computeChrfScore,
   computeRectOverflowPct,
+  findPairwiseTextOverlaps,
+  normalizeCompareText,
 } from './benchmark/pureMetrics.ts';
 
 // ---------------------------------------------------------------------------
@@ -1482,10 +1484,6 @@ const CANONICAL_ENGINE_PRIORITY = [
   'LibreTranslate',
 ];
 
-function normalizeCloneCompare(text: string): string {
-  return (text || '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
 export function analyzeTranslatorCloneOverlap(
   profilesSamples: ReadonlyArray<{
     id: string;
@@ -1494,61 +1492,24 @@ export function analyzeTranslatorCloneOverlap(
   }>
 ): Record<string, TranslatorCloneAnalysis> {
   const tested = profilesSamples.filter((e) => e.tested && Object.keys(e.samples).length >= 5);
-  const priorityScore = (id: string) => {
-    const idx = CANONICAL_ENGINE_PRIORITY.indexOf(id);
-    return idx >= 0 ? idx : 1000;
-  };
-  const ordered = [...tested].sort((a, b) => {
-    const pa = priorityScore(a.id);
-    const pb = priorityScore(b.id);
-    if (pa !== pb) return pa - pb;
-    const ca = Object.keys(a.samples).length;
-    const cb = Object.keys(b.samples).length;
-    if (cb !== ca) return cb - ca;
-    return a.id.localeCompare(b.id);
+  const matches = findPairwiseTextOverlaps(tested, {
+    canonicalPriority: CANONICAL_ENGINE_PRIORITY,
+    minCompared: 5,
+    getSamples: (item) => item.samples,
+    tieBreaker: (a, b) => Object.keys(b.samples).length - Object.keys(a.samples).length,
+    isMatch: (stats) => stats.exactPct >= 85 || (stats.exactPct >= 65 && stats.avgSimilarity >= 96),
   });
 
   const result: Record<string, TranslatorCloneAnalysis> = {};
-
-  for (let i = 0; i < ordered.length; i++) {
-    for (let j = i + 1; j < ordered.length; j++) {
-      const canonical = ordered[i];
-      const suspect = ordered[j];
-      if (result[suspect.id]) continue;
-
-      let compared = 0;
-      let exact = 0;
-      let chrfSum = 0;
-      for (const [key, canonOut] of Object.entries(canonical.samples)) {
-        const suspOut = suspect.samples[key];
-        const normC = normalizeCloneCompare(canonOut);
-        const normS = normalizeCloneCompare(suspOut || '');
-        if (!normC || !normS) continue;
-        compared++;
-        if (normC === normS) {
-          exact++;
-          chrfSum += 100;
-        } else {
-          chrfSum += computeChrfScore(normS, normC);
-        }
-      }
-
-      if (compared >= 5) {
-        const exactPct = Math.round((exact / compared) * 100);
-        const avgSim = chrfSum / compared;
-        if (exactPct >= 85 || (exactPct >= 65 && avgSim >= 96)) {
-          result[suspect.id] = {
-            engineId: suspect.id,
-            cloneOfEngineId: canonical.id,
-            overlapPct: exactPct,
-            comparedSamples: compared,
-            exactMatches: exact,
-          };
-        }
-      }
-    }
+  for (const [id, match] of Object.entries(matches)) {
+    result[id] = {
+      engineId: match.suspectId,
+      cloneOfEngineId: match.canonicalId,
+      overlapPct: match.exactPct,
+      comparedSamples: match.comparedCount,
+      exactMatches: match.exactMatches,
+    };
   }
-
   return result;
 }
 
@@ -1777,7 +1738,7 @@ export function evaluateContrastivePairs(params: {
       pair.variantB
     );
     const distinctTranslations =
-      Boolean(outA && outB) && normalizeCloneCompare(outA) !== normalizeCloneCompare(outB);
+      Boolean(outA && outB) && normalizeCompareText(outA) !== normalizeCompareText(outB);
 
     const passed = resA.valid && resB.valid && distinctTranslations;
     if (passed) passedCount++;

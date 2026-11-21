@@ -131,3 +131,96 @@ export function computeChrfScore(hypothesis: string, reference: string): number 
   if (validOrders === 0) return 0;
   return Number(((totalF / validOrders) * 100).toFixed(1));
 }
+
+export function normalizeCompareText(text: string): string {
+  return (text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export interface PairwiseOverlapStats {
+  comparedCount: number;
+  exactMatches: number;
+  exactPct: number;
+  avgSimilarity: number;
+}
+
+export interface PairwiseOverlapMatch extends PairwiseOverlapStats {
+  suspectId: string;
+  canonicalId: string;
+}
+
+export function findPairwiseTextOverlaps<T extends { id: string }>(
+  candidates: readonly T[],
+  options: {
+    canonicalPriority: readonly string[];
+    minCompared: number;
+    getSamples: (item: T) => Readonly<Record<string, string | null | undefined>>;
+    isMatch: (stats: PairwiseOverlapStats) => boolean;
+    tieBreaker?: (a: T, b: T) => number;
+  }
+): Record<string, PairwiseOverlapMatch> {
+  const priorityScore = (id: string) => {
+    const idx = options.canonicalPriority.indexOf(id);
+    return idx >= 0 ? idx : 1000;
+  };
+
+  const ordered = [...candidates].sort((a, b) => {
+    const pa = priorityScore(a.id);
+    const pb = priorityScore(b.id);
+    if (pa !== pb) return pa - pb;
+    if (options.tieBreaker) {
+      const tie = options.tieBreaker(a, b);
+      if (tie !== 0) return tie;
+    }
+    return a.id.localeCompare(b.id);
+  });
+
+  const sampleMaps = ordered.map((item) => options.getSamples(item));
+  const result: Record<string, PairwiseOverlapMatch> = {};
+
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      const canonical = ordered[i];
+      const suspect = ordered[j];
+      if (result[suspect.id]) continue;
+
+      const canonicalSamples = sampleMaps[i];
+      const suspectSamples = sampleMaps[j];
+
+      let comparedCount = 0;
+      let exactMatches = 0;
+      let simSum = 0;
+
+      for (const [key, canonRaw] of Object.entries(canonicalSamples)) {
+        const normC = normalizeCompareText(canonRaw || '');
+        const normS = normalizeCompareText(suspectSamples[key] || '');
+        if (!normC || !normS) continue;
+        comparedCount++;
+        if (normC === normS) {
+          exactMatches++;
+          simSum += 100;
+        } else {
+          simSum += computeChrfScore(normS, normC);
+        }
+      }
+
+      if (comparedCount >= options.minCompared) {
+        const stats: PairwiseOverlapStats = {
+          comparedCount,
+          exactMatches,
+          exactPct: Math.round((exactMatches / comparedCount) * 100),
+          avgSimilarity: simSum / comparedCount,
+        };
+        if (options.isMatch(stats)) {
+          result[suspect.id] = {
+            suspectId: suspect.id,
+            canonicalId: canonical.id,
+            ...stats,
+          };
+        }
+      }
+    }
+  }
+
+  return result;
+}
+

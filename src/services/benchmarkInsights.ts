@@ -1,4 +1,4 @@
-import { computeChrfScore } from './benchmark/pureMetrics.ts';
+import { computeChrfScore, findPairwiseTextOverlaps } from './benchmark/pureMetrics.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Score Attribution & Tail Latency Stability (P95 / P50)
@@ -244,13 +244,6 @@ const CANONICAL_OCR_PRIORITY = [
   'tesseract',
 ];
 
-function normalizeOcrCompare(text: string): string {
-  return (text || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-}
-
 export function analyzeOcrSimilarityOverlap(
   profilesScenes: ReadonlyArray<{
     id: string;
@@ -266,56 +259,30 @@ export function analyzeOcrSimilarityOverlap(
       Object.values(e.scenes).filter((s) => s?.success && s.recognizedText?.trim()).length >= 4
   );
 
-  const priorityScore = (id: string) => {
-    const idx = CANONICAL_OCR_PRIORITY.indexOf(id);
-    return idx >= 0 ? idx : 1000;
-  };
-  const ordered = [...tested].sort((a, b) => {
-    const pa = priorityScore(a.id);
-    const pb = priorityScore(b.id);
-    if (pa !== pb) return pa - pb;
-    return a.id.localeCompare(b.id);
+  const matches = findPairwiseTextOverlaps(tested, {
+    canonicalPriority: CANONICAL_OCR_PRIORITY,
+    minCompared: 4,
+    getSamples: (item) => {
+      const out: Record<string, string> = {};
+      for (const [sceneId, scene] of Object.entries(item.scenes)) {
+        if (sceneId.startsWith('scene_') && scene?.success) {
+          out[sceneId] = scene.recognizedText;
+        }
+      }
+      return out;
+    },
+    isMatch: (stats) => Math.round(stats.avgSimilarity) >= 92,
   });
 
   const result: Record<string, OcrSimilarityAnalysis> = {};
-
-  for (let i = 0; i < ordered.length; i++) {
-    for (let j = i + 1; j < ordered.length; j++) {
-      const canonical = ordered[i];
-      const suspect = ordered[j];
-      if (result[suspect.id]) continue;
-
-      let compared = 0;
-      let simSum = 0;
-      for (const [sceneId, sCan] of Object.entries(canonical.scenes)) {
-        if (!sceneId.startsWith('scene_') || !sCan?.success) continue;
-        const sSusp = suspect.scenes[sceneId];
-        if (!sSusp?.success) continue;
-        const normC = normalizeOcrCompare(sCan.recognizedText);
-        const normS = normalizeOcrCompare(sSusp.recognizedText);
-        if (!normC || !normS) continue;
-        compared++;
-        if (normC === normS) {
-          simSum += 100;
-        } else {
-          simSum += computeChrfScore(normS, normC);
-        }
-      }
-
-      if (compared >= 4) {
-        const similarityPct = Math.round(simSum / compared);
-        if (similarityPct >= 92) {
-          result[suspect.id] = {
-            engineId: suspect.id,
-            similarToEngineId: canonical.id,
-            similarityPct,
-            comparedScenes: compared,
-          };
-        }
-      }
-    }
+  for (const [id, match] of Object.entries(matches)) {
+    result[id] = {
+      engineId: match.suspectId,
+      similarToEngineId: match.canonicalId,
+      similarityPct: Math.round(match.avgSimilarity),
+      comparedScenes: match.comparedCount,
+    };
   }
-
   return result;
 }
 
