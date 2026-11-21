@@ -25,7 +25,7 @@ interface ActiveSelectionState {
   position: FloatingToolbarPosition;
 }
 
-export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
+export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = React.memo(({
   containerRef,
   sourceLang,
   ttsSettings,
@@ -38,6 +38,7 @@ export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inspectRafRef = useRef<number | null>(null);
 
   const dismiss = useCallback(() => {
     setSelectionState(null);
@@ -46,8 +47,8 @@ export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
 
   const inspectSelection = useCallback(() => {
     const container = containerRef.current;
-    if (!container || typeof window === 'undefined') {
-      setSelectionState(null);
+    if (!container || container.offsetParent === null || typeof window === 'undefined') {
+      setSelectionState((prev) => (prev ? null : prev));
       return;
     }
 
@@ -148,13 +149,29 @@ export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
     setCopied(false);
   }, [containerRef]);
 
+  const isToolbarOpen = selectionState !== null;
+
   useEffect(() => {
+    const scheduleInspect = () => {
+      const container = containerRef.current;
+      if (!container || container.offsetParent === null) return;
+      if (inspectRafRef.current !== null) {
+        cancelAnimationFrame(inspectRafRef.current);
+      }
+      inspectRafRef.current = requestAnimationFrame(() => {
+        inspectRafRef.current = null;
+        inspectSelection();
+      });
+    };
+
     const handleMouseUp = (e: MouseEvent) => {
       if (toolbarRef.current && e.target instanceof Node && toolbarRef.current.contains(e.target)) {
         return;
       }
+      const container = containerRef.current;
+      if (!container || container.offsetParent === null) return;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
-      requestAnimationFrame(() => inspectSelection());
+      scheduleInspect();
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -164,9 +181,27 @@ export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
       }
       if (e.shiftKey || e.key === 'a' || e.key === 'A') {
         lastPointerRef.current = null;
-        requestAnimationFrame(() => inspectSelection());
+        scheduleInspect();
       }
     };
+
+    document.addEventListener('mouseup', handleMouseUp);
+    document.addEventListener('keyup', handleKeyUp);
+
+    return () => {
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.removeEventListener('keyup', handleKeyUp);
+      if (inspectRafRef.current !== null) {
+        cancelAnimationFrame(inspectRafRef.current);
+        inspectRafRef.current = null;
+      }
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, [containerRef, inspectSelection, dismiss]);
+
+  // Attach dismissal listeners (mousedown + capture-phase scroll) ONLY while the floating toolbar is open
+  useEffect(() => {
+    if (!isToolbarOpen) return;
 
     const handleMouseDown = (e: MouseEvent) => {
       if (toolbarRef.current && e.target instanceof Node && toolbarRef.current.contains(e.target)) {
@@ -179,19 +214,14 @@ export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
       setSelectionState(null);
     };
 
-    document.addEventListener('mouseup', handleMouseUp);
-    document.addEventListener('keyup', handleKeyUp);
     document.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
 
     return () => {
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.removeEventListener('keyup', handleKeyUp);
       document.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('scroll', handleScroll, true);
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     };
-  }, [inspectSelection, dismiss]);
+  }, [isToolbarOpen]);
 
   if (!selectionState) return null;
 
@@ -291,4 +321,4 @@ export const TextSelectionToolbar: React.FC<TextSelectionToolbarProps> = ({
   );
 
   return typeof document !== 'undefined' ? createPortal(toolbarNode, document.body) : toolbarNode;
-};
+});

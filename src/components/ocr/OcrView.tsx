@@ -64,13 +64,7 @@ import {
   mapMultiTranslationToGridItems,
 } from '../../utils/multiResults';
 import { CopyButton } from '../../shared-ui';
-import {
-  MiddleCardOcr,
-  MiddleCardVoice,
-  MiddleCardGameHook,
-  MiddleCardClipboard,
-  MiddleCardTextInput,
-} from './middleCards';
+import { MiddleCardOcr } from './middleCards/MiddleCardOcr';
 import { useClipboard } from '../../shared-ui';
 import { writeTextToClipboard } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
@@ -153,6 +147,42 @@ const ScreenSelectorModal = lazyWithRetry(
   () => import('./ScreenSelectorModal').then((m) => ({ default: m.ScreenSelectorModal })),
   { label: 'ScreenSelectorModal', reloadPath: '/src/components/ocr/ScreenSelectorModal.tsx' }
 );
+
+const loadMiddleCardVoice = () =>
+  import('./middleCards/MiddleCardVoice').then((m) => ({ default: m.MiddleCardVoice }));
+const loadMiddleCardGameHook = () =>
+  import('./middleCards/MiddleCardGameHook').then((m) => ({ default: m.MiddleCardGameHook }));
+const loadMiddleCardClipboard = () =>
+  import('./middleCards/MiddleCardClipboard').then((m) => ({ default: m.MiddleCardClipboard }));
+const loadMiddleCardTextInput = () =>
+  import('./middleCards/MiddleCardTextInput').then((m) => ({ default: m.MiddleCardTextInput }));
+
+const MiddleCardVoice = lazyWithRetry(loadMiddleCardVoice, {
+  label: 'MiddleCardVoice',
+  reloadPath: '/src/components/ocr/middleCards/MiddleCardVoice.tsx',
+});
+const MiddleCardGameHook = lazyWithRetry(loadMiddleCardGameHook, {
+  label: 'MiddleCardGameHook',
+  reloadPath: '/src/components/ocr/middleCards/MiddleCardGameHook.tsx',
+});
+const MiddleCardClipboard = lazyWithRetry(loadMiddleCardClipboard, {
+  label: 'MiddleCardClipboard',
+  reloadPath: '/src/components/ocr/middleCards/MiddleCardClipboard.tsx',
+});
+const MiddleCardTextInput = lazyWithRetry(loadMiddleCardTextInput, {
+  label: 'MiddleCardTextInput',
+  reloadPath: '/src/components/ocr/middleCards/MiddleCardTextInput.tsx',
+});
+
+const prefetchedInputModes = new Set<OcrInputMode>();
+function prefetchMiddleCard(mode: OcrInputMode) {
+  if (mode === 'screen' || prefetchedInputModes.has(mode)) return;
+  prefetchedInputModes.add(mode);
+  if (mode === 'voice') void loadMiddleCardVoice().catch(() => {});
+  else if (mode === 'game_hook') void loadMiddleCardGameHook().catch(() => {});
+  else if (mode === 'clipboard') void loadMiddleCardClipboard().catch(() => {});
+  else if (mode === 'text') void loadMiddleCardTextInput().catch(() => {});
+}
 
 export const OcrView = memo(({
   settings,
@@ -1477,6 +1507,7 @@ export const OcrView = memo(({
           onUpdateSettings={onUpdateSettings}
           inputMode={inputMode}
           onSelectInputMode={setInputMode}
+          onPrefetchInputMode={prefetchMiddleCard}
           hookStatus={hookStatus}
           isRecording={isRecording}
           recordingSeconds={recordingSeconds}
@@ -1485,60 +1516,7 @@ export const OcrView = memo(({
         />
 
         {/* Card 2: Dynamic Middle Card depending on inputMode */}
-        {inputMode === 'voice' ? (
-          <MiddleCardVoice
-            settings={settings}
-            onUpdateSettings={onUpdateSettings}
-            nativePlugins={nativePlugins}
-            isRecording={isRecording}
-            recordingSeconds={recordingSeconds}
-            audioVolume={audioVolume}
-            setStatusMessage={setStatusMessage}
-            onShowToast={onShowToast}
-          />
-        ) : inputMode === 'game_hook' ? (
-          <MiddleCardGameHook
-            settings={settings}
-            onUpdateSettings={onUpdateSettings}
-            hookStatus={hookStatus}
-            hookableProcesses={hookableProcesses}
-            isFetchingProcesses={isFetchingProcesses}
-            onRefreshProcesses={refreshHookableProcesses}
-            onAttachProcess={handleAttachProcess}
-            onDetachProcess={handleDetachProcess}
-            onOpenFullModal={() => {
-              setShowHookModal(true);
-              refreshHookableProcesses();
-            }}
-            ocrText={ocrText}
-            setStatusMessage={setStatusMessage}
-            onShowToast={onShowToast}
-          />
-        ) : inputMode === 'clipboard' ? (
-          <MiddleCardClipboard
-            settings={settings}
-            onUpdateSettings={onUpdateSettings}
-            onTranslateClipboardNow={handleTranslateClipboardNow}
-            setStatusMessage={setStatusMessage}
-            onShowToast={onShowToast}
-          />
-        ) : inputMode === 'text' ? (
-          <MiddleCardTextInput
-            settings={settings}
-            onUpdateSettings={onUpdateSettings}
-            ocrText={ocrText}
-            setOcrText={setOcrText}
-            onTranslateNow={(textToTrans) => {
-              if (textToTrans) {
-                void runTranslation(textToTrans);
-              } else {
-                void handleStart();
-              }
-            }}
-            setStatusMessage={setStatusMessage}
-            onShowToast={onShowToast}
-          />
-        ) : (
+        {inputMode === 'screen' ? (
           <MiddleCardOcr
             settings={settings}
             onUpdateSettings={onUpdateSettings}
@@ -1560,6 +1538,63 @@ export const OcrView = memo(({
             onShowToast={onShowToast}
             toggleMultiOcrEngine={toggleMultiOcrEngine}
           />
+        ) : (
+          <Suspense fallback={<div className="dense-card flex flex-col h-full min-w-0" />}>
+            {inputMode === 'voice' ? (
+              <MiddleCardVoice
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                nativePlugins={nativePlugins}
+                isRecording={isRecording}
+                recordingSeconds={recordingSeconds}
+                audioVolume={audioVolume}
+                setStatusMessage={setStatusMessage}
+                onShowToast={onShowToast}
+              />
+            ) : inputMode === 'game_hook' ? (
+              <MiddleCardGameHook
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                hookStatus={hookStatus}
+                hookableProcesses={hookableProcesses}
+                isFetchingProcesses={isFetchingProcesses}
+                onRefreshProcesses={refreshHookableProcesses}
+                onAttachProcess={handleAttachProcess}
+                onDetachProcess={handleDetachProcess}
+                onOpenFullModal={() => {
+                  setShowHookModal(true);
+                  refreshHookableProcesses();
+                }}
+                ocrText={ocrText}
+                setStatusMessage={setStatusMessage}
+                onShowToast={onShowToast}
+              />
+            ) : inputMode === 'clipboard' ? (
+              <MiddleCardClipboard
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                onTranslateClipboardNow={handleTranslateClipboardNow}
+                setStatusMessage={setStatusMessage}
+                onShowToast={onShowToast}
+              />
+            ) : (
+              <MiddleCardTextInput
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                ocrText={ocrText}
+                setOcrText={setOcrText}
+                onTranslateNow={(textToTrans) => {
+                  if (textToTrans) {
+                    void runTranslation(textToTrans);
+                  } else {
+                    void handleStart();
+                  }
+                }}
+                setStatusMessage={setStatusMessage}
+                onShowToast={onShowToast}
+              />
+            )}
+          </Suspense>
         )}
 
         {/* Card 3: Translation Provider & Language Selection */}

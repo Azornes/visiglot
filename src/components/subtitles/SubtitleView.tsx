@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { memo, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { memo, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   FileText,
   FolderOpen,
@@ -16,21 +16,10 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
-import { SubtitleQaPanel } from './SubtitleQaPanel';
-import { SubtitleTimeShiftBar } from './SubtitleTimeShiftBar';
-import { SubtitleConfirmModals } from './SubtitleConfirmModals';
-import { ManualInputDialog } from './ManualInputDialog';
-import { BulkPasteDialog } from './BulkPasteDialog';
-import { FindDialog } from './FindDialog';
-import { DualSubSettingsDialog } from './DualSubSettingsDialog';
-import { QueuePanel } from './QueuePanel';
-import { GoToLineDialog } from './GoToLineDialog';
-import { ShiftLinesDialog } from './ShiftLinesDialog';
 import { SubtitleHeaderToolbar } from './SubtitleHeaderToolbar';
-import { VideoExtractDialog } from './VideoExtractDialog';
 import { useSubtitleTranslation } from './useSubtitleTranslation';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
-import { soundEffects } from '../../shared-ui';
+import { lazyWithRetry, soundEffects } from '../../shared-ui';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,
@@ -58,6 +47,51 @@ import {
   applySubtitleRedo,
   type SubtitleUndoState,
 } from '../../services/subtitleUndo';
+
+const ManualInputDialog = lazyWithRetry(
+  () => import('./ManualInputDialog').then((m) => ({ default: m.ManualInputDialog })),
+  { label: 'ManualInputDialog', reloadPath: '/src/components/subtitles/ManualInputDialog.tsx' }
+);
+const VideoExtractDialog = lazyWithRetry(
+  () => import('./VideoExtractDialog').then((m) => ({ default: m.VideoExtractDialog })),
+  { label: 'VideoExtractDialog', reloadPath: '/src/components/subtitles/VideoExtractDialog.tsx' }
+);
+const BulkPasteDialog = lazyWithRetry(
+  () => import('./BulkPasteDialog').then((m) => ({ default: m.BulkPasteDialog })),
+  { label: 'BulkPasteDialog', reloadPath: '/src/components/subtitles/BulkPasteDialog.tsx' }
+);
+const FindDialog = lazyWithRetry(
+  () => import('./FindDialog').then((m) => ({ default: m.FindDialog })),
+  { label: 'FindDialog', reloadPath: '/src/components/subtitles/FindDialog.tsx' }
+);
+const DualSubSettingsDialog = lazyWithRetry(
+  () => import('./DualSubSettingsDialog').then((m) => ({ default: m.DualSubSettingsDialog })),
+  { label: 'DualSubSettingsDialog', reloadPath: '/src/components/subtitles/DualSubSettingsDialog.tsx' }
+);
+const GoToLineDialog = lazyWithRetry(
+  () => import('./GoToLineDialog').then((m) => ({ default: m.GoToLineDialog })),
+  { label: 'GoToLineDialog', reloadPath: '/src/components/subtitles/GoToLineDialog.tsx' }
+);
+const ShiftLinesDialog = lazyWithRetry(
+  () => import('./ShiftLinesDialog').then((m) => ({ default: m.ShiftLinesDialog })),
+  { label: 'ShiftLinesDialog', reloadPath: '/src/components/subtitles/ShiftLinesDialog.tsx' }
+);
+const SubtitleConfirmModals = lazyWithRetry(
+  () => import('./SubtitleConfirmModals').then((m) => ({ default: m.SubtitleConfirmModals })),
+  { label: 'SubtitleConfirmModals', reloadPath: '/src/components/subtitles/SubtitleConfirmModals.tsx' }
+);
+const QueuePanel = lazyWithRetry(
+  () => import('./QueuePanel').then((m) => ({ default: m.QueuePanel })),
+  { label: 'QueuePanel', reloadPath: '/src/components/subtitles/QueuePanel.tsx' }
+);
+const SubtitleTimeShiftBar = lazyWithRetry(
+  () => import('./SubtitleTimeShiftBar').then((m) => ({ default: m.SubtitleTimeShiftBar })),
+  { label: 'SubtitleTimeShiftBar', reloadPath: '/src/components/subtitles/SubtitleTimeShiftBar.tsx' }
+);
+const SubtitleQaPanel = lazyWithRetry(
+  () => import('./SubtitleQaPanel').then((m) => ({ default: m.SubtitleQaPanel })),
+  { label: 'SubtitleQaPanel', reloadPath: '/src/components/subtitles/SubtitleQaPanel.tsx' }
+);
 
 interface SubtitleViewProps {
   settings: AppSettings;
@@ -1326,28 +1360,35 @@ export const SubtitleView = memo(({
     }, 50);
   }, []);
 
-  const translatedCount = project
-    ? project.entries.filter((e) => e.is_translated).length
-    : 0;
+  const translatedCount = useMemo(() => {
+    if (!project) return 0;
+    let count = 0;
+    for (let i = 0; i < project.entries.length; i++) {
+      if (project.entries[i].is_translated) count++;
+    }
+    return count;
+  }, [project]);
   const totalCount = project ? project.entries.length : 0;
   const progressPct = totalCount > 0 ? (translatedCount / totalCount) * 100 : 0;
 
   if (subtitlesSubView === 'manual-input' && showManualInput) {
     return (
       <div className="flex flex-col h-full overflow-hidden p-3 bg-[var(--bg)]">
-        <ManualInputDialog
-          chunk={showManualInput.chunk}
-          rawResponse={showManualInput.rawResponse}
-          errorMessage={showManualInput.errorMessage}
-          initialDraftText={showManualInput.draftText}
-          onDraftChange={handleDraftChange}
-          onSubmit={handleManualInputSubmit}
-          onSkip={handleManualInputSkip}
-          onCancel={handleManualInputCancel}
-          targetLang={settings.translation.target_language}
-          promptProfile={settings.subtitles.prompt_profile}
-          customPrompt={settings.subtitles.custom_prompt}
-        />
+        <Suspense fallback={null}>
+          <ManualInputDialog
+            chunk={showManualInput.chunk}
+            rawResponse={showManualInput.rawResponse}
+            errorMessage={showManualInput.errorMessage}
+            initialDraftText={showManualInput.draftText}
+            onDraftChange={handleDraftChange}
+            onSubmit={handleManualInputSubmit}
+            onSkip={handleManualInputSkip}
+            onCancel={handleManualInputCancel}
+            targetLang={settings.translation.target_language}
+            promptProfile={settings.subtitles.prompt_profile}
+            customPrompt={settings.subtitles.custom_prompt}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -1355,11 +1396,13 @@ export const SubtitleView = memo(({
   if (subtitlesSubView === 'video-extract' && showVideoExtract) {
     return (
       <div className="flex flex-col h-full overflow-hidden p-3 bg-[var(--bg)]">
-        <VideoExtractDialog
-          initialVideoPath={extractVideoPath}
-          onSubtitlesExtracted={handleSubtitlesExtracted}
-          onCancel={handleVideoExtractCancel}
-        />
+        <Suspense fallback={null}>
+          <VideoExtractDialog
+            initialVideoPath={extractVideoPath}
+            onSubtitlesExtracted={handleSubtitlesExtracted}
+            onCancel={handleVideoExtractCancel}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -1423,68 +1466,74 @@ export const SubtitleView = memo(({
         </div>
       )}
 
-      {/* Dialogs */}
-      {showBulkPaste && (
-        <BulkPasteDialog
-          startIndex={selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0}
-          totalSubtitles={project ? project.entries.length : 0}
-          onSubmit={handleBulkPaste}
-          onClose={() => setShowBulkPaste(false)}
-        />
-      )}
+      {/* Dialogs (lazy-loaded and conditionally mounted) */}
+      <Suspense fallback={null}>
+        {showBulkPaste && (
+          <BulkPasteDialog
+            startIndex={selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0}
+            totalSubtitles={project ? project.entries.length : 0}
+            onSubmit={handleBulkPaste}
+            onClose={() => setShowBulkPaste(false)}
+          />
+        )}
 
-      {showFindDialog && (
-        <FindDialog
-          onFind={handleFind}
-          onClose={() => setShowFindDialog(false)}
-        />
-      )}
+        {showFindDialog && (
+          <FindDialog
+            onFind={handleFind}
+            onClose={() => setShowFindDialog(false)}
+          />
+        )}
 
-      {showExportDialog && project && (
-        <DualSubSettingsDialog
-          initialSettings={settings.subtitles}
-          suggestedFileName={resolveSuggestedExportPath({
-            projectSourceFile: project.source_file,
-            originVideoFile: project.origin_video_file,
-            targetLanguage: settings.translation.target_language,
-            format: project.format,
-            mergeDualSubs: settings.subtitles.merge_dual_subs,
-          })}
-          onExport={handleExport}
-          onClose={() => setShowExportDialog(false)}
-        />
-      )}
+        {showExportDialog && project && (
+          <DualSubSettingsDialog
+            initialSettings={settings.subtitles}
+            suggestedFileName={resolveSuggestedExportPath({
+              projectSourceFile: project.source_file,
+              originVideoFile: project.origin_video_file,
+              targetLanguage: settings.translation.target_language,
+              format: project.format,
+              mergeDualSubs: settings.subtitles.merge_dual_subs,
+            })}
+            onExport={handleExport}
+            onClose={() => setShowExportDialog(false)}
+          />
+        )}
 
-      {/* Go to Line Dialog */}
-      <GoToLineDialog
-        isOpen={showGoToLine}
-        onClose={() => setShowGoToLine(false)}
-        maxLine={project ? project.entries.length : 1}
-        onGoToLine={handleGoToLine}
-      />
+        {/* Go to Line Dialog */}
+        {showGoToLine && (
+          <GoToLineDialog
+            isOpen={showGoToLine}
+            onClose={() => setShowGoToLine(false)}
+            maxLine={project ? project.entries.length : 1}
+            onGoToLine={handleGoToLine}
+          />
+        )}
 
-      {/* Shift Lines Dialog (editsub.py functionality) */}
-      {project && (
-        <ShiftLinesDialog
-          isOpen={showShiftLines}
-          onClose={() => setShowShiftLines(false)}
-          entries={project.entries}
-          selectedIndex={selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0}
-          onApplyShift={handleApplyShift}
-        />
-      )}
+        {/* Shift Lines Dialog (editsub.py functionality) */}
+        {project && showShiftLines && (
+          <ShiftLinesDialog
+            isOpen={showShiftLines}
+            onClose={() => setShowShiftLines(false)}
+            entries={project.entries}
+            selectedIndex={selectedIndices.length > 0 ? selectedIndices[0] - 1 : 0}
+            onApplyShift={handleApplyShift}
+          />
+        )}
 
-      {/* Resume, Clear All, and Delete Confirmation Modals */}
-      <SubtitleConfirmModals
-        showResumePrompt={showResumePrompt}
-        onResumeProgress={handleResumeProgress}
-        showClearAllConfirm={showClearAllConfirm}
-        onCloseClearAll={() => setShowClearAllConfirm(false)}
-        onConfirmClearAll={confirmClearAllTranslations}
-        deleteEntriesConfirm={deleteEntriesConfirm}
-        onCloseDeleteEntries={() => setDeleteEntriesConfirm(null)}
-        onConfirmDeleteEntries={confirmDeleteEntries}
-      />
+        {/* Resume, Clear All, and Delete Confirmation Modals */}
+        {(showResumePrompt !== null || showClearAllConfirm || deleteEntriesConfirm !== null) && (
+          <SubtitleConfirmModals
+            showResumePrompt={showResumePrompt}
+            onResumeProgress={handleResumeProgress}
+            showClearAllConfirm={showClearAllConfirm}
+            onCloseClearAll={() => setShowClearAllConfirm(false)}
+            onConfirmClearAll={confirmClearAllTranslations}
+            deleteEntriesConfirm={deleteEntriesConfirm}
+            onCloseDeleteEntries={() => setDeleteEntriesConfirm(null)}
+            onConfirmDeleteEntries={confirmDeleteEntries}
+          />
+        )}
+      </Suspense>
 
       {/* Project Status & Top Control Panel */}
       <SubtitleHeaderToolbar
@@ -1548,48 +1597,50 @@ export const SubtitleView = memo(({
         }
       />
 
-      {/* Optional Queue Drawer */}
-      {showQueuePanel && (
-        <QueuePanel
-          queue={queue}
-          isProcessing={isQueueProcessing}
-          onStartQueue={handleStartQueue}
-          onStopQueue={handleStopQueue}
-          onRemoveItem={(id) => setQueue((prev) => prev.filter((q) => q.id !== id))}
-          onClearQueue={() => setQueue([])}
-          onSelectItem={(filePath) => handleOpenFile(filePath)}
-          onAddFiles={(paths) => {
-            handleProcessDroppedPaths(paths);
-          }}
-        />
-      )}
+      {/* Optional Drawers (lazy-loaded on demand) */}
+      {(showQueuePanel || (project && (showToolsDrawer || showQaPanel))) && (
+        <Suspense fallback={null}>
+          {showQueuePanel && (
+            <QueuePanel
+              queue={queue}
+              isProcessing={isQueueProcessing}
+              onStartQueue={handleStartQueue}
+              onStopQueue={handleStopQueue}
+              onRemoveItem={(id) => setQueue((prev) => prev.filter((q) => q.id !== id))}
+              onClearQueue={() => setQueue([])}
+              onSelectItem={(filePath) => handleOpenFile(filePath)}
+              onAddFiles={(paths) => {
+                handleProcessDroppedPaths(paths);
+              }}
+            />
+          )}
 
-      {/* Optional Timing ±ms, Shared TM & Auto-Glossary Tools Drawer */}
-      {project && showToolsDrawer && (
-        <SubtitleTimeShiftBar
-          selectedCount={selectedIndices.length}
-          untranslatedCount={Math.max(0, totalCount - translatedCount)}
-          tmEntryCount={translationMemory.getStats().entryCount}
-          glossaryCandidates={glossaryCandidates}
-          onShiftTime={handleTimeShift}
-          onApplyTmPrefill={handleApplyTmPrefill}
-          onAddGlossaryCandidate={handleAddDiscoveredGlossary}
-          onClose={() => setShowToolsDrawer(false)}
-        />
-      )}
+          {project && showToolsDrawer && (
+            <SubtitleTimeShiftBar
+              selectedCount={selectedIndices.length}
+              untranslatedCount={Math.max(0, totalCount - translatedCount)}
+              tmEntryCount={translationMemory.getStats().entryCount}
+              glossaryCandidates={glossaryCandidates}
+              onShiftTime={handleTimeShift}
+              onApplyTmPrefill={handleApplyTmPrefill}
+              onAddGlossaryCandidate={handleAddDiscoveredGlossary}
+              onClose={() => setShowToolsDrawer(false)}
+            />
+          )}
 
-      {/* Optional QA Diagnostics Drawer */}
-      {project && showQaPanel && (
-        <SubtitleQaPanel
-          summary={qaSummary}
-          filterOnlyIssues={qaFilterOnlyIssues}
-          onToggleFilterOnlyIssues={() => setQaFilterOnlyIssues((prev) => !prev)}
-          onJumpToRow={handleJumpToQaRow}
-          onAutoFixAll={handleQaAutoFixAll}
-          onShortenHighCps={handleShortenHighCps}
-          shorteningIndex={shorteningRowIndex}
-          onClose={() => setShowQaPanel(false)}
-        />
+          {project && showQaPanel && (
+            <SubtitleQaPanel
+              summary={qaSummary}
+              filterOnlyIssues={qaFilterOnlyIssues}
+              onToggleFilterOnlyIssues={() => setQaFilterOnlyIssues((prev) => !prev)}
+              onJumpToRow={handleJumpToQaRow}
+              onAutoFixAll={handleQaAutoFixAll}
+              onShortenHighCps={handleShortenHighCps}
+              shorteningIndex={shorteningRowIndex}
+              onClose={() => setShowQaPanel(false)}
+            />
+          )}
+        </Suspense>
       )}
 
       {/* Main Table Area */}

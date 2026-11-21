@@ -54,15 +54,14 @@ import {
   resetPluginConfig,
   resolvePluginModelId,
 } from '../../utils/pluginSchemas';
-import { ScaffoldPluginModal } from './ScaffoldPluginModal';
 import type { BackupExportOptions, BackupFeedbackState } from './tabs/GeneralSettingsTab';
 import { SettingsQuickSearch } from './SettingsQuickSearch';
 import { useSettingsAudioTts } from './hooks/useSettingsAudioTts';
 import { useSettingsPluginCatalog } from './hooks/useSettingsPluginCatalog';
 import { logger } from '../../services/logger';
 import { downloadTextFile } from '../../utils/download';
-import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, saveLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { deepEqualJson } from '../../utils/deepEqual';
 import { loadGameProfiles, saveGameProfiles, upsertGameProfile } from '../../utils/gameProfiles';
 import { translationMemory } from '../../utils/translationMemory';
 import { serializeSettingsBackup, parseAndMergeSettingsBackup } from '../../utils/settingsBackup';
@@ -111,6 +110,14 @@ const TtsSettingsTab = lazyWithRetry(
 const PluginsSettingsTab = lazyWithRetry(
   () => import('./tabs/PluginsSettingsTab').then((m) => ({ default: m.PluginsSettingsTab })),
   { label: 'PluginsSettingsTab', reloadPath: '/src/components/settings/tabs/PluginsSettingsTab.tsx' }
+);
+const ScaffoldPluginModal = lazyWithRetry(
+  () => import('./ScaffoldPluginModal').then((m) => ({ default: m.ScaffoldPluginModal })),
+  { label: 'ScaffoldPluginModal', reloadPath: '/src/components/settings/ScaffoldPluginModal.tsx' }
+);
+const LanguagePresetsModal = lazyWithRetry(
+  () => import('../ocr/LanguagePresetsModal').then((m) => ({ default: m.LanguagePresetsModal })),
+  { label: 'LanguagePresetsModal', reloadPath: '/src/components/ocr/LanguagePresetsModal.tsx' }
 );
 
 const DEFAULT_TTS_SETTINGS: TtsSettings = {
@@ -981,7 +988,10 @@ export const SettingsView = memo(({
     );
   };
 
-  const hasUnsavedChanges = JSON.stringify(formData) !== JSON.stringify(settings);
+  const hasUnsavedChanges = useMemo(
+    () => !deepEqualJson(formData, settings),
+    [formData, settings]
+  );
 
   const handleSave = async () => {
     setSettingsErrorBanner(null);
@@ -1718,40 +1728,50 @@ export const SettingsView = memo(({
         </Suspense>
       </SettingsLayout>
 
-      <LanguagePresetsModal
-        isOpen={showLanguagePresetsModal}
-        onClose={() => setShowLanguagePresetsModal(false)}
-        currentFrom={formData.translation.source_language}
-        currentTo={formData.translation.target_language}
-        presets={languagePresets}
-        onSelectPreset={(preset) => {
-          updateSection('translation', {
-            source_language: preset.from,
-            target_language: preset.to,
-          });
-        }}
-      />
+      {showLanguagePresetsModal && (
+        <Suspense fallback={null}>
+          <LanguagePresetsModal
+            isOpen={showLanguagePresetsModal}
+            onClose={() => setShowLanguagePresetsModal(false)}
+            currentFrom={formData.translation.source_language}
+            currentTo={formData.translation.target_language}
+            presets={languagePresets}
+            onSelectPreset={(preset) => {
+              updateSection('translation', {
+                source_language: preset.from,
+                target_language: preset.to,
+              });
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ScaffoldPluginModal
-        isOpen={showScaffoldModal}
-        onClose={() => setShowScaffoldModal(false)}
-        onSuccess={() => {
-          handleReloadPlugins();
-          handleReloadOcr();
-        }}
-      />
+      {showScaffoldModal && (
+        <Suspense fallback={null}>
+          <ScaffoldPluginModal
+            isOpen={showScaffoldModal}
+            onClose={() => setShowScaffoldModal(false)}
+            onSuccess={() => {
+              handleReloadPlugins();
+              handleReloadOcr();
+            }}
+          />
+        </Suspense>
+      )}
 
-      <LogViewerModal
-        isOpen={isPluginLogViewerOpen}
-        onClose={() => setIsPluginLogViewerOpen(false)}
-        initialSearchQuery={pluginLogsFilter}
-        exportFilePrefix="visiglot"
-        onLoadDiagnostics={() => api.getSystemDiagnostics()}
-        onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
-        onOpenLogsFolder={async () => {
-          await api.openLogsFolder();
-        }}
-      />
+      {isPluginLogViewerOpen && (
+        <LogViewerModal
+          isOpen={isPluginLogViewerOpen}
+          onClose={() => setIsPluginLogViewerOpen(false)}
+          initialSearchQuery={pluginLogsFilter}
+          exportFilePrefix="visiglot"
+          onLoadDiagnostics={() => api.getSystemDiagnostics()}
+          onLoadBackendLogs={() => api.getRecentBackendLogs(500)}
+          onOpenLogsFolder={async () => {
+            await api.openLogsFolder();
+          }}
+        />
+      )}
     </>
   );
 });
