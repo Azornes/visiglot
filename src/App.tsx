@@ -32,6 +32,7 @@ import { api } from './api/tauri';
 import { logger, type LogLevel } from './services/logger';
 import {
   AppShell,
+  KeepAliveTabPanel,
   SidebarFooterActions,
   TopNavigation,
   LogViewerModal,
@@ -1096,124 +1097,112 @@ export function App() {
     >
       <main className="flex-1 overflow-hidden flex flex-col relative">
         <AppErrorBoundary variant="embedded" resetKey={activeTab} appTitle={t('nav.brandTitle')}>
-          {visitedTabs.has('ocr') && (
-            <div
-              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'ocr' ? '' : 'hidden'}`}
-              style={{ display: activeTab === 'ocr' ? undefined : 'none' }}
-            >
-              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-                <OcrView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  onAddHistory={handleAddHistory}
-                  onQuickAddGlossary={handleQuickAddGlossary}
-                  onAskAiExplain={handleAskAiExplain}
-                  onStatusChange={setOcrStatus}
-                  initialOcrText={ocrPreloadedText}
-                  onClearInitialOcrText={handleClearInitialOcrText}
-                  onShowToast={showToast}
-                  onOpenLogViewer={handleOpenLogViewer}
-                />
-              </Suspense>
-            </div>
-          )}
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('ocr')}
+            active={activeTab === 'ocr'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <OcrView
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onAddHistory={handleAddHistory}
+              onQuickAddGlossary={handleQuickAddGlossary}
+              onAskAiExplain={handleAskAiExplain}
+              onStatusChange={setOcrStatus}
+              initialOcrText={ocrPreloadedText}
+              onClearInitialOcrText={handleClearInitialOcrText}
+              onShowToast={showToast}
+              onOpenLogViewer={handleOpenLogViewer}
+            />
+          </KeepAliveTabPanel>
 
-          {visitedTabs.has('subtitles') && (
-            <div
-              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'subtitles' ? '' : 'hidden'}`}
-              style={{ display: activeTab === 'subtitles' ? undefined : 'none' }}
-            >
-              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-                <SubtitleView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  isActive={activeTab === 'subtitles'}
-                  subtitlesSubView={currentLocation.subtitlesSubView}
-                  onNavigateSubView={handleNavigateSubtitles}
-                  onGoBack={handleGoBack}
-                  onAskAiExplain={handleAskAiExplain}
-                />
-              </Suspense>
-            </div>
-          )}
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('subtitles')}
+            active={activeTab === 'subtitles'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <SubtitleView
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              isActive={activeTab === 'subtitles'}
+              subtitlesSubView={currentLocation.subtitlesSubView}
+              onNavigateSubView={handleNavigateSubtitles}
+              onGoBack={handleGoBack}
+              onAskAiExplain={handleAskAiExplain}
+            />
+          </KeepAliveTabPanel>
 
-          {visitedTabs.has('chat') && (
-            <div
-              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'chat' ? '' : 'hidden'}`}
-              style={{ display: activeTab === 'chat' ? undefined : 'none' }}
-            >
-              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-                <ChatView
-                  settings={settings}
-                  pendingExplainRequest={pendingExplainRequest}
-                  onConsumeExplainRequest={handleConsumeExplainRequest}
-                  onQuickAddGlossary={handleQuickAddGlossary}
-                />
-              </Suspense>
-            </div>
-          )}
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('chat')}
+            active={activeTab === 'chat'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <ChatView
+              settings={settings}
+              pendingExplainRequest={pendingExplainRequest}
+              onConsumeExplainRequest={handleConsumeExplainRequest}
+              onQuickAddGlossary={handleQuickAddGlossary}
+            />
+          </KeepAliveTabPanel>
 
-          {visitedTabs.has('benchmarks') && (
-            <div
-              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'benchmarks' ? '' : 'hidden'}`}
-              style={{ display: activeTab === 'benchmarks' ? undefined : 'none' }}
-            >
-              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-                <BenchmarkView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  onShowToast={showToast}
-                  onNavigateSettings={handleNavigateSettingsTab}
-                />
-              </Suspense>
-            </div>
-          )}
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('benchmarks')}
+            active={activeTab === 'benchmarks'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <BenchmarkView
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onShowToast={showToast}
+              onNavigateSettings={handleNavigateSettingsTab}
+            />
+          </KeepAliveTabPanel>
 
-          {visitedTabs.has('history') && (
-            <div
-              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'history' ? '' : 'hidden'}`}
-              style={{ display: activeTab === 'history' ? undefined : 'none' }}
-            >
-              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-                <HistoryView
-                  history={history}
-                  onClearHistory={handleClearHistory}
-                  onDeleteItem={handleDeleteHistoryItem}
-                  onDeleteBatchItems={handleDeleteBatchHistoryItems}
-                  onSelectForOcr={handleSelectForOcr}
-                  onToggleFavorite={handleToggleFavorite}
-                  onUpdateTags={handleUpdateHistoryTags}
-                  onRestoreItem={handleRestoreHistoryItem}
-                  onRestoreBatchItems={handleRestoreBatchHistoryItems}
-                  onQuickAddGlossary={handleQuickAddGlossary}
-                  onAskAiExplain={handleAskAiExplain}
-                  isActive={activeTab === 'history'}
-                  onAddToBenchmark={handleAddHistoryToBenchmark}
-                />
-              </Suspense>
-            </div>
-          )}
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('history')}
+            active={activeTab === 'history'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <HistoryView
+              history={history}
+              onClearHistory={handleClearHistory}
+              onDeleteItem={handleDeleteHistoryItem}
+              onDeleteBatchItems={handleDeleteBatchHistoryItems}
+              onSelectForOcr={handleSelectForOcr}
+              onToggleFavorite={handleToggleFavorite}
+              onUpdateTags={handleUpdateHistoryTags}
+              onRestoreItem={handleRestoreHistoryItem}
+              onRestoreBatchItems={handleRestoreBatchHistoryItems}
+              onQuickAddGlossary={handleQuickAddGlossary}
+              onAskAiExplain={handleAskAiExplain}
+              isActive={activeTab === 'history'}
+              onAddToBenchmark={handleAddHistoryToBenchmark}
+            />
+          </KeepAliveTabPanel>
 
-          {visitedTabs.has('settings') && (
-            <div
-              className={`flex-1 h-full min-h-0 flex flex-col ${activeTab === 'settings' ? '' : 'hidden'}`}
-              style={{ display: activeTab === 'settings' ? undefined : 'none' }}
-            >
-              <Suspense fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}>
-                <SettingsView
-                  settings={settings}
-                  onUpdateSettings={handleUpdateSettings}
-                  history={history}
-                  onImportHistoryItems={handleRestoreBatchHistoryItems}
-                  activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
-                  pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
-                  selectedPluginKey={currentLocation.selectedPluginKey ?? null}
-                  onNavigate={handleNavigateSettings}
-                  onOpenLogViewer={handleOpenLogViewer}
-                />
-              </Suspense>
-            </div>
-          )}
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('settings')}
+            active={activeTab === 'settings'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <SettingsView
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              history={history}
+              onImportHistoryItems={handleRestoreBatchHistoryItems}
+              activeTab={currentLocation.settingsTab ?? DEFAULT_SETTINGS_TAB}
+              pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
+              selectedPluginKey={currentLocation.selectedPluginKey ?? null}
+              onNavigate={handleNavigateSettings}
+              onOpenLogViewer={handleOpenLogViewer}
+            />
+          </KeepAliveTabPanel>
         </AppErrorBoundary>
       </main>
     </AppShell>

@@ -39,7 +39,9 @@ import {
   AppearanceSettingsSection,
   DiagnosticsSettingsSection,
   HotkeysSettingsSection,
+  KeepAliveTabPanel,
   SettingsLayout,
+  deepEqualJson,
   lazyWithRetry,
   soundEffects,
   useLazyTabCache,
@@ -62,7 +64,6 @@ import { useSettingsPluginCatalog } from './hooks/useSettingsPluginCatalog';
 import { logger } from '../../services/logger';
 import { downloadTextFile } from '../../utils/download';
 import { loadLanguagePresets, saveLanguagePresets, type LanguagePreset } from '../../utils/languages';
-import { deepEqualJson } from '../../utils/deepEqual';
 import { loadGameProfiles, saveGameProfiles, upsertGameProfile } from '../../utils/gameProfiles';
 import { translationMemory } from '../../utils/translationMemory';
 import { serializeSettingsBackup, parseAndMergeSettingsBackup } from '../../utils/settingsBackup';
@@ -1438,19 +1439,21 @@ export const SettingsView = memo(({
         saveLabel={t('settings.saveSettings')}
         uiScale={uiScale}
         storageKey="visiglot_settings_sidebar_width"
+        contentHeaderSlot={
+          <div className="mb-3 -mx-3">
+            <SettingsQuickSearch
+              onSelectTab={(tabId) =>
+                navigateSettingsView({
+                  settingsTab: tabId,
+                  pluginSubTab: 'installed',
+                  selectedPluginKey: null,
+                  selectedPluginName: null,
+                })
+              }
+            />
+          </div>
+        }
       >
-        <div className="mb-3 -mx-3">
-          <SettingsQuickSearch
-            onSelectTab={(tabId) =>
-              navigateSettingsView({
-                settingsTab: tabId,
-                pluginSubTab: 'installed',
-                selectedPluginKey: null,
-                selectedPluginName: null,
-              })
-            }
-          />
-        </div>
 
         {settingsErrorBanner && (
           <div className="mb-4 px-3.5 py-2.5 rounded-lg border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex items-center justify-between gap-2">
@@ -1469,32 +1472,29 @@ export const SettingsView = memo(({
           </div>
         )}
 
-        {visitedSettingsTabs.has('general') && (
-          <div
-            className={activeTab === 'general' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'general' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <GeneralSettingsTab
-                selectedLang={selectedLang}
-                onLanguageChange={handleLanguageChange}
-                globalModelsDir={formData.global_models_dir || ''}
-                onGlobalModelsDirChange={(val) => {
-                  setFormData((prev) => ({ ...prev, global_models_dir: val }));
-                  onUpdateSettings({ ...formData, global_models_dir: val });
-                }}
-                onExportProfile={handleExportProfile}
-                onImportProfileJson={handleImportProfileJson}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('general')}
+          active={activeTab === 'general'}
+          fallback={tabFallback}
+        >
+          <GeneralSettingsTab
+            selectedLang={selectedLang}
+            onLanguageChange={handleLanguageChange}
+            globalModelsDir={formData.global_models_dir || ''}
+            onGlobalModelsDirChange={(val) => {
+              setFormData((prev) => ({ ...prev, global_models_dir: val }));
+              onUpdateSettings({ ...formData, global_models_dir: val });
+            }}
+            onExportProfile={handleExportProfile}
+            onImportProfileJson={handleImportProfileJson}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('appearance') && (
-          <div
-            className={activeTab === 'appearance' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'appearance' ? undefined : 'none' }}
-          >
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('appearance')}
+          active={activeTab === 'appearance'}
+          useSuspense={false}
+        >
             <AppearanceSettingsSection
               ui={formData.ui}
               onChange={handleAppearanceUiChange}
@@ -1565,14 +1565,13 @@ export const SettingsView = memo(({
                 </div>
               }
             />
-          </div>
-        )}
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('hotkeys') && (
-          <div
-            className={activeTab === 'hotkeys' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'hotkeys' ? undefined : 'none' }}
-          >
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('hotkeys')}
+          active={activeTab === 'hotkeys'}
+          useSuspense={false}
+        >
             <HotkeysSettingsSection
               subtitle={t('settings.hotkeysSubtitle')}
               sectionTitle={t('settings.hotkeysSectionTitle')}
@@ -1623,258 +1622,235 @@ export const SettingsView = memo(({
                 });
               }}
             />
-          </div>
-        )}
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('ocr') && (
-          <div
-            className={activeTab === 'ocr' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'ocr' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <OcrSettingsTab
-                formData={formData}
-                ocrSelectGroups={ocrSelectGroups}
-                dynamicOcrEngines={dynamicOcrEngines}
-                modelStatuses={modelStatuses}
-                modelDownloading={modelDownloading}
-                testFilterInput={testFilterInput}
-                testFilterOutput={testFilterOutput}
-                onTestFilterInputChange={setTestFilterInput}
-                updateSetting={updateSetting}
-                renderActiveEngineCard={renderActiveEngineCard}
-                onNavigateToPluginSettings={navigateToPluginSettings}
-                onDownloadModel={handleDownloadModel}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('ocr')}
+          active={activeTab === 'ocr'}
+          fallback={tabFallback}
+        >
+          <OcrSettingsTab
+            formData={formData}
+            ocrSelectGroups={ocrSelectGroups}
+            dynamicOcrEngines={dynamicOcrEngines}
+            modelStatuses={modelStatuses}
+            modelDownloading={modelDownloading}
+            testFilterInput={testFilterInput}
+            testFilterOutput={testFilterOutput}
+            onTestFilterInputChange={setTestFilterInput}
+            updateSetting={updateSetting}
+            renderActiveEngineCard={renderActiveEngineCard}
+            onNavigateToPluginSettings={navigateToPluginSettings}
+            onDownloadModel={handleDownloadModel}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('translation') && (
-          <div
-            className={activeTab === 'translation' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'translation' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <TranslationSettingsTab
-                formData={formData}
-                dynamicTranslators={dynamicTranslators}
-                nativeTranslatorPlugins={nativeTranslatorPlugins}
-                languagePresets={languagePresets}
-                normalizedTranslationProvider={normalizedTranslationProvider}
-                modelStatuses={modelStatuses}
-                modelDownloading={modelDownloading}
-                updateSetting={updateSetting}
-                updateSection={updateSection}
-                onOpenLanguagePresets={() => setShowLanguagePresetsModal(true)}
-                renderActiveEngineCard={renderActiveEngineCard}
-                onNavigateToLlm={() => navigateSettingsView({ settingsTab: 'llm' })}
-                onNavigateToPluginSettings={navigateToPluginSettings}
-                onNavigateToInstalledPlugins={() =>
-                  navigateSettingsView({
-                    settingsTab: 'plugins',
-                    pluginSubTab: 'installed',
-                    selectedPluginKey: null,
-                    selectedPluginName: null,
-                  })
-                }
-                onDownloadModel={handleDownloadModel}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('translation')}
+          active={activeTab === 'translation'}
+          fallback={tabFallback}
+        >
+          <TranslationSettingsTab
+            formData={formData}
+            dynamicTranslators={dynamicTranslators}
+            nativeTranslatorPlugins={nativeTranslatorPlugins}
+            languagePresets={languagePresets}
+            normalizedTranslationProvider={normalizedTranslationProvider}
+            modelStatuses={modelStatuses}
+            modelDownloading={modelDownloading}
+            updateSetting={updateSetting}
+            updateSection={updateSection}
+            onOpenLanguagePresets={() => setShowLanguagePresetsModal(true)}
+            renderActiveEngineCard={renderActiveEngineCard}
+            onNavigateToLlm={() => navigateSettingsView({ settingsTab: 'llm' })}
+            onNavigateToPluginSettings={navigateToPluginSettings}
+            onNavigateToInstalledPlugins={() =>
+              navigateSettingsView({
+                settingsTab: 'plugins',
+                pluginSubTab: 'installed',
+                selectedPluginKey: null,
+                selectedPluginName: null,
+              })
+            }
+            onDownloadModel={handleDownloadModel}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('llm') && (
-          <div
-            className={activeTab === 'llm' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'llm' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <LlmSettingsTab
-                formData={formData}
-                llmPresetSelectGroups={llmPresetSelectGroups}
-                showApiKey={showApiKey}
-                onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
-                fetchingModels={fetchingModels}
-                llmTesting={llmTesting}
-                llmTestResult={llmTestResult}
-                availableModels={availableModels}
-                grokWebStatus={grokWebStatus}
-                grokWebLoading={grokWebLoading}
-                grokTestLoading={grokTestLoading}
-                grokTestResult={grokTestResult}
-                autoDetectedGrokProfile={autoDetectedGrokProfile}
-                grokCopyLoading={grokCopyLoading}
-                updateSetting={updateSetting}
-                updateSection={updateSection}
-                onSwitchLlmProvider={handleSwitchLlmProvider}
-                onResetLlmProvider={handleResetLlmProvider}
-                onFetchLlmModels={handleFetchLlmModels}
-                onTestLlmConnection={handleTestLlmConnection}
-                onLaunchGrokWeb={handleLaunchGrokWeb}
-                onCheckGrokWebStatus={handleCheckGrokWebStatus}
-                onTestGrokWeb={handleTestGrokWeb}
-                onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
-                onCopyGrokProfile={handleCopyGrokProfile}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('llm')}
+          active={activeTab === 'llm'}
+          fallback={tabFallback}
+        >
+          <LlmSettingsTab
+            formData={formData}
+            llmPresetSelectGroups={llmPresetSelectGroups}
+            showApiKey={showApiKey}
+            onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
+            fetchingModels={fetchingModels}
+            llmTesting={llmTesting}
+            llmTestResult={llmTestResult}
+            availableModels={availableModels}
+            grokWebStatus={grokWebStatus}
+            grokWebLoading={grokWebLoading}
+            grokTestLoading={grokTestLoading}
+            grokTestResult={grokTestResult}
+            autoDetectedGrokProfile={autoDetectedGrokProfile}
+            grokCopyLoading={grokCopyLoading}
+            updateSetting={updateSetting}
+            updateSection={updateSection}
+            onSwitchLlmProvider={handleSwitchLlmProvider}
+            onResetLlmProvider={handleResetLlmProvider}
+            onFetchLlmModels={handleFetchLlmModels}
+            onTestLlmConnection={handleTestLlmConnection}
+            onLaunchGrokWeb={handleLaunchGrokWeb}
+            onCheckGrokWebStatus={handleCheckGrokWebStatus}
+            onTestGrokWeb={handleTestGrokWeb}
+            onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
+            onCopyGrokProfile={handleCopyGrokProfile}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('speech') && (
-          <div
-            className={activeTab === 'speech' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'speech' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <SpeechSettingsTab
-                formData={formData}
-                speechSelectGroups={speechSelectGroups}
-                audioDevices={audioDevices}
-                isLoadingDevices={isLoadingDevices}
-                onRefreshAudioDevices={refreshAudioDevices}
-                edgeModelStatus={edgeModelStatus}
-                isCheckingEdgeModel={isCheckingEdgeModel}
-                isInstallingEdgeModel={isInstallingEdgeModel}
-                edgeModelFeedback={edgeModelFeedback}
-                onCheckEdgeModel={() => handleCheckEdgeModel()}
-                onInstallEdgeModel={() => handleInstallEdgeModel()}
-                isTestingMic={isTestingMic}
-                micVolume={micVolume}
-                onToggleMicTest={handleToggleMicTest}
-                isTestingStt={isTestingStt}
-                sttTestSeconds={sttTestSeconds}
-                onToggleSttTest={handleToggleSttTest}
-                sttFeedback={sttFeedback}
-                updateSetting={updateSetting}
-                renderActiveEngineCard={renderActiveEngineCard}
-                onNavigateToPluginSettings={navigateToPluginSettings}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('speech')}
+          active={activeTab === 'speech'}
+          fallback={tabFallback}
+        >
+          <SpeechSettingsTab
+            formData={formData}
+            speechSelectGroups={speechSelectGroups}
+            audioDevices={audioDevices}
+            isLoadingDevices={isLoadingDevices}
+            onRefreshAudioDevices={refreshAudioDevices}
+            edgeModelStatus={edgeModelStatus}
+            isCheckingEdgeModel={isCheckingEdgeModel}
+            isInstallingEdgeModel={isInstallingEdgeModel}
+            edgeModelFeedback={edgeModelFeedback}
+            onCheckEdgeModel={() => handleCheckEdgeModel()}
+            onInstallEdgeModel={() => handleInstallEdgeModel()}
+            isTestingMic={isTestingMic}
+            micVolume={micVolume}
+            onToggleMicTest={handleToggleMicTest}
+            isTestingStt={isTestingStt}
+            sttTestSeconds={sttTestSeconds}
+            onToggleSttTest={handleToggleSttTest}
+            sttFeedback={sttFeedback}
+            updateSetting={updateSetting}
+            renderActiveEngineCard={renderActiveEngineCard}
+            onNavigateToPluginSettings={navigateToPluginSettings}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('tts') && (
-          <div
-            className={activeTab === 'tts' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'tts' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <TtsSettingsTab
-                formData={formData}
-                ttsSelectGroups={ttsSelectGroups}
-                systemVoices={systemVoices}
-                onRefreshSystemVoices={refreshSystemVoices}
-                allPluginItems={allPluginItems}
-                modelStatuses={modelStatuses}
-                ttsTestText={ttsTestText}
-                onTtsTestTextChange={setTtsTestText}
-                isTestingTts={isTestingTts}
-                onToggleTtsTest={handleToggleTtsTest}
-                ttsFeedback={ttsFeedback}
-                updateSetting={updateSetting}
-                renderActiveEngineCard={renderActiveEngineCard}
-                onNavigateToPluginSettings={navigateToPluginSettings}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('tts')}
+          active={activeTab === 'tts'}
+          fallback={tabFallback}
+        >
+          <TtsSettingsTab
+            formData={formData}
+            ttsSelectGroups={ttsSelectGroups}
+            systemVoices={systemVoices}
+            onRefreshSystemVoices={refreshSystemVoices}
+            allPluginItems={allPluginItems}
+            modelStatuses={modelStatuses}
+            ttsTestText={ttsTestText}
+            onTtsTestTextChange={setTtsTestText}
+            isTestingTts={isTestingTts}
+            onToggleTtsTest={handleToggleTtsTest}
+            ttsFeedback={ttsFeedback}
+            updateSetting={updateSetting}
+            renderActiveEngineCard={renderActiveEngineCard}
+            onNavigateToPluginSettings={navigateToPluginSettings}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('subtitles') && (
-          <div
-            className={activeTab === 'subtitles' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'subtitles' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <SubtitlesSettingsTab
-                subtitles={formData.subtitles}
-                translation={formData.translation}
-                dynamicTranslators={dynamicTranslators}
-                onUpdateSubtitleSetting={(key, value) => updateSetting('subtitles', key, value)}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('subtitles')}
+          active={activeTab === 'subtitles'}
+          fallback={tabFallback}
+        >
+          <SubtitlesSettingsTab
+            subtitles={formData.subtitles}
+            translation={formData.translation}
+            dynamicTranslators={dynamicTranslators}
+            onUpdateSubtitleSetting={(key, value) => updateSetting('subtitles', key, value)}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('plugins') && (
-          <div
-            className={activeTab === 'plugins' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'plugins' ? undefined : 'none' }}
-          >
-            <Suspense fallback={tabFallback}>
-              <PluginsSettingsTab
-                formData={formData}
-                onUpdateSettingsImmediate={(updated) => {
-                  setFormData(updated);
-                  onUpdateSettings(updated);
-                }}
-                onUpdateSettingsPersist={(updated) => {
-                  setFormData(updated);
-                  onUpdateSettings(updated);
-                  api.saveSettings(updated).catch((err) => logger.error('Settings', 'Failed to persist settings', err));
-                }}
-                pluginSubTab={pluginSubTab}
-                allPluginItems={allPluginItems}
-                activePluginDetail={activePluginDetail}
-                pluginUpdates={pluginUpdates}
-                isCheckingUpdates={isCheckingUpdates}
-                updatingPluginId={updatingPluginId}
-                testingPluginId={testingPluginId}
-                pluginTestResults={pluginTestResults}
-                onClearPluginTestResult={(pluginId) => {
-                  setPluginTestResults((prev) => {
-                    const next = { ...prev };
-                    delete next[pluginId];
-                    return next;
-                  });
-                }}
-                isTestingAll={isTestingAll}
-                isReloadingNative={isReloadingNative}
-                isReloadingPlugins={isReloadingPlugins}
-                isReloadingOcr={isReloadingOcr}
-                alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
-                modelStatuses={modelStatuses}
-                modelDownloading={modelDownloading}
-                modelProgresses={modelProgresses}
-                modelDownloadFeedback={modelDownloadFeedback}
-                getPluginReadiness={getPluginReadiness}
-                getMethodIcon={getMethodIcon}
-                onNavigateSettingsView={navigateSettingsView}
-                onReloadNativePlugins={handleReloadNativePlugins}
-                onReloadPlugins={handleReloadPlugins}
-                onReloadOcr={handleReloadOcr}
-                onCheckPluginUpdates={handleCheckPluginUpdates}
-                onUpdateSinglePlugin={handleUpdateSinglePlugin}
-                onTestPluginHealth={handleTestPluginHealth}
-                onTestAllPlugins={handleTestAllPlugins}
-                onExportBundle={handleExportBundle}
-                onDownloadModel={handleDownloadModel}
-                onOpenPluginLogs={(pluginId) => {
-                  setPluginLogsFilter(pluginId);
-                  setIsPluginLogViewerOpen(true);
-                }}
-                onOpenScaffoldModal={() => setShowScaffoldModal(true)}
-              />
-            </Suspense>
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('plugins')}
+          active={activeTab === 'plugins'}
+          fallback={tabFallback}
+        >
+          <PluginsSettingsTab
+            formData={formData}
+            onUpdateSettingsImmediate={(updated) => {
+              setFormData(updated);
+              onUpdateSettings(updated);
+            }}
+            onUpdateSettingsPersist={(updated) => {
+              setFormData(updated);
+              onUpdateSettings(updated);
+              api.saveSettings(updated).catch((err) => logger.error('Settings', 'Failed to persist settings', err));
+            }}
+            pluginSubTab={pluginSubTab}
+            allPluginItems={allPluginItems}
+            activePluginDetail={activePluginDetail}
+            pluginUpdates={pluginUpdates}
+            isCheckingUpdates={isCheckingUpdates}
+            updatingPluginId={updatingPluginId}
+            testingPluginId={testingPluginId}
+            pluginTestResults={pluginTestResults}
+            onClearPluginTestResult={(pluginId) => {
+              setPluginTestResults((prev) => {
+                const next = { ...prev };
+                delete next[pluginId];
+                return next;
+              });
+            }}
+            isTestingAll={isTestingAll}
+            isReloadingNative={isReloadingNative}
+            isReloadingPlugins={isReloadingPlugins}
+            isReloadingOcr={isReloadingOcr}
+            alertMessage={testAuditMsg || nativeReloadMsg || pluginReloadMsg || ocrReloadMsg}
+            modelStatuses={modelStatuses}
+            modelDownloading={modelDownloading}
+            modelProgresses={modelProgresses}
+            modelDownloadFeedback={modelDownloadFeedback}
+            getPluginReadiness={getPluginReadiness}
+            getMethodIcon={getMethodIcon}
+            onNavigateSettingsView={navigateSettingsView}
+            onReloadNativePlugins={handleReloadNativePlugins}
+            onReloadPlugins={handleReloadPlugins}
+            onReloadOcr={handleReloadOcr}
+            onCheckPluginUpdates={handleCheckPluginUpdates}
+            onUpdateSinglePlugin={handleUpdateSinglePlugin}
+            onTestPluginHealth={handleTestPluginHealth}
+            onTestAllPlugins={handleTestAllPlugins}
+            onExportBundle={handleExportBundle}
+            onDownloadModel={handleDownloadModel}
+            onOpenPluginLogs={(pluginId) => {
+              setPluginLogsFilter(pluginId);
+              setIsPluginLogViewerOpen(true);
+            }}
+            onOpenScaffoldModal={() => setShowScaffoldModal(true)}
+          />
+        </KeepAliveTabPanel>
 
-        {visitedSettingsTabs.has('diagnostics') && (
-          <div
-            className={activeTab === 'diagnostics' ? undefined : 'hidden'}
-            style={{ display: activeTab === 'diagnostics' ? undefined : 'none' }}
-          >
-            <DiagnosticsSettingsSection
-              onOpenLogViewer={onOpenLogViewer}
-              onOpenLogsFolder={() => api.openLogsFolder()}
-              onLoadDiagnostics={() => api.getSystemDiagnostics()}
-              onResetToDefaults={handleReset}
-              logsTooltipText={t('tooltips.logsDiagnostics')}
-              appName="Visiglot Desktop"
-              environmentLabel="Visiglot Desktop (Tauri 2 + Rust)"
-            />
-          </div>
-        )}
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('diagnostics')}
+          active={activeTab === 'diagnostics'}
+          useSuspense={false}
+        >
+          <DiagnosticsSettingsSection
+            onOpenLogViewer={onOpenLogViewer}
+            onOpenLogsFolder={() => api.openLogsFolder()}
+            onLoadDiagnostics={() => api.getSystemDiagnostics()}
+            onResetToDefaults={handleReset}
+            logsTooltipText={t('tooltips.logsDiagnostics')}
+            appName="Visiglot Desktop"
+            environmentLabel="Visiglot Desktop (Tauri 2 + Rust)"
+          />
+        </KeepAliveTabPanel>
       </SettingsLayout>
 
       {showLanguagePresetsModal && (
