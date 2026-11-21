@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState, useRef, useMemo } from 'react';
+import { memo, Suspense, useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import {
   Camera,
   Languages,
@@ -166,7 +166,7 @@ interface SettingsViewProps {
   }) => void;
 }
 
-export const SettingsView = ({
+export const SettingsView = memo(({
   settings,
   onUpdateSettings,
   onOpenLogViewer,
@@ -1754,4 +1754,4 @@ export const SettingsView = ({
       />
     </>
   );
-};
+});

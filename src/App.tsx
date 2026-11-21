@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, Suspense, type SyntheticEvent } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -73,30 +73,62 @@ import { type ThemePresetId } from './utils/themeEngine';
 import type { LanguagePreset } from './utils/languages';
 import type { ExplainNuanceRequest } from './utils/chatSessions';
 
-const OcrView = lazyWithRetry(
-  () => import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView })),
-  { label: 'OcrView', reloadPath: '/src/components/ocr/OcrView.tsx' }
-);
-const SubtitleView = lazyWithRetry(
-  () => import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView })),
-  { label: 'SubtitleView', reloadPath: '/src/components/subtitles/SubtitleView.tsx' }
-);
-const ChatView = lazyWithRetry(
-  () => import('./components/chat/ChatView').then((m) => ({ default: m.ChatView })),
-  { label: 'ChatView', reloadPath: '/src/components/chat/ChatView.tsx' }
-);
-const HistoryView = lazyWithRetry(
-  () => import('./components/history/HistoryView').then((m) => ({ default: m.HistoryView })),
-  { label: 'HistoryView', reloadPath: '/src/components/history/HistoryView.tsx' }
-);
-const SettingsView = lazyWithRetry(
-  () => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })),
-  { label: 'SettingsView', reloadPath: '/src/components/settings/SettingsView.tsx' }
-);
-const BenchmarkView = lazyWithRetry(
-  () => import('./components/benchmarks/BenchmarkView').then((m) => ({ default: m.BenchmarkView })),
-  { label: 'BenchmarkView', reloadPath: '/src/components/benchmarks/BenchmarkView.tsx' }
-);
+const loadOcrView = () =>
+  import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView }));
+const loadSubtitleView = () =>
+  import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView }));
+const loadChatView = () =>
+  import('./components/chat/ChatView').then((m) => ({ default: m.ChatView }));
+const loadHistoryView = () =>
+  import('./components/history/HistoryView').then((m) => ({ default: m.HistoryView }));
+const loadSettingsView = () =>
+  import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView }));
+const loadBenchmarkView = () =>
+  import('./components/benchmarks/BenchmarkView').then((m) => ({ default: m.BenchmarkView }));
+
+const TAB_PREFETCH_LOADERS: Record<AppTab, () => Promise<unknown>> = {
+  ocr: loadOcrView,
+  subtitles: loadSubtitleView,
+  chat: loadChatView,
+  history: loadHistoryView,
+  settings: loadSettingsView,
+  benchmarks: loadBenchmarkView,
+};
+
+const prefetchedTabs = new Set<AppTab>();
+
+function prefetchTabChunk(tab: AppTab) {
+  if (prefetchedTabs.has(tab)) return;
+  prefetchedTabs.add(tab);
+  void TAB_PREFETCH_LOADERS[tab]().catch(() => {
+    prefetchedTabs.delete(tab);
+  });
+}
+
+const OcrView = lazyWithRetry(loadOcrView, {
+  label: 'OcrView',
+  reloadPath: '/src/components/ocr/OcrView.tsx',
+});
+const SubtitleView = lazyWithRetry(loadSubtitleView, {
+  label: 'SubtitleView',
+  reloadPath: '/src/components/subtitles/SubtitleView.tsx',
+});
+const ChatView = lazyWithRetry(loadChatView, {
+  label: 'ChatView',
+  reloadPath: '/src/components/chat/ChatView.tsx',
+});
+const HistoryView = lazyWithRetry(loadHistoryView, {
+  label: 'HistoryView',
+  reloadPath: '/src/components/history/HistoryView.tsx',
+});
+const SettingsView = lazyWithRetry(loadSettingsView, {
+  label: 'SettingsView',
+  reloadPath: '/src/components/settings/SettingsView.tsx',
+});
+const BenchmarkView = lazyWithRetry(loadBenchmarkView, {
+  label: 'BenchmarkView',
+  reloadPath: '/src/components/benchmarks/BenchmarkView.tsx',
+});
 
 export function App() {
   const [tabHistoryState, setTabHistoryState] = useState<TabHistoryState>(() => {
@@ -471,15 +503,21 @@ export function App() {
     });
   }, []);
 
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
   const handleQuickAddGlossary = useCallback(
     (draft: QuickGlossaryDraft): GlossaryEntry[] | null => {
-      const result = upsertGlossaryEntry(settings.translation.glossary_entries, draft);
+      const currentSettings = settingsRef.current;
+      const result = upsertGlossaryEntry(currentSettings.translation.glossary_entries, draft);
       if (!result) return null;
 
       const updatedSettings: AppSettings = {
-        ...settings,
+        ...currentSettings,
         translation: {
-          ...settings.translation,
+          ...currentSettings.translation,
           glossary_enabled: true,
           glossary_entries: result.entries,
         },
@@ -497,7 +535,7 @@ export function App() {
       );
       return result.entries;
     },
-    [settings, showToast, t]
+    [showToast, t]
   );
 
   const handleApplyLanguagePreset = useCallback(
@@ -528,32 +566,38 @@ export function App() {
     [handleSelectTab, showToast, t]
   );
 
-  const handleClearHistory = () => {
+  const handleClearHistory = useCallback(() => {
     setHistory([]);
     void clearPersistentHistory();
     showToast(t('history.clearedHistory'), 'info');
-  };
+  }, [showToast, t]);
 
-  const handleDeleteHistoryItem = (id: string) => {
-    setHistory((prev) => {
-      const updated = prev.filter((item) => item.id !== id);
-      scheduleSavePersistentHistory(updated);
-      return updated;
-    });
-    showToast(t('history.deleteItem'), 'info');
-  };
+  const handleDeleteHistoryItem = useCallback(
+    (id: string) => {
+      setHistory((prev) => {
+        const updated = prev.filter((item) => item.id !== id);
+        scheduleSavePersistentHistory(updated);
+        return updated;
+      });
+      showToast(t('history.deleteItem'), 'info');
+    },
+    [showToast, t]
+  );
 
-  const handleDeleteBatchHistoryItems = (ids: string[]) => {
-    const idSet = new Set(ids);
-    setHistory((prev) => {
-      const updated = prev.filter((item) => !idSet.has(item.id));
-      scheduleSavePersistentHistory(updated);
-      return updated;
-    });
-    showToast(t('history.batchDeleted', { count: ids.length }), 'info');
-  };
+  const handleDeleteBatchHistoryItems = useCallback(
+    (ids: string[]) => {
+      const idSet = new Set(ids);
+      setHistory((prev) => {
+        const updated = prev.filter((item) => !idSet.has(item.id));
+        scheduleSavePersistentHistory(updated);
+        return updated;
+      });
+      showToast(t('history.batchDeleted', { count: ids.length }), 'info');
+    },
+    [showToast, t]
+  );
 
-  const handleToggleFavorite = (id: string) => {
+  const handleToggleFavorite = useCallback((id: string) => {
     setHistory((prev) => {
       const updated = prev.map((item) =>
         item.id === id ? { ...item, is_favorite: !item.is_favorite } : item
@@ -561,45 +605,115 @@ export function App() {
       scheduleSavePersistentHistory(updated);
       return updated;
     });
-  };
+  }, []);
 
-  const handleUpdateHistoryTags = (id: string, tags: string[]) => {
+  const handleUpdateHistoryTags = useCallback((id: string, tags: string[]) => {
     setHistory((prev) => {
       const updated = prev.map((item) => (item.id === id ? { ...item, tags } : item));
       scheduleSavePersistentHistory(updated);
       return updated;
     });
-  };
+  }, []);
 
-  const handleRestoreHistoryItem = (item: HistoryItem, index?: number) => {
-    setHistory((prev) => {
-      let updated: PersistentHistoryItem[];
-      if (typeof index === 'number' && index >= 0 && index <= prev.length) {
-        updated = [...prev.slice(0, index), item, ...prev.slice(index)];
-      } else {
-        updated = [item, ...prev];
+  const handleRestoreHistoryItem = useCallback(
+    (item: HistoryItem, index?: number) => {
+      setHistory((prev) => {
+        let updated: PersistentHistoryItem[];
+        if (typeof index === 'number' && index >= 0 && index <= prev.length) {
+          updated = [...prev.slice(0, index), item, ...prev.slice(index)];
+        } else {
+          updated = [item, ...prev];
+        }
+        scheduleSavePersistentHistory(updated);
+        return updated;
+      });
+      showToast(t('history.restoredItem'), 'success');
+    },
+    [showToast, t]
+  );
+
+  const handleRestoreBatchHistoryItems = useCallback(
+    (items: HistoryItem[]) => {
+      setHistory((prev) => {
+        const currentIds = new Set(prev.map((i) => i.id));
+        const toAdd = items.filter((i) => !currentIds.has(i.id));
+        const updated = [...toAdd, ...prev];
+        scheduleSavePersistentHistory(updated);
+        return updated;
+      });
+      showToast(t('history.restoredItem'), 'success');
+    },
+    [showToast, t]
+  );
+
+  const handleSelectForOcr = useCallback(
+    (text: string) => {
+      setOcrPreloadedText(text);
+      handleSelectTab('ocr');
+    },
+    [handleSelectTab]
+  );
+
+  const handleClearInitialOcrText = useCallback(() => {
+    setOcrPreloadedText(null);
+  }, []);
+
+  const handleOpenLogViewer = useCallback(() => {
+    setIsLogViewerOpen(true);
+    setLogViewerFilter('all');
+  }, []);
+
+  const handleNavigateSettingsTab = useCallback(() => {
+    handleSelectTab('settings');
+  }, [handleSelectTab]);
+
+  const handleAddHistoryToBenchmark = useCallback(
+    async (item: HistoryItem) => {
+      const {
+        buildCustomSceneFromHistoryItem,
+        saveUserCustomScene,
+        exportAllMeasuredBenchmarksJson,
+      } = await import('./services/benchmarkEngine');
+      const scene = buildCustomSceneFromHistoryItem(item);
+      saveUserCustomScene(scene);
+      const currentSettings = settingsRef.current;
+      if (currentSettings) {
+        const nextConfigs = {
+          ...currentSettings.plugin_configs,
+          visiglot_measured_benchmarks: {
+            json: exportAllMeasuredBenchmarksJson(),
+          },
+        };
+        handleUpdateSettings({
+          ...currentSettings,
+          plugin_configs: nextConfigs,
+        });
       }
-      scheduleSavePersistentHistory(updated);
-      return updated;
-    });
-    showToast(t('history.restoredItem'), 'success');
-  };
+      showToast(t('history.addedToBenchmark'), 'success');
+    },
+    [handleUpdateSettings, showToast, t]
+  );
 
-  const handleRestoreBatchHistoryItems = (items: HistoryItem[]) => {
-    setHistory((prev) => {
-      const currentIds = new Set(prev.map((i) => i.id));
-      const toAdd = items.filter((i) => !currentIds.has(i.id));
-      const updated = [...toAdd, ...prev];
-      scheduleSavePersistentHistory(updated);
-      return updated;
-    });
-    showToast(t('history.restoredItem'), 'success');
-  };
-
-  const handleSelectForOcr = (text: string) => {
-    setOcrPreloadedText(text);
-    handleSelectTab('ocr');
-  };
+  const handleShellPrefetch = useCallback((e: SyntheticEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const navBtn = target.closest<HTMLElement>('[data-testid^="sidebar-nav-"]');
+    if (navBtn) {
+      const tabCandidate = navBtn.getAttribute('data-testid')?.slice('sidebar-nav-'.length);
+      if (tabCandidate && isValidAppTab(tabCandidate)) {
+        prefetchTabChunk(tabCandidate);
+      }
+      return;
+    }
+    const footer = target.closest<HTMLElement>('.sidebar-footer');
+    if (footer) {
+      const footerItem = target.closest<HTMLElement>('.sidebar-nav-item');
+      const footerItems = footer.querySelectorAll('.sidebar-nav-item');
+      if (footerItem && footerItems.length > 0 && footerItem === footerItems[footerItems.length - 1]) {
+        prefetchTabChunk('settings');
+      }
+    }
+  }, []);
 
   const handleAskAiExplain = useCallback(
     (req: Omit<ExplainNuanceRequest, 'id'>) => {
@@ -820,9 +934,14 @@ export function App() {
 
   const sidebarNavItems = useMemo<SidebarNavItem<AppTab>[]>(
     () => [
-      { id: 'ocr', label: t('nav.ocr'), icon: <Camera size={18} /> },
-      { id: 'subtitles', label: t('nav.subtitles'), icon: <Subtitles size={18} /> },
-      { id: 'chat', label: t('nav.chat'), icon: <Bot size={18} /> },
+      { id: 'ocr', label: t('nav.ocr'), icon: <Camera size={18} />, testId: 'sidebar-nav-ocr' },
+      {
+        id: 'subtitles',
+        label: t('nav.subtitles'),
+        icon: <Subtitles size={18} />,
+        testId: 'sidebar-nav-subtitles',
+      },
+      { id: 'chat', label: t('nav.chat'), icon: <Bot size={18} />, testId: 'sidebar-nav-chat' },
       {
         id: 'benchmarks',
         label: t('nav.benchmarks'),
@@ -834,12 +953,18 @@ export function App() {
         label: t('nav.history'),
         icon: <HistoryIcon size={18} />,
         badge: history.length > 0 ? history.length : null,
+        testId: 'sidebar-nav-history',
       },
     ],
     [history.length, t]
   );
 
   return (
+    <div
+      className="contents"
+      onMouseOver={handleShellPrefetch}
+      onFocus={handleShellPrefetch}
+    >
     <AppShell<AppTab>
       theme={theme}
       brandLogo={<AppLogo className="sidebar-logo-img" size={22} />}
@@ -966,12 +1091,9 @@ export function App() {
                   onAskAiExplain={handleAskAiExplain}
                   onStatusChange={setOcrStatus}
                   initialOcrText={ocrPreloadedText}
-                  onClearInitialOcrText={() => setOcrPreloadedText(null)}
+                  onClearInitialOcrText={handleClearInitialOcrText}
                   onShowToast={showToast}
-                  onOpenLogViewer={() => {
-                    setIsLogViewerOpen(true);
-                    setLogViewerFilter('all');
-                  }}
+                  onOpenLogViewer={handleOpenLogViewer}
                 />
               </div>
             )}
@@ -1016,7 +1138,7 @@ export function App() {
                   settings={settings}
                   onUpdateSettings={handleUpdateSettings}
                   onShowToast={showToast}
-                  onNavigateSettings={() => handleSelectTab('settings')}
+                  onNavigateSettings={handleNavigateSettingsTab}
                 />
               </div>
             )}
@@ -1039,28 +1161,7 @@ export function App() {
                   onQuickAddGlossary={handleQuickAddGlossary}
                   onAskAiExplain={handleAskAiExplain}
                   isActive={activeTab === 'history'}
-                  onAddToBenchmark={async (item) => {
-                    const {
-                      buildCustomSceneFromHistoryItem,
-                      saveUserCustomScene,
-                      exportAllMeasuredBenchmarksJson,
-                    } = await import('./services/benchmarkEngine');
-                    const scene = buildCustomSceneFromHistoryItem(item);
-                    saveUserCustomScene(scene);
-                    if (settings) {
-                      const nextConfigs = {
-                        ...settings.plugin_configs,
-                        visiglot_measured_benchmarks: {
-                          json: exportAllMeasuredBenchmarksJson(),
-                        },
-                      };
-                      handleUpdateSettings({
-                        ...settings,
-                        plugin_configs: nextConfigs,
-                      });
-                    }
-                    showToast(t('history.addedToBenchmark'), 'success');
-                  }}
+                  onAddToBenchmark={handleAddHistoryToBenchmark}
                 />
               </div>
             )}
@@ -1079,10 +1180,7 @@ export function App() {
                   pluginSubTab={currentLocation.pluginSubTab ?? 'installed'}
                   selectedPluginKey={currentLocation.selectedPluginKey ?? null}
                   onNavigate={handleNavigateSettings}
-                  onOpenLogViewer={() => {
-                    setIsLogViewerOpen(true);
-                    setLogViewerFilter('all');
-                  }}
+                  onOpenLogViewer={handleOpenLogViewer}
                 />
               </div>
             )}
@@ -1090,6 +1188,7 @@ export function App() {
         </AppErrorBoundary>
       </main>
     </AppShell>
+    </div>
   );
 }
 

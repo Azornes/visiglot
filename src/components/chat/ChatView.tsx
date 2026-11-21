@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
   Bot,
@@ -97,7 +97,7 @@ function renderMessageContent(content: string) {
   );
 }
 
-export const ChatView = ({
+export const ChatView = memo(({
   settings,
   pendingExplainRequest,
   onConsumeExplainRequest,
@@ -768,4 +768,4 @@ export const ChatView = ({
       </div>
     </div>
   );
-};
+});

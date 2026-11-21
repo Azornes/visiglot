@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { memo, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   FileText,
   FolderOpen,
@@ -69,7 +69,7 @@ interface SubtitleViewProps {
   onAskAiExplain?: (req: Omit<ExplainNuanceRequest, 'id'>) => void;
 }
 
-export const SubtitleView = ({
+export const SubtitleView = memo(({
   settings,
   onUpdateSettings,
   isActive = true,
@@ -1659,4 +1659,4 @@ export const SubtitleView = ({
       </div>
     </div>
   );
-};
+});

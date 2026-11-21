@@ -62,7 +62,7 @@ export interface HistoryEntryCardProps {
   onCancelAddTag: () => void;
 }
 
-export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = ({
+export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
   item,
   idx,
   currentLocale,
@@ -562,4 +562,4 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = ({
       )}
     </div>
   );
-};
+});
