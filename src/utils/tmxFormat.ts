@@ -1,4 +1,7 @@
-import type { TranslationMemoryEntry } from './translationMemory.ts';
+import {
+  createTranslationMemoryEntry,
+  type TranslationMemoryEntry,
+} from './translationMemory.ts';
 
 export interface TmxExportOptions {
   creationTool?: string;
@@ -121,30 +124,18 @@ export function parseTmxToTranslationMemory(
 
     const source = tuvs[0];
     const target = tuvs[1];
-    const normalizedSource = source.text
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!normalizedSource) continue;
-
-    const sourceLang = source.lang.toLowerCase();
-    const targetLang = target.lang.toLowerCase();
-    const contextKey = `${sourceLang}|${targetLang}|${provider.trim().toLowerCase()}|`;
-    const key = `${contextKey}|${normalizedSource}`;
-
-    entries.push({
-      key,
-      contextKey,
+    const entry = createTranslationMemoryEntry({
       sourceText: source.text,
-      normalizedSource,
       translatedText: target.text,
-      sourceLang,
-      targetLang,
+      sourceLang: source.lang.toLowerCase(),
+      targetLang: target.lang.toLowerCase(),
       provider,
       updatedAt: now,
       hits,
     });
+    if (!entry) continue;
+
+    entries.push(entry);
   }
 
   return entries;
