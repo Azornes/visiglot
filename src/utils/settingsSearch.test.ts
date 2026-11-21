@@ -32,4 +32,11 @@ test('searchSettingsIndex ranks exact/title matches highest and supports multili
 
   const diacriticFree = searchSettingsIndex('skroty', t);
   assert.equal(diacriticFree[0]?.entry.tab, 'hotkeys');
+
+  const polishStrokeTranslation = searchSettingsIndex('tlumaczenia', t);
+  assert.equal(polishStrokeTranslation[0]?.entry.id, 'translation-provider');
+  assert.equal(polishStrokeTranslation[0]?.entry.tab, 'translation');
+
+  const polishStrokeGlossary = searchSettingsIndex('slownik', t);
+  assert.equal(polishStrokeGlossary[0]?.entry.id, 'translation-glossary');
 });

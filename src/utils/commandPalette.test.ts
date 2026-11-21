@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filterAndRankCommands,
-  normalizePaletteText,
   scoreCommandEntry,
   type CommandPaletteEntry,
 } from './commandPalette.ts';
@@ -50,11 +49,6 @@ const SAMPLE_COMMANDS: CommandPaletteEntry[] = [
   },
 ];
 
-test('normalizePaletteText folds Polish diacritics including ł/Ł and collapses whitespace', () => {
-  assert.equal(normalizePaletteText('  Tłumaczenie   Słownik ŁÓDŹ '), 'tlumaczenie slownik lodz');
-  assert.equal(normalizePaletteText('Übersetzung Straße'), 'ubersetzung straße');
-});
-
 test('filterAndRankCommands preserves original order when query is empty or whitespace', () => {
   const result = filterAndRankCommands(SAMPLE_COMMANDS, '   ');
   assert.deepEqual(
@@ -80,8 +74,8 @@ test('supports Polish diacritic-insensitive keyword search', () => {
   assert.equal(appearanceResult[0].id, 'settings-appearance');
 });
 
-test('supports multi-token queries spanning category, title, and keywords', () => {
-  const result = filterAndRankCommands(SAMPLE_COMMANDS, 'settings glossary');
+test('supports multi-token queries spanning category, title, and keywords with collapsed whitespace', () => {
+  const result = filterAndRankCommands(SAMPLE_COMMANDS, '  settings   glossary  ');
   assert.equal(result.length, 1);
   assert.equal(result[0].id, 'settings-translation');
 
