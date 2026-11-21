@@ -52,8 +52,12 @@ import {
   type SettingsNavGroup,
 } from '../../shared-ui';
 import { AppLogo } from '../common/AppLogo';
-import tauriConfig from '../../../src-tauri/tauri.conf.json';
 import { ActiveEngineConfigCard, type ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard';
+
+const VISIGLOT_APP_VERSION =
+  typeof __VISIGLOT_APP_VERSION__ === 'string' && __VISIGLOT_APP_VERSION__.length > 0
+    ? __VISIGLOT_APP_VERSION__
+    : '3.1.0';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
   getPluginDescriptor,
@@ -1871,7 +1875,7 @@ export const SettingsView = memo(({
         >
           <AboutSettingsSection
             appName="Visiglot"
-            appVersion={tauriConfig.version}
+            appVersion={VISIGLOT_APP_VERSION}
             logo={<AppLogo className="w-8 h-8" />}
             subtitle={t('settings.aboutSubtitle')}
             description={t('settings.aboutDescription')}
@@ -1882,7 +1886,7 @@ export const SettingsView = memo(({
                 label: t('settings.aboutRepoLabel'),
                 description: t('settings.aboutRepoDesc'),
                 href: 'https://github.com/Azornes/visiglot',
-                version: tauriConfig.version,
+                version: VISIGLOT_APP_VERSION,
                 license: 'MIT',
               },
               {
