@@ -24,6 +24,7 @@ export interface OcrSourceCardProps {
   isRecording: boolean;
   recordingSeconds: number;
   isCurrentInPlaceSupported: boolean;
+  headerSlot?: React.ReactNode;
 }
 
 export const OcrSourceCard: React.FC<OcrSourceCardProps> = ({
@@ -35,6 +36,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = ({
   isRecording,
   recordingSeconds,
   isCurrentInPlaceSupported,
+  headerSlot,
 }) => {
   const { t } = useTranslation();
 
@@ -85,12 +87,17 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = ({
   ];
 
   return (
-    <div className="dense-card flex flex-col h-full min-w-0">
-      <div className="dense-card-header">
-        <div className="dense-card-title">
+    <div className="dense-card !overflow-visible flex flex-col h-full min-w-0">
+      <div className="dense-card-header flex-wrap gap-x-2 gap-y-1">
+        <div className="dense-card-title shrink-0">
           <Monitor size={15} color="var(--accent)" />
           <h3>{t('ocr.sourceAndPresentationTitle')}</h3>
         </div>
+        {headerSlot && (
+          <div className="flex items-center justify-end min-w-0 flex-1">
+            {headerSlot}
+          </div>
+        )}
       </div>
 
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
