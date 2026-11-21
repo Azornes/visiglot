@@ -1,4 +1,5 @@
 import type { GlossaryEntry } from '../types/index.ts';
+import { normalizeOptionalLanguageCode } from './languages.ts';
 
 export interface GlossaryMatchOptions {
   sourceLang?: string;
@@ -9,32 +10,6 @@ export interface GlossaryApplyResult {
   text: string;
   appliedCount: number;
   matchedIds: string[];
-}
-
-function normalizeLangTag(lang?: string): string {
-  if (!lang) return '';
-  const trimmed = lang.trim().toLowerCase();
-  if (!trimmed || trimmed === 'auto' || trimmed === 'any' || trimmed === '*') {
-    return '';
-  }
-  const map: Record<string, string> = {
-    english: 'en',
-    polish: 'pl',
-    polski: 'pl',
-    german: 'de',
-    deutsch: 'de',
-    arabic: 'ar',
-    japanese: 'ja',
-    chinese: 'zh',
-    korean: 'ko',
-    french: 'fr',
-    spanish: 'es',
-    russian: 'ru',
-    ukrainian: 'uk',
-    italian: 'it',
-    portuguese: 'pt',
-  };
-  return map[trimmed] || trimmed.split(/[-_]/)[0];
 }
 
 function escapeRegExp(literal: string): string {
@@ -50,15 +25,15 @@ export function filterActiveGlossaryEntries(
   options: GlossaryMatchOptions = {}
 ): GlossaryEntry[] {
   if (!entries || entries.length === 0) return [];
-  const reqSource = normalizeLangTag(options.sourceLang);
-  const reqTarget = normalizeLangTag(options.targetLang);
+  const reqSource = normalizeOptionalLanguageCode(options.sourceLang);
+  const reqTarget = normalizeOptionalLanguageCode(options.targetLang);
 
   return entries
     .filter((entry) => {
       if (!entry.enabled) return false;
       if (!entry.source.trim() || !entry.target.trim()) return false;
-      const entrySrc = normalizeLangTag(entry.source_lang);
-      const entryTgt = normalizeLangTag(entry.target_lang);
+      const entrySrc = normalizeOptionalLanguageCode(entry.source_lang);
+      const entryTgt = normalizeOptionalLanguageCode(entry.target_lang);
       if (entrySrc && reqSource && entrySrc !== reqSource) return false;
       if (entryTgt && reqTarget && entryTgt !== reqTarget) return false;
       return true;
@@ -401,8 +376,8 @@ export function upsertGlossaryEntry(
   const target = draft.target.trim();
   if (!source || !target) return null;
 
-  const sourceLang = normalizeLangTag(draft.source_lang);
-  const targetLang = normalizeLangTag(draft.target_lang);
+  const sourceLang = normalizeOptionalLanguageCode(draft.source_lang);
+  const targetLang = normalizeOptionalLanguageCode(draft.target_lang);
   const notes = (draft.notes ?? '').trim();
   const list = entries ? [...entries] : [];
 
@@ -410,8 +385,8 @@ export function upsertGlossaryEntry(
     const sameSource = item.source.trim().toLowerCase() === source.toLowerCase();
     if (!sameSource) return false;
     return (
-      normalizeLangTag(item.source_lang) === sourceLang &&
-      normalizeLangTag(item.target_lang) === targetLang
+      normalizeOptionalLanguageCode(item.source_lang) === sourceLang &&
+      normalizeOptionalLanguageCode(item.target_lang) === targetLang
     );
   });
 
@@ -681,8 +656,8 @@ export function parseGlossaryAutoImport(raw: string): GlossaryAutoImportResult {
 function makeGlossaryDedupKey(entry: Pick<GlossaryEntry, 'source' | 'source_lang' | 'target_lang'>): string {
   return [
     entry.source.trim().toLowerCase(),
-    normalizeLangTag(entry.source_lang),
-    normalizeLangTag(entry.target_lang),
+    normalizeOptionalLanguageCode(entry.source_lang),
+    normalizeOptionalLanguageCode(entry.target_lang),
   ].join('\u0001');
 }
 

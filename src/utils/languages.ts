@@ -46,7 +46,7 @@ export function normalizeLanguageCode(code?: string): string {
   if (clean === 'zh' || clean === 'chiński' || clean === 'chinese' || clean.startsWith('zh-') || clean === 'mandarin') return 'zh';
   if (clean === 'ja' || clean === 'japoński' || clean === 'japanese' || clean === 'jpn') return 'ja';
   if (clean === 'ko' || clean === 'koreański' || clean === 'korean' || clean === 'kor') return 'ko';
-  if (clean === 'de' || clean === 'niemiecki' || clean === 'german' || clean === 'deu' || clean === 'ger') return 'de';
+  if (clean === 'de' || clean === 'niemiecki' || clean === 'german' || clean === 'deutsch' || clean === 'deu' || clean === 'ger') return 'de';
   if (clean === 'fr' || clean === 'francuski' || clean === 'french' || clean === 'fra' || clean === 'fre') return 'fr';
   if (clean === 'es' || clean === 'hiszpański' || clean === 'spanish' || clean === 'spa') return 'es';
   if (clean === 'it' || clean === 'włoski' || clean === 'italian' || clean === 'ita') return 'it';
@@ -60,6 +60,28 @@ export function normalizeLanguageCode(code?: string): string {
   if (clean === 'ar' || clean === 'arabski' || clean === 'arabic' || clean === 'ara') return 'ar';
   if (clean === 'hi' || clean === 'hindi' || clean === 'hin') return 'hi';
   return clean;
+}
+
+/**
+ * Normalizes an optional language tag (e.g. for glossary filters or draft fields).
+ * Wildcards and empty values ("", "auto", "any", "*") return "" instead of defaulting to "pl".
+ * Also strips regional BCP-47/POSIX subtags (e.g. "de-DE", "en_US" -> "de", "en").
+ */
+export function normalizeOptionalLanguageCode(code?: string): string {
+  if (!code) return '';
+  const clean = code.trim().toLowerCase();
+  if (!clean || clean === 'auto' || clean === 'any' || clean === '*') {
+    return '';
+  }
+  const normalized = normalizeLanguageCode(clean);
+  if (normalized === 'auto') return '';
+  if (normalized !== clean) return normalized;
+  const primary = clean.split(/[-_]/)[0];
+  if (primary && primary !== clean) {
+    const normalizedPrimary = normalizeLanguageCode(primary);
+    return normalizedPrimary === 'auto' ? '' : normalizedPrimary;
+  }
+  return normalized;
 }
 
 export function getLanguageDisplayName(code?: string): string {

@@ -3,7 +3,7 @@ import { BookOpen, Sparkles } from 'lucide-react';
 import { Modal } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { QuickGlossaryDraft } from '../../utils/glossary';
-import { normalizeLanguageCode } from '../../utils/languages';
+import { normalizeOptionalLanguageCode } from '../../utils/languages';
 
 const QUICK_LANG_OPTIONS = [
   { code: '', labelKey: 'quickGlossary.anyLang' },
@@ -22,13 +22,6 @@ const QUICK_LANG_OPTIONS = [
   { code: 'uk', label: 'UK — Українська' },
   { code: 'cs', label: 'CS — Čeština' },
 ] as const;
-
-function normalizeInitialLang(raw?: string): string {
-  if (!raw) return '';
-  const code = normalizeLanguageCode(raw);
-  if (!code || code === 'auto') return '';
-  return code;
-}
 
 export interface QuickGlossaryModalProps {
   isOpen: boolean;
@@ -55,8 +48,8 @@ const QuickGlossaryModalContent: React.FC<QuickGlossaryModalProps> = ({
 
   const [source, setSource] = useState(() => initialDraft?.source?.trim() ?? '');
   const [target, setTarget] = useState(() => initialDraft?.target?.trim() ?? '');
-  const [sourceLang, setSourceLang] = useState(() => normalizeInitialLang(initialDraft?.source_lang));
-  const [targetLang, setTargetLang] = useState(() => normalizeInitialLang(initialDraft?.target_lang));
+  const [sourceLang, setSourceLang] = useState(() => normalizeOptionalLanguageCode(initialDraft?.source_lang));
+  const [targetLang, setTargetLang] = useState(() => normalizeOptionalLanguageCode(initialDraft?.target_lang));
   const [caseSensitive, setCaseSensitive] = useState(() => Boolean(initialDraft?.case_sensitive));
   const [notes, setNotes] = useState(() => initialDraft?.notes?.trim() ?? '');
   const [error, setError] = useState('');
