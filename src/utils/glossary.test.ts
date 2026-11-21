@@ -288,3 +288,67 @@ test('findGlossaryViolations flags missing target glossary terms when source ter
   );
   assert.equal(clean.length, 0);
 });
+
+test('glossary language normalization handles Deutsch, BCP-47/underscore subtags, and wildcards (auto/any/*)', () => {
+  const deMatches = filterActiveGlossaryEntries(SAMPLE_ENTRIES, {
+    sourceLang: 'Deutsch',
+    targetLang: 'pl_PL',
+  });
+  assert.deepEqual(
+    deMatches.map((e) => e.id),
+    ['g5', 'g3']
+  );
+
+  const deRegionMatches = filterActiveGlossaryEntries(SAMPLE_ENTRIES, {
+    sourceLang: 'de-DE',
+    targetLang: 'Polish',
+  });
+  assert.deepEqual(
+    deRegionMatches.map((e) => e.id),
+    ['g5', 'g3']
+  );
+
+  const wildcardMatches = filterActiveGlossaryEntries(SAMPLE_ENTRIES, {
+    sourceLang: 'any',
+    targetLang: '*',
+  });
+  assert.deepEqual(
+    wildcardMatches.map((e) => e.id),
+    ['g1', 'g5', 'g2', 'g3']
+  );
+
+  const upserted = upsertGlossaryEntry(SAMPLE_ENTRIES, {
+    source: 'Feuerball',
+    target: 'Ognista Kula',
+    source_lang: 'de_AT',
+    target_lang: 'pl-PL',
+  });
+  assert.ok(upserted);
+  assert.equal(upserted.updated, true);
+  assert.equal(upserted.entry.source_lang, 'de');
+  assert.equal(upserted.entry.target_lang, 'pl');
+
+  const wildcardUpsert = upsertGlossaryEntry(SAMPLE_ENTRIES, {
+    source: 'GlobalTerm',
+    target: 'Termin',
+    source_lang: '*',
+    target_lang: 'any',
+  });
+  assert.ok(wildcardUpsert);
+  assert.equal(wildcardUpsert.entry.source_lang, '');
+  assert.equal(wildcardUpsert.entry.target_lang, '');
+
+  const preview = previewGlossaryImport(SAMPLE_ENTRIES, [
+    {
+      id: 'imp-de',
+      source: 'Feuerball',
+      target: 'Kula ognia',
+      source_lang: 'de-DE',
+      target_lang: 'Polish',
+      enabled: true,
+    },
+  ]);
+  assert.equal(preview.identicalCount, 1);
+  assert.equal(preview.newCount, 0);
+});
+
