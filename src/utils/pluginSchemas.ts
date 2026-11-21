@@ -1,5 +1,6 @@
 import type { AppSettings, PluginDescriptor, PluginConfigField } from '../types';
 import i18n from '../i18n/index.ts';
+import { downloadTextFile } from '../shared-ui/utils/download.ts';
 
 const t = (key: string): string => String(i18n.t(key));
 
@@ -1463,16 +1464,12 @@ export function exportPluginConfigs(settings: AppSettings): void {
     exported_at: new Date().toISOString(),
     plugin_configs: settings.plugin_configs || {},
   };
-  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
   const dateStr = new Date().toISOString().slice(0, 10);
-  a.download = `visiglot-plugin-configs-${dateStr}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadTextFile(
+    JSON.stringify(exportData, null, 2),
+    `visiglot-plugin-configs-${dateStr}.json`,
+    'application/json'
+  );
 }
 
 /**

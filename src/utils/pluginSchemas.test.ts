@@ -9,6 +9,8 @@ import {
   setPluginFieldValue,
   resolvePluginModelId,
   getOcrModelConfig,
+  exportPluginConfigs,
+  parsePluginConfigsBackup,
 } from './pluginSchemas.ts';
 import type { AppSettings } from '../types/index.ts';
 
@@ -279,3 +281,65 @@ test('pluginSchemas dynamically localizes field labels and display metadata acro
     await changeLanguage(DEFAULT_LOCALE);
   }
 });
+
+test('exportPluginConfigs downloads valid JSON backup and cleans up DOM/blob resources', async () => {
+  const globalWithDoc = globalThis as unknown as { document?: unknown };
+  const origDocument = globalWithDoc.document;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+
+  let capturedBlob: Blob | null = null;
+  let appended = false;
+  let clicked = false;
+  let removed = false;
+  let revokedUrl = '';
+  const mockAnchor = {
+    href: '',
+    download: '',
+    click: () => {
+      clicked = true;
+    },
+  };
+
+  try {
+    globalWithDoc.document = {
+      createElement: () => mockAnchor,
+      body: {
+        appendChild: () => {
+          appended = true;
+        },
+        removeChild: () => {
+          removed = true;
+        },
+      },
+    };
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      capturedBlob = blob as Blob;
+      return 'blob:plugin-config-test';
+    };
+    URL.revokeObjectURL = (url: string) => {
+      revokedUrl = url;
+    };
+
+    const settingsWithConfigs = {
+      ...baseSettings,
+      plugin_configs: { ocr_space: { api_key: 'demo_key' } },
+    } as unknown as AppSettings;
+
+    exportPluginConfigs(settingsWithConfigs);
+
+    assert.equal(appended, true);
+    assert.equal(clicked, true);
+    assert.equal(removed, true);
+    assert.equal(revokedUrl, 'blob:plugin-config-test');
+    assert.match(mockAnchor.download, /^visiglot-plugin-configs-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.ok(capturedBlob);
+    const parsed = parsePluginConfigsBackup(await (capturedBlob as Blob).text());
+    assert.deepEqual(parsed, { ocr_space: { api_key: 'demo_key' } });
+  } finally {
+    globalWithDoc.document = origDocument;
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  }
+});
+

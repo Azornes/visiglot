@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../shared-ui';
+import { downloadTextFile, soundEffects } from '../../shared-ui';
 import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
 import {
   renderSceneSourceToBase64Png,
@@ -1798,13 +1798,11 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleExportBenchmarksJson = useCallback(() => {
     const json = exportAllMeasuredBenchmarksJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `visiglot-measured-benchmarks-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      json,
+      `visiglot-measured-benchmarks-${new Date().toISOString().slice(0, 10)}.json`,
+      'application/json'
+    );
     onShowToast?.(
       t('benchmarks.labs.jsonExported', {
         defaultValue: 'Exported measured benchmarks JSON file',
