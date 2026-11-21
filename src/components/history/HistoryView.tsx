@@ -5,30 +5,21 @@ import {
   Copy,
   Check,
   Search,
-  Calendar,
   ArrowUpRight,
   Download,
   LayoutGrid,
   List,
   Type,
   Code,
-  Sparkles,
-  Languages,
-  ScanText,
   X,
   AlertTriangle,
   ArrowUpDown,
   ChevronDown,
-  ChevronUp,
   Star,
-  Volume2,
   CheckSquare,
   FlaskConical,
-  Tag,
-  Plus,
   FileText,
   BookOpen,
-  Bot,
 } from 'lucide-react';
 import type { GlossaryEntry, HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale } from '../../i18n';
@@ -36,9 +27,7 @@ import { useClipboard } from '../../shared-ui';
 import { writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import { QuickGlossaryModal } from '../common/QuickGlossaryModal';
-import { LocaleFlagIcon } from '../../shared-ui';
-import { normalizeLanguageCode } from '../../utils/languages';
-import { speakText } from '../../utils/speech';
+import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
 import type { QuickGlossaryDraft } from '../../utils/glossary';
 import {
@@ -55,13 +44,13 @@ import {
 import { useVirtualList } from '../../hooks/useVirtualList';
 import {
   formatTimestamp,
-  getTextStats,
   highlightMatch,
   isToday,
   parseCustomDate,
 } from './historyHelpers';
 import { HistoryBatchToolbar } from './HistoryBatchToolbar';
 import { HistoryFiltersBar } from './HistoryFiltersBar';
+import { HistoryEntryCard } from './HistoryEntryCard';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
 
 interface HistoryViewProps {
@@ -1167,492 +1156,74 @@ export const HistoryView = ({
                 : undefined
             }
           >
-          {visibleItems.map(({ item, idx }) => {
-            const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
-            const srcStats = getTextStats(item.source_text);
-            const trStats = item.translated_text ? getTextStats(item.translated_text) : null;
-            const isExpanded = expandedIds.has(item.id);
-            const isLong = item.source_text.length > 250 || (item.translated_text && item.translated_text.length > 250);
-
-            const srcLangCode = normalizeLanguageCode(item.source_lang);
-            const trLangCode = normalizeLanguageCode(item.target_lang || 'pl');
-            const isSelected = selectedIds.has(item.id);
-
-            return (
-              <div
-                key={item.id}
-                onClick={(e) => handleItemSelect(e, item, idx, false)}
-                className={`group/card dense-card !bg-[var(--panel)]/15 border rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all duration-150 ${
-                  isSelectionMode ? 'cursor-pointer select-none' : ''
-                } ${
-                  isSelected
-                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/50 bg-[var(--accent)]/[0.04]'
-                    : item.is_favorite
-                    ? 'border-amber-500/40 ring-1 ring-amber-500/20'
-                    : 'border-[var(--border)] hover:border-[var(--accent)]/45'
-                }`}
-              >
-                {/* Unified Header Bar */}
-                <div className="dense-card-header !bg-[var(--panel)] !min-h-[36px] !py-1.5 !px-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  {/* Left: Star, Date, Relative Time, Engine Chip, Flag Badges */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Batch Selection Checkbox */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleItemSelect(e, item, idx, true);
-                      }}
-                      className={`w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
-                        isSelected
-                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs opacity-100'
-                          : isSelectionMode
-                          ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
-                          : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover/card:opacity-70 hover:!opacity-100'
-                      }`}
-                      title={isSelected ? t('history.deselectAll') : t('history.selectAll')}
-                    >
-                      <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
-                    </button>
-
-                    {/* Star Favorite Button */}
-                    {onToggleFavorite && (
-                      <button
-                        type="button"
-                        data-testid={`history-pin-btn-${item.id}`}
-                        aria-pressed={Boolean(item.is_favorite)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(item.id);
-                        }}
-                        className={`p-0.5 rounded transition-colors ${
-                          item.is_favorite
-                            ? 'text-amber-400 hover:text-amber-300'
-                            : 'text-[var(--fg-dim)]/40 hover:text-amber-300'
-                        }`}
-                        title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
-                      >
-                        <Star size={13} className={item.is_favorite ? 'fill-current' : ''} />
-                      </button>
-                    )}
-
-                    <span className="flex items-center gap-1.5 font-semibold text-[var(--fg-heading)] text-xs">
-                      <Calendar size={12} className="text-[var(--accent)] shrink-0" />
-                      {formatted}
-                    </span>
-
-                    {relative && (
-                      <span className="text-[11px] text-[var(--fg-dim)] font-normal">
-                        &bull; {relative}
-                      </span>
-                    )}
-
-                    {/* Provider badge with Brand SVG */}
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] border border-[var(--border-strong)]/60 text-[var(--fg)]">
-                      <EngineIcon id={item.provider} size={11} />
-                      <span>{item.provider}</span>
-                    </span>
-
-                    {/* Flags & Language direction badge */}
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] text-[var(--fg)] border border-[var(--border)]">
-                      <LocaleFlagIcon code={srcLangCode} size={11} />
-                      <span className="font-mono text-[10px] uppercase opacity-85">
-                        {srcLangCode === 'auto' ? 'Auto' : srcLangCode}
-                      </span>
-                      <span className="text-[var(--accent)] font-bold px-0.5">&rarr;</span>
-                      <LocaleFlagIcon code={trLangCode} size={11} />
-                      <span className="font-mono text-[10px] uppercase opacity-85">{trLangCode}</span>
-                    </span>
-                  </div>
-
-                  {/* Right: Quick Action Buttons */}
-                  <div className="flex items-center gap-1">
-                    {/* Copy Translation (Primary quick action) */}
-                    {item.translated_text && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          copyText(`${item.id}-trans`, item.translated_text!);
-                        }}
-                        className="px-2.5 py-0.5 rounded-md text-[11px] text-[var(--accent)] hover:bg-[var(--accent)]/15 border border-[var(--accent)]/30 transition-colors flex items-center gap-1.5 font-medium"
-                        title={t('ocr.copyTranslation')}
-                      >
-                        {copiedId === `${item.id}-trans` ? (
-                          <>
-                            <Check size={11} className="text-emerald-400" />
-                            <span className="text-emerald-400">{t('history.copied')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={11} />
-                            <span>{t('history.translation')}</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {/* Copy Pair Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        copyPair(item);
-                      }}
-                      className="icon-btn p-1.5 rounded hover:bg-white/10 text-[var(--fg-dim)] hover:text-[var(--fg)] transition-colors"
-                      title={t('history.copyPair')}
-                    >
-                      {copiedId === `${item.id}-pair` ? (
-                        <Check size={12} className="text-emerald-400" />
-                      ) : (
-                        <Copy size={12} />
-                      )}
-                    </button>
-
-                    {/* Open in OCR */}
-                    {onSelectForOcr && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectForOcr(item.source_text);
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors"
-                        title={t('history.useInOcr')}
-                      >
-                        <ArrowUpRight size={13} />
-                      </button>
-                    )}
-
-                    {/* Quick Add to RPG Glossary */}
-                    {onQuickAddGlossary && (
-                      <button
-                        type="button"
-                        data-testid={`history-glossary-btn-${item.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setGlossaryDraft({
-                            source: item.source_text,
-                            target: item.translated_text || '',
-                            source_lang: item.source_lang,
-                            target_lang: item.target_lang,
-                          });
-                        }}
-                        className="px-2 py-0.5 rounded-md text-[11px] text-[var(--fg)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/12 border border-[var(--border)] hover:border-[var(--accent)]/40 transition-colors flex items-center gap-1 font-medium cursor-pointer"
-                        title={t('quickGlossary.buttonTooltip')}
-                      >
-                        <BookOpen size={11} className="text-[var(--accent)]" />
-                        <span>{t('quickGlossary.buttonLabel')}</span>
-                      </button>
-                    )}
-
-                    {/* Explain in AI Assistant */}
-                    {onAskAiExplain && (
-                      <button
-                        type="button"
-                        data-testid={`history-explain-ai-btn-${item.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAskAiExplain({
-                            sourceText: item.source_text,
-                            translatedText: item.translated_text,
-                            sourceLang: item.source_lang,
-                            targetLang: item.target_lang,
-                            origin: 'history',
-                          });
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors cursor-pointer"
-                        title={t('chat.explainInAiTooltip')}
-                        aria-label={t('chat.explainInAiTooltip')}
-                      >
-                        <Bot size={13} />
-                      </button>
-                    )}
-
-                    {/* Add as Custom Regression Scene in Benchmarks */}
-                    {onAddToBenchmark && (
-                      <button
-                        type="button"
-                        data-testid={`history-add-benchmark-btn-${item.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAddToBenchmark(item);
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-emerald-500/15 text-emerald-400 hover:text-emerald-300 transition-colors"
-                        title={t('history.addToBenchmark')}
-                      >
-                        <FlaskConical size={13} />
-                      </button>
-                    )}
-
-                    {/* Delete Entry with Undo */}
-                    {onDeleteItem && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteWithUndo(item);
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-red-500/15 text-[var(--fg-dim)] hover:text-red-400 transition-colors"
-                        title={t('history.deleteItem')}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Card Body - Clean 2-column split, NO nested wireframe boxes */}
-                <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] bg-[var(--bg)]">
-                  {/* Left Column: Recognized Text (Original) */}
-                  <div className="group/src p-3.5 flex flex-col justify-between">
-                    <div>
-                      {/* Sub-header with label and on-hover copy / TTS */}
-                      <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[var(--border)]/35 text-[11px]">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] flex items-center gap-1.5">
-                          <ScanText size={12} />
-                          <span>{t('history.source')}</span>
-                          <span className="text-[10px] text-[var(--fg-dim)]/70 font-mono font-normal ml-1">
-                            &bull; {srcStats.words} {t('history.words')} ({srcStats.chars} {t('history.chars')})
-                          </span>
-                        </span>
-
-                        <div className="flex items-center gap-1 opacity-0 group-hover/src:opacity-100 transition-opacity">
-                          {/* TTS Pronunciation for Source */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              speakText(item.source_text, item.source_lang);
-                            }}
-                            className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors"
-                            title={t('history.listen')}
-                          >
-                            <Volume2 size={11} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              copyText(`${item.id}-src`, item.source_text);
-                            }}
-                            className="p-1 rounded text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors"
-                            title={t('ocr.copyOriginal')}
-                          >
-                            {copiedId === `${item.id}-src` ? (
-                              <Check size={11} className="text-emerald-400" />
-                            ) : (
-                              <Copy size={11} />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Optional compressed OCR screenshot thumbnail */}
-                      {(item as PersistentHistoryItem).thumbnail_base64 && (
-                        <button
-                          type="button"
-                          data-testid={`history-thumb-${item.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPreviewThumbnailUrl((item as PersistentHistoryItem).thumbnail_base64 || null);
-                          }}
-                          className="mb-2 block rounded-md overflow-hidden border border-[var(--border)] hover:border-[var(--accent)] transition cursor-pointer max-w-[180px]"
-                          title={t('history.viewThumbnailTooltip')}
-                        >
-                          <img
-                            src={(item as PersistentHistoryItem).thumbnail_base64}
-                            alt={t('history.thumbnailAlt')}
-                            className="max-h-16 w-auto object-contain bg-black/30"
-                            loading="lazy"
-                          />
-                        </button>
-                      )}
-
-                      {/* Text content directly on dark card background */}
-                      <div
-                        className={`text-[var(--fg)] text-[12.5px] leading-relaxed whitespace-pre-wrap select-text ${
-                          isMonospace ? 'code-font' : 'content-font'
-                        } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
-                      >
-                        {highlightMatch(item.source_text, searchTerm)}
-                        {!isExpanded && isLong && (
-                          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[var(--bg)] to-transparent pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Column: Translated Text */}
-                  <div className="group/tr p-3.5 flex flex-col justify-between bg-[var(--accent)]/[0.012]">
-                    {item.translated_text ? (
-                      <div>
-                        {/* Sub-header with label and on-hover copy / TTS */}
-                        <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[var(--border)]/35 text-[11px]">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)] flex items-center gap-1.5">
-                            <Languages size={12} />
-                            <span>{t('history.translation')}</span>
-                            {trStats && (
-                              <span className="text-[10px] text-[var(--accent)]/70 font-mono font-normal ml-1">
-                                &bull; {trStats.words} {t('history.words')} ({trStats.chars} {t('history.chars')})
-                              </span>
-                            )}
-                          </span>
-
-                          <div className="flex items-center gap-1 opacity-0 group-hover/tr:opacity-100 transition-opacity">
-                            {/* TTS Pronunciation for Translation */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                speakText(item.translated_text!, item.target_lang);
-                              }}
-                              className="p-1 rounded text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-colors"
-                              title={t('history.listen')}
-                            >
-                              <Volume2 size={11} />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                copyText(`${item.id}-trans`, item.translated_text!);
-                              }}
-                              className="p-1 rounded text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-colors"
-                              title={t('ocr.copyTranslation')}
-                            >
-                              {copiedId === `${item.id}-trans` ? (
-                                <Check size={11} className="text-emerald-400" />
-                              ) : (
-                                <Copy size={11} />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Text content directly on dark card background */}
-                        <div
-                          className={`text-[var(--fg-heading)] text-[12.5px] font-medium leading-relaxed whitespace-pre-wrap select-text ${
-                            isMonospace ? 'code-font' : 'content-font'
-                          } ${!isExpanded && isLong ? 'max-h-28 overflow-hidden relative' : ''}`}
-                        >
-                          {highlightMatch(item.translated_text, searchTerm)}
-                          {!isExpanded && isLong && (
-                            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[var(--bg)] to-transparent pointer-events-none" />
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center h-full text-center text-[var(--fg-dim)] text-xs gap-1 opacity-60">
-                        <Sparkles size={14} className="opacity-40" />
-                        <span className="text-[11px]">{t('history.noTranslation')}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Inline Tags Bar */}
-                {(onUpdateTags || (item.tags && item.tags.length > 0)) && (
-                  <div
-                    className="border-t border-[var(--border)]/40 bg-[var(--panel)]/15 px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 text-[11px]"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Tag size={11} className="text-[var(--fg-dim)] shrink-0" />
-                    {(item.tags || []).map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] text-[var(--fg)]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedTag(selectedTag === tag ? 'all' : tag)}
-                          className="hover:text-[var(--accent)] cursor-pointer"
-                        >
-                          #{tag}
-                        </button>
-                        {onUpdateTags && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveTag(item, tag)}
-                            aria-label={t('history.removeTagAria', { tag })}
-                            className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer"
-                          >
-                            <X size={9} />
-                          </button>
-                        )}
-                      </span>
-                    ))}
-                    {onUpdateTags &&
-                      (addingTagForId === item.id ? (
-                        <input
-                          type="text"
-                          data-testid={`history-tag-input-${item.id}`}
-                          autoFocus
-                          value={tagDraft}
-                          onChange={(e) => setTagDraft(e.target.value)}
-                          onBlur={() => handleCommitTag(item)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleCommitTag(item);
-                            } else if (e.key === 'Escape') {
-                              setTagDraft('');
-                              setAddingTagForId(null);
-                            }
-                          }}
-                          placeholder={t('history.tagPlaceholder')}
-                          className="px-1.5 py-0.5 text-[10.5px] w-24 rounded bg-[var(--control-bg)] border border-[var(--accent)] outline-none text-[var(--fg)]"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`history-add-tag-btn-${item.id}`}
-                          onClick={() => {
-                            setAddingTagForId(item.id);
-                            setTagDraft('');
-                          }}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--control-bg)] transition-colors cursor-pointer"
-                        >
-                          <Plus size={10} />
-                          <span>{t('history.addTag')}</span>
-                        </button>
-                      ))}
-                  </div>
-                )}
-
-                {/* Single Unified Expand/Collapse Bar across full card width */}
-                {isLong && (
-                  <div className="border-t border-[var(--border)]/40 bg-[var(--panel)]/25 px-3 py-1 flex items-center justify-center">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleExpand(item.id);
-                      }}
-                      className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 font-medium transition-colors"
-                    >
-                      {isExpanded ? (
-                        <>
-                          <ChevronUp size={12} />
-                          <span>{t('history.showLess')}</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown size={12} />
-                          <span>{t('history.showMore')} ({Math.max(srcStats.words, trStats?.words || 0)} {t('history.words')})</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {visibleItems.map(({ item, idx }) => (
+            <HistoryEntryCard
+              key={item.id}
+              item={item}
+              idx={idx}
+              currentLocale={currentLocale}
+              searchTerm={searchTerm}
+              isSelectionMode={isSelectionMode}
+              isSelected={selectedIds.has(item.id)}
+              isExpanded={expandedIds.has(item.id)}
+              isMonospace={isMonospace}
+              copiedId={copiedId}
+              addingTagForId={addingTagForId}
+              tagDraft={tagDraft}
+              onSelect={handleItemSelect}
+              onToggleFavorite={onToggleFavorite}
+              onCopyText={copyText}
+              onCopyPair={copyPair}
+              onSelectForOcr={onSelectForOcr}
+              onOpenGlossaryDraft={onQuickAddGlossary ? setGlossaryDraft : undefined}
+              onAskAiExplain={onAskAiExplain}
+              onAddToBenchmark={onAddToBenchmark}
+              onDeleteWithUndo={onDeleteItem ? handleDeleteWithUndo : undefined}
+              onPreviewThumbnail={(url) => setPreviewThumbnailUrl(url)}
+              onToggleExpand={toggleExpand}
+              onToggleTagFilter={(tag) => setSelectedTag(selectedTag === tag ? 'all' : tag)}
+              onUpdateTags={onUpdateTags}
+              onRemoveTag={handleRemoveTag}
+              onStartAddTag={(id) => {
+                setAddingTagForId(id);
+                setTagDraft('');
+              }}
+              onChangeTagDraft={setTagDraft}
+              onCommitTag={handleCommitTag}
+              onCancelAddTag={() => {
+                setTagDraft('');
+                setAddingTagForId(null);
+              }}
+            />
+          ))}
           </div>
         )}
       </div>
+
+      {/* Floating Selection Action Toolbar for highlighted text inside History */}
+      <TextSelectionToolbar
+        containerRef={listContainerRef}
+        onQuickAddGlossary={
+          onQuickAddGlossary
+            ? (selectedText) => {
+                setGlossaryDraft({
+                  source: selectedText,
+                  target: '',
+                });
+              }
+            : undefined
+        }
+        onAskAiExplain={
+          onAskAiExplain
+            ? (selectedText) => {
+                onAskAiExplain({
+                  sourceText: selectedText,
+                  origin: 'history',
+                });
+              }
+            : undefined
+        }
+      />
 
       <HistoryBatchToolbar
         isSelectionMode={isSelectionMode}

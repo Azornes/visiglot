@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Bot,
   Images,
+  Upload,
 } from 'lucide-react';
 import { LocaleFlagIcon } from '../../shared-ui';
 import { logger } from '../../services/logger';
@@ -98,6 +99,12 @@ import {
 import { isOcrStatusError } from './ocrTaskQueue';
 import { useOcrTaskQueue } from './useOcrTaskQueue';
 import { BatchImageOcrModal } from './BatchImageOcrModal';
+import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
+import {
+  extractImageFilesFromTransfer,
+  readImageFileAsDataUrl,
+  stripDataUrlPrefix,
+} from '../../utils/imageClipboard';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
 
 interface OcrViewProps {
@@ -141,6 +148,10 @@ export const OcrView = ({
   const [translatedText, setTranslatedText] = useState('');
   const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [batchPreloadFiles, setBatchPreloadFiles] = useState<File[]>([]);
+  const [isImageDragOver, setIsImageDragOver] = useState(false);
+  const dragDepthRef = useRef(0);
+  const editorsContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [prevInitialOcrText, setPrevInitialOcrText] = useState<string | null | undefined>(null);
   if (initialOcrText && initialOcrText !== prevInitialOcrText) {
@@ -1196,8 +1207,147 @@ export const OcrView = ({
     });
   };
 
+  const handleConsumeBatchPreload = useCallback(() => {
+    setBatchPreloadFiles([]);
+  }, []);
+
+  const handleProcessPastedOrDroppedImages = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+
+      if (files.length > 1) {
+        setBatchPreloadFiles(files);
+        setShowBatchModal(true);
+        return;
+      }
+
+      const file = files[0];
+      setIsLoading(true);
+      setStatusMessage(
+        t('ocr.pastedImageProcessing', { name: file.name || 'clipboard.png' })
+      );
+      soundEffects.playShutterSound();
+      const t0 = performance.now();
+
+      try {
+        const dataUrl = await readImageFileAsDataUrl(file);
+        const base64Payload = stripDataUrlPrefix(dataUrl);
+        setLastCapturedImage(base64Payload);
+
+        const ocrRes = await api.ocrImageStructured(
+          base64Payload,
+          settings.translation.source_language,
+          activeSingleOcrEngine
+        );
+        const ocrMs = Math.round(performance.now() - t0);
+        const recognized = (ocrRes.recognized_text || '').trim();
+        setOcrText(recognized);
+        setPerfMetrics({ ocrMs });
+
+        if (recognized) {
+          soundEffects.playSuccessChime();
+          setStatusMessage(t('ocr.pastedImageDone'));
+          if (settings.translation.active_provider !== 'Disabled') {
+            await runTranslation(recognized, undefined, ocrRes.lines, ocrRes.color_profile);
+          }
+        } else {
+          setStatusMessage(t('ocr.pastedImageDone'));
+        }
+      } catch (err) {
+        logger.error('OCR', 'Failed to run OCR on pasted/dropped image', err);
+        soundEffects.playErrorTone();
+        setStatusMessage(t('ocr.pastedImageError', { error: String(err) }));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [
+      activeSingleOcrEngine,
+      runTranslation,
+      setLastCapturedImage,
+      setPerfMetrics,
+      settings.translation.active_provider,
+      settings.translation.source_language,
+      setStatusMessage,
+      t,
+    ]
+  );
+
+  // Global Ctrl+V image paste handler while OCR view is visible (and Batch modal is closed)
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      if (showBatchModal) return;
+      if (!editorsContainerRef.current || editorsContainerRef.current.offsetParent === null) {
+        return;
+      }
+      const files = extractImageFilesFromTransfer(e.clipboardData);
+      if (files.length === 0) return;
+      e.preventDefault();
+      void handleProcessPastedOrDroppedImages(files);
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [showBatchModal, handleProcessPastedOrDroppedImages]);
+
   return (
-    <div className="flex flex-col h-full overflow-y-auto p-3 gap-2.5">
+    <div
+      data-testid="ocr-view-root"
+      onDragEnter={(e) => {
+        if (showBatchModal) return;
+        const hasFiles = Array.from(e.dataTransfer?.types || []).includes('Files');
+        if (!hasFiles) return;
+        e.preventDefault();
+        dragDepthRef.current += 1;
+        setIsImageDragOver(true);
+      }}
+      onDragOver={(e) => {
+        if (showBatchModal) return;
+        const hasFiles = Array.from(e.dataTransfer?.types || []).includes('Files');
+        if (!hasFiles) return;
+        e.preventDefault();
+      }}
+      onDragLeave={(e) => {
+        if (showBatchModal) return;
+        const hasFiles = Array.from(e.dataTransfer?.types || []).includes('Files');
+        if (!hasFiles) return;
+        e.preventDefault();
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) {
+          setIsImageDragOver(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (showBatchModal) return;
+        dragDepthRef.current = 0;
+        setIsImageDragOver(false);
+        const files = extractImageFilesFromTransfer(e.dataTransfer);
+        if (files.length === 0) return;
+        e.preventDefault();
+        void handleProcessPastedOrDroppedImages(files);
+      }}
+      className="relative flex flex-col h-full overflow-y-auto p-3 gap-2.5"
+    >
+      {/* Drag & Drop Image Overlay */}
+      {isImageDragOver && (
+        <div
+          data-testid="ocr-image-drop-overlay"
+          className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center bg-[var(--bg)]/80 backdrop-blur-xs p-6"
+        >
+          <div className="rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[var(--panel)]/95 px-10 py-8 shadow-2xl flex flex-col items-center gap-3 text-center max-w-md">
+            <div className="w-12 h-12 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 flex items-center justify-center text-[var(--accent)]">
+              <Upload size={24} />
+            </div>
+            <div className="text-sm font-semibold text-[var(--fg-heading)]">
+              {t('ocr.dropImageOverlayTitle')}
+            </div>
+            <div className="text-xs text-[var(--fg-dim)] leading-relaxed">
+              {t('ocr.dropImageOverlayDesc')}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Interactive Selection Canvas Modal */}
       {captureModalData && (
         <ScreenSelectorModal
@@ -1359,8 +1509,11 @@ export const OcrView = ({
 
       
 
-        {/* Main Dual Text Editors in High-Density Studio Layout */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 flex-1 min-h-[360px]">
+      {/* Main Dual Text Editors in High-Density Studio Layout */}
+      <div
+        ref={editorsContainerRef}
+        className="grid grid-cols-1 md:grid-cols-2 gap-2.5 flex-1 min-h-[360px]"
+      >
         {/* Left Card: OCR Text */}
         <div className="dense-card flex flex-col h-full">
           <div className="dense-card-header flex-wrap gap-y-1.5">
@@ -2140,12 +2293,47 @@ export const OcrView = ({
           }}
         />
       )}
+      {/* Floating Selection Action Toolbar for highlighted words/phrases in OCR editors */}
+      <TextSelectionToolbar
+        containerRef={editorsContainerRef}
+        sourceLang={settings.translation.source_language}
+        targetLang={settings.translation.target_language}
+        ttsSettings={settings.tts}
+        onQuickAddGlossary={
+          onQuickAddGlossary
+            ? (selectedText) => {
+                setGlossaryDraft({
+                  source: selectedText,
+                  target: '',
+                  source_lang: settings.translation.source_language,
+                  target_lang: settings.translation.target_language,
+                });
+              }
+            : undefined
+        }
+        onAskAiExplain={
+          onAskAiExplain
+            ? (selectedText) => {
+                onAskAiExplain({
+                  sourceText: selectedText,
+                  translatedText: translatedText.trim() || undefined,
+                  sourceLang: settings.translation.source_language,
+                  targetLang: settings.translation.target_language,
+                  origin: 'ocr',
+                });
+              }
+            : undefined
+        }
+      />
       {/* Batch Image / Manga / Comics OCR Modal */}
       <BatchImageOcrModal
         isOpen={showBatchModal}
         onClose={() => setShowBatchModal(false)}
         settings={settings}
         ocrEngine={activeSingleOcrEngine}
+        initialFiles={batchPreloadFiles}
+        onConsumeInitialFiles={handleConsumeBatchPreload}
+        onShowToast={onShowToast}
       />
     </div>
   );

@@ -476,7 +476,18 @@
     "batchStatusQueued": "W kolejce",
     "batchPreviewBefore": "Przed",
     "batchPreviewAfter": "Po (Inpainting)",
-    "batchDownloadPngBtn": "Pobierz PNG"
+    "batchDownloadPngBtn": "Pobierz PNG",
+    "batchExportCbzTooltip": "Pobierz wszystkie przetworzone strony komiksu/mangi jako archiwum .cbz",
+    "batchExportZipTooltip": "Pobierz wszystkie przetworzone strony jako archiwum .zip",
+    "batchRerenderBtn": "Przerenderuj",
+    "batchRerenderTooltip": "Zaktualizuj podgląd inpaintingu na podstawie poprawionego tłumaczenia",
+    "batchEditTranslationPlaceholder": "Edytuj tłumaczenie i kliknij Przerenderuj, aby odświeżyć podgląd inpaintingu...",
+    "batchArchiveExported": "Wyeksportowano {{count}} stron(ę) jako archiwum {{format}}",
+    "dropImageOverlayTitle": "Upuść obraz(y), aby uruchomić OCR",
+    "dropImageOverlayDesc": "Upuść 1 obraz do natychmiastowego OCR i tłumaczenia lub 2+ obrazy, aby otworzyć Wsadowy OCR Komiksów",
+    "pastedImageProcessing": "Rozpoznawanie obrazu OCR: {{name}}...",
+    "pastedImageDone": "Rozpoznawanie obrazu OCR zakończone",
+    "pastedImageError": "Błąd OCR obrazu: {{error}}"
   },
   "subtitles": {
     "title": "Studio napisów",
@@ -3798,5 +3809,13 @@
       "httpTtsTitle": "Własny serwer HTTP TTS (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "Synteza mowy przez lokalny lub zdalny serwer HTTP kompatybilny ze standardem OpenAI Audio."
     }
+  },
+  "selectionBar": {
+    "toolbarAria": "Szybkie akcje dla zaznaczonego tekstu",
+    "addGlossary": "+ Glosariusz",
+    "explainInAi": "Wyjaśnij w AI",
+    "listen": "Odsłuchaj",
+    "copy": "Kopiuj",
+    "copied": "Skopiowano"
   }
 }

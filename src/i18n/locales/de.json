@@ -476,7 +476,18 @@
     "batchStatusQueued": "Wartend",
     "batchPreviewBefore": "Vorher",
     "batchPreviewAfter": "Nachher (Inpainting)",
-    "batchDownloadPngBtn": "PNG herunterladen"
+    "batchDownloadPngBtn": "PNG herunterladen",
+    "batchExportCbzTooltip": "Alle verarbeiteten Comic-/Manga-Seiten als .cbz-Archiv herunterladen",
+    "batchExportZipTooltip": "Alle verarbeiteten Seiten als .zip-Archiv herunterladen",
+    "batchRerenderBtn": "Neu rendern",
+    "batchRerenderTooltip": "Inpainting-Vorschau mit dem bearbeiteten Übersetzungstext aktualisieren",
+    "batchEditTranslationPlaceholder": "Übersetzung bearbeiten und auf Neu rendern klicken, um die Vorschau zu aktualisieren...",
+    "batchArchiveExported": "{{count}} Seite(n) als {{format}}-Archiv exportiert",
+    "dropImageOverlayTitle": "Bild(er) für OCR hier ablegen",
+    "dropImageOverlayDesc": "1 Bild für sofortige OCR & Übersetzung ablegen, oder 2+ Bilder für die Stapel-Comic-OCR",
+    "pastedImageProcessing": "OCR für Bild wird ausgeführt: {{name}}...",
+    "pastedImageDone": "Bild-OCR abgeschlossen",
+    "pastedImageError": "Bild-OCR fehlgeschlagen: {{error}}"
   },
   "subtitles": {
     "title": "Untertitel-Studio",
@@ -3798,5 +3809,13 @@
       "httpTtsTitle": "Eigener HTTP-TTS-Server (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "Sprachsynthese über einen lokalen oder entfernten OpenAI-Audio-kompatiblen HTTP-Server."
     }
+  },
+  "selectionBar": {
+    "toolbarAria": "Schnellaktionen für markierten Text",
+    "addGlossary": "+ Glossar",
+    "explainInAi": "In KI erklären",
+    "listen": "Anhören",
+    "copy": "Kopieren",
+    "copied": "Kopiert"
   }
 }
