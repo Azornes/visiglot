@@ -1,5 +1,6 @@
 import type { TextCleanupRule, TextCleanupStage } from '../types/index.ts';
 import { generateStableId } from './persistentStore.ts';
+import { escapeRegExp } from './textFormat.ts';
 
 export interface CleanupRuleValidation {
   valid: boolean;
@@ -71,10 +72,6 @@ export const BUILT_IN_CLEANUP_PRESETS: readonly CleanupPresetSpec[] = [
   },
 ];
 
-function escapeRegexLiteral(input: string): string {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * Validates a plain or regex cleanup pattern without throwing.
  */
@@ -138,7 +135,7 @@ export function applyTextCleanupRules(
     const flags = rule.case_sensitive ? 'g' : 'gi';
     let matcher: RegExp;
     try {
-      const source = rule.is_regex ? rule.pattern : escapeRegexLiteral(rule.pattern);
+      const source = rule.is_regex ? rule.pattern : escapeRegExp(rule.pattern);
       matcher = new RegExp(source, flags);
     } catch {
       continue;

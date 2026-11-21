@@ -1,5 +1,6 @@
 import type { GlossaryEntry } from '../types/index.ts';
 import { normalizeOptionalLanguageCode } from './languages.ts';
+import { escapeCsvCell, escapeRegExp } from './textFormat.ts';
 
 export interface GlossaryMatchOptions {
   sourceLang?: string;
@@ -12,8 +13,14 @@ export interface GlossaryApplyResult {
   matchedIds: string[];
 }
 
-function escapeRegExp(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function buildGlossaryEntryRegExp(entry: GlossaryEntry): RegExp {
+  const flags = entry.case_sensitive ? 'g' : 'gi';
+  if (entry.is_regex) {
+    return new RegExp(entry.source, flags);
+  }
+  const trimmed = entry.source.trim();
+  const body = /^[A-Za-z0-9_]+$/.test(trimmed) ? `\\b${escapeRegExp(trimmed)}\\b` : escapeRegExp(trimmed);
+  return new RegExp(body, flags);
 }
 
 /**
@@ -107,15 +114,7 @@ export function applyGlossaryPostProcess(
 
   for (const entry of active) {
     try {
-      const flags = entry.case_sensitive ? 'g' : 'gi';
-      const pattern = entry.is_regex
-        ? new RegExp(entry.source, flags)
-        : new RegExp(
-            /^[A-Za-z0-9_]+$/.test(entry.source.trim())
-              ? `\\b${escapeRegExp(entry.source.trim())}\\b`
-              : escapeRegExp(entry.source.trim()),
-            flags
-          );
+      const pattern = buildGlossaryEntryRegExp(entry);
 
       let entryMatched = false;
       result = result.replace(pattern, (...args: unknown[]) => {
@@ -168,15 +167,7 @@ export function applyGlossaryPreProcess(
 
   for (const entry of active) {
     try {
-      const flags = entry.case_sensitive ? 'g' : 'gi';
-      const pattern = entry.is_regex
-        ? new RegExp(entry.source, flags)
-        : new RegExp(
-            /^[A-Za-z0-9_]+$/.test(entry.source.trim())
-              ? `\\b${escapeRegExp(entry.source.trim())}\\b`
-              : escapeRegExp(entry.source.trim()),
-            flags
-          );
+      const pattern = buildGlossaryEntryRegExp(entry);
 
       shielded = shielded.replace(pattern, (matched: string) => {
         const resolvedTarget = entry.is_regex
@@ -239,13 +230,7 @@ export function findGlossaryViolations(
   for (const entry of active) {
     if (entry.is_regex) continue; // Regex transformations are non-trivial to reverse-check
     try {
-      const srcFlags = entry.case_sensitive ? 'g' : 'gi';
-      const srcPattern = new RegExp(
-        /^[A-Za-z0-9_]+$/.test(entry.source.trim())
-          ? `\\b${escapeRegExp(entry.source.trim())}\\b`
-          : escapeRegExp(entry.source.trim()),
-        srcFlags
-      );
+      const srcPattern = buildGlossaryEntryRegExp(entry);
       if (!srcPattern.test(remainingSource)) continue;
 
       // Consume matched spans in remainingSource
@@ -441,14 +426,6 @@ export interface GlossaryImportPreview {
   updatedCount: number;
   identicalCount: number;
   entries: GlossaryEntry[];
-}
-
-function escapeCsvCell(value: string): string {
-  const clean = value.replace(/\r\n/g, '\n');
-  if (/[",\n\r]/.test(clean)) {
-    return `"${clean.replace(/"/g, '""')}"`;
-  }
-  return clean;
 }
 
 /**
