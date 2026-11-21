@@ -11,7 +11,8 @@ export type SearchableSettingsTabId =
   | 'tts'
   | 'subtitles'
   | 'plugins'
-  | 'diagnostics';
+  | 'diagnostics'
+  | 'about';
 
 export interface SettingsSearchEntry {
   id: string;
@@ -146,6 +147,13 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     titleKey: 'settings.navDiagnostics',
     descriptionKey: 'settings.diagnosticsSearchDesc',
     keywords: ['diagnostics', 'logs', 'debug', 'diagnostyka', 'logi', 'wersja', 'version', 'report', 'raport'],
+  },
+  {
+    id: 'about-app',
+    tab: 'about',
+    titleKey: 'nav.settingsTabs.about',
+    descriptionKey: 'settings.aboutSearchDesc',
+    keywords: ['about', 'version', 'license', 'author', 'github', 'shared-ui', 'o programie', 'wersja', 'licencja', 'autor', 'über', 'lizenz', 'حول'],
   },
 ];
 

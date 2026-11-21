@@ -18,7 +18,8 @@
       "tts": "Sprachsynthese (TTS)",
       "subtitles": "Untertitel",
       "plugins": "Plugins & Erweiterungen",
-      "diagnostics": "Diagnose & Protokolle"
+      "diagnostics": "Diagnose & Protokolle",
+      "about": "Über das Programm"
     },
     "openLogsErrorTitle": "Ereignisprotokoll öffnen, um Fehlerdetails zu prüfen"
   },
@@ -1310,6 +1311,15 @@
     "appearanceSearchDesc": "Design, Akzentfarbe, Schriftgröße, Kontrast und Seitenleiste",
     "backupDesc": "Einstellungen, Tastenkürzel, Regex-Regeln und Vorlagen als JSON sichern oder wiederherstellen",
     "backupTitle": "Profil sichern & wiederherstellen",
+    "aboutDescription": "Leistungsstarke Desktop-Anwendung für Bildschirm-OCR, Live-Übersetzung, Sprachdiktat und Untertitelbearbeitung auf Basis von Tauri 2 und Rust.",
+    "aboutIssuesDesc": "Fehler melden, Funktionen vorschlagen oder geplante Verbesserungen verfolgen",
+    "aboutIssuesLabel": "Fehlerberichte (Issues)",
+    "aboutRepoDesc": "Quellcode der Hauptanwendung, Releases und Dokumentation",
+    "aboutRepoLabel": "Visiglot (GitHub)",
+    "aboutSearchDesc": "Anwendungsversion, Lizenz, Autor, shared-ui-Version und Projektlinks",
+    "aboutSharedUiDesc": "Gemeinsame React-19- und Tailwind-v4-UI-Komponenten, Designs und i18n-Bausteine",
+    "aboutSharedUiLabel": "shared-ui (GitHub)",
+    "aboutSubtitle": "Studio für OCR, Live-Übersetzung und Untertitel",
     "diagnosticsSearchDesc": "Ereignisprotokolle, App-Version, Hardware-Infos und Diagnoseberichte",
     "downloadingModel": "Modell wird heruntergeladen...",
     "edgeLangUnsupported": "Edge On-Device-Spracherkennung unterstützt die Sprache \"{{lang}}\" nicht.",
@@ -3053,6 +3063,7 @@
       "settingsHotkeysDesc": "Globale Tastenkürzel für Aufnahme, Overlay und Diktat",
       "settingsPluginsDesc": "Installierte Erweiterungen, Marktplatz und eigene Plugins",
       "settingsDiagnosticsDesc": "Systeminfos, GPU-Status und Diagnosebericht-Export",
+      "settingsAboutDesc": "App-Version, Lizenz, shared-ui-Infos und Projektlinks",
       "toggleThemeTitle": "Helles / Dunkles Design umschalten",
       "switchToLight": "Oberfläche auf hellen Modus umschalten",
       "switchToDark": "Oberfläche auf dunklen Modus umschalten",

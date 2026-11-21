@@ -14,6 +14,7 @@ import {
   Settings,
   Bell,
   AlertCircle,
+  Info,
   X,
 } from 'lucide-react';
 import type {
@@ -36,10 +37,12 @@ import {
 } from '../../utils/engineCategories';
 import { useTranslation, changeLanguage, normalizeLocale } from '../../i18n';
 import {
+  AboutSettingsSection,
   AppearanceSettingsSection,
   DiagnosticsSettingsSection,
   HotkeysSettingsSection,
   KeepAliveTabPanel,
+  SHARED_UI_METADATA,
   SettingsLayout,
   deepEqualJson,
   lazyWithRetry,
@@ -48,6 +51,8 @@ import {
   LogViewerModal,
   type SettingsNavGroup,
 } from '../../shared-ui';
+import { AppLogo } from '../common/AppLogo';
+import tauriConfig from '../../../src-tauri/tauri.conf.json';
 import { ActiveEngineConfigCard, type ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
@@ -1392,6 +1397,13 @@ export const SettingsView = memo(({
             badge: null,
             keywords: ['logs', 'diagnostics', 'errors', 'reset'],
           },
+          {
+            id: 'about' as const,
+            label: t('nav.settingsTabs.about', { defaultValue: 'About' }),
+            icon: Info,
+            badge: null,
+            keywords: ['about', 'version', 'license', 'github', 'shared-ui', 'author'],
+          },
         ],
       },
     ],
@@ -1849,6 +1861,43 @@ export const SettingsView = memo(({
             logsTooltipText={t('tooltips.logsDiagnostics')}
             appName="Visiglot Desktop"
             environmentLabel="Visiglot Desktop (Tauri 2 + Rust)"
+          />
+        </KeepAliveTabPanel>
+
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('about')}
+          active={activeTab === 'about'}
+          useSuspense={false}
+        >
+          <AboutSettingsSection
+            appName="Visiglot"
+            appVersion={tauriConfig.version}
+            logo={<AppLogo className="w-8 h-8" />}
+            subtitle={t('settings.aboutSubtitle')}
+            description={t('settings.aboutDescription')}
+            author="Azornes"
+            license="MIT"
+            links={[
+              {
+                label: t('settings.aboutRepoLabel'),
+                description: t('settings.aboutRepoDesc'),
+                href: 'https://github.com/Azornes/visiglot',
+                version: tauriConfig.version,
+                license: 'MIT',
+              },
+              {
+                label: t('settings.aboutSharedUiLabel'),
+                description: t('settings.aboutSharedUiDesc'),
+                href: SHARED_UI_METADATA.repositoryUrl,
+                version: SHARED_UI_METADATA.version,
+                license: SHARED_UI_METADATA.license,
+              },
+              {
+                label: t('settings.aboutIssuesLabel'),
+                description: t('settings.aboutIssuesDesc'),
+                href: 'https://github.com/Azornes/visiglot/issues',
+              },
+            ]}
           />
         </KeepAliveTabPanel>
       </SettingsLayout>

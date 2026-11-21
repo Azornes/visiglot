@@ -15,6 +15,7 @@ import {
   Volume2,
   Cpu,
   Activity,
+  Info,
   ShoppingBag,
   Search,
 } from 'lucide-react';
@@ -806,6 +807,8 @@ export function App() {
         return <Cpu size={size} />;
       case 'diagnostics':
         return <Activity size={size} />;
+      case 'about':
+        return <Info size={size} />;
     }
   }, []);
 

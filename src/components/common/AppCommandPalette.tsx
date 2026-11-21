@@ -7,6 +7,7 @@ import {
   Cpu,
   Globe,
   History as HistoryIcon,
+  Info,
   Keyboard,
   Languages,
   Mic,
@@ -285,6 +286,18 @@ export const AppCommandPalette: React.FC<AppCommandPaletteProps> = ({
         keywords: ['diagnostics', 'system', 'gpu', 'debug', 'logs'],
         priority: 9,
         run: () => onNavigateSettings({ settingsTab: 'diagnostics' }),
+      },
+      {
+        id: 'settings-about',
+        title: `${t('nav.settings')} › ${t('nav.settingsTabs.about')}`,
+        subtitle: t('commandPalette.items.settingsAboutDesc', {
+          defaultValue: 'Application version, license, shared-ui info, and project links',
+        }),
+        badge: settingsBadge,
+        icon: <Info size={14} />,
+        keywords: ['about', 'version', 'license', 'github', 'shared-ui', 'o programie'],
+        priority: 8,
+        run: () => onNavigateSettings({ settingsTab: 'about' }),
       },
 
       // Quick Actions
