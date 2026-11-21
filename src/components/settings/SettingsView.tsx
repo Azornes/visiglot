@@ -1881,6 +1881,7 @@ export const SettingsView = memo(({
             description={t('settings.aboutDescription')}
             author="Azornes"
             license="MIT"
+            enableResourceVersionCheck={true}
             links={[
               {
                 label: t('settings.aboutRepoLabel'),
@@ -1888,6 +1889,13 @@ export const SettingsView = memo(({
                 href: 'https://github.com/Azornes/visiglot',
                 version: VISIGLOT_APP_VERSION,
                 license: 'MIT',
+                isPrimaryApp: true,
+                versionCheck: {
+                  rawManifestUrls: [
+                    'https://raw.githubusercontent.com/Azornes/visiglot/master/src-tauri/tauri.conf.json',
+                  ],
+                  releaseUrl: 'https://github.com/Azornes/visiglot/releases',
+                },
               },
               {
                 label: t('settings.aboutSharedUiLabel'),
@@ -1895,6 +1903,12 @@ export const SettingsView = memo(({
                 href: SHARED_UI_METADATA.repositoryUrl,
                 version: SHARED_UI_METADATA.version,
                 license: SHARED_UI_METADATA.license,
+                versionCheck: {
+                  rawManifestUrls: [
+                    'https://raw.githubusercontent.com/Azornes/shared-ui/main/package.json',
+                  ],
+                  releaseUrl: `${SHARED_UI_METADATA.repositoryUrl}/tags`,
+                },
               },
               {
                 label: t('settings.aboutIssuesLabel'),
