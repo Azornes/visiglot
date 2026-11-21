@@ -205,7 +205,7 @@ set "EXIT_CODE=%ERRORLEVEL%"
 if "!EXIT_CODE!"=="0" (
     echo.
     echo %C_CYAN%[2/2] Weryfikacja typów TypeScript [tsc]...%C_RESET%
-    call npx tsc -b --noEmit
+    call npx tsc --noEmit
     set "EXIT_CODE=!ERRORLEVEL!"
 )
 if "!EXIT_CODE!"=="0" (
