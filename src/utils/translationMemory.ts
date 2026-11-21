@@ -322,6 +322,28 @@ export class TranslationMemoryCache {
     return added;
   }
 
+  deleteEntry(key: string): boolean {
+    const idx = this.entries.findIndex((e) => e.key === key);
+    if (idx < 0) return false;
+    this.entries.splice(idx, 1);
+    this.persist();
+    return true;
+  }
+
+  updateEntryTranslation(key: string, nextTranslatedText: string): boolean {
+    const trimmed = nextTranslatedText.trim();
+    if (!trimmed) return false;
+    const idx = this.entries.findIndex((e) => e.key === key);
+    if (idx < 0) return false;
+    this.entries[idx] = {
+      ...this.entries[idx],
+      translatedText: trimmed,
+      updatedAt: Date.now(),
+    };
+    this.persist();
+    return true;
+  }
+
   getStats(): TranslationMemoryStats {
     const totalHits = this.entries.reduce((acc, item) => acc + item.hits, 0);
     return {

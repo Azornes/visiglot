@@ -20,6 +20,7 @@ import {
 import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { TranslationTestSection } from '../EngineTestSections';
 import { GlossaryManagerSection } from './GlossaryManagerSection';
+import { TranslationMemoryManagerSection } from './TranslationMemoryManagerSection';
 import type { LanguagePreset } from '../../../utils/languages';
 
 export interface RenderActiveEngineCardArgs {
@@ -273,6 +274,8 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         onToggleEnabled={(checked) => updateSetting('translation', 'glossary_enabled', checked)}
         onChangeEntries={(entries) => updateSetting('translation', 'glossary_entries', entries)}
       />
+
+      <TranslationMemoryManagerSection />
 
       {(() => {
         const transActiveProviderId = normalizePluginId(

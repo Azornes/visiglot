@@ -55,7 +55,7 @@ import {
   resolvePluginModelId,
 } from '../../utils/pluginSchemas';
 import { ScaffoldPluginModal } from './ScaffoldPluginModal';
-import type { BackupFeedbackState } from './tabs/GeneralSettingsTab';
+import type { BackupExportOptions, BackupFeedbackState } from './tabs/GeneralSettingsTab';
 import { SettingsQuickSearch } from './SettingsQuickSearch';
 import { useSettingsAudioTts } from './hooks/useSettingsAudioTts';
 import { useSettingsPluginCatalog } from './hooks/useSettingsPluginCatalog';
@@ -63,7 +63,10 @@ import { logger } from '../../services/logger';
 import { downloadTextFile } from '../../utils/download';
 import { LanguagePresetsModal } from '../ocr/LanguagePresetsModal';
 import { loadLanguagePresets, saveLanguagePresets, type LanguagePreset } from '../../utils/languages';
+import { loadGameProfiles, saveGameProfiles, upsertGameProfile } from '../../utils/gameProfiles';
+import { translationMemory } from '../../utils/translationMemory';
 import { serializeSettingsBackup, parseAndMergeSettingsBackup } from '../../utils/settingsBackup';
+import type { HistoryItem } from '../../types';
 import {
   setSettingField,
   switchLlmProvider,
@@ -150,6 +153,8 @@ interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   onOpenLogViewer?: () => void;
+  history?: HistoryItem[];
+  onImportHistoryItems?: (items: HistoryItem[]) => void;
   activeTab?: SettingsTabId;
   pluginSubTab?: PluginSubTabId;
   selectedPluginKey?: string | null;
@@ -165,6 +170,8 @@ export const SettingsView = ({
   settings,
   onUpdateSettings,
   onOpenLogViewer,
+  history,
+  onImportHistoryItems,
   activeTab: activeTabProp,
   pluginSubTab: pluginSubTabProp,
   selectedPluginKey: selectedPluginKeyProp,
@@ -1041,27 +1048,36 @@ export const SettingsView = ({
   };
 
   const handleExportProfile = useCallback(
-    (includeSecrets: boolean): BackupFeedbackState => {
+    (options: BackupExportOptions): BackupFeedbackState => {
       try {
+        const gameProfiles = options.includeGameProfiles ? loadGameProfiles() : undefined;
+        const tmEntries = options.includeTranslationMemory
+          ? translationMemory.exportEntries()
+          : undefined;
+        const historyItems = options.includeHistory && history ? history : undefined;
+
         const result = serializeSettingsBackup(formData, {
-          includeSecrets,
+          includeSecrets: options.includeSecrets,
           languagePresets,
+          gameProfiles,
+          translationMemory: tmEntries,
+          history: historyItems,
         });
         const dateTag = new Date().toISOString().slice(0, 10);
-        const suffix = includeSecrets ? 'with-secrets' : 'safe';
+        const suffix = options.includeSecrets ? 'with-secrets' : 'safe';
         downloadTextFile(
           result.json,
-          `visiglot-profile-${dateTag}-${suffix}.json`,
+          `visiglot-backup-${dateTag}-${suffix}.json`,
           'application/json'
         );
         soundEffects.playSuccessChime();
         logger.info(
           'Settings',
-          `Exported profile backup (redactedSecrets=${result.redactedSecrets}, redactedCount=${result.redactedCount})`
+          `Exported v2 profile backup (redactedSecrets=${result.redactedSecrets}, profiles=${gameProfiles?.length ?? 0}, tm=${tmEntries?.length ?? 0}, history=${historyItems?.length ?? 0})`
         );
         return {
           type: 'success',
-          message: includeSecrets
+          message: options.includeSecrets
             ? t('settings.backupExportSuccessWithSecrets')
             : t('settings.backupExportSuccessRedacted', { count: result.redactedCount }),
         };
@@ -1074,7 +1090,7 @@ export const SettingsView = ({
         };
       }
     },
-    [formData, languagePresets, t]
+    [formData, history, languagePresets, t]
   );
 
   const handleImportProfileJson = useCallback(
@@ -1101,18 +1117,48 @@ export const SettingsView = ({
           setLanguagePresets(parsed.languagePresets);
         }
 
+        let importedProfilesCount = 0;
+        if (parsed.gameProfiles && parsed.gameProfiles.length > 0) {
+          let mergedProfiles = loadGameProfiles();
+          for (const prof of parsed.gameProfiles) {
+            mergedProfiles = upsertGameProfile(mergedProfiles, prof);
+          }
+          saveGameProfiles(mergedProfiles);
+          importedProfilesCount = parsed.gameProfiles.length;
+        }
+
+        let importedTmCount = 0;
+        if (parsed.translationMemory && parsed.translationMemory.length > 0) {
+          importedTmCount = translationMemory.importEntries(parsed.translationMemory);
+        }
+
+        let importedHistoryCount = 0;
+        if (parsed.history && parsed.history.length > 0 && onImportHistoryItems) {
+          onImportHistoryItems(parsed.history);
+          importedHistoryCount = parsed.history.length;
+        }
+
         soundEffects.playSuccessChime();
         logger.info(
           'Settings',
-          `Imported profile backup (sections=${parsed.importedSections.join(',')}, preservedSecrets=${parsed.preservedSecretsCount})`
+          `Imported profile backup v${parsed.schemaVersion} (sections=${parsed.importedSections.join(',')}, profiles=${importedProfilesCount}, tm=${importedTmCount}, history=${importedHistoryCount}, preservedSecrets=${parsed.preservedSecretsCount})`
         );
         return {
           type: 'success',
-          message: t('settings.backupImportSuccess', {
-            sections: parsed.importedSections.length,
-            presets: parsed.languagePresets?.length ?? 0,
-            secrets: parsed.preservedSecretsCount,
-          }),
+          message:
+            importedProfilesCount > 0 || importedTmCount > 0 || importedHistoryCount > 0
+              ? t('settings.backupImportSuccessV2', {
+                  sections: parsed.importedSections.length,
+                  profiles: importedProfilesCount,
+                  tm: importedTmCount,
+                  history: importedHistoryCount,
+                  secrets: parsed.preservedSecretsCount,
+                })
+              : t('settings.backupImportSuccess', {
+                  sections: parsed.importedSections.length,
+                  presets: parsed.languagePresets?.length ?? 0,
+                  secrets: parsed.preservedSecretsCount,
+                }),
         };
       } catch (err) {
         soundEffects.playErrorTone();
@@ -1134,7 +1180,7 @@ export const SettingsView = ({
         };
       }
     },
-    [formData, onUpdateSettings, t]
+    [formData, onImportHistoryItems, onUpdateSettings, t]
   );
 
   useEffect(() => {

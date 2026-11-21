@@ -152,6 +152,45 @@ pub async fn capture_full_screen() -> Result<FullScreenCaptureResult, String> {
     })
 }
 
+#[tauri::command]
+pub fn probe_roi_change(
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+    engine_state: State<'_, std::sync::Mutex<crate::screen::RoiChangeWatchEngine>>,
+) -> Result<crate::screen::RoiWatchEvaluation, String> {
+    let bounds = normalize_bounds(x1, y1, x2, y2);
+    if bounds.width < 2 || bounds.height < 2 {
+        return Err("ROI bounds are too small for pixel change detection".to_string());
+    }
+    let bytes = capture_region(bounds)?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let mut engine = engine_state
+        .lock()
+        .map_err(|_| "ROI watch engine mutex poisoned".to_string())?;
+    Ok(engine.evaluate_encoded_image(&bytes, now_ms))
+}
+
+#[tauri::command]
+pub fn reset_roi_watch_state(
+    engine_state: State<'_, std::sync::Mutex<crate::screen::RoiChangeWatchEngine>>,
+) -> Result<(), String> {
+    let mut engine = engine_state
+        .lock()
+        .map_err(|_| "ROI watch engine mutex poisoned".to_string())?;
+    engine.reset();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_foreground_window_info() -> Option<crate::screen::ForegroundWindowInfo> {
+    crate::screen::get_foreground_window_info()
+}
+
 pub(crate) fn normalize_bounds(x1: i32, y1: i32, x2: i32, y2: i32) -> ScreenBounds {
     ScreenBounds {
         x: x1.min(x2),

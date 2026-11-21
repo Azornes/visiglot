@@ -159,6 +159,15 @@ async function main() {
       await page.locator('[data-testid="language-presets-close-btn"]').click();
       await page.locator('[data-testid="language-presets-modal-body"]').waitFor({ state: 'hidden', timeout: 5000 });
 
+      // Step 2.0: Batch Image / Comics OCR & Inpainting modal open/close
+      const batchOcrBtn = page.locator('[data-testid="ocr-open-batch-btn"]').first();
+      await batchOcrBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await batchOcrBtn.click();
+      await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
+      steps.push('PASS: Batch Image / Comics OCR & Inpainting modal opened and closed cleanly');
+
       // Step 2a: Game / Scene Profiles Bar & Watch ROI toggle
       await page.locator('[data-testid="game-profiles-bar"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="ocr-watch-roi-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
@@ -267,6 +276,22 @@ async function main() {
       await tmBadge.waitFor({ state: 'hidden', timeout: 6000 });
       steps.push('PASS: Local Translation Memory hit badge and force re-translate verified');
 
+      // Explain in AI button from OCR Translator -> switches to Chat and creates contextual thread
+      const ocrExplainBtn = page.locator('[data-testid="ocr-explain-ai-btn"]').first();
+      await ocrExplainBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await ocrExplainBtn.click();
+      await page.locator('[data-testid="chat-threads-sidebar"]').waitFor({ state: 'visible', timeout: 8000 });
+      await page.waitForTimeout(350);
+      const explainStreamText = await page.locator('[data-testid="chat-messages-list"]').innerText();
+      assert(
+        explainStreamText.includes('Eternal Starlight Blade'),
+        'Explain in AI from OCR should open Chat and submit the source phrase, got: ' + explainStreamText.slice(0, 160)
+      );
+      steps.push('PASS: Explain in AI from OCR navigated to Chat and created contextual thread');
+
+      // Return to OCR tab and reset input mode to screen
+      await ocrNav.click();
+      await page.waitForTimeout(300);
       await page.locator('[data-testid="ocr-input-mode-screen"]').first().click();
       await page.waitForTimeout(200);
 
@@ -456,10 +481,20 @@ async function main() {
 
       steps.push('PASS: History view search, provider filter, pin/favorites, tags, export menu, and 1-click Quick Glossary verified');
 
-      // Step 5: AI Assistant (Chat) view
+      // Step 5: AI Assistant (Chat) view — persistent threads sidebar, new thread, search, send flow
       const chatNav = page.locator('aside button').filter({ hasText: /AI Assistant|Asystent AI|Chat/i }).first();
       await chatNav.click();
       await page.waitForTimeout(450);
+
+      await page.locator('[data-testid="chat-threads-sidebar"]').waitFor({ state: 'visible', timeout: 8000 });
+      await page.locator('[data-testid="chat-new-thread-btn"]').click();
+      await page.waitForTimeout(200);
+      const threadSearch = page.locator('[data-testid="chat-thread-search"]');
+      await threadSearch.waitFor({ state: 'visible', timeout: 5000 });
+      await threadSearch.fill('Explain');
+      await page.waitForTimeout(150);
+      await threadSearch.fill('');
+      await page.waitForTimeout(150);
 
       const chatInput = page.locator('[data-testid="chat-input"]').first();
       await chatInput.waitFor({ state: 'visible', timeout: 8000 });
@@ -477,7 +512,7 @@ async function main() {
         chatStreamText.includes(filledPrompt.trim().slice(0, 18)),
         'Chat message stream should append the user prompt after send'
       );
-      steps.push('PASS: AI Assistant (Chat) channel switching, prompt template, and send flow verified');
+      steps.push('PASS: AI Assistant (Chat) persistent threads sidebar, search, channel switching, prompt template, and send flow verified');
 
       // Step 6: Benchmarks view + EN i18n check + Snapshot Diff + Markdown + History & Trends
       const benchNav = page.locator('aside button').filter({ hasText: /Benchmarks|Benchmark/i }).first();
@@ -535,6 +570,9 @@ async function main() {
         await generalTab.click();
         await page.waitForTimeout(300);
       }
+      await page.locator('[data-testid="settings-backup-include-profiles"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="settings-backup-include-tm"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="settings-backup-include-history"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="settings-export-profile-btn"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="settings-import-profile-btn"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="settings-export-profile-btn"]').click();
@@ -584,6 +622,16 @@ async function main() {
         'Glossary CSV import with overwrite merge mode should add Void Blade and update Soul Core, got: ' + glossListAfterImport.slice(0, 200)
       );
       steps.push('PASS: Glossary CSV/JSON export & import with live duplicate preview and overwrite merge mode verified');
+
+      // Verify Translation Memory Manager section on Translation tab
+      await page.locator('[data-testid="tm-manager-section"]').waitFor({ state: 'visible', timeout: 5000 });
+      const tmSearchInput = page.locator('[data-testid="tm-search-input"]');
+      await tmSearchInput.waitFor({ state: 'visible', timeout: 5000 });
+      await tmSearchInput.fill('Eternal');
+      await page.waitForTimeout(150);
+      await tmSearchInput.fill('');
+      await page.locator('[data-testid="tm-export-tmx-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      steps.push('PASS: Translation Memory Manager section (search, TMX export) verified');
 
       // Check extracted tabs for EN localization (zero hardcoded Polish headers)
       const tabChecks = [

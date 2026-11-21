@@ -2,13 +2,16 @@ import { useTranslation } from '../../i18n';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { Languages, Lock, Unlock, X } from 'lucide-react';
 import { api } from '../../api/tauri';
+import { logger } from '../../services/logger';
 import { solveBlockLayout, buildGlyphStrokeTextShadow } from '../../layoutSolver';
 import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
 import { writeTextToClipboard } from '../../shared-ui';
 
 interface GameHudPayload {
   text: string;
+  sourceText?: string;
   mode?: 'floating' | 'inplace';
   width?: number;
   height?: number;
@@ -36,11 +39,15 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   const { t } = useTranslation();
 
   const [text, setText] = useState<string>(initialText || '');
+  const [sourceText, setSourceText] = useState<string>('');
   const [hudMode, setHudMode] = useState<'floating' | 'inplace'>('floating');
   const [lines, setLines] = useState<DetectedLine[]>([]);
   const [colorProfile, setColorProfile] = useState<TextColorProfile | undefined>();
   const [hudSize, setHudSize] = useState<{ width: number; height: number }>({ width: 300, height: 40 });
   const [fontSizeOffset, setFontSizeOffset] = useState<number>(0);
+  const [hudOpacity, setHudOpacity] = useState<number>(0.94);
+  const [isClickThrough, setIsClickThrough] = useState<boolean>(false);
+  const [showBilingual, setShowBilingual] = useState<boolean>(false);
   const [isFading, setIsFading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -60,12 +67,23 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
   const rafRef = useRef<number | null>(null);
   const pendingPosRef = useRef<{ x: number; y: number } | null>(null);
 
+  const toggleClickThrough = useCallback(async (forceNext?: boolean) => {
+    setIsClickThrough((prev) => {
+      const next = forceNext !== undefined ? forceNext : !prev;
+      api.setGameHudClickThrough(next).catch((err) => {
+        logger.error('GameHud', 'Failed to toggle click-through mode', err);
+      });
+      return next;
+    });
+  }, []);
+
   const close = useCallback(async () => {
     onClose?.();
     try {
+      await api.setGameHudClickThrough(false).catch(() => {});
       await api.hideGameHud();
     } catch (err) {
-      console.error('Failed to hide game hud:', err);
+      logger.error('GameHud', 'Failed to hide game hud', err);
     }
   }, [onClose]);
 
@@ -104,6 +122,16 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     const applyPayload = (p: GameHudPayload) => {
       if (p.text !== undefined) {
         setText(p.text);
+      }
+      if (p.sourceText !== undefined) {
+        setSourceText(p.sourceText);
+      } else if (p.lines && p.lines.length > 0) {
+        setSourceText(
+          p.lines
+            .map((l) => l.text)
+            .filter(Boolean)
+            .join('\n')
+        );
       }
       if (p.mode) {
         setHudMode(p.mode);
@@ -156,7 +184,13 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        close();
+        void close();
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        void toggleClickThrough();
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setShowBilingual((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -169,7 +203,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       window.removeEventListener('visiglot-game-hud-update', handleBrowserHudUpdate);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [close]);
+  }, [close, toggleClickThrough]);
 
   // Dynamic measuring to guarantee that text is NEVER cut off in floating mode
   useEffect(() => {
@@ -235,7 +269,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         isDraggingRef.current = true;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch (err) {
-        console.error('Failed to init pointer drag:', err);
+        logger.error('GameHud', 'Failed to init pointer drag', err);
       }
     }
   };
@@ -277,11 +311,16 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     await close();
   };
 
-  // Ctrl+Wheel to resize font size dynamically
+  // Ctrl+Wheel to resize font size dynamically, Alt+Wheel to adjust HUD opacity
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey) {
       e.preventDefault();
       setFontSizeOffset((prev) => Math.max(-6, Math.min(14, prev + (e.deltaY < 0 ? 1 : -1))));
+    } else if (e.altKey) {
+      e.preventDefault();
+      setHudOpacity((prev) =>
+        Math.max(0.35, Math.min(1, Number((prev + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2))))
+      );
     }
   };
 
@@ -409,7 +448,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         className="w-full h-full select-none box-border cursor-move overflow-visible relative"
         style={{
           backgroundColor: 'transparent',
-          opacity: isFading ? 0 : 1,
+          opacity: isFading ? 0 : hudOpacity,
           transition: 'opacity 3s ease-out',
         }}
       >
@@ -419,10 +458,6 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               const lineText = line.translated_text || (lines.length === 1 ? text : (transLines[idx] || line.text));
               if (!lineText) return null;
 
-              // If translated text is identical to source text (e.g. unchanged native UI or language bypass),
-              // only skip drawing if there are multiple lines and at least one line was translated.
-              // If all lines are unchanged, or if there's only 1 line, or if translation is disabled/identical,
-              // we must show the overlay so the user sees the recognized text on screen!
               const isUnchanged = lineText.trim().toLowerCase() === line.text.trim().toLowerCase();
               const hasAnyTranslatedLine = lines.some((l, i) => {
                 const lt = l.translated_text || (lines.length === 1 ? text : (transLines[i] || l.text));
@@ -454,7 +489,6 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
               return (
                 <React.Fragment key={idx}>
-                  {/* Layer 1: Per-Letter Pixel-Exact Glyph Inpaint Mask (alpha=255 only on detected letter strokes, alpha=0 everywhere else) */}
                   {line.inpainted_patch_url && (
                     <img
                       src={line.inpainted_patch_url}
@@ -473,7 +507,6 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
                     />
                   )}
 
-                  {/* Layer 2: Typeset Translated Text with Per-Character Contour Halo (zero rectangular box) */}
                   <div
                     data-tauri-drag-region
                     className="absolute pointer-events-auto select-none"
@@ -531,7 +564,6 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
               );
             })
           ) : (
-            // No line bounds detected: cover selected region
             <div
               data-tauri-drag-region
               className="w-full h-full flex items-center justify-center px-2 py-1 text-center"
@@ -568,7 +600,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
     );
   }
 
-  // RENDER: Floating Frosted Tooltip Mode (Default)
+  // RENDER: Floating Frosted Tooltip Mode (Default) with Pro Gamer hover bar
   return (
     <div
       id="game-hud-root"
@@ -580,24 +612,75 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       title={t('hud.dragAndCloseTooltip', {
-        defaultValue: 'Drag with mouse. Right-click or scroll wheel to close.',
+        defaultValue: 'Drag with mouse. Ctrl+Scroll: font, Alt+Scroll: opacity, Ctrl+Shift+L: lock.',
       })}
-      className="w-full h-full flex items-center justify-center select-none box-border cursor-move p-1 overflow-hidden"
+      className="group relative w-full h-full flex flex-col items-center justify-center select-none box-border cursor-move p-1.5 overflow-hidden"
       style={{
-        backgroundColor: 'rgba(16, 20, 28, 0.72)',
+        backgroundColor: `rgba(16, 20, 28, ${(0.76 * hudOpacity).toFixed(2)})`,
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
         borderRadius: '8px',
-        border: '1px solid rgba(255, 255, 255, 0.22)',
+        border: isClickThrough
+          ? '1px solid rgba(56, 189, 248, 0.55)'
+          : '1px solid rgba(255, 255, 255, 0.22)',
         boxShadow: '0 6px 20px rgba(0, 0, 0, 0.50)',
-        opacity: isFading ? 0 : 1,
-        transition: 'opacity 3s ease-out',
+        opacity: isFading ? 0 : hudOpacity,
+        transition: 'opacity 0.25s ease-out',
       }}
     >
+      {/* Subtle Hover Mini-Controls */}
+      <div
+        className="absolute top-1 right-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-20"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {sourceText && sourceText.trim() !== text.trim() && (
+          <button
+            type="button"
+            onClick={() => setShowBilingual((prev) => !prev)}
+            className={`p-1 rounded text-[10px] border transition-colors cursor-pointer ${
+              showBilingual
+                ? 'bg-sky-500/30 border-sky-400/50 text-sky-200'
+                : 'bg-black/60 border-white/15 text-white/75 hover:text-white'
+            }`}
+            title={t('hud.bilingualToggleTooltip', { defaultValue: 'Toggle bilingual original + translation (Ctrl+Shift+B)' })}
+          >
+            <Languages size={11} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => void toggleClickThrough()}
+          className={`p-1 rounded text-[10px] border transition-colors cursor-pointer ${
+            isClickThrough
+              ? 'bg-sky-500/30 border-sky-400/50 text-sky-200'
+              : 'bg-black/60 border-white/15 text-white/75 hover:text-white'
+          }`}
+          title={t('hud.clickThroughTooltip', { defaultValue: 'Lock click-through mode (Ctrl+Shift+L)' })}
+        >
+          {isClickThrough ? <Lock size={11} /> : <Unlock size={11} />}
+        </button>
+        <button
+          type="button"
+          onClick={() => void close()}
+          className="p-1 rounded bg-black/60 border border-white/15 text-white/75 hover:text-rose-300 cursor-pointer"
+          title={t('common.close')}
+        >
+          <X size={11} />
+        </button>
+      </div>
+
       <div
         data-tauri-drag-region
-        className="w-full h-full flex items-center justify-center text-center px-2 pointer-events-none"
+        className="w-full h-full flex flex-col items-center justify-center text-center px-2 gap-1 pointer-events-none"
       >
+        {showBilingual && sourceText && sourceText.trim() !== text.trim() && (
+          <span
+            className="text-[11px] font-medium text-white/75 leading-snug select-none pointer-events-none px-2 line-clamp-2"
+            style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
+          >
+            {sourceText}
+          </span>
+        )}
         <span
           ref={contentRef}
           data-tauri-drag-region

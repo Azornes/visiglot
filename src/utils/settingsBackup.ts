@@ -1,8 +1,10 @@
-import type { AppSettings, LlmProviderProfile } from '../types/index.ts';
+import type { AppSettings, HistoryItem, LlmProviderProfile } from '../types/index.ts';
 import type { LanguagePreset } from './languages.ts';
+import type { GameSceneProfile } from './gameProfiles.ts';
+import type { TranslationMemoryEntry } from './translationMemory.ts';
 import { sanitizeGlossaryEntries } from './glossary.ts';
 
-export const SETTINGS_BACKUP_SCHEMA_VERSION = 1;
+export const SETTINGS_BACKUP_SCHEMA_VERSION = 2;
 
 export interface VisiglotProfileBackup {
   app: 'visiglot';
@@ -11,11 +13,17 @@ export interface VisiglotProfileBackup {
   redactedSecrets: boolean;
   settings: AppSettings;
   languagePresets?: LanguagePreset[];
+  gameProfiles?: GameSceneProfile[];
+  translationMemory?: TranslationMemoryEntry[];
+  history?: HistoryItem[];
 }
 
 export interface SerializeSettingsBackupOptions {
   includeSecrets?: boolean;
   languagePresets?: LanguagePreset[];
+  gameProfiles?: GameSceneProfile[];
+  translationMemory?: TranslationMemoryEntry[];
+  history?: HistoryItem[];
   exportedAt?: string;
 }
 
@@ -33,6 +41,9 @@ export interface ParseSettingsBackupOptions {
 export interface ParseSettingsBackupResult {
   settings: AppSettings;
   languagePresets?: LanguagePreset[];
+  gameProfiles?: GameSceneProfile[];
+  translationMemory?: TranslationMemoryEntry[];
+  history?: HistoryItem[];
   importedSections: string[];
   preservedSecretsCount: number;
   schemaVersion: number;
@@ -138,6 +149,24 @@ export function serializeSettingsBackup(
     ...(options.languagePresets && options.languagePresets.length > 0
       ? { languagePresets: deepClone(options.languagePresets) }
       : {}),
+    ...(options.gameProfiles && options.gameProfiles.length > 0
+      ? { gameProfiles: deepClone(options.gameProfiles) }
+      : {}),
+    ...(options.translationMemory && options.translationMemory.length > 0
+      ? { translationMemory: deepClone(options.translationMemory) }
+      : {}),
+    ...(options.history && options.history.length > 0
+      ? {
+          history: options.history.map((item) => {
+            const copy = deepClone(item);
+            // Strip heavy base64 thumbnails from JSON profile backups to keep file size portable
+            if ('thumbnail_base64' in copy) {
+              delete (copy as { thumbnail_base64?: string }).thumbnail_base64;
+            }
+            return copy;
+          }),
+        }
+      : {}),
   };
 
   return {
@@ -185,8 +214,69 @@ function sanitizeLanguagePresets(raw: unknown): LanguagePreset[] | undefined {
   return valid.length > 0 ? valid : undefined;
 }
 
+function sanitizeGameProfiles(raw: unknown): GameSceneProfile[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const valid: GameSceneProfile[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : '';
+    const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : '';
+    if (!id || !name) continue;
+    valid.push(deepClone(item as unknown as GameSceneProfile));
+  }
+  return valid.length > 0 ? valid : undefined;
+}
+
+function sanitizeTranslationMemory(raw: unknown): TranslationMemoryEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const valid: TranslationMemoryEntry[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    if (
+      typeof item.key === 'string' &&
+      typeof item.contextKey === 'string' &&
+      typeof item.sourceText === 'string' &&
+      typeof item.normalizedSource === 'string' &&
+      typeof item.translatedText === 'string'
+    ) {
+      valid.push(deepClone(item as unknown as TranslationMemoryEntry));
+    }
+  }
+  return valid.length > 0 ? valid : undefined;
+}
+
+function sanitizeHistoryItems(raw: unknown): HistoryItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const valid: HistoryItem[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    if (
+      typeof item.id === 'string' &&
+      typeof item.source_text === 'string' &&
+      typeof item.translated_text === 'string'
+    ) {
+      valid.push({
+        id: item.id,
+        timestamp: typeof item.timestamp === 'string' ? item.timestamp : new Date().toLocaleString(),
+        type:
+          item.type === 'subtitles' || item.type === 'translation' ? item.type : 'ocr',
+        source_text: item.source_text,
+        translated_text: item.translated_text,
+        provider: typeof item.provider === 'string' ? item.provider : 'Imported',
+        source_lang: typeof item.source_lang === 'string' ? item.source_lang : 'auto',
+        target_lang: typeof item.target_lang === 'string' ? item.target_lang : 'pl',
+        ...(typeof item.is_favorite === 'boolean' ? { is_favorite: item.is_favorite } : {}),
+        ...(Array.isArray(item.tags)
+          ? { tags: item.tags.filter((t): t is string => typeof t === 'string') }
+          : {}),
+      });
+    }
+  }
+  return valid.length > 0 ? valid : undefined;
+}
+
 /**
- * Parses and validates a Visiglot JSON profile backup and merges it safely onto
+ * Parses and validates a Visiglot JSON profile backup (v1 or v2) and merges it safely onto
  * `currentSettings`. When importing a secret-redacted backup (or when incoming
  * secret fields are blank), existing local API keys are preserved by default.
  */
@@ -210,15 +300,21 @@ export function parseAndMergeSettingsBackup(
   let schemaVersion = SETTINGS_BACKUP_SCHEMA_VERSION;
   let wasRedacted = false;
   let languagePresets: LanguagePreset[] | undefined;
+  let gameProfiles: GameSceneProfile[] | undefined;
+  let translationMemory: TranslationMemoryEntry[] | undefined;
+  let history: HistoryItem[] | undefined;
 
   if (parsed.app === 'visiglot' && isPlainObject(parsed.settings)) {
     incomingSettings = parsed.settings;
     schemaVersion =
       typeof parsed.schemaVersion === 'number' && Number.isFinite(parsed.schemaVersion)
         ? parsed.schemaVersion
-        : SETTINGS_BACKUP_SCHEMA_VERSION;
+        : 1;
     wasRedacted = Boolean(parsed.redactedSecrets);
     languagePresets = sanitizeLanguagePresets(parsed.languagePresets);
+    gameProfiles = sanitizeGameProfiles(parsed.gameProfiles);
+    translationMemory = sanitizeTranslationMemory(parsed.translationMemory);
+    history = sanitizeHistoryItems(parsed.history);
   } else {
     const hasAnyKnownSection = KNOWN_SECTIONS.some((sec) => isPlainObject(parsed[sec]));
     if (!hasAnyKnownSection) {
@@ -226,6 +322,9 @@ export function parseAndMergeSettingsBackup(
     }
     incomingSettings = parsed;
     languagePresets = sanitizeLanguagePresets(parsed.languagePresets);
+    gameProfiles = sanitizeGameProfiles(parsed.gameProfiles);
+    translationMemory = sanitizeTranslationMemory(parsed.translationMemory);
+    history = sanitizeHistoryItems(parsed.history);
   }
 
   const preserveSecrets = options.preserveExistingSecrets ?? true;
@@ -399,6 +498,9 @@ export function parseAndMergeSettingsBackup(
   return {
     settings: merged,
     languagePresets,
+    gameProfiles,
+    translationMemory,
+    history,
     importedSections,
     preservedSecretsCount,
     schemaVersion,

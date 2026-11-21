@@ -459,7 +459,24 @@
     "roiSlotNamePlaceholder": "Dialog / Menü",
     "roiSlotHotkeyTooltip": "Zu dieser ROI-Zone wechseln ({{hotkey}}, {{w}}×{{h}}px)",
     "roiSlotDeleteAria": "ROI-Slot {{name}} entfernen",
-    "roiSlotActivatedStatus": "ROI-Zone aktiviert: {{name}}"
+    "roiSlotActivatedStatus": "ROI-Zone aktiviert: {{name}}",
+    "batchOpenBtn": "Stapel / Comics",
+    "batchOpenBtnTooltip": "Stapel-OCR, Übersetzung und Inpainting für mehrere Bilder oder Manga-Seiten",
+    "batchModalTitle": "Stapel-Bild- & Comic-OCR",
+    "batchModalSubtitle": "Mehrere Screenshots, Manga-Seiten oder Comic-Panels für sequenzielles OCR, Übersetzung und 2D-Inpainting ablegen",
+    "batchAddImagesBtn": "Bilder hinzufügen",
+    "batchStartBtn": "Stapel starten",
+    "batchStopBtn": "Stoppen",
+    "batchRetryFailedBtn": "Fehlgeschlagene wiederholen ({{count}})",
+    "batchProgressSummary": "Verarbeitet {{done}} / {{total}} (Fehler: {{errors}})",
+    "batchDropzoneTitle": "Bilder hier ablegen oder Bilder hinzufügen klicken",
+    "batchDropzoneDesc": "Unterstützt PNG, JPG, WebP — sequenzielle Verarbeitung mit automatischer Inpainting-Vorschau",
+    "batchStatusDone": "Fertig",
+    "batchStatusError": "Fehler",
+    "batchStatusQueued": "Wartend",
+    "batchPreviewBefore": "Vorher",
+    "batchPreviewAfter": "Nachher (Inpainting)",
+    "batchDownloadPngBtn": "PNG herunterladen"
   },
   "subtitles": {
     "title": "Untertitel-Studio",
@@ -773,7 +790,16 @@
     "errorCommunication": "Fehler bei der Kommunikation mit dem Modell: {{error}}",
     "channelDonghua": "Donghua / Untertitel",
     "channelOllama": "Ollama (Lokal)",
-    "senderYou": "Du"
+    "senderYou": "Du",
+    "newThreadDefaultTitle": "Neue Unterhaltung",
+    "newThreadBtn": "Neu",
+    "searchThreadsPlaceholder": "Threads durchsuchen...",
+    "toggleThreadsSidebar": "Thread-Seitenleiste umschalten",
+    "exportMarkdownTooltip": "Unterhaltung als Markdown exportieren",
+    "explainThreadTitle": "Übersetzungserklärung",
+    "explainInAiBtn": "Mit KI erklären",
+    "explainInAiTooltip": "KI-Assistent nach Grammatik, Redewendungen und Nuancen fragen",
+    "addGlossaryFromMsgTooltip": "Begriff aus dieser Antwort im RPG-Glossar speichern"
   },
   "history": {
     "title": "Verlauf",
@@ -1372,7 +1398,31 @@
     "glossaryImportPreviewSummary": "Neu: {{newCount}} · Aktualisiert: {{updatedCount}} · Identisch: {{identicalCount}}",
     "glossaryImportMergeLabel": "Duplikate:",
     "glossaryMergeOverwrite": "Bestehende überschreiben",
-    "glossaryMergeSkip": "Bestehende überspringen"
+    "glossaryMergeSkip": "Bestehende überspringen",
+    "backupScopeLabel": "Backup-Inhalt (All-in-One v2)",
+    "backupScopeDesc": "Zusätzliche lokale Daten auswählen, die mit Einstellungen und Glossar gesichert werden",
+    "backupScopeGameProfiles": "Spiel- / Szenenprofile",
+    "backupScopeTm": "Translation Memory (TM)",
+    "backupScopeHistory": "Übersetzungsverlauf (nur Text)",
+    "backupImportSuccessV2": "{{sections}} Bereiche, {{profiles}} Spielprofile, {{tm}} TM-Einträge und {{history}} Verlaufseinträge importiert ({{secrets}} lokale API-Schlüssel behalten).",
+    "tmSectionTitle": "Translation Memory (Lokaler TM-Cache)",
+    "tmEnableLabel": "Lokales Translation Memory aktivieren",
+    "tmEnableDesc": "Sofortige 0-ms-Wiederverwendung zuvor übersetzter Phrasen bei identischem Sprachpaar, Anbieter und Glossar",
+    "tmStatsBadge": "{{entries}} Einträge · {{hits}} Treffer",
+    "tmSearchPlaceholder": "Quell- oder Zieltext filtern...",
+    "tmImportBtn": "TMX / JSON importieren",
+    "tmExportTmxBtn": "TMX exportieren",
+    "tmClearAllBtn": "TM leeren",
+    "tmClearConfirmPrompt": "Alle gespeicherten Translation-Memory-Einträge löschen?",
+    "tmClearedSuccess": "Translation Memory wurde geleert.",
+    "tmExportedTmx": "{{count}} TM-Einträge als TMX 1.4b exportiert.",
+    "tmExportedJson": "{{count}} TM-Einträge als JSON exportiert.",
+    "tmImportedSuccess": "{{count}} Einträge in das Translation Memory importiert.",
+    "tmImportError": "TM-Import fehlgeschlagen: {{error}}",
+    "tmEmptyState": "Das Translation Memory ist leer. Übersetze Phrasen in OCR oder Untertiteln, um es automatisch zu füllen.",
+    "tmNoSearchMatches": "Keine Translation-Memory-Einträge entsprechen deinem Filter.",
+    "tmHitsCount": "{{count}} Treffer",
+    "tmShowMore": "Mehr anzeigen ({{remaining}} verbleibend)"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur ausführbaren Datei tesseract.exe.",
@@ -2798,7 +2848,9 @@
     "title": "Warnung: Anti-Cheat-System erkannt!"
   },
   "hud": {
-    "dragAndCloseTooltip": "Mit der Maus ziehen. Rechtsklick oder Mausrad zum Schließen."
+    "dragAndCloseTooltip": "Mit der Maus ziehen. Rechtsklick oder Mausrad zum Schließen.",
+    "bilingualToggleTooltip": "Zweisprachigen Modus umschalten (Original + Übersetzung) [Ctrl+Shift+B]",
+    "clickThroughTooltip": "Klick-Durchlass-Modus für Spiele sperren [Ctrl+Shift+L]"
   },
   "languagePresets": {
     "activateTitle": "Diese Vorlage in der App anwenden",
@@ -2836,7 +2888,9 @@
     "toClose": "zum Schließen",
     "translatingText": "Text wird übersetzt...",
     "translationLabel": "Übersetzung",
-    "waitingSelection": "Warte auf markierten Text ({{hotkey}})..."
+    "waitingSelection": "Warte auf markierten Text ({{hotkey}})...",
+    "addGlossaryBtn": "+ Glossar",
+    "addGlossaryTooltip": "Diesen Begriff zum RPG-Glossar hinzufügen"
   },
   "screenSelector": {
     "cancelEsc": "ESC / Abbrechen",

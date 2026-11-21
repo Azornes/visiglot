@@ -459,7 +459,24 @@
     "roiSlotNamePlaceholder": "Dialogue / Menu",
     "roiSlotHotkeyTooltip": "Switch to this ROI zone ({{hotkey}}, {{w}}×{{h}}px)",
     "roiSlotDeleteAria": "Remove ROI slot {{name}}",
-    "roiSlotActivatedStatus": "Activated ROI zone: {{name}}"
+    "roiSlotActivatedStatus": "Activated ROI zone: {{name}}",
+    "batchOpenBtn": "Batch / Comics",
+    "batchOpenBtnTooltip": "Batch OCR, translation, and inpainting for multiple images or manga pages",
+    "batchModalTitle": "Batch Image & Comics OCR",
+    "batchModalSubtitle": "Drop multiple screenshots, manga pages, or comic panels for sequential OCR, translation, and 2D inpainting",
+    "batchAddImagesBtn": "Add images",
+    "batchStartBtn": "Start batch",
+    "batchStopBtn": "Stop",
+    "batchRetryFailedBtn": "Retry failed ({{count}})",
+    "batchProgressSummary": "Processed {{done}} / {{total}} (errors: {{errors}})",
+    "batchDropzoneTitle": "Drop images here or click Add images",
+    "batchDropzoneDesc": "Supports PNG, JPG, WebP — processed sequentially with automatic inpainting preview",
+    "batchStatusDone": "Done",
+    "batchStatusError": "Error",
+    "batchStatusQueued": "Queued",
+    "batchPreviewBefore": "Before",
+    "batchPreviewAfter": "After (Inpainted)",
+    "batchDownloadPngBtn": "Download PNG"
   },
   "subtitles": {
     "title": "Subtitle Studio",
@@ -773,7 +790,16 @@
     "errorCommunication": "An error occurred while communicating with the model: {{error}}",
     "channelDonghua": "Donghua / Subtitles",
     "channelOllama": "Ollama (Local)",
-    "senderYou": "You"
+    "senderYou": "You",
+    "newThreadDefaultTitle": "New conversation",
+    "newThreadBtn": "New",
+    "searchThreadsPlaceholder": "Search threads...",
+    "toggleThreadsSidebar": "Toggle threads sidebar",
+    "exportMarkdownTooltip": "Export conversation to Markdown",
+    "explainThreadTitle": "Translation explanation",
+    "explainInAiBtn": "Explain in AI",
+    "explainInAiTooltip": "Ask AI Assistant to explain grammar, idioms, and nuances",
+    "addGlossaryFromMsgTooltip": "Save term from this answer to RPG Glossary"
   },
   "history": {
     "title": "Operation History",
@@ -1372,7 +1398,31 @@
     "glossaryImportPreviewSummary": "New: {{newCount}} · Updated: {{updatedCount}} · Identical: {{identicalCount}}",
     "glossaryImportMergeLabel": "Duplicates:",
     "glossaryMergeOverwrite": "Overwrite existing",
-    "glossaryMergeSkip": "Skip existing"
+    "glossaryMergeSkip": "Skip existing",
+    "backupScopeLabel": "Backup contents (All-in-One v2)",
+    "backupScopeDesc": "Choose additional local data to bundle alongside settings and glossary",
+    "backupScopeGameProfiles": "Game / Scene Profiles",
+    "backupScopeTm": "Translation Memory (TM)",
+    "backupScopeHistory": "Translation History (text only)",
+    "backupImportSuccessV2": "Imported {{sections}} sections, {{profiles}} game profiles, {{tm}} TM entries, and {{history}} history items ({{secrets}} local API keys preserved).",
+    "tmSectionTitle": "Translation Memory (Local TM Cache)",
+    "tmEnableLabel": "Enable local Translation Memory",
+    "tmEnableDesc": "Instant 0 ms reuse of previously translated phrases matching the same language pair, provider, and glossary",
+    "tmStatsBadge": "{{entries}} entries · {{hits}} hits",
+    "tmSearchPlaceholder": "Filter source or target text...",
+    "tmImportBtn": "Import TMX / JSON",
+    "tmExportTmxBtn": "Export TMX",
+    "tmClearAllBtn": "Clear TM",
+    "tmClearConfirmPrompt": "Delete all cached Translation Memory entries?",
+    "tmClearedSuccess": "Translation Memory cleared.",
+    "tmExportedTmx": "Exported {{count}} TM entries to TMX 1.4b.",
+    "tmExportedJson": "Exported {{count}} TM entries to JSON.",
+    "tmImportedSuccess": "Imported {{count}} entries into Translation Memory.",
+    "tmImportError": "TM import failed: {{error}}",
+    "tmEmptyState": "Translation Memory is empty. Translate phrases in OCR or Subtitles to populate it automatically.",
+    "tmNoSearchMatches": "No Translation Memory entries match your filter.",
+    "tmHitsCount": "{{count}} hits",
+    "tmShowMore": "Show more ({{remaining}} remaining)"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe executable.",
@@ -2798,7 +2848,9 @@
     "title": "Warning: Anti-Cheat System Detected!"
   },
   "hud": {
-    "dragAndCloseTooltip": "Drag with mouse. Right-click or scroll wheel to close."
+    "dragAndCloseTooltip": "Drag with mouse. Right-click or scroll wheel to close.",
+    "bilingualToggleTooltip": "Toggle bilingual mode (original + translation) [Ctrl+Shift+B]",
+    "clickThroughTooltip": "Lock click-through mode for games [Ctrl+Shift+L]"
   },
   "languagePresets": {
     "activateTitle": "Apply this preset in the app",
@@ -2836,7 +2888,9 @@
     "toClose": "to close",
     "translatingText": "Translating text...",
     "translationLabel": "Translation",
-    "waitingSelection": "Waiting for selected text ({{hotkey}})..."
+    "waitingSelection": "Waiting for selected text ({{hotkey}})...",
+    "addGlossaryBtn": "+ Glossary",
+    "addGlossaryTooltip": "Add this term to RPG Glossary"
   },
   "screenSelector": {
     "cancelEsc": "ESC / Cancel",

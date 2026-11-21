@@ -231,3 +231,83 @@ test('parseAndMergeSettingsBackup rejects malformed JSON and unrecognized payloa
   assert.throws(() => parseAndMergeSettingsBackup('[]', current), /INVALID_BACKUP_FORMAT/);
   assert.throws(() => parseAndMergeSettingsBackup('{"foo": 123}', current), /UNRECOGNIZED_BACKUP_PAYLOAD/);
 });
+
+test('schema v2 backup serializes and restores gameProfiles, translationMemory, and history (stripping thumbnails)', () => {
+  const current = makeSampleSettings();
+  const res = serializeSettingsBackup(current, {
+    gameProfiles: [
+      {
+        id: 'prof-1',
+        name: 'Elden Ring',
+        sourceLang: 'en',
+        targetLang: 'pl',
+        ocrEngine: 'windows_ocr',
+        translationProvider: 'DeepL',
+        roiMode: 'saved',
+        gameMode: true,
+        gameHudMode: 'inplace',
+        glossaryEnabled: true,
+        updatedAt: 1700000000000,
+      },
+    ],
+    translationMemory: [
+      {
+        key: 'en|pl|deepl|no-gloss::hello',
+        contextKey: 'en|pl|deepl|no-gloss',
+        sourceText: 'Hello',
+        normalizedSource: 'hello',
+        translatedText: 'Cześć',
+        provider: 'DeepL',
+        sourceLang: 'en',
+        targetLang: 'pl',
+        hits: 3,
+        updatedAt: 1700000000000,
+      },
+    ],
+    history: [
+      {
+        id: 'h1',
+        timestamp: '2026-11-20 12:00:00',
+        type: 'ocr',
+        source_text: 'Sword',
+        translated_text: 'Miecz',
+        provider: 'DeepL',
+        source_lang: 'en',
+        target_lang: 'pl',
+        thumbnail_base64: 'data:image/jpeg;base64,AAA',
+      },
+    ],
+  });
+
+  assert.equal(res.backup.schemaVersion, 2);
+  assert.equal(res.backup.gameProfiles?.length, 1);
+  assert.equal(res.backup.translationMemory?.length, 1);
+  assert.equal(res.backup.history?.length, 1);
+  assert.equal(res.backup.history?.[0].thumbnail_base64, undefined);
+
+  const restored = parseAndMergeSettingsBackup(res.json, current);
+  assert.equal(restored.schemaVersion, 2);
+  assert.equal(restored.gameProfiles?.[0].name, 'Elden Ring');
+  assert.equal(restored.translationMemory?.[0].translatedText, 'Cześć');
+  assert.equal(restored.history?.[0].translated_text, 'Miecz');
+});
+
+test('parseAndMergeSettingsBackup remains 100% backwards-compatible with v1 backups', () => {
+  const current = makeSampleSettings();
+  const v1Payload = JSON.stringify({
+    app: 'visiglot',
+    schemaVersion: 1,
+    exportedAt: '2026-01-01T00:00:00.000Z',
+    redactedSecrets: true,
+    settings: {
+      subtitles: { default_chunk_size: 64 },
+    },
+  });
+  const restored = parseAndMergeSettingsBackup(v1Payload, current);
+  assert.equal(restored.schemaVersion, 1);
+  assert.equal(restored.settings.subtitles.default_chunk_size, 64);
+  assert.equal(restored.gameProfiles, undefined);
+  assert.equal(restored.translationMemory, undefined);
+  assert.equal(restored.history, undefined);
+});
+

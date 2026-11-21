@@ -462,16 +462,12 @@ async fn download_from_single_url(
     })?;
     drop(file);
 
-    if target_path.exists() {
-        let _ = std::fs::remove_file(target_path);
+    let expected_sha256 = super::integrity::read_sidecar_sha256(target_path);
+    if expected_sha256.is_some() {
+        emit_progress(meta, file_name, downloaded_bytes, downloaded_bytes, 99.5, "verifying", None);
     }
-    std::fs::rename(&tmp_path, target_path).map_err(|e| {
-        DownloadAttemptError::FatalForUrl(format!(
-            "Błąd zapisu docelowego pliku {}: {}",
-            target_path.display(),
-            e
-        ))
-    })?;
+    super::integrity::verify_and_commit_part(&tmp_path, target_path, expected_sha256.as_deref())
+        .map_err(DownloadAttemptError::FatalForUrl)?;
 
     emit_progress(meta, file_name, downloaded_bytes, downloaded_bytes, 100.0, "downloading", None);
     Ok(downloaded_bytes)

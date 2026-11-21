@@ -279,3 +279,15 @@ pub fn drag_game_hud(app_handle: tauri::AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[tauri::command]
+pub fn set_game_hud_click_through(app_handle: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri::Manager;
+    if let Some(hud) = app_handle.get_webview_window("game-hud") {
+        hud.set_ignore_cursor_events(enabled)
+            .map_err(|e| e.to_string())?;
+        return Ok(enabled);
+    }
+    Ok(false)
+}
+
