@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo, startTransition, Suspense, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
@@ -40,6 +40,7 @@ import {
   soundEffects,
   useAppTheme,
   useGlobalShortcuts,
+  useLazyTabCache,
   useToast,
   type SidebarNavItem,
   type TopNavigationBreadcrumb,
@@ -120,37 +121,6 @@ const IDLE_PREFETCH_ORDER: readonly AppTab[] = [
 
 const prefetchedTabs = new Set<AppTab>();
 
-function prefetchTabChunk(tab: AppTab): Promise<unknown> {
-  if (prefetchedTabs.has(tab)) return Promise.resolve();
-  prefetchedTabs.add(tab);
-  return TAB_PREFETCH_LOADERS[tab]().catch(() => {
-    prefetchedTabs.delete(tab);
-  });
-}
-
-function resolveSidebarNavButton(
-  target: HTMLElement | null
-): { tab: AppTab; button: HTMLElement } | null {
-  if (!target) return null;
-  const navBtn = target.closest<HTMLElement>('[data-testid^="sidebar-nav-"]');
-  if (navBtn) {
-    const tabCandidate = navBtn.getAttribute('data-testid')?.slice('sidebar-nav-'.length);
-    if (tabCandidate && isValidAppTab(tabCandidate)) {
-      return { tab: tabCandidate, button: navBtn };
-    }
-    return null;
-  }
-  const footer = target.closest<HTMLElement>('.sidebar-footer');
-  if (footer) {
-    const footerItem = target.closest<HTMLElement>('.sidebar-nav-item');
-    const footerItems = footer.querySelectorAll('.sidebar-nav-item');
-    if (footerItem && footerItems.length > 0 && footerItem === footerItems[footerItems.length - 1]) {
-      return { tab: 'settings', button: footerItem };
-    }
-  }
-  return null;
-}
-
 const OcrView = lazyWithRetry(loadOcrView, {
   label: 'OcrView',
   reloadPath: '/src/components/ocr/OcrView.tsx',
@@ -190,63 +160,14 @@ export function App() {
 
   const currentLocation = getCurrentLocation(tabHistoryState);
   const activeTab: AppTab = currentLocation.tab;
-  const [visitedTabs, setVisitedTabs] = useState<Set<AppTab>>(() => new Set<AppTab>([activeTab]));
-
-  useEffect(() => {
-    if (visitedTabs.has(activeTab)) return;
-    startTransition(() => {
-      setVisitedTabs((prev) => {
-        if (prev.has(activeTab)) return prev;
-        const next = new Set(prev);
-        next.add(activeTab);
-        return next;
-      });
-    });
-  }, [activeTab, visitedTabs]);
-
-  useEffect(() => {
-    const lifecycle = { cancelled: false };
-    let startTimerId: number | null = null;
-    let stepTimerId: number | null = null;
-    let idleId: number | null = null;
-    let idx = 0;
-
-    const scheduleNext = () => {
-      if (lifecycle.cancelled) return;
-      while (idx < IDLE_PREFETCH_ORDER.length && prefetchedTabs.has(IDLE_PREFETCH_ORDER[idx])) {
-        idx += 1;
-      }
-      if (idx >= IDLE_PREFETCH_ORDER.length) return;
-      const nextTab = IDLE_PREFETCH_ORDER[idx];
-      idx += 1;
-
-      const runStep = () => {
-        if (lifecycle.cancelled) return;
-        void prefetchTabChunk(nextTab).finally(() => {
-          if (!lifecycle.cancelled) {
-            scheduleNext();
-          }
-        });
-      };
-
-      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(runStep, { timeout: 2000 });
-      } else {
-        stepTimerId = window.setTimeout(runStep, 180);
-      }
-    };
-
-    startTimerId = window.setTimeout(scheduleNext, 450);
-
-    return () => {
-      lifecycle.cancelled = true;
-      if (startTimerId !== null) window.clearTimeout(startTimerId);
-      if (stepTimerId !== null) window.clearTimeout(stepTimerId);
-      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleId);
-      }
-    };
-  }, []);
+  const { visitedTabs, prefetchTab } = useLazyTabCache<AppTab>({
+    activeTab,
+    loaders: TAB_PREFETCH_LOADERS,
+    idleOrder: IDLE_PREFETCH_ORDER,
+    idleStartDelayMs: 450,
+    fallbackStepDelayMs: 180,
+    prefetchedCache: prefetchedTabs,
+  });
 
   const lastSettingsLocationRef = useRef<NavLocation>({
     tab: 'settings',
@@ -259,22 +180,25 @@ export function App() {
     }
   }, [currentLocation]);
 
-  const handleSelectTab = useCallback((tab: AppTab) => {
-    void prefetchTabChunk(tab);
-    setTabHistoryState((prev) => {
-      const current = getCurrentLocation(prev);
-      if (current.tab === tab) {
-        if (tab === 'subtitles' && current.subtitlesSubView && current.subtitlesSubView !== 'table') {
-          return pushTabHistory(prev, { tab: 'subtitles' });
+  const handleSelectTab = useCallback(
+    (tab: AppTab) => {
+      void prefetchTab(tab);
+      setTabHistoryState((prev) => {
+        const current = getCurrentLocation(prev);
+        if (current.tab === tab) {
+          if (tab === 'subtitles' && current.subtitlesSubView && current.subtitlesSubView !== 'table') {
+            return pushTabHistory(prev, { tab: 'subtitles' });
+          }
+          return prev;
         }
-        return prev;
-      }
-      if (tab === 'settings') {
-        return pushTabHistory(prev, lastSettingsLocationRef.current);
-      }
-      return pushTabHistory(prev, { tab });
-    });
-  }, []);
+        if (tab === 'settings') {
+          return pushTabHistory(prev, lastSettingsLocationRef.current);
+        }
+        return pushTabHistory(prev, { tab });
+      });
+    },
+    [prefetchTab]
+  );
 
   const handleNavigateSubtitles = useCallback(
     (subView: 'table' | 'manual-input' | 'video-extract') => {
@@ -801,24 +725,9 @@ export function App() {
     [handleUpdateSettings, showToast, t]
   );
 
-  const handleShellPrefetch = useCallback((e: SyntheticEvent<HTMLElement>) => {
-    if (prefetchedTabs.size >= IDLE_PREFETCH_ORDER.length) return;
-    const resolved = resolveSidebarNavButton(e.target as HTMLElement | null);
-    if (resolved) {
-      void prefetchTabChunk(resolved.tab);
-    }
-  }, []);
-
-  const handleShellPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const resolved = resolveSidebarNavButton(e.target as HTMLElement | null);
-      if (!resolved) return;
-      if ((resolved.button as HTMLButtonElement).disabled) return;
-      handleSelectTab(resolved.tab);
-    },
-    [handleSelectTab]
-  );
+  const handlePrefetchSettings = useCallback(() => {
+    void prefetchTab('settings');
+  }, [prefetchTab]);
 
   const handleAskAiExplain = useCallback(
     (req: Omit<ExplainNuanceRequest, 'id'>) => {
@@ -1065,12 +974,6 @@ export function App() {
   );
 
   return (
-    <div
-      className="contents"
-      onMouseOver={handleShellPrefetch}
-      onFocus={handleShellPrefetch}
-      onPointerDown={handleShellPointerDown}
-    >
     <AppShell<AppTab>
       theme={theme}
       brandLogo={<AppLogo className="sidebar-logo-img" size={22} />}
@@ -1080,6 +983,7 @@ export function App() {
       navItems={sidebarNavItems}
       activeNavId={activeTab}
       onSelectNav={handleSelectTab}
+      onPrefetchNav={prefetchTab}
       topBar={
         <TopNavigation
           brandTitle={t('nav.brandTitle')}
@@ -1132,6 +1036,7 @@ export function App() {
           }}
           errorCount={errorCount}
           onOpenSettings={() => handleSelectTab('settings')}
+          onPrefetchSettings={handlePrefetchSettings}
           isSettingsActive={activeTab === 'settings'}
         />
       )}
@@ -1312,7 +1217,6 @@ export function App() {
         </AppErrorBoundary>
       </main>
     </AppShell>
-    </div>
   );
 }
 

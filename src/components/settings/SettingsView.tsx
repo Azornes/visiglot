@@ -1,4 +1,4 @@
-import { memo, startTransition, Suspense, useCallback, useEffect, useState, useRef, useMemo, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from 'react';
+import { memo, Suspense, useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import {
   Camera,
   Languages,
@@ -42,6 +42,7 @@ import {
   SettingsLayout,
   lazyWithRetry,
   soundEffects,
+  useLazyTabCache,
   LogViewerModal,
   type SettingsNavGroup,
 } from '../../shared-ui';
@@ -119,15 +120,6 @@ const SETTINGS_IDLE_PREFETCH_ORDER: readonly SettingsTabId[] = [
 ];
 
 const prefetchedSettingsTabs = new Set<SettingsTabId>();
-
-function prefetchSettingsTabChunk(tab: SettingsTabId): Promise<unknown> {
-  const loader = SETTINGS_TAB_PREFETCH_LOADERS[tab];
-  if (!loader || prefetchedSettingsTabs.has(tab)) return Promise.resolve();
-  prefetchedSettingsTabs.add(tab);
-  return loader().catch(() => {
-    prefetchedSettingsTabs.delete(tab);
-  });
-}
 
 const GeneralSettingsTab = lazyWithRetry(loadGeneralSettingsTab, {
   label: 'GeneralSettingsTab',
@@ -267,68 +259,15 @@ export const SettingsView = memo(({
   const activeTab = activeTabProp ?? localActiveTab;
   const pluginSubTab = pluginSubTabProp ?? localPluginSubTab;
   const selectedPluginKey = selectedPluginKeyProp !== undefined ? selectedPluginKeyProp : localSelectedPluginKey;
-  const [visitedSettingsTabs, setVisitedSettingsTabs] = useState<Set<SettingsTabId>>(
-    () => new Set<SettingsTabId>([activeTab])
-  );
-
-  useEffect(() => {
-    if (visitedSettingsTabs.has(activeTab)) return;
-    startTransition(() => {
-      setVisitedSettingsTabs((prev) => {
-        if (prev.has(activeTab)) return prev;
-        const next = new Set(prev);
-        next.add(activeTab);
-        return next;
-      });
+  const { visitedTabs: visitedSettingsTabs, prefetchTab: prefetchSettingsTab } =
+    useLazyTabCache<SettingsTabId>({
+      activeTab,
+      loaders: SETTINGS_TAB_PREFETCH_LOADERS,
+      idleOrder: SETTINGS_IDLE_PREFETCH_ORDER,
+      idleStartDelayMs: 300,
+      fallbackStepDelayMs: 150,
+      prefetchedCache: prefetchedSettingsTabs,
     });
-  }, [activeTab, visitedSettingsTabs]);
-
-  useEffect(() => {
-    const lifecycle = { cancelled: false };
-    let startTimerId: number | null = null;
-    let stepTimerId: number | null = null;
-    let idleId: number | null = null;
-    let idx = 0;
-
-    const scheduleNext = () => {
-      if (lifecycle.cancelled) return;
-      while (
-        idx < SETTINGS_IDLE_PREFETCH_ORDER.length &&
-        prefetchedSettingsTabs.has(SETTINGS_IDLE_PREFETCH_ORDER[idx])
-      ) {
-        idx += 1;
-      }
-      if (idx >= SETTINGS_IDLE_PREFETCH_ORDER.length) return;
-      const nextTab = SETTINGS_IDLE_PREFETCH_ORDER[idx];
-      idx += 1;
-
-      const runStep = () => {
-        if (lifecycle.cancelled) return;
-        void prefetchSettingsTabChunk(nextTab).finally(() => {
-          if (!lifecycle.cancelled) {
-            scheduleNext();
-          }
-        });
-      };
-
-      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(runStep, { timeout: 2000 });
-      } else {
-        stepTimerId = window.setTimeout(runStep, 150);
-      }
-    };
-
-    startTimerId = window.setTimeout(scheduleNext, 300);
-
-    return () => {
-      lifecycle.cancelled = true;
-      if (startTimerId !== null) window.clearTimeout(startTimerId);
-      if (stepTimerId !== null) window.clearTimeout(stepTimerId);
-      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleId);
-      }
-    };
-  }, []);
 
   const navigateSettingsView = useCallback(
     (next: {
@@ -338,7 +277,7 @@ export const SettingsView = memo(({
       selectedPluginName?: string | null;
     }) => {
       const targetTab = next.settingsTab ?? activeTab;
-      void prefetchSettingsTabChunk(targetTab);
+      void prefetchSettingsTab(targetTab);
       const targetSubTab: PluginSubTabId =
         targetTab === 'plugins' ? (next.pluginSubTab ?? 'installed') : 'installed';
       const targetPluginKey =
@@ -361,7 +300,7 @@ export const SettingsView = memo(({
         setLocalSelectedPluginKey(targetPluginKey);
       }
     },
-    [activeTab, onNavigate]
+    [activeTab, onNavigate, prefetchSettingsTab]
   );
 
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -1469,60 +1408,6 @@ export const SettingsView = memo(({
     ]
   );
 
-  const labelToSettingsTabMap = useMemo(() => {
-    const map = new Map<string, SettingsTabId>();
-    for (const group of navGroups) {
-      for (const item of group.items) {
-        map.set(item.label, item.id);
-      }
-    }
-    return map;
-  }, [navGroups]);
-
-  const resolveSettingsNavButton = useCallback(
-    (target: HTMLElement | null): { tabId: SettingsTabId; button: HTMLButtonElement } | null => {
-      if (!target) return null;
-      const btn = target.closest<HTMLButtonElement>('.chatgpt-settings-sidebar button.chatgpt-nav-item');
-      if (!btn) return null;
-      const label =
-        btn.getAttribute('title') ||
-        btn.getAttribute('data-tooltip') ||
-        btn.querySelector('span')?.textContent?.trim() ||
-        '';
-      if (!label) return null;
-      const tabId = labelToSettingsTabMap.get(label);
-      if (!tabId) return null;
-      return { tabId, button: btn };
-    },
-    [labelToSettingsTabMap]
-  );
-
-  const handleSettingsNavPrefetch = useCallback(
-    (e: SyntheticEvent<HTMLElement>) => {
-      if (prefetchedSettingsTabs.size >= SETTINGS_IDLE_PREFETCH_ORDER.length) return;
-      const resolved = resolveSettingsNavButton(e.target as HTMLElement | null);
-      if (resolved) {
-        void prefetchSettingsTabChunk(resolved.tabId);
-      }
-    },
-    [resolveSettingsNavButton]
-  );
-
-  const handleSettingsNavPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const resolved = resolveSettingsNavButton(e.target as HTMLElement | null);
-      if (!resolved || resolved.button.disabled) return;
-      navigateSettingsView({
-        settingsTab: resolved.tabId,
-        pluginSubTab: 'installed',
-        selectedPluginKey: null,
-        selectedPluginName: null,
-      });
-    },
-    [navigateSettingsView, resolveSettingsNavButton]
-  );
-
   const uiScale = Math.max(1, (formData.ui.ui_font_size ?? 14) / 14);
 
   const tabFallback = (
@@ -1533,12 +1418,6 @@ export const SettingsView = memo(({
 
   return (
     <>
-      <div
-        className="contents"
-        onMouseOver={handleSettingsNavPrefetch}
-        onFocus={handleSettingsNavPrefetch}
-        onPointerDown={handleSettingsNavPointerDown}
-      >
       <SettingsLayout<SettingsTabId>
         title={t('settings.pageTitle', { defaultValue: 'Settings' })}
         navGroups={navGroups}
@@ -1551,6 +1430,7 @@ export const SettingsView = memo(({
             selectedPluginName: null,
           })
         }
+        onPrefetchTab={prefetchSettingsTab}
         hasUnsavedChanges={hasUnsavedChanges}
         savedSuccess={savedSuccess}
         onSave={handleSave}
@@ -1996,7 +1876,6 @@ export const SettingsView = memo(({
           </div>
         )}
       </SettingsLayout>
-      </div>
 
       {showLanguagePresetsModal && (
         <Suspense fallback={null}>
