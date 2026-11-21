@@ -1,6 +1,11 @@
 import type { BlockKind, HorizontalAlign, Rect } from '../types/index.ts';
 import type { CredibilitySceneSpec } from './benchmarkCredibility.ts';
 import { computeCer } from './benchmark/pureMetrics.ts';
+import {
+  SNAPSHOT_DELTA_STATUS_ORDER,
+  classifySnapshotDeltaStatus,
+  indexTestedSnapshotRows,
+} from './benchmark/snapshotDiffCore.ts';
 import { parseSubtitleChunkResponse, type OcrLineLike } from './benchmarkMetrics.ts';
 import { bt } from './benchmarkI18n.ts';
 
@@ -1223,14 +1228,8 @@ export function diffBenchmarkSnapshots(
   current: readonly SnapshotEngineSummary[],
   baselineLabel = bt('benchmarks.labsMeta.snapshotBaselineDefault')
 ): SnapshotDiffReport {
-  const baseMap = new Map<string, SnapshotEngineSummary>();
-  const currMap = new Map<string, SnapshotEngineSummary>();
-  for (const item of baseline) {
-    if (item.tested) baseMap.set(`${item.kind}:${item.id}`, item);
-  }
-  for (const item of current) {
-    if (item.tested) currMap.set(`${item.kind}:${item.id}`, item);
-  }
+  const baseMap = indexTestedSnapshotRows(baseline);
+  const currMap = indexTestedSnapshotRows(current);
 
   const allKeys = new Set<string>([...baseMap.keys(), ...currMap.keys()]);
   const deltas: SnapshotEngineDelta[] = [];
@@ -1303,12 +1302,13 @@ export function diffBenchmarkSnapshots(
       scoreDeltaSum += deltaScore;
       p50DeltaSum += deltaP50Ms;
 
-      let status: SnapshotEngineDelta['status'] = 'unchanged';
-      if (deltaScore <= -1.5 || (deltaP50Ms >= 60 && deltaScore <= 0)) {
-        status = 'regressed';
+      const status = classifySnapshotDeltaStatus({
+        deltaScore,
+        deltaWarmP50Ms: deltaP50Ms,
+      });
+      if (status === 'regressed') {
         regressedCount++;
-      } else if (deltaScore >= 1.5 || (deltaP50Ms <= -40 && deltaScore >= -0.5)) {
-        status = 'improved';
+      } else if (status === 'improved') {
         improvedCount++;
       } else {
         unchangedCount++;
@@ -1335,14 +1335,11 @@ export function diffBenchmarkSnapshots(
     }
   }
 
-  const statusOrder: Record<SnapshotEngineDelta['status'], number> = {
-    regressed: 0,
-    improved: 1,
-    added: 2,
-    removed: 3,
-    unchanged: 4,
-  };
-  deltas.sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || Math.abs(b.deltaScore) - Math.abs(a.deltaScore));
+  deltas.sort(
+    (a, b) =>
+      SNAPSHOT_DELTA_STATUS_ORDER[a.status] - SNAPSHOT_DELTA_STATUS_ORDER[b.status] ||
+      Math.abs(b.deltaScore) - Math.abs(a.deltaScore)
+  );
 
   return {
     baselineLabel,
