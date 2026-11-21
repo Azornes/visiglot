@@ -9,12 +9,12 @@ import {
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
 import {
-  calcCerPct,
-  calcChrfPct,
-  calcRectOverflowPct,
-  levenshtein,
-  type CredibilitySceneSpec,
-} from './benchmarkCredibility.ts';
+  computeCer,
+  computeChrfScore,
+  computeRectOverflowPct,
+  levenshteinDistance,
+} from './benchmark/pureMetrics.ts';
+import type { CredibilitySceneSpec } from './benchmarkCredibility.ts';
 import { bt } from './benchmarkI18n.ts';
 
 // ---------------------------------------------------------------------------
@@ -175,7 +175,7 @@ export function evaluateHudBatchTranslation(params: {
   for (let i = 0; i < pack.blocks.length; i++) {
     const blk = pack.blocks[i];
     const hyp = (parsed.lines[i] || '').trim();
-    const chrf = hyp ? calcChrfPct(hyp, blk.referenceTranslation) : 0;
+    const chrf = hyp ? computeChrfScore(hyp, blk.referenceTranslation) : 0;
     const ph = computePlaceholderPreservation(blk.sourceText, hyp);
     chrfSum += chrf;
     placeholderSum += ph.preservationPct;
@@ -423,7 +423,7 @@ export function evaluateDiacriticsAndRtlOcr(params: {
         recText = sc.fallbackRecognizedText;
       }
 
-      const cer = calcCerPct(recText, blk.sourceText);
+      const cer = computeCer(recText, blk.sourceText);
       cerAccSum += Math.max(0, 100 - cer);
       blockCount++;
 
@@ -583,7 +583,7 @@ export function evaluateDegradationSweep(params: {
       const rec = matchReport
         ? matchReport.matchesByBlockId[blk.id]?.recognizedText || ''
         : item.recognizedText;
-      const cer = calcCerPct(rec, blk.sourceText);
+      const cer = computeCer(rec, blk.sourceText);
       accSum += Math.max(0, 100 - cer);
     }
     const cerAccuracyPct = blocks.length > 0 ? Number((accSum / blocks.length).toFixed(1)) : 0;
@@ -1055,7 +1055,7 @@ export function evaluateFuzzyCacheHitRate(
       if (entry.key === norm) return true;
       const entryChars = Array.from(entry.key);
       if (Math.abs(entryChars.length - normChars.length) > maxEditDistance) return false;
-      const dist = levenshtein(normChars, entryChars);
+      const dist = levenshteinDistance(normChars, entryChars);
       return dist <= maxEditDistance;
     });
 
@@ -1235,8 +1235,8 @@ function evaluateSingleVariantOnScenes(
       };
 
       const solved = solveBlockLayout(det, variant.fontOffsetDeltaPx);
-      const overflowPct = calcRectOverflowPct(solved.renderBox, blk.safeBounds);
-      const uncoveredPct = calcRectOverflowPct(footprint, inpaintBounds);
+      const overflowPct = computeRectOverflowPct(solved.renderBox, blk.safeBounds);
+      const uncoveredPct = computeRectOverflowPct(footprint, inpaintBounds);
       const scrimReduction = variant.scrimOpacityBoost * 18;
       const ghostPct = Math.max(0, Math.min(100, uncoveredPct * 1.15 - scrimReduction));
 

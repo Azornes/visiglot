@@ -22,7 +22,7 @@ import {
   computeCer,
   computeBoundingBoxIoU,
   computeRectOverflowPct,
-} from '../benchmarkScoring.ts';
+} from './pureMetrics.ts';
 import { VISUAL_BENCHMARK_SCENES } from '../benchmarkCatalogData.ts';
 import { classifyBenchmarkError } from './benchmarkErrorClassifier.ts';
 import {

@@ -7,7 +7,7 @@ import {
   computeCer,
   computeBoundingBoxIoU,
   computeRectOverflowPct,
-} from '../benchmarkScoring.ts';
+} from './pureMetrics.ts';
 import type {
   BlockOverlayEvaluation,
   GroundTruthBlock,

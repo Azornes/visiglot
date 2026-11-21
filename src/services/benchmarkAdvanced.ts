@@ -1,5 +1,6 @@
 import type { BlockKind, HorizontalAlign, Rect } from '../types/index.ts';
-import { calcCerPct, type CredibilitySceneSpec } from './benchmarkCredibility.ts';
+import type { CredibilitySceneSpec } from './benchmarkCredibility.ts';
+import { computeCer } from './benchmark/pureMetrics.ts';
 import { parseSubtitleChunkResponse, type OcrLineLike } from './benchmarkMetrics.ts';
 import { bt } from './benchmarkI18n.ts';
 
@@ -792,7 +793,7 @@ export function evaluateHudChurnSequence(
     const changed = idx > 0 && norm !== prev;
     if (changed) {
       transitions++;
-      cerSum += calcCerPct(norm, prev);
+      cerSum += computeCer(norm, prev);
     }
     return {
       frameIndex: f.frameIndex,
