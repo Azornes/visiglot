@@ -97,6 +97,13 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     keywords: ['glossary', 'glosariusz', 'terminology', 'dictionary', 'słownik', 'pamięć tłumaczeń', 'memory', 'wörterbuch', 'terms'],
   },
   {
+    id: 'translation-cleanup-rules',
+    tab: 'translation',
+    titleKey: 'settings.cleanupRulesTitle',
+    descriptionKey: 'settings.cleanupRulesDesc',
+    keywords: ['regex', 'cleanup', 'clean', 'replace', 'rules', 'reguły', 'czyszczenie', 'tags', 'zamiana', 'pre', 'post'],
+  },
+  {
     id: 'llm-models',
     tab: 'llm',
     titleKey: 'settings.llmSectionTitle',

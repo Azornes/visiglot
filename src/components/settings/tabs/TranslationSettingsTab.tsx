@@ -20,6 +20,7 @@ import {
 import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { TranslationTestSection } from '../EngineTestSections';
 import { GlossaryManagerSection } from './GlossaryManagerSection';
+import { TextCleanupRulesSection } from './TextCleanupRulesSection';
 import { TranslationMemoryManagerSection } from './TranslationMemoryManagerSection';
 import type { LanguagePreset } from '../../../utils/languages';
 
@@ -273,6 +274,13 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         targetLanguage={formData.translation.target_language || 'Polish'}
         onToggleEnabled={(checked) => updateSetting('translation', 'glossary_enabled', checked)}
         onChangeEntries={(entries) => updateSetting('translation', 'glossary_entries', entries)}
+      />
+
+      <TextCleanupRulesSection
+        enabled={Boolean(formData.translation.cleanup_rules_enabled)}
+        rules={formData.translation.cleanup_rules || []}
+        onToggleEnabled={(checked) => updateSetting('translation', 'cleanup_rules_enabled', checked)}
+        onChangeRules={(rules) => updateSetting('translation', 'cleanup_rules', rules)}
       />
 
       <TranslationMemoryManagerSection />

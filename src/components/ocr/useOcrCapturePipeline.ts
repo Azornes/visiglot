@@ -15,6 +15,10 @@ import {
   applyGlossaryPreProcess,
   restoreGlossaryPlaceholders,
 } from '../../utils/glossary';
+import {
+  applyTextCleanupRules,
+  computeCleanupRulesFingerprint,
+} from '../../utils/textCleanupRules';
 import { createCompressedThumbnailDataUrl } from '../../utils/persistentStore';
 import {
   isLlmTranslatorProvider,
@@ -344,7 +348,11 @@ export function useOcrCapturePipeline({
     const glossaryEntries = overrideGlossaryEntries ?? settings.translation.glossary_entries;
     const useGlossary =
       Boolean(overrideGlossaryEntries) || Boolean(settings.translation.glossary_enabled);
-    const glossaryFingerprint = computeGlossaryFingerprint(useGlossary, glossaryEntries);
+    const cleanupEnabled = Boolean(settings.translation.cleanup_rules_enabled);
+    const cleanupRules = settings.translation.cleanup_rules;
+    const preCleanedCandidate = applyTextCleanupRules(text, cleanupRules, 'pre', cleanupEnabled).text;
+    const preparedSourceText = preCleanedCandidate.trim() ? preCleanedCandidate : text;
+    const glossaryFingerprint = `${computeGlossaryFingerprint(useGlossary, glossaryEntries)}|${computeCleanupRulesFingerprint(cleanupEnabled, cleanupRules)}`;
     setIsLoading(true);
     const t0 = performance.now();
 
@@ -355,24 +363,27 @@ export function useOcrCapturePipeline({
           selectedMultiProviders.length > 0 ? selectedMultiProviders : ['GoogleFree'];
         setStatusMessage(t('ocr.statusParallelTranslating', { count: activeList.length }));
         const results = await api.translateTextMulti(
-          text,
+          preparedSourceText,
           settings.translation.source_language,
           settings.translation.target_language,
           activeList
         );
-        const processedResults = useGlossary
-          ? results.map((r) =>
-              r.success && r.text
-                ? {
-                    ...r,
-                    text: applyGlossaryPostProcess(r.text, glossaryEntries, {
-                      sourceLang: settings.translation.source_language,
-                      targetLang: settings.translation.target_language,
-                    }).text,
-                  }
-                : r
-            )
-          : results;
+        const processedResults = results.map((r) => {
+          if (!r.success || !r.text) return r;
+          const afterGlossary = useGlossary
+            ? applyGlossaryPostProcess(r.text, glossaryEntries, {
+                sourceLang: settings.translation.source_language,
+                targetLang: settings.translation.target_language,
+              }).text
+            : r.text;
+          const afterCleanup = applyTextCleanupRules(
+            afterGlossary,
+            cleanupRules,
+            'post',
+            cleanupEnabled
+          ).text;
+          return { ...r, text: afterCleanup };
+        });
         const transMs = Math.round(performance.now() - t0);
         setMultiResults(processedResults);
 
@@ -445,9 +456,9 @@ export function useOcrCapturePipeline({
             const isLlm = isLlmTranslatorProvider(candidateProvider);
             const preProcessed =
               useGlossary && !isLlm
-                ? applyGlossaryPreProcess(text, glossaryEntries, glossaryOpts)
+                ? applyGlossaryPreProcess(preparedSourceText, glossaryEntries, glossaryOpts)
                 : null;
-            const payloadText = preProcessed ? preProcessed.shieldedText : text;
+            const payloadText = preProcessed ? preProcessed.shieldedText : preparedSourceText;
 
             let rawTranslated: string;
             const contextBlock =
@@ -480,9 +491,16 @@ export function useOcrCapturePipeline({
               ? restoreGlossaryPlaceholders(rawTranslated, preProcessed.tokenMap)
               : rawTranslated;
 
-            return useGlossary
+            const afterGlossary = useGlossary
               ? applyGlossaryPostProcess(restored, glossaryEntries, glossaryOpts).text
               : restored;
+
+            return applyTextCleanupRules(
+              afterGlossary,
+              cleanupRules,
+              'post',
+              cleanupEnabled
+            ).text;
           },
         });
 

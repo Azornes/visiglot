@@ -233,6 +233,28 @@ pub struct GlossaryEntry {
     pub notes: String,
 }
 
+fn default_cleanup_stage() -> String {
+    "pre".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextCleanupRule {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_cleanup_stage")]
+    pub stage: String,
+    pub pattern: String,
+    #[serde(default)]
+    pub replacement: String,
+    #[serde(default)]
+    pub is_regex: bool,
+    #[serde(default)]
+    pub case_sensitive: bool,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranslationSettings {
     pub active_provider: String, // Active translation provider ID (e.g. "GoogleFree", "DeepL", or dynamic ID)
@@ -282,6 +304,10 @@ pub struct TranslationSettings {
     pub glossary_enabled: bool,
     #[serde(default)]
     pub glossary_entries: Vec<GlossaryEntry>,
+    #[serde(default)]
+    pub cleanup_rules_enabled: bool,
+    #[serde(default)]
+    pub cleanup_rules: Vec<TextCleanupRule>,
     #[serde(default = "default_auto")]
     pub hook_thread_mode: String,
     #[serde(default = "default_hook_delay")]
@@ -323,6 +349,8 @@ impl Default for TranslationSettings {
             text_active_glossary: default_glossary(),
             glossary_enabled: false,
             glossary_entries: Vec::new(),
+            cleanup_rules_enabled: false,
+            cleanup_rules: Vec::new(),
             hook_thread_mode: default_auto(),
             hook_delay_ms: default_hook_delay(),
             hook_selected_thread: "".to_string(),

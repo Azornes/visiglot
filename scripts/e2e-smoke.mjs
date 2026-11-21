@@ -167,27 +167,73 @@ async function main() {
       await page.locator('[data-testid="batch-download-cbz-btn"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="batch-download-zip-btn"]').waitFor({ state: 'visible', timeout: 5000 });
 
-      // Upload a synthetic 1x1 PNG into Batch OCR, edit translation, and trigger Re-render
+      // Upload two out-of-order synthetic PNGs into Batch OCR to verify natural sort, reorder, style sliders, zoom & lightbox
       const tinyPngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-      await page.locator('[data-testid="batch-ocr-file-input"]').setInputFiles({
-        name: 'manga_page_01.png',
-        mimeType: 'image/png',
-        buffer: Buffer.from(tinyPngB64, 'base64'),
-      });
+      await page.locator('[data-testid="batch-ocr-file-input"]').setInputFiles([
+        {
+          name: 'manga_page_10.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from(tinyPngB64, 'base64'),
+        },
+        {
+          name: 'manga_page_2.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from(tinyPngB64 + 'AA', 'base64'),
+        },
+      ]);
+
+      const sortNaturalBtn = page.locator('[data-testid="batch-sort-natural-btn"]');
+      await sortNaturalBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await sortNaturalBtn.click();
+      await page.waitForTimeout(150);
+      const modalTextAfterSort = await page.locator('[data-testid="batch-ocr-modal"]').innerText();
+      assert(
+        modalTextAfterSort.indexOf('manga_page_2.png') < modalTextAfterSort.indexOf('manga_page_10.png'),
+        'Natural sort should place manga_page_2.png before manga_page_10.png'
+      );
+
+      // Move first page down -> manga_page_10.png should now come before manga_page_2.png
+      await page.locator('[data-testid="batch-move-down-0"]').click();
+      await page.waitForTimeout(150);
+      const modalTextAfterMove = await page.locator('[data-testid="batch-ocr-modal"]').innerText();
+      assert(
+        modalTextAfterMove.indexOf('manga_page_10.png') < modalTextAfterMove.indexOf('manga_page_2.png'),
+        'Manual Move Down should swap first page below second page'
+      );
+
       const batchEditTa = page.locator('[data-testid="batch-edit-translation-textarea"]');
       await batchEditTa.waitFor({ state: 'visible', timeout: 5000 });
       await batchEditTa.fill('Edited comic bubble line');
+
+      // Adjust Font Scale & Background Opacity sliders and click Re-render all
+      await page.locator('[data-testid="batch-font-scale-slider"]').fill('120');
+      await page.locator('[data-testid="batch-bg-opacity-slider"]').fill('80');
       const rerenderBtn = page.locator('[data-testid="batch-rerender-btn"]');
       await rerenderBtn.waitFor({ state: 'visible', timeout: 5000 });
       await rerenderBtn.click();
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(200);
+      await page.locator('[data-testid="batch-rerender-all-btn"]').click();
+      await page.waitForTimeout(200);
+
+      // Test Zoom In + Fullscreen Lightbox open & close
+      await page.locator('[data-testid="batch-zoom-in-btn"]').click();
+      await page.locator('[data-testid="batch-lightbox-btn"]').click();
+      await page.locator('[data-testid="batch-preview-lightbox"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="batch-preview-lightbox"]').waitFor({ state: 'hidden', timeout: 5000 });
+      // Pressing Escape in lightbox must NOT close the underlying Batch OCR modal
+      assert(
+        await page.locator('[data-testid="batch-ocr-modal"]').isVisible(),
+        'Pressing Escape in Lightbox should keep Batch OCR modal open'
+      );
+
       assert(
         await page.locator('[data-testid="batch-download-cbz-btn"]').isEnabled(),
-        'CBZ export button should be enabled when batch queue has an image'
+        'CBZ export button should be enabled when batch queue has images'
       );
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="batch-ocr-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
-      steps.push('PASS: Batch Image / Comics OCR modal verified (CBZ/ZIP buttons, live edit & canvas re-render)');
+      steps.push('PASS: Batch Image / Comics OCR Studio verified (natural sort, manual reorder, style sliders, re-render all, zoom, lightbox & CBZ)');
 
       // Step 2.0b: Drag-over overlay + Ctrl+V image paste directly onto OCR view (2 images -> auto-opens Batch modal preloaded)
       await page.evaluate(() => {
@@ -710,6 +756,33 @@ async function main() {
         'Glossary CSV import with overwrite merge mode should add Void Blade and update Soul Core, got: ' + glossListAfterImport.slice(0, 200)
       );
       steps.push('PASS: Glossary CSV/JSON export & import with live duplicate preview and overwrite merge mode verified');
+
+      // Verify Pre-/Post-Translation Text Cleanup Rules section & Live Sandbox on Translation tab
+      await page.locator('[data-testid="cleanup-rules-section"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="cleanup-preset-strip_rich_tags"]').click();
+      await page.waitForTimeout(150);
+      const preSandboxText = await page.locator('[data-testid="cleanup-sandbox-pre-output"]').innerText();
+      assert(
+        !preSandboxText.includes('<color=') && preSandboxText.includes('Ancient'),
+        'Strip rich tags preset should strip <color=...> tags in live PRE sandbox, got: ' + preSandboxText
+      );
+      // Verify inline invalid regex validation blocks adding broken pattern
+      const cleanupPatternInput = page.locator('[data-testid="cleanup-rule-pattern-input"]');
+      await cleanupPatternInput.fill('[unclosed');
+      await page.locator('[data-testid="cleanup-rule-error"]').waitFor({ state: 'visible', timeout: 5000 });
+      // Add a custom POST plain replacement rule and verify POST sandbox reflects it
+      await page.locator('[data-testid="cleanup-rule-stage-select"]').selectOption('post');
+      await page.locator('[data-testid="cleanup-rule-regex-toggle"]').uncheck();
+      await cleanupPatternInput.fill('Dragon');
+      await page.locator('[data-testid="cleanup-rule-replacement-input"]').fill('Wyvern');
+      await page.locator('[data-testid="cleanup-rule-add-btn"]').click();
+      await page.waitForTimeout(150);
+      const postSandboxText = await page.locator('[data-testid="cleanup-sandbox-post-output"]').innerText();
+      assert(
+        postSandboxText.includes('Wyvern'),
+        'Custom POST rule should transform Dragon -> Wyvern in live POST sandbox, got: ' + postSandboxText
+      );
+      steps.push('PASS: Text Cleanup Rules (1-click preset, inline regex validation, custom Post rule & Live Pre/Post Sandbox) verified');
 
       // Verify Translation Memory Manager section on Translation tab
       await page.locator('[data-testid="tm-manager-section"]').waitFor({ state: 'visible', timeout: 5000 });

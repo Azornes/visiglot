@@ -96,6 +96,19 @@ export interface GlossaryEntry {
   notes?: string;
 }
 
+export type TextCleanupStage = 'pre' | 'post';
+
+export interface TextCleanupRule {
+  id: string;
+  name?: string;
+  stage: TextCleanupStage;
+  pattern: string;
+  replacement: string;
+  is_regex: boolean;
+  case_sensitive?: boolean;
+  enabled: boolean;
+}
+
 export interface TranslationSettings {
   active_provider: string; // "GoogleFree" | "DeepL" | "OpenAI" | "EdgeGPT" | "Grok" | "GrokWeb" | "Multi" | "Disabled"
   source_language: string;
@@ -127,6 +140,8 @@ export interface TranslationSettings {
   text_active_glossary?: string;
   glossary_enabled?: boolean;
   glossary_entries?: GlossaryEntry[];
+  cleanup_rules_enabled?: boolean;
+  cleanup_rules?: TextCleanupRule[];
   hook_thread_mode?: 'auto' | 'manual' | string;
   hook_delay_ms?: number;
   hook_selected_thread?: string;
