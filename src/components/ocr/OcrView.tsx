@@ -299,11 +299,11 @@ export const OcrView = ({
   useEffect(() => {
     if (!autoSwitchProfiles) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
     const pollWindow = async () => {
       try {
         const info = await api.getForegroundWindowInfo();
-        if (cancelled || !info) return;
+        if (controller.signal.aborted || !info) return;
         const label = info.process_name || info.title || '';
         setDetectedWindowLabel(label || null);
         const matched = matchProfileForWindow(gameProfiles, info.process_name, info.title);
@@ -326,7 +326,7 @@ export const OcrView = ({
       void pollWindow();
     }, 2500);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearInterval(timer);
     };
   }, [autoSwitchProfiles, gameProfiles, activeGameProfileId, onShowToast, t]);

@@ -998,10 +998,10 @@ export function useOcrCapturePipeline({
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
 
     const poll = async () => {
-      if (cancelled || watchInFlightRef.current) return;
+      if (controller.signal.aborted || watchInFlightRef.current) return;
       watchInFlightRef.current = true;
       try {
         // Fast-path: use Rust pixel-level dHash + luma grid probe BEFORE running OCR
@@ -1011,7 +1011,7 @@ export function useOcrCapturePipeline({
         const y2 = settings.ocr.last_ocr_y2 || 0;
         if (x2 > x1 && y2 > y1) {
           const probe = await api.probeRoiChange(x1, y1, x2, y2);
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           const mappedStatus =
             probe.status === 'Initial'
               ? 'initial'
@@ -1038,7 +1038,7 @@ export function useOcrCapturePipeline({
           engineParam,
           multiEnginesParam
         );
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
 
         if (res.recognized_text.trim()) {
           const ocrMs = Math.round(performance.now() - t0);
@@ -1064,7 +1064,7 @@ export function useOcrCapturePipeline({
       void poll();
     }, 550);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearInterval(timer);
     };
   }, [
