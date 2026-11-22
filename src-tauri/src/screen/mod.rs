@@ -4,7 +4,7 @@ pub mod window_tracker;
 #[cfg(windows)]
 pub mod snipping;
 
-pub use capture::{capture_full_screen, capture_region, ScreenBounds};
+pub use capture::{capture_full_screen, capture_region, capture_region_raw, ScreenBounds};
 pub use change_detect::{
     compute_rgba_dhash, compute_rgba_luma_delta, dhash_hamming_distance,
     has_significant_visual_change, RoiChangeWatchEngine, RoiFrameStatus, RoiWatchConfig,
