@@ -68,6 +68,12 @@ pub struct UiSettings {
     pub translucent_sidebar: bool,
     #[serde(default = "default_contrast")]
     pub contrast: u32,
+    #[serde(default = "default_true")]
+    pub sidebar_show_language: bool,
+    #[serde(default = "default_true")]
+    pub sidebar_show_theme_toggle: bool,
+    #[serde(default = "default_true")]
+    pub sidebar_show_logs: bool,
 }
 
 fn default_global_hotkey() -> String {
@@ -170,6 +176,9 @@ impl Default for UiSettings {
             code_font_style: "normal".to_string(),
             translucent_sidebar: false,
             contrast: 60,
+            sidebar_show_language: true,
+            sidebar_show_theme_toggle: true,
+            sidebar_show_logs: true,
         }
     }
 }
