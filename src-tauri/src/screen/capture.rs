@@ -161,6 +161,18 @@ pub fn capture_full_screen() -> Result<(ScreenBounds, Vec<u8>), String> {
     }
 }
 
+pub fn capture_region_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
+    #[cfg(windows)]
+    {
+        win_capture::capture_screen_raw(bounds)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = bounds;
+        Err("Unsupported platform for screen capture".to_string())
+    }
+}
+
 pub fn capture_region(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<Vec<u8>, String> {
     let left = x1.min(x2);
     let top = y1.min(y2);

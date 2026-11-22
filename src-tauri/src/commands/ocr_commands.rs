@@ -164,7 +164,7 @@ pub fn probe_roi_change(
     if bounds.width < 2 || bounds.height < 2 {
         return Err("ROI bounds are too small for pixel change detection".to_string());
     }
-    let bytes = capture_region(bounds)?;
+    let raw_img = crate::screen::capture_region_raw(&bounds)?;
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -172,7 +172,7 @@ pub fn probe_roi_change(
     let mut engine = engine_state
         .lock()
         .map_err(|_| "ROI watch engine mutex poisoned".to_string())?;
-    Ok(engine.evaluate_encoded_image(&bytes, now_ms))
+    Ok(engine.evaluate_rgba(raw_img.as_raw(), raw_img.width(), raw_img.height(), now_ms))
 }
 
 #[tauri::command]

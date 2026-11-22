@@ -302,6 +302,19 @@ impl RoiChangeWatchEngine {
             luma_delta: luma_committed,
         }
     }
+
+    /// Convenience wrapper: decodes arbitrary encoded image bytes (PNG, JPEG, etc.)
+    /// into RGBA pixels and evaluates visual ROI change.
+    pub fn evaluate_encoded_image(
+        &mut self,
+        bytes: &[u8],
+        now_ms: u64,
+    ) -> Result<RoiWatchEvaluation, String> {
+        let img = image::load_from_memory(bytes)
+            .map_err(|e| format!("Failed to decode image bytes for ROI watch: {e}"))?
+            .to_rgba8();
+        Ok(self.evaluate_rgba(img.as_raw(), img.width(), img.height(), now_ms))
+    }
 }
 
 #[cfg(test)]
