@@ -110,6 +110,9 @@ GITHUB_SECRET=""
 TOKEN_STATUS="NEED_TOKEN"
 if read_token "$REPO_ROOT/$TOKEN_FILE"; then
   TOKEN_STATUS="READY"
+elif command -v gh >/dev/null 2>&1 && gh_tok="$(gh auth token 2>/dev/null || true)" && [[ -n "$gh_tok" ]]; then
+  GITHUB_SECRET="$gh_tok"
+  TOKEN_STATUS="READY"
 fi
 
 # Register safe.directory for all submodules (if any)

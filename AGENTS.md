@@ -29,8 +29,9 @@ Always run verification before committing:
 After **every** verified and working code modification, bug fix, refactoring, or new feature — once all quality gates pass — the AI agent **MUST automatically commit and push** (do **NOT** leave completed work uncommitted or unpushed, and do **NOT** wait for the user to ask):
 
 1. **Pre-commit inspection via `scripts/push-github.sh --status`**:
-   - Run `bash scripts/push-github.sh --status` (one command configures `safe.directory`, locally excludes `github_token.local.txt` in `.git/info/exclude`, and prints `TOKEN_STATUS`, `AUTHOR_NAME`/`AUTHOR_EMAIL` from the last commit, and `git status -sb` for the main repository and all submodules).
-   - If `TOKEN_STATUS=NEED_TOKEN` (or exit code `2`), **STOP** and ask the user to paste their token into `github_token.local.txt` (`GITHUB_SECRET=...`). **NEVER** bypass the script, paste tokens in commands/responses, or delete `github_token.local.txt`.
+   - Run `bash scripts/push-github.sh --status` (or `& "C:\Program Files\Git\bin\bash.exe" scripts/push-github.sh --status` on Windows pwsh).
+   - The script automatically checks for `github_token.local.txt` first, and if absent/empty on local developer environments, seamlessly falls back to `gh auth token` (GitHub CLI).
+   - If `TOKEN_STATUS=NEED_TOKEN` (or exit code `2`) and `gh` is not authenticated, **STOP** and ask the user to paste their token into `github_token.local.txt` (`GITHUB_SECRET=...`) or authenticate via `gh auth login`. **NEVER** bypass the script, paste tokens in commands/responses, or delete `github_token.local.txt`.
 2. **Selective staging (NEVER blind `git add .` or `git add -A`)**:
    - Stage only files belonging to your task. Always exclude environment & AI Studio artifacts: `metadata.json`, `bun.lock`, `public/assets/`, `.playwright-cli/`, `.aistudio/`, and `github_token.local.txt`.
    - Do **NOT** add `github_token.local.txt` permanently to `.gitignore` — `scripts/push-github.sh` manages it locally via `.git/info/exclude` and aborts if it is ever tracked in the git index.
