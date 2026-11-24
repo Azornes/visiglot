@@ -267,6 +267,7 @@ push_repo() {
 
   echo "PUSH: $label ($ahead commit(s) -> ${PUSH_REMOTE}/${branch})"
   GIT_TERMINAL_PROMPT=0 git -C "$dir" \
+    -c credential.helper= \
     -c "url.https://x-access-token:${GITHUB_SECRET}@github.com/.insteadOf=https://github.com/" \
     -c "url.https://x-access-token:${GITHUB_SECRET}@github.com/.insteadOf=git@github.com:" \
     push -u --follow-tags "$PUSH_REMOTE" "HEAD:${branch}"
