@@ -99,6 +99,16 @@ test('setPluginFieldValue synchronizes pp_doclayout and opus_mt_translator field
   );
   assert.equal(withDoc.ocr.pp_doclayout_model_path, 'D:\\models\\pp_doclayout_s.onnx');
 
+  const withOneOcr = setPluginFieldValue(
+    'one_ocr',
+    'models_dir',
+    'D:\\models\\one_ocr',
+    baseSettings
+  );
+  assert.equal(withOneOcr.ocr.one_ocr_models_dir, 'D:\\models\\one_ocr');
+  assert.equal(getPluginFieldValue('one_ocr', 'models_dir', withOneOcr), 'D:\\models\\one_ocr');
+  assert.equal(normalizePluginId('windows_oneocr'), 'one_ocr');
+
   const withOpus = setPluginFieldValue('opus_mt_translator', 'pair', 'ja-en', baseSettings);
   assert.equal(
     resolvePluginModelId('opus_mt_translator', getPluginDescriptor('opus_mt_translator'), withOpus),

@@ -478,6 +478,12 @@ export function canonicalizeOcrId(id: string): string {
     case 'windows_local':
     case 'windows':
       return 'windows_ocr';
+    case 'one_ocr':
+    case 'oneocr':
+    case 'windows_oneocr':
+    case 'windows_one_ocr':
+    case 'snipping_ocr':
+      return 'one_ocr';
     case 'google_free':
     case 'google_vision_free':
       return 'google_free';
@@ -523,6 +529,8 @@ export function getOcrDisplayName(id: string): string {
   switch (canonical) {
     case 'windows_ocr':
       return 'Windows OCR';
+    case 'one_ocr':
+      return 'Windows OneOCR';
     case 'google_free':
       return 'Google Vision Free';
     case 'tesseract':
@@ -557,6 +565,8 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
 
   if (
     cleanId.includes('windows') ||
+    cleanId.includes('one_ocr') ||
+    cleanId.includes('oneocr') ||
     cleanId.includes('tesseract') ||
     cleanId.includes('rapid') ||
     cleanId.includes('pp_ocr') ||
@@ -596,6 +606,8 @@ export function getOcrMeta(id: string): EngineCategoryMeta {
 
 export const BUILTIN_OCR_IDS = new Set([
   'windows_ocr',
+  'one_ocr',
+  'oneocr',
   'google_free',
   'google_vision_free',
   'rapid_ocr',
@@ -650,6 +662,7 @@ export function buildOcrSelectGroups(
     ocrAvailability[id] === false || ocrAvailability[`${id}_ocr`] === false;
 
   const isWindowsDll = nativePlugins.some((p) => p.id === 'windows_ocr');
+  const isOneOcrDll = nativePlugins.some((p) => p.id === 'one_ocr');
   const isRapidDll = nativePlugins.some((p) => p.id === 'rapid_ocr');
   const isTessDll = nativePlugins.some((p) => p.id === 'tesseract_ocr' || p.id === 'tesseract');
   const isC2tDll = nativePlugins.some((p) => p.id === 'capture2text_ocr' || p.id === 'capture2text');
@@ -682,6 +695,29 @@ export function buildOcrSelectGroups(
         readiness: isProbeUnavailable('windows_ocr')
           ? createReadiness('disabled', t('engineMeta.readiness.unavailableSystem'))
           : createReadiness('ready', t('engineMeta.readiness.builtinWinrt')),
+      });
+    }
+  }
+
+  // 1b. Windows OneOCR (Snipping Tool / Photos AI)
+  const isOneOcrReady = !isPluginDisabled('one_ocr') && !isProbeUnavailable('one_ocr');
+  if (isOneOcrReady || !hideUnready) {
+    if (!isPluginDisabled('one_ocr')) {
+      localOptions.push({
+        value: 'one_ocr',
+        label: 'Windows OneOCR (AI)',
+        description: t('engineDescriptions.oneOcr'),
+        badge: isOneOcrDll ? '.DLL' : t('engineBadges.local'),
+        badgeType: isOneOcrDll ? 'dll' : 'offline',
+        badges: [
+          { text: isOneOcrDll ? '.DLL' : t('engineBadges.local'), type: isOneOcrDll ? 'dll' : 'offline' },
+          { text: 'WINDOWS 11 AI', type: 'neural' },
+        ],
+        iconId: 'one_ocr',
+        keywords: ['windows', 'oneocr', 'one_ocr', 'snipping', 'photos', 'paint', 'offline', 'lokalny', 'inplace', 'ai', 'neural'],
+        readiness: isProbeUnavailable('one_ocr')
+          ? createReadiness('needs_model', t('engineMeta.readiness.needsOneOcr'))
+          : createReadiness('ready', t('engineMeta.readiness.oneOcrReady')),
       });
     }
   }
@@ -1642,6 +1678,25 @@ export function getPluginExecutionMethod(
         isScraper: true,
         badges: [
           { text: t('engineMeta.badges.webScraper'), type: 'scraper', tooltip: t('engineMeta.exec.freeWebShort') },
+        ],
+      };
+    }
+
+    // Windows OneOCR (Windows 11 AI OCR)
+    if (cleanId === 'one_ocr' || cleanId === 'oneocr' || cleanId === 'windows_oneocr') {
+      return {
+        type: 'local',
+        label: t('engineMeta.exec.windowsAiLabel'),
+        tooltip: t('engineMeta.exec.oneOcrTooltip'),
+        badgeClass: 'plugin-badge-local',
+        isLocal: true,
+        isAi: true,
+        isCloudApi: false,
+        isScraper: false,
+        aiType: 'neural',
+        badges: [
+          { text: t('engineMeta.badges.local'), type: 'local', tooltip: t('engineMeta.exec.offlineOnDevice') },
+          { text: 'Windows 11 AI', type: 'neural', tooltip: t('engineMeta.exec.oneOcrBadge') },
         ],
       };
     }

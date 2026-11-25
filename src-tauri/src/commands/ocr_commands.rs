@@ -37,9 +37,12 @@ async fn extract_structured_lines_for_multi(
     bytes: &[u8],
     lang: &str,
 ) -> Option<Vec<crate::ocr::DetectedLine>> {
-    if engines.iter().any(|e| crate::ocr::canonicalize_ocr_id(e) == "windows_ocr") {
-        if let Some((_, win_provider)) = OcrEngineManager::build_provider_for_app(app_settings, "windows_ocr", settings) {
-            win_provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+    if let Some(struct_eng) = engines.iter().find(|e| {
+        let canon = crate::ocr::canonicalize_ocr_id(e);
+        canon == "one_ocr" || canon == "windows_ocr"
+    }) {
+        if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(app_settings, struct_eng, settings) {
+            provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
                 if s.lines.is_empty() { None } else { Some(s.lines) }
             })
         } else {
@@ -486,6 +489,7 @@ pub fn check_ocr_engines_availability(
     let disabled = &current_settings.disabled_plugins;
     let ids = [
         "windows_ocr",
+        "one_ocr",
         "google_free",
         "tesseract",
         "rapid_ocr",

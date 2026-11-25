@@ -9,6 +9,206 @@ pub struct NativePluginOcr {
     config_json: String,
 }
 
+fn check_one_ocr_dir(dir: &std::path::Path) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    const SUBDIRS: [&str; 5] = [
+        "",
+        "SnippingTool",
+        r"SnippingTool\SnippingTool.Vision.Interop",
+        "SnippingToolSandbox",
+        "PaintApp",
+    ];
+    SUBDIRS.iter().any(|sub| {
+        let base = if sub.is_empty() {
+            dir.to_path_buf()
+        } else {
+            dir.join(sub)
+        };
+        base.join("oneocr.dll").is_file() && base.join("oneocr.onemodel").is_file()
+    })
+}
+
+fn has_one_ocr_available(config_json: &str) -> bool {
+    #[derive(serde::Deserialize, Default)]
+    struct OneOcrAvailCfg {
+        #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
+        one_ocr_models_dir: String,
+        #[serde(default, alias = "dll_path")]
+        one_ocr_dll_path: String,
+        #[serde(default, alias = "model_path")]
+        one_ocr_model_path: String,
+    }
+
+    if let Ok(cfg) = serde_json::from_str::<OneOcrAvailCfg>(config_json) {
+        let dll = cfg.one_ocr_dll_path.trim();
+        let model = cfg.one_ocr_model_path.trim();
+        if !dll.is_empty() && !model.is_empty() {
+            if std::path::Path::new(dll).is_file() && std::path::Path::new(model).is_file() {
+                return true;
+            }
+        } else if !dll.is_empty() {
+            let p = std::path::Path::new(dll);
+            if p.is_file() && p.parent().is_some_and(|d| d.join("oneocr.onemodel").is_file()) {
+                return true;
+            }
+        } else if !model.is_empty() {
+            let p = std::path::Path::new(model);
+            if p.is_file() && p.parent().is_some_and(|d| d.join("oneocr.dll").is_file()) {
+                return true;
+            }
+        }
+
+        let dir = cfg.one_ocr_models_dir.trim();
+        if !dir.is_empty() && check_one_ocr_dir(std::path::Path::new(dir)) {
+            return true;
+        }
+    }
+
+    let mut local_candidates = Vec::new();
+    if let Some(parent) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    {
+        local_candidates.push(parent.join("models").join("one_ocr"));
+        local_candidates.push(parent.join("plugins").join("one_ocr"));
+    }
+    local_candidates.push(std::path::PathBuf::from("models/one_ocr"));
+    local_candidates.push(std::path::PathBuf::from("src-tauri/models/one_ocr"));
+    local_candidates.push(std::path::PathBuf::from("../models/one_ocr"));
+    local_candidates.push(std::path::PathBuf::from("plugins/one_ocr"));
+    if let Some(local_data) = dirs::data_local_dir() {
+        local_candidates.push(local_data.join("visiglot").join("models").join("one_ocr"));
+    }
+    if local_candidates.iter().any(|d| check_one_ocr_dir(d)) {
+        return true;
+    }
+
+    #[cfg(windows)]
+    {
+        use windows::core::{PCWSTR, PWSTR};
+        use windows::Win32::Foundation::ERROR_SUCCESS;
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
+            KEY_READ, REG_SZ, REG_VALUE_TYPE,
+        };
+
+        let prefixes = ["Microsoft.ScreenSketch_", "Microsoft.Windows.Photos_", "Microsoft.Paint_"];
+        let subkey: Vec<u16> = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let value_name: Vec<u16> = "PackageRootFolder"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let mut hkey = HKEY::default();
+        if unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                PCWSTR(subkey.as_ptr()),
+                0,
+                KEY_READ,
+                &mut hkey,
+            )
+        } == ERROR_SUCCESS
+        {
+            let mut index = 0u32;
+            let mut found = false;
+            loop {
+                let mut name_buf = [0u16; 260];
+                let mut name_len = name_buf.len() as u32;
+                if unsafe {
+                    RegEnumKeyExW(
+                        hkey,
+                        index,
+                        PWSTR(name_buf.as_mut_ptr()),
+                        &mut name_len,
+                        None,
+                        PWSTR::null(),
+                        None,
+                        None,
+                    )
+                } != ERROR_SUCCESS
+                {
+                    break;
+                }
+                index += 1;
+                let pkg_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+                if !prefixes.iter().any(|p| pkg_name.starts_with(p)) {
+                    continue;
+                }
+                let pkg_wide: Vec<u16> = pkg_name.encode_utf16().chain(std::iter::once(0)).collect();
+                let mut pkg_key = HKEY::default();
+                if unsafe { RegOpenKeyExW(hkey, PCWSTR(pkg_wide.as_ptr()), 0, KEY_READ, &mut pkg_key) }
+                    != ERROR_SUCCESS
+                {
+                    continue;
+                }
+                let mut reg_type = REG_VALUE_TYPE::default();
+                let mut data_len = 0u32;
+                if unsafe {
+                    RegQueryValueExW(
+                        pkg_key,
+                        PCWSTR(value_name.as_ptr()),
+                        None,
+                        Some(&mut reg_type),
+                        None,
+                        Some(&mut data_len),
+                    )
+                } == ERROR_SUCCESS
+                    && reg_type == REG_SZ
+                    && data_len >= 2
+                {
+                    let mut buf = vec![0u16; (data_len as usize).div_ceil(2)];
+                    if unsafe {
+                        RegQueryValueExW(
+                            pkg_key,
+                            PCWSTR(value_name.as_ptr()),
+                            None,
+                            Some(&mut reg_type),
+                            Some(buf.as_mut_ptr() as *mut u8),
+                            Some(&mut data_len),
+                        )
+                    } == ERROR_SUCCESS
+                    {
+                        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+                        let folder = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..end]));
+                        if check_one_ocr_dir(&folder) {
+                            found = true;
+                        }
+                    }
+                }
+                unsafe {
+                    let _ = RegCloseKey(pkg_key);
+                }
+                if found {
+                    unsafe {
+                        let _ = RegCloseKey(hkey);
+                    }
+                    return true;
+                }
+            }
+            unsafe {
+                let _ = RegCloseKey(hkey);
+            }
+        }
+
+        if let Ok(entries) = std::fs::read_dir(r"C:\Program Files\WindowsApps") {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if prefixes.iter().any(|p| name.starts_with(p)) && check_one_ocr_dir(&entry.path()) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    false
+}
+
 impl NativePluginOcr {
     pub fn new(plugin_id: impl Into<String>, config_json: impl Into<String>) -> Self {
         Self {
@@ -126,6 +326,7 @@ impl OcrProvider for NativePluginOcr {
                     true
                 }
             }
+            "one_ocr" => has_one_ocr_available(&self.config_json),
             _ => true,
         }
     }

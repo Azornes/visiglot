@@ -434,6 +434,7 @@ export const OcrView = memo(({
             ...settings.ocr,
             selected_multi_engines: updated,
             windows_local: updated.includes('windows_ocr'),
+            one_ocr: updated.includes('one_ocr'),
             google_free: updated.includes('google_free'),
             tesseract: updated.includes('tesseract'),
             rapid_ocr: updated.includes('rapid_ocr'),
@@ -471,6 +472,7 @@ export const OcrView = memo(({
           ...settings.ocr,
           active_engine: canonical,
           windows_local: canonical === 'windows_ocr',
+          one_ocr: canonical === 'one_ocr',
           google_free: canonical === 'google_free',
           tesseract: canonical === 'tesseract',
           rapid_ocr: canonical === 'rapid_ocr',
@@ -564,6 +566,7 @@ export const OcrView = memo(({
 
   const inPlaceSupportedOcrIds = [
     'windows_ocr',
+    'one_ocr',
     'google_free',
     'google_vision_ocr',
     'mirage_ocr',

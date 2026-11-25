@@ -400,6 +400,7 @@ mod tests {
 
         let expected_ocr = [
             "windows_ocr",
+            "one_ocr",
             "tesseract_ocr",
             "rapid_ocr",
             "pp_ocrv6",

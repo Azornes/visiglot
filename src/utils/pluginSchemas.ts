@@ -40,6 +40,11 @@ export function normalizePluginId(
       return 'grok_translator';
     case 'tesseract':
       return 'tesseract_ocr';
+    case 'oneocr':
+    case 'windows_oneocr':
+    case 'windows_one_ocr':
+    case 'snipping_ocr':
+      return 'one_ocr';
     case 'capture2text':
       return 'capture2text_ocr';
     case 'google_vision':
@@ -201,6 +206,39 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
     },
 
     // 2. OCR
+    one_ocr: {
+      schema: [
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.oneOcrDirLabel'),
+          type: 'directory_path',
+          placeholder: t('pluginSchemas.fields.oneOcrDirPlaceholder'),
+          hint: t('pluginSchemas.fields.oneOcrDirHint'),
+        },
+        {
+          id: 'dll_path',
+          label: t('pluginSchemas.fields.oneOcrDllLabel'),
+          type: 'file_path',
+          fileFilter: { name: t('pluginSchemas.common.dllFilterName'), extensions: ['dll'] },
+          placeholder: t('pluginSchemas.fields.oneOcrDllPlaceholder'),
+          hint: t('pluginSchemas.fields.oneOcrDllHint'),
+        },
+        {
+          id: 'model_path',
+          label: t('pluginSchemas.fields.oneOcrModelLabel'),
+          type: 'file_path',
+          fileFilter: { name: 'OneOCR Model', extensions: ['onemodel'] },
+          placeholder: t('pluginSchemas.fields.oneOcrModelPlaceholder'),
+          hint: t('pluginSchemas.fields.oneOcrModelHint'),
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+      },
+    },
+
     tesseract_ocr: {
       schema: [
         {
@@ -975,6 +1013,11 @@ function buildPluginDisplayMeta(): Record<string, PluginDisplayMeta> {
       title: 'Windows Media OCR (WinRT)',
       description: t('pluginSchemas.displayMeta.winrtDesc'),
     },
+    one_ocr: {
+      headerTitle: 'Windows OneOCR',
+      title: 'Windows OneOCR (Snipping Tool / Photos AI)',
+      description: t('pluginSchemas.displayMeta.oneOcrDesc'),
+    },
     google_free: {
       headerTitle: 'Google Vision Free',
       title: 'Google Vision Free Proxy',
@@ -1158,6 +1201,12 @@ export function getPluginFieldValue(
       return settings.ocr.pp_doclayout_model_path || '';
     case 'pp_doclayout.device':
       return settings.ocr.pp_doclayout_device || 'cpu';
+    case 'one_ocr.models_dir':
+      return settings.ocr.one_ocr_models_dir || '';
+    case 'one_ocr.dll_path':
+      return settings.ocr.one_ocr_dll_path || '';
+    case 'one_ocr.model_path':
+      return settings.ocr.one_ocr_model_path || '';
     case 'baidu_ocr.app_id':
       return settings.ocr.baidu_app_id || '';
     case 'baidu_ocr.api_key':
@@ -1308,6 +1357,15 @@ export function setPluginFieldValue(
       break;
     case 'pp_doclayout.device':
       next.ocr = { ...next.ocr, pp_doclayout_device: strVal };
+      break;
+    case 'one_ocr.models_dir':
+      next.ocr = { ...next.ocr, one_ocr_models_dir: strVal };
+      break;
+    case 'one_ocr.dll_path':
+      next.ocr = { ...next.ocr, one_ocr_dll_path: strVal };
+      break;
+    case 'one_ocr.model_path':
+      next.ocr = { ...next.ocr, one_ocr_model_path: strVal };
       break;
     case 'baidu_ocr.app_id':
       next.ocr = { ...next.ocr, baidu_app_id: strVal };

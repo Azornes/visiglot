@@ -369,6 +369,7 @@ export function useSettingsPluginCatalog({
       const isPluginDisabled = (formData.disabled_plugins || []).includes(p.id);
       const ocrDescMap: Record<string, string> = {
         windows_ocr: t('plugin.descWindowsOcr'),
+        one_ocr: t('plugin.descOneOcr'),
         google_vision_ocr: t('plugin.descGoogleVisionOcr'),
         tesseract_ocr: t('plugin.descTesseractOcr'),
         rapid_ocr: t('plugin.descRapidOcr'),

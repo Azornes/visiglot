@@ -70,6 +70,10 @@ test('canonicalizeOcrId normalizes windows ocr aliases', () => {
   assert.equal(canonicalizeOcrId('windows'), 'windows_ocr');
   assert.equal(canonicalizeOcrId('WINDOWS'), 'windows_ocr');
   assert.equal(canonicalizeOcrId('plugin:windows_ocr'), 'windows_ocr');
+  assert.equal(canonicalizeOcrId('one_ocr'), 'one_ocr');
+  assert.equal(canonicalizeOcrId('oneocr'), 'one_ocr');
+  assert.equal(canonicalizeOcrId('windows_oneocr'), 'one_ocr');
+  assert.equal(canonicalizeOcrId('plugin:one_ocr'), 'one_ocr');
 });
 
 test('canonicalizeOcrId normalizes other known engines', () => {
@@ -556,6 +560,7 @@ test('buildOcrSelectGroups builds standard OCR groups', () => {
   const localGroup = groups.find((g) => g.label.includes('Local'));
   const localValues = localGroup?.options.map((o) => o.value);
   assert.ok(localValues?.includes('windows_ocr'));
+  assert.ok(localValues?.includes('one_ocr'));
   assert.ok(localValues?.includes('rapid_ocr'));
   assert.ok(localValues?.includes('pp_ocrv6'));
   assert.ok(localValues?.includes('mirage_ocr'));
