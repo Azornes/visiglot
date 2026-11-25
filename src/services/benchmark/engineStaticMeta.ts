@@ -80,6 +80,23 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     ],
   },
   {
+    id: 'one_ocr',
+    name: 'Windows OneOCR (Snipping Tool / Photos AI)',
+    category: 'offline',
+    badge: 'WINDOWS 11 AI',
+    vramOrDiskMb: 58,
+    supportsWordBoxes: true,
+    defaultPendingReason:
+      'Oczekuje na przetestowanie na Twoim PC — wykorzystuje model oneocr.onemodel z Windows 11 (Snipping Tool / Zdjęcia)',
+    bestFor: [
+      'Nowoczesny neuronowy OCR Microsoft OneOCR z pakietów Windows 11 (bez instalowania paczek językowych WinRT)',
+      'Pełne ramki linii i słów do trybu In-Place HUD oraz wielojęzyczne rozpoznawanie CJK/łacińskie',
+    ],
+    weaknesses: [
+      'Wymaga systemu Windows 11 z aplikacją Wycinanie lub Zdjęcia (lub ręcznej ścieżki do oneocr.dll)',
+    ],
+  },
+  {
     id: 'rapid_ocr',
     name: 'RapidOCR (Natywny ONNX)',
     category: 'offline',

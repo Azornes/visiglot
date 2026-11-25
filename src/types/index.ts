@@ -50,6 +50,7 @@ export interface OcrSettings {
   mirage_ocr?: boolean;
   pp_ocrv6?: boolean;
   pp_doclayout?: boolean;
+  one_ocr?: boolean;
   last_ocr_area_mode: 'off' | 'on' | 'saved';
   last_ocr_x: number;
   last_ocr_y: number;
@@ -70,6 +71,9 @@ export interface OcrSettings {
   rapid_ocr_device?: 'cpu' | 'gpu' | string;
   pp_doclayout_device?: 'cpu' | 'gpu' | string;
   pp_doclayout_model_path?: string;
+  one_ocr_models_dir?: string;
+  one_ocr_dll_path?: string;
+  one_ocr_model_path?: string;
   text_clean?: TextCleanSettings;
 }
 

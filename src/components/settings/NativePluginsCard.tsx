@@ -145,7 +145,7 @@ export const NativePluginsCard: React.FC<NativePluginsCardProps> = ({
                           Text Hooker
                         </span>
                       )}
-                      {kind === 'ocr' && plugin.has_ocr && (plugin.id === 'windows_ocr' || plugin.id === 'google_vision_ocr' ? (
+                      {kind === 'ocr' && plugin.has_ocr && (plugin.id === 'windows_ocr' || plugin.id === 'one_ocr' || plugin.id === 'google_vision_ocr' ? (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-semibold flex items-center gap-1" title={t('tooltips.inPlaceHudSupport')}>
                           <Gamepad2 size={10} /> In-Place
                         </span>

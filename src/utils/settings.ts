@@ -95,6 +95,7 @@ export function createDefaultAppSettings(
       mirage_ocr: false,
       pp_ocrv6: false,
       pp_doclayout: false,
+      one_ocr: false,
       last_ocr_area_mode: 'off',
       last_ocr_x: 0,
       last_ocr_y: 0,
@@ -107,6 +108,9 @@ export function createDefaultAppSettings(
       baidu_secret_key: '',
       google_vision_creds_path: '',
       rapid_ocr_models_dir: '',
+      one_ocr_models_dir: '',
+      one_ocr_dll_path: '',
+      one_ocr_model_path: '',
       ...overrides.ocr,
     },
     translation: {

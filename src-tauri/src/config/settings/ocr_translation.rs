@@ -100,6 +100,8 @@ pub struct OcrSettings {
     pub pp_ocrv6: bool,
     #[serde(default = "default_true")]
     pub pp_doclayout: bool,
+    #[serde(default)]
+    pub one_ocr: bool,
     pub last_ocr_area_mode: String, // "off", "on", "saved"
     pub last_ocr_x: i32,
     pub last_ocr_y: i32,
@@ -130,6 +132,12 @@ pub struct OcrSettings {
     #[serde(default)]
     pub pp_doclayout_model_path: String,
     #[serde(default)]
+    pub one_ocr_models_dir: String,
+    #[serde(default)]
+    pub one_ocr_dll_path: String,
+    #[serde(default)]
+    pub one_ocr_model_path: String,
+    #[serde(default)]
     pub text_clean: TextCleanSettings,
 }
 
@@ -149,6 +157,7 @@ impl Default for OcrSettings {
             mirage_ocr: true,
             pp_ocrv6: true,
             pp_doclayout: true,
+            one_ocr: false,
             last_ocr_area_mode: "off".to_string(),
             last_ocr_x: 0,
             last_ocr_y: 0,
@@ -169,6 +178,9 @@ impl Default for OcrSettings {
             rapid_ocr_device: "cpu".to_string(),
             pp_doclayout_device: "cpu".to_string(),
             pp_doclayout_model_path: "".to_string(),
+            one_ocr_models_dir: "".to_string(),
+            one_ocr_dll_path: "".to_string(),
+            one_ocr_model_path: "".to_string(),
             text_clean: TextCleanSettings::default(),
         }
     }

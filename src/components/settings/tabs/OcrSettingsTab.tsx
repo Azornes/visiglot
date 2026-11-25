@@ -406,6 +406,30 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
       </SettingSection>
 
       <SettingSection title={t('settings.ocrDedicatedPluginsSection')}>
+        {!formData.disabled_plugins?.includes('one_ocr') && (
+          <SettingRow
+            label="Windows OneOCR (Snipping Tool / Photos AI)"
+            description={t('settings.ocrPluginOneOcrDesc')}
+            badge={
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium border border-sky-500/30">
+                Windows 11 AI
+              </span>
+            }
+            control={
+              <button
+                type="button"
+                onClick={() => onNavigateToPluginSettings('one_ocr')}
+                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                title={t('settings.configurePluginTooltip', { name: 'Windows OneOCR' })}
+              >
+                <Settings size={12} />
+                <span>{t('settings.configurePluginBtn')}</span>
+                <ArrowRight size={11} />
+              </button>
+            }
+          />
+        )}
+
         {!formData.disabled_plugins?.includes('tesseract_ocr') && (
           <SettingRow
             label="Tesseract OCR"

@@ -56,6 +56,7 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
         "pp_ocrv6_small" => Cow::Borrowed("pp_ocrv6:small"),
         "pp_ocrv6_medium" => Cow::Borrowed("pp_ocrv6:medium"),
         "windows_ocr" | "windows_local" | "windows" => Cow::Borrowed("windows_ocr"),
+        "one_ocr" | "oneocr" | "windows_oneocr" | "windows_one_ocr" | "snipping_ocr" => Cow::Borrowed("one_ocr"),
         "google_free" | "google_vision_free" => Cow::Borrowed("google_free"),
         "tesseract" | "tesseract_ocr" => Cow::Borrowed("tesseract"),
         "rapid_ocr" | "rapid" => Cow::Borrowed("rapid_ocr"),
@@ -126,6 +127,27 @@ impl OcrEngineManager {
             }
         }
 
+        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("one_ocr") {
+            for key in &["models_dir", "models_path", "model_dir", "one_ocr_models_dir"] {
+                if let Some(dir) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.one_ocr_models_dir = dir.to_string();
+                    break;
+                }
+            }
+            for key in &["dll_path", "one_ocr_dll_path"] {
+                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.one_ocr_dll_path = p.to_string();
+                    break;
+                }
+            }
+            for key in &["model_path", "one_ocr_model_path"] {
+                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+                    ocr.one_ocr_model_path = p.to_string();
+                    break;
+                }
+            }
+        }
+
         if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("capture2text_ocr") {
             for key in &["executable_path", "exe_path", "capture2text_exe_path"] {
                 if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
@@ -156,6 +178,12 @@ impl OcrEngineManager {
                 let candidate = std::path::PathBuf::from(global_dir).join("rapid_ocr");
                 if candidate.exists() {
                     ocr.rapid_ocr_models_dir = candidate.to_string_lossy().to_string();
+                }
+            }
+            if ocr.one_ocr_models_dir.trim().is_empty() {
+                let candidate = std::path::PathBuf::from(global_dir).join("one_ocr");
+                if candidate.exists() {
+                    ocr.one_ocr_models_dir = candidate.to_string_lossy().to_string();
                 }
             }
         }
@@ -259,6 +287,9 @@ impl OcrEngineManager {
         match canonical.as_ref() {
             "windows_ocr" => {
                 Some(("Windows OCR".to_string(), Box::new(NativePluginOcr::new("windows_ocr", &config_json))))
+            }
+            "one_ocr" => {
+                Some(("Windows OneOCR".to_string(), Box::new(NativePluginOcr::new("one_ocr", &config_json))))
             }
             "google_free" => {
                 let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_ocr_config(app, "google_vision_free"));
@@ -397,6 +428,9 @@ impl OcrEngineManager {
         if settings.windows_local {
             enabled_ids.push("windows_ocr".to_string());
         }
+        if settings.one_ocr {
+            enabled_ids.push("one_ocr".to_string());
+        }
         if settings.google_free {
             enabled_ids.push("google_free".to_string());
         }
@@ -426,6 +460,7 @@ impl OcrEngineManager {
         for plugin in native_mgr.list_plugins() {
             if plugin.has_ocr
                 && plugin.id != "windows_ocr"
+                && plugin.id != "one_ocr"
                 && plugin.id != "tesseract_ocr"
                 && plugin.id != "rapid_ocr"
                 && plugin.id != "baidu_ocr"
@@ -500,6 +535,11 @@ mod tests {
         assert_eq!(canonicalize_ocr_id("WINDOWS"), "windows_ocr");
         assert_eq!(canonicalize_ocr_id("plugin:windows_ocr"), "windows_ocr");
 
+        assert_eq!(canonicalize_ocr_id("one_ocr"), "one_ocr");
+        assert_eq!(canonicalize_ocr_id("oneocr"), "one_ocr");
+        assert_eq!(canonicalize_ocr_id("windows_oneocr"), "one_ocr");
+        assert_eq!(canonicalize_ocr_id("plugin:one_ocr"), "one_ocr");
+
         assert_eq!(canonicalize_ocr_id("google_free"), "google_free");
         assert_eq!(canonicalize_ocr_id("google_vision_free"), "google_free");
         assert_eq!(canonicalize_ocr_id("dynamic:google_vision_free"), "google_free");
@@ -536,6 +576,8 @@ mod tests {
         let settings = OcrSettings::default();
         assert!(OcrEngineManager::build_provider("windows_ocr", &settings).is_some());
         assert!(OcrEngineManager::build_provider("windows_local", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("one_ocr", &settings).is_some());
+        assert!(OcrEngineManager::build_provider("oneocr", &settings).is_some());
         assert!(OcrEngineManager::build_provider("google_free", &settings).is_some());
         assert!(OcrEngineManager::build_provider("google_vision_free", &settings).is_some());
         assert!(OcrEngineManager::build_provider("rapid_ocr", &settings).is_some());

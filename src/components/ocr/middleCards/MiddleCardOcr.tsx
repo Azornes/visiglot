@@ -142,6 +142,7 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
                     ...settings.ocr,
                     selected_multi_engines: clamped,
                     windows_local: clamped.includes('windows_ocr'),
+                    one_ocr: clamped.includes('one_ocr'),
                     google_free: clamped.includes('google_free'),
                     tesseract: clamped.includes('tesseract'),
                     rapid_ocr: clamped.includes('rapid_ocr'),
