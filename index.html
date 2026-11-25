@@ -129,6 +129,10 @@
         if (savedFg) {
           document.documentElement.style.setProperty('--fg-heading', savedFg);
         }
+        const savedScale = parseFloat(localStorage.getItem('ocr_ui_scale') || '100');
+        if (!isNaN(savedScale) && savedScale >= 50 && savedScale <= 250) {
+          document.documentElement.style.zoom = String(savedScale / 100);
+        }
         const savedUiSize = localStorage.getItem('ocr_ui_font_size');
         if (savedUiSize) {
           const numUiSize = parseFloat(savedUiSize) || 14;

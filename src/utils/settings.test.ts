@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_LLM_SETTINGS,
   DEFAULT_TTS_SETTINGS,
+  UI_SETTINGS_CACHE_KEY,
   createDefaultAppSettings,
+  createInitialSettingsWithCachedUi,
   hydrateAppSettingsForm,
+  loadCachedUiSettings,
+  saveCachedUiSettings,
   setSettingField,
   switchLlmProvider,
   resetLlmProviderToDefault,
   extractLlmProfile,
   DEFAULT_LLM_PROVIDER_PROFILES,
+  type SettingsStorageLike,
 } from './settings.ts';
 import type { AppSettings } from '../types/index.ts';
 
@@ -327,5 +332,51 @@ test('hydrateAppSettingsForm fills missing llm/tts/plugin_configs and applies le
   assert.equal(explicit.llm.api_key, 'sk-explicit');
   assert.equal(explicit.llm.model, 'gpt-4o');
   assert.equal(explicit.llm.translation_model, 'gpt-4o-mini');
+});
+
+test('UI settings cache reconstructs legacy ocr_* keys and avoids Visiglot hex overrides on presets', () => {
+  const store = new Map<string, string>();
+  const mockStorage: SettingsStorageLike = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => {
+      store.set(k, v);
+    },
+    removeItem: (k) => {
+      store.delete(k);
+    },
+  };
+
+  assert.equal(loadCachedUiSettings(mockStorage), null);
+
+  mockStorage.setItem('ocr_theme', 'light');
+  mockStorage.setItem('ocr_theme_preset', 'nord');
+  mockStorage.setItem('ocr_contrast', '75');
+  mockStorage.setItem('ocr_ui_scale', '110%');
+
+  const initialFromLegacy = createInitialSettingsWithCachedUi(mockStorage);
+  assert.equal(initialFromLegacy.ui.theme, 'light');
+  assert.equal(initialFromLegacy.ui.theme_preset, 'nord');
+  assert.equal(initialFromLegacy.ui.accent_color, '');
+  assert.equal(initialFromLegacy.ui.bg_color, '');
+  assert.equal(initialFromLegacy.ui.fg_color, '');
+  assert.equal(initialFromLegacy.ui.contrast, 75);
+  assert.equal(initialFromLegacy.ui.scaling, '110%');
+
+  saveCachedUiSettings(
+    {
+      theme: 'dark',
+      theme_preset: 'catppuccin',
+      accent_color: '#cba6f7',
+      separate_light_dark: true,
+      contrast: 80,
+    },
+    mockStorage
+  );
+  assert.equal(Boolean(mockStorage.getItem(UI_SETTINGS_CACHE_KEY)), true);
+  const initialFromFull = createInitialSettingsWithCachedUi(mockStorage);
+  assert.equal(initialFromFull.ui.theme_preset, 'catppuccin');
+  assert.equal(initialFromFull.ui.accent_color, '#cba6f7');
+  assert.equal(initialFromFull.ui.separate_light_dark, true);
+  assert.equal(initialFromFull.ui.contrast, 80);
 });
 

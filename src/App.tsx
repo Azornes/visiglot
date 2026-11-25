@@ -70,8 +70,10 @@ import {
 } from './utils/tabHistory';
 import { useTranslation } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
-import { createDefaultAppSettings } from './utils/settings';
-import { type ThemePresetId } from './utils/themeEngine';
+import {
+  createInitialSettingsWithCachedUi,
+  saveCachedUiSettings,
+} from './utils/settings';
 import type { LanguagePreset } from './utils/languages';
 import type { ExplainNuanceRequest } from './utils/chatSessions';
 
@@ -323,28 +325,10 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [activeTab]);
 
-  const [settings, setSettings] = useState<AppSettings>(() => {
-    let initialTheme: AppSettings['ui']['theme'] = 'dark';
-    try {
-      const saved = localStorage.getItem('ocr_theme');
-      if (saved === 'light' || saved === 'dark' || saved === 'system') initialTheme = saved;
-    } catch {}
-
-    let initialPreset: ThemePresetId = 'visiglot';
-    try {
-      const savedPreset = localStorage.getItem('ocr_theme_preset') as ThemePresetId;
-      if (savedPreset) initialPreset = (savedPreset as string) === 'paper' ? 'visiglot' : savedPreset;
-    } catch {}
-
-    return createDefaultAppSettings({
-      ui: {
-        theme: initialTheme,
-        theme_preset: initialPreset,
-      },
-    });
-  });
+  const [settings, setSettings] = useState<AppSettings>(() => createInitialSettingsWithCachedUi());
 
   const handleUpdateThemeUi = useCallback((nextUi: AppSettings['ui']) => {
+    saveCachedUiSettings(nextUi);
     setSettings((prev) => {
       const updated: AppSettings = { ...prev, ui: nextUi };
       api.saveSettings(updated).catch(() => {});
@@ -402,6 +386,7 @@ export function App() {
     api
       .getSettings()
       .then((s) => {
+        saveCachedUiSettings(s.ui);
         setSettings((prev) => ({
           ...prev,
           ...s,
@@ -530,6 +515,7 @@ export function App() {
   }, [showToast, t]);
 
   const handleUpdateSettings = useCallback((newSettings: AppSettings) => {
+    saveCachedUiSettings(newSettings.ui);
     setSettings(newSettings);
     api.saveSettings(newSettings).catch((err) => {
       console.error('Failed to save settings:', err);
