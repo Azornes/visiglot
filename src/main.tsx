@@ -4,6 +4,19 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './i18n'
 import { AppErrorBoundary, lazyWithRetry } from './shared-ui'
+import { applyThemeToDom } from './utils/themeEngine.ts'
+import { loadCachedUiSettings } from './utils/settings.ts'
+
+if (typeof window !== 'undefined') {
+  const params = new URLSearchParams(window.location.search);
+  const win = params.get('window');
+  if (win !== 'quick-popup' && win !== 'game-hud') {
+    const cachedUi = loadCachedUiSettings();
+    if (cachedUi) {
+      applyThemeToDom(cachedUi);
+    }
+  }
+}
 
 const logStage = (stage: string, detail?: string) => {
   if (typeof window !== 'undefined' && (window as unknown as { __logStage?: (s: string, d?: string) => void }).__logStage) {

@@ -456,3 +456,130 @@ export function setSettingField<S extends SettingsSectionKey, K extends keyof Ap
     },
   };
 }
+
+export type SettingsStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export const UI_SETTINGS_CACHE_KEY = 'ocr_ui_settings_cache_v1';
+
+function getBrowserUiStorage(): SettingsStorageLike | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function loadCachedUiSettings(
+  storage: SettingsStorageLike | null = getBrowserUiStorage()
+): Partial<AppSettings['ui']> | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(UI_SETTINGS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Partial<AppSettings['ui']>;
+      }
+    }
+
+    const reconstructed: Partial<AppSettings['ui']> = {};
+    let hasAny = false;
+    const theme = storage.getItem('ocr_theme');
+    if (theme === 'light' || theme === 'dark' || theme === 'system') {
+      reconstructed.theme = theme;
+      hasAny = true;
+    }
+    const preset = storage.getItem('ocr_theme_preset');
+    if (preset) {
+      reconstructed.theme_preset = preset === 'paper' ? 'visiglot' : preset;
+      hasAny = true;
+    }
+    const accent = storage.getItem('ocr_accent');
+    if (accent) {
+      reconstructed.accent_color = accent;
+      hasAny = true;
+    }
+    const bg = storage.getItem('ocr_bg');
+    if (bg) {
+      reconstructed.bg_color = bg;
+      hasAny = true;
+    }
+    const fg = storage.getItem('ocr_fg');
+    if (fg) {
+      reconstructed.fg_color = fg;
+      hasAny = true;
+    }
+    const fontFamily = storage.getItem('ocr_font_family');
+    if (fontFamily) {
+      reconstructed.font_family = fontFamily;
+      hasAny = true;
+    }
+    const uiFontSize = Number(storage.getItem('ocr_ui_font_size'));
+    if (Number.isFinite(uiFontSize) && uiFontSize >= 10 && uiFontSize <= 32) {
+      reconstructed.ui_font_size = uiFontSize;
+      hasAny = true;
+    }
+    const codeFontSize = Number(storage.getItem('ocr_code_font_size'));
+    if (Number.isFinite(codeFontSize) && codeFontSize >= 10 && codeFontSize <= 32) {
+      reconstructed.code_font_size = codeFontSize;
+      hasAny = true;
+    }
+    const reduceMotion = storage.getItem('ocr_reduce_motion');
+    if (reduceMotion === 'system' || reduceMotion === 'enabled' || reduceMotion === 'disabled') {
+      reconstructed.reduce_motion = reduceMotion;
+      hasAny = true;
+    }
+    const translucent = storage.getItem('ocr_translucent_sidebar');
+    if (translucent === 'true' || translucent === 'false') {
+      reconstructed.translucent_sidebar = translucent === 'true';
+      hasAny = true;
+    }
+    const contrast = Number(storage.getItem('ocr_contrast'));
+    if (Number.isFinite(contrast) && contrast >= 20 && contrast <= 100) {
+      reconstructed.contrast = contrast;
+      hasAny = true;
+    }
+    const scaling = storage.getItem('ocr_ui_scale');
+    if (scaling) {
+      reconstructed.scaling = scaling;
+      hasAny = true;
+    }
+    return hasAny ? reconstructed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedUiSettings(
+  ui: Partial<AppSettings['ui']> | null | undefined,
+  storage: SettingsStorageLike | null = getBrowserUiStorage()
+): void {
+  if (!storage || !ui || typeof ui !== 'object') return;
+  try {
+    storage.setItem(UI_SETTINGS_CACHE_KEY, JSON.stringify(ui));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function createInitialSettingsWithCachedUi(
+  storage: SettingsStorageLike | null = getBrowserUiStorage()
+): AppSettings {
+  const defaults = createDefaultAppSettings();
+  const cachedUi = loadCachedUiSettings(storage);
+  if (!cachedUi) return defaults;
+  const mergedUi: AppSettings['ui'] = {
+    ...defaults.ui,
+    ...cachedUi,
+  };
+  // Prevent default Visiglot hex colors from overriding a cached non-Visiglot preset
+  if (cachedUi.theme_preset && cachedUi.theme_preset !== 'visiglot') {
+    if (!cachedUi.accent_color) mergedUi.accent_color = '';
+    if (!cachedUi.bg_color) mergedUi.bg_color = '';
+    if (!cachedUi.fg_color) mergedUi.fg_color = '';
+  }
+  return {
+    ...defaults,
+    ui: mergedUi,
+  };
+}
