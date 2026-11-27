@@ -3,7 +3,7 @@ import { ArrowRight, Cpu, Download, Mic, Play, RefreshCw, Settings, Square, Volu
 import type { AppSettings } from '../../../types';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
@@ -264,6 +264,166 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             },
           });
         })()}
+      </SettingSection>
+
+      <SettingSection title={t('settings.speechDictationPipelineSection')}>
+        <SettingRow
+          label={t('settings.speechTriggerModeLabel')}
+          description={t('settings.speechTriggerModeDesc')}
+          control={
+            <select
+              value={formData.speech.speech_trigger_mode || 'push_to_talk'}
+              onChange={(e) => updateSetting('speech', 'speech_trigger_mode', e.target.value)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              <option value="push_to_talk">{t('settings.speechModePushToTalk')}</option>
+              <option value="hold_or_toggle">{t('settings.speechModeHoldOrToggle')}</option>
+              <option value="toggle">{t('settings.speechModeToggle')}</option>
+              <option value="vad">{t('settings.speechModeVad')}</option>
+            </select>
+          }
+        />
+
+        {(formData.speech.speech_trigger_mode || 'push_to_talk') === 'hold_or_toggle' && (
+          <SettingRow
+            label={t('settings.speechHoldThresholdLabel')}
+            description={t('settings.speechHoldThresholdDesc')}
+            control={
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={150}
+                  max={1000}
+                  step={50}
+                  value={formData.speech.hold_threshold_ms ?? 350}
+                  onChange={(e) =>
+                    updateSetting('speech', 'hold_threshold_ms', Number(e.target.value))
+                  }
+                  className="w-28 accent-[var(--accent)]"
+                />
+                <span className="font-mono text-xs text-[var(--fg)] w-12 text-right">
+                  {formData.speech.hold_threshold_ms ?? 350} ms
+                </span>
+              </div>
+            }
+          />
+        )}
+
+        <SettingRow
+          label={t('settings.speechNativeCaptureLabel')}
+          description={t('settings.speechNativeCaptureDesc')}
+          control={
+            <Switch
+              checked={formData.speech.native_capture_enabled ?? true}
+              onChange={(val) => updateSetting('speech', 'native_capture_enabled', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechVadBackendLabel')}
+          description={t('settings.speechVadBackendDesc')}
+          control={
+            <select
+              value={formData.speech.vad_backend || 'auto'}
+              onChange={(e) => updateSetting('speech', 'vad_backend', e.target.value)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              <option value="auto">{t('settings.speechVadAuto')}</option>
+              <option value="silero">Silero VAD v6.2 (GGUF)</option>
+              <option value="earshot">Earshot VAD (Pure Rust)</option>
+            </select>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechRestoreClipboardLabel')}
+          description={t('settings.speechRestoreClipboardDesc')}
+          control={
+            <Switch
+              checked={formData.speech.restore_clipboard_after_paste ?? true}
+              onChange={(val) => updateSetting('speech', 'restore_clipboard_after_paste', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechMuteWhileRecordingLabel')}
+          description={t('settings.speechMuteWhileRecordingDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.speech.mute_while_recording)}
+              onChange={(val) => updateSetting('speech', 'mute_while_recording', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechRemoveFillersLabel')}
+          description={t('settings.speechRemoveFillersDesc')}
+          control={
+            <Switch
+              checked={formData.speech.filler_word_removal_enabled ?? true}
+              onChange={(val) => updateSetting('speech', 'filler_word_removal_enabled', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechCollapseStuttersLabel')}
+          description={t('settings.speechCollapseStuttersDesc')}
+          control={
+            <Switch
+              checked={formData.speech.collapse_stutters_enabled ?? true}
+              onChange={(val) => updateSetting('speech', 'collapse_stutters_enabled', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechCustomWordsLabel')}
+          description={t('settings.speechCustomWordsDesc')}
+          control={
+            <div className="flex flex-col gap-1.5 w-72">
+              <input
+                type="text"
+                value={(formData.speech.custom_words || []).join(', ')}
+                onChange={(e) => {
+                  const list = e.target.value
+                    .split(/[,\n]/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  updateSetting('speech', 'custom_words', list);
+                }}
+                placeholder="Visiglot, Tauri, GGUF, Kurogane..."
+                className="form-input bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+              />
+              <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                <span>{t('settings.speechWordThresholdLabel')}</span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={0.45}
+                    step={0.01}
+                    value={formData.speech.word_correction_threshold ?? 0.18}
+                    onChange={(e) =>
+                      updateSetting(
+                        'speech',
+                        'word_correction_threshold',
+                        Number(e.target.value)
+                      )
+                    }
+                    className="w-24 accent-[var(--accent)]"
+                  />
+                  <span className="font-mono w-10 text-right">
+                    {(formData.speech.word_correction_threshold ?? 0.18).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          }
+        />
       </SettingSection>
 
       <SettingSection title={t('settings.speechDiagnosticsSection')}>

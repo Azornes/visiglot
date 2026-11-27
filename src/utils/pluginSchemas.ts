@@ -62,6 +62,10 @@ export function normalizePluginId(
     case 'whistle':
     case 'whistle_stt':
       return 'whistle_speech';
+    case 'transcribe':
+    case 'local_asr':
+    case 'transcribe_cpp':
+      return 'local_gguf';
     default:
       return base;
   }
@@ -721,6 +725,91 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
       },
     },
 
+    local_gguf: {
+      schema: [
+        {
+          id: 'model',
+          label: t('pluginSchemas.fields.localGgufModelLabel'),
+          type: 'select',
+          defaultValue: 'cohere-transcribe-03-2026',
+          options: [
+            {
+              value: 'cohere-transcribe-03-2026',
+              label: 'Cohere Transcribe 03-2026 (Q8_0, EN/PL/Multi)',
+              hint: t('pluginSchemas.fields.localGgufCohereHint'),
+            },
+            {
+              value: 'nemotron-3.5-asr-streaming-0.6b',
+              label: 'NVIDIA Nemotron 3.5 Streaming 0.6B (Live)',
+              hint: t('pluginSchemas.fields.localGgufNemotronHint'),
+            },
+            {
+              value: 'parakeet-tdt-0.6b-v3',
+              label: 'NVIDIA Parakeet TDT v3 0.6B (25 langs)',
+              hint: t('pluginSchemas.fields.localGgufParakeetHint'),
+            },
+            {
+              value: 'canary-1b-v2',
+              label: 'NVIDIA Canary 1B v2 (Accurate, Multi)',
+              hint: t('pluginSchemas.fields.localGgufCanaryHint'),
+            },
+            {
+              value: 'whisper-large-v3-turbo',
+              label: 'Whisper Large v3 Turbo (Q8_0, 99 langs)',
+              hint: t('pluginSchemas.fields.localGgufWhisperTurboHint'),
+            },
+            {
+              value: 'whisper-small',
+              label: 'Whisper Small (Q8_0, Light/Fast)',
+              hint: t('pluginSchemas.fields.localGgufWhisperSmallHint'),
+            },
+          ],
+        },
+        {
+          id: 'device',
+          label: t('pluginSchemas.common.deviceLabel'),
+          type: 'select',
+          defaultValue: 'auto',
+          options: [
+            {
+              value: 'auto',
+              label: 'Auto (Vulkan GPU + CPU fallback)',
+              hint: t('pluginSchemas.fields.localGgufAutoHint'),
+            },
+            {
+              value: 'gpu',
+              label: 'Vulkan GPU',
+              hint: t('pluginSchemas.fields.localGgufGpuHint'),
+            },
+            {
+              value: 'cpu',
+              label: 'CPU SIMD / OpenMP',
+              hint: t('pluginSchemas.fields.localGgufCpuHint'),
+            },
+          ],
+        },
+        {
+          id: 'models_dir',
+          label: t('pluginSchemas.fields.localGgufDirLabel'),
+          type: 'directory_path',
+          placeholder: 'models/transcribe',
+        },
+      ],
+      capabilities: {
+        isLocal: true,
+        isAi: true,
+        requiresNetwork: false,
+        modelRequirement: {
+          engine: 'transcribe',
+          modelId: 'dynamic_local_asr',
+          title: 'Local GGUF Neural STT (transcribe.dll + Silero VAD)',
+          description: t('pluginSchemas.fields.localGgufReqDesc'),
+          canDownload: true,
+          modelsDirSettingKey: 'local_asr_models_dir',
+        },
+      },
+    },
+
     // 4. TTS
     piper_tts: {
       schema: [
@@ -1045,6 +1134,11 @@ function buildPluginDisplayMeta(): Record<string, PluginDisplayMeta> {
       title: 'Whistle Whisper STT (Cactus Compute)',
       description: t('pluginSchemas.displayMeta.whistleDesc'),
     },
+    local_gguf: {
+      headerTitle: 'Local GGUF (Vulkan/CPU)',
+      title: 'Transcribe.cpp GGUF (Cohere / Parakeet / Nemotron / Whisper)',
+      description: t('pluginSchemas.displayMeta.localGgufDesc'),
+    },
     groq_whisper: {
       headerTitle: 'Groq Whisper',
       title: t('pluginSchemas.displayMeta.groqTitle'),
@@ -1231,6 +1325,12 @@ export function getPluginFieldValue(
       return settings.speech.whistle_model_path || '';
     case 'whistle_speech.dll_path':
       return settings.speech.whistle_dll_path || '';
+    case 'local_gguf.model':
+      return settings.speech.local_asr_model || 'cohere-transcribe-03-2026';
+    case 'local_gguf.device':
+      return settings.speech.local_asr_device || 'auto';
+    case 'local_gguf.models_dir':
+      return settings.speech.local_asr_models_dir || '';
     case 'piper_tts.voice':
       return settings.tts.piper_voice || 'pl_PL-gosia-medium';
     case 'piper_tts.models_dir':
@@ -1277,6 +1377,9 @@ export function resolvePluginModelId(
   }
   if (req.modelId === 'dynamic_pair') {
     return String(getPluginFieldValue(pluginId, 'pair', settings) || 'pl-en');
+  }
+  if (req.modelId === 'dynamic_local_asr') {
+    return String(getPluginFieldValue(pluginId, 'model', settings) || 'cohere-transcribe-03-2026');
   }
   return req.modelId;
 }
@@ -1402,6 +1505,15 @@ export function setPluginFieldValue(
       break;
     case 'whistle_speech.dll_path':
       next.speech = { ...next.speech, whistle_dll_path: strVal };
+      break;
+    case 'local_gguf.model':
+      next.speech = { ...next.speech, local_asr_model: strVal };
+      break;
+    case 'local_gguf.device':
+      next.speech = { ...next.speech, local_asr_device: strVal };
+      break;
+    case 'local_gguf.models_dir':
+      next.speech = { ...next.speech, local_asr_models_dir: strVal };
       break;
     case 'piper_tts.voice':
       next.tts = { ...next.tts, piper_voice: strVal };

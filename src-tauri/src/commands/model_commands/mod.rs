@@ -2,7 +2,7 @@ mod download;
 mod downloader;
 pub mod integrity;
 mod status;
-mod types;
+pub mod types;
 #[cfg(test)]
 mod tests;
 

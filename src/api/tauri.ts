@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppSettings,
   ChunkTranslationResponse,
+  DictationHotkeyActionEvent,
   DynamicExtensionInfo,
   FullScreenCaptureResult,
   GrokWebStatus,
@@ -14,7 +15,12 @@ import type {
   ModelListResult,
   MultiOcrResult,
   MultiTranslationResult,
+  NativeAudioDevice,
+  NativeMicLevelEvent,
   NativePluginInfo,
+  NativeRecordingResult,
+  NativeStreamTextEvent,
+  NativeVadUtteranceEvent,
   OcrResultPayload,
   DetectedLine,
   TextColorProfile,
@@ -209,6 +215,69 @@ export const api = {
 
   async pasteTextToActiveWindow(text: string): Promise<void> {
     return await invoke<void>('paste_text_to_active_window', { text });
+  },
+
+  async listNativeAudioDevices(): Promise<NativeAudioDevice[]> {
+    return await invoke<NativeAudioDevice[]>('list_native_audio_devices');
+  },
+
+  async startNativeRecording(lang: string, provider?: string): Promise<string> {
+    return await invoke<string>('start_native_recording', {
+      lang,
+      provider: provider || null,
+    });
+  },
+
+  async stopNativeRecording(lang?: string): Promise<NativeRecordingResult> {
+    return await invoke<NativeRecordingResult>('stop_native_recording', {
+      lang: lang || null,
+    });
+  },
+
+  async cancelNativeRecording(): Promise<void> {
+    return await invoke<void>('cancel_native_recording');
+  },
+
+  async startNativeMicTest(): Promise<string> {
+    return await invoke<string>('start_native_mic_test');
+  },
+
+  async stopNativeMicTest(): Promise<void> {
+    return await invoke<void>('stop_native_mic_test');
+  },
+
+  async startNativeVadContinuous(lang?: string): Promise<string> {
+    return await invoke<string>('start_native_vad_continuous', {
+      lang: lang || null,
+    });
+  },
+
+  async stopNativeVadContinuous(): Promise<void> {
+    return await invoke<void>('stop_native_vad_continuous');
+  },
+
+  async onNativeMicLevel(cb: (ev: NativeMicLevelEvent) => void): Promise<UnlistenFn> {
+    return await listen<NativeMicLevelEvent>('native-mic-level', (event) => {
+      cb(event.payload);
+    });
+  },
+
+  async onNativeStreamText(cb: (ev: NativeStreamTextEvent) => void): Promise<UnlistenFn> {
+    return await listen<NativeStreamTextEvent>('native-stt-stream-text', (event) => {
+      cb(event.payload);
+    });
+  },
+
+  async onNativeVadUtterance(cb: (ev: NativeVadUtteranceEvent) => void): Promise<UnlistenFn> {
+    return await listen<NativeVadUtteranceEvent>('native-vad-utterance', (event) => {
+      cb(event.payload);
+    });
+  },
+
+  async onDictationHotkeyAction(cb: (ev: DictationHotkeyActionEvent) => void): Promise<UnlistenFn> {
+    return await listen<DictationHotkeyActionEvent>('dictation-hotkey-action', (event) => {
+      cb(event.payload);
+    });
   },
 
   // Text-to-Speech (TTS) Commands

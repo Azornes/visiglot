@@ -210,9 +210,29 @@ fn default_chrome_process_mode() -> String {
     "close_on_stop".to_string()
 }
 
+fn default_word_correction_threshold() -> f32 {
+    0.45
+}
+
+fn default_vad_backend() -> String {
+    "auto".to_string()
+}
+
+fn default_local_asr_model() -> String {
+    "cohere-transcribe-03-2026".to_string()
+}
+
+fn default_local_asr_device() -> String {
+    "auto".to_string()
+}
+
+fn default_hold_threshold_ms() -> u32 {
+    350
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeechSettings {
-    pub active_provider: String, // "ChromeWebSpeech", "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech"
+    pub active_provider: String, // "ChromeWebSpeech", "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech", "local_gguf"
     pub language: String,        // "auto", "pl", "en", "zh", etc.
     pub groq_api_key: String,
     pub openai_api_key: String,
@@ -244,7 +264,31 @@ pub struct SpeechSettings {
     #[serde(default = "default_device")]
     pub whisper_device: String,
     #[serde(default = "default_push_to_talk")]
-    pub speech_trigger_mode: String,
+    pub speech_trigger_mode: String, // "push_to_talk", "toggle", "hold_or_toggle", "vad"
+    #[serde(default = "default_true")]
+    pub native_capture_enabled: bool,
+    #[serde(default = "default_vad_backend")]
+    pub vad_backend: String, // "auto", "silero", "earshot"
+    #[serde(default = "default_true")]
+    pub restore_clipboard_after_paste: bool,
+    #[serde(default)]
+    pub mute_while_recording: bool,
+    #[serde(default)]
+    pub custom_words: Vec<String>,
+    #[serde(default = "default_word_correction_threshold")]
+    pub word_correction_threshold: f32,
+    #[serde(default = "default_true")]
+    pub filler_word_removal_enabled: bool,
+    #[serde(default = "default_true")]
+    pub collapse_stutters_enabled: bool,
+    #[serde(default = "default_local_asr_model")]
+    pub local_asr_model: String,
+    #[serde(default = "default_local_asr_device")]
+    pub local_asr_device: String, // "auto", "gpu", "cpu"
+    #[serde(default)]
+    pub local_asr_models_dir: String,
+    #[serde(default = "default_hold_threshold_ms")]
+    pub hold_threshold_ms: u32,
 }
 
 impl Default for SpeechSettings {
@@ -270,6 +314,18 @@ impl Default for SpeechSettings {
             whisper_model_tier: default_whisper_tier(),
             whisper_device: "gpu".to_string(),
             speech_trigger_mode: default_push_to_talk(),
+            native_capture_enabled: true,
+            vad_backend: default_vad_backend(),
+            restore_clipboard_after_paste: true,
+            mute_while_recording: false,
+            custom_words: Vec::new(),
+            word_correction_threshold: default_word_correction_threshold(),
+            filler_word_removal_enabled: true,
+            collapse_stutters_enabled: true,
+            local_asr_model: default_local_asr_model(),
+            local_asr_device: default_local_asr_device(),
+            local_asr_models_dir: String::new(),
+            hold_threshold_ms: default_hold_threshold_ms(),
         }
     }
 }

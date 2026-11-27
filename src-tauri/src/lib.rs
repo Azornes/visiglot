@@ -73,6 +73,10 @@ pub fn get_or_create_game_hud(app: &tauri::AppHandle) -> Result<tauri::WebviewWi
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if std::env::args().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
+        std::process::exit(speech::transcribe_worker::run_worker_stdio_loop());
+    }
+
     #[cfg(target_os = "windows")]
     unsafe {
         std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", WEBVIEW2_FAST_ARGS);
@@ -110,6 +114,18 @@ pub fn run() {
                             }
                             if let Ok(dict_sc) = s.ui.dictation_hotkey.parse::<Shortcut>() {
                                 if shortcut == &dict_sc {
+                                    let _ = app.emit(
+                                        "dictation-hotkey-action",
+                                        speech::hotkey_coordinator::DictationHotkeyActionEvent {
+                                            action: if s.speech.speech_trigger_mode == "vad" {
+                                                "toggle_vad".to_string()
+                                            } else {
+                                                "toggle".to_string()
+                                            },
+                                            mode: s.speech.speech_trigger_mode.clone(),
+                                            source: "global_shortcut".to_string(),
+                                        },
+                                    );
                                     let _ = app.emit("trigger-dictation-toggle", ());
                                     return;
                                 }
@@ -200,6 +216,18 @@ pub fn run() {
             }
 
             let settings = settings_manager.get();
+
+            // Initialize native audio capture & handy-keys dictation hotkey coordinator BEFORE shortcut registration
+            let native_audio_manager = Arc::new(speech::audio_capture::NativeAudioManager::new());
+            app.manage(native_audio_manager);
+            let dictation_hotkey_manager = Arc::new(
+                speech::hotkey_coordinator::DictationHotkeyManager::new(
+                    app.handle().clone(),
+                    &settings.speech,
+                ),
+            );
+            app.manage(dictation_hotkey_manager);
+
             update_global_shortcuts(app.handle(), &settings);
             log::info!("[Startup::Setup] Shortcuts configured (+{:?})", t_setup.elapsed());
 
@@ -289,6 +317,14 @@ pub fn run() {
             commands::translate_subtitle_chunk,
             commands::transcribe_audio,
             commands::paste_text_to_active_window,
+            commands::list_native_audio_devices,
+            commands::start_native_recording,
+            commands::stop_native_recording,
+            commands::cancel_native_recording,
+            commands::start_native_mic_test,
+            commands::stop_native_mic_test,
+            commands::start_native_vad_continuous,
+            commands::stop_native_vad_continuous,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,
             commands::is_chrome_speech_available,
@@ -337,6 +373,15 @@ pub fn run() {
                         if let Some(watcher) = window.try_state::<Arc<clipboard_watcher::ClipboardWatcher>>() {
                             watcher.stop();
                         }
+
+                        // Stop active native audio capture, handy-keys dictation hook, and worker subprocess cleanly
+                        if let Some(audio_mgr) = window.try_state::<Arc<speech::audio_capture::NativeAudioManager>>() {
+                            audio_mgr.cancel_recording();
+                        }
+                        if let Some(hk_mgr) = window.try_state::<Arc<speech::hotkey_coordinator::DictationHotkeyManager>>() {
+                            hk_mgr.shutdown();
+                        }
+                        speech::transcribe_worker::get_transcribe_supervisor().unload();
 
                         // Always terminate the dedicated Chrome speech process on main application close
                         let mgr = plugins::get_native_plugin_manager();
@@ -434,15 +479,23 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
         let _ = global_shortcut.register(fallback);
     }
 
-    // Register global dictation hotkey (e.g. "Control+Alt+D")
-    if let Ok(dict_shortcut) = settings.ui.dictation_hotkey.parse::<Shortcut>() {
-        if let Err(e) = global_shortcut.register(dict_shortcut) {
-            log::warn!("[Shortcut] Failed to register dictation shortcut '{}': {}", settings.ui.dictation_hotkey, e);
-        } else {
-            log::info!("[Shortcut] Registered dictation shortcut: {}", settings.ui.dictation_hotkey);
+    // Register global dictation hotkey via handy-keys (real Pressed/Released PTT);
+    // fall back to tauri-plugin-global-shortcut only when handy-keys cannot register it.
+    let handy_keys_ok = app
+        .try_state::<Arc<speech::hotkey_coordinator::DictationHotkeyManager>>()
+        .map(|mgr| mgr.update_from_settings(settings))
+        .unwrap_or(false);
+
+    if !handy_keys_ok {
+        if let Ok(dict_shortcut) = settings.ui.dictation_hotkey.parse::<Shortcut>() {
+            if let Err(e) = global_shortcut.register(dict_shortcut) {
+                log::warn!("[Shortcut] Failed to register fallback dictation shortcut '{}': {}", settings.ui.dictation_hotkey, e);
+            } else {
+                log::info!("[Shortcut] Registered fallback dictation shortcut: {}", settings.ui.dictation_hotkey);
+            }
+        } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
+            let _ = global_shortcut.register(fallback);
         }
-    } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
-        let _ = global_shortcut.register(fallback);
     }
 }
 

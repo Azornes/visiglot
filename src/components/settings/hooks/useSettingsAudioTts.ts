@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings } from '../../../types';
 import { api } from '../../../api/tauri';
+import { isBrowserPolyfillRuntime } from '../../../api/tauriBrowserPolyfill';
 import { speakText, cancelSpeech, getWebSpeechVoices } from '../../../utils/speech';
 import { useModelDownloader } from '../../../hooks/useModelDownloader';
 import {
@@ -59,12 +60,14 @@ export function useSettingsAudioTts({
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [micVolume, setMicVolume] = useState(0);
   const micTesterRef = useRef<AudioRecorder | null>(null);
+  const micTestNativeUnlistenRef = useRef<(() => void) | null>(null);
   const micTestTimeoutRef = useRef<number | null>(null);
 
   // STT test state
   const [isTestingStt, setIsTestingStt] = useState(false);
   const [sttTestSeconds, setSttTestSeconds] = useState(0);
   const sttRecorderRef = useRef<AudioRecorder | null>(null);
+  const sttNativeActiveRef = useRef(false);
   const sttWebSpeechStopRef = useRef<(() => void) | null>(null);
   const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
   const sttTimerRef = useRef<number | null>(null);
@@ -93,6 +96,23 @@ export function useSettingsAudioTts({
   const refreshAudioDevices = useCallback(async () => {
     setIsLoadingDevices(true);
     try {
+      if (!isBrowserPolyfillRuntime()) {
+        try {
+          const nativeDevices = await api.listNativeAudioDevices();
+          if (nativeDevices.length > 0) {
+            setAudioDevices(
+              nativeDevices.map((d) => ({
+                deviceId: d.name || d.id,
+                label: d.is_default ? `${d.name} (Default)` : d.name,
+                groupId: 'native',
+              }))
+            );
+            return;
+          }
+        } catch (nativeErr) {
+          logger.warn('SettingsAudio', 'Native mic list failed, falling back to browser enumeration', nativeErr);
+        }
+      }
       const devices = await getAudioInputDevices();
       setAudioDevices(devices);
     } catch (e) {
@@ -170,6 +190,11 @@ export function useSettingsAudioTts({
       window.clearTimeout(micTestTimeoutRef.current);
       micTestTimeoutRef.current = null;
     }
+    if (micTestNativeUnlistenRef.current) {
+      micTestNativeUnlistenRef.current();
+      micTestNativeUnlistenRef.current = null;
+      api.stopNativeMicTest().catch(() => {});
+    }
     if (micTesterRef.current) {
       micTesterRef.current.cancel();
       micTesterRef.current = null;
@@ -195,6 +220,53 @@ export function useSettingsAudioTts({
     if (sttWebSpeechStopRef.current) {
       sttWebSpeechStopRef.current();
       sttWebSpeechStopRef.current = null;
+      return;
+    }
+
+    if (sttNativeActiveRef.current) {
+      sttNativeActiveRef.current = false;
+      setSttFeedback({
+        type: 'info',
+        title: t('settings.sttTranscribingTitle'),
+        message: t('settings.sttTranscribingDesc', { provider: normalizedSpeechProvider }),
+      });
+      try {
+        const lang = formData.speech.language || 'auto';
+        const provider = normalizedSpeechProvider;
+        const res = await api.stopNativeRecording(lang);
+        if (res.sample_count === 0) {
+          setSttFeedback({
+            type: 'error',
+            title: t('settings.sttNoTextTitle'),
+            message: t('settings.sttNoTextDesc'),
+          });
+          return;
+        }
+        const streamed = res.stream_text?.trim();
+        const transcript = streamed
+          ? streamed
+          : await api.transcribeAudio(res.wav_base64, 'wav', lang, provider);
+        const trimmed = transcript.trim();
+        if (!trimmed) {
+          setSttFeedback({
+            type: 'error',
+            title: t('settings.sttNoTextTitle'),
+            message: t('settings.sttNoTextDesc'),
+          });
+        } else {
+          setSttFeedback({
+            type: 'success',
+            title: t('settings.sttSuccessTitle', { provider: normalizedSpeechProvider }),
+            message: `"${trimmed}"`,
+          });
+        }
+      } catch (err) {
+        setSttFeedback({
+          type: 'error',
+          title: t('settings.sttErrorTitle', { provider: normalizedSpeechProvider }),
+          message: String(err),
+        });
+      }
       return;
     }
 
@@ -249,11 +321,32 @@ export function useSettingsAudioTts({
     }
 
     try {
-      const recorder = new AudioRecorder();
-      micTesterRef.current = recorder;
       setIsTestingMic(true);
       setMicVolume(0);
 
+      if (!isBrowserPolyfillRuntime() && (formData.speech.native_capture_enabled ?? true)) {
+        try {
+          const unlisten = await api.onNativeMicLevel((ev) => {
+            setMicVolume(Math.min(100, Math.round(ev.rms * 350)));
+          });
+          micTestNativeUnlistenRef.current = unlisten;
+          await api.startNativeMicTest();
+          if (micTestTimeoutRef.current) clearTimeout(micTestTimeoutRef.current);
+          micTestTimeoutRef.current = window.setTimeout(() => {
+            stopMicTest();
+          }, 20000);
+          return;
+        } catch (nativeErr) {
+          if (micTestNativeUnlistenRef.current) {
+            micTestNativeUnlistenRef.current();
+            micTestNativeUnlistenRef.current = null;
+          }
+          logger.warn('SettingsAudio', 'Native mic test unavailable, using WebAudio fallback', nativeErr);
+        }
+      }
+
+      const recorder = new AudioRecorder();
+      micTesterRef.current = recorder;
       await recorder.start(
         (vol) => setMicVolume(vol),
         formData.speech.microphone_device_id
@@ -402,6 +495,16 @@ export function useSettingsAudioTts({
       return;
     }
 
+    if (!isBrowserPolyfillRuntime() && (formData.speech.native_capture_enabled ?? true)) {
+      try {
+        await api.startNativeRecording(formData.speech.language || 'auto', provider);
+        sttNativeActiveRef.current = true;
+        return;
+      } catch (nativeErr) {
+        logger.warn('SettingsAudio', 'Native STT recording unavailable, using WebAudio fallback', nativeErr);
+      }
+    }
+
     try {
       const recorder = new AudioRecorder();
       sttRecorderRef.current = recorder;
@@ -421,6 +524,10 @@ export function useSettingsAudioTts({
     if (sttTimerRef.current) {
       clearInterval(sttTimerRef.current);
       sttTimerRef.current = null;
+    }
+    if (sttNativeActiveRef.current) {
+      sttNativeActiveRef.current = false;
+      api.cancelNativeRecording().catch(() => {});
     }
     if (sttRecorderRef.current) {
       sttRecorderRef.current.cancel();

@@ -766,6 +766,29 @@ export function installTauriBrowserPolyfill(): void {
           }
           return 'Warning: Void shield depleted. Press SHIFT to activate emergency thruster.';
         }
+        case 'list_native_audio_devices': {
+          return [{ id: 'default', name: 'Default Microphone (Preview)', is_default: true }];
+        }
+        case 'start_native_recording':
+        case 'start_native_mic_test':
+        case 'start_native_vad_continuous': {
+          return 'earshot';
+        }
+        case 'stop_native_recording': {
+          return {
+            wav_base64: '',
+            duration_ms: 850,
+            sample_count: 13600,
+            vad_backend: 'earshot',
+            input_silent: false,
+            stream_text: null,
+          };
+        }
+        case 'cancel_native_recording':
+        case 'stop_native_mic_test':
+        case 'stop_native_vad_continuous': {
+          return null;
+        }
         case 'synthesize_speech': {
           const text = String(args.text || '');
           const sampleRate = 22050;

@@ -1,6 +1,9 @@
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
-use crate::speech::SpeechManager;
+use crate::speech::audio_capture::{
+    CaptureSessionKind, NativeAudioDevice, NativeAudioManager, NativeRecordingResult,
+};
+use crate::speech::{apply_speech_post_processing, resolve_local_gguf_model_path, SpeechManager};
 use abi_stable::std_types::{RResult, RSlice, RStr};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -137,6 +140,121 @@ pub async fn transcribe_audio(
 pub async fn paste_text_to_active_window(
     text: String,
     app_handle: tauri::AppHandle,
+    settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
-    crate::clipboard_watcher::paste_text_to_focused_window(&app_handle, &text).await
+    let restore = settings_manager.get().speech.restore_clipboard_after_paste;
+    crate::clipboard_watcher::paste_text_to_focused_window_with_restore(&app_handle, &text, restore)
+        .await
+}
+
+#[tauri::command]
+pub fn list_native_audio_devices() -> Result<Vec<NativeAudioDevice>, String> {
+    NativeAudioManager::list_devices()
+}
+
+#[tauri::command]
+pub fn start_native_recording(
+    lang: String,
+    provider: Option<String>,
+    app_handle: AppHandle,
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<String, String> {
+    let speech = settings_manager.get().speech;
+    let active = provider.unwrap_or_else(|| speech.active_provider.clone());
+    let streaming_model_path = if SpeechManager::is_local_gguf_provider(&active) {
+        resolve_local_gguf_model_path(&settings_manager, &speech)
+    } else {
+        None
+    };
+
+    let vad_backend = audio_mgr.start_session(
+        &app_handle,
+        &speech,
+        CaptureSessionKind::Dictation,
+        &lang,
+        streaming_model_path,
+    )?;
+    Ok(vad_backend.to_string())
+}
+
+#[tauri::command]
+pub async fn stop_native_recording(
+    lang: Option<String>,
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<NativeRecordingResult, String> {
+    let mgr = Arc::clone(audio_mgr.inner());
+    let mut result = tokio::task::spawn_blocking(move || mgr.stop_recording())
+        .await
+        .map_err(|e| format!("Błąd zatrzymywania natywnego nagrania: {e}"))??;
+
+    if let Some(raw_stream) = result.stream_text.take() {
+        let speech = settings_manager.get().speech;
+        let lang_code = lang.unwrap_or_else(|| speech.language.clone());
+        let cleaned = apply_speech_post_processing(&raw_stream, &lang_code, &speech);
+        result.stream_text = if cleaned.is_empty() {
+            None
+        } else {
+            Some(cleaned)
+        };
+    }
+
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn cancel_native_recording(audio_mgr: State<'_, Arc<NativeAudioManager>>) -> Result<(), String> {
+    audio_mgr.cancel_recording();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start_native_mic_test(
+    app_handle: AppHandle,
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<String, String> {
+    let speech = settings_manager.get().speech;
+    let vad_backend = audio_mgr.start_session(
+        &app_handle,
+        &speech,
+        CaptureSessionKind::MicTest,
+        &speech.language,
+        None,
+    )?;
+    Ok(vad_backend.to_string())
+}
+
+#[tauri::command]
+pub fn stop_native_mic_test(audio_mgr: State<'_, Arc<NativeAudioManager>>) -> Result<(), String> {
+    audio_mgr.cancel_recording();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start_native_vad_continuous(
+    lang: Option<String>,
+    app_handle: AppHandle,
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<String, String> {
+    let speech = settings_manager.get().speech;
+    let effective_lang = lang.unwrap_or_else(|| speech.language.clone());
+    let vad_backend = audio_mgr.start_session(
+        &app_handle,
+        &speech,
+        CaptureSessionKind::ContinuousVad,
+        &effective_lang,
+        None,
+    )?;
+    Ok(vad_backend.to_string())
+}
+
+#[tauri::command]
+pub fn stop_native_vad_continuous(
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+) -> Result<(), String> {
+    audio_mgr.cancel_recording();
+    Ok(())
 }

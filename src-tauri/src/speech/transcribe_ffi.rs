@@ -1,0 +1,847 @@
+//! Dynamic C-ABI loader for `transcribe.dll` (`handy-computer/transcribe.cpp` v0.5.1).
+//! Loads prebuilt `transcribe.dll` + `ggml*.dll` at runtime via `libloading` without
+//! requiring CMake or a C++ toolchain at Rust compile time.
+
+#![allow(non_camel_case_types, dead_code)]
+
+use std::ffi::{CStr, CString};
+use std::os::raw::{c_char, c_int, c_void};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use libloading::Library;
+
+use crate::speech::vad::{SpeechScorer, VadFrame, VoiceActivityDetector, SAMPLE_RATE};
+
+pub const TRANSCRIBE_OK: u32 = 0;
+pub const TRANSCRIBE_TASK_TRANSCRIBE: u32 = 0;
+pub const TRANSCRIBE_TASK_TRANSLATE: u32 = 1;
+pub const TRANSCRIBE_TIMESTAMPS_NONE: u32 = 0;
+pub const TRANSCRIBE_KV_TYPE_AUTO: u32 = 0;
+pub const TRANSCRIBE_BACKEND_AUTO: u32 = 0;
+pub const TRANSCRIBE_BACKEND_CPU: u32 = 1;
+pub const TRANSCRIBE_BACKEND_VULKAN: u32 = 3;
+pub const TRANSCRIBE_BACKEND_MASK_CPU: u32 = 0x0000_0001;
+pub const TRANSCRIBE_BACKEND_MASK_ALL: u32 = 0xFFFF_FFFF;
+pub const TRANSCRIBE_FEATURE_LONG_FORM: u32 = 2;
+pub const TRANSCRIBE_FEATURE_VOCABULARY: u32 = 7;
+pub const TRANSCRIBE_ROLE_ASR: u32 = 1 << 0;
+pub const TRANSCRIBE_ROLE_VAD: u32 = 1 << 3;
+pub const TRANSCRIBE_STREAM_COMMIT_AUTO: u32 = 0;
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_backend_init_params {
+    pub struct_size: u64,
+    pub artifact_dir: *const c_char,
+    pub allowed_backends: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_model_load_params {
+    pub struct_size: u64,
+    pub backend: u32,
+    pub device: *mut c_void,
+    pub no_mmap: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_session_params {
+    pub struct_size: u64,
+    pub n_threads: c_int,
+    pub kv_type: u32,
+    pub n_ctx: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_run_params {
+    pub struct_size: u64,
+    pub task: u32,
+    pub timestamps: u32,
+    pub pnc: u32,
+    pub itn: u32,
+    pub diarize: u32,
+    pub language: *const c_char,
+    pub target_language: *const c_char,
+    pub keep_special_tags: bool,
+    pub family: *const c_void,
+    pub spec_k_drafts: i32,
+    pub vocabulary: *const *const c_char,
+    pub n_vocabulary: i32,
+    pub prompt: *const c_char,
+    pub prefix: *const c_char,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_capabilities {
+    pub struct_size: u64,
+    pub native_sample_rate: i32,
+    pub n_languages: c_int,
+    pub languages: *const *const c_char,
+    pub max_timestamp_kind: u32,
+    pub supports_language_detect: bool,
+    pub supports_translate: bool,
+    pub supports_streaming: bool,
+    pub supports_spec_decode: bool,
+    pub max_audio_ms: i64,
+    pub n_translate_target_languages: c_int,
+    pub translate_target_languages: *const *const c_char,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_stream_params {
+    pub struct_size: u64,
+    pub family: *const c_void,
+    pub commit_policy: u32,
+    pub stable_prefix_agreement_n: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_stream_update {
+    pub struct_size: u64,
+    pub result_changed: bool,
+    pub is_final: bool,
+    pub revision: i32,
+    pub input_received_ms: i64,
+    pub audio_committed_ms: i64,
+    pub buffered_ms: i64,
+    pub committed_changed: bool,
+    pub tentative_changed: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_stream_text {
+    pub struct_size: u64,
+    pub full_text: *const c_char,
+    pub full_text_bytes: u64,
+    pub committed_text: *const c_char,
+    pub committed_text_bytes: u64,
+    pub tentative_text: *const c_char,
+    pub tentative_text_bytes: u64,
+    pub raw_tentative_start_bytes: u64,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_vad_info {
+    pub struct_size: u64,
+    pub sample_rate: i32,
+    pub frame_samples: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_vad_session_params {
+    pub struct_size: u64,
+    pub n_threads: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_vad_result {
+    pub struct_size: u64,
+    pub n_probs: i32,
+    pub first_frame: i64,
+    pub n_segments: i32,
+}
+
+// Compile-time ABI layout verification against transcribe.h v0.5.1
+const _: () = {
+    assert!(std::mem::size_of::<transcribe_backend_init_params>() == 24);
+    assert!(std::mem::size_of::<transcribe_model_load_params>() == 32);
+    assert!(std::mem::size_of::<transcribe_session_params>() == 24);
+    assert!(std::mem::size_of::<transcribe_run_params>() == 104);
+    assert!(std::mem::size_of::<transcribe_capabilities>() == 56);
+    assert!(std::mem::size_of::<transcribe_stream_params>() == 24);
+    assert!(std::mem::size_of::<transcribe_stream_update>() == 48);
+    assert!(std::mem::size_of::<transcribe_stream_text>() == 64);
+    assert!(std::mem::size_of::<transcribe_vad_info>() == 16);
+    assert!(std::mem::size_of::<transcribe_vad_session_params>() == 16);
+    assert!(std::mem::size_of::<transcribe_vad_result>() == 32);
+};
+
+struct Symbols {
+    _lib: Library,
+    status_string: unsafe extern "C" fn(c_int) -> *const c_char,
+    backend_init_params_init: unsafe extern "C" fn(*mut transcribe_backend_init_params),
+    init_backends_ex: unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32,
+    model_load_params_init: unsafe extern "C" fn(*mut transcribe_model_load_params),
+    model_load_file: unsafe extern "C" fn(*const c_char, *const transcribe_model_load_params, *mut *mut c_void) -> u32,
+    model_free: unsafe extern "C" fn(*mut c_void),
+    model_roles: unsafe extern "C" fn(*const c_void) -> u32,
+    model_supports: unsafe extern "C" fn(*const c_void, u32) -> bool,
+    model_backend: unsafe extern "C" fn(*const c_void) -> *const c_char,
+    capabilities_init: unsafe extern "C" fn(*mut transcribe_capabilities),
+    model_get_capabilities: unsafe extern "C" fn(*const c_void, *mut transcribe_capabilities) -> u32,
+    session_params_init: unsafe extern "C" fn(*mut transcribe_session_params),
+    session_init: unsafe extern "C" fn(*mut c_void, *const transcribe_session_params, *mut *mut c_void) -> u32,
+    session_free: unsafe extern "C" fn(*mut c_void),
+    run_params_init: unsafe extern "C" fn(*mut transcribe_run_params),
+    run: unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_run_params) -> u32,
+    full_text: unsafe extern "C" fn(*const c_void) -> *const c_char,
+    detected_language: unsafe extern "C" fn(*const c_void) -> *const c_char,
+    stream_params_init: unsafe extern "C" fn(*mut transcribe_stream_params),
+    stream_update_init: unsafe extern "C" fn(*mut transcribe_stream_update),
+    stream_text_init: unsafe extern "C" fn(*mut transcribe_stream_text),
+    stream_begin: unsafe extern "C" fn(*mut c_void, *const transcribe_run_params, *const transcribe_stream_params) -> u32,
+    stream_feed: unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut transcribe_stream_update) -> u32,
+    stream_finalize: unsafe extern "C" fn(*mut c_void, *mut transcribe_stream_update) -> u32,
+    stream_reset: unsafe extern "C" fn(*mut c_void),
+    stream_get_text: unsafe extern "C" fn(*const c_void, *mut transcribe_stream_text) -> u32,
+    vad_info_init: unsafe extern "C" fn(*mut transcribe_vad_info),
+    vad_session_params_init: unsafe extern "C" fn(*mut transcribe_vad_session_params),
+    vad_result_init: unsafe extern "C" fn(*mut transcribe_vad_result),
+    vad_get_info: unsafe extern "C" fn(*const c_void, *mut transcribe_vad_info) -> u32,
+    vad_session_init: unsafe extern "C" fn(*mut c_void, *const transcribe_vad_session_params, *mut *mut c_void) -> u32,
+    vad_session_free: unsafe extern "C" fn(*mut c_void),
+    vad_stream_feed: unsafe extern "C" fn(*mut c_void, *const f32, c_int) -> u32,
+    vad_stream_reset: unsafe extern "C" fn(*mut c_void),
+    vad_get_result: unsafe extern "C" fn(*const c_void, *mut transcribe_vad_result) -> u32,
+    vad_probs: unsafe extern "C" fn(*const c_void) -> *const f32,
+}
+
+unsafe impl Send for Symbols {}
+unsafe impl Sync for Symbols {}
+
+static LOADED_RUNTIME: OnceLock<Result<Arc<Symbols>, String>> = OnceLock::new();
+static BACKENDS_INIT_ONCE: Mutex<Option<Result<String, String>>> = Mutex::new(None);
+
+#[cfg(windows)]
+pub fn runtime_dll_name() -> &'static str {
+    "transcribe.dll"
+}
+
+#[cfg(target_os = "macos")]
+pub fn runtime_dll_name() -> &'static str {
+    "libtranscribe.dylib"
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+pub fn runtime_dll_name() -> &'static str {
+    "libtranscribe.so"
+}
+
+/// Locates `transcribe.dll` inside standard or user-configured directories.
+pub fn find_runtime_dll(explicit_dir: Option<&Path>) -> Option<PathBuf> {
+    let dll = runtime_dll_name();
+    let mut candidates = Vec::new();
+    if let Some(dir) = explicit_dir {
+        candidates.push(dir.join("runtime").join(dll));
+        candidates.push(dir.join(dll));
+    }
+    candidates.push(PathBuf::from("models/transcribe/runtime").join(dll));
+    candidates.push(PathBuf::from("src-tauri/models/transcribe/runtime").join(dll));
+    candidates.push(PathBuf::from("../models/transcribe/runtime").join(dll));
+    candidates.push(PathBuf::from("models/transcribe").join(dll));
+    if let Some(local_data) = dirs::data_local_dir() {
+        let base = local_data.join("visiglot").join("models").join("transcribe");
+        candidates.push(base.join("runtime").join(dll));
+        candidates.push(base.join(dll));
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Locates `silero-vad-v6.2-F32.gguf` on disk if downloaded.
+pub fn find_silero_vad_model(explicit_dir: Option<&Path>) -> Option<PathBuf> {
+    let name = "silero-vad-v6.2-F32.gguf";
+    let mut candidates = Vec::new();
+    if let Some(dir) = explicit_dir {
+        candidates.push(dir.join(name));
+    }
+    candidates.push(PathBuf::from("models/transcribe").join(name));
+    candidates.push(PathBuf::from("src-tauri/models/transcribe").join(name));
+    candidates.push(PathBuf::from("../models/transcribe").join(name));
+    if let Some(local_data) = dirs::data_local_dir() {
+        candidates.push(
+            local_data
+                .join("visiglot")
+                .join("models")
+                .join("transcribe")
+                .join(name),
+        );
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String> {
+    let runtime_res = LOADED_RUNTIME.get_or_init(|| unsafe {
+        #[cfg(windows)]
+        if let Some(parent) = dll_path.parent() {
+            use windows::core::HSTRING;
+            use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
+            let h = HSTRING::from(parent.as_os_str());
+            let _ = SetDllDirectoryW(&h);
+        }
+
+        let lib = Library::new(dll_path)
+            .map_err(|e| format!("Nie udało się załadować {}: {e}", dll_path.display()))?;
+
+        macro_rules! sym {
+            ($name:literal, $ty:ty) => {{
+                let s: libloading::Symbol<$ty> = lib
+                    .get($name)
+                    .map_err(|e| format!("Brak symbolu {}: {e}", std::str::from_utf8($name).unwrap_or("?")))?;
+                *s
+            }};
+        }
+
+        Ok(Arc::new(Symbols {
+            status_string: sym!(b"transcribe_status_string\0", unsafe extern "C" fn(c_int) -> *const c_char),
+            backend_init_params_init: sym!(b"transcribe_backend_init_params_init\0", unsafe extern "C" fn(*mut transcribe_backend_init_params)),
+            init_backends_ex: sym!(b"transcribe_init_backends_ex\0", unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32),
+            model_load_params_init: sym!(b"transcribe_model_load_params_init\0", unsafe extern "C" fn(*mut transcribe_model_load_params)),
+            model_load_file: sym!(b"transcribe_model_load_file\0", unsafe extern "C" fn(*const c_char, *const transcribe_model_load_params, *mut *mut c_void) -> u32),
+            model_free: sym!(b"transcribe_model_free\0", unsafe extern "C" fn(*mut c_void)),
+            model_roles: sym!(b"transcribe_model_roles\0", unsafe extern "C" fn(*const c_void) -> u32),
+            model_supports: sym!(b"transcribe_model_supports\0", unsafe extern "C" fn(*const c_void, u32) -> bool),
+            model_backend: sym!(b"transcribe_model_backend\0", unsafe extern "C" fn(*const c_void) -> *const c_char),
+            capabilities_init: sym!(b"transcribe_capabilities_init\0", unsafe extern "C" fn(*mut transcribe_capabilities)),
+            model_get_capabilities: sym!(b"transcribe_model_get_capabilities\0", unsafe extern "C" fn(*const c_void, *mut transcribe_capabilities) -> u32),
+            session_params_init: sym!(b"transcribe_session_params_init\0", unsafe extern "C" fn(*mut transcribe_session_params)),
+            session_init: sym!(b"transcribe_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_session_params, *mut *mut c_void) -> u32),
+            session_free: sym!(b"transcribe_session_free\0", unsafe extern "C" fn(*mut c_void)),
+            run_params_init: sym!(b"transcribe_run_params_init\0", unsafe extern "C" fn(*mut transcribe_run_params)),
+            run: sym!(b"transcribe_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_run_params) -> u32),
+            full_text: sym!(b"transcribe_full_text\0", unsafe extern "C" fn(*const c_void) -> *const c_char),
+            detected_language: sym!(b"transcribe_detected_language\0", unsafe extern "C" fn(*const c_void) -> *const c_char),
+            stream_params_init: sym!(b"transcribe_stream_params_init\0", unsafe extern "C" fn(*mut transcribe_stream_params)),
+            stream_update_init: sym!(b"transcribe_stream_update_init\0", unsafe extern "C" fn(*mut transcribe_stream_update)),
+            stream_text_init: sym!(b"transcribe_stream_text_init\0", unsafe extern "C" fn(*mut transcribe_stream_text)),
+            stream_begin: sym!(b"transcribe_stream_begin\0", unsafe extern "C" fn(*mut c_void, *const transcribe_run_params, *const transcribe_stream_params) -> u32),
+            stream_feed: sym!(b"transcribe_stream_feed\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut transcribe_stream_update) -> u32),
+            stream_finalize: sym!(b"transcribe_stream_finalize\0", unsafe extern "C" fn(*mut c_void, *mut transcribe_stream_update) -> u32),
+            stream_reset: sym!(b"transcribe_stream_reset\0", unsafe extern "C" fn(*mut c_void)),
+            stream_get_text: sym!(b"transcribe_stream_get_text\0", unsafe extern "C" fn(*const c_void, *mut transcribe_stream_text) -> u32),
+            vad_info_init: sym!(b"transcribe_vad_info_init\0", unsafe extern "C" fn(*mut transcribe_vad_info)),
+            vad_session_params_init: sym!(b"transcribe_vad_session_params_init\0", unsafe extern "C" fn(*mut transcribe_vad_session_params)),
+            vad_result_init: sym!(b"transcribe_vad_result_init\0", unsafe extern "C" fn(*mut transcribe_vad_result)),
+            vad_get_info: sym!(b"transcribe_vad_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_vad_info) -> u32),
+            vad_session_init: sym!(b"transcribe_vad_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_vad_session_params, *mut *mut c_void) -> u32),
+            vad_session_free: sym!(b"transcribe_vad_session_free\0", unsafe extern "C" fn(*mut c_void)),
+            vad_stream_feed: sym!(b"transcribe_vad_stream_feed\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int) -> u32),
+            vad_stream_reset: sym!(b"transcribe_vad_stream_reset\0", unsafe extern "C" fn(*mut c_void)),
+            vad_get_result: sym!(b"transcribe_vad_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_vad_result) -> u32),
+            vad_probs: sym!(b"transcribe_vad_probs\0", unsafe extern "C" fn(*const c_void) -> *const f32),
+            _lib: lib,
+        }))
+    });
+
+    let syms = runtime_res.as_ref().map_err(|e| e.clone())?.clone();
+
+    let mut guard = BACKENDS_INIT_ONCE.lock().unwrap();
+    if guard.is_none() {
+        let dir_str = dll_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_string_lossy()
+            .to_string();
+        let c_dir = CString::new(dir_str.as_str()).map_err(|e| e.to_string())?;
+        unsafe {
+            let mut params = std::mem::zeroed::<transcribe_backend_init_params>();
+            (syms.backend_init_params_init)(&mut params);
+            params.artifact_dir = c_dir.as_ptr();
+            params.allowed_backends = if cpu_only {
+                TRANSCRIBE_BACKEND_MASK_CPU
+            } else {
+                TRANSCRIBE_BACKEND_MASK_ALL
+            };
+            let st = (syms.init_backends_ex)(&params);
+            if st != TRANSCRIBE_OK {
+                let err = format!(
+                    "transcribe_init_backends_ex nie powiodło się: {}",
+                    status_to_str(&syms, st)
+                );
+                *guard = Some(Err(err.clone()));
+                return Err(err);
+            }
+            *guard = Some(Ok(dir_str));
+        }
+    } else if let Some(Err(err)) = guard.as_ref() {
+        return Err(err.clone());
+    }
+
+    Ok(syms)
+}
+
+unsafe fn status_to_str(syms: &Symbols, status: u32) -> String {
+    let ptr = unsafe { (syms.status_string)(status as c_int) };
+    if ptr.is_null() {
+        format!("status({status})")
+    } else {
+        unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+    }
+}
+
+unsafe fn cstr_to_string(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedModelMeta {
+    pub backend: String,
+    pub supports_streaming: bool,
+    pub supports_long_form: bool,
+    pub supports_vocabulary: bool,
+    pub supports_language_detect: bool,
+    pub languages: Vec<String>,
+}
+
+pub struct TranscribeHandle {
+    syms: Arc<Symbols>,
+    model: *mut c_void,
+    session: *mut c_void,
+    pub meta: LoadedModelMeta,
+}
+
+unsafe impl Send for TranscribeHandle {}
+
+impl Drop for TranscribeHandle {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.session.is_null() {
+                (self.syms.session_free)(self.session);
+            }
+            if !self.model.is_null() {
+                (self.syms.model_free)(self.model);
+            }
+        }
+    }
+}
+
+impl TranscribeHandle {
+    pub fn load(dll_path: &Path, model_path: &Path, force_cpu: bool) -> Result<Self, String> {
+        let syms = load_symbols(dll_path, force_cpu)?;
+        let c_model = CString::new(model_path.to_string_lossy().as_ref())
+            .map_err(|e| format!("Nieprawidłowa ścieżka modelu: {e}"))?;
+
+        unsafe {
+            let mut load_params = std::mem::zeroed::<transcribe_model_load_params>();
+            (syms.model_load_params_init)(&mut load_params);
+            load_params.backend = if force_cpu {
+                TRANSCRIBE_BACKEND_CPU
+            } else {
+                TRANSCRIBE_BACKEND_AUTO
+            };
+
+            let mut model: *mut c_void = std::ptr::null_mut();
+            let st = (syms.model_load_file)(c_model.as_ptr(), &load_params, &mut model);
+            if st != TRANSCRIBE_OK || model.is_null() {
+                return Err(format!(
+                    "Nie udało się załadować modelu {}: {}",
+                    model_path.display(),
+                    status_to_str(&syms, st)
+                ));
+            }
+
+            if ((syms.model_roles)(model) & TRANSCRIBE_ROLE_ASR) == 0 {
+                (syms.model_free)(model);
+                return Err("Załadowany plik GGUF nie obsługuje roli ASR".to_string());
+            }
+
+            let mut caps = std::mem::zeroed::<transcribe_capabilities>();
+            (syms.capabilities_init)(&mut caps);
+            let _ = (syms.model_get_capabilities)(model, &mut caps);
+
+            let mut languages = Vec::new();
+            if !caps.languages.is_null() && caps.n_languages > 0 {
+                let slice = std::slice::from_raw_parts(caps.languages, caps.n_languages as usize);
+                for &p in slice {
+                    let s = cstr_to_string(p);
+                    if !s.is_empty() {
+                        languages.push(s);
+                    }
+                }
+            }
+
+            let backend = cstr_to_string((syms.model_backend)(model));
+            let supports_long_form = (syms.model_supports)(model, TRANSCRIBE_FEATURE_LONG_FORM);
+            let supports_vocabulary = (syms.model_supports)(model, TRANSCRIBE_FEATURE_VOCABULARY);
+
+            let mut sess_params = std::mem::zeroed::<transcribe_session_params>();
+            (syms.session_params_init)(&mut sess_params);
+
+            let mut session: *mut c_void = std::ptr::null_mut();
+            let st = (syms.session_init)(model, &sess_params, &mut session);
+            if st != TRANSCRIBE_OK || session.is_null() {
+                (syms.model_free)(model);
+                return Err(format!(
+                    "Nie udało się utworzyć sesji ASR: {}",
+                    status_to_str(&syms, st)
+                ));
+            }
+
+            Ok(Self {
+                syms,
+                model,
+                session,
+                meta: LoadedModelMeta {
+                    backend,
+                    supports_streaming: caps.supports_streaming,
+                    supports_long_form,
+                    supports_vocabulary,
+                    supports_language_detect: caps.supports_language_detect,
+                    languages,
+                },
+            })
+        }
+    }
+
+    fn effective_language(&self, lang: &str) -> Option<String> {
+        let trimmed = lang.trim().to_lowercase();
+        if trimmed.is_empty() || trimmed == "auto" {
+            return None;
+        }
+        let short = trimmed.split(['-', '_']).next().unwrap_or(&trimmed).to_string();
+        if self.meta.languages.is_empty() {
+            return Some(short);
+        }
+        if let Some(exact) = self.meta.languages.iter().find(|l| l.eq_ignore_ascii_case(&trimmed)) {
+            return Some(exact.clone());
+        }
+        if let Some(by_prefix) = self
+            .meta
+            .languages
+            .iter()
+            .find(|l| l.split(['-', '_']).next().is_some_and(|p| p.eq_ignore_ascii_case(&short)))
+        {
+            return Some(by_prefix.clone());
+        }
+        None
+    }
+
+    pub fn run_batch(
+        &mut self,
+        pcm: &[f32],
+        lang: &str,
+        vocabulary: &[String],
+    ) -> Result<(String, Option<String>), String> {
+        if pcm.is_empty() {
+            return Ok((String::new(), None));
+        }
+
+        let eff_lang = self.effective_language(lang);
+        let c_lang = eff_lang
+            .as_deref()
+            .and_then(|s| CString::new(s).ok());
+        let c_vocab: Vec<CString> = if self.meta.supports_vocabulary {
+            vocabulary
+                .iter()
+                .filter_map(|w| {
+                    let t = w.trim();
+                    if t.is_empty() { None } else { CString::new(t).ok() }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let ptr_vocab: Vec<*const c_char> = c_vocab.iter().map(|s| s.as_ptr()).collect();
+
+        unsafe {
+            let mut params = std::mem::zeroed::<transcribe_run_params>();
+            (self.syms.run_params_init)(&mut params);
+            params.task = TRANSCRIBE_TASK_TRANSCRIBE;
+            params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
+            params.language = c_lang.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+            if !ptr_vocab.is_empty() {
+                params.vocabulary = ptr_vocab.as_ptr();
+                params.n_vocabulary = ptr_vocab.len() as i32;
+            }
+
+            let st = (self.syms.run)(
+                self.session,
+                pcm.as_ptr(),
+                pcm.len() as c_int,
+                &params,
+            );
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_run błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+
+            let text = cstr_to_string((self.syms.full_text)(self.session));
+            let detected = cstr_to_string((self.syms.detected_language)(self.session));
+            let detected_opt = if detected.is_empty() || detected == "auto" {
+                None
+            } else {
+                Some(detected)
+            };
+            Ok((text, detected_opt))
+        }
+    }
+
+    pub fn stream_begin(&mut self, lang: &str, vocabulary: &[String]) -> Result<(), String> {
+        if !self.meta.supports_streaming {
+            return Err("Ten model nie obsługuje streamingu".to_string());
+        }
+        let eff_lang = self.effective_language(lang);
+        let c_lang = eff_lang.as_deref().and_then(|s| CString::new(s).ok());
+        let c_vocab: Vec<CString> = if self.meta.supports_vocabulary {
+            vocabulary
+                .iter()
+                .filter_map(|w| {
+                    let t = w.trim();
+                    if t.is_empty() { None } else { CString::new(t).ok() }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let ptr_vocab: Vec<*const c_char> = c_vocab.iter().map(|s| s.as_ptr()).collect();
+
+        unsafe {
+            let mut run_params = std::mem::zeroed::<transcribe_run_params>();
+            (self.syms.run_params_init)(&mut run_params);
+            run_params.task = TRANSCRIBE_TASK_TRANSCRIBE;
+            run_params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
+            run_params.language = c_lang.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+            if !ptr_vocab.is_empty() {
+                run_params.vocabulary = ptr_vocab.as_ptr();
+                run_params.n_vocabulary = ptr_vocab.len() as i32;
+            }
+
+            let mut stream_params = std::mem::zeroed::<transcribe_stream_params>();
+            (self.syms.stream_params_init)(&mut stream_params);
+            stream_params.commit_policy = TRANSCRIBE_STREAM_COMMIT_AUTO;
+
+            let st = (self.syms.stream_begin)(self.session, &run_params, &stream_params);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_stream_begin błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+            Ok(())
+        }
+    }
+
+    pub fn stream_feed(&mut self, pcm: &[f32]) -> Result<Option<(String, String)>, String> {
+        if pcm.is_empty() {
+            return Ok(None);
+        }
+        unsafe {
+            let mut update = std::mem::zeroed::<transcribe_stream_update>();
+            (self.syms.stream_update_init)(&mut update);
+            let st = (self.syms.stream_feed)(self.session, pcm.as_ptr(), pcm.len() as c_int, &mut update);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_stream_feed błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+            if update.result_changed {
+                let mut text = std::mem::zeroed::<transcribe_stream_text>();
+                (self.syms.stream_text_init)(&mut text);
+                if (self.syms.stream_get_text)(self.session, &mut text) == TRANSCRIBE_OK {
+                    return Ok(Some((
+                        cstr_to_string(text.committed_text),
+                        cstr_to_string(text.tentative_text),
+                    )));
+                }
+            }
+            Ok(None)
+        }
+    }
+
+    pub fn stream_finalize(&mut self) -> Result<(String, Option<String>), String> {
+        unsafe {
+            let mut update = std::mem::zeroed::<transcribe_stream_update>();
+            (self.syms.stream_update_init)(&mut update);
+            let st = (self.syms.stream_finalize)(self.session, &mut update);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_stream_finalize błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+            let mut text = std::mem::zeroed::<transcribe_stream_text>();
+            (self.syms.stream_text_init)(&mut text);
+            let full = if (self.syms.stream_get_text)(self.session, &mut text) == TRANSCRIBE_OK {
+                let f = cstr_to_string(text.full_text);
+                if !f.is_empty() {
+                    f
+                } else {
+                    cstr_to_string((self.syms.full_text)(self.session))
+                }
+            } else {
+                cstr_to_string((self.syms.full_text)(self.session))
+            };
+            let detected = cstr_to_string((self.syms.detected_language)(self.session));
+            let detected_opt = if detected.is_empty() || detected == "auto" {
+                None
+            } else {
+                Some(detected)
+            };
+            Ok((full, detected_opt))
+        }
+    }
+
+    pub fn stream_reset(&mut self) {
+        unsafe {
+            (self.syms.stream_reset)(self.session);
+        }
+    }
+}
+
+/// Neural Silero VAD v6.2 backed by `transcribe.dll` on CPU.
+pub struct SileroVad {
+    syms: Arc<Symbols>,
+    model: *mut c_void,
+    session: *mut c_void,
+    frame_samples: usize,
+    threshold: f32,
+}
+
+unsafe impl Send for SileroVad {}
+unsafe impl Sync for SileroVad {}
+
+impl Drop for SileroVad {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.session.is_null() {
+                (self.syms.vad_session_free)(self.session);
+            }
+            if !self.model.is_null() {
+                (self.syms.model_free)(self.model);
+            }
+        }
+    }
+}
+
+impl SileroVad {
+    pub fn new(dll_path: &Path, model_path: &Path, threshold: f32) -> Result<Self, String> {
+        let syms = load_symbols(dll_path, false)?;
+        let c_model = CString::new(model_path.to_string_lossy().as_ref())
+            .map_err(|e| format!("Nieprawidłowa ścieżka VAD: {e}"))?;
+
+        unsafe {
+            let mut load_params = std::mem::zeroed::<transcribe_model_load_params>();
+            (syms.model_load_params_init)(&mut load_params);
+            load_params.backend = TRANSCRIBE_BACKEND_CPU;
+
+            let mut model: *mut c_void = std::ptr::null_mut();
+            let st = (syms.model_load_file)(c_model.as_ptr(), &load_params, &mut model);
+            if st != TRANSCRIBE_OK || model.is_null() {
+                return Err(format!(
+                    "Nie udało się załadować Silero VAD {}: {}",
+                    model_path.display(),
+                    status_to_str(&syms, st)
+                ));
+            }
+            if ((syms.model_roles)(model) & TRANSCRIBE_ROLE_VAD) == 0 {
+                (syms.model_free)(model);
+                return Err("Model nie obsługuje roli VAD".to_string());
+            }
+
+            let mut info = std::mem::zeroed::<transcribe_vad_info>();
+            (syms.vad_info_init)(&mut info);
+            let st = (syms.vad_get_info)(model, &mut info);
+            if st != TRANSCRIBE_OK || info.sample_rate != SAMPLE_RATE as i32 || info.frame_samples <= 0 {
+                (syms.model_free)(model);
+                return Err("Nieobsługiwana konfiguracja Silero VAD".to_string());
+            }
+
+            let mut sess_params = std::mem::zeroed::<transcribe_vad_session_params>();
+            (syms.vad_session_params_init)(&mut sess_params);
+            sess_params.n_threads = 1;
+
+            let mut session: *mut c_void = std::ptr::null_mut();
+            let st = (syms.vad_session_init)(model, &sess_params, &mut session);
+            if st != TRANSCRIBE_OK || session.is_null() {
+                (syms.model_free)(model);
+                return Err(format!(
+                    "Nie udało się utworzyć sesji Silero VAD: {}",
+                    status_to_str(&syms, st)
+                ));
+            }
+
+            Ok(Self {
+                syms,
+                model,
+                session,
+                frame_samples: info.frame_samples as usize,
+                threshold,
+            })
+        }
+    }
+}
+
+impl VoiceActivityDetector for SileroVad {
+    fn push_frame<'a>(&'a mut self, frame: &'a [f32]) -> Result<VadFrame<'a>, String> {
+        if frame.len() != self.frame_samples {
+            return Err(format!(
+                "SileroVad oczekiwał {} próbek, otrzymano {}",
+                self.frame_samples,
+                frame.len()
+            ));
+        }
+        let probs = self.score(frame)?;
+        if probs.first().copied().unwrap_or(0.0) > self.threshold {
+            Ok(VadFrame::Speech(frame))
+        } else {
+            Ok(VadFrame::Noise)
+        }
+    }
+
+    fn frame_samples(&self) -> usize {
+        self.frame_samples
+    }
+
+    fn reset(&mut self) {
+        unsafe {
+            (self.syms.vad_stream_reset)(self.session);
+        }
+    }
+
+    fn backend_name(&self) -> &'static str {
+        "silero"
+    }
+}
+
+impl SpeechScorer for SileroVad {
+    fn score(&mut self, frames: &[f32]) -> Result<Vec<f32>, String> {
+        if !frames.len().is_multiple_of(self.frame_samples) {
+            return Err(format!(
+                "SileroVad wymaga wielokrotności {} próbek, otrzymano {}",
+                self.frame_samples,
+                frames.len()
+            ));
+        }
+        unsafe {
+            let st = (self.syms.vad_stream_feed)(self.session, frames.as_ptr(), frames.len() as c_int);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_vad_stream_feed błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+            let mut res = std::mem::zeroed::<transcribe_vad_result>();
+            (self.syms.vad_result_init)(&mut res);
+            let st = (self.syms.vad_get_result)(self.session, &mut res);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_vad_get_result błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+            let ptr = (self.syms.vad_probs)(self.session);
+            if ptr.is_null() || res.n_probs <= 0 {
+                return Ok(Vec::new());
+            }
+            let slice = std::slice::from_raw_parts(ptr, res.n_probs as usize);
+            Ok(slice.to_vec())
+        }
+    }
+}

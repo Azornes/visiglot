@@ -45,6 +45,7 @@ fn match_canonical_engine(clean: &str) -> Option<&'static str> {
         "pp_doclayout" | "doclayout" => Some("pp_doclayout"),
         "mirage" | "mirage_ocr" => Some("mirage"),
         "whistle" | "whistle_stt" | "whistle_speech" => Some("whistle"),
+        "transcribe" | "local_gguf" | "localgguf" | "local_asr" | "transcribe_cpp" => Some("transcribe"),
         "opus_mt" | "opus_mt_translator" | "opus" => Some("opus_mt"),
         "tesseract" | "tesseract_ocr" => Some("tesseract"),
         "capture2text" | "capture2text_ocr" => Some("capture2text"),
@@ -105,6 +106,7 @@ pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManage
         "pp_ocrv6" => app_settings.ocr.pp_ocrv6_models_dir.trim(),
         "opus_mt" => app_settings.translation.opus_models_dir.trim(),
         "whistle" => app_settings.speech.whistle_models_dir.trim(),
+        "transcribe" => app_settings.speech.local_asr_models_dir.trim(),
         _ => "",
     };
     if !user_override.is_empty() {

@@ -13,6 +13,8 @@ import {
   type EdgeModelStatus,
 } from '../../../utils/audioRecorder';
 import { soundEffects } from '../../../shared-ui';
+import { api } from '../../../api/tauri';
+import { isBrowserPolyfillRuntime } from '../../../api/tauriBrowserPolyfill';
 
 export interface MiddleCardVoiceProps {
   settings: AppSettings;
@@ -42,19 +44,41 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [testVolume, setTestVolume] = useState(0);
   const testRecorderRef = useRef<AudioRecorder | null>(null);
+  const testNativeUnlistenRef = useRef<(() => void) | null>(null);
   const testTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
     const lifecycle = { mounted: true };
-    getAudioInputDevices()
-      .then((devices) => {
-        if (lifecycle.mounted) setAudioDevices(devices);
-      })
-      .catch((err) => console.warn('Could not enumerate audio devices:', err));
+    const load = async () => {
+      if (!isBrowserPolyfillRuntime()) {
+        try {
+          const nativeDevices = await api.listNativeAudioDevices();
+          if (lifecycle.mounted && nativeDevices.length > 0) {
+            setAudioDevices(
+              nativeDevices.map((d) => ({
+                deviceId: d.name || d.id,
+                label: d.is_default ? `${d.name} (Default)` : d.name,
+                groupId: 'native',
+              }))
+            );
+            return;
+          }
+        } catch {
+          // fallback below
+        }
+      }
+      const devices = await getAudioInputDevices();
+      if (lifecycle.mounted) setAudioDevices(devices);
+    };
+    load().catch((err) => console.warn('Could not enumerate audio devices:', err));
 
     return () => {
       lifecycle.mounted = false;
       if (testTimeoutRef.current) clearTimeout(testTimeoutRef.current);
+      if (testNativeUnlistenRef.current) {
+        testNativeUnlistenRef.current();
+        api.stopNativeMicTest().catch(() => {});
+      }
       if (testRecorderRef.current) testRecorderRef.current.cancel();
     };
   }, []);
@@ -136,6 +160,11 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   const handleTestMic = async () => {
     if (isTestingMic) {
       if (testTimeoutRef.current) clearTimeout(testTimeoutRef.current);
+      if (testNativeUnlistenRef.current) {
+        testNativeUnlistenRef.current();
+        testNativeUnlistenRef.current = null;
+        api.stopNativeMicTest().catch(() => {});
+      }
       if (testRecorderRef.current) {
         testRecorderRef.current.cancel();
         testRecorderRef.current = null;
@@ -154,6 +183,41 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
           defaultValue: 'Testing microphone... Speak into the mic (watch the meter).',
         })
       );
+
+      if (!isBrowserPolyfillRuntime() && (settings.speech?.native_capture_enabled ?? true)) {
+        try {
+          const unlisten = await api.onNativeMicLevel((ev) => {
+            setTestVolume(Math.min(100, Math.round(ev.rms * 350)));
+          });
+          testNativeUnlistenRef.current = unlisten;
+          await api.startNativeMicTest();
+          testTimeoutRef.current = window.setTimeout(() => {
+            if (testNativeUnlistenRef.current) {
+              testNativeUnlistenRef.current();
+              testNativeUnlistenRef.current = null;
+            }
+            api.stopNativeMicTest().catch(() => {});
+            setIsTestingMic(false);
+            setTestVolume(0);
+            soundEffects.playSuccessChime();
+            setStatusMessage(
+              t('ocr.middleCard.micTestPassedStatus', {
+                defaultValue: 'Microphone test finished. Device works properly!',
+              })
+            );
+            onShowToast?.(
+              t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
+              'success'
+            );
+          }, 4000);
+          return;
+        } catch {
+          if (testNativeUnlistenRef.current) {
+            testNativeUnlistenRef.current();
+            testNativeUnlistenRef.current = null;
+          }
+        }
+      }
 
       const recorder = new AudioRecorder();
       testRecorderRef.current = recorder;
@@ -634,52 +698,65 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
 
         <div className="inline-flex items-center gap-1">
           <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px]">
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  speech: {
-                    ...settings.speech,
-                    speech_trigger_mode: 'push_to_talk',
-                    vad_enabled: false,
-                  },
-                })
-              }
-              className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition-all cursor-pointer ${
-                !isVadActive
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-              title={t('ocr.middleCard.pttTooltip', {
-                defaultValue: 'Push-to-Talk: Records only while clicking or holding the shortcut',
-              })}
-            >
-              Push-to-Talk
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  speech: {
-                    ...settings.speech,
-                    speech_trigger_mode: 'vad',
-                    vad_enabled: true,
-                  },
-                })
-              }
-              className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition-all cursor-pointer ${
-                isVadActive
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-              title={t('ocr.middleCard.vadTooltip', {
-                defaultValue: 'Continuous listening (VAD): Automatically detects speech and trims silence',
-              })}
-            >
-              {t('ocr.middleCard.vadLabel', { defaultValue: 'Continuous (VAD)' })}
-            </button>
+            {(
+              [
+                {
+                  id: 'push_to_talk',
+                  label: t('ocr.middleCard.modePtt', { defaultValue: 'PTT' }),
+                  title: t('ocr.middleCard.pttTooltip', {
+                    defaultValue: 'Push-to-Talk: Records while holding the hotkey',
+                  }),
+                },
+                {
+                  id: 'hold_or_toggle',
+                  label: t('ocr.middleCard.modeHoldToggle', { defaultValue: 'Hold/Tap' }),
+                  title: t('ocr.middleCard.holdToggleTooltip', {
+                    defaultValue: 'Hold >= 350ms for PTT or quick-tap to lock recording',
+                  }),
+                },
+                {
+                  id: 'toggle',
+                  label: t('ocr.middleCard.modeToggle', { defaultValue: 'Toggle' }),
+                  title: t('ocr.middleCard.toggleTooltip', {
+                    defaultValue: 'Press hotkey once to start, again to stop',
+                  }),
+                },
+                {
+                  id: 'vad',
+                  label: t('ocr.middleCard.vadLabel', { defaultValue: 'VAD' }),
+                  title: t('ocr.middleCard.vadTooltip', {
+                    defaultValue: 'Continuous listening (VAD): Automatically detects speech pauses',
+                  }),
+                },
+              ] as const
+            ).map((opt) => {
+              const currentMode = settings.speech?.speech_trigger_mode || (isVadActive ? 'vad' : 'push_to_talk');
+              const isSelected = currentMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ...settings,
+                      speech: {
+                        ...settings.speech,
+                        speech_trigger_mode: opt.id,
+                        vad_enabled: opt.id === 'vad' ? true : (settings.speech?.vad_enabled ?? true),
+                      },
+                    })
+                  }
+                  className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                  }`}
+                  title={opt.title}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           <button

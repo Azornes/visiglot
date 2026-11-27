@@ -425,6 +425,123 @@ pub(super) async fn download_model_impl(
             status.resolved_binary_path = Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
             ("tesseract".to_string(), status)
         }
+        "transcribe" | "local_gguf" | "localgguf" | "local_asr" | "transcribe_cpp" => {
+            let abs_dir = to_clean_abs_path(&dir);
+            let _ = std::fs::create_dir_all(&abs_dir);
+            let runtime_dir = abs_dir.join("runtime");
+            let _ = std::fs::create_dir_all(&runtime_dir);
+
+            let resolved_model_id = if model_id.trim().is_empty() {
+                settings_manager.get().speech.local_asr_model
+            } else {
+                model_id.trim().to_string()
+            };
+
+            // 1. Download & extract prebuilt transcribe.dll + ggml*.dll (CPU + Vulkan GPU) if absent
+            if crate::speech::transcribe_ffi::find_runtime_dll(Some(&abs_dir)).is_none() {
+                let archive_name = "transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
+                let runtime_url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.1/transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
+                let target_archive = abs_dir.join(archive_name);
+
+                download_file_with_progress(
+                    client,
+                    runtime_url,
+                    &target_archive,
+                    &engine,
+                    &resolved_model_id,
+                    &app_handle,
+                )
+                .await?;
+
+                let meta = DownloadMeta {
+                    app_handle: &app_handle,
+                    engine: &engine,
+                    model_id: &resolved_model_id,
+                };
+                emit_progress(&meta, archive_name, 0, 0, 100.0, "extracting", None);
+                let extract_res = extract_zip_native(&target_archive, &runtime_dir);
+                let _ = std::fs::remove_file(&target_archive);
+                extract_res?;
+
+                // Flatten any nested DLLs inside runtime/ subdirectories into runtime/ root
+                let mut stack = vec![runtime_dir.clone()];
+                while let Some(cur) = stack.pop() {
+                    if let Ok(entries) = std::fs::read_dir(&cur) {
+                        for entry in entries.flatten() {
+                            let p = entry.path();
+                            if p.is_dir() {
+                                stack.push(p);
+                            } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("dll"))
+                                && cur != runtime_dir
+                            {
+                                let dest = runtime_dir.join(entry.file_name());
+                                if !dest.exists() {
+                                    let _ = std::fs::rename(&p, &dest);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Download Silero VAD v6.2 neural GGUF if missing
+            let vad_name = "silero-vad-v6.2-F32.gguf";
+            let target_vad = abs_dir.join(vad_name);
+            if !target_vad.is_file() {
+                let vad_url = "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf";
+                download_file_with_progress(
+                    client,
+                    vad_url,
+                    &target_vad,
+                    &engine,
+                    &resolved_model_id,
+                    &app_handle,
+                )
+                .await?;
+            }
+
+            // 3. Download the chosen GGUF ASR model weights
+            let model_fname = crate::speech::resolve_local_gguf_filename(&resolved_model_id);
+            let target_model = abs_dir.join(model_fname);
+            if !target_model.is_file() {
+                let model_url = match model_fname {
+                    "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf" => {
+                        "https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/main/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"
+                    }
+                    "parakeet-tdt-0.6b-v3-Q8_0.gguf" => {
+                        "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/parakeet-tdt-0.6b-v3-Q8_0.gguf"
+                    }
+                    "canary-1b-v2-Q8_0.gguf" => {
+                        "https://huggingface.co/handy-computer/canary-1b-v2-gguf/resolve/main/canary-1b-v2-Q8_0.gguf"
+                    }
+                    "whisper-large-v3-turbo-Q8_0.gguf" => {
+                        "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/main/whisper-large-v3-turbo-Q8_0.gguf"
+                    }
+                    "whisper-small-Q8_0.gguf" => {
+                        "https://huggingface.co/handy-computer/whisper-small-gguf/resolve/main/whisper-small-Q8_0.gguf"
+                    }
+                    _ => {
+                        "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/cohere-transcribe-03-2026-Q8_0.gguf"
+                    }
+                };
+                download_file_with_progress(
+                    client,
+                    model_url,
+                    &target_model,
+                    &engine,
+                    &resolved_model_id,
+                    &app_handle,
+                )
+                .await?;
+            }
+
+            let status = check_model_status_impl(
+                engine.clone(),
+                resolved_model_id.clone(),
+                settings_manager,
+            )?;
+            (resolved_model_id, status)
+        }
         "capture2text" | "capture2text_ocr" => {
             let abs_dir = to_clean_abs_path(&dir);
             let _ = std::fs::create_dir_all(&abs_dir);

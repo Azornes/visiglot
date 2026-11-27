@@ -1022,6 +1022,16 @@ export function buildOcrSelectGroups(
 export function getSpeechMeta(id: string): EngineCategoryMeta {
   const cleanId = id.trim().toLowerCase();
 
+  if (cleanId.includes('local_gguf') || cleanId.includes('transcribe')) {
+    return {
+      category: 'offline',
+      categoryLabel: t('engineMeta.options.localGgufLabel'),
+      badgeLabel: t('engineMeta.badges.offline100'),
+      badgeClass: 'new',
+      description: t('engineMeta.options.localGgufDesc'),
+    };
+  }
+
   if (cleanId.includes('whistle')) {
     return {
       category: 'offline',
@@ -1155,6 +1165,33 @@ export function buildSpeechSelectGroups(
   }
 
   const localOptions: SearchableSelectOption[] = [
+    {
+      value: 'local_gguf',
+      label: t('engineMeta.options.localGgufLabel'),
+      description: t('engineMeta.options.localGgufDesc'),
+      badge: '100% OFFLINE',
+      badgeType: 'offline' as const,
+      badges: [
+        { text: '100% OFFLINE', type: 'offline' },
+        { text: 'GGUF / VULKAN', type: 'neural' },
+      ],
+      iconId: 'whistle_speech',
+      keywords: [
+        'local',
+        'gguf',
+        'whisper',
+        'parakeet',
+        'canary',
+        'cohere',
+        'nemotron',
+        'offline',
+        'vulkan',
+        'stt',
+        'streaming',
+        'lokalny',
+      ],
+      readiness: createReadiness('ready', t('engineMeta.readiness.localGgufReady')),
+    },
     {
       value: 'ChromeSpeech',
       label: t('engineMeta.options.chromeSpeechLabel'),
