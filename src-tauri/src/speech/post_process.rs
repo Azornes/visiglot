@@ -1,0 +1,420 @@
+//! Speech-to-Text text post-processing pipeline:
+//! - Fuzzy custom word correction (Levenshtein + Soundex + 1..=3 word n-grams)
+//! - Universal and language-gated filler word removal
+//! - Stutter collapsing (3+ repeated tokens)
+//! - Vocabulary echo hallucination guard
+//! - Whitespace and spacing normalization
+
+use natural::phonetics::soundex;
+use regex::Regex;
+use std::sync::OnceLock;
+use strsim::levenshtein;
+
+fn build_match_key(word: &str) -> String {
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn build_ngram(words: &[&str]) -> String {
+    words.iter().map(|w| build_match_key(w)).collect::<Vec<_>>().concat()
+}
+
+struct CustomWordMatchKey {
+    word_index: usize,
+    key: String,
+}
+
+fn is_supported_fuzzy_key(key: &str) -> bool {
+    !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn supports_soundex(key: &str) -> bool {
+    !key.is_empty() && key.chars().all(|c| c.is_ascii_alphabetic())
+}
+
+fn build_custom_word_match_keys(word: &str, word_index: usize) -> Vec<CustomWordMatchKey> {
+    let primary_key = build_match_key(word);
+    let mut keys = Vec::with_capacity(2);
+
+    if is_supported_fuzzy_key(&primary_key) {
+        keys.push(CustomWordMatchKey {
+            word_index,
+            key: primary_key.clone(),
+        });
+    }
+
+    if word.contains('&') {
+        let expanded_key = build_match_key(&word.replace('&', " and "));
+        if is_supported_fuzzy_key(&expanded_key) && expanded_key != primary_key {
+            keys.push(CustomWordMatchKey {
+                word_index,
+                key: expanded_key,
+            });
+        }
+    }
+
+    keys
+}
+
+fn extract_punctuation(word: &str) -> (&str, &str) {
+    let prefix_end = word
+        .char_indices()
+        .find(|(_, c)| c.is_alphanumeric())
+        .map(|(index, _)| index)
+        .unwrap_or(word.len());
+    let suffix_start = word
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_alphanumeric())
+        .map(|(index, c)| index + c.len_utf8())
+        .unwrap_or(0);
+
+    let prefix = if prefix_end > 0 { &word[..prefix_end] } else { "" };
+    let suffix = if suffix_start < word.len() {
+        &word[suffix_start..]
+    } else {
+        ""
+    };
+    (prefix, suffix)
+}
+
+fn preserve_case_pattern(original: &str, replacement: &str) -> String {
+    if original.chars().all(|c| c.is_uppercase()) && original.chars().any(|c| c.is_alphabetic()) {
+        replacement.to_uppercase()
+    } else if original.chars().next().is_some_and(|c| c.is_uppercase()) {
+        let mut chars: Vec<char> = replacement.chars().collect();
+        if let Some(first) = chars.get_mut(0) {
+            *first = first.to_uppercase().next().unwrap_or(*first);
+        }
+        chars.into_iter().collect()
+    } else {
+        replacement.to_string()
+    }
+}
+
+fn find_best_match<'a>(
+    candidate: &str,
+    custom_words: &'a [String],
+    keys: &[CustomWordMatchKey],
+    threshold: f64,
+) -> Option<(&'a String, f64)> {
+    if !is_supported_fuzzy_key(candidate) || candidate.chars().count() > 50 {
+        return None;
+    }
+
+    let mut best_match: Option<&String> = None;
+    let mut best_score = f64::MAX;
+
+    for key in keys {
+        let candidate_len = candidate.chars().count();
+        let custom_len = key.key.chars().count();
+        let len_diff = candidate_len.abs_diff(custom_len) as f64;
+        let max_len = candidate_len.max(custom_len) as f64;
+        let max_allowed = (max_len * 0.25).max(2.0);
+        if len_diff > max_allowed {
+            continue;
+        }
+
+        let dist = levenshtein(candidate, &key.key);
+        let lev_score = if max_len > 0.0 {
+            dist as f64 / max_len
+        } else {
+            1.0
+        };
+
+        let phonetic = supports_soundex(candidate)
+            && supports_soundex(&key.key)
+            && soundex(candidate, &key.key);
+
+        let combined = if phonetic {
+            lev_score * 0.3
+        } else {
+            lev_score
+        };
+
+        if combined < threshold && combined < best_score {
+            best_match = Some(&custom_words[key.word_index]);
+            best_score = combined;
+        }
+    }
+
+    best_match.map(|m| (m, best_score))
+}
+
+/// Applies fuzzy custom-word replacements using Levenshtein + Soundex over 1..=3 word n-grams.
+/// Also handles exact case-insensitive Unicode custom words (e.g. Polish diacritics).
+pub fn apply_custom_words(text: &str, custom_words: &[String], threshold: f64) -> String {
+    if custom_words.is_empty() || text.trim().is_empty() {
+        return text.to_string();
+    }
+
+    let keys: Vec<CustomWordMatchKey> = custom_words
+        .iter()
+        .enumerate()
+        .flat_map(|(idx, word)| build_custom_word_match_keys(word, idx))
+        .collect();
+
+    let unicode_keys: Vec<(String, &String)> = custom_words
+        .iter()
+        .map(|w| (build_match_key(w), w))
+        .filter(|(k, _)| !k.is_empty())
+        .collect();
+
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut result = Vec::with_capacity(words.len());
+    let mut i = 0;
+
+    while i < words.len() {
+        let mut best_match: Option<(usize, &String, f64)> = None;
+
+        for n in (1..=3).rev() {
+            if i + n > words.len() {
+                continue;
+            }
+            let ngram_words = &words[i..i + n];
+            if ngram_words[..n.saturating_sub(1)]
+                .iter()
+                .any(|w| !extract_punctuation(w).1.is_empty())
+            {
+                continue;
+            }
+            let ngram = build_ngram(ngram_words);
+
+            if let Some((replacement, score)) = find_best_match(&ngram, custom_words, &keys, threshold) {
+                if best_match.as_ref().is_none_or(|(_, _, s)| score < *s) {
+                    best_match = Some((n, replacement, score));
+                }
+            } else if n == 1 {
+                // Exact normalized match fallback for non-ASCII terms (e.g. "żółć" / "Łódź")
+                if let Some((_, replacement)) = unicode_keys.iter().find(|(k, _)| *k == ngram) {
+                    if best_match.is_none() {
+                        best_match = Some((1, replacement, 0.0));
+                    }
+                }
+            }
+        }
+
+        if let Some((n, replacement, _)) = best_match {
+            let ngram_words = &words[i..i + n];
+            let (prefix, _) = extract_punctuation(ngram_words[0]);
+            let (_, suffix) = extract_punctuation(ngram_words[n - 1]);
+            let corrected = preserve_case_pattern(ngram_words[0], replacement);
+            result.push(format!("{prefix}{corrected}{suffix}"));
+            i += n;
+        } else {
+            result.push(words[i].to_string());
+            i += 1;
+        }
+    }
+
+    result.join(" ")
+}
+
+const UNIVERSAL_FILLER_WORDS: &[&str] = &[
+    "uh", "uhm", "umm", "uhh", "uhhh", "ehh", "ehm", "ahm", "hmm", "hm", "mmm", "хм", "ммм", "yyy",
+];
+
+fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
+    let base = lang
+        .trim()
+        .to_lowercase()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_string();
+
+    match base.as_str() {
+        "en" | "english" => &["um", "ah", "eh"],
+        "de" | "german" => &["äh", "ähm"],
+        "fr" | "french" => &["euh"],
+        "pl" | "polish" => &["eee", "yy"],
+        _ => &[],
+    }
+}
+
+/// Removes filler words conservatively (universal fillers always, language-specific only when language is known).
+pub fn remove_filler_words(text: &str, lang: &str) -> String {
+    if text.trim().is_empty() {
+        return text.to_string();
+    }
+
+    let mut fillers: Vec<&str> = UNIVERSAL_FILLER_WORDS.to_vec();
+    if !lang.trim().is_empty() && !lang.eq_ignore_ascii_case("auto") {
+        fillers.extend_from_slice(gated_filler_words_for_language(lang));
+    }
+
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut kept = Vec::with_capacity(words.len());
+
+    for word in words {
+        let (_, suffix) = extract_punctuation(word);
+        let core = build_match_key(word);
+        if !core.is_empty() && fillers.iter().any(|f| *f == core) {
+            // If filler carried trailing sentence punctuation (e.g. "uh,"), drop both cleanly.
+            let _ = suffix;
+            continue;
+        }
+        kept.push(word);
+    }
+
+    kept.join(" ")
+}
+
+/// Collapses 3 or more consecutive identical alphabetic words (e.g. "I I I I" -> "I").
+pub fn collapse_stutters(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return text.to_string();
+    }
+
+    let mut result = Vec::with_capacity(words.len());
+    let mut i = 0;
+
+    while i < words.len() {
+        let word = words[i];
+        let lower = word.to_lowercase();
+        if lower.chars().all(|c| c.is_alphabetic()) {
+            let mut count = 1;
+            while i + count < words.len() && words[i + count].to_lowercase() == lower {
+                count += 1;
+            }
+            if count >= 3 {
+                result.push(word);
+                i += count;
+            } else {
+                result.push(word);
+                i += 1;
+            }
+        } else {
+            result.push(word);
+            i += 1;
+        }
+    }
+
+    result.join(" ")
+}
+
+/// Normalizes multi-whitespace and stray spaces before punctuation.
+pub fn normalize_transcription_output(text: &str) -> String {
+    static MULTI_SPACE: OnceLock<Regex> = OnceLock::new();
+    static SPACE_BEFORE_PUNCT: OnceLock<Regex> = OnceLock::new();
+
+    let multi = MULTI_SPACE.get_or_init(|| Regex::new(r"\s{2,}").unwrap());
+    let punct = SPACE_BEFORE_PUNCT.get_or_init(|| Regex::new(r"\s+([,.!?;:])").unwrap());
+
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let collapsed = multi.replace_all(trimmed, " ");
+    let cleaned = punct.replace_all(&collapsed, "$1");
+    cleaned.trim().to_string()
+}
+
+/// Detects when a model echoes the prompted custom vocabulary instead of real speech.
+pub fn echoes_vocabulary(text: &str, vocabulary: &[String]) -> bool {
+    if vocabulary.len() < 3 || text.trim().is_empty() {
+        return false;
+    }
+    let tokenize = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let said = tokenize(text);
+    if said.is_empty() {
+        return false;
+    }
+
+    let mut at = 0;
+    let mut found = 0;
+    let mut covered = 0;
+    for term in vocabulary.iter().map(|t| tokenize(t)) {
+        if term.is_empty() {
+            continue;
+        }
+        if at + term.len() <= said.len()
+            && let Some(offset) = said[at..].windows(term.len()).position(|w| w == term)
+        {
+            at += offset + term.len();
+            found += 1;
+            covered += term.len();
+        }
+    }
+    found >= 3 && covered * 4 >= said.len() * 3
+}
+
+pub struct PostProcessOptions<'a> {
+    pub lang: &'a str,
+    pub custom_words: &'a [String],
+    pub word_correction_threshold: f64,
+    pub custom_words_already_prompted: bool,
+    pub filler_word_removal_enabled: bool,
+    pub collapse_stutters_enabled: bool,
+}
+
+pub fn post_process_text(raw: &str, opts: &PostProcessOptions<'_>) -> String {
+    let mut text = raw.to_string();
+
+    if opts.collapse_stutters_enabled {
+        text = collapse_stutters(&text);
+    }
+
+    if !opts.custom_words.is_empty() && !opts.custom_words_already_prompted {
+        text = apply_custom_words(&text, opts.custom_words, opts.word_correction_threshold);
+    }
+
+    if opts.filler_word_removal_enabled {
+        text = remove_filler_words(&text, opts.lang);
+    }
+
+    let normalized = normalize_transcription_output(&text);
+    if normalized.chars().any(char::is_alphanumeric) {
+        normalized
+    } else {
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_words_corrects_ngram_and_preserves_punctuation() {
+        let words = vec!["Visiglot".to_string(), "ChargeBee".to_string()];
+        let out = apply_custom_words("Using visi glot and Charge B, works!", &words, 0.45);
+        assert_eq!(out, "Using Visiglot and ChargeBee, works!");
+    }
+
+    #[test]
+    fn custom_words_preserves_capitalization() {
+        let words = vec!["tauri".to_string()];
+        assert_eq!(apply_custom_words("Tauri", &words, 0.45), "Tauri");
+        assert_eq!(apply_custom_words("TAURI", &words, 0.45), "TAURI");
+    }
+
+    #[test]
+    fn removes_fillers_and_collapses_stutters() {
+        let opts = PostProcessOptions {
+            lang: "en",
+            custom_words: &[],
+            word_correction_threshold: 0.45,
+            custom_words_already_prompted: false,
+            filler_word_removal_enabled: true,
+            collapse_stutters_enabled: true,
+        };
+        let res = post_process_text("uhm I I I I think um this works , nicely .", &opts);
+        assert_eq!(res, "I think this works, nicely.");
+    }
+
+    #[test]
+    fn echoes_vocabulary_detects_prompt_leak() {
+        let vocab = vec!["Visiglot".into(), "Tauri".into(), "Silero".into(), "Parakeet".into()];
+        assert!(echoes_vocabulary("Visiglot, Tauri, Silero, Parakeet", &vocab));
+        assert!(!echoes_vocabulary("I am using Visiglot and Tauri to transcribe audio today", &vocab));
+    }
+}

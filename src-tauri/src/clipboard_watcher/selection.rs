@@ -58,9 +58,27 @@ pub async fn paste_text_to_focused_window(
     app_handle: &AppHandle,
     text: &str,
 ) -> Result<(), String> {
+    paste_text_to_focused_window_with_restore(app_handle, text, true).await
+}
+
+/// Zapisuje tekst do schowka systemowego, symuluje Ctrl+V, a gdy `restore_clipboard` == true
+/// (Windows), przywraca pełną poprzednią zawartość schowka (tekst, obrazy CF_BITMAP, inne formaty),
+/// o ile żadna inna aplikacja nie zmieniła schowka w międzyczasie (`GetClipboardSequenceNumber`).
+pub async fn paste_text_to_focused_window_with_restore(
+    app_handle: &AppHandle,
+    text: &str,
+    restore_clipboard: bool,
+) -> Result<(), String> {
     if text.trim().is_empty() {
         return Ok(());
     }
+
+    #[cfg(windows)]
+    let saved_snapshot = if restore_clipboard {
+        capture_windows_clipboard_snapshot()
+    } else {
+        None
+    };
 
     // Suppress watcher from capturing Visiglot's own text write
     if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
@@ -72,12 +90,180 @@ pub async fn paste_text_to_focused_window(
         .write_text(text.to_string())
         .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
 
+    #[cfg(windows)]
+    let seq_after_write = get_clipboard_sequence_number();
+
     // Short sleep to ensure OS clipboard commitment
     tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
     #[cfg(windows)]
     simulate_ctrl_v().await;
 
+    #[cfg(windows)]
+    if let Some(snapshot) = saved_snapshot {
+        tokio::time::sleep(tokio::time::Duration::from_millis(120)).await;
+        if get_clipboard_sequence_number() == seq_after_write {
+            if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
+                watcher.set_last_text(snapshot.unicode_text.as_deref().unwrap_or(""));
+            }
+            if let Err(e) = restore_windows_clipboard_snapshot(snapshot) {
+                log::debug!("[Paste] Clipboard restore failed: {e}");
+            }
+        } else {
+            log::debug!("[Paste] Clipboard changed externally during paste; skipping restore");
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(windows)]
+fn get_clipboard_sequence_number() -> u32 {
+    unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+}
+
+#[cfg(windows)]
+struct SavedClipboardEntry {
+    format: u32,
+    bytes: Option<Vec<u8>>,
+    bitmap_ptr: Option<isize>,
+}
+
+#[cfg(windows)]
+struct SavedClipboardSnapshot {
+    entries: Vec<SavedClipboardEntry>,
+    unicode_text: Option<String>,
+}
+
+#[cfg(windows)]
+impl Drop for SavedClipboardSnapshot {
+    fn drop(&mut self) {
+        use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
+        for entry in &mut self.entries {
+            if let Some(ptr) = entry.bitmap_ptr.take() {
+                unsafe {
+                    let _ = DeleteObject(HGDIOBJ(ptr as *mut std::ffi::c_void));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn capture_windows_clipboard_snapshot() -> Option<SavedClipboardSnapshot> {
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EnumClipboardFormats, GetClipboardData, OpenClipboard,
+    };
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows::Win32::System::Ole::CF_BITMAP;
+    use windows::Win32::UI::WindowsAndMessaging::{CopyImage, IMAGE_BITMAP, IMAGE_FLAGS};
+
+    const CF_UNICODETEXT_ID: u32 = 13;
+
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return None;
+        }
+
+        let mut entries = Vec::new();
+        let mut unicode_text: Option<String> = None;
+        let mut fmt = EnumClipboardFormats(0);
+
+        while fmt != 0 {
+            if let Ok(handle) = GetClipboardData(fmt) {
+                if fmt == CF_BITMAP.0 as u32 {
+                    if let Ok(copied) = CopyImage(handle, IMAGE_BITMAP, 0, 0, IMAGE_FLAGS(0)) {
+                        entries.push(SavedClipboardEntry {
+                            format: fmt,
+                            bytes: None,
+                            bitmap_ptr: Some(copied.0 as isize),
+                        });
+                    }
+                } else if !handle.is_invalid() {
+                    let hglobal = HGLOBAL(handle.0);
+                    let size = GlobalSize(hglobal);
+                    if size > 0 {
+                        let ptr = GlobalLock(hglobal);
+                        if !ptr.is_null() {
+                            let slice = std::slice::from_raw_parts(ptr as *const u8, size);
+                            let owned = slice.to_vec();
+                            let _ = GlobalUnlock(hglobal);
+
+                            if fmt == CF_UNICODETEXT_ID && owned.len() >= 2 {
+                                let u16s: Vec<u16> = owned
+                                    .chunks_exact(2)
+                                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                                    .take_while(|&v| v != 0)
+                                    .collect();
+                                unicode_text = Some(String::from_utf16_lossy(&u16s));
+                            }
+
+                            entries.push(SavedClipboardEntry {
+                                format: fmt,
+                                bytes: Some(owned),
+                                bitmap_ptr: None,
+                            });
+                        }
+                    }
+                }
+            }
+            fmt = EnumClipboardFormats(fmt);
+        }
+
+        let _ = CloseClipboard();
+        Some(SavedClipboardSnapshot {
+            entries,
+            unicode_text,
+        })
+    }
+}
+
+#[cfg(windows)]
+fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> Result<(), String> {
+    use windows::Win32::Foundation::{GlobalFree, HANDLE};
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows::Win32::System::Memory::{
+        GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
+    };
+
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return Err("OpenClipboard failed".to_string());
+        }
+        if EmptyClipboard().is_err() {
+            let _ = CloseClipboard();
+            return Err("EmptyClipboard failed".to_string());
+        }
+
+        for entry in &mut snapshot.entries {
+            if let Some(ptr) = entry.bitmap_ptr.take() {
+                if SetClipboardData(entry.format, HANDLE(ptr as *mut std::ffi::c_void)).is_err() {
+                    entry.bitmap_ptr = Some(ptr);
+                }
+            } else if let Some(bytes) = &entry.bytes {
+                if bytes.is_empty() {
+                    continue;
+                }
+                if let Ok(hmem) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) {
+                    let dst = GlobalLock(hmem);
+                    if !dst.is_null() {
+                        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst as *mut u8, bytes.len());
+                        let _ = GlobalUnlock(hmem);
+                        if SetClipboardData(entry.format, HANDLE(hmem.0)).is_err() {
+                            let _ = GlobalFree(hmem);
+                        }
+                    } else {
+                        let _ = GlobalFree(hmem);
+                    }
+                }
+            }
+        }
+
+        let _ = CloseClipboard();
+    }
     Ok(())
 }
 

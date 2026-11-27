@@ -1,0 +1,393 @@
+//! Global dictation shortcut coordinator backed by `handy-keys` (`HotkeyManager`) for real
+//! key-down (`Pressed`) and key-up (`Released`) events across Windows/macOS/Linux.
+//! Supports `push_to_talk`, `toggle`, `hold_or_toggle` (configurable hold threshold), and `vad`.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use handy_keys::{Hotkey, HotkeyManager, HotkeyState};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::config::{settings::SpeechSettings, AppSettings};
+use crate::speech::audio_capture::NativeAudioManager;
+
+const DEBOUNCE: Duration = Duration::from_millis(30);
+const RELEASE_GRACE: Duration = Duration::from_millis(50);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DictationHotkeyActionEvent {
+    /// One of `"start"`, `"stop"`, `"toggle"`, `"locked"`, `"toggle_vad"`.
+    pub action: String,
+    pub mode: String,
+    pub source: String,
+}
+
+enum CoordinatorCmd {
+    RegisterHotkey(String),
+    UnregisterHotkey,
+    SyncMode {
+        trigger_mode: String,
+        hold_threshold_ms: u32,
+    },
+    Shutdown,
+}
+
+struct HotkeyRuntimeState {
+    trigger_mode: String,
+    hold_threshold: Duration,
+    last_press_time: Option<Instant>,
+    press_started_at: Option<Instant>,
+    locked_session: bool,
+    pending_release: Option<PendingRelease>,
+}
+
+struct PendingRelease {
+    deadline: Instant,
+    released_at: Instant,
+}
+
+impl HotkeyRuntimeState {
+    fn new(trigger_mode: String, hold_threshold_ms: u32) -> Self {
+        Self {
+            trigger_mode,
+            hold_threshold: Duration::from_millis(hold_threshold_ms.clamp(120, 2000) as u64),
+            last_press_time: None,
+            press_started_at: None,
+            locked_session: false,
+            pending_release: None,
+        }
+    }
+}
+
+/// Converts Visiglot canonical shortcut notation (e.g. `Control+Alt+D`, `Super+Shift+Space`)
+/// into `handy-keys`' parser syntax (`ctrl+alt+d`, `super+shift+space`).
+pub fn shortcut_to_handy_keys(raw: &str) -> String {
+    raw.split('+')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let lower = part.to_ascii_lowercase();
+            match lower.as_str() {
+                "control" | "ctrl" => "ctrl".to_string(),
+                "option" | "alt" => "alt".to_string(),
+                "shift" => "shift".to_string(),
+                "super" | "meta" | "win" | "command" | "cmd" | "cmdorctrl" => "super".to_string(),
+                "arrowup" => "up".to_string(),
+                "arrowdown" => "down".to_string(),
+                "arrowleft" => "left".to_string(),
+                "arrowright" => "right".to_string(),
+                other => other.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+fn emit_action(app: &AppHandle, action: &str, mode: &str, source: &str) {
+    let _ = app.emit(
+        "dictation-hotkey-action",
+        DictationHotkeyActionEvent {
+            action: action.to_string(),
+            mode: mode.to_string(),
+            source: source.to_string(),
+        },
+    );
+}
+
+fn is_recording_now(app: &AppHandle) -> bool {
+    app.try_state::<Arc<NativeAudioManager>>()
+        .map(|m| m.is_recording())
+        .unwrap_or(false)
+}
+
+pub struct DictationHotkeyManager {
+    tx: Mutex<Sender<CoordinatorCmd>>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+    available: AtomicBool,
+    registered: Arc<AtomicBool>,
+}
+
+impl DictationHotkeyManager {
+    pub fn new(app: AppHandle, initial_speech: &SpeechSettings) -> Self {
+        let (tx, rx) = mpsc::channel::<CoordinatorCmd>();
+        let available = match HotkeyManager::new() {
+            Ok(hk_manager) => {
+                let registered = Arc::new(AtomicBool::new(false));
+                let reg_clone = Arc::clone(&registered);
+                let mode = initial_speech.speech_trigger_mode.clone();
+                let hold_ms = initial_speech.hold_threshold_ms;
+                let handle = thread::spawn(move || {
+                    Self::worker_loop(rx, app, hk_manager, mode, hold_ms, reg_clone);
+                });
+                return Self {
+                    tx: Mutex::new(tx),
+                    thread: Mutex::new(Some(handle)),
+                    available: AtomicBool::new(true),
+                    registered,
+                };
+            }
+            Err(e) => {
+                log::warn!(
+                    "[DictationHotkey] handy-keys unavailable ({e}); falling back to tauri-plugin-global-shortcut"
+                );
+                false
+            }
+        };
+
+        Self {
+            tx: Mutex::new(tx),
+            thread: Mutex::new(None),
+            available: AtomicBool::new(available),
+            registered: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn is_registered(&self) -> bool {
+        self.available.load(Ordering::Acquire) && self.registered.load(Ordering::Acquire)
+    }
+
+    pub fn update_from_settings(&self, s: &AppSettings) -> bool {
+        if !self.available.load(Ordering::Acquire) {
+            return false;
+        }
+        let _ = self.tx.lock().unwrap().send(CoordinatorCmd::SyncMode {
+            trigger_mode: s.speech.speech_trigger_mode.clone(),
+            hold_threshold_ms: s.speech.hold_threshold_ms,
+        });
+
+        let raw = s.ui.dictation_hotkey.trim();
+        if raw.is_empty() {
+            let _ = self.tx.lock().unwrap().send(CoordinatorCmd::UnregisterHotkey);
+            self.registered.store(false, Ordering::Release);
+            return true;
+        }
+
+        let hk_str = shortcut_to_handy_keys(raw);
+        if hk_str.parse::<Hotkey>().is_err() {
+            log::warn!(
+                "[DictationHotkey] Cannot parse '{}' (converted '{}') for handy-keys; fallback to global-shortcut",
+                raw,
+                hk_str
+            );
+            let _ = self.tx.lock().unwrap().send(CoordinatorCmd::UnregisterHotkey);
+            self.registered.store(false, Ordering::Release);
+            return false;
+        }
+
+        let _ = self
+            .tx
+            .lock()
+            .unwrap()
+            .send(CoordinatorCmd::RegisterHotkey(hk_str));
+        true
+    }
+
+    pub fn shutdown(&self) {
+        let _ = self.tx.lock().unwrap().send(CoordinatorCmd::Shutdown);
+        if let Some(h) = self.thread.lock().unwrap().take() {
+            let _ = h.join();
+        }
+    }
+
+    fn handle_key_event(
+        app: &AppHandle,
+        state: &mut HotkeyRuntimeState,
+        pressed: bool,
+    ) {
+        let mode = state.trigger_mode.as_str();
+        let now = Instant::now();
+
+        match mode {
+            "vad" => {
+                if pressed {
+                    if let Some(prev) = state.last_press_time {
+                        if now.duration_since(prev) < DEBOUNCE {
+                            return;
+                        }
+                    }
+                    state.last_press_time = Some(now);
+                    emit_action(app, "toggle_vad", "vad", "handy_keys");
+                }
+            }
+            "toggle" => {
+                if pressed {
+                    if let Some(prev) = state.last_press_time {
+                        if now.duration_since(prev) < DEBOUNCE {
+                            return;
+                        }
+                    }
+                    state.last_press_time = Some(now);
+                    emit_action(app, "toggle", "toggle", "handy_keys");
+                }
+            }
+            "hold_or_toggle" => {
+                if pressed {
+                    // Cancel deferred release caused by OS key auto-repeat
+                    if state.pending_release.take().is_some() {
+                        return;
+                    }
+                    if let Some(prev) = state.last_press_time {
+                        if now.duration_since(prev) < DEBOUNCE {
+                            return;
+                        }
+                    }
+                    state.last_press_time = Some(now);
+
+                    if state.locked_session || is_recording_now(app) {
+                        state.locked_session = false;
+                        state.press_started_at = None;
+                        emit_action(app, "stop", "hold_or_toggle", "handy_keys");
+                    } else {
+                        state.press_started_at = Some(now);
+                        state.locked_session = false;
+                        emit_action(app, "start", "hold_or_toggle", "handy_keys");
+                    }
+                } else if state.press_started_at.is_some() {
+                    state.pending_release = Some(PendingRelease {
+                        deadline: now + RELEASE_GRACE,
+                        released_at: now,
+                    });
+                }
+            }
+            // Default: "push_to_talk"
+            _ => {
+                if pressed {
+                    if state.pending_release.take().is_some() {
+                        return;
+                    }
+                    if let Some(prev) = state.last_press_time {
+                        if now.duration_since(prev) < DEBOUNCE {
+                            return;
+                        }
+                    }
+                    state.last_press_time = Some(now);
+                    state.press_started_at = Some(now);
+                    emit_action(app, "start", "push_to_talk", "handy_keys");
+                } else if state.press_started_at.is_some() {
+                    state.pending_release = Some(PendingRelease {
+                        deadline: now + RELEASE_GRACE,
+                        released_at: now,
+                    });
+                }
+            }
+        }
+    }
+
+    fn flush_pending_release(app: &AppHandle, state: &mut HotkeyRuntimeState) {
+        let Some(pending) = state.pending_release.as_ref() else {
+            return;
+        };
+        if Instant::now() < pending.deadline {
+            return;
+        }
+        let pending = state.pending_release.take().unwrap();
+        let started = state.press_started_at.take();
+
+        if state.trigger_mode == "hold_or_toggle" {
+            let held_ms = started
+                .map(|s| pending.released_at.saturating_duration_since(s))
+                .unwrap_or_default();
+            if held_ms >= state.hold_threshold {
+                state.locked_session = false;
+                emit_action(app, "stop", "hold_or_toggle", "handy_keys");
+            } else {
+                // Quick tap -> lock session open until next press
+                state.locked_session = true;
+                emit_action(app, "locked", "hold_or_toggle", "handy_keys");
+            }
+        } else {
+            emit_action(app, "stop", "push_to_talk", "handy_keys");
+        }
+    }
+
+    fn worker_loop(
+        rx: mpsc::Receiver<CoordinatorCmd>,
+        app: AppHandle,
+        manager: HotkeyManager,
+        initial_mode: String,
+        initial_hold_ms: u32,
+        registered_flag: Arc<AtomicBool>,
+    ) {
+        let mut active_id: Option<handy_keys::HotkeyId> = None;
+        let mut state = HotkeyRuntimeState::new(initial_mode, initial_hold_ms);
+
+        loop {
+            while let Some(ev) = manager.try_recv() {
+                if active_id == Some(ev.id) {
+                    let pressed = ev.state == HotkeyState::Pressed;
+                    Self::handle_key_event(&app, &mut state, pressed);
+                }
+            }
+
+            Self::flush_pending_release(&app, &mut state);
+
+            match rx.recv_timeout(Duration::from_millis(12)) {
+                Ok(CoordinatorCmd::RegisterHotkey(hk_str)) => {
+                    if let Some(old_id) = active_id.take() {
+                        let _ = manager.unregister(old_id);
+                        registered_flag.store(false, Ordering::Release);
+                    }
+                    match hk_str.parse::<Hotkey>() {
+                        Ok(hk) => match manager.register(hk) {
+                            Ok(id) => {
+                                active_id = Some(id);
+                                registered_flag.store(true, Ordering::Release);
+                                log::info!("[DictationHotkey] Registered handy-keys: {hk_str}");
+                            }
+                            Err(e) => {
+                                log::warn!(
+                                    "[DictationHotkey] Register '{}' failed: {e}",
+                                    hk_str
+                                );
+                            }
+                        },
+                        Err(e) => {
+                            log::warn!("[DictationHotkey] Parse '{}' failed: {e}", hk_str);
+                        }
+                    }
+                }
+                Ok(CoordinatorCmd::UnregisterHotkey) => {
+                    if let Some(old_id) = active_id.take() {
+                        let _ = manager.unregister(old_id);
+                    }
+                    registered_flag.store(false, Ordering::Release);
+                }
+                Ok(CoordinatorCmd::SyncMode {
+                    trigger_mode,
+                    hold_threshold_ms,
+                }) => {
+                    state.trigger_mode = trigger_mode;
+                    state.hold_threshold =
+                        Duration::from_millis(hold_threshold_ms.clamp(120, 2000) as u64);
+                }
+                Ok(CoordinatorCmd::Shutdown) => {
+                    if let Some(old_id) = active_id.take() {
+                        let _ = manager.unregister(old_id);
+                    }
+                    registered_flag.store(false, Ordering::Release);
+                    break;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_visiglot_shortcuts_for_handy_keys() {
+        assert_eq!(shortcut_to_handy_keys("Control+Alt+D"), "ctrl+alt+d");
+        assert_eq!(shortcut_to_handy_keys("Super+Shift+Space"), "super+shift+space");
+        assert_eq!(shortcut_to_handy_keys("Alt+Q"), "alt+q");
+        assert!("ctrl+alt+d".parse::<Hotkey>().is_ok());
+        assert!("super+shift+space".parse::<Hotkey>().is_ok());
+    }
+}

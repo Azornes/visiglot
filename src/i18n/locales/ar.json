@@ -165,7 +165,12 @@
       "whisperMediumOpt": "Whisper Medium (متقدم ~769 م.ب)",
       "whisperSmallOpt": "Whisper Small (دقة عالية ~244 م.ب)",
       "whisperTinyOpt": "Whisper Tiny (فائق السرعة ~39 م.ب)",
-      "whisperVariantAria": "إصدار نموذج Whisper"
+      "whisperVariantAria": "إصدار نموذج Whisper",
+      "modePtt": "PTT",
+      "modeHoldToggle": "استمرار/نقر",
+      "holdToggleTooltip": "اضغط >= 350 مللي ثانية لـ PTT أو انقر سريعاً للتثبيت",
+      "modeToggle": "تبديل",
+      "toggleTooltip": "اضغط الاختصار مرة للبدء وأخرى للإيقاف"
     },
     "title": "التعرف على النص والترجمة الفورية",
     "captureFullScreen": "التقاط الشاشة كاملة",
@@ -500,7 +505,11 @@
     "dropImageOverlayDesc": "أسقط صورة واحدة للترجمة الفورية، أو صورتين فأكثر لفتح المعالجة الدفعية للقصص المصورة",
     "pastedImageProcessing": "جاري استخراج النص من الصورة: {{name}}...",
     "pastedImageDone": "اكتمل استخراج النص من الصورة",
-    "pastedImageError": "فشل استخراج النص من الصورة: {{error}}"
+    "pastedImageError": "فشل استخراج النص من الصورة: {{error}}",
+    "voiceStatusMicSilent": "التقط الميكروفون صمتاً رقمياً (تحقق من كتم الصوت أو الجهاز المحدد).",
+    "voiceStatusLocked": "تم تثبيت التسجيل — اضغط على اختصار الإملاء مرة أخرى للإيقاف والنسخ.",
+    "voiceStatusVadListening": "الاستماع المستمر VAD نشط — تحدث بشكل طبيعي...",
+    "voiceStatusVadStopped": "تم إيقاف الاستماع المستمر VAD."
   },
   "subtitles": {
     "title": "استوديو الترجمة",
@@ -1479,7 +1488,32 @@
     "tmEmptyState": "ذاكرة الترجمة فارغة. قم بترجمة عبارات في OCR أو الترجمة النصية لتعبئتها تلقائياً.",
     "tmNoSearchMatches": "لا توجد مدخلات في ذاكرة الترجمة تطابق البحث.",
     "tmHitsCount": "{{count}} مطابقة",
-    "tmShowMore": "عرض المزيد (متبقي {{remaining}})"
+    "tmShowMore": "عرض المزيد (متبقي {{remaining}})",
+    "speechDictationPipelineSection": "الإملاء و VAD والمعالجة اللاحقة",
+    "speechTriggerModeLabel": "وضع تفعيل الميكروفون",
+    "speechTriggerModeDesc": "كيفية عمل اختصار الإملاء العام والميكروفون أثناء التسجيل",
+    "speechModePushToTalk": "اضغط للتحدث (استمرار)",
+    "speechModeHoldOrToggle": "اضغط باستمرار أو انقر (هجين)",
+    "speechModeToggle": "تبديل (بدء/إيقاف)",
+    "speechModeVad": "استماع مستمر (VAD تلقائي)",
+    "speechHoldThresholdLabel": "عتبة النقر مقابل الضغط",
+    "speechHoldThresholdDesc": "الضغط الأقصر من هذا يبقي التسجيل مقفلاً حتى الضغطة التالية",
+    "speechNativeCaptureLabel": "التقاط الصوت الأصلي بـ Rust (WASAPI)",
+    "speechNativeCaptureDesc": "استخدام التقاط منخفض الكمون مع VAD ذكي وكتم تلقائي للنظام",
+    "speechVadBackendLabel": "كاشف النشاط الصوتي (VAD)",
+    "speechVadBackendDesc": "يزيل الصمت ويحفظ بداية الكلام قبل النسخ",
+    "speechVadAuto": "تلقائي (Silero GGUF -> Earshot)",
+    "speechRestoreClipboardLabel": "استعادة الحافظة بعد اللصق",
+    "speechRestoreClipboardDesc": "يعيد النصوص أو الصور السابقة في الحافظة بعد اللصق التلقائي",
+    "speechMuteWhileRecordingLabel": "كتم صوت النظام أثناء الإملاء",
+    "speechMuteWhileRecordingDesc": "يكتم مخرجات النظام مؤقتاً أثناء نشاط الميكروفون",
+    "speechRemoveFillersLabel": "إزالة كلمات الحشو",
+    "speechRemoveFillersDesc": "يزيل الحشو الصوتي (um, uh, hmm) من النص المنسوخ",
+    "speechCollapseStuttersLabel": "دمج التكرارات المتتالية",
+    "speechCollapseStuttersDesc": "يدمج التكرار غير المقصود لـ 3 كلمات فأكثر في كلمة واحدة",
+    "speechCustomWordsLabel": "قاموس مخصص ودقة المطابقة",
+    "speechCustomWordsDesc": "أسماء أو مصطلحات مفصولة بفواصل تُصحح صوتياً وباستخدام Levenshtein",
+    "speechWordThresholdLabel": "حد التسامح:"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe.",
@@ -3492,7 +3526,8 @@
       "builtinTts": "محرك تحويل النص إلى كلام المدمج",
       "needsVoiceModel": "يتطلب تنزيل نموذج صوتي",
       "needsKyutaiWeights": "يتطلب تنزيل أوزان Kyutai",
-      "httpServerRequired": "يتطلب خادم HTTP قيد التشغيل"
+      "httpServerRequired": "يتطلب خادم HTTP قيد التشغيل",
+      "localGgufReady": "محرك GGUF محلي + Silero VAD"
     },
     "badges": {
       "localOrApi": "محلي / API",
@@ -3575,7 +3610,9 @@
       "llmOllamaDesc": "ذكاء اصطناعي محلي خاص (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (خادم محلي :1234)",
       "llmLmStudioDesc": "خادم محلي بتسريع GPU لأي نموذج بصيغة GGUF",
-      "llmCustomDesc": "خادم متوافق مع OpenAI مُعد يدوياً (vLLM, LocalAI, Jan, LiteLLM, proxy)"
+      "llmCustomDesc": "خادم متوافق مع OpenAI مُعد يدوياً (vLLM, LocalAI, Jan, LiteLLM, proxy)",
+      "localGgufLabel": "GGUF محلي AI (Cohere / Parakeet / Nemotron / Whisper)",
+      "localGgufDesc": "تحويل كلام محلي دون إنترنت عبر transcribe.dll (Vulkan GPU / CPU) + Silero VAD + بث مباشر"
     },
     "categories": {
       "disabled": "معطّل",
@@ -3826,7 +3863,19 @@
       "httpTtsUrlLabel": "عنوان URL لخادم Kokoro / HTTP TTS",
       "httpTtsUrlHint": "متوافق مع خوادم Kokoro TTS وOllama والخوادم المتوافقة مع ElevenLabs.",
       "httpTtsModelLabel": "نموذج TTS",
-      "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف."
+      "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف.",
+      "localGgufModelLabel": "نموذج الكلام GGUF",
+      "localGgufCohereHint": "Cohere Transcribe Q8_0 (~1.6 GB) — أعلى دقة متعددة اللغات",
+      "localGgufNemotronHint": "NVIDIA Nemotron 3.5 Streaming 0.6B — معاينة نصية مباشرة أثناء التحدث",
+      "localGgufParakeetHint": "NVIDIA Parakeet TDT v3 0.6B — تعرف فائق السرعة لـ 25 لغة",
+      "localGgufCanaryHint": "NVIDIA Canary 1B v2 — نموذج متعدد اللغات عالي الدقة",
+      "localGgufWhisperTurboHint": "OpenAI Whisper Large v3 Turbo Q8_0 (~870 MB) — 99 لغة",
+      "localGgufWhisperSmallHint": "OpenAI Whisper Small Q8_0 (~270 MB) — نموذج خفيف وسريع دون اتصال",
+      "localGgufAutoHint": "يجرب Vulkan GPU أولاً ويعود تلقائياً إلى CPU عند الحاجة",
+      "localGgufGpuHint": "تفضيل تسريع Vulkan GPU عبر ggml-vulkan.dll",
+      "localGgufCpuHint": "فرض التشغيل على المعالج CPU فقط (SIMD / OpenMP)",
+      "localGgufDirLabel": "مجلد نماذج GGUF المحلية (اختياري)",
+      "localGgufReqDesc": "يحمل مكتبة transcribe.dll (Vulkan + CPU) و Silero VAD v6.2 وأوزان النموذج المحدد."
     },
     "displayMeta": {
       "deeplDesc": "مترجم عصبي احترافي يدعم الحسابات المجانية (:fx) وخطط DeepL Pro.",
@@ -3872,7 +3921,8 @@
       "pocketDesc": "مولّد كلام عصبي محلي فائق الخفة بأقل استهلاك للذاكرة.",
       "openaiTtsDesc": "تركيب صوتي توليدي في سحابة OpenAI (نماذج tts-1 وtts-1-hd).",
       "httpTtsTitle": "خادم HTTP TTS مخصص (Kokoro / Coqui / OpenAI)",
-      "httpTtsDesc": "تركيب كلام عبر خادم HTTP محلي أو بعيد متوافق مع معيار OpenAI Audio."
+      "httpTtsDesc": "تركيب كلام عبر خادم HTTP محلي أو بعيد متوافق مع معيار OpenAI Audio.",
+      "localGgufDesc": "استدلال GGUF محلي معزول يدعم Vulkan GPU و Silero VAD v6.2 والبث المباشر."
     }
   },
   "selectionBar": {

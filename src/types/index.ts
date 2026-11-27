@@ -240,7 +240,60 @@ export interface SpeechSettings {
   whistle_dll_path?: string;
   whisper_model_tier?: 'tiny' | 'base' | 'small' | 'medium' | 'large' | string;
   whisper_device?: 'cpu' | 'gpu' | string;
-  speech_trigger_mode?: 'push_to_talk' | 'vad' | string;
+  speech_trigger_mode?: 'push_to_talk' | 'toggle' | 'hold_or_toggle' | 'vad' | string;
+  native_capture_enabled?: boolean;
+  vad_backend?: 'auto' | 'silero' | 'earshot' | string;
+  restore_clipboard_after_paste?: boolean;
+  mute_while_recording?: boolean;
+  custom_words?: string[];
+  word_correction_threshold?: number;
+  filler_word_removal_enabled?: boolean;
+  collapse_stutters_enabled?: boolean;
+  local_asr_model?: string;
+  local_asr_device?: 'auto' | 'gpu' | 'cpu' | string;
+  local_asr_models_dir?: string;
+  hold_threshold_ms?: number;
+}
+
+export interface NativeAudioDevice {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
+export interface NativeMicLevelEvent {
+  rms: number;
+  peak: number;
+  bands: number[];
+  speech: boolean;
+}
+
+export interface NativeRecordingResult {
+  wav_base64: string;
+  duration_ms: number;
+  sample_count: number;
+  vad_backend: string;
+  input_silent: boolean;
+  stream_text?: string | null;
+}
+
+export interface NativeStreamTextEvent {
+  committed: string;
+  tentative: string;
+  text: string;
+}
+
+export interface NativeVadUtteranceEvent {
+  wav_base64: string;
+  duration_ms: number;
+  sample_count: number;
+  vad_backend: string;
+}
+
+export interface DictationHotkeyActionEvent {
+  action: 'start' | 'stop' | 'toggle' | 'locked' | 'toggle_vad' | string;
+  mode: string;
+  source: string;
 }
 
 export interface ChromeSpeechEvent {

@@ -165,7 +165,12 @@
       "whisperMediumOpt": "Whisper Medium (Expert ~769 MB)",
       "whisperSmallOpt": "Whisper Small (High accuracy ~244 MB)",
       "whisperTinyOpt": "Whisper Tiny (Ultra-fast ~39 MB)",
-      "whisperVariantAria": "Whisper model variant"
+      "whisperVariantAria": "Whisper model variant",
+      "modePtt": "PTT",
+      "modeHoldToggle": "Hold/Tap",
+      "holdToggleTooltip": "Hold >= 350ms for PTT or quick-tap to lock recording",
+      "modeToggle": "Toggle",
+      "toggleTooltip": "Press hotkey once to start, again to stop"
     },
     "title": "Screen OCR & Instant Translation",
     "captureFullScreen": "Full Screen Capture",
@@ -500,7 +505,11 @@
     "dropImageOverlayDesc": "Drop 1 image for instant OCR & translation, or 2+ images to open Batch Comics OCR",
     "pastedImageProcessing": "Running OCR on image: {{name}}...",
     "pastedImageDone": "Image OCR completed",
-    "pastedImageError": "Image OCR failed: {{error}}"
+    "pastedImageError": "Image OCR failed: {{error}}",
+    "voiceStatusMicSilent": "Microphone captured digital silence (check mute switch or input device).",
+    "voiceStatusLocked": "Recording locked on — press dictation hotkey again to stop and transcribe.",
+    "voiceStatusVadListening": "Continuous VAD listening active — speak naturally...",
+    "voiceStatusVadStopped": "Continuous VAD listening stopped."
   },
   "subtitles": {
     "title": "Subtitle Studio",
@@ -1479,7 +1488,32 @@
     "tmEmptyState": "Translation Memory is empty. Translate phrases in OCR or Subtitles to populate it automatically.",
     "tmNoSearchMatches": "No Translation Memory entries match your filter.",
     "tmHitsCount": "{{count}} hits",
-    "tmShowMore": "Show more ({{remaining}} remaining)"
+    "tmShowMore": "Show more ({{remaining}} remaining)",
+    "speechDictationPipelineSection": "Dictation, VAD & Post-Processing",
+    "speechTriggerModeLabel": "Activation Trigger Mode",
+    "speechTriggerModeDesc": "How the global dictation hotkey and microphone behave during capture",
+    "speechModePushToTalk": "Push-to-Talk (Hold)",
+    "speechModeHoldOrToggle": "Hold or Tap (Hybrid)",
+    "speechModeToggle": "Toggle (Press Start/Stop)",
+    "speechModeVad": "Continuous (Auto VAD)",
+    "speechHoldThresholdLabel": "Tap vs. Hold Threshold",
+    "speechHoldThresholdDesc": "Holds shorter than this keep recording locked until the next press",
+    "speechNativeCaptureLabel": "Native Rust Audio Capture (WASAPI)",
+    "speechNativeCaptureDesc": "Use low-latency native microphone capture with Smoothed VAD and auto mute",
+    "speechVadBackendLabel": "Voice Activity Detection (VAD)",
+    "speechVadBackendDesc": "Filters silence and pre-rolls speech onset before transcription",
+    "speechVadAuto": "Auto (Silero GGUF -> Earshot)",
+    "speechRestoreClipboardLabel": "Restore Clipboard After Paste",
+    "speechRestoreClipboardDesc": "Restores previous clipboard text/images after dictating into an external window",
+    "speechMuteWhileRecordingLabel": "Mute System Audio While Dictating",
+    "speechMuteWhileRecordingDesc": "Temporarily mutes system output while microphone recording is active",
+    "speechRemoveFillersLabel": "Remove Filler Words",
+    "speechRemoveFillersDesc": "Strips vocal fillers (um, uh, hmm, yyy, eee) from recognized text",
+    "speechCollapseStuttersLabel": "Collapse Repeated Stutters",
+    "speechCollapseStuttersDesc": "Merges accidental 3+ word repetitions into a single clean word",
+    "speechCustomWordsLabel": "Custom Dictionary & Tolerance",
+    "speechCustomWordsDesc": "Comma-separated domain names/acronyms corrected via phonetic & Levenshtein matching",
+    "speechWordThresholdLabel": "Match tolerance:"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe executable.",
@@ -3492,7 +3526,8 @@
       "builtinTts": "Built-in speech synthesis engine",
       "needsVoiceModel": "Requires voice model download",
       "needsKyutaiWeights": "Requires Kyutai weights download",
-      "httpServerRequired": "Requires running HTTP server"
+      "httpServerRequired": "Requires running HTTP server",
+      "localGgufReady": "Local GGUF ASR + Silero VAD"
     },
     "badges": {
       "localOrApi": "LOCAL / API",
@@ -3575,7 +3610,9 @@
       "llmOllamaDesc": "Private local AI (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (Local server :1234)",
       "llmLmStudioDesc": "Local GPU-accelerated server for any GGUF model",
-      "llmCustomDesc": "Manually configured OpenAI-compatible server (vLLM, LocalAI, Jan, LiteLLM, proxy)"
+      "llmCustomDesc": "Manually configured OpenAI-compatible server (vLLM, LocalAI, Jan, LiteLLM, proxy)",
+      "localGgufLabel": "Local GGUF AI (Cohere / Parakeet / Nemotron / Whisper)",
+      "localGgufDesc": "Offline neural STT via transcribe.dll (Vulkan GPU / CPU) + Silero VAD + Live Streaming"
     },
     "categories": {
       "disabled": "Disabled",
@@ -3826,7 +3863,19 @@
       "httpTtsUrlLabel": "Kokoro / HTTP TTS Server URL",
       "httpTtsUrlHint": "Compatible with local Kokoro TTS, Ollama, and ElevenLabs-compatible servers.",
       "httpTtsModelLabel": "TTS Model",
-      "httpTtsModelHint": "Model identifier on the target HTTP TTS server."
+      "httpTtsModelHint": "Model identifier on the target HTTP TTS server.",
+      "localGgufModelLabel": "GGUF Speech Model",
+      "localGgufCohereHint": "Cohere Transcribe Q8_0 (~1.6 GB) — top multilingual accuracy including Polish & English",
+      "localGgufNemotronHint": "NVIDIA Nemotron 3.5 Streaming 0.6B — real-time token streaming preview while you speak",
+      "localGgufParakeetHint": "NVIDIA Parakeet TDT v3 0.6B — ultra-fast offline ASR across 25 European languages",
+      "localGgufCanaryHint": "NVIDIA Canary 1B v2 — high-precision multilingual ASR",
+      "localGgufWhisperTurboHint": "OpenAI Whisper Large v3 Turbo Q8_0 (~870 MB) — 99 languages",
+      "localGgufWhisperSmallHint": "OpenAI Whisper Small Q8_0 (~270 MB) — lightweight & fast offline model",
+      "localGgufAutoHint": "Tries Vulkan GPU first and automatically falls back to CPU if unavailable",
+      "localGgufGpuHint": "Prefer Vulkan GPU acceleration via ggml-vulkan.dll",
+      "localGgufCpuHint": "Force CPU SIMD / OpenMP execution",
+      "localGgufDirLabel": "Local GGUF Models Directory (optional)",
+      "localGgufReqDesc": "Downloads prebuilt transcribe.dll (Vulkan + CPU), Silero VAD v6.2, and selected GGUF ASR weights."
     },
     "displayMeta": {
       "deeplDesc": "Professional neural translator supporting free (:fx) accounts and DeepL Pro plans.",
@@ -3872,7 +3921,8 @@
       "pocketDesc": "Ultra-lightweight offline neural speech generator with minimal memory usage.",
       "openaiTtsDesc": "Generative voice synthesis in OpenAI Cloud (tts-1 and tts-1-hd models).",
       "httpTtsTitle": "Custom HTTP TTS Server (Kokoro / Coqui / OpenAI)",
-      "httpTtsDesc": "Speech synthesis via a local or remote OpenAI Audio-compatible HTTP server."
+      "httpTtsDesc": "Speech synthesis via a local or remote OpenAI Audio-compatible HTTP server.",
+      "localGgufDesc": "Isolated local GGUF inference supporting Vulkan GPU, Silero VAD v6.2, and live streaming."
     }
   },
   "selectionBar": {

@@ -360,6 +360,38 @@ pub(super) fn check_model_status_impl(
                 resolved_binary_path: found_exe.map(|p| p.to_string_lossy().to_string()),
             })
         }
+        "transcribe" => {
+            let requested = if model_id.trim().is_empty() {
+                settings_manager.get().speech.local_asr_model
+            } else {
+                model_id.trim().to_string()
+            };
+            let model_fname = crate::speech::resolve_local_gguf_filename(&requested);
+            let f_model = check_file_info(&dir.join(model_fname));
+            let f_vad = check_file_info(&dir.join("silero-vad-v6.2-F32.gguf"));
+            let dll_path = crate::speech::transcribe_ffi::find_runtime_dll(Some(&dir));
+            let f_dll = dll_path
+                .as_deref()
+                .map(check_file_info)
+                .unwrap_or_else(|| check_file_info(&dir.join("runtime").join("transcribe.dll")));
+
+            let total_size = f_model.size_bytes.unwrap_or(0)
+                + f_vad.size_bytes.unwrap_or(0)
+                + f_dll.size_bytes.unwrap_or(0);
+            let installed = f_model.exists && dll_path.is_some();
+
+            Ok(ModelStatus {
+                engine,
+                model_id: requested,
+                installed,
+                destination_dir: dir.to_string_lossy().to_string(),
+                files: vec![f_model, f_vad, f_dll],
+                total_size_bytes: total_size,
+                has_binary: dll_path.is_some(),
+                binary_name: Some("transcribe.dll".to_string()),
+                resolved_binary_path: dll_path.map(|p| p.to_string_lossy().to_string()),
+            })
+        }
         "capture2text" | "capture2text_ocr" => {
             let app_settings = settings_manager.get();
             let found_exe = find_capture2text_exe(&dir, Some(&app_settings), true);
