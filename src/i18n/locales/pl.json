@@ -901,7 +901,14 @@
     "dubStopRowTooltip": "Zatrzymaj odtwarzanie audio",
     "dubRetryRowTooltip": "Ponów generowanie audio dla tego wiersza",
     "dubGenerateRowTooltip": "Wygeneruj audio dubbingu dla tego wiersza",
-    "toggleDubbingColumns": "Pokaż/ukryj kolumny dubbingu (Mówca, Głos, Audio)"
+    "toggleDubbingColumns": "Pokaż/ukryj kolumny dubbingu (Mówca, Głos, Audio)",
+    "dubbingTabTimeline": "Oś czasu",
+    "dubbingTabRow": "Wiersz #{{row}}",
+    "dubbingTabSpeakers": "Mówcy ({{count}})",
+    "dubbingTabExport": "Eksport i Miks",
+    "dubbingMenuRows": "Wiersze",
+    "dubbingMenuQa": "Jakość i Czas",
+    "dubbingMenuProject": "Projekt"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -4267,6 +4274,21 @@
     "exportDiagnostics": "Eksportuj diagnostykę",
     "diagnosticsExported": "Wyeksportowano zanonimizowany raport diagnostyczny JSON.",
     "downloadMissing": "Pobierz brakujące ({{count}})",
-    "allModelsInstalled": "Wszystkie modele możliwe do pobrania z katalogu są już zainstalowane."
+    "allModelsInstalled": "Wszystkie modele możliwe do pobrania z katalogu są już zainstalowane.",
+    "expandAll": "Rozwiń wszystkie",
+    "collapseAll": "Zwiń wszystkie",
+    "groupInstalledCount": "{{installed}}/{{total}} pobranych",
+    "showMoreVariants": "Pokaż pozostałe warianty ({{count}})",
+    "hideMoreVariants": "Ukryj dodatkowe warianty",
+    "colModel": "Model",
+    "colDisk": "Dysk",
+    "colVram": "VRAM",
+    "colActions": "Status i akcje",
+    "runtimeMissingHint": "Zainstaluj środowisko powyżej, aby załadować ten model.",
+    "capabilities": {
+      "transcribe": "ASR",
+      "synthesize": "TTS",
+      "align": "Align"
+    }
   }
 }

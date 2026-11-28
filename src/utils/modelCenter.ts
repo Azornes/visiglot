@@ -8,6 +8,27 @@ import type {
 
 export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'installed';
 
+export interface ModelBackendMeta {
+  backend: string;
+  displayName: string;
+  runtime: string;
+  capabilities: string[];
+}
+
+export interface ModelInventoryGroup {
+  backend: string;
+  displayName: string;
+  runtime: string;
+  package: string;
+  capabilities: string[];
+  runtimeAvailable: boolean;
+  primaryItems: RuntimeModelInventoryItem[];
+  secondaryItems: RuntimeModelInventoryItem[];
+  allItems: RuntimeModelInventoryItem[];
+  installedCount: number;
+  loadedCount: number;
+}
+
 export function formatModelBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) {
     return '—';
@@ -115,9 +136,11 @@ export function filterInventoryItems(
     if (filter === 'align' && !item.capabilities.includes('align')) return false;
     if (filter === 'installed' && !item.downloaded && !item.loaded) return false;
     if (!q) return true;
+    const backendDisplayName = getModelBackendMeta(item.backend).displayName.toLowerCase();
     return (
       item.displayName.toLowerCase().includes(q) ||
       item.backend.toLowerCase().includes(q) ||
+      backendDisplayName.includes(q) ||
       item.configuredReference.toLowerCase().includes(q) ||
       item.package.toLowerCase().includes(q)
     );
@@ -148,4 +171,128 @@ export function summarizeModelInventory(items: readonly RuntimeModelInventoryIte
     totalDiskBytes,
     estimatedVramGb,
   };
+}
+
+export function getModelBackendMeta(backend: string): ModelBackendMeta {
+  const backendsMap = (sharedCatalog as { backends?: Record<string, Record<string, unknown>> }).backends ?? {};
+  const meta = backendsMap[backend] ?? {};
+  return {
+    backend,
+    displayName: typeof meta.displayName === 'string' && meta.displayName.trim() ? meta.displayName : backend,
+    runtime: typeof meta.runtime === 'string' && meta.runtime.trim() ? meta.runtime : 'python',
+    capabilities: Array.isArray(meta.capabilities) ? meta.capabilities.map((c) => String(c)) : [],
+  };
+}
+
+export function formatModelRowTitle(displayName: string): string {
+  return displayName
+    .replace(/\s+—\s+download from Hugging Face$/i, '')
+    .replace(/\s+—\s+local project model$/i, ' (local)')
+    .trim();
+}
+
+export function isRedundantCatalogEntry(
+  item: RuntimeModelInventoryItem,
+  catalogMeta?: RuntimeModelCatalogItem
+): boolean {
+  if (item.downloaded || item.loaded) return false;
+  const ref = item.configuredReference;
+  if (
+    catalogMeta?.group === 'Local project models' ||
+    ref.startsWith('models\\') ||
+    ref.startsWith('models/')
+  ) {
+    return true;
+  }
+  if (item.backend === 'whisper' && (ref === 'large' || ref === 'turbo')) {
+    return true;
+  }
+  return false;
+}
+
+export function isSecondaryModelVariant(
+  item: RuntimeModelInventoryItem,
+  catalogMeta?: RuntimeModelCatalogItem
+): boolean {
+  if (item.downloaded || item.loaded) return false;
+  if (item.backend === 'whisper') {
+    return catalogMeta?.group === 'English and distilled' || item.configuredReference === 'large-v1';
+  }
+  if (item.backend === 'crisperwhisper') {
+    return catalogMeta?.group === 'Pro models' || item.configuredReference.endsWith('_pro');
+  }
+  return false;
+}
+
+const BACKEND_DISPLAY_ORDER = [
+  'qwen3-asr',
+  'whisper',
+  'crisperwhisper',
+  'qwen3-forced-aligner',
+  'dots-tts',
+  'fish-speech',
+  'voxcpm',
+  'audiocpp',
+];
+
+export function groupInventoryByBackend(
+  items: readonly RuntimeModelInventoryItem[],
+  catalogByRef: ReadonlyMap<string, RuntimeModelCatalogItem>,
+  options?: {
+    includeRedundant?: boolean;
+    activeDownloadKeys?: ReadonlySet<string>;
+  }
+): ModelInventoryGroup[] {
+  const includeRedundant = options?.includeRedundant ?? false;
+  const activeDownloadKeys = options?.activeDownloadKeys;
+  const grouped = new Map<string, ModelInventoryGroup>();
+
+  for (const item of items) {
+    const key = `${item.backend}::${item.configuredReference}`;
+    const catalogMeta = catalogByRef.get(key);
+    const isActiveDownload = activeDownloadKeys?.has(key) ?? false;
+
+    if (!includeRedundant && !isActiveDownload && isRedundantCatalogEntry(item, catalogMeta)) {
+      continue;
+    }
+
+    let group = grouped.get(item.backend);
+    if (!group) {
+      const backendMeta = getModelBackendMeta(item.backend);
+      group = {
+        backend: item.backend,
+        displayName: backendMeta.displayName,
+        runtime: backendMeta.runtime,
+        package: item.package,
+        capabilities: item.capabilities.length > 0 ? item.capabilities : backendMeta.capabilities,
+        runtimeAvailable: item.runtimeAvailable,
+        primaryItems: [],
+        secondaryItems: [],
+        allItems: [],
+        installedCount: 0,
+        loadedCount: 0,
+      };
+      grouped.set(item.backend, group);
+    }
+
+    group.runtimeAvailable = group.runtimeAvailable || item.runtimeAvailable;
+    if (item.downloaded) group.installedCount += 1;
+    if (item.loaded) group.loadedCount += 1;
+    group.allItems.push(item);
+
+    if (!isActiveDownload && isSecondaryModelVariant(item, catalogMeta)) {
+      group.secondaryItems.push(item);
+    } else {
+      group.primaryItems.push(item);
+    }
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => {
+    const idxA = BACKEND_DISPLAY_ORDER.indexOf(a.backend);
+    const idxB = BACKEND_DISPLAY_ORDER.indexOf(b.backend);
+    const rankA = idxA === -1 ? Number.MAX_SAFE_INTEGER : idxA;
+    const rankB = idxB === -1 ? Number.MAX_SAFE_INTEGER : idxB;
+    if (rankA !== rankB) return rankA - rankB;
+    return a.displayName.localeCompare(b.displayName);
+  });
 }
