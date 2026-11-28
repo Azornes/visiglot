@@ -893,7 +893,15 @@
     "dubRegenerateSelectedTooltip": "Ausgewählte Zeilen ohne Audio-Cache neu synthetisieren",
     "dubbingApplyDefaultVoiceBtn": "Standardstimme",
     "dubbingApplyDefaultVoiceTooltip": "Ausgewählte Zeilen auf Standardstimme zurücksetzen",
-    "dubbingAppliedDefaultVoiceStatus": "Standardstimme ({{voice}}) auf {{count}} Zeile(n) angewendet."
+    "dubbingAppliedDefaultVoiceStatus": "Standardstimme ({{voice}}) auf {{count}} Zeile(n) angewendet.",
+    "colSpeakerVoice": "Sprecher / Stimme",
+    "colDubStatus": "Status / ASR",
+    "colDubAudio": "Audio",
+    "dubPlayRowTooltip": "Generiertes Synchron-Audio für diese Zeile abspielen",
+    "dubStopRowTooltip": "Wiedergabe stoppen",
+    "dubRetryRowTooltip": "Audio-Generierung für diese Zeile erneut versuchen",
+    "dubGenerateRowTooltip": "Synchron-Audio für diese Zeile generieren",
+    "toggleDubbingColumns": "Synchron-Spalten umschalten (Sprecher, Stimme, Audio)"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",

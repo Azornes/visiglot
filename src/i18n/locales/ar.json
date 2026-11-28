@@ -893,7 +893,15 @@
     "dubRegenerateSelectedTooltip": "إعادة توليد الأسطر المحددة مع تجاوز الذاكرة المؤقتة",
     "dubbingApplyDefaultVoiceBtn": "الصوت الافتراضي",
     "dubbingApplyDefaultVoiceTooltip": "تطبيق الصوت الافتراضي وإزالة التخصيصات للأسطر المحددة",
-    "dubbingAppliedDefaultVoiceStatus": "تم تطبيق الصوت الافتراضي ({{voice}}) على {{count}} سطر."
+    "dubbingAppliedDefaultVoiceStatus": "تم تطبيق الصوت الافتراضي ({{voice}}) على {{count}} سطر.",
+    "colSpeakerVoice": "المتحدث / الصوت",
+    "colDubStatus": "الحالة / ASR",
+    "colDubAudio": "الصوت",
+    "dubPlayRowTooltip": "تشغيل الصوت المدبلج المولد لهذا السطر",
+    "dubStopRowTooltip": "إيقاف التشغيل",
+    "dubRetryRowTooltip": "إعادة محاولة توليد الصوت لهذا السطر",
+    "dubGenerateRowTooltip": "توليد صوت الدبلجة لهذا السطر",
+    "toggleDubbingColumns": "تبديل أعمدة الدبلجة (المتحدث، الصوت، التشغيل)"
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",

@@ -1746,7 +1746,11 @@ export const SubtitleView = memo(({
           onManualInputSelected={handleManualInputSelected}
           onBulkPasteFromIndex={handleBulkPasteFromIndex}
           onClearAllTranslations={handleClearAllTranslations}
+          showDubbingColumns={showDubbingPanel}
+          playingDubRowIndex={dubbing.playingRowIndex}
           onPlayDubAudio={dubbing.handlePlayRowAudio}
+          onStopDubAudio={dubbing.handleStopPlayback}
+          onGenerateSingleDubRow={(idx) => dubbing.handleRetryDubbingIndices([idx])}
           qaIssuesByRow={qaIssuesByRow}
         />
       ) : (

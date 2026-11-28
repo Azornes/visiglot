@@ -6,6 +6,9 @@ import {
   ArrowDown,
   Trash2,
   Play,
+  RotateCcw,
+  Mic,
+  Square as StopSquare,
   CheckSquare,
   Square,
   MinusSquare,
@@ -36,7 +39,11 @@ interface SubtitleTableViewProps {
   onManualInputSelected?: (indices: number[]) => void;
   onBulkPasteFromIndex?: (index: number) => void;
   onClearAllTranslations?: () => void;
+  showDubbingColumns?: boolean;
+  playingDubRowIndex?: number | null;
   onPlayDubAudio?: (index: number) => void;
+  onStopDubAudio?: () => void;
+  onGenerateSingleDubRow?: (index: number) => void;
   qaIssuesByRow?: Map<number, SubtitleQaIssue[]>;
 }
 
@@ -56,11 +63,16 @@ export const SubtitleTableView = memo(({
   onManualInputSelected,
   onBulkPasteFromIndex,
   onClearAllTranslations,
+  showDubbingColumns = false,
+  playingDubRowIndex = null,
   onPlayDubAudio,
+  onStopDubAudio,
+  onGenerateSingleDubRow,
   qaIssuesByRow,
 }: SubtitleTableViewProps) => {
   const { t } = useTranslation();
 
+  const [manualDubColumns, setManualDubColumns] = useState(false);
   const [editingCell, setEditingCell] = useState<{
     index: number;
     field: 'original' | 'translated';
@@ -385,6 +397,26 @@ export const SubtitleTableView = memo(({
     return entries.filter((e) => lookup.has(e.index));
   }, [effectiveIndices, selectedIndices.length, selectedSet, entries]);
 
+  const hasAnyDubData = useMemo(
+    () =>
+      entries.some((e) =>
+        Boolean(
+          e.audio_file ||
+            e.speaker ||
+            e.voice_name ||
+            e.dub_status ||
+            e.dub_error ||
+            (e.verification_score !== undefined && e.verification_score !== null)
+        )
+      ),
+    [entries]
+  );
+
+  const showDubCols = Boolean(showDubbingColumns || manualDubColumns || hasAnyDubData);
+  const gridColsClass = showDubCols
+    ? 'grid-cols-[54px_155px_minmax(0,1fr)_minmax(0,1fr)_135px_130px_140px]'
+    : 'grid-cols-[54px_180px_1fr_1fr]';
+
   return (
     <div
       tabIndex={0}
@@ -397,7 +429,9 @@ export const SubtitleTableView = memo(({
       className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col focus:outline-none focus:border-[var(--accent)] shadow-sm"
     >
       {/* Table Header (Agent Monitor Style) */}
-      <div className="grid grid-cols-[54px_180px_1fr_1fr] bg-[var(--panel)] text-[11px] font-semibold text-[var(--fg-dim)] uppercase tracking-wider py-1.5 px-2.5 border-b border-[var(--border)] select-none items-center">
+      <div
+        className={`grid ${gridColsClass} gap-x-1.5 bg-[var(--panel)] text-[11px] font-semibold text-[var(--fg-dim)] uppercase tracking-wider py-1.5 px-2.5 border-b border-[var(--border)] select-none items-center`}
+      >
         <div className="flex items-center justify-center">
           <button
             type="button"
@@ -427,7 +461,32 @@ export const SubtitleTableView = memo(({
         </div>
         <div>{t('subtitles.colStart', { defaultValue: 'Time (Start → End)' })}</div>
         <div>{t('subtitles.colOriginal', { defaultValue: 'Original Text' })}</div>
-        <div>{t('subtitles.colTranslation', { defaultValue: 'Translated Text' })}</div>
+        <div className="flex items-center justify-between gap-1 pe-1">
+          <span className="truncate">{t('subtitles.colTranslation', { defaultValue: 'Translated Text' })}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setManualDubColumns((prev) => !prev);
+            }}
+            className={`p-0.5 rounded transition cursor-pointer ${
+              showDubCols
+                ? 'text-[var(--accent)] bg-[var(--accent)]/15'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]'
+            }`}
+            title={t('subtitles.toggleDubbingColumns')}
+            aria-label={t('subtitles.toggleDubbingColumns')}
+          >
+            <Volume2 size={12} />
+          </button>
+        </div>
+        {showDubCols && (
+          <>
+            <div className="truncate">{t('subtitles.colSpeakerVoice')}</div>
+            <div className="truncate">{t('subtitles.colDubStatus')}</div>
+            <div className="truncate text-center">{t('subtitles.colDubAudio')}</div>
+          </>
+        )}
       </div>
 
       {/* Table Body (Virtualized Window) */}
@@ -477,6 +536,7 @@ export const SubtitleTableView = memo(({
               {visibleEntries.map((entry) => {
                 const isSelected = selectedSet.has(entry.index);
                 const isTranslating = activeTranslatingSet.has(entry.index);
+                const isPlayingThis = playingDubRowIndex === entry.index;
 
                 // Row background color based on status (Agent Monitor palette)
                 let rowStyle = 'hover:bg-[var(--panel-hover)]';
@@ -494,6 +554,10 @@ export const SubtitleTableView = memo(({
 
                 const rowIssues = qaIssuesByRow?.get(entry.index);
                 const hasQaError = rowIssues?.some((i) => i.severity === 'error');
+                const asrPct =
+                  entry.verification_score !== undefined && entry.verification_score !== null
+                    ? Math.round(entry.verification_score * 100)
+                    : null;
 
                 return (
                   <div
@@ -502,12 +566,12 @@ export const SubtitleTableView = memo(({
                     onClick={(e) => handleRowClick(entry.index, e)}
                     onContextMenu={(e) => handleRowContextMenu(entry.index, undefined, e)}
                     style={{ height: `${ROW_HEIGHT}px` }}
-                    className={`grid grid-cols-[54px_180px_1fr_1fr] px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
+                    className={`grid ${gridColsClass} gap-x-1.5 px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
                   >
                     {/* Index + QA / Dubbing Audio badge */}
                     <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
                       <span>{entry.index}</span>
-                      {entry.audio_file && (
+                      {!showDubCols && entry.audio_file && (
                         <span
                           title={`${entry.audio_duration?.toFixed(2) ?? '?'}s ${entry.timing_quality || ''}`}
                           className="inline-flex items-center"
@@ -552,7 +616,7 @@ export const SubtitleTableView = memo(({
                       onContextMenu={(e) =>
                         handleRowContextMenu(entry.index, 'original', e)
                       }
-                      className="pr-3 text-[var(--fg)] truncate select-text content-font"
+                      className="pr-2 text-[var(--fg)] truncate select-text content-font"
                       title={entry.original_text}
                     >
                       {editingCell?.index === entry.index &&
@@ -582,8 +646,12 @@ export const SubtitleTableView = memo(({
                       onContextMenu={(e) =>
                         handleRowContextMenu(entry.index, 'translated', e)
                       }
-                      className="pr-2 truncate select-text content-font"
-                      title={entry.translated_text}
+                      className="pr-1 truncate select-text content-font"
+                      title={
+                        entry.transcribed_text
+                          ? `${entry.translated_text}\n\nASR: ${entry.transcribed_text}`
+                          : entry.translated_text
+                      }
                     >
                       {editingCell?.index === entry.index &&
                       editingCell?.field === 'translated' ? (
@@ -613,6 +681,136 @@ export const SubtitleTableView = memo(({
                         </span>
                       )}
                     </div>
+
+                    {showDubCols && (
+                      <>
+                        {/* Speaker / Voice */}
+                        <div className="flex items-center gap-1 min-w-0 text-[10.5px]">
+                          {entry.speaker ? (
+                            <span
+                              title={entry.speaker}
+                              className="px-1 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)] truncate max-w-[65px]"
+                            >
+                              {entry.speaker}
+                            </span>
+                          ) : null}
+                          <span
+                            title={entry.voice_name || 'default'}
+                            className="text-[var(--fg-dim)] truncate"
+                          >
+                            {entry.voice_name || 'default'}
+                          </span>
+                        </div>
+
+                        {/* Status / Timing / ASR % */}
+                        <div className="flex items-center gap-1 min-w-0 text-[10px]">
+                          <span
+                            title={entry.dub_error || entry.timing_quality || undefined}
+                            className="px-1.5 py-0.5 rounded font-medium truncate"
+                            style={{
+                              backgroundColor:
+                                entry.dub_status === 'failed'
+                                  ? 'color-mix(in srgb, var(--c-errored) 16%, transparent)'
+                                  : entry.dub_status === 'processing'
+                                    ? 'color-mix(in srgb, var(--c-processing) 16%, transparent)'
+                                    : entry.audio_file
+                                      ? 'color-mix(in srgb, var(--c-working) 16%, transparent)'
+                                      : 'var(--control-bg)',
+                              color:
+                                entry.dub_status === 'failed'
+                                  ? 'var(--c-errored)'
+                                  : entry.dub_status === 'processing'
+                                    ? 'var(--c-processing)'
+                                    : entry.audio_file
+                                      ? 'var(--c-working)'
+                                      : 'var(--fg-dim)',
+                            }}
+                          >
+                            {entry.dub_status || (entry.audio_file ? 'done' : 'idle')}
+                          </span>
+                          {asrPct !== null && (
+                            <span
+                              title={entry.transcribed_text || undefined}
+                              className="px-1 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)] font-mono"
+                            >
+                              {asrPct}%
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Audio Play/Stop, Duration & Row Generate/Retry */}
+                        <div
+                          className="flex items-center justify-center gap-1 min-w-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {entry.audio_file ? (
+                            <>
+                              <button
+                                type="button"
+                                data-testid={`sub-row-play-${entry.index}`}
+                                onClick={() => {
+                                  if (isPlayingThis) {
+                                    onStopDubAudio?.();
+                                  } else {
+                                    onSelectIndex(entry.index, false, false);
+                                    onPlayDubAudio?.(entry.index);
+                                  }
+                                }}
+                                title={
+                                  isPlayingThis
+                                    ? t('subtitles.dubStopRowTooltip')
+                                    : t('subtitles.dubPlayRowTooltip')
+                                }
+                                className="p-1 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] cursor-pointer transition"
+                              >
+                                {isPlayingThis ? (
+                                  <StopSquare size={11} style={{ color: 'var(--c-errored)' }} />
+                                ) : (
+                                  <Play size={11} style={{ color: 'var(--c-working)' }} />
+                                )}
+                              </button>
+                              <span
+                                title={`${entry.audio_duration?.toFixed(2) ?? '?'}s · ${entry.timing_quality || 'ok'}`}
+                                className="text-[10.5px] font-mono tabular-nums"
+                                style={{
+                                  color:
+                                    entry.timing_quality === 'too-long' ||
+                                    entry.audio_quality === 'critical'
+                                      ? 'var(--c-errored)'
+                                      : entry.timing_quality === 'needs-speedup'
+                                        ? 'var(--c-awaiting_permission)'
+                                        : 'var(--fg-dim)',
+                                }}
+                              >
+                                {entry.audio_duration != null ? `${entry.audio_duration.toFixed(1)}s` : '✓'}
+                              </span>
+                            </>
+                          ) : entry.dub_status === 'failed' ? (
+                            onGenerateSingleDubRow && (
+                              <button
+                                type="button"
+                                onClick={() => onGenerateSingleDubRow(entry.index)}
+                                title={entry.dub_error || t('subtitles.dubRetryRowTooltip')}
+                                className="p-1 rounded border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 hover:bg-[var(--c-errored)]/20 cursor-pointer"
+                              >
+                                <RotateCcw size={11} style={{ color: 'var(--c-errored)' }} />
+                              </button>
+                            )
+                          ) : (
+                            onGenerateSingleDubRow && (
+                              <button
+                                type="button"
+                                onClick={() => onGenerateSingleDubRow(entry.index)}
+                                title={t('subtitles.dubGenerateRowTooltip')}
+                                className="p-1 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] cursor-pointer text-[var(--fg-dim)] hover:text-[var(--accent)]"
+                              >
+                                <Mic size={11} />
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })}
