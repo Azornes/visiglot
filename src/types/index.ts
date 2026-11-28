@@ -471,6 +471,7 @@ export interface TtsSettings {
   use_gpu?: boolean;
   gpu_device?: number | null;
   audiocpp_backend?: string;
+  prefer_audiocpp?: boolean;
   cpu_expert_layers?: number;
   auto_release_models?: boolean;
   reference_audio_path?: string;

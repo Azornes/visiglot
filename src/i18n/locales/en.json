@@ -888,7 +888,12 @@
     "dubbingInsertBelowBtn": "+ Row Below",
     "dubbingValidationBlockedTitle": "Generation blocked — fix these issues first:",
     "dubbingRowSpeakerPlaceholder": "Speaker (e.g. Narrator)",
-    "dubbingRowRefAudioPlaceholder": "Row reference audio WAV..."
+    "dubbingRowRefAudioPlaceholder": "Row reference audio WAV...",
+    "dubRegenerateSelectedBtn": "Regenerate Selected",
+    "dubRegenerateSelectedTooltip": "Re-synthesize selected lines bypassing audio cache",
+    "dubbingApplyDefaultVoiceBtn": "Default Voice",
+    "dubbingApplyDefaultVoiceTooltip": "Reset selected lines to default TTS voice and clear overrides",
+    "dubbingAppliedDefaultVoiceStatus": "Applied default voice ({{voice}}) to {{count}} selected row(s)."
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -1700,7 +1705,24 @@
     "speechCollapseStuttersDesc": "Merges accidental 3+ word repetitions into a single clean word",
     "speechCustomWordsLabel": "Custom Dictionary & Tolerance",
     "speechCustomWordsDesc": "Comma-separated domain names/acronyms corrected via phonetic & Levenshtein matching",
-    "speechWordThresholdLabel": "Match tolerance:"
+    "speechWordThresholdLabel": "Match tolerance:",
+    "ttsEnginePresetLabel": "Engine Quick Setup",
+    "ttsEnginePresetDesc": "Apply a recommended backend and hardware configuration in one click",
+    "ttsResetEngineBtn": "Reset Engine",
+    "ttsResetEngineTooltip": "Reset advanced parameters of the active TTS backend to defaults",
+    "ttsPreferAudiocppLabel": "Prefer audio.cpp runtime",
+    "ttsPreferAudiocppDesc": "Use native C++ GGUF runtime automatically whenever the active engine and options support it",
+    "runtimeGpuDeviceLabel": "CUDA GPU Device",
+    "runtimeGpuDeviceDesc": "Select a specific CUDA GPU adapter or keep automatic selection",
+    "runtimeGpuAutoOption": "Auto (Primary CUDA GPU)",
+    "ttsAudiocppGgufModelLabel": "GGUF Model File",
+    "ttsAudiocppAutoModelOption": "Auto (Drama 3 default)",
+    "ttsAudiocppQuickPresetsLabel": "Quick Voice Description Presets",
+    "audiocppPresetDeepMale": "Deep Male",
+    "audiocppPresetNarratorMale": "Male Narrator",
+    "audiocppPresetSoftFemale": "Soft Female",
+    "audiocppPresetCheerfulFemale": "Cheerful Female",
+    "audiocppPresetWhisper": "Whisper"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe executable.",
@@ -4233,6 +4255,10 @@
     "dramaDownloaded": "Downloaded {{file}} ({{size}}).",
     "checkAllHint": "Verify FFmpeg, GPU/CUDA, Python adapters, audio.cpp, and downloaded weights in one pass.",
     "checkAllBtn": "Check All Requirements",
-    "checkAllSummaryTitle": "Environment & Requirements Report"
+    "checkAllSummaryTitle": "Environment & Requirements Report",
+    "exportDiagnostics": "Export Diagnostics",
+    "diagnosticsExported": "Exported redacted runtime diagnostics JSON.",
+    "downloadMissing": "Download Missing ({{count}})",
+    "allModelsInstalled": "All downloadable models in the catalog are already installed."
   }
 }

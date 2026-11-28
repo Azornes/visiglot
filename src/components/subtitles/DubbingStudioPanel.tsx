@@ -19,11 +19,13 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Scissors,
   Sliders,
   Sparkles,
   Square,
   Trash2,
+  UserCheck,
   Users,
   Wand2,
   X,
@@ -70,6 +72,8 @@ export interface DubbingStudioPanelProps {
   validationErrors: string[];
   onDismissValidationErrors: () => void;
   onDubSelected: () => void;
+  onRegenerateSelected: () => void;
+  onApplyDefaultVoice: () => void;
   onDubRemaining: () => void;
   onDubBatchGemini: () => void;
   onRetryFailed: () => void;
@@ -151,6 +155,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   validationErrors,
   onDismissValidationErrors,
   onDubSelected,
+  onRegenerateSelected,
+  onApplyDefaultVoice,
   onDubRemaining,
   onDubBatchGemini,
   onRetryFailed,
@@ -304,6 +310,18 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
 
           <button
             type="button"
+            data-testid="subtitles-regenerate-selected-btn"
+            disabled={isDubbing || selectedIndices.length === 0}
+            onClick={onRegenerateSelected}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+            title={t('subtitles.dubRegenerateSelectedTooltip')}
+          >
+            <RotateCcw size={12} className="text-[var(--c-processing)]" />
+            <span>{t('subtitles.dubRegenerateSelectedBtn')}</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="subtitles-dub-remaining-btn"
             disabled={isDubbing || project.entries.length === 0}
             onClick={onDubRemaining}
@@ -359,6 +377,17 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
           >
             <RefreshCw size={12} />
             <span>{t('subtitles.dubbingRetryFailedBtn', { count: failedCount })}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isDubbing || selectedIndices.length === 0}
+            onClick={onApplyDefaultVoice}
+            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+            title={t('subtitles.dubbingApplyDefaultVoiceTooltip')}
+          >
+            <UserCheck size={12} />
+            <span>{t('subtitles.dubbingApplyDefaultVoiceBtn')}</span>
           </button>
 
           <button

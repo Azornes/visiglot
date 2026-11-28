@@ -526,11 +526,36 @@ export function useSubtitleDubbing({
   );
 
   const handleDubSelected = useCallback(() => {
-    const hasExisting = selectedIndices.some(
-      (idx) => project?.entries.find((e) => e.index === idx)?.audio_file
+    void runDubbingForIndices(selectedIndices, false);
+  }, [runDubbingForIndices, selectedIndices]);
+
+  const handleRegenerateSelected = useCallback(() => {
+    void runDubbingForIndices(selectedIndices, true);
+  }, [runDubbingForIndices, selectedIndices]);
+
+  const handleApplyDefaultVoice = useCallback(() => {
+    if (!project || selectedIndices.length === 0) return;
+    const defaultVoice = settings.tts.voice || 'Kore';
+    const selectedSet = new Set(selectedIndices);
+    const nextEntries = project.entries.map((entry) =>
+      selectedSet.has(entry.index)
+        ? {
+            ...entry,
+            voice_name: defaultVoice,
+            reference_audio_path: null,
+            reference_text: null,
+            style_prompt: null,
+          }
+        : entry
     );
-    void runDubbingForIndices(selectedIndices, hasExisting);
-  }, [project, runDubbingForIndices, selectedIndices]);
+    commitProjectEntries(nextEntries, true);
+    setStatusMessage(
+      t('subtitles.dubbingAppliedDefaultVoiceStatus', {
+        voice: defaultVoice,
+        count: selectedIndices.length,
+      })
+    );
+  }, [commitProjectEntries, project, selectedIndices, setStatusMessage, settings.tts.voice, t]);
 
   const handleDubRemaining = useCallback(() => {
     if (!project) return;
@@ -1143,6 +1168,8 @@ export function useSubtitleDubbing({
     handlePlayRowAudio,
     handleStopPlayback: stopPlayback,
     handleDubSelected,
+    handleRegenerateSelected,
+    handleApplyDefaultVoice,
     handleDubRemaining,
     handleDubBatchGemini,
     handleRetryFailedRows,

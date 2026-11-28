@@ -628,6 +628,8 @@ pub struct TtsSettings {
     pub gpu_device: Option<i32>,
     #[serde(default = "default_audiocpp_backend")]
     pub audiocpp_backend: String,
+    #[serde(default = "default_true")]
+    pub prefer_audiocpp: bool,
     #[serde(default)]
     pub cpu_expert_layers: u32,
     #[serde(default = "default_true")]
@@ -746,6 +748,7 @@ impl Default for TtsSettings {
             use_gpu: true,
             gpu_device: None,
             audiocpp_backend: default_audiocpp_backend(),
+            prefer_audiocpp: true,
             cpu_expert_layers: 0,
             auto_release_models: true,
             reference_audio_path: String::new(),

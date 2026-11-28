@@ -888,7 +888,12 @@
     "dubbingInsertBelowBtn": "+ Wiersz niżej",
     "dubbingValidationBlockedTitle": "Generowanie zablokowane — najpierw popraw poniższe problemy:",
     "dubbingRowSpeakerPlaceholder": "Mówca (np. Narrator)",
-    "dubbingRowRefAudioPlaceholder": "Próbka referencyjna WAV wiersza..."
+    "dubbingRowRefAudioPlaceholder": "Próbka referencyjna WAV wiersza...",
+    "dubRegenerateSelectedBtn": "Generuj ponownie",
+    "dubRegenerateSelectedTooltip": "Wygeneruj zaznaczone linie od nowa z pominięciem cache",
+    "dubbingApplyDefaultVoiceBtn": "Domyślny głos",
+    "dubbingApplyDefaultVoiceTooltip": "Przywróć zaznaczonym liniom domyślny głos TTS i wyczyść nadpisania",
+    "dubbingAppliedDefaultVoiceStatus": "Zastosowano domyślny głos ({{voice}}) dla {{count}} zaznaczonych wierszy."
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -1700,7 +1705,24 @@
     "speechCollapseStuttersDesc": "Scala 3+ identyczne sąsiednie słowa w jedno czyste słowo",
     "speechCustomWordsLabel": "Własny słownik i tolerancja dopasowania",
     "speechCustomWordsDesc": "Nazwy własne lub skróty po przecinku korygowane przez Levenshtein + Soundex",
-    "speechWordThresholdLabel": "Tolerancja dopasowania:"
+    "speechWordThresholdLabel": "Tolerancja dopasowania:",
+    "ttsEnginePresetLabel": "Szybki preset silnika",
+    "ttsEnginePresetDesc": "Zastosuj zalecany backend oraz konfigurację sprzętu jednym kliknięciem",
+    "ttsResetEngineBtn": "Resetuj silnik",
+    "ttsResetEngineTooltip": "Przywróć domyślne parametry zaawansowane aktywnego silnika TTS",
+    "ttsPreferAudiocppLabel": "Preferuj runtime audio.cpp",
+    "ttsPreferAudiocppDesc": "Automatycznie używaj natywnego silnika C++ GGUF, gdy aktywny silnik i opcje na to pozwalają",
+    "runtimeGpuDeviceLabel": "Karta graficzna CUDA",
+    "runtimeGpuDeviceDesc": "Wybierz konkretny adapter CUDA GPU lub pozostaw wybór automatyczny",
+    "runtimeGpuAutoOption": "Automatycznie (Domyślne GPU)",
+    "ttsAudiocppGgufModelLabel": "Plik modelu GGUF",
+    "ttsAudiocppAutoModelOption": "Automatycznie (Drama 3 domyślny)",
+    "ttsAudiocppQuickPresetsLabel": "Szybkie presety opisu głosu",
+    "audiocppPresetDeepMale": "Męski głęboki",
+    "audiocppPresetNarratorMale": "Męski lektor",
+    "audiocppPresetSoftFemale": "Damski łagodny",
+    "audiocppPresetCheerfulFemale": "Damski wesoły",
+    "audiocppPresetWhisper": "Szept"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku wykonywalnego tesseract.exe.",
@@ -4233,6 +4255,10 @@
     "dramaDownloaded": "Pobrano {{file}} ({{size}}).",
     "checkAllHint": "Sprawdź naraz FFmpeg, GPU/CUDA, adaptery Pythona, audio.cpp oraz pobrane modele.",
     "checkAllBtn": "Sprawdź wszystkie wymagania",
-    "checkAllSummaryTitle": "Raport wymagań środowiska"
+    "checkAllSummaryTitle": "Raport wymagań środowiska",
+    "exportDiagnostics": "Eksportuj diagnostykę",
+    "diagnosticsExported": "Wyeksportowano zanonimizowany raport diagnostyczny JSON.",
+    "downloadMissing": "Pobierz brakujące ({{count}})",
+    "allModelsInstalled": "Wszystkie modele możliwe do pobrania z katalogu są już zainstalowane."
   }
 }

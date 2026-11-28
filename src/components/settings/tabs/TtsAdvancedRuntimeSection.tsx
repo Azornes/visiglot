@@ -1,16 +1,22 @@
-import React, { useState } from 'react';
-import { BookmarkPlus, Check, FolderOpen, Plus, Sliders, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookmarkPlus, Check, Cpu, FolderOpen, Plus, RotateCcw, Sliders, Trash2 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../../i18n';
+import { api } from '../../../api/tauri';
 import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import {
   applyModelProfileToTtsSettings,
   applyQualityPresetToTtsSettings,
+  applyTtsEnginePresetToTtsSettings,
+  AUDIOCPP_VOICE_PRESETS,
   createModelProfileFromTts,
   DOTS_LANGUAGE_CHOICES,
+  resetActiveTtsBackendSettings,
+  TTS_ENGINE_PRESETS,
   type DubbingQualityPreset,
+  type TtsEnginePresetId,
 } from '../../../utils/dubbingSettings';
-import type { ModelProfile, TtsSettings } from '../../../types';
+import type { CudaGpuInfo, ModelProfile, TtsSettings } from '../../../types';
 
 interface TtsAdvancedRuntimeSectionProps {
   tts: TtsSettings;
@@ -26,6 +32,28 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
   const { t } = useTranslation();
   const [newModelProfileName, setNewModelProfileName] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [selectedEnginePreset, setSelectedEnginePreset] = useState<TtsEnginePresetId>('audiocpp-native');
+  const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+  const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .listCudaGpus()
+      .then((gpus) => {
+        if (active && Array.isArray(gpus)) setCudaGpus(gpus);
+      })
+      .catch(() => {});
+    void api
+      .listAudioCppModels()
+      .then((models) => {
+        if (active && Array.isArray(models)) setAudiocppModels(models);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const modelProfiles: ModelProfile[] = tts.model_profiles ?? [];
   const extraRefs = tts.fish_extra_references ?? [];
@@ -61,6 +89,43 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
       title={t('settings.ttsAdvancedDubbingSectionTitle')}
       description={t('settings.ttsAdvancedDubbingSectionDesc')}
     >
+      {/* Engine Quick Preset & Reset */}
+      <SettingRow
+        label={t('settings.ttsEnginePresetLabel')}
+        description={t('settings.ttsEnginePresetDesc')}
+        control={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <select
+              value={selectedEnginePreset}
+              onChange={(e) => setSelectedEnginePreset(e.target.value as TtsEnginePresetId)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              {TTS_ENGINE_PRESETS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => applyPatch(applyTtsEnginePresetToTtsSettings(selectedEnginePreset))}
+              className="btn-secondary !py-1.5 !px-2.5 text-xs"
+            >
+              {t('common.apply')}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPatch(resetActiveTtsBackendSettings(tts))}
+              className="btn-secondary !py-1.5 !px-2 text-xs inline-flex items-center gap-1"
+              title={t('settings.ttsResetEngineTooltip')}
+            >
+              <RotateCcw size={12} />
+              <span>{t('settings.ttsResetEngineBtn')}</span>
+            </button>
+          </div>
+        }
+      />
+
       {/* Quality Preset Selector */}
       <SettingRow
         label={t('settings.ttsQualityPresetLabel')}
@@ -138,6 +203,42 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
           />
         }
       />
+
+      <SettingRow
+        label={t('settings.ttsPreferAudiocppLabel')}
+        description={t('settings.ttsPreferAudiocppDesc')}
+        control={
+          <Switch
+            checked={tts.prefer_audiocpp ?? true}
+            onChange={(val) => updateField('prefer_audiocpp', val)}
+          />
+        }
+      />
+
+      {(tts.use_gpu ?? true) && (
+        <SettingRow
+          label={t('settings.runtimeGpuDeviceLabel')}
+          description={t('settings.runtimeGpuDeviceDesc')}
+          control={
+            <select
+              value={tts.gpu_device === null || tts.gpu_device === undefined ? '' : String(tts.gpu_device)}
+              onChange={(e) =>
+                updateField('gpu_device', e.target.value === '' ? null : Number(e.target.value))
+              }
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              <option value="">{t('settings.runtimeGpuAutoOption')}</option>
+              {cudaGpus
+                .filter((g) => g.selectable && g.cudaIndex != null)
+                .map((gpu) => (
+                  <option key={String(gpu.cudaIndex)} value={String(gpu.cudaIndex)}>
+                    GPU #{gpu.cudaIndex}: {gpu.name}
+                  </option>
+                ))}
+            </select>
+          }
+        />
+      )}
 
       <SettingRow
         label={t('settings.ttsRemoteConcurrencyLabel')}
@@ -627,6 +728,83 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                   />
                   <span>{t('settings.ttsNormalizeTextToggle')}</span>
                 </label>
+              </div>
+            </div>
+
+            {/* audio.cpp (Drama 3 / GGUF) Parameters & Voice Description Presets */}
+            <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
+              <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
+                <Cpu size={13} className="text-[var(--accent)]" />
+                <span>audio.cpp (Drama 3 GGUF)</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[var(--fg-dim)]">
+                    {t('settings.ttsAudiocppGgufModelLabel')}
+                  </span>
+                  <select
+                    value={audiocppModels.includes(tts.model || '') ? tts.model || '' : ''}
+                    onChange={(e) => {
+                      if (e.target.value) updateField('model', e.target.value);
+                    }}
+                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                  >
+                    <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
+                    {audiocppModels.map((modelPath) => (
+                      <option key={modelPath} value={modelPath}>
+                        {modelPath.split(/[/\\]/).pop() || modelPath}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[var(--fg-dim)]">Backend</span>
+                  <select
+                    value={tts.audiocpp_backend ?? 'cuda'}
+                    onChange={(e) => updateField('audiocpp_backend', e.target.value)}
+                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                  >
+                    <option value="cuda">CUDA</option>
+                    <option value="vulkan">Vulkan</option>
+                    <option value="cpu">CPU</option>
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[var(--fg-dim)]">
+                    {t('settings.ttsCpuExpertLayersTitle')}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={40}
+                    value={tts.cpu_expert_layers ?? 0}
+                    onChange={(e) =>
+                      updateField('cpu_expert_layers', Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="form-input text-xs w-full font-mono"
+                  />
+                </label>
+              </div>
+              <div className="space-y-1">
+                <div className="text-[11px] text-[var(--fg-dim)]">
+                  {t('settings.ttsAudiocppQuickPresetsLabel')}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {AUDIOCPP_VOICE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.prompt}
+                      type="button"
+                      onClick={() => updateField('style_prompt', preset.prompt)}
+                      className={`px-2 py-1 rounded text-[11px] border cursor-pointer transition-colors ${
+                        (tts.style_prompt || '').trim() === preset.prompt
+                          ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-medium'
+                          : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      {t(preset.labelKey, { defaultValue: preset.defaultLabel })}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

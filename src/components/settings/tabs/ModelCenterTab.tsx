@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Cpu,
   Download,
+  FileDown,
   FolderOpen,
   HardDrive,
   Loader2,
@@ -26,6 +27,7 @@ import { logger } from '../../../services/logger';
 import {
   CollapsibleCard,
   ConfirmModal,
+  downloadTextFile,
   EmptyState,
   ProgressBar,
   SettingSection,
@@ -514,6 +516,96 @@ export const ModelCenterTab: React.FC = () => {
     }
   };
 
+  const handleDownloadMissingModels = async () => {
+    const missing = inventory.filter(
+      (item) =>
+        !item.downloaded &&
+        item.canDownload &&
+        item.runtimeAvailable &&
+        !activeDownloads[`${item.backend}::${item.configuredReference}`]
+    );
+    if (missing.length === 0) {
+      setFeedback({ type: 'success', message: t('modelCenter.allModelsInstalled') });
+      return;
+    }
+    setFeedback(null);
+    for (const item of missing) {
+      await handleStartModelDownload(item);
+    }
+  };
+
+  const handleExportRedactedDiagnostics = () => {
+    const report = {
+      schemaVersion: 1,
+      app: 'Visiglot',
+      generatedAt: new Date().toISOString(),
+      privacy: {
+        includesApiKey: false,
+        includesSubtitleText: false,
+      },
+      runtime: {
+        ffmpegAvailable: ffmpegOk,
+        cudaGpus: cudaGpus.map((g) => ({
+          cudaIndex: g.cudaIndex ?? null,
+          name: g.name,
+          selectable: g.selectable,
+        })),
+        pythonEnv: pythonEnv
+          ? {
+              pythonFound: pythonEnv.pythonFound,
+              uvFound: pythonEnv.uvFound,
+              ffmpegAvailable: pythonEnv.ffmpegAvailable,
+              ffprobeAvailable: pythonEnv.ffprobeAvailable,
+              doctorOk: pythonEnv.doctorOk,
+            }
+          : null,
+        pythonBackend: runtimeStatus
+          ? {
+              running: runtimeStatus.running,
+              pid: runtimeStatus.pid,
+              loadedModels: runtimeStatus.loadedModels,
+              protocolVersion: runtimeStatus.protocolVersion,
+              cudaMemory: runtimeStatus.cudaMemory ?? null,
+              adapters: runtimeStatus.adapters.map((a) => ({
+                backend: a.backend,
+                package: a.package,
+                capabilities: a.capabilities,
+                available: a.available,
+                cuda: a.cuda,
+              })),
+            }
+          : null,
+        audiocppStatus: audiocppStatus
+          ? {
+              installed: audiocppStatus.installed,
+              running: audiocppStatus.running,
+              drama3ModelsCount: audiocppStatus.drama3Models.length,
+              asrReadyCount: audiocppStatus.asrModels.filter((m) => m.localReady).length,
+            }
+          : null,
+        modelCache: cacheSummary ?? null,
+        modelInventory: inventory.map((item) => ({
+          backend: item.backend,
+          displayName: item.displayName,
+          configuredReference: item.configuredReference,
+          status: item.status,
+          downloaded: item.downloaded,
+          loaded: item.loaded,
+          sizeBytes: item.sizeBytes,
+          runtimeAvailable: item.runtimeAvailable,
+        })),
+      },
+    };
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    downloadTextFile(
+      JSON.stringify(report, null, 2),
+      `visiglot-runtime-diagnostics-${stamp}.json`,
+      'application/json'
+    );
+    soundEffects.playSuccessChime();
+    setFeedback({ type: 'success', message: t('modelCenter.diagnosticsExported') });
+  };
+
   const cudaFreeGb =
     runtimeStatus?.cudaMemory?.freeBytes != null
       ? (runtimeStatus.cudaMemory.freeBytes / 1024 ** 3).toFixed(1)
@@ -522,6 +614,10 @@ export const ModelCenterTab: React.FC = () => {
     runtimeStatus?.cudaMemory?.totalBytes != null
       ? (runtimeStatus.cudaMemory.totalBytes / 1024 ** 3).toFixed(1)
       : null;
+
+  const missingDownloadCount = inventory.filter(
+    (item) => !item.downloaded && item.canDownload && item.runtimeAvailable
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -536,6 +632,14 @@ export const ModelCenterTab: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleExportRedactedDiagnostics}
+            className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5"
+          >
+            <FileDown size={14} />
+            {t('modelCenter.exportDiagnostics')}
+          </button>
           <button
             type="button"
             onClick={() => api.openModelsFolder()}
@@ -1003,15 +1107,27 @@ export const ModelCenterTab: React.FC = () => {
               ))}
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search size={14} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('modelCenter.searchPlaceholder')}
-                className="input-field w-full ps-8 pe-3 py-1.5 text-xs"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              {missingDownloadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadMissingModels()}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 shrink-0"
+                >
+                  <Download size={12} />
+                  {t('modelCenter.downloadMissing', { count: missingDownloadCount })}
+                </button>
+              )}
+              <div className="relative flex-1 sm:w-64">
+                <Search size={14} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('modelCenter.searchPlaceholder')}
+                  className="input-field w-full ps-8 pe-3 py-1.5 text-xs"
+                />
+              </div>
             </div>
           </div>
 

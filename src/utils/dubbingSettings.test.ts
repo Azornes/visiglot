@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_TTS_SETTINGS, createDefaultAppSettings } from './settings.ts';
 import {
+  TTS_ENGINE_PRESETS,
   applyModelProfileToTtsSettings,
   applyQualityPresetToTtsSettings,
+  applyTtsEnginePresetToTtsSettings,
   buildDubbingGenerationManifest,
   buildDubbingRowFingerprint,
   buildDubbingTtsOptions,
   createModelProfileFromTts,
   hasUpToDateDubbedAudio,
+  resetActiveTtsBackendSettings,
   shouldAutoRepairDubbingEntry,
   validateDubbingGeneration,
 } from './dubbingSettings.ts';
@@ -141,4 +144,18 @@ test('insertSubtitleRow inserts above and below with clean 1-based reindexing', 
   const below = insertSubtitleRow(initial, 1, false, 'Kore');
   assert.equal(below.insertedIndex, 2);
   assert.equal(below.entries[1].index, 2);
+});
+
+test('TTS_ENGINE_PRESETS and resetActiveTtsBackendSettings apply and reset backend defaults cleanly', () => {
+  assert.ok(TTS_ENGINE_PRESETS.some((p) => p.value === 'audiocpp-native'));
+  const base = createDefaultAppSettings();
+  const audiocppPatch = applyTtsEnginePresetToTtsSettings('audiocpp-native');
+  assert.equal(audiocppPatch.active_provider, 'audiocpp');
+  assert.equal(audiocppPatch.prefer_audiocpp, true);
+
+  const opts = buildDubbingTtsOptions({ ...base.tts, prefer_audiocpp: false }, makeEntry(), 'pl');
+  assert.equal(opts.preferAudiocpp, false);
+
+  const resetDots = resetActiveTtsBackendSettings({ ...base.tts, active_provider: 'dots-tts', dots_num_steps: 12 });
+  assert.equal(resetDots.dots_num_steps, 4);
 });
