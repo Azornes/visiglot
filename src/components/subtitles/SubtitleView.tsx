@@ -199,6 +199,8 @@ export const SubtitleView = memo(({
   const [showQaPanel, setShowQaPanel] = useState(false);
   const [showToolsDrawer, setShowToolsDrawer] = useState(false);
   const [showDubbingPanel, setShowDubbingPanel] = useState(false);
+  const [scrollToRowRequest, setScrollToRowRequest] = useState<{ index: number; seq: number } | null>(null);
+  const scrollSeqRef = useRef(0);
   const [shorteningRowIndex, setShorteningRowIndex] = useState<number | null>(null);
   const [qaFilterOnlyIssues, setQaFilterOnlyIssues] = useState(false);
   const [undoState, setUndoState] = useState<SubtitleUndoState>(() => createSubtitleUndoState());
@@ -409,19 +411,14 @@ export const SubtitleView = memo(({
     if (targetIdx >= 0 && targetIdx < project.entries.length) {
       const entryId = project.entries[targetIdx].index;
       setSelectedIndices([entryId]);
+      scrollSeqRef.current += 1;
+      setScrollToRowRequest({ index: entryId, seq: scrollSeqRef.current });
       setStatusMessage(
         t('subtitles.jumpedToLine', {
           line: lineNumber,
           defaultValue: 'Jumped to line #{{line}}',
         })
       );
-
-      setTimeout(() => {
-        const row = document.getElementById(`sub-row-${entryId}`);
-        if (row) {
-          row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 60);
     }
   };
 
@@ -1360,10 +1357,8 @@ export const SubtitleView = memo(({
 
   const handleJumpToQaRow = useCallback((entryIndex: number) => {
     setSelectedIndices([entryIndex]);
-    setTimeout(() => {
-      const row = document.getElementById(`sub-row-${entryIndex}`);
-      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 50);
+    scrollSeqRef.current += 1;
+    setScrollToRowRequest({ index: entryIndex, seq: scrollSeqRef.current });
   }, []);
 
   const dubbing = useSubtitleDubbing({
@@ -1436,7 +1431,7 @@ export const SubtitleView = memo(({
 
   return (
     <div
-      className="flex flex-col h-full overflow-hidden p-0 gap-0 relative"
+      className="flex flex-col flex-1 h-full min-h-0 overflow-hidden p-0 gap-0 relative"
       onDragEnter={handleHtml5DragEnter}
       onDragOver={handleHtml5DragOver}
       onDragLeave={handleHtml5DragLeave}
@@ -1748,6 +1743,7 @@ export const SubtitleView = memo(({
           onClearAllTranslations={handleClearAllTranslations}
           showDubbingColumns={showDubbingPanel}
           playingDubRowIndex={dubbing.playingRowIndex}
+          scrollToRowRequest={scrollToRowRequest}
           onPlayDubAudio={dubbing.handlePlayRowAudio}
           onStopDubAudio={dubbing.handleStopPlayback}
           onGenerateSingleDubRow={(idx) => dubbing.handleRetryDubbingIndices([idx])}
@@ -1779,7 +1775,7 @@ export const SubtitleView = memo(({
       )}
 
       {/* Bottom Status Line */}
-      <div className="text-xs text-[var(--fg-dim)] px-1 flex items-center justify-between">
+      <div className="shrink-0 text-xs text-[var(--fg-dim)] px-2.5 py-1 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between">
         <span className="flex items-center gap-2">
           <span className="dot-indicator dot-working" />
           <span>{t('subtitles.statusLabel', { defaultValue: 'Status:' })}</span>

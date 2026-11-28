@@ -41,6 +41,7 @@ interface SubtitleTableViewProps {
   onClearAllTranslations?: () => void;
   showDubbingColumns?: boolean;
   playingDubRowIndex?: number | null;
+  scrollToRowRequest?: { index: number; seq: number } | null;
   onPlayDubAudio?: (index: number) => void;
   onStopDubAudio?: () => void;
   onGenerateSingleDubRow?: (index: number) => void;
@@ -65,6 +66,7 @@ export const SubtitleTableView = memo(({
   onClearAllTranslations,
   showDubbingColumns = false,
   playingDubRowIndex = null,
+  scrollToRowRequest = null,
   onPlayDubAudio,
   onStopDubAudio,
   onGenerateSingleDubRow,
@@ -145,27 +147,45 @@ export const SubtitleTableView = memo(({
   );
   const visibleEntries = entries.slice(startIndex, endIndex);
 
-  // Auto-scroll to single selected index if it moves out of view
+  // Auto-scroll strictly inside the virtualized table container (never call DOM scrollIntoView on ancestors)
   const lastSelectedRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (selectedIndices.length === 1) {
-      const idx = selectedIndices[0];
-      if (lastSelectedRef.current === idx) return;
-      lastSelectedRef.current = idx;
+  const lastScrollSeqRef = useRef<number>(0);
 
+  const scrollContainerToEntryIndex = useCallback(
+    (entryIdx: number) => {
       const container = containerRef.current;
       if (!container) return;
+      const pos = entries.findIndex((e) => e.index === entryIdx);
+      if (pos === -1) return;
 
-      const rowTop = (idx - 1) * ROW_HEIGHT;
+      const rowTop = pos * ROW_HEIGHT;
       const rowBottom = rowTop + ROW_HEIGHT;
       const viewTop = container.scrollTop;
       const viewBottom = viewTop + container.clientHeight;
 
       if (rowTop < viewTop || rowBottom > viewBottom) {
-        container.scrollTop = Math.max(0, rowTop - container.clientHeight / 2 + ROW_HEIGHT / 2);
+        const nextTop = Math.max(0, rowTop - container.clientHeight / 2 + ROW_HEIGHT / 2);
+        container.scrollTop = nextTop;
+        setScrollTop(nextTop);
       }
+    },
+    [entries]
+  );
+
+  useEffect(() => {
+    if (selectedIndices.length === 1) {
+      const idx = selectedIndices[0];
+      if (lastSelectedRef.current === idx) return;
+      lastSelectedRef.current = idx;
+      scrollContainerToEntryIndex(idx);
     }
-  }, [selectedIndices]);
+  }, [selectedIndices, scrollContainerToEntryIndex]);
+
+  useEffect(() => {
+    if (!scrollToRowRequest || scrollToRowRequest.seq === lastScrollSeqRef.current) return;
+    lastScrollSeqRef.current = scrollToRowRequest.seq;
+    scrollContainerToEntryIndex(scrollToRowRequest.index);
+  }, [scrollToRowRequest, scrollContainerToEntryIndex]);
 
   useEffect(() => {
     if (editingCell && editInputRef.current) {
@@ -426,7 +446,7 @@ export const SubtitleTableView = memo(({
           e.preventDefault();
         }
       }}
-      className="flex-1 bg-[var(--bg)] overflow-hidden flex flex-col focus:outline-none"
+      className="flex-1 min-h-0 bg-[var(--bg)] overflow-hidden flex flex-col focus:outline-none"
     >
       {/* Table Header (Agent Monitor Style) */}
       <div

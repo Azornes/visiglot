@@ -1084,7 +1084,7 @@ export function App() {
         </>
       }
     >
-      <main className="flex-1 overflow-hidden flex flex-col relative">
+      <main className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
         <AppErrorBoundary variant="embedded" resetKey={activeTab} appTitle={t('nav.brandTitle')}>
           <KeepAliveTabPanel
             mounted={visitedTabs.has('ocr')}
