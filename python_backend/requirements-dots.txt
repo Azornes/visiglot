@@ -1,0 +1,6 @@
+# dots.tts supports Python 3.10-3.12 and uses the existing PyTorch runtime.
+# Install a CUDA-enabled torch wheel first when GPU generation is required.
+# On Windows use requirements-dots-windows.txt and the setup script because
+# WeTextProcessing/pynini does not provide a CPython Windows wheel.
+dots.tts==0.3.0
+hf-xet

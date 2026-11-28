@@ -1,12 +1,19 @@
+pub mod audio;
+pub mod audiocpp;
 pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
 pub mod dynamic_extensions;
+pub mod gemini_api;
 pub mod ocr;
 pub mod plugins;
+pub mod project;
+pub mod python_backend;
+pub mod runtime_utils;
 pub mod screen;
 pub mod speech;
 pub mod subtitles;
+pub mod time_utils;
 pub mod translation;
 pub mod tts;
 
@@ -217,6 +224,30 @@ pub fn run() {
 
             let settings = settings_manager.get();
 
+            // Initialize Python Model Backend & audio.cpp GGUF server states with writable app_data_dir
+            let custom_models = (!settings.global_models_dir.trim().is_empty())
+                .then(|| std::path::PathBuf::from(settings.global_models_dir.trim()));
+            let python_backend_state = python_backend::new_state();
+            if let Ok(mut pb) = python_backend_state.lock() {
+                pb.set_paths(Some(app_data_dir.clone()), custom_models.clone());
+            }
+            app.manage(python_backend_state);
+            let python_setup_state = python_backend::new_setup_state();
+            if let Ok(mut setup) = python_setup_state.lock() {
+                setup.set_app_data_dir(app_data_dir.clone());
+            }
+            app.manage(python_setup_state);
+            let audiocpp_state = audiocpp::new_state();
+            if let Ok(mut ac) = audiocpp_state.lock() {
+                ac.set_paths(Some(app_data_dir.clone()), custom_models);
+            }
+            app.manage(audiocpp_state);
+            let audiocpp_setup_state = audiocpp::new_setup_state();
+            if let Ok(mut setup) = audiocpp_setup_state.lock() {
+                setup.set_app_data_dir(app_data_dir.clone());
+            }
+            app.manage(audiocpp_setup_state);
+
             // Initialize native audio capture & handy-keys dictation hotkey coordinator BEFORE shortcut registration
             let native_audio_manager = Arc::new(speech::audio_capture::NativeAudioManager::new());
             app.manage(native_audio_manager);
@@ -360,6 +391,55 @@ pub fn run() {
             commands::get_system_diagnostics,
             commands::get_process_resource_metrics,
             commands::get_recent_backend_logs,
+            commands::runtime_commands::list_runtime_model_backends,
+            commands::runtime_commands::runtime_backend_manifest,
+            commands::runtime_commands::runtime_model_backend_status,
+            commands::runtime_commands::python_backend_diagnostics,
+            commands::runtime_commands::start_python_backend_setup,
+            commands::runtime_commands::python_backend_setup_status,
+            commands::runtime_commands::stop_model_backend,
+            commands::runtime_commands::cancel_model_jobs,
+            commands::runtime_commands::restart_model_backend,
+            commands::runtime_commands::runtime_model_inventory,
+            commands::runtime_commands::runtime_model_cache_summary,
+            commands::runtime_commands::prune_runtime_model_cache,
+            commands::runtime_commands::runtime_model_catalog,
+            commands::runtime_commands::start_runtime_model_download,
+            commands::runtime_commands::runtime_model_download_status,
+            commands::runtime_commands::cancel_runtime_model_download,
+            commands::runtime_commands::delete_runtime_model,
+            commands::runtime_commands::unload_runtime_model,
+            commands::runtime_commands::load_runtime_model,
+            commands::runtime_commands::audiocpp_status,
+            commands::runtime_commands::start_audiocpp_setup,
+            commands::runtime_commands::audiocpp_setup_status,
+            commands::runtime_commands::stop_audiocpp_server,
+            commands::runtime_commands::list_audiocpp_models,
+            commands::runtime_commands::download_drama3_gguf,
+            commands::runtime_commands::check_ffmpeg,
+            commands::runtime_commands::list_cuda_gpus,
+            commands::runtime_commands::runtime_asr_status,
+            commands::runtime_commands::verify_audio_with_whisper,
+            commands::runtime_commands::align_audio,
+            commands::list_gemini_tts_models,
+            commands::generate_dubbing_audio,
+            commands::postprocess_generated_dub_audio,
+            commands::generate_dubbing_audio_batch,
+            commands::split_dub_batch_audio_source,
+            commands::split_dub_batch_audio_by_timestamps,
+            commands::export_dubbed_audio,
+            commands::export_dubbed_video,
+            commands::fit_dub_row_audio_to_slot,
+            commands::cleanup_orphaned_dub_audio,
+            commands::save_dubbing_project,
+            commands::load_dubbing_project,
+            commands::dubbing_project_asset_report,
+            commands::export_dubbing_package,
+            commands::import_dubbing_package,
+            commands::read_dubbing_audio_data_url,
+            commands::save_dubbing_autosave,
+            commands::load_dubbing_autosave,
+            commands::clear_dubbing_autosave,
         ])
         .on_window_event(|window, event| {
             match event {
@@ -382,6 +462,18 @@ pub fn run() {
                             hk_mgr.shutdown();
                         }
                         speech::transcribe_worker::get_transcribe_supervisor().unload();
+
+                        // Stop long-lived Python Model Backend & audio.cpp server cleanly
+                        if let Some(pb_state) = window.try_state::<python_backend::PythonBackendState>() {
+                            if let Ok(mut pb) = pb_state.lock() {
+                                let _ = pb.stop();
+                            }
+                        }
+                        if let Some(ac_state) = window.try_state::<audiocpp::AudioCppState>() {
+                            if let Ok(mut ac) = ac_state.lock() {
+                                ac.stop();
+                            }
+                        }
 
                         // Always terminate the dedicated Chrome speech process on main application close
                         let mgr = plugins::get_native_plugin_manager();

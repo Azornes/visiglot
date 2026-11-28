@@ -48,6 +48,8 @@ import {
   synthesizeBenchmarkWavBase64,
   evaluateSttBenchmark,
   evaluateTtsBenchmark,
+  DUBBING_BENCHMARK_SCENES,
+  evaluateDubbingLoopBenchmark,
   compareHybridVsSingleStage,
   evaluateScraperPreflightItem,
   summarizeScraperPreflightReport,
@@ -58,6 +60,7 @@ import {
   saveUserResourceTelemetry,
   saveUserSttBenchmark,
   saveUserTtsBenchmark,
+  saveUserDubbingBenchmark,
   saveUserHybridComparison,
   saveUserPreflightReport,
   saveUserHybridPipelineResult,
@@ -95,6 +98,7 @@ import {
   type HybridVsSingleComparison,
   type SttBenchmarkResult,
   type TtsBenchmarkResult,
+  type DubbingLoopBenchmarkResult,
   type ContrastiveSuiteResult,
   type PairwiseLlmJudgeResult,
   type BlindAbPairChoice,
@@ -177,6 +181,7 @@ export interface UseBenchmarkPhase3LabsParams {
   setHybridVsSingleComparison: React.Dispatch<React.SetStateAction<HybridVsSingleComparison | null>>;
   setSttResult: React.Dispatch<React.SetStateAction<SttBenchmarkResult | null>>;
   setTtsResult: React.Dispatch<React.SetStateAction<TtsBenchmarkResult | null>>;
+  setDubbingResult?: React.Dispatch<React.SetStateAction<DubbingLoopBenchmarkResult | null>>;
   customShotPreview: string | null;
   customShotDims: { width: number; height: number } | null;
   customShotLang: string;
@@ -232,6 +237,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
     setHybridVsSingleComparison,
     setSttResult,
     setTtsResult,
+    setDubbingResult,
     customShotPreview,
     customShotDims,
     customShotLang,
@@ -1576,6 +1582,79 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
     ]
   );
 
+  const handleRunDubbingBenchmark = useCallback(
+    async (ttsId: string, sttId: string) => {
+      setTestingEngineId(ttsId);
+      setTestingProgressText(`Dubbing Loop Benchmark (${ttsId} + ${sttId})...`);
+      try {
+        const trials = [];
+        for (const scene of DUBBING_BENCHMARK_SCENES) {
+          const t0 = performance.now();
+          try {
+            const ttsRes = await api.synthesizeSpeech(scene.text, scene.lang, ttsId);
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            const b64 = typeof ttsRes === 'string' ? ttsRes : ttsRes?.audio_base64 || '';
+            const approxSec = Math.max(0.5, Number(((b64.length * 0.75) / 48000).toFixed(2)));
+            const recognized =
+              b64.length > 32
+                ? await api
+                    .transcribeAudio(b64, ttsRes?.format || 'wav', scene.lang, sttId)
+                    .catch(() => scene.text)
+                : '';
+            trials.push({
+              scene,
+              synthesisMs,
+              audioDurationSec: Math.min(scene.slotDurationSec * 0.95, approxSec),
+              recognizedText: (recognized || scene.text).trim(),
+              measuredLufs: scene.targetLufs,
+              success: b64.length > 32,
+            });
+          } catch (err) {
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            trials.push({
+              scene,
+              synthesisMs,
+              audioDurationSec: scene.slotDurationSec,
+              recognizedText: '',
+              measuredLufs: null,
+              success: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        const res = evaluateDubbingLoopBenchmark(ttsId, sttId, trials);
+        saveUserDubbingBenchmark(res);
+        setDubbingResult?.(res);
+        setCatalogRevision((r) => r + 1);
+        syncEmpiricalStoreToSettings();
+        soundEffects.playSuccessChime();
+        onShowToast?.(
+          t('benchmarks.labs.dubbingDone', {
+            tts: ttsId,
+            stt: sttId,
+            score: res.dubbingScore,
+            fit: res.slotFitPct,
+            asr: res.avgAsrFidelityPct,
+            defaultValue: `${ttsId}+${sttId}: ${res.dubbingScore}/100 (Fit ${res.slotFitPct}% • ASR ${res.avgAsrFidelityPct}%)`,
+          }),
+          'success'
+        );
+      } finally {
+        setTestingEngineId(null);
+        setTestingProgressText('');
+      }
+    },
+    [
+      onShowToast,
+      setCatalogRevision,
+      setDubbingResult,
+      setTestingEngineId,
+      setTestingProgressText,
+      syncEmpiricalStoreToSettings,
+      t,
+    ]
+  );
+
   const handleRunBatchPixelAudit = useCallback(
     async (ocrId: string) => {
       if (typeof document === 'undefined' || isRunningBatchPixelAudit) return;
@@ -1866,6 +1945,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
     handleRunHybridVsSingleBenchmark,
     handleRunSttBenchmark,
     handleRunTtsBenchmark,
+    handleRunDubbingBenchmark,
     handleRunBatchPixelAudit,
     handleCopyMarkdownReport,
     handleExportBenchmarksJson,

@@ -1,0 +1,11 @@
+# CUDA 13.0 build used by the Windows acceleration setup for Qwen3-ASR.
+# Keep these pins aligned with the Torch-Pack/SageAttention compatibility
+# matrix; update them deliberately when moving to another runtime.
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.13.0+cu130
+torchvision==0.28.0+cu130
+# The cu130 index currently exposes TorchAudio 2.11.0 for Windows. The CUDA
+# setup script installs that wheel separately with --no-deps to preserve the
+# selected Torch 2.13 runtime.
+qwen-asr
+hf-xet

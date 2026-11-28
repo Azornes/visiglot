@@ -549,6 +549,11 @@ export interface EnhancedMarkdownReportParams {
     combinedScore: number;
     estimatedWarmLatencyMs: number;
   } | null;
+  audioSummary?: {
+    stt?: { engineId: string; sttScore: number; avgAccuracyPct: number; avgRealTimeFactor: number } | null;
+    tts?: { engineId: string; ttsScore: number; avgSynthesisMs: number; avgCharsPerSec: number } | null;
+    dubbing?: { engineId: string; asrEngineId: string; dubbingScore: number; slotFitPct: number; avgAsrFidelityPct: number; avgLufs: number } | null;
+  } | null;
   diffReport?: DetailedSnapshotDiffReport | null;
 }
 
@@ -742,6 +747,22 @@ export function formatEnhancedMarkdownReport(params: EnhancedMarkdownReportParam
       `| ${i + 1} | ${tr.name} | ${tr.overallScore} ${lbl.pts} | ${tr.chrf}% | ${tr.warmP50Ms} ms | ${costStr} | ${valStr} |`
     );
   });
+
+  if (params.audioSummary && (params.audioSummary.stt || params.audioSummary.tts || params.audioSummary.dubbing)) {
+    lines.push('', `### Audio / Speech & Dubbing Lab`, `| Pipeline | ${lbl.engine} | ${lbl.score} | Details |`, '|---|---|---|---|');
+    if (params.audioSummary.stt) {
+      const s = params.audioSummary.stt;
+      lines.push(`| ASR (STT) | ${s.engineId} | ${s.sttScore}/100 | Acc ${s.avgAccuracyPct}% • RTF ${s.avgRealTimeFactor}x |`);
+    }
+    if (params.audioSummary.tts) {
+      const tRes = params.audioSummary.tts;
+      lines.push(`| TTS | ${tRes.engineId} | ${tRes.ttsScore}/100 | ${tRes.avgSynthesisMs} ms • ${tRes.avgCharsPerSec} ch/s |`);
+    }
+    if (params.audioSummary.dubbing) {
+      const d = params.audioSummary.dubbing;
+      lines.push(`| Dubbing Loop | ${d.engineId} + ${d.asrEngineId} | ${d.dubbingScore}/100 | Fit ${d.slotFitPct}% • ASR ${d.avgAsrFidelityPct}% • ${d.avgLufs} LUFS |`);
+    }
+  }
 
   if (diffReport && diffReport.deltas.length > 0) {
     lines.push(

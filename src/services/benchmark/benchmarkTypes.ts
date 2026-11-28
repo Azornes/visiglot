@@ -571,6 +571,7 @@ export interface UserMeasuredBenchmarksStore {
   resourceTelemetry?: Record<string, ProcessResourceDelta>;
   speechRuns?: Record<string, SttBenchmarkResult>;
   ttsRuns?: Record<string, TtsBenchmarkResult>;
+  dubbingRuns?: Record<string, import('../benchmarkPhase3Labs.ts').DubbingLoopBenchmarkResult>;
   hybridStageComparisons?: Record<string, HybridVsSingleComparison>;
   preflightLastRun?: ScraperPreflightReport | null;
   contrastiveRuns?: Record<string, ContrastiveSuiteResult>;

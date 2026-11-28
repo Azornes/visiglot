@@ -802,6 +802,7 @@ async function main() {
         { pattern: /^LLM|AI Models/i, forbidden: 'Modele LLM i AI' },
         { pattern: /^Speech/i, forbidden: 'Rozpoznawanie mowy (Speech-to-Text)' },
         { pattern: /^TTS|Voice Synthesis|Text-to-Speech/i, forbidden: 'Synteza mowy (Text-to-Speech)' },
+        { pattern: /^Model Center/i, forbidden: 'Centrum Modeli' },
         { pattern: /^Plugins/i, forbidden: 'Menedżer wtyczek' },
       ];
       for (const tc of tabChecks) {

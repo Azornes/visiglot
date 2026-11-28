@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DEFAULT_TTS_SETTINGS, createDefaultAppSettings } from './settings.ts';
+import {
+  applyModelProfileToTtsSettings,
+  applyQualityPresetToTtsSettings,
+  buildDubbingRowFingerprint,
+  buildDubbingTtsOptions,
+  createModelProfileFromTts,
+  hasUpToDateDubbedAudio,
+} from './dubbingSettings.ts';
+import type { SubtitleEntry } from '../types/index.ts';
+
+function makeEntry(overrides: Partial<SubtitleEntry> = {}): SubtitleEntry {
+  return {
+    id: 'subtitle-1',
+    index: 1,
+    start_time: '00:00:01,000',
+    end_time: '00:00:03,000',
+    start_ms: 1000,
+    end_ms: 3000,
+    original_text: 'Hello world',
+    translated_text: 'Witaj świecie',
+    is_edited: false,
+    is_translated: true,
+    open_style: '',
+    close_style: '',
+    style_name: 'Default',
+    ...overrides,
+  };
+}
+
+test('applyQualityPresetToTtsSettings updates dots/voxcpm/fish/audiocpp parameters consistently', () => {
+  const fast = applyQualityPresetToTtsSettings('fast', DEFAULT_TTS_SETTINGS);
+  assert.equal(fast.quality_preset, 'fast');
+  assert.equal(fast.dots_num_steps, 2);
+  assert.equal(fast.fish_latency, 'balanced');
+  assert.equal(fast.top_k, 20);
+
+  const best = applyQualityPresetToTtsSettings('best', DEFAULT_TTS_SETTINGS);
+  assert.equal(best.quality_preset, 'best');
+  assert.equal(best.dots_num_steps, 8);
+  assert.equal(best.voxcpm_inference_timesteps, 20);
+  assert.equal(best.top_k, 40);
+});
+
+test('createModelProfileFromTts and applyModelProfileToTtsSettings round-trip settings cleanly', () => {
+  const custom = {
+    ...DEFAULT_TTS_SETTINGS,
+    active_provider: 'voxcpm',
+    model: 'openbmb/VoxCPM2',
+    voice: 'Narrator',
+    voxcpm_cfg_value: 2.3,
+    voxcpm_denoise: true,
+    use_torch_compile: true,
+    top_k: 45,
+  };
+  const profile = createModelProfileFromTts('HQ Vox', custom);
+  assert.equal(profile.backend, 'voxcpm');
+  assert.equal(profile.name, 'HQ Vox');
+
+  const restored = applyModelProfileToTtsSettings(profile, DEFAULT_TTS_SETTINGS);
+  assert.equal(restored.active_provider, 'voxcpm');
+  assert.equal(restored.voxcpm_cfg_value, 2.3);
+  assert.equal(restored.voxcpm_denoise, true);
+  assert.equal(restored.use_torch_compile, true);
+  assert.equal(restored.top_k, 45);
+});
+
+test('buildDubbingTtsOptions and fingerprint detect setting or text mutations', () => {
+  const settings = createDefaultAppSettings({
+    tts: {
+      ...DEFAULT_TTS_SETTINGS,
+      active_provider: 'fish-speech',
+      fish_chunk_length: 250,
+      fish_extra_references: [{ audio_path: 'sample.wav', prompt_text: 'Sample' }],
+    },
+  });
+  const entry = makeEntry();
+  const opts = buildDubbingTtsOptions(settings.tts, entry, 'Polish', false);
+  assert.equal(opts.chunkLength, 250);
+  assert.equal(opts.extraReferences?.length, 1);
+
+  const fp = buildDubbingRowFingerprint(entry, settings);
+  const dubbedEntry = makeEntry({ audio_file: 'out.mp3', generation_fingerprint: fp });
+  assert.equal(hasUpToDateDubbedAudio(dubbedEntry, settings), true);
+
+  const modifiedEntry = makeEntry({
+    ...dubbedEntry,
+    translated_text: 'Zmieniony tekst',
+  });
+  assert.equal(hasUpToDateDubbedAudio(modifiedEntry, settings), false);
+});

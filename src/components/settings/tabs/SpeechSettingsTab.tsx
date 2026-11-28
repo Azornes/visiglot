@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Cpu, Download, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
+import { ArrowRight, Cpu, Download, HardDrive, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
 import type { AppSettings } from '../../../types';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
 import { useTranslation } from '../../../i18n';
@@ -49,6 +49,7 @@ export interface SpeechSettingsTabProps {
   ) => void;
   renderActiveEngineCard: (args: RenderActiveEngineCardArgs) => React.ReactNode;
   onNavigateToPluginSettings: (pluginId: string) => void;
+  onOpenModelCenter?: () => void;
 }
 
 export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
@@ -73,6 +74,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   updateSetting,
   renderActiveEngineCard,
   onNavigateToPluginSettings,
+  onOpenModelCenter,
 }) => {
   const { t } = useTranslation();
 
@@ -615,6 +617,157 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             </div>
           )}
         </div>
+      </SettingSection>
+
+      <SettingSection
+        title={t('settings.speechRuntimeSectionTitle')}
+        description={t('settings.speechRuntimeSectionDesc')}
+      >
+        <SettingRow
+          label={t('settings.speechRuntimeModelLabel')}
+          description={t('settings.speechRuntimeModelDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={formData.speech.runtime_model || ''}
+                onChange={(e) => updateSetting('speech', 'runtime_model', e.target.value)}
+                placeholder="base / Qwen/Qwen3-ASR-0.6B"
+                className="form-input text-xs w-52"
+              />
+              {onOpenModelCenter && (
+                <button
+                  type="button"
+                  onClick={onOpenModelCenter}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                >
+                  <HardDrive size={12} />
+                  {t('nav.settingsTabs.models')}
+                </button>
+              )}
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechAlignerBackendLabel')}
+          description={t('settings.speechAlignerBackendDesc')}
+          control={
+            <select
+              value={formData.speech.aligner_backend || 'qwen3-forced-aligner'}
+              onChange={(e) => updateSetting('speech', 'aligner_backend', e.target.value)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+            >
+              <option value="qwen3-forced-aligner">Qwen3-ForcedAligner 0.6B</option>
+              <option value="crisperwhisper">CrisperWhisper Align</option>
+            </select>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.runtimeUseGpuLabel')}
+          description={t('settings.runtimeUseGpuDesc')}
+          control={
+            <Switch
+              checked={formData.speech.use_gpu ?? true}
+              onChange={(checked) => updateSetting('speech', 'use_gpu', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.runtimeAutoReleaseLabel')}
+          description={t('settings.runtimeAutoReleaseDesc')}
+          control={
+            <Switch
+              checked={formData.speech.auto_release_models ?? true}
+              onChange={(checked) => updateSetting('speech', 'auto_release_models', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechAlignerLanguageLabel')}
+          description={t('settings.speechAlignerLanguageDesc')}
+          control={
+            <input
+              type="text"
+              value={formData.speech.forced_aligner_language || ''}
+              onChange={(e) => updateSetting('speech', 'forced_aligner_language', e.target.value)}
+              placeholder="auto / English / Polish / Chinese"
+              className="form-input text-xs w-52"
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechCrisperModeLabel')}
+          description={t('settings.speechCrisperModeDesc')}
+          control={
+            <select
+              value={formData.speech.crisper_whisper_mode || 'verbatim'}
+              onChange={(e) => updateSetting('speech', 'crisper_whisper_mode', e.target.value)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              <option value="verbatim">Verbatim (CrisperWhisper)</option>
+              <option value="clean">Clean (punctuation/no disfluencies)</option>
+            </select>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechWhisperComputeTypeLabel')}
+          description={t('settings.speechWhisperComputeTypeDesc')}
+          control={
+            <select
+              value={formData.speech.whisper_compute_type || 'auto'}
+              onChange={(e) => updateSetting('speech', 'whisper_compute_type', e.target.value)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              <option value="auto">auto</option>
+              <option value="float16">float16</option>
+              <option value="int8_float16">int8_float16</option>
+              <option value="int8">int8</option>
+              <option value="float32">float32</option>
+            </select>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechWhisperVadLabel')}
+          description={t('settings.speechWhisperVadDesc')}
+          control={
+            <Switch
+              checked={formData.speech.whisper_vad_filter ?? true}
+              onChange={(checked) => updateSetting('speech', 'whisper_vad_filter', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechNeighborMatchingLabel')}
+          description={t('settings.speechNeighborMatchingDesc')}
+          control={
+            <Switch
+              checked={formData.speech.whisper_neighbor_matching ?? true}
+              onChange={(checked) => updateSetting('speech', 'whisper_neighbor_matching', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechInitialPromptLabel')}
+          description={t('settings.speechInitialPromptDesc')}
+          control={
+            <input
+              type="text"
+              value={formData.speech.whisper_initial_prompt || ''}
+              onChange={(e) => updateSetting('speech', 'whisper_initial_prompt', e.target.value)}
+              placeholder={t('settings.speechInitialPromptPlaceholder')}
+              className="form-input text-xs w-64"
+            />
+          }
+        />
       </SettingSection>
     </div>
   );

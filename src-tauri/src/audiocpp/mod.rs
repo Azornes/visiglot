@@ -1,0 +1,287 @@
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use serde_json::json;
+
+pub mod client;
+pub mod process;
+pub mod text_matching;
+
+use crate::python_backend::{
+    ForcedAlignRequest, ForcedAlignResult, WhisperVerifyRequest, WhisperVerifyResult,
+};
+use client::{AudioCppClient, AudioCppSpeechOptions};
+use process::{
+    find_audiocpp_binary_with_app_data, find_free_port, find_models_dir_with_context,
+    is_audiocpp_installed, spawn_audiocpp_server, wait_for_server_healthy,
+    ActiveAudioCppProcess,
+};
+
+pub type AudioCppState = Arc<Mutex<AudioCppServer>>;
+pub type AudioCppSetupState = Arc<Mutex<process::AudioCppSetupProcess>>;
+
+pub fn new_state() -> AudioCppState {
+    Arc::new(Mutex::new(AudioCppServer::default()))
+}
+
+pub fn new_setup_state() -> AudioCppSetupState {
+    Arc::new(Mutex::new(process::AudioCppSetupProcess::default()))
+}
+
+#[derive(Default)]
+pub struct AudioCppServer {
+    app_data_dir: Option<PathBuf>,
+    custom_models_dir: Option<PathBuf>,
+    active_process: Option<ActiveAudioCppProcess>,
+    backend_type: Option<String>,
+    cpu_expert_layers: Option<u32>,
+    drama_model: Option<String>,
+    device_id: Option<i32>,
+}
+
+impl AudioCppServer {
+    pub fn set_paths(&mut self, app_data_dir: Option<PathBuf>, custom_models_dir: Option<PathBuf>) {
+        self.app_data_dir = app_data_dir;
+        self.custom_models_dir = custom_models_dir.filter(|p| !p.as_os_str().is_empty());
+    }
+
+    pub fn effective_models_dir(&self) -> PathBuf {
+        let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        find_models_dir_with_context(
+            self.app_data_dir.as_deref(),
+            self.custom_models_dir.as_deref(),
+            &project_root,
+        )
+    }
+
+    pub fn is_installed(&self) -> bool {
+        is_audiocpp_installed(self.app_data_dir.as_deref())
+    }
+
+    pub fn is_running(&mut self) -> bool {
+        if let Some(proc) = self.active_process.as_mut() {
+            if let Ok(None) = proc.child.try_wait() {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn stop(&mut self) -> bool {
+        let was_running = self.active_process.take().is_some();
+        if was_running {
+            self.backend_type = None;
+        }
+        was_running
+    }
+
+    pub fn ensure_started(
+        &mut self,
+        backend: Option<&str>,
+        cpu_expert_layers: Option<u32>,
+    ) -> Result<u16, String> {
+        self.ensure_started_full(backend, cpu_expert_layers, None, None)
+    }
+
+    pub fn ensure_started_full(
+        &mut self,
+        backend: Option<&str>,
+        cpu_expert_layers: Option<u32>,
+        drama_model: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<u16, String> {
+        let requested_backend = backend.unwrap_or("cuda");
+        let requested_expert_layers = cpu_expert_layers.map(|v| v.min(40));
+        let requested_drama_model = drama_model
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let requested_device = device_id.filter(|d| *d >= 0);
+
+        if let Some(proc) = self.active_process.as_mut() {
+            if let Ok(None) = proc.child.try_wait() {
+                if self.backend_type.as_deref() == Some(requested_backend)
+                    && (requested_expert_layers.is_none()
+                        || self.cpu_expert_layers == requested_expert_layers)
+                    && (requested_drama_model.is_none()
+                        || self.drama_model == requested_drama_model)
+                    && (requested_device.is_none() || self.device_id == requested_device)
+                {
+                    return Ok(proc.port);
+                }
+            }
+        }
+
+        self.active_process = None;
+
+        let binary_path = find_audiocpp_binary_with_app_data(self.app_data_dir.as_deref())?;
+        let port = find_free_port()?;
+        let models_dir = self.effective_models_dir();
+        let effective_drama_model = requested_drama_model
+            .as_deref()
+            .or(self.drama_model.as_deref());
+        let effective_device = requested_device.or(self.device_id);
+
+        let process = spawn_audiocpp_server(
+            &binary_path,
+            port,
+            requested_backend,
+            &models_dir,
+            requested_expert_layers.or(self.cpu_expert_layers),
+            effective_drama_model,
+            effective_device,
+        )?;
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+
+        rt.block_on(wait_for_server_healthy(port, Duration::from_secs(10)))?;
+
+        self.active_process = Some(process);
+        self.backend_type = Some(requested_backend.to_string());
+        if requested_expert_layers.is_some() {
+            self.cpu_expert_layers = requested_expert_layers;
+        }
+        if requested_drama_model.is_some() {
+            self.drama_model = requested_drama_model;
+        }
+        if requested_device.is_some() {
+            self.device_id = requested_device;
+        }
+
+        Ok(port)
+    }
+
+    pub fn synthesize_with_options(
+        &mut self,
+        model_id: &str,
+        text: &str,
+        speech_options: &AudioCppSpeechOptions<'_>,
+        cpu_expert_layers: Option<u32>,
+        backend_override: Option<&str>,
+        drama_model_override: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<(Vec<u8>, u32), String> {
+        let port = self.ensure_started_full(
+            backend_override,
+            cpu_expert_layers,
+            drama_model_override,
+            device_id,
+        )?;
+        let client = AudioCppClient::new(port);
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+
+        rt.block_on(client.synthesize(model_id, text, speech_options))
+    }
+
+    pub fn transcribe(
+        &mut self,
+        audio_path: &Path,
+        model_id: &str,
+        language: Option<&str>,
+        transcription_mode: Option<&str>,
+        backend_override: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<String, String> {
+        let port = self.ensure_started_full(backend_override, None, None, device_id)?;
+        let client = AudioCppClient::new(port);
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+
+        rt.block_on(client.transcribe(audio_path, model_id, language, transcription_mode))
+    }
+
+    pub fn verify(&mut self, request: WhisperVerifyRequest) -> Result<WhisperVerifyResult, String> {
+        let audio_path = Path::new(&request.audio_path);
+        let qwen_ref = request
+            .qwen_model_path
+            .as_deref()
+            .unwrap_or(&request.model_path);
+        let model_id = match request.asr_backend {
+            crate::python_backend::AsrBackend::Qwen3Asr => {
+                if qwen_ref.to_ascii_lowercase().contains("1.7b") {
+                    "qwen3-asr-1.7b"
+                } else {
+                    "qwen3-asr"
+                }
+            }
+            crate::python_backend::AsrBackend::CrisperWhisper => "crisperwhisper",
+            _ => "qwen3-asr",
+        };
+        let transcription_mode = if matches!(
+            request.asr_backend,
+            crate::python_backend::AsrBackend::CrisperWhisper
+        ) {
+            request.transcription_mode.as_deref()
+        } else {
+            None
+        };
+
+        let backend = if request.use_gpu { "cuda" } else { "cpu" };
+        let transcription = self.transcribe(
+            audio_path,
+            model_id,
+            request.language.as_deref(),
+            transcription_mode,
+            Some(backend),
+            request.gpu_device,
+        )?;
+
+        let neighbor_json: Vec<serde_json::Value> = request
+            .neighbor_texts
+            .iter()
+            .map(|n| json!({ "offset": n.offset, "text": n.text }))
+            .collect();
+
+        let (expected_sim, best) =
+            text_matching::best_match(&request.expected_text, &transcription, &neighbor_json);
+
+        Ok(WhisperVerifyResult {
+            available: true,
+            transcribed_text: transcription,
+            similarity: expected_sim,
+            confidence: best.similarity,
+            best_match_start_offset: Some(best.start_offset),
+            best_match_end_offset: Some(best.end_offset),
+            best_match_similarity: Some(best.similarity),
+            best_match_text: Some(best.text),
+            backend: format!("audio.cpp ({model_id})"),
+        })
+    }
+
+    pub fn align(&mut self, request: ForcedAlignRequest) -> Result<ForcedAlignResult, String> {
+        let audio_path = Path::new(&request.audio_path);
+        let model_id = match request.backend.trim() {
+            "crisperwhisper" => "crisperwhisper",
+            _ => "qwen3-forced-aligner",
+        };
+        let backend = if request.use_gpu { "cuda" } else { "cpu" };
+
+        let port = self.ensure_started(Some(backend), None)?;
+        let client = AudioCppClient::new(port);
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+
+        rt.block_on(client.align(
+            audio_path,
+            &request.text,
+            model_id,
+            request.language.as_deref(),
+        ))
+    }
+}

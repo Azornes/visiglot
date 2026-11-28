@@ -16,6 +16,7 @@ import {
   AlertCircle,
   Info,
   X,
+  HardDrive,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -106,6 +107,8 @@ const loadSpeechSettingsTab = () =>
   import('./tabs/SpeechSettingsTab').then((m) => ({ default: m.SpeechSettingsTab }));
 const loadTtsSettingsTab = () =>
   import('./tabs/TtsSettingsTab').then((m) => ({ default: m.TtsSettingsTab }));
+const loadModelCenterTab = () =>
+  import('./tabs/ModelCenterTab').then((m) => ({ default: m.ModelCenterTab }));
 const loadPluginsSettingsTab = () =>
   import('./tabs/PluginsSettingsTab').then((m) => ({ default: m.PluginsSettingsTab }));
 
@@ -117,6 +120,7 @@ const SETTINGS_TAB_PREFETCH_LOADERS: Partial<Record<SettingsTabId, () => Promise
   ocr: loadOcrSettingsTab,
   speech: loadSpeechSettingsTab,
   tts: loadTtsSettingsTab,
+  models: loadModelCenterTab,
   plugins: loadPluginsSettingsTab,
 };
 
@@ -125,6 +129,7 @@ const SETTINGS_IDLE_PREFETCH_ORDER: readonly SettingsTabId[] = [
   'ocr',
   'translation',
   'llm',
+  'models',
   'plugins',
   'subtitles',
   'speech',
@@ -160,6 +165,10 @@ const SpeechSettingsTab = lazyWithRetry(loadSpeechSettingsTab, {
 const TtsSettingsTab = lazyWithRetry(loadTtsSettingsTab, {
   label: 'TtsSettingsTab',
   reloadPath: '/src/components/settings/tabs/TtsSettingsTab.tsx',
+});
+const ModelCenterTab = lazyWithRetry(loadModelCenterTab, {
+  label: 'ModelCenterTab',
+  reloadPath: '/src/components/settings/tabs/ModelCenterTab.tsx',
 });
 const PluginsSettingsTab = lazyWithRetry(loadPluginsSettingsTab, {
   label: 'PluginsSettingsTab',
@@ -621,13 +630,15 @@ export const SettingsView = memo(({
         nativePlugins: nativeTtsPlugins,
         disabledPlugins: formData.disabled_plugins,
         openaiApiKey: formData.tts.openai_api_key || formData.llm?.api_key,
+        geminiApiKey: formData.tts.gemini_api_key || formData.llm?.api_key,
         hideUnready: false,
         locale: i18n.language,
-      }),
+      } as Parameters<typeof buildTtsSelectGroups>[0]),
     [
       nativeTtsPlugins,
       formData.disabled_plugins,
       formData.tts.openai_api_key,
+      formData.tts.gemini_api_key,
       formData.llm?.api_key,
       i18n.language,
     ]
@@ -1307,6 +1318,13 @@ export const SettingsView = memo(({
             keywords: ['tts', 'synthesis', 'voice', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
           },
           {
+            id: 'models' as const,
+            label: t('nav.settingsTabs.models', { defaultValue: 'Model Center' }),
+            icon: HardDrive,
+            badge: null,
+            keywords: ['models', 'model center', 'vram', 'cuda', 'ffmpeg', 'python', 'uv', 'audiocpp', 'drama3', 'whisper', 'qwen', 'cache'],
+          },
+          {
             id: 'subtitles' as const,
             label: t('nav.settingsTabs.subtitles', { defaultValue: 'Subtitles' }),
             icon: Subtitles,
@@ -1688,6 +1706,7 @@ export const SettingsView = memo(({
             updateSetting={updateSetting}
             renderActiveEngineCard={renderActiveEngineCard}
             onNavigateToPluginSettings={navigateToPluginSettings}
+            onOpenModelCenter={() => navigateSettingsView({ settingsTab: 'models' })}
           />
         </KeepAliveTabPanel>
 
@@ -1711,7 +1730,17 @@ export const SettingsView = memo(({
             updateSetting={updateSetting}
             renderActiveEngineCard={renderActiveEngineCard}
             onNavigateToPluginSettings={navigateToPluginSettings}
+            onOpenModelCenter={() => navigateSettingsView({ settingsTab: 'models' })}
+            onUpdateTtsSection={(patch) => updateSection('tts', patch)}
           />
+        </KeepAliveTabPanel>
+
+        <KeepAliveTabPanel
+          mounted={visitedSettingsTabs.has('models')}
+          active={activeTab === 'models'}
+          fallback={tabFallback}
+        >
+          <ModelCenterTab />
         </KeepAliveTabPanel>
 
         <KeepAliveTabPanel

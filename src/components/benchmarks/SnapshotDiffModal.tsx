@@ -58,6 +58,11 @@ export interface SnapshotDiffModalProps {
     combinedScore: number;
     estimatedWarmLatencyMs: number;
   } | null;
+  audioSummary?: {
+    stt?: { engineId: string; sttScore: number; avgAccuracyPct: number; avgRealTimeFactor: number } | null;
+    tts?: { engineId: string; ttsScore: number; avgSynthesisMs: number; avgCharsPerSec: number } | null;
+    dubbing?: { engineId: string; asrEngineId: string; dubbingScore: number; slotFitPct: number; avgAsrFidelityPct: number; avgLufs: number } | null;
+  } | null;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -81,6 +86,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
   useCaseTitle,
   hardwareInfo,
   e2eSummary,
+  audioSummary,
   onShowToast,
 }) => {
   const { t, i18n } = useTranslation();
@@ -198,9 +204,11 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
       topOcrs,
       topTranslators,
       e2eSummary: e2eSummary ?? null,
+      audioSummary: audioSummary ?? null,
       diffReport: includeDiffInMarkdown ? diffReport : null,
     });
   }, [
+    audioSummary,
     diffReport,
     e2eSummary,
     generatedAtIso,

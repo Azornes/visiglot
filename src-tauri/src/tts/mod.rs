@@ -1,12 +1,28 @@
+use crate::audio::encode_pcm_s16le_wav_bytes;
+use crate::audiocpp::client::AudioCppSpeechOptions;
+use crate::audiocpp::process::has_local_tts_model;
+use crate::audiocpp::AudioCppState;
+use crate::commands::runtime_commands::{
+    release_python_gpu_if_running, stop_audiocpp_if_running, sync_audiocpp_paths, sync_python_paths,
+};
 use crate::config::{AppSettings, SettingsManager};
+use crate::gemini_api::GeminiApiClient;
 use crate::plugins::get_native_plugin_manager;
+use crate::python_backend::{PythonBackendState, TtsSynthesisOptions, TtsSynthesisRequest};
 use abi_stable::std_types::{RResult, RStr};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use ocr_translator_sdk::build_openai_tts_payload;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+
+pub mod dubbing;
+pub(crate) mod postprocess;
+pub(crate) mod prompt;
+pub(crate) mod segments;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsAudioResult {
@@ -99,6 +115,8 @@ pub fn try_synthesize_with_piper_cli(
 pub struct TtsManager {
     settings_manager: Arc<SettingsManager>,
     http_client: reqwest::Client,
+    python_backend: Option<PythonBackendState>,
+    audiocpp_backend: Option<AudioCppState>,
 }
 
 impl TtsManager {
@@ -111,7 +129,19 @@ impl TtsManager {
         Self {
             settings_manager,
             http_client,
+            python_backend: None,
+            audiocpp_backend: None,
         }
+    }
+
+    pub fn with_runtime_states(
+        mut self,
+        python_backend: Option<PythonBackendState>,
+        audiocpp_backend: Option<AudioCppState>,
+    ) -> Self {
+        self.python_backend = python_backend;
+        self.audiocpp_backend = audiocpp_backend;
+        self
     }
 
     pub async fn synthesize(
@@ -121,6 +151,26 @@ impl TtsManager {
         override_provider: Option<&str>,
         override_voice: Option<&str>,
         override_speed: Option<f32>,
+    ) -> Result<TtsAudioResult, String> {
+        self.synthesize_with_options(
+            text,
+            lang,
+            override_provider,
+            override_voice,
+            override_speed,
+            None,
+        )
+        .await
+    }
+
+    pub async fn synthesize_with_options(
+        &self,
+        text: &str,
+        lang: &str,
+        override_provider: Option<&str>,
+        override_voice: Option<&str>,
+        override_speed: Option<f32>,
+        extra_options: Option<TtsSynthesisOptions>,
     ) -> Result<TtsAudioResult, String> {
         let trimmed_text = text.trim();
         if trimmed_text.is_empty() {
@@ -134,14 +184,7 @@ impl TtsManager {
             .filter(|p| !p.trim().is_empty())
             .unwrap_or(tts_cfg.active_provider.as_str());
 
-        let provider = match provider_raw {
-            "web_speech" | "WebSpeech" | "system" => "web_speech",
-            "piper" | "piper_tts" => "piper_tts",
-            "pocket" | "pocket_tts" => "pocket_tts",
-            "openai" | "openai_tts" | "OpenAI" => "openai_tts",
-            "custom" | "custom_http" | "custom_http_tts" => "custom_http_tts",
-            other => other.strip_prefix("plugin:").unwrap_or(other),
-        };
+        let provider = Self::canonical_tts_provider(provider_raw);
 
         let voice = override_voice
             .filter(|v| !v.trim().is_empty())
@@ -160,12 +203,29 @@ impl TtsManager {
             });
         }
 
-        // 2. Jeśli dostępna jest natywna wtyczka C-ABI w folderze plugins/, uruchamiamy ją priorytetowo!
+        // 2. Runtime AI & Remote Dubbing Providers (per-request options, zero plugin re-init)
+        if matches!(
+            provider.as_str(),
+            "dots-tts" | "fish-speech" | "voxcpm" | "audiocpp" | "gemini-tts"
+        ) {
+            return self
+                .synthesize_runtime_or_gemini(
+                    &provider,
+                    trimmed_text,
+                    lang,
+                    voice,
+                    &app_settings,
+                    extra_options,
+                )
+                .await;
+        }
+
+        // 3. Jeśli dostępna jest natywna wtyczka C-ABI w folderze plugins/, uruchamiamy ją priorytetowo!
         let mgr = get_native_plugin_manager();
-        if mgr.has_tts(provider) {
+        if mgr.has_tts(&provider) {
             return self
                 .synthesize_via_native_plugin(
-                    provider,
+                    &provider,
                     trimmed_text,
                     lang,
                     voice,
@@ -176,8 +236,8 @@ impl TtsManager {
                 .await;
         }
 
-        // 3. Fallback awaryjny (gdyby biblioteki .dll w folderze plugins/ nie zostały skompilowane)
-        match provider {
+        // 4. Fallback awaryjny (gdyby biblioteki .dll w folderze plugins/ nie zostały skompilowane)
+        match provider.as_str() {
             "openai" | "openai_tts" => {
                 let api_key = Self::resolve_openai_api_key(&app_settings);
                 if api_key.trim().is_empty() {
@@ -249,6 +309,465 @@ impl TtsManager {
                 .await
             }
         }
+    }
+
+    pub(crate) fn canonical_tts_provider(raw: &str) -> String {
+        let stripped = raw.trim().strip_prefix("plugin:").unwrap_or(raw.trim());
+        match stripped.to_ascii_lowercase().as_str() {
+            "web_speech" | "webspeech" | "system" => "web_speech".to_string(),
+            "piper" | "piper_tts" => "piper_tts".to_string(),
+            "pocket" | "pocket_tts" => "pocket_tts".to_string(),
+            "openai" | "openai_tts" => "openai_tts".to_string(),
+            "custom" | "custom_http" | "custom_http_tts" => "custom_http_tts".to_string(),
+            "dots-tts" | "dots_tts" | "dots.tts" | "dots" => "dots-tts".to_string(),
+            "fish-speech" | "fish_speech" | "fish-speech-s2-pro" | "fish" => "fish-speech".to_string(),
+            "voxcpm" | "voxcpm2" => "voxcpm".to_string(),
+            "audiocpp" | "audio.cpp" | "drama-3" | "drama3" | "fish_drama3" => "audiocpp".to_string(),
+            "gemini-tts" | "gemini_tts" | "gemini-api" | "gemini" => "gemini-tts".to_string(),
+            _ => stripped.to_string(),
+        }
+    }
+
+    async fn synthesize_runtime_or_gemini(
+        &self,
+        backend_name: &str,
+        text: &str,
+        lang: &str,
+        voice: &str,
+        app_settings: &AppSettings,
+        extra_options: Option<TtsSynthesisOptions>,
+    ) -> Result<TtsAudioResult, String> {
+        let tts_cfg = &app_settings.tts;
+        let mut opts = extra_options.unwrap_or_default();
+
+        if opts.reference_audio_path.as_deref().is_none_or(|s| s.trim().is_empty())
+            && !tts_cfg.reference_audio_path.trim().is_empty()
+        {
+            opts.reference_audio_path = Some(tts_cfg.reference_audio_path.trim().to_string());
+        }
+        if opts.prompt_audio_path.as_deref().is_none_or(|s| s.trim().is_empty()) {
+            opts.prompt_audio_path = opts.reference_audio_path.clone();
+        }
+        if opts.prompt_text.as_deref().is_none_or(|s| s.trim().is_empty())
+            && !tts_cfg.reference_text.trim().is_empty()
+        {
+            opts.prompt_text = Some(tts_cfg.reference_text.trim().to_string());
+        }
+        if opts.style_prompt.as_deref().is_none_or(|s| s.trim().is_empty())
+            && !tts_cfg.style_prompt.trim().is_empty()
+        {
+            opts.style_prompt = Some(tts_cfg.style_prompt.trim().to_string());
+        }
+        if opts.language.as_deref().is_none_or(|s| s.trim().is_empty()) && !lang.trim().is_empty() {
+            opts.language = Some(lang.trim().to_string());
+        }
+        if opts.use_gpu.is_none() {
+            opts.use_gpu = Some(tts_cfg.use_gpu);
+        }
+        if opts.gpu_device.is_none() {
+            opts.gpu_device = tts_cfg.gpu_device;
+        }
+        if opts.seed.is_none() {
+            opts.seed = tts_cfg.seed;
+        }
+        if opts.temperature.is_none() {
+            opts.temperature = Some(tts_cfg.temperature);
+        }
+        if opts.top_p.is_none() {
+            opts.top_p = Some(tts_cfg.top_p);
+        }
+        if opts.cpu_expert_layers.is_none() && tts_cfg.cpu_expert_layers > 0 {
+            opts.cpu_expert_layers = Some(tts_cfg.cpu_expert_layers);
+        }
+        if opts.audiocpp_backend.is_none() && !tts_cfg.audiocpp_backend.trim().is_empty() {
+            opts.audiocpp_backend = Some(tts_cfg.audiocpp_backend.trim().to_string());
+        }
+        if opts.top_k.is_none() {
+            opts.top_k = Some(tts_cfg.top_k);
+        }
+        if opts.torch_compile.is_none() && tts_cfg.use_torch_compile {
+            opts.torch_compile = Some(true);
+        }
+        if opts.language_code.as_deref().is_none_or(|s| s.trim().is_empty())
+            && !tts_cfg.gemini_language_code.trim().is_empty()
+        {
+            opts.language_code = Some(tts_cfg.gemini_language_code.trim().to_string());
+        }
+        match backend_name {
+            "dots-tts" => {
+                if opts.num_steps.is_none() {
+                    opts.num_steps = Some(tts_cfg.dots_num_steps);
+                }
+                if opts.guidance_scale.is_none() {
+                    opts.guidance_scale = Some(tts_cfg.dots_guidance_scale);
+                }
+                if opts.speaker_scale.is_none() {
+                    opts.speaker_scale = Some(tts_cfg.dots_speaker_scale);
+                }
+                if opts.ode_method.is_none() && !tts_cfg.dots_ode_method.trim().is_empty() {
+                    opts.ode_method = Some(tts_cfg.dots_ode_method.trim().to_string());
+                }
+                if opts.template_name.is_none() && !tts_cfg.dots_template_name.trim().is_empty() {
+                    opts.template_name = Some(tts_cfg.dots_template_name.trim().to_string());
+                }
+                if opts.normalize_text.is_none() {
+                    opts.normalize_text = Some(tts_cfg.dots_normalize_text);
+                }
+                if !tts_cfg.dots_language.trim().is_empty() {
+                    opts.language = Some(tts_cfg.dots_language.trim().to_string());
+                }
+            }
+            "fish-speech" => {
+                if opts.use_local.is_none() {
+                    opts.use_local = Some(tts_cfg.fish_use_local);
+                }
+                if opts.reference_id.is_none() && !tts_cfg.fish_reference_id.trim().is_empty() {
+                    opts.reference_id = Some(tts_cfg.fish_reference_id.trim().to_string());
+                }
+                if opts.latency.is_none() && !tts_cfg.fish_latency.trim().is_empty() {
+                    opts.latency = Some(tts_cfg.fish_latency.trim().to_string());
+                }
+                if opts.chunk_length.is_none() {
+                    opts.chunk_length = Some(tts_cfg.fish_chunk_length);
+                }
+                if opts.max_new_tokens.is_none() {
+                    opts.max_new_tokens = Some(tts_cfg.fish_max_new_tokens);
+                }
+                if opts.repetition_penalty.is_none() {
+                    opts.repetition_penalty = Some(tts_cfg.fish_repetition_penalty);
+                }
+                if opts.use_memory_cache.is_none() && tts_cfg.fish_use_memory_cache {
+                    opts.use_memory_cache = Some(true);
+                }
+                if opts.extra_references.is_none() && !tts_cfg.fish_extra_references.is_empty() {
+                    let mapped: Vec<crate::python_backend::FishReferenceInput> = tts_cfg
+                        .fish_extra_references
+                        .iter()
+                        .filter(|r| !r.audio_path.trim().is_empty())
+                        .map(|r| crate::python_backend::FishReferenceInput {
+                            audio_path: r.audio_path.trim().to_string(),
+                            prompt_text: r.prompt_text.trim().to_string(),
+                        })
+                        .collect();
+                    if !mapped.is_empty() {
+                        opts.extra_references = Some(mapped);
+                    }
+                }
+            }
+            "voxcpm" => {
+                if opts.cfg_value.is_none() {
+                    opts.cfg_value = Some(tts_cfg.voxcpm_cfg_value);
+                }
+                if opts.inference_timesteps.is_none() {
+                    opts.inference_timesteps = Some(tts_cfg.voxcpm_inference_timesteps);
+                }
+                if opts.denoise.is_none() {
+                    opts.denoise = Some(tts_cfg.voxcpm_denoise);
+                }
+                if opts.retry_badcase.is_none() {
+                    opts.retry_badcase = Some(tts_cfg.voxcpm_retry_badcase);
+                }
+                if opts.normalize_text.is_none() {
+                    opts.normalize_text = Some(tts_cfg.voxcpm_normalize_text);
+                }
+            }
+            _ => {}
+        }
+
+        if backend_name == "gemini-tts" {
+            let api_url = if !tts_cfg.gemini_api_url.trim().is_empty() {
+                tts_cfg.gemini_api_url.trim().to_string()
+            } else {
+                "https://generativelanguage.googleapis.com".to_string()
+            };
+            let api_key = if !tts_cfg.gemini_api_key.trim().is_empty() {
+                tts_cfg.gemini_api_key.trim().to_string()
+            } else if !app_settings.llm.api_key.trim().is_empty()
+                && app_settings.llm.provider_preset.to_ascii_lowercase().contains("gemini")
+            {
+                app_settings.llm.api_key.trim().to_string()
+            } else {
+                String::new()
+            };
+            if api_key.is_empty() && api_url.contains("googleapis.com") {
+                return Err("Missing Gemini TTS API key in TTS Settings.".to_string());
+            }
+            let model = if !tts_cfg.gemini_model.trim().is_empty() {
+                tts_cfg.gemini_model.trim()
+            } else {
+                "gemini-2.5-flash-preview-tts"
+            }
+            .trim_start_matches("models/");
+            let gemini_voice = if !voice.trim().is_empty() && voice != "default" {
+                voice.trim()
+            } else if !tts_cfg.gemini_voice.trim().is_empty() {
+                tts_cfg.gemini_voice.trim()
+            } else {
+                "Kore"
+            };
+
+            let mut speech_config = json!({
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": { "voiceName": gemini_voice }
+                }
+            });
+            if let Some(code) = opts.language_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                speech_config["languageCode"] = json!(code);
+            }
+            let mut generation_config = json!({
+                "responseModalities": ["AUDIO"],
+                "speechConfig": speech_config
+            });
+            if let Some(temp) = opts.temperature.filter(|v| v.is_finite()) {
+                generation_config["temperature"] = json!(temp);
+            }
+            let payload = json!({
+                "contents": [{
+                    "role": "user",
+                    "parts": [{ "text": text }]
+                }],
+                "generationConfig": generation_config
+            });
+            let path = format!("v1beta/models/{model}:generateContent");
+            let data = GeminiApiClient::new(api_url, api_key)
+                .post_json(&path, &payload, Duration::from_secs(120), "Gemini TTS API error")
+                .await
+                .map_err(|e| e.to_string())?;
+            let audio_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+                .as_str()
+                .ok_or_else(|| "Unexpected Gemini TTS response: missing inlineData.data".to_string())?;
+            let pcm_bytes = STANDARD
+                .decode(audio_b64)
+                .map_err(|e| format!("Invalid Gemini base64 audio payload: {e}"))?;
+            let wav_bytes = if pcm_bytes.starts_with(b"RIFF") {
+                pcm_bytes
+            } else {
+                encode_pcm_s16le_wav_bytes(&pcm_bytes, 24_000)?
+            };
+            return Ok(TtsAudioResult {
+                audio_base64: STANDARD.encode(&wav_bytes),
+                format: "wav".to_string(),
+                sample_rate: 24_000,
+                channels: 1,
+                message: None,
+            });
+        }
+
+        let model_ref = if !tts_cfg.model.trim().is_empty() {
+            tts_cfg.model.trim().to_string()
+        } else {
+            match backend_name {
+                "dots-tts" => "dots-studio/dots.tts-mf".to_string(),
+                "fish-speech" => "fishaudio/s2-pro".to_string(),
+                "voxcpm" => "openbmb/VoxCPM2".to_string(),
+                "audiocpp" => "drama-3".to_string(),
+                _ => String::new(),
+            }
+        };
+
+        let use_gpu = opts.use_gpu.unwrap_or(true);
+        let auto_release = tts_cfg.auto_release_models;
+
+        // Try audio.cpp first when installed & model is supported/local (or explicitly selected)
+        if let Some(audiocpp) = &self.audiocpp_backend {
+            let (is_installed, models_dir) = audiocpp
+                .lock()
+                .map(|mut s| {
+                    sync_audiocpp_paths(&mut s, &self.settings_manager);
+                    (s.is_installed(), s.effective_models_dir())
+                })
+                .unwrap_or((false, self.settings_manager.app_data_dir().join("models")));
+
+            let supports_audiocpp = backend_name == "audiocpp"
+                || (opts.prefer_audiocpp != Some(false)
+                    && !(backend_name == "fish-speech"
+                        && (opts.use_local == Some(false)
+                            || opts.extra_references.as_ref().is_some_and(|r| !r.is_empty())))
+                    && !(backend_name == "voxcpm" && opts.denoise == Some(true))
+                    && has_local_tts_model(backend_name, &model_ref, &models_dir));
+
+            if is_installed && supports_audiocpp {
+                let model_id = if backend_name == "audiocpp" {
+                    "drama-3".to_string()
+                } else {
+                    backend_name.to_string()
+                };
+                if auto_release && use_gpu {
+                    if let Some(pb) = &self.python_backend {
+                        release_python_gpu_if_running(pb).await;
+                    }
+                }
+
+                let voice_ref_arg = opts
+                    .reference_audio_path
+                    .as_deref()
+                    .or(opts.prompt_audio_path.as_deref())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                if let Some(ref p) = voice_ref_arg {
+                    if !Path::new(p).is_file() {
+                        return Err(format!("Configured reference audio file does not exist: {p}"));
+                    }
+                }
+                let ref_text_arg = opts
+                    .prompt_text
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                let backend_type = opts
+                    .audiocpp_backend
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| matches!(*s, "cuda" | "vulkan" | "cpu"))
+                    .unwrap_or(if use_gpu { "cuda" } else { "cpu" })
+                    .to_string();
+                let drama_override = (model_id == "drama-3"
+                    && model_ref.to_ascii_lowercase().ends_with(".gguf"))
+                .then(|| model_ref.clone());
+
+                let audiocpp_clone = audiocpp.clone();
+                let text_owned = text.to_string();
+                let language_owned = opts.language.clone();
+                let temperature = opts.temperature;
+                let top_p = opts.top_p;
+                let top_k = opts.top_k;
+                let seed = opts.seed;
+                let num_steps = opts.num_steps;
+                let guidance_scale = opts.guidance_scale;
+                let speaker_scale = opts.speaker_scale;
+                let cfg_value = opts.cfg_value;
+                let inference_timesteps = opts.inference_timesteps;
+                let cpu_expert_layers = opts.cpu_expert_layers;
+                let gpu_device = opts.gpu_device;
+
+                let res = tokio::task::spawn_blocking(move || {
+                    let speech_options = AudioCppSpeechOptions {
+                        voice: None,
+                        voice_ref: voice_ref_arg.as_deref(),
+                        reference_text: ref_text_arg.as_deref(),
+                        temperature,
+                        top_p,
+                        top_k,
+                        seed,
+                        language: language_owned.as_deref(),
+                        num_steps,
+                        guidance_scale,
+                        speaker_scale,
+                        cfg_value,
+                        inference_timesteps,
+                    };
+                    audiocpp_clone
+                        .lock()
+                        .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                        .synthesize_with_options(
+                            &model_id,
+                            &text_owned,
+                            &speech_options,
+                            cpu_expert_layers,
+                            Some(&backend_type),
+                            drama_override.as_deref(),
+                            gpu_device,
+                        )
+                })
+                .await
+                .map_err(|e| format!("audio.cpp task error: {e}"))?;
+
+                match res {
+                    Ok((pcm, sample_rate)) => {
+                        let wav = encode_pcm_s16le_wav_bytes(&pcm, sample_rate)?;
+                        return Ok(TtsAudioResult {
+                            audio_base64: STANDARD.encode(&wav),
+                            format: "wav".to_string(),
+                            sample_rate,
+                            channels: 1,
+                            message: None,
+                        });
+                    }
+                    Err(err) if backend_name == "audiocpp" => return Err(err),
+                    Err(err) => {
+                        log::warn!("audio.cpp TTS failed ({err}), falling back to Python backend");
+                    }
+                }
+            } else if backend_name == "audiocpp" {
+                return Err("audio.cpp runtime is not installed. Configure it in Settings -> Model Center.".to_string());
+            }
+        }
+
+        // Python runtime TTS (dots-tts / fish-speech / voxcpm) with per-request synthesis_options
+        let pb = self
+            .python_backend
+            .clone()
+            .ok_or_else(|| "Python model backend state is unavailable".to_string())?;
+        if auto_release && use_gpu {
+            if let Some(ac) = &self.audiocpp_backend {
+                stop_audiocpp_if_running(ac);
+            }
+        }
+
+        let fish_server_url = if backend_name == "fish-speech" && opts.use_local == Some(false) {
+            tts_cfg.fish_api_url.trim().to_string()
+        } else {
+            String::new()
+        };
+        let request = TtsSynthesisRequest {
+            backend: backend_name.to_string(),
+            model_path: model_ref,
+            text: text.to_string(),
+            synthesis_options: opts,
+            api_url: fish_server_url,
+            api_key: String::new(),
+        };
+        let sm = self.settings_manager.clone();
+        let job_id = tokio::task::spawn_blocking(move || {
+            let mut backend = pb.lock().map_err(|_| "Python backend mutex poisoned".to_string())?;
+            sync_python_paths(&mut backend, &sm);
+            backend.start_synthesis_job(request)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        let pb_poll = self.python_backend.clone().expect("python_backend checked");
+        let sm_poll = self.settings_manager.clone();
+        let result = tokio::time::timeout(Duration::from_secs(300), async {
+            loop {
+                let pb_iter = pb_poll.clone();
+                let sm_iter = sm_poll.clone();
+                let jid = job_id.clone();
+                let poll = tokio::task::spawn_blocking(move || {
+                    let mut backend = pb_iter
+                        .lock()
+                        .map_err(|_| "Python backend mutex poisoned".to_string())?;
+                    sync_python_paths(&mut backend, &sm_iter);
+                    backend.poll_synthesis_job(&jid)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                if let Some(done) = poll {
+                    break Ok::<_, String>(done);
+                }
+                tokio::time::sleep(Duration::from_millis(120)).await;
+            }
+        })
+        .await
+        .map_err(|_| "Python TTS synthesis timed out".to_string())??;
+
+        let pcm = STANDARD
+            .decode(&result.audio_base64)
+            .map_err(|e| format!("Invalid Python TTS audio base64: {e}"))?;
+        let wav = if pcm.starts_with(b"RIFF") {
+            pcm
+        } else {
+            encode_pcm_s16le_wav_bytes(&pcm, result.sample_rate.max(8_000))?
+        };
+        Ok(TtsAudioResult {
+            audio_base64: STANDARD.encode(&wav),
+            format: "wav".to_string(),
+            sample_rate: result.sample_rate,
+            channels: 1,
+            message: None,
+        })
     }
 
     fn resolve_openai_api_key(app_settings: &AppSettings) -> &str {
@@ -555,5 +1074,16 @@ mod tests {
         assert_eq!(STANDARD.decode(&res.audio_base64).unwrap(), b"MP3_BYTES");
 
         let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
+    fn canonical_tts_provider_maps_runtime_and_gemini_aliases() {
+        assert_eq!(TtsManager::canonical_tts_provider("drama-3"), "audiocpp");
+        assert_eq!(TtsManager::canonical_tts_provider("audio.cpp"), "audiocpp");
+        assert_eq!(TtsManager::canonical_tts_provider("fish-speech-s2-pro"), "fish-speech");
+        assert_eq!(TtsManager::canonical_tts_provider("dots.tts"), "dots-tts");
+        assert_eq!(TtsManager::canonical_tts_provider("voxcpm2"), "voxcpm");
+        assert_eq!(TtsManager::canonical_tts_provider("gemini"), "gemini-tts");
+        assert_eq!(TtsManager::canonical_tts_provider("openai"), "openai_tts");
     }
 }

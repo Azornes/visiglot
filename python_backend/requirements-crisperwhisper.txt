@@ -1,0 +1,4 @@
+# CrisperWhisper 2.0 Transformers backend for Windows, CPU, and CUDA.
+# The CTranslate2 extra is Linux-only; the pure PyTorch backend is used here.
+crisperwhisper[transformers]
+hf-xet

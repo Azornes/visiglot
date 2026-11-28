@@ -1,13 +1,30 @@
-import React from 'react';
-import { ArrowRight, Play, RefreshCw, RotateCcw, Settings, Square, Volume2 } from 'lucide-react';
-import type { AppSettings, ModelStatus } from '../../../types';
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Edit3,
+  FolderOpen,
+  HardDrive,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  Square,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
+import { open } from '@tauri-apps/plugin-dialog';
+import type { AppSettings, ModelStatus, VoiceProfile } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection } from '../../../shared-ui';
+import { SecretInput, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import type { EngineTestFeedback } from './SpeechSettingsTab';
+import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
+import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 
 export interface TtsSettingsTabProps {
   formData: AppSettings;
@@ -28,6 +45,8 @@ export interface TtsSettingsTabProps {
   ) => void;
   renderActiveEngineCard: (args: RenderActiveEngineCardArgs) => React.ReactNode;
   onNavigateToPluginSettings: (pluginId: string) => void;
+  onOpenModelCenter?: () => void;
+  onUpdateTtsSection?: (patch: Partial<AppSettings['tts']>) => void;
 }
 
 export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
@@ -45,8 +64,85 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   updateSetting,
   renderActiveEngineCard,
   onNavigateToPluginSettings,
+  onOpenModelCenter,
+  onUpdateTtsSection,
 }) => {
   const { t } = useTranslation();
+  const [newProfileName, setNewProfileName] = useState('');
+  const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
+
+  const voiceProfiles = formData.tts.voice_profiles ?? [];
+
+  const applyTtsPatch = (patch: Partial<AppSettings['tts']>) => {
+    if (onUpdateTtsSection) {
+      onUpdateTtsSection(patch);
+      return;
+    }
+    for (const [k, v] of Object.entries(patch)) {
+      updateSetting('tts', k as keyof AppSettings['tts'], v as never);
+    }
+  };
+
+  const handleBrowseReferenceAudio = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
+    });
+    if (typeof selected === 'string' && selected.trim()) {
+      updateSetting('tts', 'reference_audio_path', selected.trim());
+    }
+  };
+
+  const handleSaveEditedProfile = (saved: VoiceProfile) => {
+    const exists = voiceProfiles.some((p) => p.id === saved.id);
+    const nextList = exists
+      ? voiceProfiles.map((p) => (p.id === saved.id ? saved : p))
+      : [...voiceProfiles, saved];
+    updateSetting('tts', 'voice_profiles', nextList);
+    setEditingProfile(null);
+  };
+
+  const handleApplyVoiceProfile = (profile: VoiceProfile) => {
+    applyTtsPatch({
+      active_provider: profile.provider || formData.tts.active_provider,
+      voice: profile.voice_name || formData.tts.voice,
+      model: profile.model || formData.tts.model,
+      reference_audio_path: profile.reference_audio_path || '',
+      reference_text: profile.reference_text || '',
+      style_prompt: profile.style_prompt || '',
+      speed: profile.speed ?? formData.tts.speed,
+      temperature: profile.temperature ?? formData.tts.temperature,
+      seed: profile.seed ?? null,
+    });
+  };
+
+  const handleAddVoiceProfile = () => {
+    const trimmed = newProfileName.trim();
+    if (!trimmed) return;
+    const nextProfile: VoiceProfile = {
+      id: `vp_${Date.now()}`,
+      name: trimmed,
+      provider: formData.tts.active_provider || 'audiocpp',
+      voice_name: formData.tts.voice || 'default',
+      model: formData.tts.model || '',
+      reference_audio_path: formData.tts.reference_audio_path || '',
+      reference_text: formData.tts.reference_text || '',
+      style_prompt: formData.tts.style_prompt || '',
+      speed: formData.tts.speed ?? 1.0,
+      temperature: formData.tts.temperature ?? 0.8,
+      seed: formData.tts.seed ?? null,
+    };
+    updateSetting('tts', 'voice_profiles', [...voiceProfiles, nextProfile]);
+    setNewProfileName('');
+  };
+
+  const handleRemoveVoiceProfile = (id: string) => {
+    updateSetting(
+      'tts',
+      'voice_profiles',
+      voiceProfiles.filter((p) => p.id !== id)
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -376,6 +472,253 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           }
         />
       </SettingSection>
+
+      <SettingSection
+        title={t('settings.ttsRuntimeSectionTitle')}
+        description={t('settings.ttsRuntimeSectionDesc')}
+      >
+        <SettingRow
+          label={t('settings.ttsModelOverrideLabel')}
+          description={t('settings.ttsModelOverrideDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={formData.tts.model || ''}
+                onChange={(e) => updateSetting('tts', 'model', e.target.value)}
+                placeholder="fishaudio/s2-pro / drama-3"
+                className="form-input text-xs w-56"
+              />
+              {onOpenModelCenter && (
+                <button
+                  type="button"
+                  onClick={onOpenModelCenter}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                >
+                  <HardDrive size={12} />
+                  {t('nav.settingsTabs.models')}
+                </button>
+              )}
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.runtimeUseGpuLabel')}
+          description={t('settings.runtimeUseGpuDesc')}
+          control={
+            <Switch
+              checked={formData.tts.use_gpu ?? true}
+              onChange={(checked) => updateSetting('tts', 'use_gpu', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.runtimeAutoReleaseLabel')}
+          description={t('settings.runtimeAutoReleaseDesc')}
+          control={
+            <Switch
+              checked={formData.tts.auto_release_models ?? true}
+              onChange={(checked) => updateSetting('tts', 'auto_release_models', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsAudiocppBackendLabel')}
+          description={t('settings.ttsAudiocppBackendDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <select
+                value={formData.tts.audiocpp_backend || 'cuda'}
+                onChange={(e) => updateSetting('tts', 'audiocpp_backend', e.target.value)}
+                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+              >
+                <option value="cuda">CUDA</option>
+                <option value="vulkan">Vulkan</option>
+                <option value="cpu">CPU</option>
+              </select>
+              <input
+                type="number"
+                min={0}
+                max={40}
+                value={formData.tts.cpu_expert_layers ?? 0}
+                onChange={(e) => updateSetting('tts', 'cpu_expert_layers', Number(e.target.value) || 0)}
+                title={t('settings.ttsCpuExpertLayersTitle')}
+                className="form-input text-xs w-20"
+              />
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsReferenceAudioLabel')}
+          description={t('settings.ttsReferenceAudioDesc')}
+          control={
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={formData.tts.reference_audio_path || ''}
+                onChange={(e) => updateSetting('tts', 'reference_audio_path', e.target.value)}
+                placeholder="voices/sample.wav"
+                className="form-input text-xs w-56 font-mono"
+              />
+              <button
+                type="button"
+                onClick={handleBrowseReferenceAudio}
+                className="btn-secondary !py-1.5 !px-2 text-xs"
+                title={t('subtitles.browse')}
+              >
+                <FolderOpen size={13} />
+              </button>
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsReferenceTextLabel')}
+          description={t('settings.ttsReferenceTextDesc')}
+          control={
+            <input
+              type="text"
+              value={formData.tts.reference_text || ''}
+              onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
+              placeholder={t('settings.ttsReferenceTextPlaceholder')}
+              className="form-input text-xs w-64"
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsStylePromptLabel')}
+          description={t('settings.ttsStylePromptDesc')}
+          control={
+            <input
+              type="text"
+              value={formData.tts.style_prompt || ''}
+              onChange={(e) => updateSetting('tts', 'style_prompt', e.target.value)}
+              placeholder={t('settings.ttsStylePromptPlaceholder')}
+              className="form-input text-xs w-64"
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsGeminiConfigLabel')}
+          description={t('settings.ttsGeminiConfigDesc')}
+          control={
+            <div className="flex flex-wrap items-center gap-2">
+              <SecretInput
+                value={formData.tts.gemini_api_key || ''}
+                onChange={(val) => updateSetting('tts', 'gemini_api_key', val)}
+                placeholder="Gemini API key"
+                className="w-44"
+              />
+              <input
+                type="text"
+                value={formData.tts.gemini_voice || 'Kore'}
+                onChange={(e) => updateSetting('tts', 'gemini_voice', e.target.value)}
+                placeholder="Kore"
+                className="form-input text-xs w-24"
+              />
+            </div>
+          }
+        />
+
+        <div className="p-4 border-t border-[var(--border)]/40 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-[var(--fg-heading)]">
+                {t('settings.ttsVoiceProfilesTitle')}
+              </div>
+              <div className="text-[11px] text-[var(--fg-dim)]">
+                {t('settings.ttsVoiceProfilesDesc')}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                placeholder={t('settings.ttsVoiceProfileNamePlaceholder')}
+                className="form-input text-xs w-40"
+              />
+              <button
+                type="button"
+                onClick={handleAddVoiceProfile}
+                disabled={!newProfileName.trim()}
+                className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 disabled:opacity-50"
+              >
+                <Plus size={12} />
+                {t('settings.ttsAddVoiceProfile')}
+              </button>
+            </div>
+          </div>
+          {voiceProfiles.length > 0 && (
+            <div className="space-y-1.5">
+              {voiceProfiles.map((profile) => (
+                <div
+                  key={profile.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--panel)] text-xs"
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="font-semibold text-[var(--fg-heading)]">{profile.name}</span>
+                    <span className="text-[var(--fg-dim)] ms-2 font-mono">
+                      [{profile.provider}]
+                    </span>
+                    {profile.reference_audio_path && (
+                      <span className="text-[var(--fg-dim)] ms-2 truncate">
+                        {profile.reference_audio_path}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleApplyVoiceProfile(profile)}
+                      className="btn-secondary !py-0.5 !px-2 text-[11px] inline-flex items-center gap-1"
+                    >
+                      <Check size={11} className="text-[var(--c-working)]" />
+                      <span>{t('common.apply')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile(profile)}
+                      aria-label={t('common.edit')}
+                      className="p-1 rounded text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer"
+                    >
+                      <Edit3 size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveVoiceProfile(profile.id)}
+                      aria-label={t('settings.ttsRemoveVoiceProfile')}
+                      className="p-1 rounded text-[var(--c-errored)] hover:bg-[var(--panel-hover)] cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </SettingSection>
+
+      <TtsAdvancedRuntimeSection
+        tts={formData.tts}
+        updateField={(field, value) => updateSetting('tts', field, value)}
+        applyPatch={applyTtsPatch}
+      />
+
+      {editingProfile && (
+        <VoiceProfileEditorModal
+          profile={editingProfile}
+          onSave={handleSaveEditedProfile}
+          onClose={() => setEditingProfile(null)}
+        />
+      )}
 
       <SettingSection title={t('settings.ttsDedicatedPluginsSection')}>
         <SettingRow

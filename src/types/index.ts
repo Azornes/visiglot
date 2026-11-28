@@ -253,6 +253,18 @@ export interface SpeechSettings {
   local_asr_device?: 'auto' | 'gpu' | 'cpu' | string;
   local_asr_models_dir?: string;
   hold_threshold_ms?: number;
+  runtime_model?: string;
+  aligner_backend?: string;
+  use_gpu?: boolean;
+  gpu_device?: number | null;
+  auto_release_models?: boolean;
+  whisper_compute_type?: string;
+  whisper_vad_filter?: boolean;
+  transcription_mode?: string;
+  forced_aligner_language?: string;
+  crisper_whisper_mode?: 'verbatim' | 'clean' | string;
+  whisper_initial_prompt?: string;
+  whisper_neighbor_matching?: boolean;
 }
 
 export interface NativeAudioDevice {
@@ -302,8 +314,139 @@ export interface ChromeSpeechEvent {
   error?: string;
 }
 
+export interface FishReferenceSample {
+  audio_path: string;
+  prompt_text: string;
+}
+
+export interface ModelProfile {
+  id: string;
+  name: string;
+  backend: string;
+  model: string;
+  voice: string;
+  quality_preset: string;
+  reference_audio_path: string;
+  reference_text: string;
+  style_prompt: string;
+  temperature?: number | null;
+  top_p?: number | null;
+  top_k?: number | null;
+  seed?: number | null;
+  extra_settings?: Record<string, unknown>;
+}
+
+export interface VoiceProfile {
+  id: string;
+  name: string;
+  provider: string;
+  voice_name: string;
+  model: string;
+  reference_audio_path: string;
+  reference_text: string;
+  style_prompt: string;
+  accent?: string;
+  notes?: string;
+  speed?: number | null;
+  temperature?: number | null;
+  seed?: number | null;
+}
+
+export interface TtsSynthesisOptions {
+  promptAudioPath?: string | null;
+  promptText?: string | null;
+  language?: string | null;
+  numSteps?: number | null;
+  guidanceScale?: number | null;
+  speakerScale?: number | null;
+  useGpu?: boolean | null;
+  gpuDevice?: number | null;
+  maxNewTokens?: number | null;
+  chunkLength?: number | null;
+  topP?: number | null;
+  repetitionPenalty?: number | null;
+  temperature?: number | null;
+  referenceAudioPath?: string | null;
+  stylePrompt?: string | null;
+  cfgValue?: number | null;
+  inferenceTimesteps?: number | null;
+  normalizeText?: boolean | null;
+  useLocal?: boolean | null;
+  preferAudiocpp?: boolean | null;
+  audiocppBackend?: string | null;
+  denoise?: boolean | null;
+  torchCompile?: boolean | null;
+  useMemoryCache?: boolean | null;
+  latency?: string | null;
+  topK?: number | null;
+  seed?: number | null;
+  cpuExpertLayers?: number | null;
+  languageCode?: string | null;
+}
+
+export interface WhisperNeighborText {
+  offset: number;
+  text: string;
+}
+
+export interface WhisperVerifyRequest {
+  audioPath: string;
+  expectedText: string;
+  neighborTexts?: WhisperNeighborText[];
+  asrBackend?: 'whisper' | 'qwen3-asr' | 'crisperwhisper';
+  modelPath: string;
+  qwenModelPath?: string | null;
+  language?: string | null;
+  useGpu: boolean;
+  gpuDevice?: number | null;
+  transcriptionMode?: string | null;
+  whisperComputeType?: string | null;
+  whisperVadFilter?: boolean | null;
+  whisperInitialPrompt?: string | null;
+  autoReleaseModels?: boolean;
+}
+
+export interface WhisperVerifyResult {
+  available: boolean;
+  transcribedText: string;
+  similarity: number;
+  confidence: number;
+  bestMatchStartOffset?: number | null;
+  bestMatchEndOffset?: number | null;
+  bestMatchSimilarity?: number | null;
+  bestMatchText?: string | null;
+  backend: string;
+}
+
+export interface ForcedAlignRequest {
+  backend?: string;
+  audioPath: string;
+  text: string;
+  modelPath: string;
+  language?: string | null;
+  useGpu: boolean;
+  gpuDevice?: number | null;
+  autoReleaseModels?: boolean;
+}
+
+export interface ForcedAlignItem {
+  text: string;
+  startTime: number;
+  endTime: number;
+}
+
+export interface ForcedAlignResult {
+  items: ForcedAlignItem[];
+  backend: string;
+}
+
+export interface AsrStatusResponse {
+  available: boolean;
+  backend: string;
+}
+
 export interface TtsSettings {
-  active_provider: string; // 'web_speech' | 'piper_tts' | 'pocket_tts' | 'openai' | 'custom_http' | string
+  active_provider: string; // 'web_speech' | 'piper_tts' | 'pocket_tts' | 'openai' | 'custom_http' | 'dots-tts' | 'fish-speech' | 'voxcpm' | 'audiocpp' | 'gemini-tts' | string
   voice: string;
   speed: number;
   pitch: number;
@@ -320,6 +463,54 @@ export interface TtsSettings {
   piper_models_dir?: string;
   pocket_tier?: string;
   pocket_models_dir?: string;
+  model?: string;
+  gemini_api_url?: string;
+  gemini_api_key?: string;
+  gemini_model?: string;
+  gemini_voice?: string;
+  use_gpu?: boolean;
+  gpu_device?: number | null;
+  audiocpp_backend?: string;
+  cpu_expert_layers?: number;
+  auto_release_models?: boolean;
+  reference_audio_path?: string;
+  reference_text?: string;
+  style_prompt?: string;
+  seed?: number | null;
+  temperature?: number;
+  top_p?: number;
+  top_k?: number;
+  voice_profiles?: VoiceProfile[];
+  model_profiles?: ModelProfile[];
+  quality_preset?: 'fast' | 'balanced' | 'best' | 'custom' | string;
+  gemini_language_code?: string;
+  dots_num_steps?: number;
+  dots_guidance_scale?: number;
+  dots_speaker_scale?: number;
+  dots_ode_method?: string;
+  dots_template_name?: string;
+  dots_language?: string;
+  dots_normalize_text?: boolean;
+  fish_use_local?: boolean;
+  fish_api_url?: string;
+  fish_reference_id?: string;
+  fish_latency?: string;
+  fish_chunk_length?: number;
+  fish_max_new_tokens?: number;
+  fish_repetition_penalty?: number;
+  fish_use_memory_cache?: boolean;
+  fish_extra_references?: FishReferenceSample[];
+  voxcpm_cfg_value?: number;
+  voxcpm_inference_timesteps?: number;
+  voxcpm_denoise?: boolean;
+  voxcpm_retry_badcase?: boolean;
+  voxcpm_normalize_text?: boolean;
+  voxcpm_cloning_mode?: string;
+  use_torch_compile?: boolean;
+  auto_repair_audio?: boolean;
+  trim_audio_silence?: boolean;
+  defer_postprocess?: boolean;
+  remote_generation_concurrency?: number;
 }
 
 export interface TtsAudioResult {
@@ -491,7 +682,38 @@ export interface PluginDescriptor {
   capabilities?: PluginCapabilityInfo;
 }
 
+export interface SubtitleAlignment {
+  text: string;
+  startTime: number;
+  endTime: number;
+}
+
+export interface DubbingGenerationJob {
+  jobId?: string | null;
+  queueFingerprint?: string | null;
+  attempts?: number;
+  lastCompletedRow?: number | null;
+  status: string;
+  rows: number[];
+  nextOffset: number;
+  processed: number;
+  total: number;
+  startedAt: string;
+  updatedAt?: string;
+  lastError?: string | null;
+}
+
+export interface AudioTakeEntry {
+  audioFile: string;
+  audioDuration?: number | null;
+  timingQuality?: string | null;
+  verificationScore?: number | null;
+  transcribedText?: string | null;
+  label: string;
+}
+
 export interface SubtitleEntry {
+  id?: string;
   index: number;
   start_time: string;
   end_time: string;
@@ -504,6 +726,28 @@ export interface SubtitleEntry {
   open_style: string;
   close_style: string;
   style_name: string;
+  speaker?: string | null;
+  voice_name?: string | null;
+  reference_audio_path?: string | null;
+  reference_text?: string | null;
+  style_prompt?: string | null;
+  audio_file?: string | null;
+  batch_audio_file?: string | null;
+  audio_duration?: number | null;
+  timing_quality?: string | null;
+  audio_quality?: string | null;
+  audio_quality_issues?: string[];
+  audio_peak_db?: number | null;
+  audio_mean_db?: number | null;
+  audio_silence_ratio?: number | null;
+  audio_lufs?: number | null;
+  audio_true_peak_db?: number | null;
+  dub_status?: string | null;
+  dub_error?: string | null;
+  verification_score?: number | null;
+  transcribed_text?: string | null;
+  alignment?: SubtitleAlignment[] | null;
+  generation_fingerprint?: string | null;
 }
 
 export interface SubtitleTrackInfo {
@@ -523,6 +767,7 @@ export interface SubtitleProject {
   headers: string[];
   entries: SubtitleEntry[];
   origin_video_file?: string | null;
+  generation_job?: DubbingGenerationJob | null;
 }
 
 export interface ChunkTranslationResponse {
@@ -766,5 +1011,390 @@ export interface ProcessResourceMetrics {
   peak_rss_mb: number;
   cpu_time_ms: number;
   source: string;
+}
+
+// ============================================================================
+// Stage 1: Model Center, Python Runtime & audio.cpp GGUF Types
+// ============================================================================
+
+export interface CudaGpuInfo {
+  cudaIndex?: number | null;
+  name: string;
+  adapter?: string | null;
+  selectable: boolean;
+}
+
+export interface PythonModelBackendInfo {
+  backend: string;
+  package: string;
+  capabilities: string[];
+  available: boolean;
+  cuda: boolean;
+}
+
+export interface BackendManifestItem {
+  backend: string;
+  displayName: string;
+  runtime: string;
+  capabilities: string[];
+  package: string;
+  available: boolean;
+  cuda: boolean;
+  modelCount: number;
+  external: boolean;
+}
+
+export interface PythonCudaMemoryStatus {
+  available: boolean;
+  device?: number | null;
+  allocatedBytes: number;
+  reservedBytes: number;
+  freeBytes?: number | null;
+  totalBytes?: number | null;
+}
+
+export interface PythonLoadedModelInfo {
+  backend: string;
+  modelPath: string;
+  label: string;
+  useGpu: boolean;
+  gpuDevice: number;
+  estimatedVramGb?: number | null;
+  lastUsed?: number | null;
+}
+
+export interface PythonBackendRuntimeStatus {
+  running: boolean;
+  pid?: number | null;
+  loadedModels: number;
+  protocolVersion: number;
+  adapters: PythonModelBackendInfo[];
+  autoStart?: boolean;
+  restartCount?: number;
+  lastError?: string | null;
+  lastStartedAt?: string | null;
+  cudaMemory?: PythonCudaMemoryStatus | null;
+  loadedModelDetails?: PythonLoadedModelInfo[];
+}
+
+export interface PythonEnvironmentReport {
+  pythonFound: boolean;
+  pythonExecutable?: string | null;
+  uvFound: boolean;
+  ffmpegAvailable: boolean;
+  ffprobeAvailable: boolean;
+  doctorOk: boolean;
+  doctor?: Record<string, unknown> | null;
+  message: string;
+}
+
+export interface PythonSetupStatus {
+  running: boolean;
+  exitCode?: number | null;
+  log: string;
+  logPath?: string | null;
+  command?: string | null;
+}
+
+export interface ModelInventoryRequest {
+  backend: string;
+  displayName: string;
+  modelPath: string;
+}
+
+export interface ModelManagementRequest {
+  backend: string;
+  modelPath: string;
+}
+
+export interface ModelLoadRequest {
+  backend: string;
+  modelPath: string;
+  useGpu: boolean;
+  gpuDevice?: number | null;
+  autoReleaseModels?: boolean;
+}
+
+export interface PythonModelBackendStatus {
+  available: boolean;
+  backend: string;
+  loadedModels: number;
+  pid?: number | null;
+  protocolVersion?: number | null;
+}
+
+export interface PythonModelDownloadProgress {
+  backend: string;
+  configuredReference: string;
+  repoId?: string | null;
+  status: string;
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  progress?: number | null;
+  speedBytesPerSecond?: number | null;
+  etaSeconds?: number | null;
+  currentFile?: string | null;
+  error?: string | null;
+}
+
+export interface RuntimeModelInventoryItem {
+  backend: string;
+  displayName: string;
+  package: string;
+  capabilities: string[];
+  runtimeAvailable: boolean;
+  cuda: boolean;
+  estimatedSizeBytes?: number | null;
+  estimatedVramGb?: number | null;
+  cudaRecommended: boolean;
+  configuredReference: string;
+  resolvedReference?: string | null;
+  modelRevision?: string | null;
+  downloaded: boolean;
+  location?: string | null;
+  sizeBytes?: number | null;
+  loaded: boolean;
+  loadedCount: number;
+  canDownload: boolean;
+  canDelete: boolean;
+  freeDiskBytes?: number | null;
+  downloadWarning?: string | null;
+  status: string;
+  message?: string | null;
+}
+
+export interface RuntimeModelCacheEntry {
+  repoId: string;
+  folderName: string;
+  location: string;
+  sizeBytes: number;
+  downloaded: boolean;
+  loaded: boolean;
+  protected: boolean;
+  canDelete: boolean;
+  reason: string;
+}
+
+export interface RuntimeModelCacheSummary {
+  cacheRoot?: string | null;
+  totalBytes: number;
+  reclaimableBytes: number;
+  entries: RuntimeModelCacheEntry[];
+  deletedCount?: number;
+  deletedBytes?: number;
+}
+
+export interface RuntimeModelOperationResult {
+  backend: string;
+  configuredReference: string;
+  resolvedReference?: string | null;
+  downloaded: boolean;
+  alreadyPresent: boolean;
+  deleted: boolean;
+  location?: string | null;
+  sizeBytes?: number | null;
+  message: string;
+}
+
+export interface RuntimeBackendJobStart {
+  jobId: string;
+  operation: string;
+  status: string;
+  progress: number;
+}
+
+export interface RuntimeBackendJobStatus {
+  jobId: string;
+  operation: string;
+  status: string;
+  progress: number;
+  progressPayload?: PythonModelDownloadProgress | null;
+  result?: RuntimeModelOperationResult | null;
+  error?: string | null;
+}
+
+export interface RuntimeModelCatalogItem {
+  backend: string;
+  value: string;
+  modelId: string;
+  label: string;
+  group: string;
+  description: string;
+  recommended: boolean;
+  license?: string | null;
+  package: string;
+  capabilities: string[];
+  runtimeAvailable: boolean;
+  cuda: boolean;
+  estimatedSizeBytes?: number | null;
+  estimatedVramGb?: number | null;
+  cudaRecommended: boolean;
+}
+
+export interface AudioCppGgufEntry {
+  fileName: string;
+  path: string;
+  sizeBytes: number;
+}
+
+export interface AudioCppAsrEntry {
+  modelId: string;
+  displayName: string;
+  localReady: boolean;
+  resolvedPath: string;
+}
+
+export interface AudioCppStatusResponse {
+  installed: boolean;
+  running: boolean;
+  backend: string;
+  incompatibleWhisperBinModels: string[];
+  drama3Models: AudioCppGgufEntry[];
+  asrModels: AudioCppAsrEntry[];
+}
+
+export interface AudioCppDownloadProgress {
+  fileName: string;
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  status: string;
+  path?: string | null;
+  error?: string | null;
+}
+
+export interface TtsSpeakerSettings {
+  directorNote?: string | null;
+  style?: string | null;
+  pace?: string | null;
+  accent?: string | null;
+}
+
+export interface DubbingTtsOptions {
+  backend?: string | null;
+  targetLanguage?: string | null;
+  modelRevision?: string | null;
+  useTranslatedText?: boolean | null;
+  forceRegenerate?: boolean | null;
+  seed?: number | null;
+  temperature?: number | null;
+  topP?: number | null;
+  topK?: number | null;
+  numSteps?: number | null;
+  guidanceScale?: number | null;
+  speakerScale?: number | null;
+  cfgValue?: number | null;
+  inferenceTimesteps?: number | null;
+  referenceAudioPath?: string | null;
+  promptText?: string | null;
+  stylePrompt?: string | null;
+  useGpu?: boolean | null;
+  gpuDevice?: number | null;
+  cpuExpertLayers?: number | null;
+  audiocppBackend?: string | null;
+  maxNewTokens?: number | null;
+  chunkLength?: number | null;
+  repetitionPenalty?: number | null;
+  denoise?: boolean | null;
+  retryBadcase?: boolean | null;
+  normalizeText?: boolean | null;
+  odeMethod?: string | null;
+  templateName?: string | null;
+  referenceId?: string | null;
+  latency?: string | null;
+  useMemoryCache?: boolean | null;
+  useLocal?: boolean | null;
+  preferAudiocpp?: boolean | null;
+  torchCompile?: boolean | null;
+  languageCode?: string | null;
+  extraReferences?: Array<{ audioPath: string; promptText: string }> | null;
+}
+
+export interface DubbingRequestSettings {
+  voice?: string | null;
+  model?: string | null;
+  speakerSettings?: TtsSpeakerSettings | null;
+  apiUrl?: string | null;
+  apiKey?: string | null;
+  ttsOptions?: DubbingTtsOptions | null;
+  cleanTextForSpeech?: boolean;
+  normalizePolishText?: boolean;
+  trimAudioSilence?: boolean;
+  deferPostprocess?: boolean;
+  autoReleaseModels?: boolean;
+}
+
+export interface ExportDubbedAudioRequest {
+  path: string;
+  entries: SubtitleEntry[];
+  smartPlacement?: boolean;
+  normalizeLoudness?: boolean;
+  targetLufs?: number;
+  maxSpeedup?: number | null;
+  normalizePerClip?: boolean;
+  clipFadeMs?: number;
+}
+
+export interface ExportDubbedVideoRequest {
+  videoPath: string;
+  outputPath: string;
+  entries: SubtitleEntry[];
+  smartPlacement?: boolean;
+  normalizeLoudness?: boolean;
+  targetLufs?: number;
+  maxSpeedup?: number | null;
+  normalizePerClip?: boolean;
+  clipFadeMs?: number;
+  audioMixMode?: 'duck' | 'mix' | 'replace' | string;
+  originalAudioVolume?: number;
+}
+
+export interface CleanupOrphanedAudioResult {
+  deletedCount: number;
+  freedBytes: number;
+  remainingCount: number;
+}
+
+export interface TtsGenerationPhaseEvent {
+  phase: string;
+  model: string;
+  voice?: string | null;
+  backend: string;
+  row?: number | null;
+  message: string;
+  progress?: number | null;
+  vramInfo?: string | null;
+}
+
+export interface DubbingProjectDocument {
+  schemaVersion: number;
+  app: string;
+  savedAt: string;
+  project: SubtitleProject;
+  settings: Record<string, unknown>;
+  modelProfiles: unknown[];
+  voiceProfiles: unknown[];
+  audioTakeHistory?: Record<string, AudioTakeEntry[]> | null;
+}
+
+export interface DubbingProjectAsset {
+  kind: string;
+  label: string;
+  path: string;
+  exists: boolean;
+  required: boolean;
+  row?: number | null;
+  profileId?: string | null;
+  settingKey?: string | null;
+}
+
+export interface DubbingProjectAssetReport {
+  assets: DubbingProjectAsset[];
+  presentCount: number;
+  missingCount: number;
+}
+
+export interface DubbingPackageImport {
+  document: DubbingProjectDocument;
+  extractedFiles: string[];
 }
 

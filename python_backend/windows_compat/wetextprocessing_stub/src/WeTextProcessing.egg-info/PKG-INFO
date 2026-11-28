@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: WeTextProcessing
+Version: 1.2.0
+Summary: Windows compatibility stub for dots.tts text normalization
+Requires-Python: <3.13,>=3.10

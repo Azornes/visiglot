@@ -23,6 +23,7 @@ export type SettingsTabId =
   | 'llm'
   | 'speech'
   | 'tts'
+  | 'models'
   | 'subtitles'
   | 'plugins'
   | 'diagnostics'
@@ -67,6 +68,7 @@ export const VALID_SETTINGS_TABS: SettingsTabId[] = [
   'llm',
   'speech',
   'tts',
+  'models',
   'subtitles',
   'plugins',
   'diagnostics',
