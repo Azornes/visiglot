@@ -1371,6 +1371,7 @@ export const SubtitleView = memo(({
     settings,
     selectedIndices,
     commitProjectEntries,
+    setSelectedIndices,
     setProject,
     setStatusMessage,
     onJumpToRow: handleJumpToQaRow,
@@ -1684,9 +1685,14 @@ export const SubtitleView = memo(({
               qaIssuesByRow={qaIssuesByRow}
               playingRowIndex={dubbing.playingRowIndex}
               hasAutosaveRecovery={dubbing.hasAutosaveRecovery}
+              validationErrors={dubbing.validationErrors}
+              onDismissValidationErrors={dubbing.dismissValidationErrors}
               onDubSelected={dubbing.handleDubSelected}
               onDubRemaining={dubbing.handleDubRemaining}
               onDubBatchGemini={dubbing.handleDubBatchGemini}
+              onRetryFailed={dubbing.handleRetryFailedRows}
+              onClearSelectedAudio={dubbing.handleClearSelectedAudio}
+              onInsertRow={dubbing.handleInsertRow}
               onRetryIndices={dubbing.handleRetryDubbingIndices}
               onSplitBatchAudio={dubbing.handleSplitBatchAudio}
               onTogglePause={dubbing.handleTogglePause}
@@ -1696,6 +1702,7 @@ export const SubtitleView = memo(({
               onJumpToRow={handleJumpToQaRow}
               onSelectRows={(indices) => setSelectedIndices(indices)}
               onUpdateEntries={(nextEntries) => commitProjectEntries(nextEntries, true)}
+              onUpdateRowDubbingMeta={dubbing.handleUpdateRowDubbingMeta}
               onUpdateRowTiming={dubbing.handleUpdateRowTiming}
               onClearProblemAudio={dubbing.handleClearProblemAudio}
               onRefreshAssetReport={dubbing.handleRefreshAssetReport}

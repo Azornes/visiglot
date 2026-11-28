@@ -881,7 +881,14 @@
     "dubbingRestoreAutosaveBtn": "Restore Session",
     "dubbingDiscardAutosaveBtn": "Discard",
     "dubbingAllRowsUpToDate": "All selected rows already match the current fingerprint.",
-    "dubbingSplitBatchSuccess": "Split batch audio into {{count}} row clip(s)."
+    "dubbingSplitBatchSuccess": "Split batch audio into {{count}} row clip(s).",
+    "dubbingRetryFailedBtn": "Retry Failed ({{count}})",
+    "dubbingClearSelectedAudioBtn": "Clear Audio",
+    "dubbingInsertAboveBtn": "+ Row Above",
+    "dubbingInsertBelowBtn": "+ Row Below",
+    "dubbingValidationBlockedTitle": "Generation blocked — fix these issues first:",
+    "dubbingRowSpeakerPlaceholder": "Speaker (e.g. Narrator)",
+    "dubbingRowRefAudioPlaceholder": "Row reference audio WAV..."
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -1458,6 +1465,11 @@
     "speechInitialPromptLabel": "Whisper Initial Prompt",
     "speechInitialPromptDesc": "Optional domain vocabulary or glossary hint passed to ASR verification",
     "speechInitialPromptPlaceholder": "Character names, glossary terms...",
+    "ttsTranscribeReferenceBtn": "Transcribe with ASR",
+    "ttsStylePaceAccentLabel": "Style, Pace & Accent",
+    "ttsStylePaceAccentDesc": "Optional prosody traits forwarded to compatible speakers and Gemini TTS prompts",
+    "ttsAutoVerifyAsrLabel": "Auto-verify generated clips with ASR",
+    "ttsAutoVerifyAsrDesc": "Automatically transcribe each newly dubbed line to score word fidelity (slower batch)",
     "ttsDefaultSystemVoice": "Default system voice (auto)",
     "ttsLivePreviewDesc": "Play the sample text above using the active TTS engine and parameters",
     "ttsLivePreviewLabel": "Voice Preview",
@@ -4218,6 +4230,9 @@
     "backendStopped": "Python model worker stopped.",
     "unloadedModelsCount": "Released {{count}} model(s) from memory.",
     "cachePruned": "Pruned {{count}} cache entries ({{size}} freed).",
-    "dramaDownloaded": "Downloaded {{file}} ({{size}})."
+    "dramaDownloaded": "Downloaded {{file}} ({{size}}).",
+    "checkAllHint": "Verify FFmpeg, GPU/CUDA, Python adapters, audio.cpp, and downloaded weights in one pass.",
+    "checkAllBtn": "Check All Requirements",
+    "checkAllSummaryTitle": "Environment & Requirements Report"
   }
 }

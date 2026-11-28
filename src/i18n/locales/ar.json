@@ -881,7 +881,14 @@
     "dubbingRestoreAutosaveBtn": "استعادة الجلسة",
     "dubbingDiscardAutosaveBtn": "تجاهل",
     "dubbingAllRowsUpToDate": "جميع الأسطر المحددة محدثة بالفعل وفق البصمة الحالية.",
-    "dubbingSplitBatchSuccess": "تم تقسيم صوت الدفعة إلى {{count}} مقطع."
+    "dubbingSplitBatchSuccess": "تم تقسيم صوت الدفعة إلى {{count}} مقطع.",
+    "dubbingRetryFailedBtn": "إعادة الفاشلة ({{count}})",
+    "dubbingClearSelectedAudioBtn": "مسح الصوت",
+    "dubbingInsertAboveBtn": "+ سطر أعلى",
+    "dubbingInsertBelowBtn": "+ سطر أسفل",
+    "dubbingValidationBlockedTitle": "تم إيقاف التوليد — يرجى إصلاح المشكلات التالية أولاً:",
+    "dubbingRowSpeakerPlaceholder": "المتحدث (مثل الراوي)",
+    "dubbingRowRefAudioPlaceholder": "ملف WAV المرجعي للسطر..."
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",
@@ -1458,6 +1465,11 @@
     "speechInitialPromptLabel": "موجه Whisper الابتدائي",
     "speechInitialPromptDesc": "مصطلحات اختيارية أو مسرد أسماء لتوجيه التحقق عبر ASR",
     "speechInitialPromptPlaceholder": "أسماء الشخصيات والمصطلحات الخاصة...",
+    "ttsTranscribeReferenceBtn": "نسخ عبر ASR",
+    "ttsStylePaceAccentLabel": "الأسلوب والوتيرة واللكنة",
+    "ttsStylePaceAccentDesc": "سمات نبرة اختيارية تُمرر إلى المتحدثين المدعومين و Gemini TTS",
+    "ttsAutoVerifyAsrLabel": "التحقق التلقائي من المقاطع عبر ASR",
+    "ttsAutoVerifyAsrDesc": "نسخ كل سطر مولد تلقائياً لقياس دقة المطابقة (أبطأ قليلاً)",
     "ttsDefaultSystemVoice": "صوت النظام الافتراضي (تلقائي)",
     "ttsLivePreviewDesc": "تشغيل النص التجريبي أعلاه باستخدام محرك TTS النشط وإعداداته",
     "ttsLivePreviewLabel": "معاينة الصوت",
@@ -4218,6 +4230,9 @@
     "backendStopped": "تم إيقاف عامل Python.",
     "unloadedModelsCount": "تم تفريغ {{count}} نموذج(نماذج) من الذاكرة.",
     "cachePruned": "تم تنظيف {{count}} عناصر مؤقتة (تم تحرير {{size}}).",
-    "dramaDownloaded": "تم تنزيل {{file}} ({{size}})."
+    "dramaDownloaded": "تم تنزيل {{file}} ({{size}}).",
+    "checkAllHint": "تحقق من FFmpeg و GPU/CUDA ومحولات Python و audio.cpp والنماذج المثبتة في خطوة واحدة.",
+    "checkAllBtn": "فحص جميع المتطلبات",
+    "checkAllSummaryTitle": "تقرير البيئة والمتطلبات"
   }
 }

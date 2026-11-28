@@ -5,6 +5,8 @@ import {
   Edit3,
   FolderOpen,
   HardDrive,
+  Loader2,
+  Mic,
   Play,
   Plus,
   RefreshCw,
@@ -20,6 +22,8 @@ import { useTranslation } from '../../../i18n';
 import { SecretInput, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
+import { ACCENT_PRESETS, PACE_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
+import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import type { EngineTestFeedback } from './SpeechSettingsTab';
@@ -70,8 +74,25 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const { t } = useTranslation();
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
+  const [isTranscribingSample, setIsTranscribingSample] = useState(false);
 
   const voiceProfiles = formData.tts.voice_profiles ?? [];
+
+  const handleTranscribeGlobalSample = async () => {
+    const audioPath = formData.tts.reference_audio_path || '';
+    if (!audioPath.trim()) return;
+    setIsTranscribingSample(true);
+    try {
+      const transcribed = await transcribeReferenceAudioSample(
+        audioPath,
+        formData.speech,
+        formData.translation?.target_language
+      );
+      if (transcribed) updateSetting('tts', 'reference_text', transcribed);
+    } finally {
+      setIsTranscribingSample(false);
+    }
+  };
 
   const applyTtsPatch = (patch: Partial<AppSettings['tts']>) => {
     if (onUpdateTtsSection) {
@@ -580,13 +601,28 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           label={t('settings.ttsReferenceTextLabel')}
           description={t('settings.ttsReferenceTextDesc')}
           control={
-            <input
-              type="text"
-              value={formData.tts.reference_text || ''}
-              onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
-              placeholder={t('settings.ttsReferenceTextPlaceholder')}
-              className="form-input text-xs w-64"
-            />
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={formData.tts.reference_text || ''}
+                onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
+                placeholder={t('settings.ttsReferenceTextPlaceholder')}
+                className="form-input text-xs w-56"
+              />
+              <button
+                type="button"
+                disabled={!(formData.tts.reference_audio_path || '').trim() || isTranscribingSample}
+                onClick={handleTranscribeGlobalSample}
+                className="btn-secondary !py-1.5 !px-2 text-xs disabled:opacity-45 shrink-0"
+                title={t('settings.ttsTranscribeReferenceBtn')}
+              >
+                {isTranscribingSample ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Mic size={13} className="text-[var(--accent)]" />
+                )}
+              </button>
+            </div>
           }
         />
 
@@ -601,6 +637,54 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               placeholder={t('settings.ttsStylePromptPlaceholder')}
               className="form-input text-xs w-64"
             />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsStylePaceAccentLabel')}
+          description={t('settings.ttsStylePaceAccentDesc')}
+          control={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="text"
+                list="tts-global-style-presets"
+                value={formData.tts.style || ''}
+                onChange={(e) => updateSetting('tts', 'style', e.target.value)}
+                placeholder="Style"
+                className="form-input text-xs w-28"
+              />
+              <datalist id="tts-global-style-presets">
+                {STYLE_PRESETS.map((s) => (
+                  <option key={s.value} value={s.value} />
+                ))}
+              </datalist>
+              <input
+                type="text"
+                list="tts-global-pace-presets"
+                value={formData.tts.pace || ''}
+                onChange={(e) => updateSetting('tts', 'pace', e.target.value)}
+                placeholder="Pace"
+                className="form-input text-xs w-28"
+              />
+              <datalist id="tts-global-pace-presets">
+                {PACE_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value} />
+                ))}
+              </datalist>
+              <input
+                type="text"
+                list="tts-global-accent-presets"
+                value={formData.tts.accent || ''}
+                onChange={(e) => updateSetting('tts', 'accent', e.target.value)}
+                placeholder="Accent"
+                className="form-input text-xs w-28"
+              />
+              <datalist id="tts-global-accent-presets">
+                {ACCENT_PRESETS.map((a) => (
+                  <option key={a.value} value={a.value} />
+                ))}
+              </datalist>
+            </div>
           }
         />
 
@@ -715,6 +799,8 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
       {editingProfile && (
         <VoiceProfileEditorModal
           profile={editingProfile}
+          speechSettings={formData.speech}
+          targetLanguage={formData.translation?.target_language}
           onSave={handleSaveEditedProfile}
           onClose={() => setEditingProfile(null)}
         />

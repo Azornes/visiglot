@@ -118,6 +118,17 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
       />
 
       <SettingRow
+        label={t('settings.ttsAutoVerifyAsrLabel')}
+        description={t('settings.ttsAutoVerifyAsrDesc')}
+        control={
+          <Switch
+            checked={tts.verify_with_whisper ?? false}
+            onChange={(val) => updateField('verify_with_whisper', val)}
+          />
+        }
+      />
+
+      <SettingRow
         label={t('settings.ttsTorchCompileLabel')}
         description={t('settings.ttsTorchCompileDesc')}
         control={

@@ -125,6 +125,161 @@ export const ACCENT_PRESETS = [
   { value: 'American English', label: 'American English' },
 ] as const;
 
+export const PACE_PRESETS = [
+  { value: 'slow', label: 'Slow' },
+  { value: 'balanced', label: 'Balanced' },
+  { value: 'dynamic', label: 'Dynamic' },
+  { value: 'fast', label: 'Fast' },
+  { value: 'match the subtitle timing', label: 'Match subtitle timing' },
+] as const;
+
+export interface DubbingValidationContext {
+  pythonRuntimeError?: string | null;
+  pythonAdapterAvailable?: boolean;
+  pythonAdapterCuda?: boolean;
+  audiocppInstalled?: boolean;
+}
+
+export interface DubbingGenerationManifest {
+  schemaVersion: number;
+  generatedAt: string;
+  backend: string;
+  model: string;
+  modelRevision: string;
+  voice: string;
+  sourceStart: string;
+  sourceEnd: string;
+  generationFingerprint: string;
+  speakerSettings: {
+    directorNote?: string;
+    style?: string;
+    pace?: string;
+    accent?: string;
+  };
+  verification: {
+    enabled: boolean;
+    backend: string;
+    similarity?: number | null;
+  };
+  audio: {
+    durationSeconds?: number | null;
+    lufs?: number | null;
+    truePeakDb?: number | null;
+  };
+}
+
+/**
+ * Validates target rows and active TTS configuration before launching a dubbing queue.
+ */
+export function validateDubbingGeneration(
+  entries: readonly SubtitleEntry[],
+  targetIndices: readonly number[],
+  settings: AppSettings,
+  runtimeContext?: DubbingValidationContext
+): string[] {
+  const errors: string[] = [];
+  if (entries.length === 0 || targetIndices.length === 0) {
+    errors.push('Select at least one subtitle row to generate dubbing.');
+    return errors;
+  }
+
+  const byIdx = new Map(entries.map((e) => [e.index, e]));
+  for (const idx of targetIndices) {
+    const entry = byIdx.get(idx);
+    if (!entry) {
+      errors.push(`Row #${idx} is missing.`);
+      continue;
+    }
+    const text = (entry.is_translated && entry.translated_text.trim()
+      ? entry.translated_text
+      : entry.original_text
+    ).trim();
+    if (!text) {
+      errors.push(`Row #${idx} has empty text.`);
+    }
+    if (!Number.isFinite(entry.start_ms) || !Number.isFinite(entry.end_ms) || entry.end_ms <= entry.start_ms) {
+      errors.push(`Row #${idx} has invalid timestamps (End must be greater than Start).`);
+    }
+  }
+
+  const provider = (settings.tts.active_provider || '').trim().toLowerCase();
+  if (provider === 'web_speech' || !provider) {
+    errors.push('Web Speech API cannot save dubbing files. Switch TTS engine to Drama 3, Fish Speech, VoxCPM, dots.tts, or Gemini TTS.');
+  }
+  if (provider.includes('gemini')) {
+    const url = (settings.tts.gemini_api_url || 'https://generativelanguage.googleapis.com').toLowerCase();
+    const hasKey = Boolean((settings.tts.gemini_api_key || '').trim() || (settings.llm?.api_key || '').trim());
+    if (url.includes('googleapis.com') && !hasKey) {
+      errors.push('Gemini TTS API key is required in Speech Synthesis (TTS) settings.');
+    }
+  }
+  if (provider === 'audiocpp' && runtimeContext?.audiocppInstalled === false) {
+    errors.push('audio.cpp runtime is not installed. Set it up in Settings -> Model Center.');
+  }
+  if (['dots-tts', 'fish-speech', 'voxcpm'].includes(provider)) {
+    if (runtimeContext?.pythonRuntimeError) {
+      errors.push(`Python backend error: ${runtimeContext.pythonRuntimeError}`);
+    } else if (runtimeContext?.pythonAdapterAvailable === false) {
+      errors.push(`${provider} adapter is not installed in Python Model Center.`);
+    } else if (settings.tts.use_gpu && runtimeContext?.pythonAdapterCuda === false) {
+      errors.push(`${provider} is set to use GPU, but CUDA is unavailable in the Python environment.`);
+    }
+  }
+
+  return errors;
+}
+
+export function buildDubbingSpeakerSettings(entry: SubtitleEntry, tts: TtsSettings) {
+  return {
+    directorNote: (entry.style_prompt || tts.style_prompt || '').trim() || undefined,
+    style: (tts.style || '').trim() || undefined,
+    pace: (tts.pace || '').trim() || undefined,
+    accent: (tts.accent || '').trim() || undefined,
+  };
+}
+
+export function buildDubbingGenerationManifest(
+  entry: SubtitleEntry,
+  settings: AppSettings,
+  fingerprint: string,
+  modelRevision = 'revision-unknown'
+): DubbingGenerationManifest {
+  const provider = settings.tts.active_provider || 'gemini-tts';
+  const model =
+    provider === 'gemini-tts'
+      ? settings.tts.gemini_model || 'gemini-2.5-flash-preview-tts'
+      : settings.tts.model || provider;
+  return {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    backend: provider,
+    model,
+    modelRevision,
+    voice: entry.voice_name || settings.tts.voice || 'Kore',
+    sourceStart: entry.start_time,
+    sourceEnd: entry.end_time,
+    generationFingerprint: fingerprint,
+    speakerSettings: buildDubbingSpeakerSettings(entry, settings.tts),
+    verification: {
+      enabled: Boolean(settings.tts.verify_with_whisper),
+      backend: settings.speech.active_provider || 'whisper',
+      similarity: entry.verification_score ?? null,
+    },
+    audio: {
+      durationSeconds: entry.audio_duration ?? null,
+      lufs: entry.audio_lufs ?? null,
+      truePeakDb: entry.audio_true_peak_db ?? null,
+    },
+  };
+}
+
+export function shouldAutoRepairDubbingEntry(entry: SubtitleEntry): boolean {
+  if (!entry.audio_file?.trim()) return true;
+  if (entry.audio_quality === 'warning' || entry.audio_quality === 'critical') return true;
+  if (typeof entry.verification_score === 'number' && entry.verification_score < 0.65) return true;
+  return false;
+}
+
 /**
  * Applies one of the quick quality presets (`fast`, `balanced`, `best`) onto `TtsSettings`.
  */

@@ -881,7 +881,14 @@
     "dubbingRestoreAutosaveBtn": "Przywróć sesję",
     "dubbingDiscardAutosaveBtn": "Odrzuć",
     "dubbingAllRowsUpToDate": "Wszystkie zaznaczone wiersze mają już aktualny fingerprint.",
-    "dubbingSplitBatchSuccess": "Podzielono paczkę audio na {{count}} klip(ów)."
+    "dubbingSplitBatchSuccess": "Podzielono paczkę audio na {{count}} klip(ów).",
+    "dubbingRetryFailedBtn": "Ponów błędne ({{count}})",
+    "dubbingClearSelectedAudioBtn": "Wyczyść audio",
+    "dubbingInsertAboveBtn": "+ Wiersz wyżej",
+    "dubbingInsertBelowBtn": "+ Wiersz niżej",
+    "dubbingValidationBlockedTitle": "Generowanie zablokowane — najpierw popraw poniższe problemy:",
+    "dubbingRowSpeakerPlaceholder": "Mówca (np. Narrator)",
+    "dubbingRowRefAudioPlaceholder": "Próbka referencyjna WAV wiersza..."
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -1458,6 +1465,11 @@
     "speechInitialPromptLabel": "Początkowy prompt Whisper (Initial Prompt)",
     "speechInitialPromptDesc": "Opcjonalne słownictwo domenowe lub glosariusz podpowiadany weryfikacji ASR",
     "speechInitialPromptPlaceholder": "Imiona postaci, terminy własne...",
+    "ttsTranscribeReferenceBtn": "Transkrybuj przez ASR",
+    "ttsStylePaceAccentLabel": "Styl, tempo i akcent",
+    "ttsStylePaceAccentDesc": "Opcjonalne cechy prozodii przekazywane do kompatybilnych mówców oraz Gemini TTS",
+    "ttsAutoVerifyAsrLabel": "Automatycznie weryfikuj wygenerowane klipy przez ASR",
+    "ttsAutoVerifyAsrDesc": "Automatycznie transkrybuj każdą świeżo wygenerowaną kwestię w kolejce",
     "ttsDefaultSystemVoice": "Domyślny głos systemowy (auto)",
     "ttsLivePreviewDesc": "Odtwórz powyższy tekst próbny przy użyciu aktywnego silnika TTS i parametrów",
     "ttsLivePreviewLabel": "Odsłuch próbki głosu",
@@ -4218,6 +4230,9 @@
     "backendStopped": "Zatrzymano worker Python.",
     "unloadedModelsCount": "Zwolniono {{count}} modeli z pamięci.",
     "cachePruned": "Usunięto {{count}} wpisów cache (zwolniono {{size}}).",
-    "dramaDownloaded": "Pobrano {{file}} ({{size}})."
+    "dramaDownloaded": "Pobrano {{file}} ({{size}}).",
+    "checkAllHint": "Sprawdź naraz FFmpeg, GPU/CUDA, adaptery Pythona, audio.cpp oraz pobrane modele.",
+    "checkAllBtn": "Sprawdź wszystkie wymagania",
+    "checkAllSummaryTitle": "Raport wymagań środowiska"
   }
 }

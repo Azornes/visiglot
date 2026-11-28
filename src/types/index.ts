@@ -476,6 +476,10 @@ export interface TtsSettings {
   reference_audio_path?: string;
   reference_text?: string;
   style_prompt?: string;
+  style?: string;
+  pace?: string;
+  accent?: string;
+  verify_with_whisper?: boolean;
   seed?: number | null;
   temperature?: number;
   top_p?: number;
@@ -748,6 +752,7 @@ export interface SubtitleEntry {
   transcribed_text?: string | null;
   alignment?: SubtitleAlignment[] | null;
   generation_fingerprint?: string | null;
+  generation_manifest?: Record<string, unknown> | null;
 }
 
 export interface SubtitleTrackInfo {
