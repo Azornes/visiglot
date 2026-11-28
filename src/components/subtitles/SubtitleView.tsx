@@ -1561,9 +1561,6 @@ export const SubtitleView = memo(({
       <SubtitleHeaderToolbar
         project={project}
         settings={settings}
-        translatedCount={translatedCount}
-        totalCount={totalCount}
-        progressPct={progressPct}
         selectedIndices={selectedIndices}
         canUndo={undoState.past.length > 0}
         canRedo={undoState.future.length > 0}
@@ -1774,20 +1771,47 @@ export const SubtitleView = memo(({
         </div>
       )}
 
-      {/* Bottom Status Line */}
-      <div className="shrink-0 text-xs text-[var(--fg-dim)] px-2.5 py-1 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between">
-        <span className="flex items-center gap-2">
-          <span className="dot-indicator dot-working" />
-          <span>{t('subtitles.statusLabel', { defaultValue: 'Status:' })}</span>
-          <strong data-testid="subtitles-status-message" className="text-[var(--fg-heading)] font-medium">
-            {statusMessage ||
-              t('subtitles.statusReadyHint', {
-                defaultValue: 'Open an .srt or .ass file to get started',
-              })}
-          </strong>
-        </span>
+      {/* Bottom Status Line (Status + Active File & Progress Pill + Shortcuts Hint) */}
+      <div className="shrink-0 text-xs text-[var(--fg-dim)] px-2.5 py-1 border-t border-[var(--border)] bg-[var(--panel)] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className="dot-indicator dot-working shrink-0" />
+            <span>{t('subtitles.statusLabel', { defaultValue: 'Status:' })}</span>
+            <strong data-testid="subtitles-status-message" className="text-[var(--fg-heading)] font-medium truncate max-w-xs">
+              {statusMessage ||
+                t('subtitles.statusReadyHint', {
+                  defaultValue: 'Open an .srt or .ass file to get started',
+                })}
+            </strong>
+          </span>
+
+          {project && (
+            <div
+              className="flex items-center gap-2 px-2 py-0.5 rounded-md bg-[var(--control-bg)] border border-[var(--border)] min-w-0 max-w-md"
+              title={project.origin_video_file || project.source_file}
+            >
+              <span className="text-[11px] font-medium text-[var(--fg-heading)] truncate">
+                {extractFileNameFromPath(project.origin_video_file || project.source_file)}
+              </span>
+              <span className="w-px h-3 bg-[var(--border)] shrink-0" />
+              <div className="w-16 bg-[var(--bg)] rounded-full h-1.5 overflow-hidden border border-[var(--border)] shrink-0">
+                <div
+                  className="h-full transition-all duration-300"
+                  style={{
+                    width: `${progressPct}%`,
+                    background: 'linear-gradient(90deg, var(--c-working) 0%, var(--accent) 100%)',
+                  }}
+                />
+              </div>
+              <span className="text-[11px] font-mono text-[var(--fg-dim)] shrink-0 tabular-nums">
+                {translatedCount}/{totalCount}
+              </span>
+            </div>
+          )}
+        </div>
+
         {project && (
-          <span className="text-[var(--fg-dim)] text-[11px]">
+          <span className="text-[var(--fg-dim)] text-[11px] shrink-0">
             {t('subtitles.tableShortcutsHint', {
               defaultValue: 'Double-click = edit | Right-click = shift menu (Shift Up/Down)',
             })}
