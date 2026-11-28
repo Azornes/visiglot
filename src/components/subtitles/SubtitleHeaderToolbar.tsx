@@ -24,14 +24,10 @@ import {
 import type { AppSettings, SubtitleProject } from '../../types';
 import { useTranslation } from '../../i18n';
 import { LanguageSelect } from '../common/LanguageSelect';
-import { extractFileNameFromPath } from '../../services/subtitleOperations';
 
 export interface SubtitleHeaderToolbarProps {
   project: SubtitleProject | null;
   settings: AppSettings;
-  translatedCount: number;
-  totalCount: number;
-  progressPct: number;
   selectedIndices: number[];
   canUndo: boolean;
   canRedo: boolean;
@@ -73,9 +69,6 @@ export interface SubtitleHeaderToolbarProps {
 export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
   project,
   settings,
-  translatedCount,
-  totalCount,
-  progressPct,
   selectedIndices,
   canUndo,
   canRedo,
@@ -117,7 +110,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
 
   return (
     <div className="bg-[var(--bg-card)] border-b border-[var(--border)] shrink-0">
-      {/* Row 1: Project File & Progress (Left) + Save/Export & Workspace Panels (Right) */}
+      {/* Row 1: Project File Actions (Left) + Save/Export & Workspace Panels (Right) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
@@ -139,34 +132,6 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
             <Film size={14} color="var(--accent)" />
             <span>{t('subtitles.videoFfmpegShort', { defaultValue: 'Video (FFmpeg)' })}</span>
           </button>
-
-          <div
-            className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-[var(--control-bg)] border border-[var(--border)] min-w-0 max-w-md"
-            title={project ? project.origin_video_file || project.source_file : undefined}
-          >
-            <span className="text-xs font-medium text-[var(--fg-heading)] truncate">
-              {project
-                ? extractFileNameFromPath(project.origin_video_file || project.source_file)
-                : t('subtitles.noFileLoadedShort', { defaultValue: 'No file loaded' })}
-            </span>
-            {project && (
-              <>
-                <span className="w-px h-3.5 bg-[var(--border)] shrink-0" />
-                <div className="w-16 bg-[var(--bg)] rounded-full h-1.5 overflow-hidden border border-[var(--border)] shrink-0">
-                  <div
-                    className="h-full transition-all duration-300"
-                    style={{
-                      width: `${progressPct}%`,
-                      background: 'linear-gradient(90deg, var(--c-working) 0%, var(--accent) 100%)',
-                    }}
-                  />
-                </div>
-                <span className="text-[11px] font-mono text-[var(--fg-dim)] shrink-0 tabular-nums">
-                  {translatedCount}/{totalCount}
-                </span>
-              </>
-            )}
-          </div>
         </div>
 
         {/* Save/Export + Workspace Drawer Switchers */}
