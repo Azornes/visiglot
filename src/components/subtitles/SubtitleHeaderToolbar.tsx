@@ -11,6 +11,7 @@ import {
   Hash,
   Languages,
   Layers,
+  Mic,
   Play,
   Redo2,
   Save,
@@ -40,6 +41,8 @@ export interface SubtitleHeaderToolbarProps {
   showToolsDrawer: boolean;
   showQaPanel: boolean;
   showQueuePanel: boolean;
+  showDubbingPanel?: boolean;
+  dubbedCount?: number;
   qaIssuesCount: number;
   qaErrorCount: number;
   qaWarningCount: number;
@@ -55,6 +58,7 @@ export interface SubtitleHeaderToolbarProps {
   onToggleToolsDrawer: () => void;
   onToggleQaPanel: () => void;
   onToggleQueuePanel: () => void;
+  onToggleDubbingPanel?: () => void;
   onTranslateSelected: () => void;
   onTranslateAll: () => void;
   onClearSelection: () => void;
@@ -81,6 +85,8 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
   showToolsDrawer,
   showQaPanel,
   showQueuePanel,
+  showDubbingPanel = false,
+  dubbedCount = 0,
   qaIssuesCount,
   qaErrorCount,
   qaWarningCount,
@@ -96,6 +102,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
   onToggleToolsDrawer,
   onToggleQaPanel,
   onToggleQueuePanel,
+  onToggleDubbingPanel,
   onTranslateSelected,
   onTranslateAll,
   onClearSelection,
@@ -284,6 +291,19 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
             <Layers size={13} />
             <span>{t('subtitles.queueBtn', { count: queueLength, defaultValue: `Queue (${queueLength})` })}</span>
           </button>
+          {onToggleDubbingPanel && (
+            <button
+              type="button"
+              data-testid="subtitles-dubbing-toggle-btn"
+              disabled={!project}
+              onClick={onToggleDubbingPanel}
+              className={`filter-chip ${showDubbingPanel ? 'active' : ''} disabled:opacity-40`}
+              title={t('subtitles.dubbingToggleTooltip')}
+            >
+              <Mic size={13} className="text-[var(--accent)]" />
+              <span>{t('subtitles.dubbingBtn', { count: dubbedCount })}</span>
+            </button>
+          )}
         </div>
       </div>
 

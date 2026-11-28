@@ -241,11 +241,25 @@ test('formatEnhancedMarkdownReport produces localized English and Polish Markdow
       combinedScore: 89,
       estimatedWarmLatencyMs: 420,
     },
+    audioSummary: {
+      stt: { engineId: 'qwen3-asr', sttScore: 95, avgAccuracyPct: 98, avgRealTimeFactor: 0.14 },
+      tts: { engineId: 'audiocpp', ttsScore: 92, avgSynthesisMs: 280, avgCharsPerSec: 185 },
+      dubbing: {
+        engineId: 'audiocpp',
+        asrEngineId: 'qwen3-asr',
+        dubbingScore: 94,
+        slotFitPct: 100,
+        avgAsrFidelityPct: 97,
+        avgLufs: -16.1,
+      },
+    },
     diffReport: diff,
   });
 
   assert.match(mdEn, /## Visiglot Benchmark Report \(v2\.4\)/);
   assert.match(mdEn, /Recommended E2E Combo/);
+  assert.match(mdEn, /Audio \/ Speech & Dubbing Lab/);
+  assert.match(mdEn, /Dubbing Loop \| audiocpp \+ qwen3-asr \| 94\/100/);
   assert.match(mdEn, /\| 1 \| RapidOCR \| CPU \| 86 pts \| 110 ms \| 5\.5% \| 92\/100 \|/);
   assert.match(mdEn, /\$25\.00/);
   assert.match(mdEn, /### Before vs After Comparison \(Snapshot Diff\)/);

@@ -9,6 +9,7 @@ export type SearchableSettingsTabId =
   | 'llm'
   | 'speech'
   | 'tts'
+  | 'models'
   | 'subtitles'
   | 'plugins'
   | 'diagnostics'
@@ -126,6 +127,13 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     titleKey: 'settings.ttsSectionTitle',
     descriptionKey: 'settings.ttsSearchDesc',
     keywords: ['tts', 'voice', 'piper', 'pocket', 'lektor', 'synteza', 'głos', 'read aloud', 'speed', 'pitch', 'sprachausgabe'],
+  },
+  {
+    id: 'models-center',
+    tab: 'models',
+    titleKey: 'nav.settingsTabs.models',
+    descriptionKey: 'modelCenter.searchDesc',
+    keywords: ['model center', 'models', 'modele', 'vram', 'cuda', 'gpu', 'ffmpeg', 'python', 'uv', 'audiocpp', 'drama3', 'gguf', 'whisper', 'qwen', 'fish', 'dots', 'voxcpm', 'cache', 'huggingface'],
   },
   {
     id: 'subtitles-config',

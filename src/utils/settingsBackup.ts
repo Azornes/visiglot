@@ -98,6 +98,7 @@ export function redactSettingsSecrets(settings: AppSettings): {
   clearIfNonEmpty(sanitized.speech as unknown as Record<string, unknown>, 'groq_api_key');
   clearIfNonEmpty(sanitized.speech as unknown as Record<string, unknown>, 'openai_api_key');
   clearIfNonEmpty(sanitized.tts as unknown as Record<string, unknown>, 'openai_api_key');
+  clearIfNonEmpty(sanitized.tts as unknown as Record<string, unknown>, 'gemini_api_key');
 
   if (sanitized.llm && isPlainObject(sanitized.llm.providers)) {
     for (const providerKey of Object.keys(sanitized.llm.providers)) {
@@ -459,6 +460,7 @@ export function parseAndMergeSettingsBackup(
       [merged.speech as unknown as Record<string, unknown>, currentSettings.speech as unknown as Record<string, unknown>, 'groq_api_key'],
       [merged.speech as unknown as Record<string, unknown>, currentSettings.speech as unknown as Record<string, unknown>, 'openai_api_key'],
       [merged.tts as unknown as Record<string, unknown>, currentSettings.tts as unknown as Record<string, unknown>, 'openai_api_key'],
+      [merged.tts as unknown as Record<string, unknown>, currentSettings.tts as unknown as Record<string, unknown>, 'gemini_api_key'],
     ];
 
     for (const [target, existing, key] of pairs) {

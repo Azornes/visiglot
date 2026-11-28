@@ -1,0 +1,3 @@
+# Optional Python Whisper runtime. The model path must be a CTranslate2 model
+# directory understood by faster-whisper.
+faster-whisper

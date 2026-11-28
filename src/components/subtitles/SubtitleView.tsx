@@ -18,6 +18,7 @@ import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { SubtitleHeaderToolbar } from './SubtitleHeaderToolbar';
 import { useSubtitleTranslation } from './useSubtitleTranslation';
+import { useSubtitleDubbing } from './useSubtitleDubbing';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
 import { lazyWithRetry, soundEffects } from '../../shared-ui';
 import {
@@ -91,6 +92,10 @@ const SubtitleTimeShiftBar = lazyWithRetry(
 const SubtitleQaPanel = lazyWithRetry(
   () => import('./SubtitleQaPanel').then((m) => ({ default: m.SubtitleQaPanel })),
   { label: 'SubtitleQaPanel', reloadPath: '/src/components/subtitles/SubtitleQaPanel.tsx' }
+);
+const DubbingStudioPanel = lazyWithRetry(
+  () => import('./DubbingStudioPanel').then((m) => ({ default: m.DubbingStudioPanel })),
+  { label: 'DubbingStudioPanel', reloadPath: '/src/components/subtitles/DubbingStudioPanel.tsx' }
 );
 
 interface SubtitleViewProps {
@@ -193,6 +198,7 @@ export const SubtitleView = memo(({
   // QA Panel, Timing/Glossary Tools & Undo/Redo history
   const [showQaPanel, setShowQaPanel] = useState(false);
   const [showToolsDrawer, setShowToolsDrawer] = useState(false);
+  const [showDubbingPanel, setShowDubbingPanel] = useState(false);
   const [shorteningRowIndex, setShorteningRowIndex] = useState<number | null>(null);
   const [qaFilterOnlyIssues, setQaFilterOnlyIssues] = useState(false);
   const [undoState, setUndoState] = useState<SubtitleUndoState>(() => createSubtitleUndoState());
@@ -665,7 +671,7 @@ export const SubtitleView = memo(({
             name: t('subtitles.fileDialogFilterName', {
               defaultValue: 'Subtitles & Video Containers',
             }),
-            extensions: ['srt', 'ass', 'ssa', 'mkv', 'mp4', 'webm', 'avi'],
+            extensions: ['srt', 'ass', 'ssa', 'vtt', 'mkv', 'mp4', 'webm', 'avi'],
           },
         ],
       });
@@ -1360,6 +1366,26 @@ export const SubtitleView = memo(({
     }, 50);
   }, []);
 
+  const dubbing = useSubtitleDubbing({
+    project,
+    settings,
+    selectedIndices,
+    commitProjectEntries,
+    setProject,
+    setStatusMessage,
+    onJumpToRow: handleJumpToQaRow,
+    t,
+  });
+
+  const dubbedCount = useMemo(() => {
+    if (!project) return 0;
+    let count = 0;
+    for (let i = 0; i < project.entries.length; i++) {
+      if (project.entries[i].audio_file) count++;
+    }
+    return count;
+  }, [project]);
+
   const translatedCount = useMemo(() => {
     if (!project) return 0;
     let count = 0;
@@ -1551,6 +1577,8 @@ export const SubtitleView = memo(({
         showToolsDrawer={showToolsDrawer}
         showQaPanel={showQaPanel}
         showQueuePanel={showQueuePanel}
+        showDubbingPanel={showDubbingPanel}
+        dubbedCount={dubbedCount}
         qaIssuesCount={qaSummary.issues.length}
         qaErrorCount={qaSummary.errorCount}
         qaWarningCount={qaSummary.warningCount}
@@ -1566,6 +1594,7 @@ export const SubtitleView = memo(({
         onToggleToolsDrawer={() => setShowToolsDrawer((prev) => !prev)}
         onToggleQaPanel={() => setShowQaPanel((prev) => !prev)}
         onToggleQueuePanel={() => setShowQueuePanel((prev) => !prev)}
+        onToggleDubbingPanel={() => setShowDubbingPanel((prev) => !prev)}
         onTranslateSelected={handleTranslateSelected}
         onTranslateAll={() => handleTranslateAll(false)}
         onClearSelection={handleClearSelection}
@@ -1598,7 +1627,7 @@ export const SubtitleView = memo(({
       />
 
       {/* Optional Drawers (lazy-loaded on demand) */}
-      {(showQueuePanel || (project && (showToolsDrawer || showQaPanel))) && (
+      {(showQueuePanel || (project && (showToolsDrawer || showQaPanel || showDubbingPanel))) && (
         <Suspense fallback={null}>
           {showQueuePanel && (
             <QueuePanel
@@ -1640,6 +1669,53 @@ export const SubtitleView = memo(({
               onClose={() => setShowQaPanel(false)}
             />
           )}
+
+          {project && showDubbingPanel && (
+            <DubbingStudioPanel
+              project={project}
+              settings={settings}
+              selectedIndices={selectedIndices}
+              isDubbing={dubbing.isDubbing}
+              isPaused={dubbing.isPaused}
+              dubProgressPct={dubbing.dubProgressPct}
+              phaseEvent={dubbing.phaseEvent}
+              takeHistory={dubbing.takeHistory}
+              assetReport={dubbing.assetReport}
+              qaIssuesByRow={qaIssuesByRow}
+              playingRowIndex={dubbing.playingRowIndex}
+              hasAutosaveRecovery={dubbing.hasAutosaveRecovery}
+              onDubSelected={dubbing.handleDubSelected}
+              onDubRemaining={dubbing.handleDubRemaining}
+              onDubBatchGemini={dubbing.handleDubBatchGemini}
+              onRetryIndices={dubbing.handleRetryDubbingIndices}
+              onSplitBatchAudio={dubbing.handleSplitBatchAudio}
+              onTogglePause={dubbing.handleTogglePause}
+              onStopDubbing={dubbing.handleStopDubbing}
+              onPlayRowAudio={dubbing.handlePlayRowAudio}
+              onStopPlayback={dubbing.handleStopPlayback}
+              onJumpToRow={handleJumpToQaRow}
+              onSelectRows={(indices) => setSelectedIndices(indices)}
+              onUpdateEntries={(nextEntries) => commitProjectEntries(nextEntries, true)}
+              onUpdateRowTiming={dubbing.handleUpdateRowTiming}
+              onClearProblemAudio={dubbing.handleClearProblemAudio}
+              onRefreshAssetReport={dubbing.handleRefreshAssetReport}
+              onRelinkAsset={dubbing.handleRelinkAsset}
+              onRestoreAutosave={dubbing.handleRestoreDubbingAutosave}
+              onDiscardAutosave={dubbing.handleDiscardDubbingAutosave}
+              onFitRowToSlot={dubbing.handleFitRowToSlot}
+              onVerifyRowAsr={dubbing.handleVerifyRowAsr}
+              onAlignRow={dubbing.handleAlignRow}
+              onRestoreTake={dubbing.handleRestoreTake}
+              onExportDubbedAudio={dubbing.handleExportDubbedAudio}
+              onExportDubbedVideo={dubbing.handleExportDubbedVideo}
+              onCleanupOrphans={dubbing.handleCleanupOrphans}
+              onSaveDubbingProject={dubbing.handleSaveDubbingProject}
+              onLoadDubbingProject={dubbing.handleLoadDubbingProject}
+              onExportDubbingPackage={dubbing.handleExportDubbingPackage}
+              onImportDubbingPackage={dubbing.handleImportDubbingPackage}
+              onClose={() => setShowDubbingPanel(false)}
+            />
+          )}
         </Suspense>
       )}
 
@@ -1661,6 +1737,7 @@ export const SubtitleView = memo(({
           onManualInputSelected={handleManualInputSelected}
           onBulkPasteFromIndex={handleBulkPasteFromIndex}
           onClearAllTranslations={handleClearAllTranslations}
+          onPlayDubAudio={dubbing.handlePlayRowAudio}
           qaIssuesByRow={qaIssuesByRow}
         />
       ) : (

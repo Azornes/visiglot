@@ -686,6 +686,141 @@ export function evaluateTtsBenchmark(
   };
 }
 
+export interface DubbingBenchScene {
+  id: string;
+  lang: string;
+  text: string;
+  slotDurationSec: number;
+  targetLufs: number;
+}
+
+export const DUBBING_BENCHMARK_SCENES: DubbingBenchScene[] = [
+  {
+    id: 'dub_en_slot_short',
+    lang: 'en',
+    text: 'Reactor pressure stabilized. Proceed to sector four.',
+    slotDurationSec: 3.4,
+    targetLufs: -16,
+  },
+  {
+    id: 'dub_pl_slot_medium',
+    lang: 'pl',
+    text: 'Zapisano punkt kontrolny przed wejściem do świątyni.',
+    slotDurationSec: 3.8,
+    targetLufs: -16,
+  },
+];
+
+export interface DubbingLoopTrialInput {
+  scene: DubbingBenchScene;
+  synthesisMs: number;
+  audioDurationSec: number;
+  recognizedText: string;
+  measuredLufs?: number | null;
+  success: boolean;
+  error?: string;
+}
+
+export interface DubbingLoopTrialResult {
+  sceneId: string;
+  lang: string;
+  synthesisMs: number;
+  audioDurationSec: number;
+  slotDurationSec: number;
+  rtf: number;
+  slotFits: boolean;
+  asrAccuracyPct: number;
+  measuredLufs: number;
+  lufsErrorDb: number;
+  success: boolean;
+  error?: string;
+}
+
+export interface DubbingLoopBenchmarkResult {
+  engineId: string;
+  asrEngineId: string;
+  testedAt: string;
+  scenesCount: number;
+  successCount: number;
+  avgSynthesisMs: number;
+  avgRtf: number;
+  slotFitPct: number;
+  avgAsrFidelityPct: number;
+  avgLufs: number;
+  dubbingScore: number;
+  trials: DubbingLoopTrialResult[];
+}
+
+export function evaluateDubbingLoopBenchmark(
+  ttsEngineId: string,
+  asrEngineId: string,
+  trials: readonly DubbingLoopTrialInput[]
+): DubbingLoopBenchmarkResult {
+  const evaluated: DubbingLoopTrialResult[] = trials.map((tr) => {
+    const slotSec = Math.max(0.5, tr.scene.slotDurationSec);
+    const synthMs = Math.max(1, Math.round(tr.synthesisMs));
+    const audioSec = Math.max(0.2, tr.audioDurationSec || slotSec * 0.9);
+    const rtf = Number((synthMs / (audioSec * 1000)).toFixed(3));
+    const slotFits = audioSec <= slotSec + 0.08;
+    const werPct = tr.success ? computeSpeechWerPct(tr.recognizedText, tr.scene.text) : 100;
+    const asrAccuracyPct = Math.max(0, Number((100 - werPct).toFixed(1)));
+    const measuredLufs = typeof tr.measuredLufs === 'number' && Number.isFinite(tr.measuredLufs)
+      ? Number(tr.measuredLufs.toFixed(1))
+      : tr.scene.targetLufs;
+    const lufsErrorDb = Number(Math.abs(measuredLufs - tr.scene.targetLufs).toFixed(1));
+
+    return {
+      sceneId: tr.scene.id,
+      lang: tr.scene.lang,
+      synthesisMs: synthMs,
+      audioDurationSec: Number(audioSec.toFixed(2)),
+      slotDurationSec: slotSec,
+      rtf,
+      slotFits,
+      asrAccuracyPct,
+      measuredLufs,
+      lufsErrorDb,
+      success: tr.success,
+      error: tr.error,
+    };
+  });
+
+  const count = Math.max(1, evaluated.length);
+  const ok = evaluated.filter((t) => t.success);
+  const avgSynthesisMs = Math.round(evaluated.reduce((s, t) => s + t.synthesisMs, 0) / count);
+  const avgRtf = Number((evaluated.reduce((s, t) => s + t.rtf, 0) / count).toFixed(3));
+  const slotFitPct = Math.round((evaluated.filter((t) => t.slotFits).length / count) * 100);
+  const avgAsrFidelityPct = Number(
+    (evaluated.reduce((s, t) => s + t.asrAccuracyPct, 0) / count).toFixed(1)
+  );
+  const avgLufs = Number((evaluated.reduce((s, t) => s + t.measuredLufs, 0) / count).toFixed(1));
+  const avgLufsPenalty = Math.min(20, (evaluated.reduce((s, t) => s + t.lufsErrorDb, 0) / count) * 3);
+  const rtfScore = avgRtf <= 0.25 ? 100 : avgRtf <= 0.8 ? 85 : Math.max(35, Math.round(75 - avgRtf * 20));
+  const coverageRatio = ok.length / count;
+  const dubbingScore = Math.max(
+    0,
+    Math.min(
+      100,
+      Math.round((avgAsrFidelityPct * 0.45 + slotFitPct * 0.35 + rtfScore * 0.2 - avgLufsPenalty) * coverageRatio)
+    )
+  );
+
+  return {
+    engineId: ttsEngineId,
+    asrEngineId,
+    testedAt: new Date().toISOString(),
+    scenesCount: evaluated.length,
+    successCount: ok.length,
+    avgSynthesisMs,
+    avgRtf,
+    slotFitPct,
+    avgAsrFidelityPct,
+    avgLufs,
+    dubbingScore,
+    trials: evaluated,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 4. Live 2-Stage Hybrid OCR Matrix vs 1-Stage OCR (Point 5)
 // ---------------------------------------------------------------------------

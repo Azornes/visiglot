@@ -48,6 +48,8 @@ export type SubtitlesSpeechLabsSectionProps = Pick<
   | 'onChangeTtsEngineId'
   | 'ttsResult'
   | 'onRunTtsBenchmark'
+  | 'dubbingResult'
+  | 'onRunDubbingBenchmark'
 >;
 
 export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProps> = ({
@@ -79,6 +81,8 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
   onChangeTtsEngineId,
   ttsResult,
   onRunTtsBenchmark,
+  dubbingResult,
+  onRunDubbingBenchmark,
 }) => {
   const { t } = useTranslation();
 
@@ -402,6 +406,9 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               className="px-2 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold"
             >
               <option value="whisper_local">Whisper Local (ONNX / C-ABI)</option>
+              <option value="whisper">Faster-Whisper (Python Runtime)</option>
+              <option value="qwen3-asr">Qwen3-ASR 0.6B (audio.cpp / Python)</option>
+              <option value="crisperwhisper">CrisperWhisper Verbatim</option>
               <option value="groq_whisper">Groq Whisper Large-v3 Turbo</option>
               <option value="openai_whisper">OpenAI Whisper-1 API</option>
               <option value="google_speech">Google Web Speech STT</option>
@@ -453,7 +460,14 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               onChange={(e) => onChangeTtsEngineId(e.target.value)}
               className="px-2 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold"
             >
+              <option value="audiocpp">Fish Audio Drama 3 (audio.cpp GGUF)</option>
+              <option value="fish-speech">Fish Speech S2 Pro</option>
+              <option value="dots-tts">dots.tts</option>
+              <option value="voxcpm">VoxCPM 2</option>
+              <option value="gemini-tts">Gemini TTS API</option>
               <option value="edge_tts">Microsoft Edge Neural TTS</option>
+              <option value="piper_tts">Piper Local TTS</option>
+              <option value="pocket_tts">Pocket TTS</option>
               <option value="windows_sapi">Windows SAPI / OneCore</option>
               <option value="elevenlabs">ElevenLabs Turbo v2.5</option>
               <option value="openai_tts">OpenAI TTS-1</option>
@@ -494,6 +508,59 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
                 </span>
                 <span className="font-bold text-[var(--accent)]">{ttsResult.ttsScore}/100</span>
               </div>
+            </div>
+          )}
+
+          {onRunDubbingBenchmark && (
+            <div className="pt-2 border-t border-[var(--border)]/60 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
+                  {t('benchmarks.labs.dubbingLoopTitle', {
+                    defaultValue: 'Dubbing E2E Loop (TTS → Slot Fit → LUFS → ASR Diff)',
+                  })}
+                </span>
+                <button
+                  type="button"
+                  data-testid="run-dubbing-benchmark-btn"
+                  disabled={Boolean(testingEngineId) || isBatchRunning}
+                  onClick={() => onRunDubbingBenchmark(ttsEngineId, sttEngineId)}
+                  className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  {t('benchmarks.labs.testDubbingLoopBtn', { defaultValue: 'Benchmark Dubbing Loop' })}
+                </button>
+              </div>
+
+              {dubbingResult && (
+                <div
+                  data-testid="dubbing-benchmark-result"
+                  className="grid grid-cols-4 gap-2 font-mono text-[10.5px] tabular-nums"
+                >
+                  <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                    <span className="text-[9px] text-[var(--fg-dim)] block">
+                      {t('benchmarks.labs.dubbingScoreLabel', { defaultValue: 'Dubbing Score' })}
+                    </span>
+                    <span className="font-bold text-[var(--accent)]">{dubbingResult.dubbingScore}/100</span>
+                  </div>
+                  <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                    <span className="text-[9px] text-[var(--fg-dim)] block">
+                      {t('benchmarks.labs.dubbingSlotFitLabel', { defaultValue: 'Slot Fit' })}
+                    </span>
+                    <span className="font-bold text-[var(--c-working)]">{dubbingResult.slotFitPct}%</span>
+                  </div>
+                  <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                    <span className="text-[9px] text-[var(--fg-dim)] block">
+                      {t('benchmarks.labs.dubbingAsrFidelityLabel', { defaultValue: 'ASR Match' })}
+                    </span>
+                    <span className="font-bold text-[var(--fg-heading)]">{dubbingResult.avgAsrFidelityPct}%</span>
+                  </div>
+                  <div className="p-2 rounded bg-[var(--panel)] border border-[var(--border)]">
+                    <span className="text-[9px] text-[var(--fg-dim)] block">
+                      {t('benchmarks.labs.dubbingLufsLabel', { defaultValue: 'Avg LUFS / RTF' })}
+                    </span>
+                    <span className="font-bold text-[var(--fg)]">{dubbingResult.avgLufs} / {dubbingResult.avgRtf}x</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -14,6 +14,8 @@ import {
   computeSpeechWerPct,
   evaluateSttBenchmark,
   evaluateTtsBenchmark,
+  DUBBING_BENCHMARK_SCENES,
+  evaluateDubbingLoopBenchmark,
   compareHybridVsSingleStage,
   evaluateScraperPreflightItem,
   summarizeScraperPreflightReport,
@@ -128,6 +130,32 @@ describe('benchmarkPhase3Labs — Point 4: STT & TTS Audio Benchmarks', () => {
     assert.ok(ttsRes.avgCharsPerSec > 200);
     assert.ok(ttsRes.avgRealtimeSpeedup > 10);
     assert.ok(ttsRes.ttsScore >= 85);
+  });
+
+  it('evaluates full end-to-end dubbing loop RTF, slotFitPct, ASR fidelity and LUFS', () => {
+    const dubRes = evaluateDubbingLoopBenchmark('audiocpp', 'qwen3-asr', [
+      {
+        scene: DUBBING_BENCHMARK_SCENES[0],
+        synthesisMs: 420,
+        audioDurationSec: 3.1,
+        recognizedText: DUBBING_BENCHMARK_SCENES[0].text,
+        measuredLufs: -16.2,
+        success: true,
+      },
+      {
+        scene: DUBBING_BENCHMARK_SCENES[1],
+        synthesisMs: 500,
+        audioDurationSec: 3.5,
+        recognizedText: DUBBING_BENCHMARK_SCENES[1].text,
+        measuredLufs: -15.8,
+        success: true,
+      },
+    ]);
+    assert.equal(dubRes.successCount, 2);
+    assert.equal(dubRes.slotFitPct, 100);
+    assert.equal(dubRes.avgAsrFidelityPct, 100);
+    assert.ok(dubRes.avgRtf < 0.2);
+    assert.ok(dubRes.dubbingScore >= 90);
   });
 });
 

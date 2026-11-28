@@ -230,6 +230,18 @@ fn default_hold_threshold_ms() -> u32 {
     350
 }
 
+fn default_aligner_backend() -> String {
+    "qwen3-forced-aligner".to_string()
+}
+
+fn default_whisper_compute_type() -> String {
+    "auto".to_string()
+}
+
+fn default_transcription_mode() -> String {
+    "verbatim".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeechSettings {
     pub active_provider: String, // "ChromeWebSpeech", "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech", "local_gguf"
@@ -289,6 +301,34 @@ pub struct SpeechSettings {
     pub local_asr_models_dir: String,
     #[serde(default = "default_hold_threshold_ms")]
     pub hold_threshold_ms: u32,
+    #[serde(default)]
+    pub runtime_model: String,
+    #[serde(default = "default_aligner_backend")]
+    pub aligner_backend: String,
+    #[serde(default = "default_true")]
+    pub use_gpu: bool,
+    #[serde(default)]
+    pub gpu_device: Option<i32>,
+    #[serde(default = "default_true")]
+    pub auto_release_models: bool,
+    #[serde(default = "default_whisper_compute_type")]
+    pub whisper_compute_type: String,
+    #[serde(default = "default_true")]
+    pub whisper_vad_filter: bool,
+    #[serde(default = "default_transcription_mode")]
+    pub transcription_mode: String,
+    #[serde(default)]
+    pub forced_aligner_language: String,
+    #[serde(default = "default_crisper_whisper_mode")]
+    pub crisper_whisper_mode: String,
+    #[serde(default)]
+    pub whisper_initial_prompt: String,
+    #[serde(default = "default_true")]
+    pub whisper_neighbor_matching: bool,
+}
+
+fn default_crisper_whisper_mode() -> String {
+    "verbatim".to_string()
 }
 
 impl Default for SpeechSettings {
@@ -326,6 +366,18 @@ impl Default for SpeechSettings {
             local_asr_device: default_local_asr_device(),
             local_asr_models_dir: String::new(),
             hold_threshold_ms: default_hold_threshold_ms(),
+            runtime_model: String::new(),
+            aligner_backend: default_aligner_backend(),
+            use_gpu: true,
+            gpu_device: None,
+            auto_release_models: true,
+            whisper_compute_type: default_whisper_compute_type(),
+            whisper_vad_filter: true,
+            transcription_mode: default_transcription_mode(),
+            forced_aligner_language: String::new(),
+            crisper_whisper_mode: default_crisper_whisper_mode(),
+            whisper_initial_prompt: String::new(),
+            whisper_neighbor_matching: true,
         }
     }
 }
@@ -366,6 +418,164 @@ fn default_pocket_tier() -> String {
     "18.2m".to_string()
 }
 
+fn default_gemini_api_url() -> String {
+    "https://generativelanguage.googleapis.com".to_string()
+}
+
+fn default_gemini_tts_model() -> String {
+    "gemini-2.5-flash-preview-tts".to_string()
+}
+
+fn default_gemini_tts_voice() -> String {
+    "Kore".to_string()
+}
+
+fn default_audiocpp_backend() -> String {
+    "cuda".to_string()
+}
+
+fn default_tts_temperature() -> f32 {
+    0.8
+}
+
+fn default_tts_top_p() -> f32 {
+    0.8
+}
+
+fn default_quality_preset() -> String {
+    "balanced".to_string()
+}
+
+fn default_remote_generation_concurrency() -> u32 {
+    3
+}
+
+fn default_dots_num_steps() -> u32 {
+    4
+}
+
+fn default_dots_guidance_scale() -> f32 {
+    1.2
+}
+
+fn default_dots_speaker_scale() -> f32 {
+    1.0
+}
+
+fn default_dots_ode_method() -> String {
+    "euler".to_string()
+}
+
+fn default_dots_template_name() -> String {
+    "tts".to_string()
+}
+
+fn default_fish_api_url() -> String {
+    "http://127.0.0.1:8080".to_string()
+}
+
+fn default_fish_latency() -> String {
+    "normal".to_string()
+}
+
+fn default_fish_chunk_length() -> u32 {
+    300
+}
+
+fn default_fish_max_new_tokens() -> u32 {
+    1024
+}
+
+fn default_fish_repetition_penalty() -> f32 {
+    1.1
+}
+
+fn default_voxcpm_cfg_value() -> f32 {
+    2.0
+}
+
+fn default_voxcpm_inference_timesteps() -> u32 {
+    10
+}
+
+fn default_voxcpm_cloning_mode() -> String {
+    "continuation".to_string()
+}
+
+fn default_audiocpp_top_k() -> u32 {
+    30
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct FishReferenceSample {
+    #[serde(default)]
+    pub audio_path: String,
+    #[serde(default)]
+    pub prompt_text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct ModelProfile {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub backend: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub voice: String,
+    #[serde(default)]
+    pub quality_preset: String,
+    #[serde(default)]
+    pub reference_audio_path: String,
+    #[serde(default)]
+    pub reference_text: String,
+    #[serde(default)]
+    pub style_prompt: String,
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    #[serde(default)]
+    pub top_p: Option<f32>,
+    #[serde(default)]
+    pub top_k: Option<u32>,
+    #[serde(default)]
+    pub seed: Option<u64>,
+    #[serde(default)]
+    pub extra_settings: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VoiceProfile {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub voice_name: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub reference_audio_path: String,
+    #[serde(default)]
+    pub reference_text: String,
+    #[serde(default)]
+    pub style_prompt: String,
+    #[serde(default)]
+    pub accent: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub speed: Option<f32>,
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    #[serde(default)]
+    pub seed: Option<u64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsSettings {
     #[serde(default = "default_tts_provider")]
@@ -402,6 +612,102 @@ pub struct TtsSettings {
     pub pocket_tier: String,
     #[serde(default)]
     pub pocket_models_dir: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default = "default_gemini_api_url")]
+    pub gemini_api_url: String,
+    #[serde(default)]
+    pub gemini_api_key: String,
+    #[serde(default = "default_gemini_tts_model")]
+    pub gemini_model: String,
+    #[serde(default = "default_gemini_tts_voice")]
+    pub gemini_voice: String,
+    #[serde(default = "default_true")]
+    pub use_gpu: bool,
+    #[serde(default)]
+    pub gpu_device: Option<i32>,
+    #[serde(default = "default_audiocpp_backend")]
+    pub audiocpp_backend: String,
+    #[serde(default)]
+    pub cpu_expert_layers: u32,
+    #[serde(default = "default_true")]
+    pub auto_release_models: bool,
+    #[serde(default)]
+    pub reference_audio_path: String,
+    #[serde(default)]
+    pub reference_text: String,
+    #[serde(default)]
+    pub style_prompt: String,
+    #[serde(default)]
+    pub seed: Option<u64>,
+    #[serde(default = "default_tts_temperature")]
+    pub temperature: f32,
+    #[serde(default = "default_tts_top_p")]
+    pub top_p: f32,
+    #[serde(default)]
+    pub voice_profiles: Vec<VoiceProfile>,
+    #[serde(default)]
+    pub model_profiles: Vec<ModelProfile>,
+    #[serde(default = "default_quality_preset")]
+    pub quality_preset: String,
+    #[serde(default)]
+    pub gemini_language_code: String,
+    #[serde(default = "default_audiocpp_top_k")]
+    pub top_k: u32,
+    #[serde(default = "default_dots_num_steps")]
+    pub dots_num_steps: u32,
+    #[serde(default = "default_dots_guidance_scale")]
+    pub dots_guidance_scale: f32,
+    #[serde(default = "default_dots_speaker_scale")]
+    pub dots_speaker_scale: f32,
+    #[serde(default = "default_dots_ode_method")]
+    pub dots_ode_method: String,
+    #[serde(default = "default_dots_template_name")]
+    pub dots_template_name: String,
+    #[serde(default)]
+    pub dots_language: String,
+    #[serde(default = "default_true")]
+    pub dots_normalize_text: bool,
+    #[serde(default = "default_true")]
+    pub fish_use_local: bool,
+    #[serde(default = "default_fish_api_url")]
+    pub fish_api_url: String,
+    #[serde(default)]
+    pub fish_reference_id: String,
+    #[serde(default = "default_fish_latency")]
+    pub fish_latency: String,
+    #[serde(default = "default_fish_chunk_length")]
+    pub fish_chunk_length: u32,
+    #[serde(default = "default_fish_max_new_tokens")]
+    pub fish_max_new_tokens: u32,
+    #[serde(default = "default_fish_repetition_penalty")]
+    pub fish_repetition_penalty: f32,
+    #[serde(default)]
+    pub fish_use_memory_cache: bool,
+    #[serde(default)]
+    pub fish_extra_references: Vec<FishReferenceSample>,
+    #[serde(default = "default_voxcpm_cfg_value")]
+    pub voxcpm_cfg_value: f32,
+    #[serde(default = "default_voxcpm_inference_timesteps")]
+    pub voxcpm_inference_timesteps: u32,
+    #[serde(default)]
+    pub voxcpm_denoise: bool,
+    #[serde(default = "default_true")]
+    pub voxcpm_retry_badcase: bool,
+    #[serde(default = "default_true")]
+    pub voxcpm_normalize_text: bool,
+    #[serde(default = "default_voxcpm_cloning_mode")]
+    pub voxcpm_cloning_mode: String,
+    #[serde(default = "default_false")]
+    pub use_torch_compile: bool,
+    #[serde(default = "default_true")]
+    pub auto_repair_audio: bool,
+    #[serde(default = "default_false")]
+    pub trim_audio_silence: bool,
+    #[serde(default = "default_true")]
+    pub defer_postprocess: bool,
+    #[serde(default = "default_remote_generation_concurrency")]
+    pub remote_generation_concurrency: u32,
 }
 
 impl Default for TtsSettings {
@@ -424,6 +730,54 @@ impl Default for TtsSettings {
             piper_models_dir: String::new(),
             pocket_tier: default_pocket_tier(),
             pocket_models_dir: String::new(),
+            model: String::new(),
+            gemini_api_url: default_gemini_api_url(),
+            gemini_api_key: String::new(),
+            gemini_model: default_gemini_tts_model(),
+            gemini_voice: default_gemini_tts_voice(),
+            use_gpu: true,
+            gpu_device: None,
+            audiocpp_backend: default_audiocpp_backend(),
+            cpu_expert_layers: 0,
+            auto_release_models: true,
+            reference_audio_path: String::new(),
+            reference_text: String::new(),
+            style_prompt: String::new(),
+            seed: None,
+            temperature: default_tts_temperature(),
+            top_p: default_tts_top_p(),
+            voice_profiles: Vec::new(),
+            model_profiles: Vec::new(),
+            quality_preset: default_quality_preset(),
+            gemini_language_code: String::new(),
+            top_k: default_audiocpp_top_k(),
+            dots_num_steps: default_dots_num_steps(),
+            dots_guidance_scale: default_dots_guidance_scale(),
+            dots_speaker_scale: default_dots_speaker_scale(),
+            dots_ode_method: default_dots_ode_method(),
+            dots_template_name: default_dots_template_name(),
+            dots_language: String::new(),
+            dots_normalize_text: true,
+            fish_use_local: true,
+            fish_api_url: default_fish_api_url(),
+            fish_reference_id: String::new(),
+            fish_latency: default_fish_latency(),
+            fish_chunk_length: default_fish_chunk_length(),
+            fish_max_new_tokens: default_fish_max_new_tokens(),
+            fish_repetition_penalty: default_fish_repetition_penalty(),
+            fish_use_memory_cache: false,
+            fish_extra_references: Vec::new(),
+            voxcpm_cfg_value: default_voxcpm_cfg_value(),
+            voxcpm_inference_timesteps: default_voxcpm_inference_timesteps(),
+            voxcpm_denoise: false,
+            voxcpm_retry_badcase: true,
+            voxcpm_normalize_text: true,
+            voxcpm_cloning_mode: default_voxcpm_cloning_mode(),
+            use_torch_compile: false,
+            auto_repair_audio: true,
+            trim_audio_silence: false,
+            defer_postprocess: true,
+            remote_generation_concurrency: default_remote_generation_concurrency(),
         }
     }
 }

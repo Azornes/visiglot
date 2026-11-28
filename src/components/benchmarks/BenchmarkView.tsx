@@ -67,6 +67,7 @@ import {
   type HybridVsSingleComparison,
   type SttBenchmarkResult,
   type TtsBenchmarkResult,
+  type DubbingLoopBenchmarkResult,
   type ContrastiveSuiteResult,
   type PairwiseLlmJudgeResult,
 } from '../../services/benchmarkEngine';
@@ -351,6 +352,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
   const [ttsResult, setTtsResult] = useState<TtsBenchmarkResult | null>(() => {
     const store = getMergedEmpiricalStore();
     return Object.values(store.ttsRuns ?? {})[0] ?? null;
+  });
+  const [dubbingResult, setDubbingResult] = useState<DubbingLoopBenchmarkResult | null>(() => {
+    const store = getMergedEmpiricalStore();
+    return Object.values(store.dubbingRuns ?? {})[0] ?? null;
   });
 
   const [baselineSnapshotJson, setBaselineSnapshotJson] = useState<string | null>(null);
@@ -812,6 +817,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
     handleRunHybridVsSingleBenchmark,
     handleRunSttBenchmark,
     handleRunTtsBenchmark,
+    handleRunDubbingBenchmark,
     handleRunBatchPixelAudit,
     handleCopyMarkdownReport,
     handleExportBenchmarksJson,
@@ -863,6 +869,7 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
     setHybridVsSingleComparison,
     setSttResult,
     setTtsResult,
+    setDubbingResult,
     customShotPreview,
     customShotDims,
     customShotLang,
@@ -1604,6 +1611,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           onRunTtsBenchmark={(engineId) => {
             void handleRunTtsBenchmark(engineId);
           }}
+          dubbingResult={dubbingResult}
+          onRunDubbingBenchmark={(ttsId, sttId) => {
+            void handleRunDubbingBenchmark(ttsId, sttId);
+          }}
           getScoreCellColor={getScoreCellColor}
         />
         </Suspense>
@@ -1667,6 +1678,11 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
                   }
                 : null
             }
+            audioSummary={{
+              stt: sttResult,
+              tts: ttsResult,
+              dubbing: dubbingResult,
+            }}
             onShowToast={onShowToast}
           />
         </Suspense>

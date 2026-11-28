@@ -40,6 +40,14 @@ import type {
   MarketplaceIndexResponse,
   RoiWatchEvaluation,
   ForegroundWindowInfo,
+  DubbingRequestSettings,
+  ExportDubbedAudioRequest,
+  ExportDubbedVideoRequest,
+  CleanupOrphanedAudioResult,
+  TtsGenerationPhaseEvent,
+  DubbingProjectDocument,
+  DubbingProjectAssetReport,
+  DubbingPackageImport,
 } from '../types';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
@@ -286,7 +294,8 @@ export const api = {
     lang?: string,
     provider?: string,
     voice?: string,
-    speed?: number
+    speed?: number,
+    options?: import('../types').TtsSynthesisOptions
   ): Promise<TtsAudioResult> {
     return await invoke<TtsAudioResult>('synthesize_speech', {
       text,
@@ -294,11 +303,37 @@ export const api = {
       provider: provider || null,
       voice: voice || null,
       speed: speed ?? null,
+      options: options ?? null,
     });
   },
 
   async isTtsPluginAvailable(pluginId: string): Promise<boolean> {
     return await invoke<boolean>('is_tts_plugin_available', { pluginId });
+  },
+
+  async listGeminiTtsModels(apiUrl?: string, apiKey?: string): Promise<string[]> {
+    return await invoke<string[]>('list_gemini_tts_models', {
+      apiUrl: apiUrl || null,
+      apiKey: apiKey || null,
+    });
+  },
+
+  async getRuntimeAsrStatus(
+    backend: 'whisper' | 'qwen3-asr' | 'crisperwhisper'
+  ): Promise<import('../types').AsrStatusResponse> {
+    return await invoke('runtime_asr_status', { backend });
+  },
+
+  async verifyAudioWithWhisper(
+    request: import('../types').WhisperVerifyRequest
+  ): Promise<import('../types').WhisperVerifyResult> {
+    return await invoke('verify_audio_with_whisper', { request });
+  },
+
+  async alignAudio(
+    request: import('../types').ForcedAlignRequest
+  ): Promise<import('../types').ForcedAlignResult> {
+    return await invoke('align_audio', { request });
   },
 
   // Model Downloader & Offline Weights Commands
@@ -320,6 +355,146 @@ export const api = {
     return await listen<ModelDownloadProgress>('model-download-progress', (event) => {
       callback(event.payload);
     });
+  },
+
+  // Stage 1: Model Center, Python Runtime & audio.cpp Commands
+  async listRuntimeModelBackends(): Promise<import('../types').PythonModelBackendInfo[]> {
+    return await invoke('list_runtime_model_backends');
+  },
+
+  async getRuntimeBackendManifest(): Promise<import('../types').BackendManifestItem[]> {
+    return await invoke('runtime_backend_manifest');
+  },
+
+  async getRuntimeModelBackendStatus(): Promise<import('../types').PythonBackendRuntimeStatus> {
+    return await invoke('runtime_model_backend_status');
+  },
+
+  async getPythonBackendDiagnostics(): Promise<import('../types').PythonEnvironmentReport> {
+    return await invoke('python_backend_diagnostics');
+  },
+
+  async startPythonBackendSetup(): Promise<import('../types').PythonSetupStatus> {
+    return await invoke('start_python_backend_setup');
+  },
+
+  async getPythonBackendSetupStatus(): Promise<import('../types').PythonSetupStatus> {
+    return await invoke('python_backend_setup_status');
+  },
+
+  async stopModelBackend(): Promise<boolean> {
+    return await invoke<boolean>('stop_model_backend');
+  },
+
+  async cancelModelJobs(): Promise<number> {
+    return await invoke<number>('cancel_model_jobs');
+  },
+
+  async restartModelBackend(): Promise<import('../types').PythonBackendRuntimeStatus> {
+    return await invoke('restart_model_backend');
+  },
+
+  async getRuntimeModelInventory(
+    models: import('../types').ModelInventoryRequest[]
+  ): Promise<import('../types').RuntimeModelInventoryItem[]> {
+    return await invoke('runtime_model_inventory', { models });
+  },
+
+  async getRuntimeModelCacheSummary(
+    models: import('../types').ModelInventoryRequest[]
+  ): Promise<import('../types').RuntimeModelCacheSummary> {
+    return await invoke('runtime_model_cache_summary', { models });
+  },
+
+  async pruneRuntimeModelCache(
+    models: import('../types').ModelInventoryRequest[]
+  ): Promise<import('../types').RuntimeModelCacheSummary> {
+    return await invoke('prune_runtime_model_cache', { models });
+  },
+
+  async getRuntimeModelCatalog(): Promise<import('../types').RuntimeModelCatalogItem[]> {
+    return await invoke('runtime_model_catalog');
+  },
+
+  async startRuntimeModelDownload(
+    request: import('../types').ModelManagementRequest
+  ): Promise<import('../types').RuntimeBackendJobStart> {
+    return await invoke('start_runtime_model_download', { request });
+  },
+
+  async getRuntimeModelDownloadStatus(
+    jobId: string
+  ): Promise<import('../types').RuntimeBackendJobStatus> {
+    return await invoke('runtime_model_download_status', { jobId });
+  },
+
+  async cancelRuntimeModelDownload(jobId: string): Promise<boolean> {
+    return await invoke<boolean>('cancel_runtime_model_download', { jobId });
+  },
+
+  async deleteRuntimeModel(
+    request: import('../types').ModelManagementRequest
+  ): Promise<import('../types').RuntimeModelOperationResult> {
+    return await invoke('delete_runtime_model', { request });
+  },
+
+  async unloadRuntimeModel(backendName?: string | null): Promise<number> {
+    return await invoke<number>('unload_runtime_model', { backendName: backendName || null });
+  },
+
+  async loadRuntimeModel(
+    request: import('../types').ModelLoadRequest
+  ): Promise<import('../types').PythonModelBackendStatus> {
+    return await invoke('load_runtime_model', { request });
+  },
+
+  async getAudioCppStatus(): Promise<import('../types').AudioCppStatusResponse> {
+    return await invoke('audiocpp_status');
+  },
+
+  async startAudioCppSetup(
+    backend?: string | null,
+    force?: boolean
+  ): Promise<import('../types').PythonSetupStatus> {
+    return await invoke('start_audiocpp_setup', {
+      backend: backend || null,
+      force: force ?? null,
+    });
+  },
+
+  async getAudioCppSetupStatus(): Promise<import('../types').PythonSetupStatus> {
+    return await invoke('audiocpp_setup_status');
+  },
+
+  async stopAudioCppServer(): Promise<boolean> {
+    return await invoke<boolean>('stop_audiocpp_server');
+  },
+
+  async listAudioCppModels(): Promise<string[]> {
+    return await invoke<string[]>('list_audiocpp_models');
+  },
+
+  async downloadDrama3Gguf(
+    filename?: string | null
+  ): Promise<import('../types').AudioCppGgufEntry> {
+    return await invoke('download_drama3_gguf', { filename: filename || null });
+  },
+
+  async onAudioCppDownloadProgress(
+    callback: (progress: import('../types').AudioCppDownloadProgress) => void
+  ): Promise<UnlistenFn> {
+    return await listen<import('../types').AudioCppDownloadProgress>(
+      'audiocpp-download-progress',
+      (event) => callback(event.payload)
+    );
+  },
+
+  async checkFfmpeg(): Promise<boolean> {
+    return await invoke<boolean>('check_ffmpeg');
+  },
+
+  async listCudaGpus(): Promise<import('../types').CudaGpuInfo[]> {
+    return await invoke('list_cuda_gpus');
   },
 
   // Translation Commands
@@ -567,6 +742,142 @@ export const api = {
       trackIndex,
       outputPath: outputPath || null,
       codecName: codecName || null,
+    });
+  },
+
+  // Subtitle Dubbing, Audio Export & Project Package Commands
+  async generateDubbingAudio(
+    entry: SubtitleEntry,
+    settings: DubbingRequestSettings
+  ): Promise<SubtitleEntry> {
+    return await invoke<SubtitleEntry>('generate_dubbing_audio', {
+      request: { entry, ...settings },
+    });
+  },
+
+  async postprocessGeneratedDubAudio(
+    entry: SubtitleEntry,
+    trimAudioSilence?: boolean
+  ): Promise<SubtitleEntry> {
+    return await invoke<SubtitleEntry>('postprocess_generated_dub_audio', {
+      entry,
+      trimAudioSilence: trimAudioSilence ?? false,
+    });
+  },
+
+  async generateDubbingAudioBatch(
+    entries: SubtitleEntry[],
+    settings: DubbingRequestSettings,
+    silenceSeconds?: number,
+    minSilenceDuration?: number
+  ): Promise<SubtitleEntry[]> {
+    return await invoke<SubtitleEntry[]>('generate_dubbing_audio_batch', {
+      request: {
+        entries,
+        ...settings,
+        silenceSeconds: silenceSeconds ?? null,
+        minSilenceDuration: minSilenceDuration ?? null,
+      },
+    });
+  },
+
+  async splitDubBatchAudioSource(
+    path: string,
+    minSilenceDuration?: number
+  ): Promise<string[]> {
+    return await invoke<string[]>('split_dub_batch_audio_source', {
+      path,
+      minSilenceDuration: minSilenceDuration ?? null,
+    });
+  },
+
+  async splitDubBatchAudioByTimestamps(
+    path: string,
+    segments: Array<{ startTime: number; endTime: number }>
+  ): Promise<string[]> {
+    return await invoke<string[]>('split_dub_batch_audio_by_timestamps', {
+      path,
+      segments,
+    });
+  },
+
+  async fitDubRowAudioToSlot(
+    entry: SubtitleEntry,
+    maxSpeedup?: number | null
+  ): Promise<SubtitleEntry> {
+    return await invoke<SubtitleEntry>('fit_dub_row_audio_to_slot', {
+      entry,
+      maxSpeedup: maxSpeedup ?? null,
+    });
+  },
+
+  async exportDubbedAudio(request: ExportDubbedAudioRequest): Promise<void> {
+    return await invoke<void>('export_dubbed_audio', { request });
+  },
+
+  async exportDubbedVideo(request: ExportDubbedVideoRequest): Promise<void> {
+    return await invoke<void>('export_dubbed_video', { request });
+  },
+
+  async cleanupOrphanedDubAudio(
+    referencedPaths: string[]
+  ): Promise<CleanupOrphanedAudioResult> {
+    return await invoke<CleanupOrphanedAudioResult>('cleanup_orphaned_dub_audio', {
+      referencedPaths,
+    });
+  },
+
+  async saveDubbingProject(
+    path: string,
+    document: DubbingProjectDocument
+  ): Promise<void> {
+    return await invoke<void>('save_dubbing_project', { path, document });
+  },
+
+  async loadDubbingProject(path: string): Promise<DubbingProjectDocument> {
+    return await invoke<DubbingProjectDocument>('load_dubbing_project', { path });
+  },
+
+  async dubbingProjectAssetReport(
+    document: DubbingProjectDocument
+  ): Promise<DubbingProjectAssetReport> {
+    return await invoke<DubbingProjectAssetReport>('dubbing_project_asset_report', {
+      document,
+    });
+  },
+
+  async exportDubbingPackage(
+    path: string,
+    document: DubbingProjectDocument
+  ): Promise<void> {
+    return await invoke<void>('export_dubbing_package', { path, document });
+  },
+
+  async importDubbingPackage(path: string): Promise<DubbingPackageImport> {
+    return await invoke<DubbingPackageImport>('import_dubbing_package', { path });
+  },
+
+  async readDubbingAudioDataUrl(path: string): Promise<string> {
+    return await invoke<string>('read_dubbing_audio_data_url', { path });
+  },
+
+  async saveDubbingAutosave(document: DubbingProjectDocument): Promise<void> {
+    return await invoke<void>('save_dubbing_autosave', { document });
+  },
+
+  async loadDubbingAutosave(): Promise<DubbingProjectDocument | null> {
+    return await invoke<DubbingProjectDocument | null>('load_dubbing_autosave');
+  },
+
+  async clearDubbingAutosave(): Promise<void> {
+    return await invoke<void>('clear_dubbing_autosave');
+  },
+
+  async onTtsGenerationPhase(
+    callback: (event: TtsGenerationPhaseEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<TtsGenerationPhaseEvent>('tts-generation-phase', (event) => {
+      callback(event.payload);
     });
   },
 

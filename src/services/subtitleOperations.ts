@@ -435,12 +435,17 @@ export function detectSequenceDrift(
 }
 
 /**
- * Checks if a given file path has a supported subtitle format (.srt, .ass, .ssa).
+ * Checks if a given file path has a supported subtitle format (.srt, .ass, .ssa, .vtt).
  */
 export function isSubtitleFilePath(filePath: string): boolean {
   if (!filePath || typeof filePath !== 'string') return false;
   const lower = filePath.trim().toLowerCase();
-  return lower.endsWith('.srt') || lower.endsWith('.ass') || lower.endsWith('.ssa');
+  return (
+    lower.endsWith('.srt') ||
+    lower.endsWith('.ass') ||
+    lower.endsWith('.ssa') ||
+    lower.endsWith('.vtt')
+  );
 }
 
 /**

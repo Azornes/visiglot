@@ -46,8 +46,8 @@ export const DualSubSettingsDialog = ({
             name:
               mergeDual || outputPath.endsWith('.ass')
                 ? 'Advanced SubStation Alpha (*.ass)'
-                : t('subtitles.subtitlesFilterLabel', { defaultValue: 'Subtitles (*.ass, *.srt)' }),
-            extensions: mergeDual || outputPath.endsWith('.ass') ? ['ass'] : ['ass', 'srt'],
+                : t('subtitles.subtitlesFilterLabel', { defaultValue: 'Subtitles (*.ass, *.srt, *.vtt, *.csv)' }),
+            extensions: mergeDual || outputPath.endsWith('.ass') ? ['ass'] : ['ass', 'srt', 'vtt', 'csv'],
           },
         ],
       });

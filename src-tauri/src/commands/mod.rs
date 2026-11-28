@@ -1,3 +1,4 @@
+pub mod audio_commands;
 pub mod grok_web_commands;
 pub mod hooker_commands;
 pub mod llm_commands;
@@ -5,12 +6,14 @@ pub mod log_commands;
 pub mod model_commands;
 pub mod ocr_commands;
 pub mod plugin_commands;
+pub mod runtime_commands;
 pub mod settings_commands;
 pub mod speech_commands;
 pub mod subtitle_commands;
 pub mod translate_commands;
 pub mod tts_commands;
 
+pub use audio_commands::*;
 pub use grok_web_commands::*;
 pub use hooker_commands::*;
 pub use llm_commands::*;

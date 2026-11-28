@@ -55,6 +55,7 @@ import {
   type TranslationBenchmarkSample,
   type TranslationSampleEvaluation,
   type TtsBenchmarkResult,
+  type DubbingLoopBenchmarkResult,
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import type { MissingBenchmarksSummary } from './benchmarkPresentation';
@@ -227,6 +228,8 @@ export interface LiveRunnerTabProps {
   onChangeTtsEngineId: (id: string) => void;
   ttsResult: TtsBenchmarkResult | null;
   onRunTtsBenchmark: (engineId: string) => void;
+  dubbingResult?: DubbingLoopBenchmarkResult | null;
+  onRunDubbingBenchmark?: (ttsId: string, sttId: string) => void;
   getScoreCellColor: (score: number) => string;
 }
 

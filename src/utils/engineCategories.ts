@@ -1166,6 +1166,36 @@ export function buildSpeechSelectGroups(
 
   const localOptions: SearchableSelectOption[] = [
     {
+      value: 'whisper',
+      label: t('engineMeta.options.fasterWhisperLabel'),
+      description: t('engineMeta.options.fasterWhisperDesc'),
+      badge: 'LOCAL AI',
+      badgeType: 'neural' as const,
+      iconId: 'whistle_speech',
+      keywords: ['whisper', 'faster-whisper', 'asr', 'stt', 'python', 'cuda', 'local'],
+      readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
+    },
+    {
+      value: 'qwen3-asr',
+      label: t('engineMeta.options.qwenAsrLabel'),
+      description: t('engineMeta.options.qwenAsrDesc'),
+      badge: 'QWEN / GGUF',
+      badgeType: 'neural' as const,
+      iconId: 'whistle_speech',
+      keywords: ['qwen', 'qwen3-asr', 'asr', 'stt', 'audiocpp', 'multilingual'],
+      readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
+    },
+    {
+      value: 'crisperwhisper',
+      label: t('engineMeta.options.crisperWhisperLabel'),
+      description: t('engineMeta.options.crisperWhisperDesc'),
+      badge: 'VERBATIM + ALIGN',
+      badgeType: 'neural' as const,
+      iconId: 'whistle_speech',
+      keywords: ['crisperwhisper', 'verbatim', 'align', 'asr', 'stt'],
+      readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
+    },
+    {
       value: 'local_gguf',
       label: t('engineMeta.options.localGgufLabel'),
       description: t('engineMeta.options.localGgufDesc'),
@@ -1312,6 +1342,11 @@ export const BUILTIN_TTS_IDS = new Set([
   'openai_tts',
   'custom_http',
   'custom_http_tts',
+  'dots-tts',
+  'fish-speech',
+  'voxcpm',
+  'audiocpp',
+  'gemini-tts',
 ]);
 
 export function buildTtsSelectGroups(
@@ -1321,8 +1356,9 @@ export function buildTtsSelectGroups(
     nativePlugins = [],
     disabledPlugins = [],
     openaiApiKey = '',
+    geminiApiKey = '',
     hideUnready = false,
-  } = options;
+  } = options as BuildTtsGroupsOptions & { geminiApiKey?: string };
 
   const isPluginDisabled = (id: string) =>
     disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_tts`);
@@ -1392,7 +1428,75 @@ export function buildTtsSelectGroups(
     });
   }
 
-  const cloudOptions: SearchableSelectOption[] = [];
+  // 3b. Local AI Voice Cloning & Neural Dubbing Runtimes
+  const aiRuntimes: Array<{
+    value: string;
+    labelKey: string;
+    descKey: string;
+    badge: string;
+    keywords: string[];
+  }> = [
+    {
+      value: 'audiocpp',
+      labelKey: 'engineMeta.options.drama3AudiocppLabel',
+      descKey: 'engineMeta.options.drama3AudiocppDesc',
+      badge: 'GGUF / CUDA',
+      keywords: ['audiocpp', 'drama3', 'gguf', 'fish', 'cloning', 'dubbing'],
+    },
+    {
+      value: 'fish-speech',
+      labelKey: 'engineMeta.options.fishSpeechLabel',
+      descKey: 'engineMeta.options.fishSpeechDesc',
+      badge: 'VOICE CLONE',
+      keywords: ['fish', 'fish-speech', 's2-pro', 'cloning', 'dubbing'],
+    },
+    {
+      value: 'dots-tts',
+      labelKey: 'engineMeta.options.dotsTtsLabel',
+      descKey: 'engineMeta.options.dotsTtsDesc',
+      badge: 'NEURAL TTS',
+      keywords: ['dots', 'dots-tts', 'flow', 'dubbing'],
+    },
+    {
+      value: 'voxcpm',
+      labelKey: 'engineMeta.options.voxcpmLabel',
+      descKey: 'engineMeta.options.voxcpmDesc',
+      badge: 'ZERO-SHOT',
+      keywords: ['voxcpm', 'cloning', 'dubbing'],
+    },
+  ];
+  for (const rt of aiRuntimes) {
+    if (!isPluginDisabled(rt.value)) {
+      localOptions.push({
+        value: rt.value,
+        label: t(rt.labelKey),
+        description: t(rt.descKey),
+        badge: rt.badge,
+        badgeType: 'neural',
+        iconId: 'piper_tts',
+        keywords: rt.keywords,
+        readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
+      });
+    }
+  }
+
+  const cloudOptions: SearchableSelectGroup['options'][number][] = [];
+
+  // 3c. Gemini TTS Cloud
+  if (!isPluginDisabled('gemini-tts') && (!hideUnready || Boolean(geminiApiKey?.trim()))) {
+    cloudOptions.push({
+      value: 'gemini-tts',
+      label: t('engineMeta.options.geminiTtsLabel'),
+      description: t('engineMeta.options.geminiTtsDesc'),
+      badge: 'GEMINI AI',
+      badgeType: 'api',
+      iconId: 'gemini',
+      keywords: ['gemini', 'gemini-tts', 'google', 'cloud', 'tts', 'dubbing'],
+      readiness: geminiApiKey?.trim()
+        ? createReadiness('ready', t('engineMeta.readiness.geminiConfigured'))
+        : createReadiness('needs_config', t('engineMeta.readiness.geminiKeyRequired')),
+    });
+  }
 
   // 4. OpenAI TTS Cloud
   const isOpenAiReady = !isPluginDisabled('openai') && (!hideUnready || Boolean(openaiApiKey?.trim()));

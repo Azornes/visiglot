@@ -15,6 +15,7 @@ import {
   Eraser,
   AlertCircle,
   AlertTriangle,
+  Volume2,
 } from 'lucide-react';
 import { writeTextToClipboard } from '../../shared-ui';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
@@ -35,6 +36,7 @@ interface SubtitleTableViewProps {
   onManualInputSelected?: (indices: number[]) => void;
   onBulkPasteFromIndex?: (index: number) => void;
   onClearAllTranslations?: () => void;
+  onPlayDubAudio?: (index: number) => void;
   qaIssuesByRow?: Map<number, SubtitleQaIssue[]>;
 }
 
@@ -54,6 +56,7 @@ export const SubtitleTableView = memo(({
   onManualInputSelected,
   onBulkPasteFromIndex,
   onClearAllTranslations,
+  onPlayDubAudio,
   qaIssuesByRow,
 }: SubtitleTableViewProps) => {
   const { t } = useTranslation();
@@ -501,9 +504,27 @@ export const SubtitleTableView = memo(({
                     style={{ height: `${ROW_HEIGHT}px` }}
                     className={`grid grid-cols-[54px_180px_1fr_1fr] px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
                   >
-                    {/* Index + QA badge */}
+                    {/* Index + QA / Dubbing Audio badge */}
                     <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
                       <span>{entry.index}</span>
+                      {entry.audio_file && (
+                        <span
+                          title={`${entry.audio_duration?.toFixed(2) ?? '?'}s ${entry.timing_quality || ''}`}
+                          className="inline-flex items-center"
+                        >
+                          <Volume2
+                            size={11}
+                            style={{
+                              color:
+                                entry.timing_quality === 'too-long' || entry.audio_quality === 'critical'
+                                  ? 'var(--c-errored)'
+                                  : entry.timing_quality === 'needs-speedup'
+                                    ? 'var(--c-awaiting_permission)'
+                                    : 'var(--c-working)',
+                            }}
+                          />
+                        </span>
+                      )}
                       {rowIssues && rowIssues.length > 0 && (
                         <span
                           title={rowIssues.map((i) => i.kind).join(', ')}
@@ -618,6 +639,22 @@ export const SubtitleTableView = memo(({
               #{effectiveIndices.length > 1 ? `${effectiveIndices[0]}..${effectiveIndices[effectiveIndices.length - 1]}` : effectiveIndices[0]}
             </span>
           </div>
+
+          {onPlayDubAudio &&
+            contextMenu.index !== undefined &&
+            entries.find((e) => e.index === contextMenu.index)?.audio_file && (
+              <button
+                type="button"
+                onClick={() => {
+                  onPlayDubAudio(contextMenu.index!);
+                  setContextMenu(null);
+                }}
+                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+              >
+                <Volume2 size={13} color="var(--accent)" />
+                <span>{t('subtitles.dubbingPlayAudioBtn')}</span>
+              </button>
+            )}
 
           {onTranslateSelected && (
             <button

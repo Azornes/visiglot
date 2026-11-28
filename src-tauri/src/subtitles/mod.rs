@@ -1,20 +1,24 @@
 pub mod ass_parser;
 pub mod chunk_manager;
 pub mod common;
+pub mod csv_parser;
 pub mod ffmpeg;
 pub mod merger;
 pub mod models;
 pub mod prompts;
 pub mod srt_parser;
+pub mod vtt_parser;
 
 pub use ass_parser::AssParser;
 pub use chunk_manager::ChunkManager;
 pub use common::*;
+pub use csv_parser::CsvParser;
 pub use ffmpeg::{FfmpegExtractor, SubtitleTrackInfo};
 pub use merger::DualSubMerger;
-pub use models::{SubtitleEntry, SubtitleProject};
+pub use models::{normalize_subtitle_ids, SubtitleEntry, SubtitleProject};
 pub use prompts::SubtitlePrompts;
 pub use srt_parser::SrtParser;
+pub use vtt_parser::VttParser;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,25 +36,35 @@ impl SubtitleService {
 
         match ext.as_str() {
             "ass" | "ssa" => {
-                let (headers, entries) = AssParser::parse_file(path)?;
+                let (headers, mut entries) = AssParser::parse_file(path)?;
+                normalize_subtitle_ids(&mut entries);
                 let mut project = SubtitleProject::new(file_path.to_string(), ext, entries);
                 project.headers = headers;
                 Ok(project)
             }
             "srt" => {
-                let entries = SrtParser::parse_file(path)?;
+                let mut entries = SrtParser::parse_file(path)?;
+                normalize_subtitle_ids(&mut entries);
                 Ok(SubtitleProject::new(file_path.to_string(), "srt".to_string(), entries))
+            }
+            "vtt" => {
+                let mut entries = VttParser::parse_file(path)?;
+                normalize_subtitle_ids(&mut entries);
+                Ok(SubtitleProject::new(file_path.to_string(), "vtt".to_string(), entries))
             }
             "mkv" | "mp4" => {
                 // If video file, extract track 0 to temp srt and load
                 let temp_dir = std::env::temp_dir();
                 let temp_srt = temp_dir.join(format!("extracted_{}.srt", uuid::Uuid::new_v4()));
                 FfmpegExtractor::extract_subtitles(file_path, 0, &temp_srt.to_string_lossy())?;
-                let entries = SrtParser::parse_file(&temp_srt)?;
+                let mut entries = SrtParser::parse_file(&temp_srt)?;
+                normalize_subtitle_ids(&mut entries);
                 let _ = fs::remove_file(temp_srt);
-                Ok(SubtitleProject::new(file_path.to_string(), "srt".to_string(), entries))
+                let mut project = SubtitleProject::new(file_path.to_string(), "srt".to_string(), entries);
+                project.origin_video_file = Some(file_path.to_string());
+                Ok(project)
             }
-            _ => Err("Nieobsługiwany format pliku. Obsługiwane: .srt, .ass, .ssa, .mkv, .mp4".to_string()),
+            _ => Err("Nieobsługiwany format pliku. Obsługiwane: .srt, .vtt, .ass, .ssa, .mkv, .mp4".to_string()),
         }
     }
 
@@ -111,6 +125,10 @@ impl SubtitleService {
 
         if ext == "ass" || ext == "ssa" || merge_dual {
             AssParser::write_ass(path, &project.headers, &entries_to_save, use_translated)
+        } else if ext == "vtt" {
+            VttParser::write_vtt(path, &entries_to_save, use_translated)
+        } else if ext == "csv" {
+            CsvParser::write_csv(path, &entries_to_save, use_translated)
         } else {
             SrtParser::write_srt(path, &entries_to_save, use_translated)
         }

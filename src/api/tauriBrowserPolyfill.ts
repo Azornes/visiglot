@@ -844,6 +844,252 @@ export function installTauriBrowserPolyfill(): void {
         case 'set_game_hud_click_through': {
           return Boolean(args.enabled);
         }
+        // Stage 1: Model Center, Python Runtime & audio.cpp Browser Preview Shims
+        case 'check_ffmpeg': {
+          return true;
+        }
+        case 'list_cuda_gpus': {
+          return [
+            {
+              cudaIndex: 0,
+              name: 'NVIDIA GeForce RTX 4070 (Preview)',
+              adapter: 'NVIDIA',
+              selectable: true,
+            },
+          ];
+        }
+        case 'python_backend_diagnostics': {
+          return {
+            pythonFound: true,
+            pythonExecutable: '.venv/Scripts/python.exe (Preview)',
+            uvFound: true,
+            ffmpegAvailable: true,
+            ffprobeAvailable: true,
+            doctorOk: true,
+            doctor: { ok: true, requiredFailures: [] },
+            message: 'Browser preview mode: Python runtime checks are simulated.',
+          };
+        }
+        case 'python_backend_setup_status':
+        case 'audiocpp_setup_status': {
+          return {
+            running: false,
+            exitCode: 0,
+            log: '',
+            logPath: null,
+            command: null,
+          };
+        }
+        case 'runtime_model_backend_status': {
+          return {
+            running: false,
+            pid: null,
+            loadedModels: 0,
+            protocolVersion: 1,
+            adapters: [
+              { backend: 'whisper', package: 'faster-whisper', capabilities: ['transcribe'], available: true, cuda: true },
+              { backend: 'qwen3-asr', package: 'qwen-asr', capabilities: ['transcribe'], available: true, cuda: true },
+              { backend: 'qwen3-forced-aligner', package: 'qwen-asr', capabilities: ['align'], available: true, cuda: true },
+              { backend: 'crisperwhisper', package: 'crisperwhisper', capabilities: ['transcribe', 'align'], available: true, cuda: true },
+              { backend: 'dots-tts', package: 'dots-tts', capabilities: ['synthesize'], available: false, cuda: true },
+              { backend: 'fish-speech', package: 'fish-speech', capabilities: ['synthesize'], available: true, cuda: true },
+              { backend: 'voxcpm', package: 'voxcpm', capabilities: ['synthesize'], available: false, cuda: true },
+            ],
+            autoStart: true,
+            restartCount: 0,
+            lastError: null,
+            lastStartedAt: null,
+            cudaMemory: {
+              available: true,
+              device: 0,
+              allocatedBytes: 0,
+              reservedBytes: 0,
+              freeBytes: 10_737_418_240,
+              totalBytes: 12_884_901_888,
+            },
+            loadedModelDetails: [],
+          };
+        }
+        case 'list_runtime_model_backends': {
+          return [
+            { backend: 'whisper', package: 'faster-whisper', capabilities: ['transcribe'], available: true, cuda: true },
+            { backend: 'fish-speech', package: 'fish-speech', capabilities: ['synthesize'], available: true, cuda: true },
+          ];
+        }
+        case 'runtime_backend_manifest': {
+          return [
+            { backend: 'whisper', displayName: 'Faster-Whisper', runtime: 'python', capabilities: ['transcribe'], package: 'faster-whisper', available: true, cuda: true, modelCount: 4, external: false },
+            { backend: 'fish-speech', displayName: 'Fish Speech S2 Pro', runtime: 'python', capabilities: ['synthesize'], package: 'fish-speech', available: true, cuda: true, modelCount: 1, external: false },
+          ];
+        }
+        case 'runtime_model_catalog': {
+          return [];
+        }
+        case 'runtime_model_inventory': {
+          const reqs = Array.isArray(args.models) ? args.models as Array<{ backend: string; displayName: string; modelPath: string }> : [];
+          return reqs.map((m, idx) => ({
+            backend: m.backend,
+            displayName: m.displayName,
+            package: m.backend,
+            capabilities: m.backend.includes('align') ? ['align'] : m.backend.includes('asr') || m.backend.includes('whisper') ? ['transcribe'] : ['synthesize'],
+            runtimeAvailable: idx % 2 === 0,
+            cuda: true,
+            estimatedSizeBytes: 1_500_000_000,
+            estimatedVramGb: 2.0,
+            cudaRecommended: true,
+            configuredReference: m.modelPath,
+            resolvedReference: null,
+            modelRevision: null,
+            downloaded: idx === 0,
+            location: idx === 0 ? 'models/preview/' + m.modelPath : null,
+            sizeBytes: idx === 0 ? 150_000_000 : null,
+            loaded: false,
+            loadedCount: 0,
+            canDownload: true,
+            canDelete: idx === 0,
+            freeDiskBytes: 64_000_000_000,
+            downloadWarning: null,
+            status: idx === 0 ? 'downloaded' : 'not-downloaded',
+            message: null,
+          }));
+        }
+        case 'runtime_model_cache_summary':
+        case 'prune_runtime_model_cache': {
+          return {
+            cacheRoot: '~/.cache/huggingface/hub (Preview)',
+            totalBytes: 150_000_000,
+            reclaimableBytes: 0,
+            entries: [],
+            deletedCount: 0,
+            deletedBytes: 0,
+          };
+        }
+        case 'audiocpp_status': {
+          return {
+            installed: false,
+            running: false,
+            backend: 'cuda',
+            incompatibleWhisperBinModels: [],
+            drama3Models: [],
+            asrModels: [
+              { modelId: 'qwen3-asr', displayName: 'Qwen3-ASR 0.6B', localReady: false, resolvedPath: 'Qwen/Qwen3-ASR-0.6B (HF auto)' },
+              { modelId: 'qwen3-forced-aligner', displayName: 'Qwen3-ForcedAligner 0.6B', localReady: false, resolvedPath: 'Qwen/Qwen3-ForcedAligner-0.6B (HF auto)' },
+            ],
+          };
+        }
+        case 'list_audiocpp_models': {
+          return [];
+        }
+        case 'list_gemini_tts_models': {
+          return ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
+        }
+        case 'runtime_asr_status': {
+          return { available: false, backend: 'browser preview' };
+        }
+        case 'verify_audio_with_whisper': {
+          const expected = String((args.request as Record<string, unknown> | undefined)?.expectedText || '');
+          return {
+            available: true,
+            transcribedText: expected,
+            similarity: 1.0,
+            confidence: 0.99,
+            bestMatchStartOffset: 0,
+            bestMatchEndOffset: 0,
+            bestMatchSimilarity: 1.0,
+            bestMatchText: expected,
+            backend: 'browser-preview-asr',
+          };
+        }
+        case 'align_audio': {
+          const text = String((args.request as Record<string, unknown> | undefined)?.text || '');
+          const words = text.split(/\s+/).filter(Boolean);
+          return {
+            items: words.map((w, idx) => ({
+              text: w,
+              startTime: Number((idx * 0.32).toFixed(2)),
+              endTime: Number(((idx + 1) * 0.32).toFixed(2)),
+            })),
+            backend: 'browser-preview-aligner',
+          };
+        }
+        case 'unload_runtime_model':
+        case 'cancel_model_jobs': {
+          return 0;
+        }
+        case 'stop_model_backend':
+        case 'stop_audiocpp_server':
+        case 'cancel_runtime_model_download': {
+          return true;
+        }
+        case 'generate_dubbing_audio':
+        case 'postprocess_generated_dub_audio':
+        case 'fit_dub_row_audio_to_slot': {
+          const req = (args.request as Record<string, unknown> | undefined) ?? args;
+          const entry = (req.entry as Record<string, unknown> | undefined) ?? {};
+          const idx = Number(entry.index ?? 1);
+          const startMs = Number(entry.start_ms ?? 0);
+          const endMs = Number(entry.end_ms ?? 2000);
+          const slotSec = Math.max(0.4, (endMs - startMs) / 1000);
+          const simDur = cmd === 'fit_dub_row_audio_to_slot' ? Math.min(slotSec * 0.96, slotSec) : Number((slotSec * 0.85).toFixed(2));
+          return {
+            ...entry,
+            audio_file: String(entry.audio_file || `generated_audio/preview_row_${idx}.mp3`),
+            audio_duration: simDur,
+            timing_quality: simDur <= slotSec + 0.05 ? 'fits' : 'needs-speedup',
+            audio_quality: 'good',
+            audio_quality_issues: [],
+            audio_peak_db: -1.8,
+            audio_mean_db: -18.2,
+            audio_silence_ratio: 0.06,
+            audio_lufs: -16.1,
+            audio_true_peak_db: -1.5,
+            dub_status: 'completed',
+            dub_error: null,
+          };
+        }
+        case 'generate_dubbing_audio_batch': {
+          const req = (args.request as Record<string, unknown> | undefined) ?? args;
+          const entries = Array.isArray(req.entries) ? (req.entries as Array<Record<string, unknown>>) : [];
+          return entries.map((entry, i) => ({
+            ...entry,
+            audio_file: `generated_audio/preview_batch_seg_${i}.mp3`,
+            batch_audio_file: 'generated_audio/preview_batch.wav',
+            audio_duration: 1.5,
+            timing_quality: 'fits',
+            audio_quality: 'good',
+            audio_quality_issues: [],
+            audio_lufs: -16.0,
+            dub_status: 'completed',
+            dub_error: null,
+          }));
+        }
+        case 'cleanup_orphaned_dub_audio': {
+          return { deletedCount: 0, freedBytes: 0, remainingCount: 0 };
+        }
+        case 'export_dubbed_audio':
+        case 'export_dubbed_video':
+        case 'save_dubbing_project':
+        case 'export_dubbing_package': {
+          return null;
+        }
+        case 'dubbing_project_asset_report': {
+          return { assets: [], presentCount: 0, missingCount: 0 };
+        }
+        case 'read_dubbing_audio_data_url': {
+          // Return a short silent WAV data URL in browser preview mode so waveform & player UI work without Rust
+          return 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        }
+        case 'save_dubbing_autosave':
+        case 'clear_dubbing_autosave': {
+          return null;
+        }
+        case 'load_dubbing_autosave': {
+          return null;
+        }
+        case 'split_dub_batch_audio_source':
+        case 'split_dub_batch_audio_by_timestamps': {
+          return [];
+        }
         default:
           return null;
       }

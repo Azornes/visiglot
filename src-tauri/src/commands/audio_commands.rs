@@ -1,0 +1,1037 @@
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::Serialize;
+
+use crate::{
+    audio,
+    audiocpp::AudioCppState,
+    config::SettingsManager,
+    project::{package, persistence},
+    python_backend::PythonBackendState,
+    runtime_utils::background_command,
+    subtitles::models::{
+        BatchDubbingRequest, DubbingAudioSegmentRange, DubbingPackageImport,
+        DubbingProjectAssetReport, DubbingProjectDocument, ExportDubbedAudioRequest,
+        ExportDubbedVideoRequest, GenerateDubbingRequest, SubtitleEntry, TtsGenerationPhaseEvent,
+    },
+    time_utils::{export_time_to_seconds, parse_timestamp_seconds},
+    tts::{
+        dubbing::{generate_dubbing_batch, generate_dubbing_for_entry, generated_audio_dir},
+        postprocess::postprocess_generated_entry_with_options,
+        segments::{split_audio_by_silence, split_audio_segments_ranges},
+    },
+};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupOrphanedAudioResult {
+    pub deleted_count: usize,
+    pub freed_bytes: u64,
+    pub remaining_count: usize,
+}
+
+#[tauri::command]
+pub(crate) async fn generate_dubbing_audio(
+    app: tauri::AppHandle,
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    python_state: tauri::State<'_, PythonBackendState>,
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+    request: GenerateDubbingRequest,
+) -> Result<SubtitleEntry, String> {
+    generate_dubbing_for_entry(
+        &app,
+        settings_manager.inner(),
+        python_state.inner(),
+        audiocpp_state.inner(),
+        request.entry,
+        request.settings,
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn postprocess_generated_dub_audio(
+    app: tauri::AppHandle,
+    entry: SubtitleEntry,
+    trim_audio_silence: Option<bool>,
+) -> Result<SubtitleEntry, String> {
+    let row = entry.index;
+    use tauri::Emitter;
+    let _ = app.emit(
+        "tts-generation-phase",
+        &TtsGenerationPhaseEvent {
+            phase: "postprocessing".to_string(),
+            model: "postprocess".to_string(),
+            voice: entry.voice_name.clone(),
+            backend: "postprocess".to_string(),
+            row: Some(row),
+            message: "Converting and analyzing audio...".to_string(),
+            progress: Some(0.95),
+            vram_info: None,
+        },
+    );
+    let trim = trim_audio_silence.unwrap_or(false);
+    let result = tokio::task::spawn_blocking(move || {
+        postprocess_generated_entry_with_options(entry, trim).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    if result.is_ok() {
+        let _ = app.emit(
+            "tts-generation-phase",
+            &TtsGenerationPhaseEvent {
+                phase: "completed".to_string(),
+                model: "postprocess".to_string(),
+                voice: None,
+                backend: "postprocess".to_string(),
+                row: Some(row),
+                message: "Postprocessing completed".to_string(),
+                progress: Some(1.0),
+                vram_info: None,
+            },
+        );
+    }
+    result
+}
+
+#[tauri::command]
+pub(crate) async fn generate_dubbing_audio_batch(
+    app: tauri::AppHandle,
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    request: BatchDubbingRequest,
+) -> Result<Vec<SubtitleEntry>, String> {
+    generate_dubbing_batch(
+        &app,
+        settings_manager.inner(),
+        request.entries,
+        request.settings,
+        request.silence_seconds.unwrap_or(3.0),
+        request.min_silence_duration.unwrap_or(1.0),
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) fn split_dub_batch_audio_source(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    path: String,
+    min_silence_duration: Option<f32>,
+) -> Result<Vec<String>, String> {
+    let audio_path = PathBuf::from(&path);
+    if !audio_path.is_file() {
+        return Err(format!("Batch audio file does not exist: {path}"));
+    }
+    let out_dir = generated_audio_dir(settings_manager.inner())?;
+    split_audio_by_silence(&out_dir, &audio_path, min_silence_duration.unwrap_or(1.0))
+        .map(|segs| segs.into_iter().map(|(p, _)| p.to_string_lossy().to_string()).collect())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn split_dub_batch_audio_by_timestamps(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    path: String,
+    segments: Vec<DubbingAudioSegmentRange>,
+) -> Result<Vec<String>, String> {
+    let audio_path = PathBuf::from(&path);
+    if !audio_path.is_file() {
+        return Err(format!("Batch audio file does not exist: {path}"));
+    }
+    let out_dir = generated_audio_dir(settings_manager.inner())?;
+    let ranges: Vec<(f32, f32)> = segments
+        .into_iter()
+        .map(|s| (s.start_time, s.end_time))
+        .collect();
+    split_audio_segments_ranges(&out_dir, &audio_path, &ranges)
+        .map(|segs| segs.into_iter().map(|(p, _)| p.to_string_lossy().to_string()).collect())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn export_dubbed_audio(
+    request: ExportDubbedAudioRequest,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || export_audio_blocking(request))
+        .await
+        .map_err(|error| format!("Audio export worker failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn export_dubbed_video(
+    request: ExportDubbedVideoRequest,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || export_video_blocking(request))
+        .await
+        .map_err(|error| format!("Video export worker failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn fit_dub_row_audio_to_slot(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    entry: SubtitleEntry,
+    max_speedup: Option<f32>,
+) -> Result<SubtitleEntry, String> {
+    let fallback_dir = generated_audio_dir(settings_manager.inner())?;
+    tokio::task::spawn_blocking(move || fit_row_audio_to_slot_blocking(entry, max_speedup, &fallback_dir))
+        .await
+        .map_err(|error| format!("Row audio fit worker failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn cleanup_orphaned_dub_audio(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    referenced_paths: Vec<String>,
+) -> Result<CleanupOrphanedAudioResult, String> {
+    let dir = generated_audio_dir(settings_manager.inner())?;
+    tokio::task::spawn_blocking(move || cleanup_orphaned_audio_in_dir(&dir, &referenced_paths))
+        .await
+        .map_err(|error| format!("Orphaned audio cleanup failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) fn save_dubbing_project(
+    path: String,
+    document: DubbingProjectDocument,
+) -> Result<(), String> {
+    persistence::save_dubbing_project_to_path(Path::new(&path), &document)
+}
+
+#[tauri::command]
+pub(crate) fn load_dubbing_project(path: String) -> Result<DubbingProjectDocument, String> {
+    persistence::load_dubbing_project_from_path(Path::new(&path))
+}
+
+#[tauri::command]
+pub(crate) fn dubbing_project_asset_report(
+    document: DubbingProjectDocument,
+) -> Result<DubbingProjectAssetReport, String> {
+    persistence::build_dubbing_asset_report(&document)
+}
+
+#[tauri::command]
+pub(crate) fn export_dubbing_package(
+    path: String,
+    document: DubbingProjectDocument,
+) -> Result<(), String> {
+    package::export_dubbing_package_to_path(&path, document)
+}
+
+#[tauri::command]
+pub(crate) fn import_dubbing_package(path: String) -> Result<DubbingPackageImport, String> {
+    package::import_dubbing_package_from_path(&path)
+}
+
+#[tauri::command]
+pub(crate) fn read_dubbing_audio_data_url(path: String) -> Result<String, String> {
+    use base64::Engine;
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Audio path is empty".to_string());
+    }
+    let file_path = PathBuf::from(trimmed);
+    let meta = std::fs::metadata(&file_path)
+        .map_err(|e| format!("Audio file unavailable ({}): {e}", file_path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("Path is not a file: {}", file_path.display()));
+    }
+    const MAX_PREVIEW_BYTES: u64 = 100 * 1024 * 1024;
+    if meta.len() > MAX_PREVIEW_BYTES {
+        return Err(format!(
+            "Audio file exceeds {} MB playback limit",
+            MAX_PREVIEW_BYTES / (1024 * 1024)
+        ));
+    }
+    let bytes = std::fs::read(&file_path)
+        .map_err(|e| format!("Failed reading audio file ({}): {e}", file_path.display()))?;
+    let mime = match file_path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("wav") => "audio/wav",
+        Some("ogg") => "audio/ogg",
+        Some("flac") => "audio/flac",
+        Some("m4a") | Some("aac") => "audio/mp4",
+        Some("webm") => "audio/webm",
+        _ => "audio/mpeg",
+    };
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{mime};base64,{encoded}"))
+}
+
+fn dubbing_autosave_path(settings_manager: &SettingsManager) -> PathBuf {
+    settings_manager.app_data_dir().join("dubbing_autosave.stdproj")
+}
+
+#[tauri::command]
+pub(crate) fn save_dubbing_autosave(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    document: DubbingProjectDocument,
+) -> Result<(), String> {
+    let path = dubbing_autosave_path(settings_manager.inner());
+    persistence::save_dubbing_project_to_path(&path, &document)
+}
+
+#[tauri::command]
+pub(crate) fn load_dubbing_autosave(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+) -> Result<Option<DubbingProjectDocument>, String> {
+    let path = dubbing_autosave_path(settings_manager.inner());
+    if !path.is_file() {
+        return Ok(None);
+    }
+    persistence::load_dubbing_project_from_path(&path).map(Some)
+}
+
+#[tauri::command]
+pub(crate) fn clear_dubbing_autosave(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+) -> Result<(), String> {
+    let path = dubbing_autosave_path(settings_manager.inner());
+    if path.is_file() {
+        std::fs::remove_file(&path).map_err(|e| format!("Failed clearing dubbing autosave: {e}"))?;
+    }
+    let bak = path.with_extension("stdproj.bak");
+    if bak.is_file() {
+        let _ = std::fs::remove_file(&bak);
+    }
+    Ok(())
+}
+
+pub(crate) struct AudioExportClip {
+    pub audio_path: PathBuf,
+    pub start: f32,
+    pub slot_duration: f32,
+    pub audio_duration: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct AudioExportFilterOptions {
+    pub target_lufs: Option<f32>,
+    pub max_speedup: Option<f32>,
+    pub normalize_per_clip: bool,
+    pub clip_fade_ms: u32,
+}
+
+pub(crate) fn collect_export_clips(
+    entries: &[SubtitleEntry],
+    total_duration: f32,
+    smart_placement: bool,
+) -> Result<Vec<AudioExportClip>, String> {
+    let mut clips = Vec::new();
+    for (idx, entry) in entries.iter().enumerate() {
+        let Some(audio_file) = entry
+            .audio_file
+            .as_deref()
+            .filter(|path| !path.trim().is_empty())
+        else {
+            continue;
+        };
+        let audio_path = PathBuf::from(audio_file);
+        if !audio_path.exists() {
+            log::warn!(
+                "Skipping missing audio during export: {}",
+                audio_path.display()
+            );
+            continue;
+        }
+
+        let start = export_time_to_seconds(&entry.start_time);
+        let end = export_time_to_seconds(&entry.end_time);
+        let next_start = entries
+            .get(idx + 1)
+            .map(|next| export_time_to_seconds(&next.start_time))
+            .unwrap_or(end);
+        let slot_end = if smart_placement && next_start > end {
+            next_start
+        } else {
+            end
+        }
+        .min(total_duration);
+        let slot_duration = (slot_end - start).max(0.0);
+        if slot_duration <= 0.05 {
+            continue;
+        }
+
+        let audio_duration = match entry
+            .audio_duration
+            .filter(|duration| duration.is_finite() && *duration > 0.05)
+        {
+            Some(duration) => duration,
+            None => audio::probe_duration(&audio_path).map_err(|error| error.to_string())?,
+        };
+        if audio_duration <= 0.05 {
+            continue;
+        }
+
+        clips.push(AudioExportClip {
+            audio_path,
+            start,
+            slot_duration,
+            audio_duration,
+        });
+    }
+    Ok(clips)
+}
+
+pub(crate) fn audio_codec_args_for_path(path: &str) -> (&'static str, Option<&'static str>) {
+    match Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("wav") => ("pcm_s16le", None),
+        Some("flac") => ("flac", None),
+        _ => ("libmp3lame", Some("192k")),
+    }
+}
+
+pub(crate) fn validate_audio_export_path(path: &str) -> Result<(), String> {
+    if path.trim().is_empty() {
+        return Err("Audio export path cannot be empty".to_string());
+    }
+    if cfg!(windows) && path.encode_utf16().count() >= 240 {
+        return Err(
+            "Audio export path is too long for Windows (error 206). Choose a shorter file name or folder."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_export_target_lufs(target_lufs: f32) -> Result<f32, String> {
+    if !target_lufs.is_finite() || !(-30.0..=-8.0).contains(&target_lufs) {
+        return Err("Export loudness target must be between -30 and -8 LUFS".to_string());
+    }
+    Ok(target_lufs)
+}
+
+pub(crate) fn validate_optional_max_speedup(
+    max_speedup: Option<f32>,
+) -> Result<Option<f32>, String> {
+    let Some(value) = max_speedup else {
+        return Ok(None);
+    };
+    if !value.is_finite() || !(1.0..=3.0).contains(&value) {
+        return Err("Max speedup must be between 1.0 and 3.0".to_string());
+    }
+    Ok(Some(value))
+}
+
+fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String> {
+    validate_audio_export_path(&request.path)?;
+    let total_duration = request
+        .entries
+        .iter()
+        .map(|item| export_time_to_seconds(&item.end_time))
+        .fold(0.0_f32, f32::max);
+    if total_duration <= 0.0 {
+        return Err("Cannot export audio without a valid subtitle duration".to_string());
+    }
+
+    if let Some(parent) = Path::new(&request.path).parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+
+    let clips = collect_export_clips(&request.entries, total_duration, request.smart_placement)?;
+    let target_lufs = if request.normalize_loudness {
+        Some(validate_export_target_lufs(request.target_lufs)?)
+    } else {
+        None
+    };
+    let max_speedup = validate_optional_max_speedup(request.max_speedup)?;
+    let filter_options = AudioExportFilterOptions {
+        target_lufs,
+        max_speedup,
+        normalize_per_clip: request.normalize_per_clip,
+        clip_fade_ms: request.clip_fade_ms.min(200),
+    };
+    let filter = build_audio_export_filter_with_config(&clips, total_duration, filter_options);
+
+    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let filter_path = temp.path().join("audio-export-filter.txt");
+    std::fs::write(&filter_path, filter).map_err(|error| error.to_string())?;
+
+    let (codec, bitrate) = audio_codec_args_for_path(&request.path);
+    let mut command = background_command("ffmpeg");
+    command
+        .arg("-y")
+        .arg("-filter_complex_script")
+        .arg(&filter_path)
+        .arg("-map")
+        .arg("[out]")
+        .arg("-t")
+        .arg(format!("{total_duration:.3}"))
+        .arg("-c:a")
+        .arg(codec);
+    if let Some(bitrate) = bitrate {
+        command.arg("-b:a").arg(bitrate);
+    }
+    command.arg(&request.path);
+
+    let output = command.output().map_err(|error| {
+        if error.raw_os_error() == Some(206) {
+            "FFmpeg could not start because the export command is too long for Windows (error 206)."
+                .to_string()
+        } else {
+            error.to_string()
+        }
+    })?;
+    if !output.status.success() {
+        return Err(format!(
+            "FFmpeg audio export failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(())
+}
+
+fn fit_row_audio_to_slot_blocking(
+    mut entry: SubtitleEntry,
+    max_speedup: Option<f32>,
+    fallback_dir: &Path,
+) -> Result<SubtitleEntry, String> {
+    let source_str = entry
+        .audio_file
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("Subtitle row has no generated audio to fit".to_string())?;
+    let source_path = PathBuf::from(source_str);
+    if !source_path.is_file() {
+        return Err(format!(
+            "Audio file does not exist: {}",
+            source_path.display()
+        ));
+    }
+
+    let start = parse_timestamp_seconds(&entry.start_time)
+        .ok_or_else(|| "Invalid subtitle start timestamp".to_string())?;
+    let end = parse_timestamp_seconds(&entry.end_time)
+        .ok_or_else(|| "Invalid subtitle end timestamp".to_string())?;
+    let slot_duration = (end - start).max(0.0);
+    if slot_duration <= 0.05 {
+        return Err("Subtitle slot duration must be greater than 0.05 seconds".to_string());
+    }
+
+    let audio_duration = audio::probe_duration(&source_path).map_err(|error| error.to_string())?;
+    if audio_duration <= slot_duration + 0.01 {
+        return postprocess_generated_entry_with_options(entry, false).map_err(|e| e.to_string());
+    }
+
+    let max_cap = validate_optional_max_speedup(max_speedup)?;
+    let raw_factor = audio_duration / (slot_duration * 0.985);
+    let factor = match max_cap {
+        Some(cap) => raw_factor.min(cap),
+        None => raw_factor,
+    };
+    if factor <= 1.005 {
+        return Ok(entry);
+    }
+
+    let tempo_filter = atempo_filter(factor);
+    let parent = source_path.parent().unwrap_or(fallback_dir);
+    let stem = source_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("audio");
+    let base_stem = stem.split("_fit_").next().unwrap_or(stem);
+    let ext = source_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("mp3");
+    let speed_tag = (factor * 100.0).round() as u32;
+    let fitted_path = parent.join(format!("{base_stem}_fit_{speed_tag}.{ext}"));
+
+    let (codec, bitrate) = audio_codec_args_for_path(&fitted_path.to_string_lossy());
+    let mut command = background_command("ffmpeg");
+    command
+        .arg("-y")
+        .arg("-i")
+        .arg(&source_path)
+        .arg("-af")
+        .arg(&tempo_filter)
+        .arg("-c:a")
+        .arg(codec);
+    if let Some(bitrate) = bitrate {
+        command.arg("-b:a").arg(bitrate);
+    }
+    command.arg(&fitted_path);
+
+    let output = command.output().map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(format!(
+            "FFmpeg row time-stretch failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+
+    entry.audio_file = Some(fitted_path.to_string_lossy().to_string());
+    postprocess_generated_entry_with_options(entry, false).map_err(|error| error.to_string())
+}
+
+fn video_has_audio_stream(video_path: &Path) -> bool {
+    let Ok(output) = background_command("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(video_path)
+        .output()
+    else {
+        return false;
+    };
+    output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty()
+}
+
+pub(crate) fn build_video_mux_filter(
+    dub_filter: &str,
+    has_original_audio: bool,
+    audio_mix_mode: &str,
+    original_audio_volume: f32,
+) -> String {
+    let dub_prefixed = dub_filter.replacen("[out]", "[dub]", 1);
+    let vol = original_audio_volume.clamp(0.0, 2.0);
+    if !has_original_audio || audio_mix_mode == "replace" {
+        return format!("{dub_prefixed};[dub]anull[out]");
+    }
+    if audio_mix_mode == "mix" {
+        return format!(
+            "{dub_prefixed};[0:a:0]volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
+        );
+    }
+    format!(
+        "{dub_prefixed};[0:a:0]volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo,asplit=2[dub_sc][dub_mix];[orig][dub_sc]sidechaincompress=threshold=0.02:ratio=6:attack=25:release=250:makeup=1[ducked];[ducked][dub_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
+    )
+}
+
+fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String> {
+    validate_audio_export_path(&request.output_path)?;
+    let video_path = Path::new(&request.video_path);
+    if !video_path.is_file() {
+        return Err(format!(
+            "Source video file does not exist: {}",
+            video_path.display()
+        ));
+    }
+
+    let sub_duration = request
+        .entries
+        .iter()
+        .map(|item| export_time_to_seconds(&item.end_time))
+        .fold(0.0_f32, f32::max);
+    let video_duration = audio::probe_duration(video_path).unwrap_or(sub_duration);
+    let total_duration = video_duration.max(sub_duration);
+    if total_duration <= 0.0 {
+        return Err("Cannot export video without a valid duration".to_string());
+    }
+
+    if let Some(parent) = Path::new(&request.output_path).parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+
+    let clips = collect_export_clips(&request.entries, total_duration, request.smart_placement)?;
+    let target_lufs = if request.normalize_loudness {
+        Some(validate_export_target_lufs(request.target_lufs)?)
+    } else {
+        None
+    };
+    let max_speedup = validate_optional_max_speedup(request.max_speedup)?;
+    let filter_options = AudioExportFilterOptions {
+        target_lufs,
+        max_speedup,
+        normalize_per_clip: request.normalize_per_clip,
+        clip_fade_ms: request.clip_fade_ms.min(200),
+    };
+    let dub_filter = build_audio_export_filter_with_config(&clips, total_duration, filter_options);
+    let has_original_audio = video_has_audio_stream(video_path);
+    let full_filter = build_video_mux_filter(
+        &dub_filter,
+        has_original_audio,
+        &request.audio_mix_mode,
+        request.original_audio_volume,
+    );
+
+    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let filter_path = temp.path().join("video-dub-filter.txt");
+    std::fs::write(&filter_path, full_filter).map_err(|error| error.to_string())?;
+
+    let mut command = background_command("ffmpeg");
+    command
+        .arg("-y")
+        .arg("-i")
+        .arg(video_path)
+        .arg("-filter_complex_script")
+        .arg(&filter_path)
+        .arg("-map")
+        .arg("0:v:0")
+        .arg("-map")
+        .arg("[out]")
+        .arg("-c:v")
+        .arg("copy")
+        .arg("-c:a")
+        .arg("aac")
+        .arg("-b:a")
+        .arg("192k")
+        .arg("-shortest")
+        .arg(&request.output_path);
+
+    let output = command.output().map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(format!(
+            "FFmpeg video dubbing export failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_audio_ref_key(path: &Path) -> String {
+    let candidate = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let raw = candidate.to_string_lossy().replace('\\', "/");
+    let stripped = raw.strip_prefix("//?/").unwrap_or(&raw);
+    if cfg!(windows) {
+        stripped.to_ascii_lowercase()
+    } else {
+        stripped.to_string()
+    }
+}
+
+pub(crate) fn cleanup_orphaned_audio_in_dir(
+    dir: &Path,
+    referenced_paths: &[String],
+) -> Result<CleanupOrphanedAudioResult, String> {
+    if !dir.is_dir() {
+        return Ok(CleanupOrphanedAudioResult {
+            deleted_count: 0,
+            freed_bytes: 0,
+            remaining_count: 0,
+        });
+    }
+
+    let mut keep_keys = HashSet::with_capacity(referenced_paths.len());
+    for raw in referenced_paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        keep_keys.insert(normalize_audio_ref_key(Path::new(trimmed)));
+    }
+
+    let mut deleted_count = 0usize;
+    let mut freed_bytes = 0u64;
+    let mut remaining_count = 0usize;
+
+    let entries = std::fs::read_dir(dir).map_err(|error| error.to_string())?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let is_audio = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "mp3" | "wav" | "flac" | "ogg" | "m4a"
+                )
+            });
+        if !is_audio {
+            continue;
+        }
+
+        let key = normalize_audio_ref_key(&path);
+        if keep_keys.contains(&key) {
+            remaining_count += 1;
+            continue;
+        }
+
+        let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        if std::fs::remove_file(&path).is_ok() {
+            deleted_count += 1;
+            freed_bytes += size;
+        } else {
+            remaining_count += 1;
+        }
+    }
+
+    Ok(CleanupOrphanedAudioResult {
+        deleted_count,
+        freed_bytes,
+        remaining_count,
+    })
+}
+
+pub(crate) fn build_audio_export_filter_with_config(
+    clips: &[AudioExportClip],
+    total_duration: f32,
+    options: AudioExportFilterOptions,
+) -> String {
+    let filter = if clips.is_empty() {
+        format!(
+            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={total_duration:.3},asetpts=PTS-STARTPTS[out]"
+        )
+    } else if audio_export_clips_overlap(clips) {
+        build_audio_export_mix_filter(clips, total_duration, options)
+    } else {
+        build_audio_export_concat_filter(clips, total_duration, options)
+    };
+
+    let Some(target_lufs) = options.target_lufs else {
+        return filter;
+    };
+
+    filter.replacen(
+        "[out]",
+        &format!("loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11[out]"),
+        1,
+    )
+}
+
+fn audio_export_clips_overlap(clips: &[AudioExportClip]) -> bool {
+    let mut occupied_until = 0.0_f32;
+    for clip in clips {
+        if clip.start + 0.001 < occupied_until {
+            return true;
+        }
+        occupied_until = occupied_until.max(clip.start + clip.slot_duration);
+    }
+    false
+}
+
+fn audio_clip_prepare_filters(
+    clip: &AudioExportClip,
+    options: AudioExportFilterOptions,
+) -> String {
+    let raw_speed = if clip.audio_duration > clip.slot_duration {
+        clip.audio_duration / clip.slot_duration
+    } else {
+        1.0
+    };
+    let speed = match options.max_speedup {
+        Some(cap) if cap > 1.0 => raw_speed.min(cap),
+        _ => raw_speed,
+    };
+    let mut chain = Vec::new();
+    let tempo = atempo_filter(speed);
+    if !tempo.is_empty() {
+        chain.push(tempo);
+    }
+    if options.normalize_per_clip {
+        let per_clip_lufs = options.target_lufs.unwrap_or(-16.0);
+        chain.push(format!("loudnorm=I={per_clip_lufs:.1}:TP=-1.5:LRA=11"));
+    }
+    if options.clip_fade_ms > 0 {
+        let stretched_duration = if speed > 1.0 {
+            clip.audio_duration / speed
+        } else {
+            clip.audio_duration
+        };
+        let active_duration = stretched_duration.min(clip.slot_duration);
+        let fade_sec = (options.clip_fade_ms as f32 / 1000.0).min(active_duration * 0.25);
+        if fade_sec >= 0.002 && active_duration > fade_sec * 2.0 {
+            let fade_out_start = (active_duration - fade_sec).max(0.0);
+            chain.push(format!("atrim=duration={active_duration:.3}"));
+            chain.push(format!("afade=t=in:st=0:d={fade_sec:.3}"));
+            chain.push(format!(
+                "afade=t=out:st={fade_out_start:.3}:d={fade_sec:.3}"
+            ));
+        }
+    }
+    if chain.is_empty() {
+        String::new()
+    } else {
+        format!("{},", chain.join(","))
+    }
+}
+
+fn build_audio_export_concat_filter(
+    clips: &[AudioExportClip],
+    total_duration: f32,
+    options: AudioExportFilterOptions,
+) -> String {
+    let mut parts = Vec::with_capacity(clips.len() * 2 + 2);
+    let mut labels = Vec::with_capacity(clips.len() * 2 + 1);
+    let mut cursor = 0.0_f32;
+    let mut segment_index = 0;
+
+    for clip in clips {
+        let gap_duration = (clip.start - cursor).max(0.0);
+        if gap_duration > 0.001 {
+            let label = format!("[gap{segment_index}]");
+            parts.push(format!(
+                "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={gap_duration:.3},asetpts=PTS-STARTPTS{label}"
+            ));
+            labels.push(label);
+            segment_index += 1;
+        }
+
+        let label = format!("[clip{segment_index}]");
+        parts.push(format!(
+            "amovie=filename={},aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,{}apad,atrim=duration={:.3},asetpts=PTS-STARTPTS{label}",
+            escape_ffmpeg_filter_path(&clip.audio_path),
+            audio_clip_prepare_filters(clip, options),
+            clip.slot_duration,
+        ));
+        labels.push(label);
+        segment_index += 1;
+        cursor = cursor.max(clip.start + clip.slot_duration);
+    }
+
+    let tail_duration = (total_duration - cursor).max(0.0);
+    if tail_duration > 0.001 {
+        let label = format!("[tail{segment_index}]");
+        parts.push(format!(
+            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={tail_duration:.3},asetpts=PTS-STARTPTS{label}"
+        ));
+        labels.push(label);
+    }
+
+    let inputs = labels.join("");
+    parts.push(format!(
+        "{inputs}concat=n={}:v=0:a=1,atrim=duration={total_duration:.3},asetpts=PTS-STARTPTS[out]",
+        labels.len()
+    ));
+    parts.join(";")
+}
+
+fn build_audio_export_mix_filter(
+    clips: &[AudioExportClip],
+    total_duration: f32,
+    options: AudioExportFilterOptions,
+) -> String {
+    let mut parts = vec![format!(
+        "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={total_duration:.3},asetpts=PTS-STARTPTS[base]"
+    )];
+    for (idx, clip) in clips.iter().enumerate() {
+        let delay_ms = (clip.start * 1000.0).round().max(0.0) as u32;
+        parts.push(format!(
+            "amovie=filename={},aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,{}atrim=duration={:.3},asetpts=PTS-STARTPTS,adelay={}|{}[a{}]",
+            escape_ffmpeg_filter_path(&clip.audio_path),
+            audio_clip_prepare_filters(clip, options),
+            clip.slot_duration,
+            delay_ms,
+            delay_ms,
+            idx
+        ));
+    }
+
+    let inputs = std::iter::once("[base]".to_string())
+        .chain((0..clips.len()).map(|idx| format!("[a{idx}]")))
+        .collect::<String>();
+    parts.push(format!(
+        "{inputs}amix=inputs={}:duration=first:dropout_transition=0:normalize=0,atrim=duration={total_duration:.3},alimiter=limit=0.95[out]",
+        clips.len() + 1
+    ));
+    parts.join(";")
+}
+
+fn escape_ffmpeg_filter_path(path: &Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    let mut escaped = String::with_capacity(normalized.len() + 8);
+    for character in normalized.chars() {
+        match character {
+            ':' => escaped.push_str("\\\\:"),
+            ',' | ';' | '[' | ']' => {
+                escaped.push('\\');
+                escaped.push(character);
+            }
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+fn atempo_filter(mut factor: f32) -> String {
+    if factor <= 1.0001 {
+        return String::new();
+    }
+
+    let mut filters = Vec::new();
+    while factor > 2.0 {
+        filters.push("atempo=2.000".to_string());
+        factor /= 2.0;
+    }
+    filters.push(format!("atempo={factor:.3}"));
+    filters.join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_codec_args_match_wav_flac_and_mp3() {
+        assert_eq!(audio_codec_args_for_path("out.wav"), ("pcm_s16le", None));
+        assert_eq!(audio_codec_args_for_path("out.flac"), ("flac", None));
+        assert_eq!(
+            audio_codec_args_for_path("out.mp3"),
+            ("libmp3lame", Some("192k"))
+        );
+    }
+
+    #[test]
+    fn per_clip_normalization_and_micro_fade_apply_to_individual_clips() {
+        let clip = AudioExportClip {
+            audio_path: "line.wav".into(),
+            start: 0.0,
+            slot_duration: 1.5,
+            audio_duration: 1.0,
+        };
+        let filter = build_audio_export_filter_with_config(
+            &[clip],
+            2.0,
+            AudioExportFilterOptions {
+                target_lufs: Some(-14.0),
+                max_speedup: None,
+                normalize_per_clip: true,
+                clip_fade_ms: 15,
+            },
+        );
+        assert!(filter.contains(
+            "loudnorm=I=-14.0:TP=-1.5:LRA=11,atrim=duration=1.000,afade=t=in:st=0:d=0.015,afade=t=out:st=0.985:d=0.015,apad"
+        ));
+    }
+
+    #[test]
+    fn video_mux_filter_supports_replace_mix_and_duck() {
+        let base = "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration=1.000[out]";
+        assert!(build_video_mux_filter(base, true, "replace", 0.8).contains("[dub]anull[out]"));
+        assert!(build_video_mux_filter(base, true, "mix", 0.5).contains("volume=0.500"));
+        assert!(build_video_mux_filter(base, true, "duck", 0.85).contains("sidechaincompress="));
+        assert!(build_video_mux_filter(base, false, "duck", 0.85).contains("[dub]anull[out]"));
+    }
+
+    #[test]
+    fn cleanup_orphaned_audio_deletes_only_unreferenced_audio_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("kept.mp3");
+        let orphan_mp3 = dir.path().join("orphan.mp3");
+        let note = dir.path().join("notes.txt");
+        std::fs::write(&kept, b"keep").unwrap();
+        std::fs::write(&orphan_mp3, b"123456").unwrap();
+        std::fs::write(&note, b"txt").unwrap();
+
+        let summary =
+            cleanup_orphaned_audio_in_dir(dir.path(), &[kept.to_string_lossy().to_string()])
+                .unwrap();
+        assert_eq!(summary.deleted_count, 1);
+        assert_eq!(summary.freed_bytes, 6);
+        assert_eq!(summary.remaining_count, 1);
+        assert!(kept.is_file());
+        assert!(!orphan_mp3.exists());
+        assert!(note.is_file());
+    }
+}

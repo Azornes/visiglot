@@ -1,5 +1,7 @@
+use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
+use crate::python_backend::PythonBackendState;
 use crate::speech::audio_capture::{
     CaptureSessionKind, NativeAudioDevice, NativeAudioManager, NativeRecordingResult,
 };
@@ -123,6 +125,8 @@ pub async fn transcribe_audio(
     lang: String,
     provider: Option<String>,
     settings_manager: State<'_, Arc<SettingsManager>>,
+    python_backend: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
 ) -> Result<String, String> {
     let audio_bytes = super::decode_base64_payload(&audio_base64)?;
 
@@ -130,7 +134,10 @@ pub async fn transcribe_audio(
         return Err("Przesłane dane audio są puste".to_string());
     }
 
-    let manager = SpeechManager::new(settings_manager.inner().clone());
+    let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
+        Some(python_backend.inner().clone()),
+        Some(audiocpp_state.inner().clone()),
+    );
     manager
         .transcribe(&audio_bytes, &format, &lang, provider.as_deref())
         .await

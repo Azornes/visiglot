@@ -1,6 +1,8 @@
 #![allow(non_camel_case_types)]
 #![allow(non_local_definitions)]
 
+use serde::{Deserialize, Serialize};
+
 pub mod languages;
 pub mod ocr_types;
 pub mod protocols;
@@ -82,6 +84,7 @@ pub trait TextHookEngine: Send + Sync {
 }
 
 // 5. Interfejs silnika syntezy mowy (Text-to-Speech / TTS)
+// Preserve exact vtable layout for binary compatibility with compiled .dll plugins.
 #[sabi_trait]
 pub trait TtsEngine: Send + Sync {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
@@ -91,6 +94,66 @@ pub trait TtsEngine: Send + Sync {
         lang: RStr<'_>,
         voice: RStr<'_>,
     ) -> RResult<RString, RBoxError>;
+}
+
+/// Additive per-request metadata for rich TTS runtimes and voice-cloning providers.
+/// Passed per synthesis call without reloading or re-initializing `.dll` plugins.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TtsRequestMetadata {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_audio_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_k: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_expert_layers: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_json: Option<String>,
+}
+
+/// Additive per-request metadata for ASR verification providers.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechVerifyMetadata {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_gpu: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_device: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcription_mode: Option<String>,
+}
+
+/// Word-level forced alignment span returned by aligners and ASR backends.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WordAlignmentSpan {
+    pub text: String,
+    pub start_time: f32,
+    pub end_time: f32,
 }
 
 // Typy opakowujące wskaźniki na wtyczki (Box<dyn Trait> bezpieczne dla .dll)
@@ -164,5 +227,28 @@ mod tests {
         assert!(WIN_OCR_PS1.contains("$linesData"));
         assert!(WIN_OCR_PS1.contains("$wordsData"));
         assert!(WIN_OCR_PS1.contains("ConvertTo-Json"));
+    }
+
+    #[test]
+    fn test_tts_and_alignment_metadata_roundtrip() {
+        let meta = TtsRequestMetadata {
+            voice: Some("Kore".to_string()),
+            reference_audio_path: Some("voices/hero.wav".to_string()),
+            prompt_text: Some("Przykładowy tekst".to_string()),
+            style_prompt: Some("calm".to_string()),
+            seed: Some(42),
+            ..Default::default()
+        };
+        let encoded = serde_json::to_string(&meta).expect("serialize metadata");
+        let decoded: TtsRequestMetadata =
+            serde_json::from_str(&encoded).expect("deserialize metadata");
+        assert_eq!(meta, decoded);
+
+        let span = WordAlignmentSpan {
+            text: "hello".to_string(),
+            start_time: 0.12,
+            end_time: 0.45,
+        };
+        assert_eq!(span.text, "hello");
     }
 }

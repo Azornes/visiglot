@@ -162,6 +162,8 @@ import {
   computeSpeechWerPct,
   evaluateSttBenchmark,
   evaluateTtsBenchmark,
+  DUBBING_BENCHMARK_SCENES,
+  evaluateDubbingLoopBenchmark,
   HYBRID_COMBO_PRESETS,
   compareHybridVsSingleStage,
   SCRAPER_PREFLIGHT_ENGINES,
@@ -180,6 +182,10 @@ import {
   type SttBenchmarkResult,
   type TtsPromptTrialResult,
   type TtsBenchmarkResult,
+  type DubbingBenchScene,
+  type DubbingLoopTrialInput,
+  type DubbingLoopTrialResult,
+  type DubbingLoopBenchmarkResult,
   type HybridComboPreset,
   type HybridVsSingleComparison,
   type ScraperPreflightTarget,
@@ -509,6 +515,8 @@ export {
   computeSpeechWerPct,
   evaluateSttBenchmark,
   evaluateTtsBenchmark,
+  DUBBING_BENCHMARK_SCENES,
+  evaluateDubbingLoopBenchmark,
   HYBRID_COMBO_PRESETS,
   compareHybridVsSingleStage,
   SCRAPER_PREFLIGHT_ENGINES,
@@ -527,6 +535,10 @@ export {
   type SttBenchmarkResult,
   type TtsPromptTrialResult,
   type TtsBenchmarkResult,
+  type DubbingBenchScene,
+  type DubbingLoopTrialInput,
+  type DubbingLoopTrialResult,
+  type DubbingLoopBenchmarkResult,
   type HybridComboPreset,
   type HybridVsSingleComparison,
   type ScraperPreflightTarget,
@@ -1085,6 +1097,13 @@ export function saveUserTtsBenchmark(result: TtsBenchmarkResult): void {
   loadUserMeasuredBenchmarks();
   if (!inMemoryUserStore.ttsRuns) inMemoryUserStore.ttsRuns = {};
   inMemoryUserStore.ttsRuns[result.engineId] = result;
+  persistUserMeasuredBenchmarks();
+}
+
+export function saveUserDubbingBenchmark(result: DubbingLoopBenchmarkResult): void {
+  loadUserMeasuredBenchmarks();
+  if (!inMemoryUserStore.dubbingRuns) inMemoryUserStore.dubbingRuns = {};
+  inMemoryUserStore.dubbingRuns[`${result.engineId}+${result.asrEngineId}`] = result;
   persistUserMeasuredBenchmarks();
 }
 

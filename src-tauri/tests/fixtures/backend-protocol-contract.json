@@ -1,0 +1,302 @@
+{
+  "runtimeStatus": {
+    "running": true,
+    "pid": 1234,
+    "loadedModels": 1,
+    "protocolVersion": 1,
+    "adapters": [
+      {
+        "backend": "whisper",
+        "package": "faster-whisper",
+        "capabilities": ["transcribe"],
+        "available": true,
+        "cuda": true
+      }
+    ],
+    "cudaMemory": {
+      "available": true,
+      "device": 0,
+      "allocatedBytes": 1048576,
+      "reservedBytes": 2097152,
+      "freeBytes": 8589934592,
+      "totalBytes": 12884901888
+    },
+    "loadedModelDetails": []
+  },
+  "backendStatus": {
+    "available": true,
+    "backend": "python whisper cuda",
+    "loadedModels": 1,
+    "pid": 1234,
+    "protocolVersion": 1
+  },
+  "environmentReport": {
+    "pythonFound": true,
+    "pythonExecutable": "C:/Python/python.exe",
+    "uvFound": true,
+    "ffmpegAvailable": true,
+    "ffprobeAvailable": true,
+    "doctorOk": true,
+    "doctor": {"ok": true},
+    "message": "Python backend is ready"
+  },
+  "setupStatus": {
+    "running": false,
+    "exitCode": 0,
+    "log": "Setup complete",
+    "logPath": "logs/python-setup.log",
+    "command": "uv sync"
+  },
+  "loadedModel": {
+    "backend": "whisper",
+    "modelPath": "base",
+    "label": "python whisper cuda",
+    "useGpu": true,
+    "gpuDevice": 0,
+    "estimatedVramGb": 1.5,
+    "lastUsed": 1726833600.5
+  },
+  "cudaMemory": {
+    "available": true,
+    "device": 0,
+    "allocatedBytes": 1048576,
+    "reservedBytes": 2097152,
+    "freeBytes": 8589934592,
+    "totalBytes": 12884901888
+  },
+  "backendInfo": {
+    "backend": "whisper",
+    "package": "faster-whisper",
+    "capabilities": ["transcribe"],
+    "available": true,
+    "cuda": true
+  },
+  "manifestItem": {
+    "backend": "whisper",
+    "displayName": "Whisper",
+    "runtime": "python",
+    "capabilities": ["transcribe"],
+    "package": "faster-whisper",
+    "available": true,
+    "cuda": true,
+    "modelCount": 2,
+    "external": false
+  },
+  "inventoryRequest": {
+    "backend": "whisper",
+    "displayName": "Whisper",
+    "modelPath": "base"
+  },
+  "managementRequest": {
+    "backend": "whisper",
+    "modelPath": "base"
+  },
+  "downloadProgress": {
+    "backend": "whisper",
+    "configuredReference": "Systran/faster-whisper-base",
+    "repoId": "Systran/faster-whisper-base",
+    "status": "downloading",
+    "downloadedBytes": 524288,
+    "totalBytes": 1048576,
+    "progress": 0.5,
+    "speedBytesPerSecond": 262144.0,
+    "etaSeconds": 2.0,
+    "currentFile": "model.bin",
+    "error": null
+  },
+  "inventoryItem": {
+    "backend": "whisper",
+    "displayName": "Whisper",
+    "package": "faster-whisper",
+    "capabilities": ["transcribe"],
+    "runtimeAvailable": true,
+    "cuda": false,
+    "estimatedSizeBytes": null,
+    "estimatedVramGb": null,
+    "cudaRecommended": false,
+    "configuredReference": "",
+    "resolvedReference": null,
+    "modelRevision": "local:contract",
+    "downloaded": false,
+    "location": null,
+    "sizeBytes": null,
+    "loaded": false,
+    "loadedCount": 0,
+    "canDownload": false,
+    "canDelete": false,
+    "freeDiskBytes": 4294967296,
+    "downloadWarning": null,
+    "status": "not-configured",
+    "message": null
+  },
+  "cacheEntry": {
+    "repoId": "Systran/faster-whisper-base",
+    "folderName": "models--Systran--faster-whisper-base",
+    "location": "C:/cache/models--Systran--faster-whisper-base",
+    "sizeBytes": 152043520,
+    "downloaded": true,
+    "loaded": true,
+    "protected": true,
+    "canDelete": false,
+    "reason": "Loaded in memory"
+  },
+  "cacheSummary": {
+    "cacheRoot": "C:/cache",
+    "totalBytes": 152043520,
+    "reclaimableBytes": 0,
+    "entries": [
+      {
+        "repoId": "Systran/faster-whisper-base",
+        "folderName": "models--Systran--faster-whisper-base",
+        "location": "C:/cache/models--Systran--faster-whisper-base",
+        "sizeBytes": 152043520,
+        "downloaded": true,
+        "loaded": true,
+        "protected": true,
+        "canDelete": false,
+        "reason": "Loaded in memory"
+      }
+    ],
+    "deletedCount": 0,
+    "deletedBytes": 0
+  },
+  "operationResult": {
+    "backend": "whisper",
+    "configuredReference": "base",
+    "resolvedReference": "Systran/faster-whisper-base",
+    "downloaded": true,
+    "alreadyPresent": false,
+    "deleted": false,
+    "location": "C:/models/base",
+    "sizeBytes": 152043520,
+    "message": "Model downloaded"
+  },
+  "jobStart": {
+    "jobId": "model-download-job",
+    "operation": "download_model",
+    "status": "running",
+    "progress": 0.5
+  },
+  "jobStatus": {
+    "jobId": "model-download-job",
+    "operation": "download_model",
+    "status": "running",
+    "progress": 0.5,
+    "progressPayload": {
+      "backend": "whisper",
+      "configuredReference": "Systran/faster-whisper-base",
+      "repoId": "Systran/faster-whisper-base",
+      "status": "downloading",
+      "downloadedBytes": 524288,
+      "totalBytes": 1048576,
+      "progress": 0.5,
+      "speedBytesPerSecond": 262144.0,
+      "etaSeconds": 2.0,
+      "currentFile": "model.bin",
+      "error": null
+    },
+    "result": null,
+    "error": null
+  },
+  "catalogItem": {
+    "backend": "whisper",
+    "value": "base",
+    "modelId": "Systran/faster-whisper-base",
+    "label": "base — default balance",
+    "group": "Standard multilingual",
+    "description": "Good quality and speed balance.",
+    "recommended": true,
+    "license": null,
+    "package": "faster-whisper",
+    "capabilities": ["transcribe"],
+    "runtimeAvailable": true,
+    "cuda": true,
+    "estimatedSizeBytes": 152043520,
+    "estimatedVramGb": 1.5,
+    "cudaRecommended": false
+  },
+  "whisperVerifyRequest": {
+    "audioPath": "C:/audio/line.wav",
+    "expectedText": "Hello world",
+    "neighborTexts": [{"offset": -1, "text": "Previous line"}],
+    "asrBackend": "whisper",
+    "modelPath": "base",
+    "qwenModelPath": null,
+    "language": "en",
+    "useGpu": true,
+    "gpuDevice": 0
+  },
+  "forcedAlignRequest": {
+    "backend": "qwen3-forced-aligner",
+    "audioPath": "C:/audio/line.wav",
+    "text": "Hello world",
+    "modelPath": "Qwen/Qwen3-ForcedAligner-0.6B",
+    "language": "en",
+    "useGpu": true,
+    "gpuDevice": 0
+  },
+  "modelLoadRequest": {
+    "backend": "whisper",
+    "modelPath": "base",
+    "useGpu": true,
+    "gpuDevice": 0
+  },
+  "ttsSynthesisRequest": {
+    "backend": "voxcpm",
+    "modelPath": "openbmb/VoxCPM2",
+    "text": "Hello world",
+    "promptAudioPath": null,
+    "promptText": null,
+    "language": "en",
+    "numSteps": null,
+    "guidanceScale": null,
+    "speakerScale": null,
+    "useGpu": true,
+    "gpuDevice": 0,
+    "maxNewTokens": null,
+    "chunkLength": null,
+    "topP": null,
+    "repetitionPenalty": null,
+    "temperature": null,
+    "referenceAudioPath": null,
+    "stylePrompt": null,
+    "cfgValue": 2.0,
+    "inferenceTimesteps": 10,
+    "normalizeText": false,
+    "useLocal": true,
+    "apiUrl": "http://localhost:7860",
+    "apiKey": "contract-key"
+  },
+  "whisperVerifyResult": {
+    "available": true,
+    "transcribedText": "Hello world",
+    "similarity": 0.5,
+    "confidence": 0.75,
+    "bestMatchStartOffset": 0,
+    "bestMatchEndOffset": 0,
+    "bestMatchSimilarity": 0.5,
+    "bestMatchText": "Hello world",
+    "backend": "python whisper cpu"
+  },
+  "forcedAlignResult": {
+    "items": [{"text": "Hello world", "startTime": 0.0, "endTime": 1.25}],
+    "backend": "python qwen3-forced-aligner cuda"
+  },
+  "ttsSynthesisResult": {
+    "audioBase64": "AQID",
+    "sampleRate": 24000,
+    "backend": "python voxcpm cpu"
+  },
+  "jsonlEnvelopes": [
+    {
+      "id": 7,
+      "ok": true,
+      "result": {"protocolVersion": 1}
+    },
+    {
+      "id": 8,
+      "ok": false,
+      "error": "Unknown command: unknown_command"
+    }
+  ]
+}

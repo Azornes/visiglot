@@ -1,0 +1,10 @@
+pyproject.toml
+src/WeTextProcessing.egg-info/PKG-INFO
+src/WeTextProcessing.egg-info/SOURCES.txt
+src/WeTextProcessing.egg-info/dependency_links.txt
+src/WeTextProcessing.egg-info/top_level.txt
+src/tn/__init__.py
+src/tn/chinese/__init__.py
+src/tn/chinese/normalizer.py
+src/tn/english/__init__.py
+src/tn/english/normalizer.py
