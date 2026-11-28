@@ -901,7 +901,14 @@
     "dubStopRowTooltip": "Stop audio playback",
     "dubRetryRowTooltip": "Retry generating audio for this failed row",
     "dubGenerateRowTooltip": "Generate dubbing audio for this row",
-    "toggleDubbingColumns": "Toggle dubbing columns (Speaker, Voice, Audio)"
+    "toggleDubbingColumns": "Toggle dubbing columns (Speaker, Voice, Audio)",
+    "dubbingTabTimeline": "Timeline",
+    "dubbingTabRow": "Row #{{row}}",
+    "dubbingTabSpeakers": "Speakers ({{count}})",
+    "dubbingTabExport": "Export & Mix",
+    "dubbingMenuRows": "Rows",
+    "dubbingMenuQa": "QA & Timing",
+    "dubbingMenuProject": "Project"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -4267,6 +4274,21 @@
     "exportDiagnostics": "Export Diagnostics",
     "diagnosticsExported": "Exported redacted runtime diagnostics JSON.",
     "downloadMissing": "Download Missing ({{count}})",
-    "allModelsInstalled": "All downloadable models in the catalog are already installed."
+    "allModelsInstalled": "All downloadable models in the catalog are already installed.",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "groupInstalledCount": "{{installed}}/{{total}} installed",
+    "showMoreVariants": "Show more variants ({{count}})",
+    "hideMoreVariants": "Hide extra variants",
+    "colModel": "Model",
+    "colDisk": "Disk",
+    "colVram": "VRAM",
+    "colActions": "Status & Actions",
+    "runtimeMissingHint": "Install the runtime above before loading this model.",
+    "capabilities": {
+      "transcribe": "ASR",
+      "synthesize": "TTS",
+      "align": "Align"
+    }
   }
 }

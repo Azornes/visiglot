@@ -7,9 +7,14 @@ import {
   filterInventoryItems,
   formatDownloadEta,
   formatModelBytes,
+  formatModelRowTitle,
+  getModelBackendMeta,
+  groupInventoryByBackend,
+  isRedundantCatalogEntry,
+  isSecondaryModelVariant,
   summarizeModelInventory,
 } from './modelCenter.ts';
-import type { RuntimeModelInventoryItem } from '../types/index.ts';
+import type { RuntimeModelCatalogItem, RuntimeModelInventoryItem } from '../types/index.ts';
 
 test('modelCenter — formatters handle bytes and ETA cleanly', () => {
   assert.equal(formatModelBytes(null), '—');
@@ -88,4 +93,56 @@ test('modelCenter — filterInventoryItems and summarizeModelInventory aggregate
   assert.equal(summary.loadedCount, 1);
   assert.equal(summary.totalDiskBytes, 150_000_000);
   assert.equal(summary.estimatedVramGb, 1.0);
+});
+
+test('modelCenter — grouping hides redundant presets/aliases and separates secondary variants', () => {
+  const catalog = buildCatalogFallbackItems();
+  const catalogByRef = new Map<string, RuntimeModelCatalogItem>();
+  for (const item of catalog) {
+    catalogByRef.set(`${item.backend}::${item.value}`, item);
+  }
+
+  const inventory: RuntimeModelInventoryItem[] = catalog.map((item) => ({
+    backend: item.backend,
+    displayName: item.label || item.modelId,
+    package: item.package,
+    capabilities: item.capabilities,
+    runtimeAvailable: item.runtimeAvailable,
+    cuda: item.cuda,
+    estimatedSizeBytes: item.estimatedSizeBytes ?? null,
+    estimatedVramGb: item.estimatedVramGb ?? null,
+    cudaRecommended: item.cudaRecommended,
+    configuredReference: item.value,
+    resolvedReference: null,
+    downloaded: false,
+    sizeBytes: null,
+    loaded: false,
+    loadedCount: 0,
+    canDownload: true,
+    canDelete: false,
+    status: 'not-downloaded',
+  }));
+
+  const groups = groupInventoryByBackend(inventory, catalogByRef);
+  const qwenGroup = groups.find((g) => g.backend === 'qwen3-asr');
+  assert.ok(qwenGroup);
+  assert.equal(qwenGroup.displayName, 'Qwen3-ASR');
+  assert.equal(qwenGroup.allItems.length, 2); // excludes models\Qwen3-ASR-* local presets
+
+  const whisperGroup = groups.find((g) => g.backend === 'whisper');
+  assert.ok(whisperGroup);
+  assert.ok(!whisperGroup.allItems.some((i) => i.configuredReference === 'large' || i.configuredReference === 'turbo'));
+  assert.ok(whisperGroup.primaryItems.some((i) => i.configuredReference === 'large-v3'));
+  assert.ok(whisperGroup.secondaryItems.some((i) => i.configuredReference === 'tiny.en'));
+
+  const crisperGroup = groups.find((g) => g.backend === 'crisperwhisper');
+  assert.ok(crisperGroup);
+  assert.equal(crisperGroup.displayName, 'CrisperWhisper');
+  assert.equal(crisperGroup.primaryItems.length, 4);
+  assert.equal(crisperGroup.secondaryItems.length, 4);
+
+  assert.equal(formatModelRowTitle('Qwen3-ASR 0.6B — download from Hugging Face'), 'Qwen3-ASR 0.6B');
+  assert.equal(getModelBackendMeta('fish-speech').displayName, 'Fish Speech');
+  assert.equal(isRedundantCatalogEntry(inventory.find((i) => i.configuredReference === 'models\\Qwen3-ASR-0.6B')!), true);
+  assert.equal(isSecondaryModelVariant(inventory.find((i) => i.configuredReference === 'small_pro')!), true);
 });

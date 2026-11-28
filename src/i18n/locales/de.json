@@ -901,7 +901,14 @@
     "dubStopRowTooltip": "Wiedergabe stoppen",
     "dubRetryRowTooltip": "Audio-Generierung für diese Zeile erneut versuchen",
     "dubGenerateRowTooltip": "Synchron-Audio für diese Zeile generieren",
-    "toggleDubbingColumns": "Synchron-Spalten umschalten (Sprecher, Stimme, Audio)"
+    "toggleDubbingColumns": "Synchron-Spalten umschalten (Sprecher, Stimme, Audio)",
+    "dubbingTabTimeline": "Zeitleiste",
+    "dubbingTabRow": "Zeile #{{row}}",
+    "dubbingTabSpeakers": "Sprecher ({{count}})",
+    "dubbingTabExport": "Export & Mix",
+    "dubbingMenuRows": "Zeilen",
+    "dubbingMenuQa": "Qualität & Timing",
+    "dubbingMenuProject": "Projekt"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -4267,6 +4274,21 @@
     "exportDiagnostics": "Diagnose exportieren",
     "diagnosticsExported": "Bereinigter Laufzeit-Diagnosebericht (JSON) exportiert.",
     "downloadMissing": "Fehlende laden ({{count}})",
-    "allModelsInstalled": "Alle herunterladbaren Katalogmodelle sind bereits installiert."
+    "allModelsInstalled": "Alle herunterladbaren Katalogmodelle sind bereits installiert.",
+    "expandAll": "Alle ausklappen",
+    "collapseAll": "Alle einklappen",
+    "groupInstalledCount": "{{installed}}/{{total}} installiert",
+    "showMoreVariants": "Weitere Varianten anzeigen ({{count}})",
+    "hideMoreVariants": "Zusätzliche Varianten ausblenden",
+    "colModel": "Modell",
+    "colDisk": "Speicher",
+    "colVram": "VRAM",
+    "colActions": "Status & Aktionen",
+    "runtimeMissingHint": "Installiere zuerst die Laufzeit oben, um dieses Modell zu laden.",
+    "capabilities": {
+      "transcribe": "ASR",
+      "synthesize": "TTS",
+      "align": "Align"
+    }
   }
 }

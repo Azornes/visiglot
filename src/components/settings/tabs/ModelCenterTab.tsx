@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlignLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Cpu,
   Download,
   FileDown,
   FolderOpen,
   HardDrive,
   Loader2,
+  Mic,
   Play,
   RefreshCw,
   Search,
@@ -17,6 +22,7 @@ import {
   Star,
   Terminal,
   Trash2,
+  Volume2,
   Wrench,
   X,
   XCircle,
@@ -40,8 +46,12 @@ import {
   filterInventoryItems,
   formatDownloadEta,
   formatModelBytes,
+  formatModelRowTitle,
+  groupInventoryByBackend,
+  isRedundantCatalogEntry,
   summarizeModelInventory,
   type ModelCapabilityFilter,
+  type ModelInventoryGroup,
 } from '../../../utils/modelCenter';
 import type {
   AudioCppDownloadProgress,
@@ -93,6 +103,8 @@ export const ModelCenterTab: React.FC = () => {
   const [confirmPruneCache, setConfirmPruneCache] = useState(false);
   const [setupLogsCollapsed, setSetupLogsCollapsed] = useState(false);
   const [showRequirementsReport, setShowRequirementsReport] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [expandedVariants, setExpandedVariants] = useState<Record<string, boolean>>({});
 
   const pollTimersRef = useRef<number[]>([]);
 
@@ -278,13 +290,6 @@ export const ModelCenterTab: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [activeDownloads, activeJobEntries.length, refreshAll, t]);
 
-  const stats = useMemo(() => summarizeModelInventory(inventory), [inventory]);
-
-  const filteredInventory = useMemo(
-    () => filterInventoryItems(inventory, filter, searchQuery),
-    [inventory, filter, searchQuery]
-  );
-
   const catalogByRef = useMemo(() => {
     const map = new Map<string, RuntimeModelCatalogItem>();
     for (const c of catalog) {
@@ -292,6 +297,38 @@ export const ModelCenterTab: React.FC = () => {
     }
     return map;
   }, [catalog]);
+
+  const effectiveInventory = useMemo(
+    () =>
+      inventory.filter(
+        (item) =>
+          !isRedundantCatalogEntry(
+            item,
+            catalogByRef.get(`${item.backend}::${item.configuredReference}`)
+          )
+      ),
+    [inventory, catalogByRef]
+  );
+
+  const stats = useMemo(() => summarizeModelInventory(effectiveInventory), [effectiveInventory]);
+
+  const filteredInventory = useMemo(
+    () => filterInventoryItems(inventory, filter, searchQuery),
+    [inventory, filter, searchQuery]
+  );
+
+  const activeDownloadKeySet = useMemo(
+    () => new Set(Object.keys(activeDownloads)),
+    [activeDownloads]
+  );
+
+  const groupedInventory = useMemo(
+    () =>
+      groupInventoryByBackend(filteredInventory, catalogByRef, {
+        activeDownloadKeys: activeDownloadKeySet,
+      }),
+    [filteredInventory, catalogByRef, activeDownloadKeySet]
+  );
 
   const handleStartPythonSetup = async () => {
     setActionBusyKey('py-setup');
@@ -517,7 +554,7 @@ export const ModelCenterTab: React.FC = () => {
   };
 
   const handleDownloadMissingModels = async () => {
-    const missing = inventory.filter(
+    const missing = effectiveInventory.filter(
       (item) =>
         !item.downloaded &&
         item.canDownload &&
@@ -615,9 +652,47 @@ export const ModelCenterTab: React.FC = () => {
       ? (runtimeStatus.cudaMemory.totalBytes / 1024 ** 3).toFixed(1)
       : null;
 
-  const missingDownloadCount = inventory.filter(
+  const missingDownloadCount = effectiveInventory.filter(
     (item) => !item.downloaded && item.canDownload && item.runtimeAvailable
   ).length;
+
+  const hasSearchQuery = searchQuery.trim().length > 0;
+
+  const isGroupCollapsed = (group: ModelInventoryGroup): boolean => {
+    if (hasSearchQuery) return false;
+    return Boolean(collapsedGroups[group.backend]);
+  };
+
+  const allGroupsCollapsed =
+    groupedInventory.length > 0 && groupedInventory.every((group) => isGroupCollapsed(group));
+
+  const handleToggleAllGroups = () => {
+    const nextCollapsed = !allGroupsCollapsed;
+    const next: Record<string, boolean> = {};
+    for (const group of groupedInventory) {
+      next[group.backend] = nextCollapsed;
+    }
+    setCollapsedGroups(next);
+  };
+
+  const renderGroupIcon = (capabilities: string[]) => {
+    if (capabilities.includes('synthesize') && capabilities.includes('transcribe')) {
+      return <Cpu size={15} className="text-[var(--accent)] shrink-0" />;
+    }
+    if (capabilities.includes('synthesize')) {
+      return <Volume2 size={15} className="text-[var(--accent)] shrink-0" />;
+    }
+    if (capabilities.includes('transcribe')) {
+      return <Mic size={15} className="text-[var(--accent)] shrink-0" />;
+    }
+    if (capabilities.includes('align')) {
+      return <AlignLeft size={15} className="text-[var(--accent)] shrink-0" />;
+    }
+    return <Cpu size={15} className="text-[var(--accent)] shrink-0" />;
+  };
+
+  const renderCapabilityLabel = (cap: string) =>
+    t(`modelCenter.capabilities.${cap}`, { defaultValue: cap.toUpperCase() });
 
   return (
     <div className="space-y-6">
@@ -1107,7 +1182,17 @@ export const ModelCenterTab: React.FC = () => {
               ))}
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              {groupedInventory.length > 1 && !hasSearchQuery && (
+                <button
+                  type="button"
+                  onClick={handleToggleAllGroups}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 shrink-0"
+                >
+                  {allGroupsCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                  {allGroupsCollapsed ? t('modelCenter.expandAll') : t('modelCenter.collapseAll')}
+                </button>
+              )}
               {missingDownloadCount > 0 && (
                 <button
                   type="button"
@@ -1125,165 +1210,265 @@ export const ModelCenterTab: React.FC = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('modelCenter.searchPlaceholder')}
-                  className="input-field w-full ps-8 pe-3 py-1.5 text-xs"
+                  className="input-field w-full ps-8 pe-7 py-1.5 text-xs"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={t('common.clear', { defaultValue: 'Clear' })}
+                    className="absolute end-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
             </div>
           </div>
 
-          {filteredInventory.length === 0 ? (
+          {groupedInventory.length === 0 ? (
             <EmptyState
               icon={<Cpu size={24} />}
               title={t('modelCenter.emptyTitle')}
               description={t('modelCenter.emptyDesc')}
             />
           ) : (
-            <div className="space-y-2.5">
-              {filteredInventory.map((item) => {
-                const itemKey = `${item.backend}::${item.configuredReference}`;
-                const catalogMeta = catalogByRef.get(itemKey);
-                const activeJob = activeDownloads[itemKey];
-                const prog = activeJob?.job?.progressPayload;
-                const fraction = prog ? computeDownloadFraction(prog) : null;
+            <div className="space-y-3">
+              {groupedInventory.map((group) => {
+                const collapsed = isGroupCollapsed(group);
+                const showSecondary =
+                  hasSearchQuery ||
+                  group.primaryItems.length === 0 ||
+                  Boolean(expandedVariants[group.backend]);
+                const visibleItems = showSecondary
+                  ? [...group.primaryItems, ...group.secondaryItems]
+                  : group.primaryItems;
 
                 return (
-                  <div
-                    key={itemKey}
-                    className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--panel)] flex flex-col gap-2.5"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-[var(--fg-heading)]">
-                            {item.displayName}
+                  <CollapsibleCard
+                    key={group.backend}
+                    icon={renderGroupIcon(group.capabilities)}
+                    title={group.displayName}
+                    isCollapsed={collapsed}
+                    onToggleCollapse={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [group.backend]: !collapsed,
+                      }))
+                    }
+                    bodyClassName="!p-0 !gap-0"
+                    badge={
+                      <div className="flex flex-wrap items-center gap-1.5 ms-1">
+                        {group.capabilities.map((cap) => (
+                          <span
+                            key={cap}
+                            className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--fg-dim)] font-medium"
+                          >
+                            {renderCapabilityLabel(cap)}
                           </span>
-                          {catalogMeta?.recommended && (
-                            <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium">
-                              <Star size={10} />
-                              {t('modelCenter.recommended')}
-                            </span>
-                          )}
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-mono">
-                            {item.backend}
-                          </span>
-                          {item.capabilities.map((cap) => (
-                            <span
-                              key={cap}
-                              className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--fg-dim)] uppercase"
-                            >
-                              {cap}
-                            </span>
-                          ))}
-                        </div>
-
-                        {catalogMeta?.description && (
-                          <p className="text-xs text-[var(--fg-dim)]">
-                            {catalogMeta.description}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--fg-dim)]">
-                          <span>
-                            {t('modelCenter.packageLabel')}: <code>{item.package}</code>
-                          </span>
-                          <span>
-                            {t('modelCenter.sizeLabel')}:{' '}
-                            {formatModelBytes(item.sizeBytes ?? item.estimatedSizeBytes)}
-                          </span>
-                          {item.estimatedVramGb != null && (
-                            <span>VRAM: ~{item.estimatedVramGb} GB</span>
-                          )}
-                          {catalogMeta?.license && (
-                            <span>{t('modelCenter.licenseLabel')}: {catalogMeta.license}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        ))}
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-mono">
+                          {group.package}
+                        </span>
                         <span
-                          className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                            item.loaded
-                              ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
-                              : item.downloaded
-                                ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                                : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                            group.installedCount > 0
+                              ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
                           }`}
                         >
-                          {item.loaded
-                            ? t('modelCenter.statusLoaded')
-                            : item.downloaded
-                              ? t('modelCenter.statusDownloaded')
-                              : item.runtimeAvailable
-                                ? t('modelCenter.statusNotDownloaded')
-                                : t('modelCenter.statusRuntimeMissing')}
+                          {t('modelCenter.groupInstalledCount', {
+                            installed: group.installedCount,
+                            total: group.allItems.length,
+                          })}
                         </span>
-
-                        {activeJob ? (
-                          <button
-                            type="button"
-                            onClick={() => handleCancelModelDownload(itemKey, activeJob.jobId)}
-                            className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 text-[var(--c-errored)]"
-                          >
-                            <X size={12} />
-                            {t('modelCenter.cancel')}
-                          </button>
-                        ) : (
-                          <>
-                            {!item.downloaded && item.canDownload && (
-                              <button
-                                type="button"
-                                onClick={() => handleStartModelDownload(item)}
-                                disabled={actionBusyKey === `dl-${itemKey}`}
-                                className="btn-primary inline-flex items-center gap-1 text-xs px-2.5 py-1"
-                              >
-                                <Download size={12} />
-                                {t('modelCenter.downloadAction')}
-                              </button>
-                            )}
-                            {item.runtimeAvailable && (item.downloaded || item.loaded) && (
-                              <button
-                                type="button"
-                                onClick={() => handleLoadOrUnloadModel(item)}
-                                disabled={actionBusyKey === `vram-${itemKey}`}
-                                className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1"
-                              >
-                                {item.loaded ? <Square size={12} /> : <Play size={12} />}
-                                {item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
-                              </button>
-                            )}
-                            {item.canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(item)}
-                                disabled={actionBusyKey === `del-${itemKey}`}
-                                aria-label={t('modelCenter.deleteAction')}
-                                className="btn-secondary inline-flex items-center gap-1 text-xs px-2 py-1 text-[var(--c-errored)]"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            )}
-                          </>
+                        {!group.runtimeAvailable && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--c-awaiting_permission)]/15 text-[var(--c-awaiting_permission)] font-medium">
+                            {t('modelCenter.statusRuntimeMissing')}
+                          </span>
                         )}
                       </div>
+                    }
+                  >
+                    <div className="hidden sm:flex items-center justify-between gap-3 px-3.5 py-1.5 border-b border-[var(--border)]/60 bg-[var(--panel)]/60 text-[10px] uppercase tracking-wider text-[var(--fg-dim)] font-medium">
+                      <span className="flex-1 min-w-0">{t('modelCenter.colModel')}</span>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <span className="w-16 text-end">{t('modelCenter.colDisk')}</span>
+                        <span className="w-16 text-end">{t('modelCenter.colVram')}</span>
+                      </div>
+                      <span className="w-52 text-end shrink-0">{t('modelCenter.colActions')}</span>
                     </div>
 
-                    {activeJob && (
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap justify-between gap-2 text-[11px] text-[var(--fg-dim)]">
-                          <span>
-                            {prog?.currentFile || item.configuredReference}
-                          </span>
-                          <span>
-                            {fraction !== null ? `${Math.round(fraction * 100)}%` : t('modelCenter.preparing')}
-                            {prog ? ` · ${formatModelBytes(prog.downloadedBytes)}` : ''}
-                            {prog?.totalBytes ? ` / ${formatModelBytes(prog.totalBytes)}` : ''}
-                            {prog?.etaSeconds ? ` · ETA ${formatDownloadEta(prog.etaSeconds)}` : ''}
-                          </span>
-                        </div>
-                        <ProgressBar variant="bar" percent={fraction !== null ? fraction * 100 : 12} />
+                    <div className="divide-y divide-[var(--border)]/60">
+                      {visibleItems.map((item) => {
+                        const itemKey = `${item.backend}::${item.configuredReference}`;
+                        const catalogMeta = catalogByRef.get(itemKey);
+                        const activeJob = activeDownloads[itemKey];
+                        const prog = activeJob?.job?.progressPayload;
+                        const fraction = prog ? computeDownloadFraction(prog) : null;
+                        const rowTitle = formatModelRowTitle(item.displayName);
+
+                        return (
+                          <div
+                            key={itemKey}
+                            className={`px-3.5 py-2.5 transition-colors hover:bg-[var(--panel-hover)]/45 ${
+                              item.loaded
+                                ? 'bg-[var(--c-working)]/5'
+                                : item.downloaded
+                                  ? 'bg-[var(--accent)]/5'
+                                  : ''
+                            }`}
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-semibold text-[var(--fg-heading)]">
+                                    {rowTitle}
+                                  </span>
+                                  {catalogMeta?.recommended && (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium">
+                                      <Star size={10} />
+                                      {t('modelCenter.recommended')}
+                                    </span>
+                                  )}
+                                  {catalogMeta?.license && (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)]">
+                                      {catalogMeta.license}
+                                    </span>
+                                  )}
+                                </div>
+                                {catalogMeta?.description && (
+                                  <p
+                                    className="text-[11px] text-[var(--fg-dim)] truncate"
+                                    title={catalogMeta.description}
+                                  >
+                                    {catalogMeta.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-[11px] text-[var(--fg-dim)] tabular-nums">
+                                <span className="sm:w-16 sm:text-end" title={t('modelCenter.sizeLabel')}>
+                                  <span className="sm:hidden">{t('modelCenter.colDisk')}: </span>
+                                  {formatModelBytes(item.sizeBytes ?? item.estimatedSizeBytes)}
+                                </span>
+                                <span className="sm:w-16 sm:text-end" title="VRAM">
+                                  <span className="sm:hidden">VRAM: </span>
+                                  {item.estimatedVramGb != null ? `~${item.estimatedVramGb} GB` : '—'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-1.5 shrink-0 sm:w-52">
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${
+                                    item.loaded
+                                      ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                                      : item.downloaded
+                                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                        : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                                  }`}
+                                >
+                                  {item.loaded
+                                    ? t('modelCenter.statusLoaded')
+                                    : item.downloaded
+                                      ? t('modelCenter.statusDownloaded')
+                                      : t('modelCenter.statusNotDownloaded')}
+                                </span>
+
+                                {activeJob ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCancelModelDownload(itemKey, activeJob.jobId)}
+                                    className="btn-secondary inline-flex items-center gap-1 text-xs px-2 py-1 text-[var(--c-errored)]"
+                                  >
+                                    <X size={12} />
+                                    {t('modelCenter.cancel')}
+                                  </button>
+                                ) : (
+                                  <>
+                                    {!item.downloaded && item.canDownload && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStartModelDownload(item)}
+                                        disabled={actionBusyKey === `dl-${itemKey}`}
+                                        title={!item.runtimeAvailable ? t('modelCenter.runtimeMissingHint') : undefined}
+                                        className={`${
+                                          item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
+                                        } inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap`}
+                                      >
+                                        <Download size={12} />
+                                        {t('modelCenter.downloadAction')}
+                                      </button>
+                                    )}
+                                    {item.runtimeAvailable && (item.downloaded || item.loaded) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleLoadOrUnloadModel(item)}
+                                        disabled={actionBusyKey === `vram-${itemKey}`}
+                                        className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap"
+                                      >
+                                        {item.loaded ? <Square size={12} /> : <Play size={12} />}
+                                        {item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
+                                      </button>
+                                    )}
+                                    {item.canDelete && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setDeleteTarget(item)}
+                                        disabled={actionBusyKey === `del-${itemKey}`}
+                                        aria-label={t('modelCenter.deleteAction')}
+                                        className="btn-secondary inline-flex items-center gap-1 text-xs px-2 py-1 text-[var(--c-errored)]"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            {activeJob && (
+                              <div className="mt-2 space-y-1">
+                                <div className="flex flex-wrap justify-between gap-2 text-[11px] text-[var(--fg-dim)]">
+                                  <span>{prog?.currentFile || item.configuredReference}</span>
+                                  <span>
+                                    {fraction !== null ? `${Math.round(fraction * 100)}%` : t('modelCenter.preparing')}
+                                    {prog ? ` · ${formatModelBytes(prog.downloadedBytes)}` : ''}
+                                    {prog?.totalBytes ? ` / ${formatModelBytes(prog.totalBytes)}` : ''}
+                                    {prog?.etaSeconds ? ` · ETA ${formatDownloadEta(prog.etaSeconds)}` : ''}
+                                  </span>
+                                </div>
+                                <ProgressBar variant="bar" percent={fraction !== null ? fraction * 100 : 12} />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {group.secondaryItems.length > 0 && !hasSearchQuery && group.primaryItems.length > 0 && (
+                      <div className="px-3.5 py-2 border-t border-[var(--border)]/60 bg-[var(--panel)]/40">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedVariants((prev) => ({
+                              ...prev,
+                              [group.backend]: !prev[group.backend],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                        >
+                          <ChevronDown
+                            size={13}
+                            className={`transition-transform ${showSecondary ? 'rotate-180' : ''}`}
+                          />
+                          {showSecondary
+                            ? t('modelCenter.hideMoreVariants')
+                            : t('modelCenter.showMoreVariants', { count: group.secondaryItems.length })}
+                        </button>
                       </div>
                     )}
-                  </div>
+                  </CollapsibleCard>
                 );
               })}
             </div>
