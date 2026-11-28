@@ -122,6 +122,23 @@ pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManage
         }
     }
 
+    // 2b. Sprawdź dodatkowe katalogi modeli skonfigurowane przez użytkownika
+    for extra_dir in &app_settings.extra_models_dirs {
+        let trimmed = extra_dir.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let base = PathBuf::from(trimmed);
+        let direct_candidate = base.join(c_engine);
+        if direct_candidate.exists() {
+            return direct_candidate;
+        }
+        let nested_candidate = base.join("models").join(c_engine);
+        if nested_candidate.exists() {
+            return nested_candidate;
+        }
+    }
+
     // 3. Sprawdź standardowe katalogi lokalne obok aplikacji
     let local_candidates = [
         PathBuf::from(format!("models/{}", c_engine)),

@@ -1,9 +1,15 @@
 use crate::audiocpp::process::{
-    inspect_audiocpp_asr_models, inspect_drama3_gguf_models, list_drama3_gguf_models,
-    list_whisper_cpp_bin_models, resolve_writable_models_dir, AudioCppAsrEntry, AudioCppGgufEntry,
+    collect_models_search_dirs, has_local_asr_model_in_dirs, inspect_audiocpp_asr_models_in_dirs,
+    inspect_drama3_gguf_models_in_dirs, list_drama3_gguf_models_in_dirs,
+    list_whisper_cpp_bin_models_in_dirs, resolve_writable_models_dir, AudioCppAsrEntry,
+    AudioCppGgufEntry,
 };
 use crate::audiocpp::{AudioCppSetupState, AudioCppState};
 use crate::config::SettingsManager;
+use crate::python_backend::native_inventory::{
+    merge_inventory_with_native, native_delete_hf_cache_model, native_model_cache_summary,
+    native_model_inventory, native_prune_hf_cache, resolve_hf_hub_cache_root,
+};
 use crate::python_backend::{
     self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, PythonBackend,
     PythonBackendJobStart, PythonBackendJobStatus, PythonBackendManifestItem,
@@ -46,27 +52,66 @@ pub(crate) struct AudioCppDownloadProgress {
     pub error: Option<String>,
 }
 
-fn resolve_settings_paths(settings_manager: &SettingsManager) -> (PathBuf, Option<PathBuf>) {
+struct ResolvedStoragePaths {
+    app_data_dir: PathBuf,
+    custom_models: Option<PathBuf>,
+    extra_models: Vec<PathBuf>,
+    hf_cache_dir: Option<PathBuf>,
+}
+
+fn resolve_settings_paths(settings_manager: &SettingsManager) -> ResolvedStoragePaths {
     let app_data_dir = settings_manager.app_data_dir();
-    let global_models = settings_manager.get().global_models_dir.trim().to_string();
+    let settings = settings_manager.get();
+    let global_models = settings.global_models_dir.trim().to_string();
     let custom_models = (!global_models.is_empty()).then(|| PathBuf::from(global_models));
-    (app_data_dir, custom_models)
+    let extra_models = settings
+        .extra_models_dirs
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    let hf_raw = settings.huggingface_cache_dir.trim().to_string();
+    let hf_cache_dir = (!hf_raw.is_empty()).then(|| PathBuf::from(hf_raw));
+    ResolvedStoragePaths {
+        app_data_dir,
+        custom_models,
+        extra_models,
+        hf_cache_dir,
+    }
+}
+
+fn resolve_search_dirs_and_hf(
+    settings_manager: &SettingsManager,
+) -> (Vec<PathBuf>, Option<PathBuf>) {
+    let resolved = resolve_settings_paths(settings_manager);
+    let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let search_dirs = collect_models_search_dirs(
+        Some(&resolved.app_data_dir),
+        resolved.custom_models.as_deref(),
+        &resolved.extra_models,
+        &project_root,
+    );
+    let hf_hub_root = resolve_hf_hub_cache_root(resolved.hf_cache_dir.as_deref());
+    (search_dirs, hf_hub_root)
 }
 
 pub(crate) fn sync_python_paths(
     backend: &mut PythonBackend,
     settings_manager: &SettingsManager,
 ) {
-    let (app_data_dir, custom_models) = resolve_settings_paths(settings_manager);
-    backend.set_paths(Some(app_data_dir), custom_models);
+    let resolved = resolve_settings_paths(settings_manager);
+    backend.set_paths(Some(resolved.app_data_dir), resolved.custom_models);
+    backend.set_storage_paths(resolved.extra_models, resolved.hf_cache_dir);
 }
 
 pub(crate) fn sync_audiocpp_paths(
     server: &mut crate::audiocpp::AudioCppServer,
     settings_manager: &SettingsManager,
 ) {
-    let (app_data_dir, custom_models) = resolve_settings_paths(settings_manager);
-    server.set_paths(Some(app_data_dir), custom_models);
+    let resolved = resolve_settings_paths(settings_manager);
+    server.set_paths(Some(resolved.app_data_dir), resolved.custom_models);
+    server.set_extra_models_dirs(resolved.extra_models);
 }
 
 pub(crate) fn with_python_backend<T>(
@@ -160,9 +205,16 @@ pub(crate) async fn runtime_model_backend_status(
 pub(crate) fn python_backend_diagnostics(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<PythonEnvironmentReport, String> {
-    let (app_data_dir, custom_models) = resolve_settings_paths(settings_manager.inner());
-    let models_dir = custom_models.unwrap_or_else(|| app_data_dir.join("models"));
-    python_backend::environment_diagnostics(Some(&app_data_dir), Some(&models_dir))
+    let resolved = resolve_settings_paths(settings_manager.inner());
+    let models_dir = resolved
+        .custom_models
+        .unwrap_or_else(|| resolved.app_data_dir.join("models"));
+    python_backend::environment_diagnostics_with_storage(
+        Some(&resolved.app_data_dir),
+        Some(&models_dir),
+        &resolved.extra_models,
+        resolved.hf_cache_dir.as_deref(),
+    )
 }
 
 #[tauri::command]
@@ -229,15 +281,41 @@ pub(crate) async fn restart_model_backend(
 #[tauri::command]
 pub(crate) async fn runtime_model_inventory(
     state: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     models: Vec<ModelInventoryRequest>,
 ) -> Result<Vec<PythonModelInventoryItem>, String> {
-    with_python_backend_blocking(
+    let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
+    let audiocpp_installed = audiocpp_state
+        .inner()
+        .lock()
+        .map(|mut s| {
+            sync_audiocpp_paths(&mut s, settings_manager.inner());
+            s.is_installed()
+        })
+        .unwrap_or(false);
+    let native_items = native_model_inventory(
+        &models,
+        &search_dirs,
+        hf_hub_root.as_deref(),
+        audiocpp_installed,
+    );
+
+    match with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
         move |backend| backend.model_inventory(models),
     )
     .await
+    {
+        Ok(items) => Ok(merge_inventory_with_native(items, &native_items)),
+        Err(err) => {
+            log::debug!(
+                "Python model inventory unavailable ({err}); returning native Rust HF/local scan"
+            );
+            Ok(native_items)
+        }
+    }
 }
 
 #[tauri::command]
@@ -246,12 +324,27 @@ pub(crate) async fn runtime_model_cache_summary(
     settings_manager: State<'_, Arc<SettingsManager>>,
     models: Vec<ModelInventoryRequest>,
 ) -> Result<PythonModelCacheSummary, String> {
-    with_python_backend_blocking(
+    let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
+    let fallback_models = models.clone();
+    match with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
         move |backend| backend.model_cache_summary(models),
     )
     .await
+    {
+        Ok(summary) => Ok(summary),
+        Err(err) => {
+            log::debug!(
+                "Python model cache summary unavailable ({err}); returning native Rust HF scan"
+            );
+            Ok(native_model_cache_summary(
+                &fallback_models,
+                &search_dirs,
+                hf_hub_root.as_deref(),
+            ))
+        }
+    }
 }
 
 #[tauri::command]
@@ -260,12 +353,18 @@ pub(crate) async fn prune_runtime_model_cache(
     settings_manager: State<'_, Arc<SettingsManager>>,
     models: Vec<ModelInventoryRequest>,
 ) -> Result<PythonModelCacheSummary, String> {
-    with_python_backend_blocking(
+    let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
+    let fallback_models = models.clone();
+    match with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
         move |backend| backend.prune_model_cache(models),
     )
     .await
+    {
+        Ok(summary) => Ok(summary),
+        Err(_) => native_prune_hf_cache(&fallback_models, &search_dirs, hf_hub_root.as_deref()),
+    }
 }
 
 #[tauri::command]
@@ -329,12 +428,23 @@ pub(crate) async fn delete_runtime_model(
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
 ) -> Result<PythonModelOperationResult, String> {
-    with_python_backend_blocking(
+    let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
+    let fallback_req = request.clone();
+    match with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
         move |backend| backend.delete_model(request),
     )
     .await
+    {
+        Ok(res) => Ok(res),
+        Err(_) => native_delete_hf_cache_model(
+            &fallback_req.backend,
+            &fallback_req.model_path,
+            &search_dirs,
+            hf_hub_root.as_deref(),
+        ),
+    }
 }
 
 #[tauri::command]
@@ -376,20 +486,20 @@ pub(crate) fn audiocpp_status(
 ) -> AudioCppStatusResponse {
     let mut installed = false;
     let mut running = false;
-    let mut models_dir = settings_manager.app_data_dir().join("models");
+    let mut search_dirs = vec![settings_manager.app_data_dir().join("models")];
     if let Ok(mut server) = state.inner().lock() {
         sync_audiocpp_paths(&mut server, settings_manager.inner());
         installed = server.is_installed();
         running = server.is_running();
-        models_dir = server.effective_models_dir();
+        search_dirs = server.effective_search_dirs();
     }
     AudioCppStatusResponse {
         installed,
         running,
         backend: "cuda".to_string(),
-        incompatible_whisper_bin_models: list_whisper_cpp_bin_models(&models_dir),
-        drama3_models: inspect_drama3_gguf_models(&models_dir),
-        asr_models: inspect_audiocpp_asr_models(&models_dir),
+        incompatible_whisper_bin_models: list_whisper_cpp_bin_models_in_dirs(&search_dirs),
+        drama3_models: inspect_drama3_gguf_models_in_dirs(&search_dirs),
+        asr_models: inspect_audiocpp_asr_models_in_dirs(&search_dirs),
     }
 }
 
@@ -427,13 +537,13 @@ pub(crate) fn list_audiocpp_models(
     state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Vec<String> {
-    let models_dir = if let Ok(mut server) = state.inner().lock() {
+    let search_dirs = if let Ok(mut server) = state.inner().lock() {
         sync_audiocpp_paths(&mut server, settings_manager.inner());
-        server.effective_models_dir()
+        server.effective_search_dirs()
     } else {
-        settings_manager.app_data_dir().join("models")
+        vec![settings_manager.app_data_dir().join("models")]
     };
-    list_drama3_gguf_models(&models_dir)
+    list_drama3_gguf_models_in_dirs(&search_dirs)
 }
 
 const DEFAULT_DRAMA3_GGUF_REPO: &str = "Jmica/Drama-3-GGUF";
@@ -463,11 +573,11 @@ pub(crate) async fn download_drama3_gguf(
     let file_name = validate_drama3_download_filename(
         filename.as_deref().unwrap_or(DEFAULT_DRAMA3_GGUF_FILENAME),
     )?;
-    let (app_data_dir, custom_models) = resolve_settings_paths(settings_manager.inner());
+    let resolved = resolve_settings_paths(settings_manager.inner());
     let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let writable_models_dir = resolve_writable_models_dir(
-        Some(&app_data_dir),
-        custom_models.as_deref(),
+        Some(&resolved.app_data_dir),
+        resolved.custom_models.as_deref(),
         &project_root,
     );
     let target_dir = writable_models_dir.join("Drama-3-GGUF");
@@ -616,20 +726,20 @@ pub(crate) fn runtime_asr_status(
     settings_manager: State<'_, Arc<SettingsManager>>,
     backend: python_backend::AsrBackend,
 ) -> AsrStatusResponse {
-    let (audiocpp_installed, models_dir) = audiocpp_state
+    let (audiocpp_installed, search_dirs) = audiocpp_state
         .inner()
         .lock()
         .map(|mut s| {
             sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (s.is_installed(), s.effective_models_dir())
+            (s.is_installed(), s.effective_search_dirs())
         })
-        .unwrap_or((false, settings_manager.app_data_dir().join("models")));
+        .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
     if audiocpp_installed
         && matches!(
             backend,
             python_backend::AsrBackend::Qwen3Asr | python_backend::AsrBackend::CrisperWhisper
         )
-        && crate::audiocpp::process::has_local_asr_model(backend.model_name(), &models_dir)
+        && has_local_asr_model_in_dirs(backend.model_name(), &search_dirs)
     {
         return AsrStatusResponse {
             available: true,
@@ -657,23 +767,20 @@ pub(crate) async fn verify_audio_with_whisper(
     request: python_backend::WhisperVerifyRequest,
 ) -> Result<python_backend::WhisperVerifyResult, String> {
     let audiocpp = audiocpp_state.inner().clone();
-    let (is_installed, models_dir) = audiocpp
+    let (is_installed, search_dirs) = audiocpp
         .lock()
         .map(|mut s| {
             sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (s.is_installed(), s.effective_models_dir())
+            (s.is_installed(), s.effective_search_dirs())
         })
-        .unwrap_or((false, settings_manager.app_data_dir().join("models")));
+        .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
 
     if is_installed
         && matches!(
             request.asr_backend,
             python_backend::AsrBackend::Qwen3Asr | python_backend::AsrBackend::CrisperWhisper
         )
-        && crate::audiocpp::process::has_local_asr_model(
-            request.asr_backend.model_name(),
-            &models_dir,
-        )
+        && has_local_asr_model_in_dirs(request.asr_backend.model_name(), &search_dirs)
     {
         if request.use_gpu && request.auto_release_models {
             release_python_gpu_if_running(state.inner()).await;
@@ -704,14 +811,14 @@ pub(crate) async fn verify_audio_with_whisper(
     .await
 }
 
-pub(crate) fn should_try_audiocpp_for_align(
+pub(crate) fn should_try_audiocpp_for_align_in_dirs(
     audiocpp_installed: bool,
     request: &python_backend::ForcedAlignRequest,
-    models_dir: &std::path::Path,
+    search_dirs: &[PathBuf],
 ) -> bool {
     audiocpp_installed
         && request.backend != "crisperwhisper"
-        && crate::audiocpp::process::has_local_asr_model("qwen3-forced-aligner", models_dir)
+        && has_local_asr_model_in_dirs("qwen3-forced-aligner", search_dirs)
 }
 
 #[tauri::command]
@@ -722,15 +829,15 @@ pub(crate) async fn align_audio(
     request: python_backend::ForcedAlignRequest,
 ) -> Result<python_backend::ForcedAlignResult, String> {
     let audiocpp = audiocpp_state.inner().clone();
-    let (is_installed, models_dir) = audiocpp
+    let (is_installed, search_dirs) = audiocpp
         .lock()
         .map(|mut s| {
             sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (s.is_installed(), s.effective_models_dir())
+            (s.is_installed(), s.effective_search_dirs())
         })
-        .unwrap_or((false, settings_manager.app_data_dir().join("models")));
+        .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
 
-    if should_try_audiocpp_for_align(is_installed, &request, &models_dir) {
+    if should_try_audiocpp_for_align_in_dirs(is_installed, &request, &search_dirs) {
         if request.use_gpu && request.auto_release_models {
             release_python_gpu_if_running(state.inner()).await;
         }
@@ -859,7 +966,7 @@ pub(crate) fn list_cuda_gpus() -> Result<Vec<python_backend::CudaGpuInfo>, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{should_try_audiocpp_for_align, validate_drama3_download_filename};
+    use super::{should_try_audiocpp_for_align_in_dirs, validate_drama3_download_filename};
     use crate::python_backend::ForcedAlignRequest;
 
     #[test]
@@ -883,13 +990,25 @@ mod tests {
             auto_release_models: true,
         };
         let missing_dir = std::env::temp_dir().join("visiglot_missing_align_models_test");
-        assert!(!should_try_audiocpp_for_align(true, &req, &missing_dir));
+        assert!(!should_try_audiocpp_for_align_in_dirs(
+            true,
+            &req,
+            std::slice::from_ref(&missing_dir)
+        ));
 
         let qwen_req = ForcedAlignRequest {
             backend: "qwen3-forced-aligner".to_string(),
             ..req
         };
-        assert!(!should_try_audiocpp_for_align(false, &qwen_req, &missing_dir));
-        assert!(should_try_audiocpp_for_align(true, &qwen_req, &missing_dir));
+        assert!(!should_try_audiocpp_for_align_in_dirs(
+            false,
+            &qwen_req,
+            std::slice::from_ref(&missing_dir)
+        ));
+        assert!(should_try_audiocpp_for_align_in_dirs(
+            true,
+            &qwen_req,
+            std::slice::from_ref(&missing_dir)
+        ));
     }
 }

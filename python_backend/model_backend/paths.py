@@ -7,11 +7,29 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .model_catalog import MODEL_ALIASES, MODEL_CATALOG
-from .runtime_context import APP_DATA_DIR, CUSTOM_MODELS_DIR, PROJECT_ROOT, payload_value
+from .runtime_context import (
+    APP_DATA_DIR,
+    CUSTOM_MODELS_DIR,
+    EXTRA_MODELS_DIRS,
+    PROJECT_ROOT,
+    payload_value,
+)
+
+
+def _search_roots() -> list[Path]:
+    roots: list[Path] = []
+    if CUSTOM_MODELS_DIR is not None:
+        roots.append(CUSTOM_MODELS_DIR)
+    for extra in EXTRA_MODELS_DIRS:
+        roots.append(extra)
+        nested = extra / "models"
+        if nested.is_dir():
+            roots.append(nested)
+    return roots
 
 
 def resolve_local_path(value: str | None) -> Path:
-    """Resolve a local path against configured models dir, app data dir, or project root."""
+    """Resolve a local path against configured models dirs, extra dirs, app data dir, or project root."""
     raw = (value or "").strip()
     path = Path(raw).expanduser()
     if path.is_absolute():
@@ -22,8 +40,8 @@ def resolve_local_path(value: str | None) -> Path:
     normalized = raw.replace("\\", "/")
     models_subpath = normalized[len("models/"):] if normalized.startswith("models/") else None
 
-    if CUSTOM_MODELS_DIR is not None:
-        candidate = CUSTOM_MODELS_DIR / (models_subpath if models_subpath is not None else path)
+    for root in _search_roots():
+        candidate = root / (models_subpath if models_subpath is not None else path)
         if candidate.exists():
             return candidate.resolve()
 

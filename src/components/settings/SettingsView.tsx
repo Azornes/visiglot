@@ -1451,8 +1451,21 @@ export const SettingsView = memo(({
             onLanguageChange={handleLanguageChange}
             globalModelsDir={formData.global_models_dir || ''}
             onGlobalModelsDirChange={(val) => {
-              setFormData((prev) => ({ ...prev, global_models_dir: val }));
-              onUpdateSettings({ ...formData, global_models_dir: val });
+              const next = { ...formData, global_models_dir: val };
+              setFormData(next);
+              onUpdateSettings(next);
+            }}
+            extraModelsDirs={formData.extra_models_dirs || []}
+            onExtraModelsDirsChange={(dirs) => {
+              const next = { ...formData, extra_models_dirs: dirs };
+              setFormData(next);
+              onUpdateSettings(next);
+            }}
+            huggingfaceCacheDir={formData.huggingface_cache_dir || ''}
+            onHuggingfaceCacheDirChange={(val) => {
+              const next = { ...formData, huggingface_cache_dir: val };
+              setFormData(next);
+              onUpdateSettings(next);
             }}
             onExportProfile={handleExportProfile}
             onImportProfileJson={handleImportProfileJson}
@@ -1740,7 +1753,19 @@ export const SettingsView = memo(({
           active={activeTab === 'models'}
           fallback={tabFallback}
         >
-          <ModelCenterTab />
+          <ModelCenterTab
+            globalModelsDir={formData.global_models_dir || ''}
+            extraModelsDirs={formData.extra_models_dirs || []}
+            huggingfaceCacheDir={formData.huggingface_cache_dir || ''}
+            onUpdateStoragePaths={async (patch) => {
+              const next = { ...formData, ...patch };
+              setFormData(next);
+              onUpdateSettings(next);
+              await api.saveSettings(next).catch((err) => {
+                logger.error('Settings', 'Failed to persist model storage paths', err);
+              });
+            }}
+          />
         </KeepAliveTabPanel>
 
         <KeepAliveTabPanel

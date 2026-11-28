@@ -53,6 +53,7 @@ import {
   type ModelCapabilityFilter,
   type ModelInventoryGroup,
 } from '../../../utils/modelCenter';
+import { ModelFoldersControl } from '../ModelFoldersControl';
 import type {
   AudioCppDownloadProgress,
   AudioCppStatusResponse,
@@ -74,7 +75,23 @@ interface ActiveDownloadState {
   job: RuntimeBackendJobStatus | null;
 }
 
-export const ModelCenterTab: React.FC = () => {
+export interface ModelCenterTabProps {
+  globalModelsDir?: string;
+  extraModelsDirs?: string[];
+  huggingfaceCacheDir?: string;
+  onUpdateStoragePaths?: (patch: {
+    global_models_dir?: string;
+    extra_models_dirs?: string[];
+    huggingface_cache_dir?: string;
+  }) => Promise<void> | void;
+}
+
+export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
+  globalModelsDir = '',
+  extraModelsDirs = [],
+  huggingfaceCacheDir = '',
+  onUpdateStoragePaths,
+}) => {
   const { t } = useTranslation();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -102,6 +119,7 @@ export const ModelCenterTab: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<RuntimeModelInventoryItem | null>(null);
   const [confirmPruneCache, setConfirmPruneCache] = useState(false);
   const [setupLogsCollapsed, setSetupLogsCollapsed] = useState(false);
+  const [cacheEntriesCollapsed, setCacheEntriesCollapsed] = useState(true);
   const [showRequirementsReport, setShowRequirementsReport] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [expandedVariants, setExpandedVariants] = useState<Record<string, boolean>>({});
@@ -643,6 +661,16 @@ export const ModelCenterTab: React.FC = () => {
     setFeedback({ type: 'success', message: t('modelCenter.diagnosticsExported') });
   };
 
+  const handleStoragePatch = async (patch: {
+    global_models_dir?: string;
+    extra_models_dirs?: string[];
+    huggingface_cache_dir?: string;
+  }) => {
+    if (!onUpdateStoragePaths) return;
+    await onUpdateStoragePaths(patch);
+    await refreshAll(true);
+  };
+
   const cudaFreeGb =
     runtimeStatus?.cudaMemory?.freeBytes != null
       ? (runtimeStatus.cudaMemory.freeBytes / 1024 ** 3).toFixed(1)
@@ -1123,6 +1151,32 @@ export const ModelCenterTab: React.FC = () => {
         </div>
       </SettingSection>
 
+      {/* Model Folders & Hugging Face Cache Configuration */}
+      {onUpdateStoragePaths && (
+        <SettingSection
+          title={t('modelCenter.storageLocationsTitle')}
+          description={t('modelCenter.storageLocationsDesc')}
+        >
+          <ModelFoldersControl
+            globalModelsDir={globalModelsDir}
+            extraModelsDirs={extraModelsDirs}
+            huggingfaceCacheDir={huggingfaceCacheDir}
+            detectedHfCacheRoot={cacheSummary?.cacheRoot ?? null}
+            onGlobalModelsDirChange={(dir) => {
+              void handleStoragePatch({ global_models_dir: dir });
+            }}
+            onExtraModelsDirsChange={(dirs) => {
+              void handleStoragePatch({ extra_models_dirs: dirs });
+            }}
+            onHuggingfaceCacheDirChange={(dir) => {
+              void handleStoragePatch({ huggingface_cache_dir: dir });
+            }}
+            onScanNow={() => void refreshAll(true)}
+            isScanning={isLoading}
+          />
+        </SettingSection>
+      )}
+
       {/* Cache Management & Loaded VRAM */}
       {(cacheSummary || (runtimeStatus?.loadedModelDetails?.length ?? 0) > 0) && (
         <SettingSection
@@ -1154,6 +1208,50 @@ export const ModelCenterTab: React.FC = () => {
                 {t('modelCenter.pruneCache')}
               </button>
             </div>
+
+            {cacheSummary && cacheSummary.entries.length > 0 && (
+              <CollapsibleCard
+                title={t('modelCenter.cacheEntriesCount', { count: cacheSummary.entries.length })}
+                icon={<HardDrive size={14} />}
+                isCollapsed={cacheEntriesCollapsed}
+                onToggleCollapse={() => setCacheEntriesCollapsed((prev) => !prev)}
+                bodyClassName="!p-0"
+              >
+                <div className="divide-y divide-[var(--border)]/60 max-h-60 overflow-auto">
+                  {cacheSummary.entries.map((entry) => (
+                    <div
+                      key={entry.folderName}
+                      className="flex items-center justify-between gap-3 px-3 py-1.5 text-[11px]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono font-medium text-[var(--fg-heading)] truncate">
+                          {entry.repoId}
+                        </div>
+                        <div className="text-[10px] text-[var(--fg-dim)] truncate" title={entry.location}>
+                          {entry.location}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="tabular-nums text-[var(--fg-dim)]">
+                          {formatModelBytes(entry.sizeBytes)}
+                        </span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                            entry.protected
+                              ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                              : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                          }`}
+                        >
+                          {entry.protected
+                            ? t('modelCenter.cacheEntryProtected')
+                            : t('modelCenter.cacheEntryUnused')}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CollapsibleCard>
+            )}
           </div>
         </SettingSection>
       )}

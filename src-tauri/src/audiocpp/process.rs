@@ -106,49 +106,90 @@ pub fn resolve_writable_models_dir(
     project_root.join("models")
 }
 
-pub fn find_models_dir_with_context(
+pub fn collect_models_search_dirs(
     app_data_dir: Option<&Path>,
     custom_models_dir: Option<&Path>,
+    extra_models_dirs: &[PathBuf],
     project_root: &Path,
-) -> PathBuf {
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut push_unique = |candidate: PathBuf| {
+        if candidate.as_os_str().is_empty() {
+            return;
+        }
+        let resolved = if candidate.is_dir() {
+            fs::canonicalize(&candidate).unwrap_or(candidate)
+        } else {
+            candidate
+        };
+        if !dirs.iter().any(|existing| existing == &resolved) {
+            dirs.push(resolved);
+        }
+    };
+
     if let Some(custom) = custom_models_dir.filter(|p| !p.as_os_str().is_empty() && p.is_dir()) {
-        return fs::canonicalize(custom).unwrap_or_else(|_| custom.to_path_buf());
+        push_unique(custom.to_path_buf());
     }
     for env_key in ["VISIGLOT_MODELS_DIR", "SUBTITLES_TO_DUBBING_MODELS"] {
         if let Ok(env_models) = std::env::var(env_key) {
             let path = PathBuf::from(env_models);
             if path.is_dir() {
-                return path;
+                push_unique(path);
             }
         }
     }
-
+    for extra in extra_models_dirs {
+        if extra.as_os_str().is_empty() {
+            continue;
+        }
+        if extra.is_dir() {
+            push_unique(extra.clone());
+            let nested = extra.join("models");
+            if nested.is_dir() {
+                push_unique(nested);
+            }
+        }
+    }
     if let Some(dir) = app_data_dir {
         let app_models = dir.join("models");
         if app_models.is_dir() {
-            return fs::canonicalize(&app_models).unwrap_or(app_models);
+            push_unique(app_models);
         }
     }
-
-    let candidates = [
+    for candidate in [
         project_root.join("models"),
         project_root.join("../models"),
         project_root.join("../../models"),
-    ];
-    for candidate in &candidates {
+    ] {
         if candidate.is_dir() {
-            return fs::canonicalize(candidate).unwrap_or_else(|_| candidate.clone());
+            push_unique(candidate);
         }
     }
-
     if let Ok(proj_root) = crate::python_backend::find_project_root() {
         let candidate = proj_root.join("models");
         if candidate.is_dir() {
-            return fs::canonicalize(&candidate).unwrap_or(candidate);
+            push_unique(candidate);
         }
     }
+    if dirs.is_empty() {
+        dirs.push(resolve_writable_models_dir(
+            app_data_dir,
+            custom_models_dir,
+            project_root,
+        ));
+    }
+    dirs
+}
 
-    resolve_writable_models_dir(app_data_dir, custom_models_dir, project_root)
+pub fn find_models_dir_with_context(
+    app_data_dir: Option<&Path>,
+    custom_models_dir: Option<&Path>,
+    project_root: &Path,
+) -> PathBuf {
+    collect_models_search_dirs(app_data_dir, custom_models_dir, &[], project_root)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| resolve_writable_models_dir(app_data_dir, custom_models_dir, project_root))
 }
 
 pub fn find_models_dir(project_root: &Path) -> PathBuf {
@@ -209,10 +250,10 @@ fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Optio
     }
 }
 
-pub fn has_local_tts_model(
+pub fn has_local_tts_model_in_dirs(
     backend_id: &str,
     model_ref: &str,
-    models_dir: &Path,
+    search_dirs: &[PathBuf],
 ) -> bool {
     if matches!(
         backend_id,
@@ -228,46 +269,63 @@ pub fn has_local_tts_model(
             return true;
         }
     }
-    resolve_local_audiocpp_tts_path(backend_id, models_dir).is_some()
+    search_dirs
+        .iter()
+        .any(|dir| resolve_local_audiocpp_tts_path(backend_id, dir).is_some())
 }
 
-pub fn has_local_asr_model(backend_id: &str, models_dir: &Path) -> bool {
+pub fn has_local_tts_model(
+    backend_id: &str,
+    model_ref: &str,
+    models_dir: &Path,
+) -> bool {
+    has_local_tts_model_in_dirs(backend_id, model_ref, &[models_dir.to_path_buf()])
+}
+
+pub fn has_local_asr_model_in_dirs(backend_id: &str, search_dirs: &[PathBuf]) -> bool {
     match backend_id {
         "qwen3-asr" | "qwen3-forced-aligner" => true,
-        "crisperwhisper" => {
+        "crisperwhisper" => search_dirs.iter().any(|models_dir| {
             models_dir.join("CrisperWhisper").is_dir()
                 || find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")).is_some()
                 || find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")).is_some()
-        }
+        }),
         _ => false,
     }
 }
 
-pub fn list_whisper_cpp_bin_models(models_dir: &Path) -> Vec<String> {
-    if !models_dir.is_dir() {
-        return Vec::new();
-    }
-    let mut files: Vec<String> = fs::read_dir(models_dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
+pub fn has_local_asr_model(backend_id: &str, models_dir: &Path) -> bool {
+    has_local_asr_model_in_dirs(backend_id, &[models_dir.to_path_buf()])
+}
+
+pub fn list_whisper_cpp_bin_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<String> {
+    let mut files: Vec<String> = Vec::new();
+    for models_dir in search_dirs {
+        if !models_dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(models_dir).ok().into_iter().flatten().flatten() {
             let path = entry.path();
             if !path.is_file() {
-                return None;
+                continue;
             }
-            let name = path.file_name()?.to_str()?;
-            let lower = name.to_ascii_lowercase();
-            if lower.starts_with("ggml-") && lower.ends_with(".bin") {
-                Some(name.to_string())
-            } else {
-                None
+            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                let lower = name.to_ascii_lowercase();
+                if lower.starts_with("ggml-") && lower.ends_with(".bin") {
+                    let s = name.to_string();
+                    if !files.contains(&s) {
+                        files.push(s);
+                    }
+                }
             }
-        })
-        .collect();
+        }
+    }
     files.sort();
     files
+}
+
+pub fn list_whisper_cpp_bin_models(models_dir: &Path) -> Vec<String> {
+    list_whisper_cpp_bin_models_in_dirs(&[models_dir.to_path_buf()])
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -287,47 +345,50 @@ pub struct AudioCppAsrEntry {
     pub resolved_path: String,
 }
 
-pub fn inspect_audiocpp_asr_models(models_dir: &Path) -> Vec<AudioCppAsrEntry> {
-    let qwen_path = models_dir.join("Qwen3-ASR-0.6B");
-    let qwen17b_path = models_dir.join("Qwen3-ASR-1.7B");
-    let crisper_path = models_dir
-        .join("CrisperWhisper")
-        .exists()
-        .then(|| models_dir.join("CrisperWhisper"))
-        .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
-        .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")));
-    let align_path = models_dir.join("Qwen3-ForcedAligner-0.6B");
+fn find_first_existing_subdir(search_dirs: &[PathBuf], subdir: &str) -> Option<PathBuf> {
+    search_dirs
+        .iter()
+        .map(|dir| dir.join(subdir))
+        .find(|candidate| candidate.exists())
+}
+
+pub fn inspect_audiocpp_asr_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioCppAsrEntry> {
+    let qwen_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-0.6B");
+    let qwen17b_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-1.7B");
+    let crisper_path = search_dirs.iter().find_map(|models_dir| {
+        models_dir
+            .join("CrisperWhisper")
+            .exists()
+            .then(|| models_dir.join("CrisperWhisper"))
+            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
+            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")))
+    });
+    let align_path = find_first_existing_subdir(search_dirs, "Qwen3-ForcedAligner-0.6B");
 
     vec![
         AudioCppAsrEntry {
             model_id: "qwen3-asr".to_string(),
             display_name: "Qwen3-ASR 0.6B".to_string(),
-            local_ready: qwen_path.exists(),
-            resolved_path: if qwen_path.exists() {
-                format_config_path(&qwen_path)
-            } else {
-                "Qwen/Qwen3-ASR-0.6B (HF auto)".to_string()
-            },
+            local_ready: qwen_path.is_some(),
+            resolved_path: qwen_path
+                .map(|p| format_config_path(&p))
+                .unwrap_or_else(|| "Qwen/Qwen3-ASR-0.6B (HF auto)".to_string()),
         },
         AudioCppAsrEntry {
             model_id: "qwen3-asr-1.7b".to_string(),
             display_name: "Qwen3-ASR 1.7B".to_string(),
-            local_ready: qwen17b_path.exists(),
-            resolved_path: if qwen17b_path.exists() {
-                format_config_path(&qwen17b_path)
-            } else {
-                "Qwen/Qwen3-ASR-1.7B (HF auto)".to_string()
-            },
+            local_ready: qwen17b_path.is_some(),
+            resolved_path: qwen17b_path
+                .map(|p| format_config_path(&p))
+                .unwrap_or_else(|| "Qwen/Qwen3-ASR-1.7B (HF auto)".to_string()),
         },
         AudioCppAsrEntry {
             model_id: "qwen3-forced-aligner".to_string(),
             display_name: "Qwen3-ForcedAligner 0.6B".to_string(),
-            local_ready: align_path.exists(),
-            resolved_path: if align_path.exists() {
-                format_config_path(&align_path)
-            } else {
-                "Qwen/Qwen3-ForcedAligner-0.6B (HF auto)".to_string()
-            },
+            local_ready: align_path.is_some(),
+            resolved_path: align_path
+                .map(|p| format_config_path(&p))
+                .unwrap_or_else(|| "Qwen/Qwen3-ForcedAligner-0.6B (HF auto)".to_string()),
         },
         AudioCppAsrEntry {
             model_id: "crisperwhisper".to_string(),
@@ -338,6 +399,10 @@ pub fn inspect_audiocpp_asr_models(models_dir: &Path) -> Vec<AudioCppAsrEntry> {
                 .unwrap_or_else(|| "models/CrisperWhisper or CrisperWhisper-GGUF".to_string()),
         },
     ]
+}
+
+pub fn inspect_audiocpp_asr_models(models_dir: &Path) -> Vec<AudioCppAsrEntry> {
+    inspect_audiocpp_asr_models_in_dirs(&[models_dir.to_path_buf()])
 }
 
 #[derive(Debug, Default)]
@@ -466,54 +531,67 @@ impl AudioCppSetupProcess {
     }
 }
 
-pub fn inspect_drama3_gguf_models(models_dir: &Path) -> Vec<AudioCppGgufEntry> {
-    let drama_dir = models_dir.join("Drama-3-GGUF");
-    if !drama_dir.is_dir() {
-        return Vec::new();
-    }
-    let mut entries: Vec<AudioCppGgufEntry> = fs::read_dir(&drama_dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
+pub fn inspect_drama3_gguf_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioCppGgufEntry> {
+    let mut entries: Vec<AudioCppGgufEntry> = Vec::new();
+    let mut seen_names = std::collections::HashSet::new();
+    for models_dir in search_dirs {
+        let drama_dir = models_dir.join("Drama-3-GGUF");
+        if !drama_dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(&drama_dir).ok().into_iter().flatten().flatten() {
             let path = entry.path();
             if path.extension().and_then(|ext| ext.to_str()) == Some("gguf") && path.is_file() {
-                let file_name = path.file_name()?.to_str()?.to_string();
+                let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if !seen_names.insert(file_name.to_lowercase()) {
+                    continue;
+                }
                 let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                Some(AudioCppGgufEntry {
-                    file_name,
-                    path: path.to_string_lossy().to_string(),
+                entries.push(AudioCppGgufEntry {
+                    file_name: file_name.to_string(),
+                    path: format_config_path(&path),
                     size_bytes,
-                })
-            } else {
-                None
+                });
             }
-        })
-        .collect();
+        }
+    }
     entries.sort_by(|a, b| a.file_name.cmp(&b.file_name));
     entries
 }
 
-pub fn list_drama3_gguf_models(models_dir: &Path) -> Vec<String> {
-    inspect_drama3_gguf_models(models_dir)
+pub fn inspect_drama3_gguf_models(models_dir: &Path) -> Vec<AudioCppGgufEntry> {
+    inspect_drama3_gguf_models_in_dirs(&[models_dir.to_path_buf()])
+}
+
+pub fn list_drama3_gguf_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<String> {
+    inspect_drama3_gguf_models_in_dirs(search_dirs)
         .into_iter()
         .map(|entry| entry.file_name)
         .collect()
 }
 
-fn resolve_drama3_path(models_dir: &Path, selected: Option<&str>) -> Option<PathBuf> {
+pub fn list_drama3_gguf_models(models_dir: &Path) -> Vec<String> {
+    list_drama3_gguf_models_in_dirs(&[models_dir.to_path_buf()])
+}
+
+fn resolve_drama3_path_in_dirs(search_dirs: &[PathBuf], selected: Option<&str>) -> Option<PathBuf> {
     if let Some(raw) = selected.map(str::trim).filter(|s| !s.is_empty()) {
         let candidate = Path::new(raw);
         if candidate.is_file() {
             return Some(candidate.to_path_buf());
         }
-        let in_drama_dir = models_dir.join("Drama-3-GGUF").join(raw);
-        if in_drama_dir.is_file() {
-            return Some(in_drama_dir);
+        for models_dir in search_dirs {
+            let in_drama_dir = models_dir.join("Drama-3-GGUF").join(raw);
+            if in_drama_dir.is_file() {
+                return Some(in_drama_dir);
+            }
         }
     }
-    resolve_local_audiocpp_tts_path("drama-3", models_dir)
+    search_dirs
+        .iter()
+        .find_map(|models_dir| resolve_local_audiocpp_tts_path("drama-3", models_dir))
 }
 
 #[cfg(test)]
@@ -539,32 +617,55 @@ pub fn build_server_config_for_models(
     cpu_expert_layers: Option<u32>,
     drama_model: Option<&str>,
 ) -> serde_json::Value {
-    log::info!("audio.cpp using models directory: {}", models_dir.display());
+    build_server_config_for_search_dirs(
+        port,
+        backend,
+        &[models_dir.to_path_buf()],
+        cpu_expert_layers,
+        drama_model,
+    )
+}
+
+pub fn build_server_config_for_search_dirs(
+    port: u16,
+    backend: &str,
+    search_dirs: &[PathBuf],
+    cpu_expert_layers: Option<u32>,
+    drama_model: Option<&str>,
+) -> serde_json::Value {
+    if let Some(first) = search_dirs.first() {
+        log::info!(
+            "audio.cpp using models search dirs (primary: {})",
+            first.display()
+        );
+    }
     let mut model_entries = Vec::new();
 
-    let qwen_path = models_dir.join("Qwen3-ASR-0.6B");
+    let qwen_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-0.6B");
     model_entries.push(json!({
         "id": "qwen3-asr",
         "family": "qwen3_asr",
-        "path": if qwen_path.exists() { format_config_path(&qwen_path) } else { "Qwen/Qwen3-ASR-0.6B".to_string() },
+        "path": qwen_path.as_deref().map(format_config_path).unwrap_or_else(|| "Qwen/Qwen3-ASR-0.6B".to_string()),
         "task": "asr",
         "mode": "offline"
     }));
-    let qwen_17b_path = models_dir.join("Qwen3-ASR-1.7B");
+    let qwen_17b_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-1.7B");
     model_entries.push(json!({
         "id": "qwen3-asr-1.7b",
         "family": "qwen3_asr",
-        "path": if qwen_17b_path.exists() { format_config_path(&qwen_17b_path) } else { "Qwen/Qwen3-ASR-1.7B".to_string() },
+        "path": qwen_17b_path.as_deref().map(format_config_path).unwrap_or_else(|| "Qwen/Qwen3-ASR-1.7B".to_string()),
         "task": "asr",
         "mode": "offline"
     }));
 
-    let crisper_path = models_dir
-        .join("CrisperWhisper")
-        .exists()
-        .then(|| models_dir.join("CrisperWhisper"))
-        .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
-        .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")));
+    let crisper_path = search_dirs.iter().find_map(|models_dir| {
+        models_dir
+            .join("CrisperWhisper")
+            .exists()
+            .then(|| models_dir.join("CrisperWhisper"))
+            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
+            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")))
+    });
     if let Some(crisper_path) = crisper_path {
         model_entries.push(json!({
             "id": "crisperwhisper",
@@ -575,8 +676,8 @@ pub fn build_server_config_for_models(
         }));
     }
 
-    let align_path = models_dir.join("Qwen3-ForcedAligner-0.6B");
-    if align_path.exists() {
+    let align_path = find_first_existing_subdir(search_dirs, "Qwen3-ForcedAligner-0.6B");
+    if let Some(align_path) = align_path {
         model_entries.push(json!({
             "id": "qwen3-forced-aligner",
             "family": "qwen3_forced_aligner",
@@ -594,7 +695,10 @@ pub fn build_server_config_for_models(
         }));
     }
 
-    if let Some(dots_path) = resolve_local_audiocpp_tts_path("dots-tts", models_dir) {
+    if let Some(dots_path) = search_dirs
+        .iter()
+        .find_map(|d| resolve_local_audiocpp_tts_path("dots-tts", d))
+    {
         model_entries.push(json!({
             "id": "dots-tts",
             "family": "dots_tts",
@@ -612,7 +716,10 @@ pub fn build_server_config_for_models(
         }));
     }
 
-    if let Some(fish_path) = resolve_local_audiocpp_tts_path("fish-speech", models_dir) {
+    if let Some(fish_path) = search_dirs
+        .iter()
+        .find_map(|d| resolve_local_audiocpp_tts_path("fish-speech", d))
+    {
         model_entries.push(json!({
             "id": "fish-speech",
             "family": "fish_audio",
@@ -622,7 +729,10 @@ pub fn build_server_config_for_models(
         }));
     }
 
-    if let Some(vox_path) = resolve_local_audiocpp_tts_path("voxcpm", models_dir) {
+    if let Some(vox_path) = search_dirs
+        .iter()
+        .find_map(|d| resolve_local_audiocpp_tts_path("voxcpm", d))
+    {
         model_entries.push(json!({
             "id": "voxcpm",
             "family": "voxcpm2",
@@ -636,7 +746,7 @@ pub fn build_server_config_for_models(
         .map(|n| n.get().clamp(4, 16))
         .unwrap_or(8);
 
-    if let Some(drama_path) = resolve_drama3_path(models_dir, drama_model) {
+    if let Some(drama_path) = resolve_drama3_path_in_dirs(search_dirs, drama_model) {
         let mut drama_entry = json!({
             "id": "drama-3",
             "family": "fish_drama3",
@@ -664,11 +774,11 @@ pub fn build_server_config_for_models(
     })
 }
 
-pub fn spawn_audiocpp_server(
+pub fn spawn_audiocpp_server_with_dirs(
     binary_path: &Path,
     port: u16,
     backend: &str,
-    models_dir: &Path,
+    search_dirs: &[PathBuf],
     cpu_expert_layers: Option<u32>,
     drama_model: Option<&str>,
     device_id: Option<i32>,
@@ -676,8 +786,13 @@ pub fn spawn_audiocpp_server(
     let temp_dir = std::env::temp_dir();
     let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
 
-    let config_json =
-        build_server_config_for_models(port, backend, models_dir, cpu_expert_layers, drama_model);
+    let config_json = build_server_config_for_search_dirs(
+        port,
+        backend,
+        search_dirs,
+        cpu_expert_layers,
+        drama_model,
+    );
     fs::write(&config_path, config_json.to_string())
         .map_err(|e| format!("Failed to write audio.cpp server config: {e}"))?;
 
@@ -850,5 +965,32 @@ mod tests {
         assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
         assert!(has_local_asr_model("qwen3-forced-aligner", models));
         assert_eq!(list_whisper_cpp_bin_models(models), vec!["ggml-base.bin".to_string()]);
+    }
+
+    #[test]
+    fn test_collect_models_search_dirs_aggregates_extra_folders() {
+        let primary = tempfile::tempdir().expect("primary dir");
+        let extra = tempfile::tempdir().expect("extra dir");
+        let drama_dir = extra.path().join("Drama-3-GGUF");
+        fs::create_dir_all(&drama_dir).expect("create extra drama dir");
+        fs::write(drama_dir.join("drama-3-q2.gguf"), b"GGUF").expect("write gguf");
+
+        let qwen_dir = extra.path().join("Qwen3-ASR-0.6B");
+        fs::create_dir_all(&qwen_dir).expect("create extra qwen dir");
+
+        let dirs = collect_models_search_dirs(
+            None,
+            Some(primary.path()),
+            &[extra.path().to_path_buf()],
+            primary.path(),
+        );
+        assert!(dirs.len() >= 2);
+        assert_eq!(
+            list_drama3_gguf_models_in_dirs(&dirs),
+            vec!["drama-3-q2.gguf".to_string()]
+        );
+        let asr = inspect_audiocpp_asr_models_in_dirs(&dirs);
+        let qwen = asr.iter().find(|e| e.model_id == "qwen3-asr").expect("qwen3-asr");
+        assert!(qwen.local_ready);
     }
 }

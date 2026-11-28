@@ -124,6 +124,8 @@ function makeSampleSettings(): AppSettings {
       sound_cues_enabled: true,
     },
     global_models_dir: 'D:/AI/Models',
+    extra_models_dirs: ['D:/Extra/Models'],
+    huggingface_cache_dir: 'F:/Cache/huggingface/hub',
     disabled_plugins: ['baidu_ocr'],
     plugin_configs: {
       custom_ext: {
@@ -201,6 +203,8 @@ test('parseAndMergeSettingsBackup merges profile and preserves local secrets whe
   assert.equal(restored.settings.subtitles.custom_prompt, 'Updated prompt from desktop');
   assert.equal(restored.settings.ui.global_hotkey, 'Control+Shift+O');
   assert.equal(restored.settings.ocr.text_clean?.custom_rules.length, 2);
+  assert.deepEqual(restored.settings.extra_models_dirs, ['D:/Extra/Models']);
+  assert.equal(restored.settings.huggingface_cache_dir, 'F:/Cache/huggingface/hub');
   assert.deepEqual(restored.languagePresets, [{ id: 'zh-en', label: 'ZH → EN', from: 'zh', to: 'en' }]);
 
   // Local secrets are preserved because backup was redacted

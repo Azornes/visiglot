@@ -283,6 +283,8 @@ export function createDefaultAppSettings(
       ...overrides.ui,
     },
     global_models_dir: '',
+    extra_models_dirs: [],
+    huggingface_cache_dir: '',
     disabled_plugins: [],
     plugin_configs: {},
   };
