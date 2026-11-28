@@ -888,7 +888,12 @@
     "dubbingInsertBelowBtn": "+ سطر أسفل",
     "dubbingValidationBlockedTitle": "تم إيقاف التوليد — يرجى إصلاح المشكلات التالية أولاً:",
     "dubbingRowSpeakerPlaceholder": "المتحدث (مثل الراوي)",
-    "dubbingRowRefAudioPlaceholder": "ملف WAV المرجعي للسطر..."
+    "dubbingRowRefAudioPlaceholder": "ملف WAV المرجعي للسطر...",
+    "dubRegenerateSelectedBtn": "إعادة توليد المحدد",
+    "dubRegenerateSelectedTooltip": "إعادة توليد الأسطر المحددة مع تجاوز الذاكرة المؤقتة",
+    "dubbingApplyDefaultVoiceBtn": "الصوت الافتراضي",
+    "dubbingApplyDefaultVoiceTooltip": "تطبيق الصوت الافتراضي وإزالة التخصيصات للأسطر المحددة",
+    "dubbingAppliedDefaultVoiceStatus": "تم تطبيق الصوت الافتراضي ({{voice}}) على {{count}} سطر."
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",
@@ -1700,7 +1705,24 @@
     "speechCollapseStuttersDesc": "يدمج التكرار غير المقصود لـ 3 كلمات فأكثر في كلمة واحدة",
     "speechCustomWordsLabel": "قاموس مخصص ودقة المطابقة",
     "speechCustomWordsDesc": "أسماء أو مصطلحات مفصولة بفواصل تُصحح صوتياً وباستخدام Levenshtein",
-    "speechWordThresholdLabel": "حد التسامح:"
+    "speechWordThresholdLabel": "حد التسامح:",
+    "ttsEnginePresetLabel": "الإعداد السريع للمحرك",
+    "ttsEnginePresetDesc": "تطبيق إعداد موصى به للمحرك والعتاد بنقرة واحدة",
+    "ttsResetEngineBtn": "إعادة ضبط المحرك",
+    "ttsResetEngineTooltip": "إعادة تعيين الخيارات المتقدمة لمحرك TTS النشط للافتراضي",
+    "ttsPreferAudiocppLabel": "تفضيل بيئة audio.cpp",
+    "ttsPreferAudiocppDesc": "استخدام بيئة C++ GGUF الأصلية تلقائياً عند دعم المحرك والخيارات",
+    "runtimeGpuDeviceLabel": "جهاز معالجة CUDA GPU",
+    "runtimeGpuDeviceDesc": "اختر بطاقة CUDA GPU محددة أو أبقِ الاختيار التلقائي",
+    "runtimeGpuAutoOption": "تلقائي (البطاقة الأساسية)",
+    "ttsAudiocppGgufModelLabel": "ملف نموذج GGUF",
+    "ttsAudiocppAutoModelOption": "تلقائي (Drama 3 الافتراضي)",
+    "ttsAudiocppQuickPresetsLabel": "قوالب وصف الصوت السريعة",
+    "audiocppPresetDeepMale": "ذكر عميق",
+    "audiocppPresetNarratorMale": "راوٍ ذكر",
+    "audiocppPresetSoftFemale": "أنثى ناعم",
+    "audiocppPresetCheerfulFemale": "أنثى مرح",
+    "audiocppPresetWhisper": "همس"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe.",
@@ -4233,6 +4255,10 @@
     "dramaDownloaded": "تم تنزيل {{file}} ({{size}}).",
     "checkAllHint": "تحقق من FFmpeg و GPU/CUDA ومحولات Python و audio.cpp والنماذج المثبتة في خطوة واحدة.",
     "checkAllBtn": "فحص جميع المتطلبات",
-    "checkAllSummaryTitle": "تقرير البيئة والمتطلبات"
+    "checkAllSummaryTitle": "تقرير البيئة والمتطلبات",
+    "exportDiagnostics": "تصدير التشخيص",
+    "diagnosticsExported": "تم تصدير تقرير التشخيص المنقح بصيغة JSON.",
+    "downloadMissing": "تنزيل الناقص ({{count}})",
+    "allModelsInstalled": "جميع النماذج القابلة للتنزيل في الكتالوج مثبتة بالفعل."
   }
 }

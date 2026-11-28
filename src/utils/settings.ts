@@ -42,6 +42,7 @@ export const DEFAULT_TTS_SETTINGS: Readonly<TtsSettings> = {
   use_gpu: true,
   gpu_device: null,
   audiocpp_backend: 'cuda',
+  prefer_audiocpp: true,
   cpu_expert_layers: 0,
   auto_release_models: true,
   reference_audio_path: '',

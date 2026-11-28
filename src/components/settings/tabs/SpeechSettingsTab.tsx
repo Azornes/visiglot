@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Cpu, Download, HardDrive, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
-import type { AppSettings } from '../../../types';
+import type { AppSettings, CudaGpuInfo } from '../../../types';
+import { api } from '../../../api/tauri';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
 import { useTranslation } from '../../../i18n';
 import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
@@ -77,6 +78,20 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   onOpenModelCenter,
 }) => {
   const { t } = useTranslation();
+  const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .listCudaGpus()
+      .then((gpus) => {
+        if (active && Array.isArray(gpus)) setCudaGpus(gpus);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -674,6 +689,35 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             />
           }
         />
+
+        {(formData.speech.use_gpu ?? true) && (
+          <SettingRow
+            label={t('settings.runtimeGpuDeviceLabel')}
+            description={t('settings.runtimeGpuDeviceDesc')}
+            control={
+              <select
+                value={formData.speech.gpu_device === null || formData.speech.gpu_device === undefined ? '' : String(formData.speech.gpu_device)}
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'gpu_device',
+                    e.target.value === '' ? null : Number(e.target.value)
+                  )
+                }
+                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              >
+                <option value="">{t('settings.runtimeGpuAutoOption')}</option>
+                {cudaGpus
+                  .filter((g) => g.selectable && g.cudaIndex != null)
+                  .map((gpu) => (
+                    <option key={String(gpu.cudaIndex)} value={String(gpu.cudaIndex)}>
+                      GPU #{gpu.cudaIndex}: {gpu.name}
+                    </option>
+                  ))}
+              </select>
+            }
+          />
+        )}
 
         <SettingRow
           label={t('settings.runtimeAutoReleaseLabel')}

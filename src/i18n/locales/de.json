@@ -888,7 +888,12 @@
     "dubbingInsertBelowBtn": "+ Zeile unten",
     "dubbingValidationBlockedTitle": "Generierung blockiert — bitte zuerst diese Probleme beheben:",
     "dubbingRowSpeakerPlaceholder": "Sprecher (z. B. Erzähler)",
-    "dubbingRowRefAudioPlaceholder": "Zeilen-Referenz-Audio WAV..."
+    "dubbingRowRefAudioPlaceholder": "Zeilen-Referenz-Audio WAV...",
+    "dubRegenerateSelectedBtn": "Neu generieren",
+    "dubRegenerateSelectedTooltip": "Ausgewählte Zeilen ohne Audio-Cache neu synthetisieren",
+    "dubbingApplyDefaultVoiceBtn": "Standardstimme",
+    "dubbingApplyDefaultVoiceTooltip": "Ausgewählte Zeilen auf Standardstimme zurücksetzen",
+    "dubbingAppliedDefaultVoiceStatus": "Standardstimme ({{voice}}) auf {{count}} Zeile(n) angewendet."
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -1700,7 +1705,24 @@
     "speechCollapseStuttersDesc": "Fasst 3+ identische aufeinanderfolgende Wörter zu einem Wort zusammen",
     "speechCustomWordsLabel": "Eigenes Wörterbuch & Toleranz",
     "speechCustomWordsDesc": "Kommagetrennte Fachbegriffe für phonetische & Levenshtein-Korrektur",
-    "speechWordThresholdLabel": "Treffertoleranz:"
+    "speechWordThresholdLabel": "Treffertoleranz:",
+    "ttsEnginePresetLabel": "Engine-Schnellauswahl",
+    "ttsEnginePresetDesc": "Empfohlenes Backend und Hardware-Setup mit einem Klick anwenden",
+    "ttsResetEngineBtn": "Engine zurücksetzen",
+    "ttsResetEngineTooltip": "Erweiterte Parameter der aktiven TTS-Engine auf Standardwerte zurücksetzen",
+    "ttsPreferAudiocppLabel": "audio.cpp-Runtime bevorzugen",
+    "ttsPreferAudiocppDesc": "Native C++-GGUF-Runtime automatisch nutzen, sofern Engine und Optionen unterstützt werden",
+    "runtimeGpuDeviceLabel": "CUDA-GPU-Gerät",
+    "runtimeGpuDeviceDesc": "Bestimmte CUDA-GPU auswählen oder automatische Erkennung beibehalten",
+    "runtimeGpuAutoOption": "Automatisch (Primäre GPU)",
+    "ttsAudiocppGgufModelLabel": "GGUF-Modelldatei",
+    "ttsAudiocppAutoModelOption": "Automatisch (Drama 3 Standard)",
+    "ttsAudiocppQuickPresetsLabel": "Schnellvorlagen Stimmbeschreibung",
+    "audiocppPresetDeepMale": "Männlich tief",
+    "audiocppPresetNarratorMale": "Männlicher Sprecher",
+    "audiocppPresetSoftFemale": "Weiblich sanft",
+    "audiocppPresetCheerfulFemale": "Weiblich fröhlich",
+    "audiocppPresetWhisper": "Flüstern"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur ausführbaren Datei tesseract.exe.",
@@ -4233,6 +4255,10 @@
     "dramaDownloaded": "{{file}} heruntergeladen ({{size}}).",
     "checkAllHint": "FFmpeg, GPU/CUDA, Python-Adapter, audio.cpp und heruntergeladene Modelle gebündelt prüfen.",
     "checkAllBtn": "Alle Anforderungen prüfen",
-    "checkAllSummaryTitle": "Umgebungs- & Anforderungsbericht"
+    "checkAllSummaryTitle": "Umgebungs- & Anforderungsbericht",
+    "exportDiagnostics": "Diagnose exportieren",
+    "diagnosticsExported": "Bereinigter Laufzeit-Diagnosebericht (JSON) exportiert.",
+    "downloadMissing": "Fehlende laden ({{count}})",
+    "allModelsInstalled": "Alle herunterladbaren Katalogmodelle sind bereits installiert."
   }
 }

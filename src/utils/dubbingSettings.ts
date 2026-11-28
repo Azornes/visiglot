@@ -455,6 +455,7 @@ export function buildDubbingTtsOptions(
     latency: tts.fish_latency || null,
     useMemoryCache: tts.fish_use_memory_cache ?? false,
     useLocal: tts.fish_use_local ?? true,
+    preferAudiocpp: tts.prefer_audiocpp ?? true,
     torchCompile: tts.use_torch_compile ?? false,
     languageCode: tts.gemini_language_code || null,
     extraReferences: extraRefs.length > 0 ? extraRefs : null,
@@ -505,4 +506,127 @@ export function hasUpToDateDubbedAudio(
 ): boolean {
   if (!entry.audio_file?.trim() || !entry.generation_fingerprint?.trim()) return false;
   return entry.generation_fingerprint === buildDubbingRowFingerprint(entry, settings, modelRevision);
+}
+
+export type TtsEnginePresetId =
+  | 'gemini-api'
+  | 'dots-cpu'
+  | 'dots-cuda'
+  | 'fish-local'
+  | 'fish-server'
+  | 'voxcpm-cpu'
+  | 'voxcpm-cuda'
+  | 'audiocpp-native';
+
+export const TTS_ENGINE_PRESETS: ReadonlyArray<{
+  value: TtsEnginePresetId;
+  backend: string;
+  label: string;
+}> = [
+  { value: 'audiocpp-native', backend: 'audiocpp', label: 'Drama 3 · audio.cpp (GGUF)' },
+  { value: 'dots-cuda', backend: 'dots-tts', label: 'dots.tts · CUDA' },
+  { value: 'dots-cpu', backend: 'dots-tts', label: 'dots.tts · CPU' },
+  { value: 'fish-local', backend: 'fish-speech', label: 'Fish Speech S2 · Local' },
+  { value: 'fish-server', backend: 'fish-speech', label: 'Fish Speech S2 · HTTP Server' },
+  { value: 'voxcpm-cuda', backend: 'voxcpm', label: 'VoxCPM 2 · CUDA' },
+  { value: 'voxcpm-cpu', backend: 'voxcpm', label: 'VoxCPM 2 · CPU' },
+  { value: 'gemini-api', backend: 'gemini-tts', label: 'Gemini TTS API' },
+];
+
+export const AUDIOCPP_VOICE_PRESETS: ReadonlyArray<{
+  labelKey: string;
+  defaultLabel: string;
+  prompt: string;
+}> = [
+  { labelKey: 'settings.audiocppPresetDeepMale', defaultLabel: 'Deep Male', prompt: 'male, deep voice, calm' },
+  { labelKey: 'settings.audiocppPresetNarratorMale', defaultLabel: 'Male Narrator', prompt: 'male, warm narrator, natural pace' },
+  { labelKey: 'settings.audiocppPresetSoftFemale', defaultLabel: 'Soft Female', prompt: 'female, soft gentle voice, high pitch' },
+  { labelKey: 'settings.audiocppPresetCheerfulFemale', defaultLabel: 'Cheerful Female', prompt: 'female, energetic, cheerful' },
+  { labelKey: 'settings.audiocppPresetWhisper', defaultLabel: 'Whisper', prompt: 'whispering' },
+];
+
+export function applyTtsEnginePresetToTtsSettings(
+  preset: TtsEnginePresetId
+): Partial<TtsSettings> {
+  switch (preset) {
+    case 'gemini-api':
+      return { active_provider: 'gemini-tts' };
+    case 'dots-cpu':
+      return { active_provider: 'dots-tts', use_gpu: false };
+    case 'dots-cuda':
+      return { active_provider: 'dots-tts', use_gpu: true };
+    case 'fish-local':
+      return { active_provider: 'fish-speech', fish_use_local: true, use_gpu: true };
+    case 'fish-server':
+      return { active_provider: 'fish-speech', fish_use_local: false };
+    case 'voxcpm-cpu':
+      return { active_provider: 'voxcpm', use_gpu: false };
+    case 'voxcpm-cuda':
+      return { active_provider: 'voxcpm', use_gpu: true };
+    case 'audiocpp-native':
+      return { active_provider: 'audiocpp', prefer_audiocpp: true, use_gpu: true };
+  }
+}
+
+export function resetActiveTtsBackendSettings(current: TtsSettings): Partial<TtsSettings> {
+  const provider = (current.active_provider || '').toLowerCase();
+  if (provider.includes('dots')) {
+    return {
+      quality_preset: 'balanced',
+      dots_num_steps: 4,
+      dots_guidance_scale: 1.2,
+      dots_speaker_scale: 1.0,
+      dots_ode_method: 'euler',
+      dots_template_name: 'tts',
+      dots_language: '',
+      dots_normalize_text: true,
+      seed: null,
+    };
+  }
+  if (provider.includes('fish')) {
+    return {
+      quality_preset: 'balanced',
+      fish_use_local: true,
+      fish_api_url: 'http://127.0.0.1:8080',
+      fish_reference_id: '',
+      fish_latency: 'normal',
+      fish_chunk_length: 300,
+      fish_max_new_tokens: 1024,
+      fish_repetition_penalty: 1.1,
+      fish_use_memory_cache: false,
+      temperature: 0.8,
+      top_p: 0.8,
+      seed: null,
+    };
+  }
+  if (provider.includes('voxcpm')) {
+    return {
+      quality_preset: 'balanced',
+      voxcpm_cfg_value: 2.0,
+      voxcpm_inference_timesteps: 10,
+      voxcpm_denoise: false,
+      voxcpm_retry_badcase: true,
+      voxcpm_normalize_text: true,
+      voxcpm_cloning_mode: 'continuation',
+      seed: null,
+    };
+  }
+  if (provider.includes('audiocpp') || provider.includes('drama')) {
+    return {
+      quality_preset: 'balanced',
+      audiocpp_backend: 'cuda',
+      prefer_audiocpp: true,
+      cpu_expert_layers: 0,
+      temperature: 1.0,
+      top_p: 0.9,
+      top_k: 30,
+      seed: null,
+    };
+  }
+  return {
+    gemini_language_code: '',
+    temperature: 0.8,
+    top_p: 0.8,
+    seed: null,
+  };
 }
