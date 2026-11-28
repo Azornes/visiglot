@@ -41,7 +41,7 @@ export const SubtitleTimeShiftBar: React.FC<SubtitleTimeShiftBarProps> = ({
   return (
     <div
       data-testid="subtitles-tools-drawer"
-      className="bg-[var(--bg-card)] border border-[var(--border)] rounded-lg p-2.5 flex flex-col gap-2 shrink-0 text-xs"
+      className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2 flex flex-col gap-2 shrink-0 text-xs"
     >
       {/* Row 1: Time Shift ±ms & Shared TM Pre-fill */}
       <div className="flex flex-wrap items-center justify-between gap-2">

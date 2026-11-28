@@ -1436,7 +1436,7 @@ export const SubtitleView = memo(({
 
   return (
     <div
-      className="flex flex-col h-full overflow-hidden p-3 gap-2.5 relative"
+      className="flex flex-col h-full overflow-hidden p-0 gap-0 relative"
       onDragEnter={handleHtml5DragEnter}
       onDragOver={handleHtml5DragOver}
       onDragLeave={handleHtml5DragLeave}
@@ -1754,7 +1754,7 @@ export const SubtitleView = memo(({
           qaIssuesByRow={qaIssuesByRow}
         />
       ) : (
-        <div className="flex-1 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">
+        <div className="flex-1 m-3 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">
           <div className="stat-icon-wrap" style={{ width: '44px', height: '44px' }}>
             <FileText size={22} color="var(--accent)" />
           </div>

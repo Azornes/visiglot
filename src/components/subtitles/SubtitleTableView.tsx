@@ -426,7 +426,7 @@ export const SubtitleTableView = memo(({
           e.preventDefault();
         }
       }}
-      className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col focus:outline-none focus:border-[var(--accent)] shadow-sm"
+      className="flex-1 bg-[var(--bg)] overflow-hidden flex flex-col focus:outline-none"
     >
       {/* Table Header (Agent Monitor Style) */}
       <div
