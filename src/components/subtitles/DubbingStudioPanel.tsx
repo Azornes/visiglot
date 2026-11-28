@@ -276,7 +276,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   return (
     <div
       data-testid="subtitles-dubbing-panel"
-      className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2.5 flex flex-col gap-2.5 shrink-0 text-xs"
+      className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2 flex flex-col gap-2 shrink-0 max-h-[42vh] overflow-y-auto text-xs"
     >
       {/* Header & Generation Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
