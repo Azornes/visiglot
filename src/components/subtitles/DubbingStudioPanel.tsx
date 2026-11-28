@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   Activity,
   AlertTriangle,
   Archive,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eraser,
   FileAudio,
@@ -205,6 +206,20 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   const [showTimingAssistant, setShowTimingAssistant] = useState(false);
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<'timeline' | 'row' | 'speakers' | 'export' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'rows' | 'qa' | 'project' | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const close = () => setOpenMenu(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [openMenu]);
+
+  const toggleSubTab = (tab: 'timeline' | 'row' | 'speakers' | 'export') => {
+    setOpenMenu(null);
+    setActiveSubTab((prev) => (prev === tab ? null : tab));
+  };
 
   const batchGroups = useMemo(() => collectBatchAudioGroups(project.entries), [project.entries]);
   const failedCount = useMemo(
@@ -276,50 +291,32 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   return (
     <div
       data-testid="subtitles-dubbing-panel"
-      className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2 flex flex-col gap-2 shrink-0 max-h-[42vh] overflow-y-auto text-xs"
+      className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2 flex flex-col gap-2 shrink-0 text-xs relative"
     >
-      {/* Header & Generation Controls */}
+      {/* Compact Primary Strip: Status + Core Generation + Sub-Panel Tabs + Compact Menus */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Sparkles size={15} className="text-[var(--accent)] shrink-0" />
-          <span className="font-semibold text-[var(--fg-heading)]">
-            {t('subtitles.dubbingStudioTitle')}
-          </span>
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <Sparkles size={14} className="text-[var(--accent)] shrink-0" />
+            <span className="font-semibold text-[var(--fg-heading)]">
+              {t('subtitles.dubbingStudioTitle')}
+            </span>
+          </div>
+
           <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] font-mono text-[var(--fg-dim)]">
             {settings.tts.active_provider || 'gemini-tts'} / {settings.tts.voice || 'Kore'}
           </span>
+
           <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] font-mono text-[var(--c-working)]">
             {t('subtitles.dubbingStatsBadge', {
               dubbed: timeline.dubbedCount,
               total: project.entries.length,
             })}
           </span>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="subtitles-dub-selected-btn"
-            disabled={isDubbing || selectedIndices.length === 0}
-            onClick={onDubSelected}
-            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
-          >
-            <Mic size={12} className="text-[var(--accent)]" />
-            <span>{t('subtitles.dubSelectedBtn')}</span>
-          </button>
+          <div className="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:block" />
 
-          <button
-            type="button"
-            data-testid="subtitles-regenerate-selected-btn"
-            disabled={isDubbing || selectedIndices.length === 0}
-            onClick={onRegenerateSelected}
-            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
-            title={t('subtitles.dubRegenerateSelectedTooltip')}
-          >
-            <RotateCcw size={12} className="text-[var(--c-processing)]" />
-            <span>{t('subtitles.dubRegenerateSelectedBtn')}</span>
-          </button>
-
+          {/* Core Generation Buttons */}
           <button
             type="button"
             data-testid="subtitles-dub-remaining-btn"
@@ -331,126 +328,42 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
             <span>{t('subtitles.dubRemainingBtn')}</span>
           </button>
 
+          <button
+            type="button"
+            data-testid="subtitles-dub-selected-btn"
+            disabled={isDubbing || selectedIndices.length === 0}
+            onClick={onDubSelected}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+          >
+            <Mic size={12} className="text-[var(--accent)]" />
+            <span>{t('subtitles.dubSelectedBtn')}</span>
+          </button>
+
           {settings.tts.active_provider?.toLowerCase().includes('gemini') && (
             <button
               type="button"
               data-testid="subtitles-dub-batch-gemini-btn"
               disabled={isDubbing || selectedIndices.length === 0}
               onClick={onDubBatchGemini}
-              className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+              className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
             >
               <Wand2 size={12} />
               <span>{t('subtitles.dubBatchGeminiBtn')}</span>
             </button>
           )}
 
-          {batchGroups.length > 0 && (
-            <>
-              <button
-                type="button"
-                disabled={isDubbing}
-                onClick={() => onSplitBatchAudio(true)}
-                className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-                title={t('subtitles.dubbingSplitBatchAlignTooltip')}
-              >
-                <Scissors size={12} />
-                <span>{t('subtitles.dubbingSplitBatchAlignBtn')}</span>
-              </button>
-              <button
-                type="button"
-                disabled={isDubbing}
-                onClick={() => onSplitBatchAudio(false)}
-                className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-                title={t('subtitles.dubbingSplitBatchSilenceTooltip')}
-              >
-                <Scissors size={12} />
-                <span>{t('subtitles.dubbingSplitBatchSilenceBtn')}</span>
-              </button>
-            </>
+          {failedCount > 0 && (
+            <button
+              type="button"
+              disabled={isDubbing}
+              onClick={onRetryFailed}
+              className="btn-secondary !py-1 !px-2 text-[11px]"
+              style={{ color: 'var(--c-errored)', borderColor: 'color-mix(in srgb, var(--c-errored) 45%, var(--border))' }}
+            >
+              <RefreshCw size={12} />
+              <span>{t('subtitles.dubbingRetryFailedBtn', { count: failedCount })}</span>
+            </button>
           )}
-
-          <button
-            type="button"
-            disabled={isDubbing || failedCount === 0}
-            onClick={onRetryFailed}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <RefreshCw size={12} />
-            <span>{t('subtitles.dubbingRetryFailedBtn', { count: failedCount })}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isDubbing || selectedIndices.length === 0}
-            onClick={onApplyDefaultVoice}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-            title={t('subtitles.dubbingApplyDefaultVoiceTooltip')}
-          >
-            <UserCheck size={12} />
-            <span>{t('subtitles.dubbingApplyDefaultVoiceBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isDubbing || selectedIndices.length === 0}
-            onClick={onClearSelectedAudio}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <Eraser size={12} />
-            <span>{t('subtitles.dubbingClearSelectedAudioBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isDubbing}
-            onClick={() => onInsertRow(true)}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <Plus size={12} />
-            <span>{t('subtitles.dubbingInsertAboveBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isDubbing}
-            onClick={() => onInsertRow(false)}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <Plus size={12} />
-            <span>{t('subtitles.dubbingInsertBelowBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={project.entries.length === 0}
-            onClick={() => setShowTimingAssistant(true)}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <Clock size={12} />
-            <span>{t('subtitles.dubbingTimingAssistantBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={project.entries.length === 0}
-            onClick={() => setShowQualityReview(true)}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <AlertTriangle size={12} className="text-[var(--c-awaiting_permission)]" />
-            <span>{t('subtitles.dubbingQualityReviewBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onRefreshAssetReport();
-              setShowAssetsModal(true);
-            }}
-            className="btn-secondary !py-1 !px-2 text-[11px]"
-          >
-            <FolderSearch size={12} />
-            <span>{t('subtitles.dubbingAssetsBtn')}</span>
-          </button>
 
           {isDubbing && (
             <>
@@ -473,6 +386,299 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
               </button>
             </>
           )}
+        </div>
+
+        {/* Right: Progressive Sub-Panel Tabs + 3 Clean Action Menus + Close */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)]">
+            <button
+              type="button"
+              onClick={() => toggleSubTab('timeline')}
+              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
+                activeSubTab === 'timeline'
+                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <Gauge size={12} className={timeline.overrunCount > 0 ? 'text-[var(--c-awaiting_permission)]' : 'text-[var(--accent)]'} />
+              <span>{t('subtitles.dubbingTabTimeline')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleSubTab('row')}
+              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
+                activeSubTab === 'row'
+                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <Sliders size={12} />
+              <span>{t('subtitles.dubbingTabRow', { row: selectedEntry?.index ?? 1 })}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleSubTab('speakers')}
+              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
+                activeSubTab === 'speakers'
+                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <Users size={12} />
+              <span>{t('subtitles.dubbingTabSpeakers', { count: speakers.length })}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleSubTab('export')}
+              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
+                activeSubTab === 'export'
+                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <FileAudio size={12} className="text-[var(--c-new)]" />
+              <span>{t('subtitles.dubbingTabExport')}</span>
+            </button>
+          </div>
+
+          {/* Menu 1: Row Operations */}
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'rows' ? null : 'rows'))}
+              className="btn-secondary !py-1 !px-2 text-[11px]"
+            >
+              <span>{t('subtitles.dubbingMenuRows')}</span>
+              <ChevronDown size={11} />
+            </button>
+            {openMenu === 'rows' && (
+              <div className="absolute end-0 top-full mt-1 z-50 w-56 rounded-lg border border-[var(--border-strong)] bg-[var(--menu-bg)] shadow-xl p-1 flex flex-col gap-0.5 text-[11px]">
+                <button
+                  type="button"
+                  data-testid="subtitles-regenerate-selected-btn"
+                  disabled={isDubbing || selectedIndices.length === 0}
+                  onClick={() => {
+                    onRegenerateSelected();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <RotateCcw size={12} className="text-[var(--c-processing)]" />
+                  <span>{t('subtitles.dubRegenerateSelectedBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDubbing || selectedIndices.length === 0}
+                  onClick={() => {
+                    onApplyDefaultVoice();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <UserCheck size={12} />
+                  <span>{t('subtitles.dubbingApplyDefaultVoiceBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDubbing || selectedIndices.length === 0}
+                  onClick={() => {
+                    onClearSelectedAudio();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <Eraser size={12} />
+                  <span>{t('subtitles.dubbingClearSelectedAudioBtn')}</span>
+                </button>
+                <div className="border-t border-[var(--border)] my-0.5" />
+                <button
+                  type="button"
+                  disabled={isDubbing}
+                  onClick={() => {
+                    onInsertRow(true);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <Plus size={12} />
+                  <span>{t('subtitles.dubbingInsertAboveBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDubbing}
+                  onClick={() => {
+                    onInsertRow(false);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <Plus size={12} />
+                  <span>{t('subtitles.dubbingInsertBelowBtn')}</span>
+                </button>
+                {batchGroups.length > 0 && (
+                  <>
+                    <div className="border-t border-[var(--border)] my-0.5" />
+                    <button
+                      type="button"
+                      disabled={isDubbing}
+                      onClick={() => {
+                        onSplitBatchAudio(true);
+                        setOpenMenu(null);
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                    >
+                      <Scissors size={12} />
+                      <span>{t('subtitles.dubbingSplitBatchAlignBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isDubbing}
+                      onClick={() => {
+                        onSplitBatchAudio(false);
+                        setOpenMenu(null);
+                      }}
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                    >
+                      <Scissors size={12} />
+                      <span>{t('subtitles.dubbingSplitBatchSilenceBtn')}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Menu 2: Timing, QA & Assets */}
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'qa' ? null : 'qa'))}
+              className="btn-secondary !py-1 !px-2 text-[11px]"
+            >
+              <span>{t('subtitles.dubbingMenuQa')}</span>
+              {assetReport && assetReport.missingCount > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--c-awaiting_permission)]" />
+              )}
+              <ChevronDown size={11} />
+            </button>
+            {openMenu === 'qa' && (
+              <div className="absolute end-0 top-full mt-1 z-50 w-52 rounded-lg border border-[var(--border-strong)] bg-[var(--menu-bg)] shadow-xl p-1 flex flex-col gap-0.5 text-[11px]">
+                <button
+                  type="button"
+                  disabled={project.entries.length === 0}
+                  onClick={() => {
+                    setShowTimingAssistant(true);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <Clock size={12} />
+                  <span>{t('subtitles.dubbingTimingAssistantBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={project.entries.length === 0}
+                  onClick={() => {
+                    setShowQualityReview(true);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <AlertTriangle size={12} className="text-[var(--c-awaiting_permission)]" />
+                  <span>{t('subtitles.dubbingQualityReviewBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRefreshAssetReport();
+                    setShowAssetsModal(true);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start cursor-pointer"
+                >
+                  <FolderSearch size={12} />
+                  <span>{t('subtitles.dubbingAssetsBtn')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Menu 3: Project, Package & Orphan Cleanup */}
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setOpenMenu((m) => (m === 'project' ? null : 'project'))}
+              className="btn-secondary !py-1 !px-2 text-[11px]"
+            >
+              <span>{t('subtitles.dubbingMenuProject')}</span>
+              <ChevronDown size={11} />
+            </button>
+            {openMenu === 'project' && (
+              <div className="absolute end-0 top-full mt-1 z-50 w-52 rounded-lg border border-[var(--border-strong)] bg-[var(--menu-bg)] shadow-xl p-1 flex flex-col gap-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSaveDubbingProject();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start cursor-pointer"
+                >
+                  <Archive size={12} />
+                  <span>{t('subtitles.dubbingSaveProjectBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLoadDubbingProject();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start cursor-pointer"
+                >
+                  <FolderOpen size={12} />
+                  <span>{t('subtitles.dubbingLoadProjectBtn')}</span>
+                </button>
+                <div className="border-t border-[var(--border)] my-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExportDubbingPackage();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start cursor-pointer"
+                >
+                  <FolderArchive size={12} />
+                  <span>{t('subtitles.dubbingExportPackageBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onImportDubbingPackage();
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start cursor-pointer"
+                >
+                  <FolderArchive size={12} />
+                  <span>{t('subtitles.dubbingImportPackageBtn')}</span>
+                </button>
+                <div className="border-t border-[var(--border)] my-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCleanupOrphans();
+                    setOpenMenu(null);
+                  }}
+                  title={t('subtitles.dubbingCleanupOrphansTooltip')}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start text-[var(--c-awaiting_permission)] cursor-pointer"
+                >
+                  <Trash2 size={12} />
+                  <span>{t('subtitles.dubbingCleanupOrphansBtn')}</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -485,7 +691,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
         </div>
       </div>
 
-      {/* Pre-flight Validation Alert */}
+      {/* Contextual Alerts & Live Queue Progress */}
       {validationErrors.length > 0 && (
         <div
           role="alert"
@@ -512,7 +718,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
         </div>
       )}
 
-      {/* Autosave Recovery Banner */}
       {hasAutosaveRecovery && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[11px]">
           <span className="text-[var(--fg-heading)] font-medium">
@@ -537,7 +742,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
         </div>
       )}
 
-      {/* Live Generation Phase Bar */}
       {(isDubbing || phaseEvent) && (
         <div className="flex flex-col gap-1 bg-[var(--panel)] border border-[var(--border)] rounded-md p-2">
           <div className="flex items-center justify-between text-[11px]">
@@ -554,496 +758,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
         </div>
       )}
 
-      {/* Timeline Strip + Quality Overview */}
-      {timeline.blocks.length > 0 && (
-        <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2 flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
-              <Gauge size={13} className="text-[var(--accent)]" />
-              <span>{t('subtitles.dubbingTimelineTitle')}</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--fg-dim)]">
-              <span>
-                {t('subtitles.dubbingTimelineDuration', {
-                  sec: timeline.totalDurationSec.toFixed(1),
-                })}
-              </span>
-              {audioQa.avgLufs !== null && (
-                <span>
-                  LUFS: <strong className="text-[var(--fg)]">{audioQa.avgLufs}</strong>
-                </span>
-              )}
-              {audioQa.avgVerificationPct !== null && (
-                <span>
-                  ASR: <strong className="text-[var(--c-working)]">{audioQa.avgVerificationPct}%</strong>
-                </span>
-              )}
-              {timeline.overrunCount > 0 && (
-                <span className="text-[var(--c-awaiting_permission)]">
-                  {t('subtitles.dubbingOverrunsCount', { count: timeline.overrunCount })}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div
-            data-testid="subtitles-dubbing-timeline"
-            className="relative h-7 rounded bg-[var(--control-bg)] border border-[var(--border)] overflow-hidden"
-          >
-            {timeline.blocks.slice(0, 120).map((block) => {
-              const total = Math.max(0.1, timeline.totalDurationSec);
-              const leftPct = (block.startSec / total) * 100;
-              const widthPct = Math.max(0.8, ((block.endSec - block.startSec) / total) * 100);
-              const colorVar = !block.hasAudio
-                ? 'var(--border-strong)'
-                : block.timingQuality === 'too-long' || block.audioQuality === 'critical'
-                  ? 'var(--c-errored)'
-                  : block.timingQuality === 'needs-speedup' || block.hasOverlap
-                    ? 'var(--c-awaiting_permission)'
-                    : 'var(--c-working)';
-              return (
-                <button
-                  key={block.rowKey}
-                  type="button"
-                  onClick={() => onJumpToRow(block.index)}
-                  title={`#${block.index} (${block.speaker}) ${block.slotSec.toFixed(2)}s${block.audioSec ? ` / ${block.audioSec.toFixed(2)}s` : ''}`}
-                  style={{
-                    left: `${leftPct}%`,
-                    width: `${widthPct}%`,
-                    backgroundColor: colorVar,
-                  }}
-                  className="absolute top-1 bottom-1 rounded-sm opacity-85 hover:opacity-100 transition cursor-pointer"
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Middle Grid: Speaker Bulk Mapping + Selected Row QA / Takes / ASR Diff */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-        {/* Bulk Speaker -> Voice / Profile Mapping */}
-        <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2.5 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-[var(--fg-heading)] flex items-center gap-1.5 text-[11.5px]">
-              <Users size={13} className="text-[var(--accent)]" />
-              <span>{t('subtitles.dubbingSpeakerMappingTitle')}</span>
-            </span>
-            <span className="text-[10.5px] text-[var(--fg-dim)]">
-              {t('subtitles.dubbingSpeakersDetected', { count: speakers.length })}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            <select
-              data-testid="dubbing-speaker-select"
-              value={activeSpeaker}
-              onChange={(e) => setSelectedSpeaker(e.target.value)}
-              className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-            >
-              {speakers.map((sp) => (
-                <option key={sp.speaker} value={sp.speaker}>
-                  {sp.speaker} ({sp.count})
-                </option>
-              ))}
-            </select>
-
-            <select
-              data-testid="dubbing-profile-select"
-              value={mapProfileId}
-              onChange={(e) => setMapProfileId(e.target.value)}
-              className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-            >
-              <option value="">{t('subtitles.dubbingNoVoiceProfileOption')}</option>
-              {voiceProfiles.map((vp) => (
-                <option key={vp.id} value={vp.id}>
-                  {vp.name} ({vp.voice_name})
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="text"
-              value={mapVoiceName}
-              onChange={(e) => setMapVoiceName(e.target.value)}
-              placeholder={t('subtitles.dubbingVoicePlaceholder')}
-              className="form-input text-[11px] px-2 py-1"
-            />
-
-            <input
-              type="text"
-              value={mapStylePrompt}
-              onChange={(e) => setMapStylePrompt(e.target.value)}
-              placeholder={t('subtitles.dubbingStylePlaceholder')}
-              className="form-input text-[11px] px-2 py-1"
-            />
-          </div>
-
-          <button
-            type="button"
-            data-testid="dubbing-apply-speaker-mapping-btn"
-            onClick={handleApplySpeakerMapping}
-            className="btn-secondary !py-1 !px-2.5 text-[11px] self-start"
-          >
-            <CheckCircle2 size={12} className="text-[var(--c-working)]" />
-            <span>{t('subtitles.dubbingApplySpeakerMapping')}</span>
-          </button>
-        </div>
-
-        {/* Active Row Inspector: Takes A/B + Fit + ASR Verify Diff + Alignment */}
-        <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2.5 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[var(--fg-heading)] text-[11.5px]">
-              {selectedEntry
-                ? t('subtitles.dubbingRowInspectorTitle', { row: selectedEntry.index })
-                : t('subtitles.dubbingNoRowSelected')}
-            </span>
-            {selectedEntry?.audio_lufs !== undefined && selectedEntry?.audio_lufs !== null && (
-              <span className="text-[10.5px] font-mono text-[var(--fg-dim)]">
-                {selectedEntry.audio_duration?.toFixed(2)}s | {selectedEntry.audio_lufs.toFixed(1)} LUFS | {selectedEntry.timing_quality || 'ok'}
-              </span>
-            )}
-          </div>
-
-          {selectedEntry && (
-            <>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={!selectedEntry.audio_file}
-                  onClick={() =>
-                    playingRowIndex === selectedEntry.index
-                      ? onStopPlayback()
-                      : onPlayRowAudio(selectedEntry.index)
-                  }
-                  className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-                >
-                  {playingRowIndex === selectedEntry.index ? (
-                    <Square size={11} />
-                  ) : (
-                    <Play size={11} className="text-[var(--c-working)]" />
-                  )}
-                  <span>
-                    {playingRowIndex === selectedEntry.index
-                      ? t('subtitles.stopBtn')
-                      : t('subtitles.dubbingPlayAudioBtn')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedEntry.audio_file}
-                  onClick={() => onFitRowToSlot(selectedEntry.index)}
-                  className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-                >
-                  <Sliders size={11} />
-                  <span>{t('subtitles.dubbingFitSlotBtn')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="dubbing-verify-asr-btn"
-                  disabled={!selectedEntry.audio_file}
-                  onClick={() => onVerifyRowAsr(selectedEntry.index)}
-                  className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-                >
-                  <CheckCircle2 size={11} className="text-[var(--accent)]" />
-                  <span>{t('subtitles.dubbingVerifyAsrBtn')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="dubbing-align-row-btn"
-                  disabled={!selectedEntry.audio_file}
-                  onClick={() => onAlignRow(selectedEntry.index)}
-                  className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-                >
-                  <Activity size={11} />
-                  <span>{t('subtitles.dubbingAlignWordsBtn')}</span>
-                </button>
-              </div>
-
-              {/* Per-Row Speaker / Voice / Reference / Style Overrides */}
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  type="text"
-                  value={selectedEntry.speaker ?? ''}
-                  onChange={(e) =>
-                    onUpdateRowDubbingMeta(selectedEntry.index, {
-                      speaker: e.target.value || null,
-                    })
-                  }
-                  placeholder={t('subtitles.dubbingRowSpeakerPlaceholder')}
-                  className="form-input text-[11px] px-2 py-1"
-                />
-                <input
-                  type="text"
-                  value={selectedEntry.voice_name ?? ''}
-                  onChange={(e) =>
-                    onUpdateRowDubbingMeta(selectedEntry.index, {
-                      voice_name: e.target.value || null,
-                    })
-                  }
-                  placeholder={t('subtitles.dubbingVoicePlaceholder')}
-                  className="form-input text-[11px] px-2 py-1"
-                />
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text"
-                    value={selectedEntry.reference_audio_path ?? ''}
-                    onChange={(e) =>
-                      onUpdateRowDubbingMeta(selectedEntry.index, {
-                        reference_audio_path: e.target.value || null,
-                      })
-                    }
-                    placeholder={t('subtitles.dubbingRowRefAudioPlaceholder')}
-                    className="form-input text-[11px] px-2 py-1 flex-1 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const picked = await open({
-                        multiple: false,
-                        filters: [
-                          { name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] },
-                        ],
-                      });
-                      if (typeof picked === 'string' && picked.trim()) {
-                        onUpdateRowDubbingMeta(selectedEntry.index, {
-                          reference_audio_path: picked.trim(),
-                        });
-                      }
-                    }}
-                    className="btn-secondary !py-1 !px-1.5 shrink-0"
-                    title={t('subtitles.browse')}
-                  >
-                    <FolderOpen size={11} />
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={selectedEntry.style_prompt ?? ''}
-                  onChange={(e) =>
-                    onUpdateRowDubbingMeta(selectedEntry.index, {
-                      style_prompt: e.target.value || null,
-                    })
-                  }
-                  placeholder={t('subtitles.dubbingStylePlaceholder')}
-                  className="form-input text-[11px] px-2 py-1"
-                />
-              </div>
-
-              {selectedWordDiff && (
-                <div className="bg-[var(--control-bg)] border border-[var(--border)] rounded p-1.5 text-[11px]">
-                  <div className="flex items-center justify-between mb-0.5 text-[10px] text-[var(--fg-dim)]">
-                    <span>{t('subtitles.dubbingAsrWordDiffLabel')}</span>
-                    <span className="font-mono font-semibold text-[var(--fg-heading)]">
-                      {selectedWordDiff.similarityPct}%
-                    </span>
-                  </div>
-                  <div className="leading-relaxed">
-                    {selectedWordDiff.segments.map((seg, i) => (
-                      <span
-                        key={i}
-                        className={
-                          seg.type === 'changed'
-                            ? 'underline decoration-[var(--c-errored)] text-[var(--c-awaiting_permission)] font-medium'
-                            : 'text-[var(--fg)]'
-                        }
-                      >
-                        {seg.text}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {selectedEntry.alignment && selectedEntry.alignment.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {selectedEntry.alignment.slice(0, 12).map((span, idx) => (
-                    <span
-                      key={idx}
-                      className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10px] font-mono text-[var(--fg-dim)]"
-                    >
-                      {span.text} [{span.startTime.toFixed(2)}s]
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {selectedTakes.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-[10.5px] text-[var(--fg-dim)] flex items-center gap-1">
-                    <History size={11} />
-                    <span>{t('subtitles.dubbingTakesLabel')}:</span>
-                  </span>
-                  {selectedTakes.map((take, idx) => (
-                    <button
-                      key={take.audioFile}
-                      type="button"
-                      onClick={() => onRestoreTake(selectedEntry.index, take)}
-                      className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
-                        selectedEntry.audio_file === take.audioFile
-                          ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-semibold'
-                          : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
-                      }`}
-                    >
-                      {take.label || `#${idx + 1}`}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Export Mix / Video + Project / Package Controls */}
-      <div className="bg-[var(--panel)] border border-[var(--border)] rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <label className="inline-flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={smartPlacement}
-              onChange={(e) => setSmartPlacement(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
-            <span>{t('subtitles.dubbingSmartPlacement')}</span>
-          </label>
-          <label className="inline-flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={normalizeLoudness}
-              onChange={(e) => setNormalizeLoudness(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
-            <span>LUFS</span>
-          </label>
-          <input
-            type="number"
-            min={-30}
-            max={-8}
-            step={1}
-            value={targetLufs}
-            onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
-            className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
-            aria-label={t('subtitles.dubbingTargetLufsAria')}
-          />
-          <label className="inline-flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={normalizePerClip}
-              onChange={(e) => setNormalizePerClip(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
-            <span>{t('subtitles.dubbingNormalizePerClip')}</span>
-          </label>
-          <span className="text-[var(--fg-dim)]">fade {clipFadeMs}ms:</span>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={clipFadeMs}
-            onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
-            className="form-input w-12 text-center font-mono !py-0.5 !px-1 text-[11px]"
-          />
-          <span className="text-[var(--fg-dim)]">max speed:</span>
-          <input
-            type="number"
-            min={1}
-            max={3}
-            step={0.05}
-            value={maxSpeedup}
-            onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
-            className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
-          />
-          <select
-            value={audioMixMode}
-            onChange={(e) => setAudioMixMode(e.target.value as 'duck' | 'mix' | 'replace')}
-            className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5"
-          >
-            <option value="duck">{t('subtitles.dubbingMixDuck')}</option>
-            <option value="mix">{t('subtitles.dubbingMixOverlay')}</option>
-            <option value="replace">{t('subtitles.dubbingMixReplace')}</option>
-          </select>
-          <input
-            type="number"
-            min={0}
-            max={2}
-            step={0.05}
-            value={originalVolume}
-            onChange={(e) => setOriginalVolume(Number(e.target.value) || 0.75)}
-            className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
-            title={t('subtitles.dubbingOriginalVolumeLabel')}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="dubbing-export-audio-btn"
-            disabled={timeline.dubbedCount === 0}
-            onClick={() => onExportDubbedAudio(buildExportOpts())}
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <FileAudio size={12} className="text-[var(--accent)]" />
-            <span>{t('subtitles.dubbingExportAudioBtn')}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="dubbing-export-video-btn"
-            disabled={timeline.dubbedCount === 0}
-            onClick={() =>
-              onExportDubbedVideo({
-                ...buildExportOpts(),
-                audioMixMode,
-                originalAudioVolume: originalVolume,
-              })
-            }
-            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
-          >
-            <FileVideo size={12} className="text-[var(--c-new)]" />
-            <span>{t('subtitles.dubbingExportVideoBtn')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onSaveDubbingProject}
-            className="btn-secondary !py-1 !px-2 text-[11px]"
-          >
-            <Archive size={12} />
-            <span>{t('subtitles.dubbingSaveProjectBtn')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onLoadDubbingProject}
-            className="btn-secondary !py-1 !px-2 text-[11px]"
-          >
-            <span>{t('subtitles.dubbingLoadProjectBtn')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onExportDubbingPackage}
-            className="btn-secondary !py-1 !px-2 text-[11px]"
-          >
-            <FolderArchive size={12} />
-            <span>{t('subtitles.dubbingExportPackageBtn')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onImportDubbingPackage}
-            className="btn-secondary !py-1 !px-2 text-[11px]"
-          >
-            <span>{t('subtitles.dubbingImportPackageBtn')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onCleanupOrphans}
-            className="btn-secondary !py-1 !px-2 text-[11px]"
-            title={t('subtitles.dubbingCleanupOrphansTooltip')}
-          >
-            <Trash2 size={12} />
-            <span>{t('subtitles.dubbingCleanupOrphansBtn')}</span>
-          </button>
-        </div>
-      </div>
-
       {assetReport && assetReport.missingCount > 0 && (
         <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--c-awaiting_permission)] px-1">
           <span>
@@ -1059,6 +773,460 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
           >
             {t('subtitles.dubbingRelinkAssetBtn')}
           </button>
+        </div>
+      )}
+
+      {/* Expandable Focused Drawer (only 1 shown when chosen) */}
+      {activeSubTab && (
+        <div className="max-h-[36vh] overflow-y-auto pt-1">
+          {activeSubTab === 'timeline' && timeline.blocks.length > 0 && (
+            <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2 flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
+                  <Gauge size={13} className="text-[var(--accent)]" />
+                  <span>{t('subtitles.dubbingTimelineTitle')}</span>
+                </span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--fg-dim)]">
+                  <span>
+                    {t('subtitles.dubbingTimelineDuration', {
+                      sec: timeline.totalDurationSec.toFixed(1),
+                    })}
+                  </span>
+                  {audioQa.avgLufs !== null && (
+                    <span>
+                      LUFS: <strong className="text-[var(--fg)]">{audioQa.avgLufs}</strong>
+                    </span>
+                  )}
+                  {audioQa.avgVerificationPct !== null && (
+                    <span>
+                      ASR: <strong className="text-[var(--c-working)]">{audioQa.avgVerificationPct}%</strong>
+                    </span>
+                  )}
+                  {timeline.overrunCount > 0 && (
+                    <span className="text-[var(--c-awaiting_permission)]">
+                      {t('subtitles.dubbingOverrunsCount', { count: timeline.overrunCount })}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div
+                data-testid="subtitles-dubbing-timeline"
+                className="relative h-7 rounded bg-[var(--control-bg)] border border-[var(--border)] overflow-hidden"
+              >
+                {timeline.blocks.slice(0, 120).map((block) => {
+                  const total = Math.max(0.1, timeline.totalDurationSec);
+                  const leftPct = (block.startSec / total) * 100;
+                  const widthPct = Math.max(0.8, ((block.endSec - block.startSec) / total) * 100);
+                  const colorVar = !block.hasAudio
+                    ? 'var(--border-strong)'
+                    : block.timingQuality === 'too-long' || block.audioQuality === 'critical'
+                      ? 'var(--c-errored)'
+                      : block.timingQuality === 'needs-speedup' || block.hasOverlap
+                        ? 'var(--c-awaiting_permission)'
+                        : 'var(--c-working)';
+                  return (
+                    <button
+                      key={block.rowKey}
+                      type="button"
+                      onClick={() => onJumpToRow(block.index)}
+                      title={`#${block.index} (${block.speaker}) ${block.slotSec.toFixed(2)}s${block.audioSec ? ` / ${block.audioSec.toFixed(2)}s` : ''}`}
+                      style={{
+                        left: `${leftPct}%`,
+                        width: `${widthPct}%`,
+                        backgroundColor: colorVar,
+                      }}
+                      className="absolute top-1 bottom-1 rounded-sm opacity-85 hover:opacity-100 transition cursor-pointer"
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {activeSubTab === 'speakers' && (
+            <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[var(--fg-heading)] flex items-center gap-1.5 text-[11.5px]">
+                  <Users size={13} className="text-[var(--accent)]" />
+                  <span>{t('subtitles.dubbingSpeakerMappingTitle')}</span>
+                </span>
+                <span className="text-[10.5px] text-[var(--fg-dim)]">
+                  {t('subtitles.dubbingSpeakersDetected', { count: speakers.length })}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
+                <select
+                  data-testid="dubbing-speaker-select"
+                  value={activeSpeaker}
+                  onChange={(e) => setSelectedSpeaker(e.target.value)}
+                  className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                >
+                  {speakers.map((sp) => (
+                    <option key={sp.speaker} value={sp.speaker}>
+                      {sp.speaker} ({sp.count})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  data-testid="dubbing-profile-select"
+                  value={mapProfileId}
+                  onChange={(e) => setMapProfileId(e.target.value)}
+                  className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                >
+                  <option value="">{t('subtitles.dubbingNoVoiceProfileOption')}</option>
+                  {voiceProfiles.map((vp) => (
+                    <option key={vp.id} value={vp.id}>
+                      {vp.name} ({vp.voice_name})
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="text"
+                  value={mapVoiceName}
+                  onChange={(e) => setMapVoiceName(e.target.value)}
+                  placeholder={t('subtitles.dubbingVoicePlaceholder')}
+                  className="form-input text-[11px] px-2 py-1"
+                />
+
+                <input
+                  type="text"
+                  value={mapStylePrompt}
+                  onChange={(e) => setMapStylePrompt(e.target.value)}
+                  placeholder={t('subtitles.dubbingStylePlaceholder')}
+                  className="form-input text-[11px] px-2 py-1"
+                />
+              </div>
+
+              <button
+                type="button"
+                data-testid="dubbing-apply-speaker-mapping-btn"
+                onClick={handleApplySpeakerMapping}
+                className="btn-secondary !py-1 !px-2.5 text-[11px] self-start"
+              >
+                <CheckCircle2 size={12} className="text-[var(--c-working)]" />
+                <span>{t('subtitles.dubbingApplySpeakerMapping')}</span>
+              </button>
+            </div>
+          )}
+
+          {activeSubTab === 'row' && (
+            <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2.5 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--fg-heading)] text-[11.5px]">
+                  {selectedEntry
+                    ? t('subtitles.dubbingRowInspectorTitle', { row: selectedEntry.index })
+                    : t('subtitles.dubbingNoRowSelected')}
+                </span>
+                {selectedEntry?.audio_lufs !== undefined && selectedEntry?.audio_lufs !== null && (
+                  <span className="text-[10.5px] font-mono text-[var(--fg-dim)]">
+                    {selectedEntry.audio_duration?.toFixed(2)}s | {selectedEntry.audio_lufs.toFixed(1)} LUFS | {selectedEntry.timing_quality || 'ok'}
+                  </span>
+                )}
+              </div>
+
+              {selectedEntry && (
+                <>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!selectedEntry.audio_file}
+                      onClick={() =>
+                        playingRowIndex === selectedEntry.index
+                          ? onStopPlayback()
+                          : onPlayRowAudio(selectedEntry.index)
+                      }
+                      className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+                    >
+                      {playingRowIndex === selectedEntry.index ? (
+                        <Square size={11} />
+                      ) : (
+                        <Play size={11} className="text-[var(--c-working)]" />
+                      )}
+                      <span>
+                        {playingRowIndex === selectedEntry.index
+                          ? t('subtitles.stopBtn')
+                          : t('subtitles.dubbingPlayAudioBtn')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedEntry.audio_file}
+                      onClick={() => onFitRowToSlot(selectedEntry.index)}
+                      className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+                    >
+                      <Sliders size={11} />
+                      <span>{t('subtitles.dubbingFitSlotBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="dubbing-verify-asr-btn"
+                      disabled={!selectedEntry.audio_file}
+                      onClick={() => onVerifyRowAsr(selectedEntry.index)}
+                      className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+                    >
+                      <CheckCircle2 size={11} className="text-[var(--accent)]" />
+                      <span>{t('subtitles.dubbingVerifyAsrBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="dubbing-align-row-btn"
+                      disabled={!selectedEntry.audio_file}
+                      onClick={() => onAlignRow(selectedEntry.index)}
+                      className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+                    >
+                      <Activity size={11} />
+                      <span>{t('subtitles.dubbingAlignWordsBtn')}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
+                    <input
+                      type="text"
+                      value={selectedEntry.speaker ?? ''}
+                      onChange={(e) =>
+                        onUpdateRowDubbingMeta(selectedEntry.index, {
+                          speaker: e.target.value || null,
+                        })
+                      }
+                      placeholder={t('subtitles.dubbingRowSpeakerPlaceholder')}
+                      className="form-input text-[11px] px-2 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={selectedEntry.voice_name ?? ''}
+                      onChange={(e) =>
+                        onUpdateRowDubbingMeta(selectedEntry.index, {
+                          voice_name: e.target.value || null,
+                        })
+                      }
+                      placeholder={t('subtitles.dubbingVoicePlaceholder')}
+                      className="form-input text-[11px] px-2 py-1"
+                    />
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={selectedEntry.reference_audio_path ?? ''}
+                        onChange={(e) =>
+                          onUpdateRowDubbingMeta(selectedEntry.index, {
+                            reference_audio_path: e.target.value || null,
+                          })
+                        }
+                        placeholder={t('subtitles.dubbingRowRefAudioPlaceholder')}
+                        className="form-input text-[11px] px-2 py-1 flex-1 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const picked = await open({
+                            multiple: false,
+                            filters: [
+                              { name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] },
+                            ],
+                          });
+                          if (typeof picked === 'string' && picked.trim()) {
+                            onUpdateRowDubbingMeta(selectedEntry.index, {
+                              reference_audio_path: picked.trim(),
+                            });
+                          }
+                        }}
+                        className="btn-secondary !py-1 !px-1.5 shrink-0"
+                        title={t('subtitles.browse')}
+                      >
+                        <FolderOpen size={11} />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={selectedEntry.style_prompt ?? ''}
+                      onChange={(e) =>
+                        onUpdateRowDubbingMeta(selectedEntry.index, {
+                          style_prompt: e.target.value || null,
+                        })
+                      }
+                      placeholder={t('subtitles.dubbingStylePlaceholder')}
+                      className="form-input text-[11px] px-2 py-1"
+                    />
+                  </div>
+
+                  {selectedWordDiff && (
+                    <div className="bg-[var(--control-bg)] border border-[var(--border)] rounded p-1.5 text-[11px]">
+                      <div className="flex items-center justify-between mb-0.5 text-[10px] text-[var(--fg-dim)]">
+                        <span>{t('subtitles.dubbingAsrWordDiffLabel')}</span>
+                        <span className="font-mono font-semibold text-[var(--fg-heading)]">
+                          {selectedWordDiff.similarityPct}%
+                        </span>
+                      </div>
+                      <div className="leading-relaxed">
+                        {selectedWordDiff.segments.map((seg, i) => (
+                          <span
+                            key={i}
+                            className={
+                              seg.type === 'changed'
+                                ? 'underline decoration-[var(--c-errored)] text-[var(--c-awaiting_permission)] font-medium'
+                                : 'text-[var(--fg)]'
+                            }
+                          >
+                            {seg.text}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedEntry.alignment && selectedEntry.alignment.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {selectedEntry.alignment.slice(0, 12).map((span, idx) => (
+                        <span
+                          key={idx}
+                          className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10px] font-mono text-[var(--fg-dim)]"
+                        >
+                          {span.text} [{span.startTime.toFixed(2)}s]
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {selectedTakes.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10.5px] text-[var(--fg-dim)] flex items-center gap-1">
+                        <History size={11} />
+                        <span>{t('subtitles.dubbingTakesLabel')}:</span>
+                      </span>
+                      {selectedTakes.map((take, idx) => (
+                        <button
+                          key={take.audioFile}
+                          type="button"
+                          onClick={() => onRestoreTake(selectedEntry.index, take)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                            selectedEntry.audio_file === take.audioFile
+                              ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-semibold'
+                              : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
+                          }`}
+                        >
+                          {take.label || `#${idx + 1}`}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {activeSubTab === 'export' && (
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <label className="inline-flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={smartPlacement}
+                    onChange={(e) => setSmartPlacement(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>{t('subtitles.dubbingSmartPlacement')}</span>
+                </label>
+                <label className="inline-flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={normalizeLoudness}
+                    onChange={(e) => setNormalizeLoudness(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>LUFS</span>
+                </label>
+                <input
+                  type="number"
+                  min={-30}
+                  max={-8}
+                  step={1}
+                  value={targetLufs}
+                  onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
+                  className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                  aria-label={t('subtitles.dubbingTargetLufsAria')}
+                />
+                <label className="inline-flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={normalizePerClip}
+                    onChange={(e) => setNormalizePerClip(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>{t('subtitles.dubbingNormalizePerClip')}</span>
+                </label>
+                <span className="text-[var(--fg-dim)]">fade {clipFadeMs}ms:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={clipFadeMs}
+                  onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
+                  className="form-input w-12 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                />
+                <span className="text-[var(--fg-dim)]">max speed:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={maxSpeedup}
+                  onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
+                  className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                />
+                <select
+                  value={audioMixMode}
+                  onChange={(e) => setAudioMixMode(e.target.value as 'duck' | 'mix' | 'replace')}
+                  className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5"
+                >
+                  <option value="duck">{t('subtitles.dubbingMixDuck')}</option>
+                  <option value="mix">{t('subtitles.dubbingMixOverlay')}</option>
+                  <option value="replace">{t('subtitles.dubbingMixReplace')}</option>
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={originalVolume}
+                  onChange={(e) => setOriginalVolume(Number(e.target.value) || 0.75)}
+                  className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                  title={t('subtitles.dubbingOriginalVolumeLabel')}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="dubbing-export-audio-btn"
+                  disabled={timeline.dubbedCount === 0}
+                  onClick={() => onExportDubbedAudio(buildExportOpts())}
+                  className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+                >
+                  <FileAudio size={12} className="text-[var(--accent)]" />
+                  <span>{t('subtitles.dubbingExportAudioBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="dubbing-export-video-btn"
+                  disabled={timeline.dubbedCount === 0}
+                  onClick={() =>
+                    onExportDubbedVideo({
+                      ...buildExportOpts(),
+                      audioMixMode,
+                      originalAudioVolume: originalVolume,
+                    })
+                  }
+                  className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+                >
+                  <FileVideo size={12} className="text-[var(--c-new)]" />
+                  <span>{t('subtitles.dubbingExportVideoBtn')}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
