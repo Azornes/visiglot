@@ -64,8 +64,8 @@ export const QueuePanel = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`settings-card transition ${
-        isDraggingOver ? 'border-[var(--accent)] shadow-lg' : ''
+      className={`bg-[var(--bg-card)] border-b transition ${
+        isDraggingOver ? 'border-[var(--accent)] shadow-lg' : 'border-[var(--border)]'
       }`}
       style={{ padding: '0', overflow: 'hidden' }}
     >

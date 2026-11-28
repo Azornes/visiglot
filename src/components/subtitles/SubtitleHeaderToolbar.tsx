@@ -116,10 +116,9 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
   const { t } = useTranslation();
 
   return (
-    <div className="settings-card">
+    <div className="bg-[var(--bg-card)] border-b border-[var(--border)] shrink-0">
       <div
-        className="settings-card-header flex flex-wrap items-center justify-between gap-2.5"
-        style={{ padding: '7px 12px' }}
+        className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
       >
         <div className="flex items-center gap-2.5">
           <button
@@ -309,7 +308,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
 
       {/* Action Controls & Settings Bar */}
       {project && (
-        <div className="px-3 py-1.5 border-t border-[var(--border)] bg-[var(--bg)] flex flex-wrap items-center justify-between gap-2.5 rounded-b-lg">
+        <div className="px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--bg)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"

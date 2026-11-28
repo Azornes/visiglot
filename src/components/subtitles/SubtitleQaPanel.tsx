@@ -115,7 +115,7 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
   return (
     <div
       data-testid="subtitles-qa-panel"
-      className="bg-[var(--bg-card)] border border-[var(--border)] rounded-lg p-2.5 flex flex-col gap-2 shrink-0"
+      className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2 flex flex-col gap-2 shrink-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
