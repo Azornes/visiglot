@@ -619,6 +619,8 @@ export interface AppSettings {
   tts: TtsSettings;
   ui: UiSettings;
   global_models_dir?: string;
+  extra_models_dirs?: string[];
+  huggingface_cache_dir?: string;
   disabled_plugins?: string[];
   plugin_configs?: Record<string, Record<string, string | number | boolean>>;
 }

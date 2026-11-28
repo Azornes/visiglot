@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 
+pub mod native_inventory;
 mod process;
 mod protocol_types;
 
@@ -32,6 +33,8 @@ struct PythonCommand {
 pub struct PythonBackend {
     app_data_dir: Option<PathBuf>,
     models_dir: Option<PathBuf>,
+    extra_models_dirs: Vec<PathBuf>,
+    hf_cache_dir: Option<PathBuf>,
     child: Option<Child>,
     stdin: Option<BufWriter<std::process::ChildStdin>>,
     stdout: Option<BufReader<std::process::ChildStdout>>,
@@ -45,6 +48,26 @@ impl PythonBackend {
     pub fn set_paths(&mut self, app_data_dir: Option<PathBuf>, models_dir: Option<PathBuf>) {
         self.app_data_dir = app_data_dir;
         self.models_dir = models_dir.filter(|p| !p.as_os_str().is_empty());
+    }
+
+    pub fn set_storage_paths(
+        &mut self,
+        extra_models_dirs: Vec<PathBuf>,
+        hf_cache_dir: Option<PathBuf>,
+    ) {
+        let next_extra: Vec<PathBuf> = extra_models_dirs
+            .into_iter()
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+        let next_hf = hf_cache_dir.filter(|p| !p.as_os_str().is_empty());
+        if self.extra_models_dirs != next_extra || self.hf_cache_dir != next_hf {
+            self.extra_models_dirs = next_extra;
+            self.hf_cache_dir = next_hf;
+            // Restart an idle/running worker on the next request so it picks up updated env paths.
+            if self.child.is_some() {
+                let _ = self.stop();
+            }
+        }
     }
 
     pub fn resolved_models_dir(&self) -> Option<PathBuf> {
@@ -101,11 +124,30 @@ impl PythonBackend {
         if let Some(models) = self.resolved_models_dir() {
             command.env("VISIGLOT_MODELS_DIR", models);
         }
+        if !self.extra_models_dirs.is_empty() {
+            if let Ok(joined) = std::env::join_paths(&self.extra_models_dirs) {
+                command.env("VISIGLOT_EXTRA_MODELS_DIRS", joined);
+            }
+        }
         if let Ok(catalog) = find_catalog_path() {
             command.env("VISIGLOT_CATALOG_PATH", catalog);
         }
 
-        if std::env::var("HF_HOME").is_err() {
+        if let Some(hf_hub) = native_inventory::resolve_hf_hub_cache_root(self.hf_cache_dir.as_deref()) {
+            let hub_str = native_inventory::clean_path_string(&hf_hub);
+            command.env("VISIGLOT_HF_CACHE_DIR", &hub_str);
+            if self.hf_cache_dir.is_some() || std::env::var("HUGGINGFACE_HUB_CACHE").is_err() {
+                command.env("HUGGINGFACE_HUB_CACHE", &hub_str);
+                command.env("HF_HUB_CACHE", &hub_str);
+            }
+            if let Some(parent) = hf_hub.parent() {
+                if hf_hub.file_name().and_then(|n| n.to_str()) == Some("hub")
+                    && (self.hf_cache_dir.is_some() || std::env::var("HF_HOME").is_err())
+                {
+                    command.env("HF_HOME", native_inventory::clean_path_string(parent));
+                }
+            }
+        } else if std::env::var("HF_HOME").is_err() {
             let home_candidate = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"));
             if let Ok(home) = home_candidate {
                 let cache = PathBuf::from(home).join(".cache").join("huggingface");
@@ -582,7 +624,7 @@ fn is_recoverable_process_error(error: &str) -> bool {
         || error.contains("Python model backend returned a response for another request")
 }
 
-fn find_catalog_path() -> Result<PathBuf, String> {
+pub(crate) fn find_catalog_path() -> Result<PathBuf, String> {
     let mut candidates = Vec::new();
     if let Ok(path) = std::env::var("VISIGLOT_CATALOG_PATH") {
         candidates.push(PathBuf::from(path));
@@ -712,6 +754,15 @@ pub fn environment_diagnostics(
     app_data_dir: Option<&Path>,
     models_dir: Option<&Path>,
 ) -> Result<PythonEnvironmentReport, String> {
+    environment_diagnostics_with_storage(app_data_dir, models_dir, &[], None)
+}
+
+pub fn environment_diagnostics_with_storage(
+    app_data_dir: Option<&Path>,
+    models_dir: Option<&Path>,
+    extra_models_dirs: &[PathBuf],
+    hf_cache_dir: Option<&Path>,
+) -> Result<PythonEnvironmentReport, String> {
     let root = find_project_root().or_else(|_| {
         std::env::current_dir()
             .map_err(|error| format!("Could not locate the project directory: {error}"))
@@ -750,6 +801,19 @@ pub fn environment_diagnostics(
             }
             if let Some(mdir) = models_dir {
                 command.env("VISIGLOT_MODELS_DIR", mdir);
+            }
+            if !extra_models_dirs.is_empty() {
+                if let Ok(joined) = std::env::join_paths(extra_models_dirs) {
+                    command.env("VISIGLOT_EXTRA_MODELS_DIRS", joined);
+                }
+            }
+            if let Some(hf_hub) = native_inventory::resolve_hf_hub_cache_root(hf_cache_dir) {
+                let hub_str = native_inventory::clean_path_string(&hf_hub);
+                command.env("VISIGLOT_HF_CACHE_DIR", &hub_str);
+                if hf_cache_dir.is_some() || std::env::var("HUGGINGFACE_HUB_CACHE").is_err() {
+                    command.env("HUGGINGFACE_HUB_CACHE", &hub_str);
+                    command.env("HF_HUB_CACHE", &hub_str);
+                }
             }
             if let Ok(catalog) = find_catalog_path() {
                 command.env("VISIGLOT_CATALOG_PATH", catalog);

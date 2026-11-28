@@ -1,6 +1,5 @@
 use crate::audio::encode_pcm_s16le_wav_bytes;
 use crate::audiocpp::client::AudioCppSpeechOptions;
-use crate::audiocpp::process::has_local_tts_model;
 use crate::audiocpp::AudioCppState;
 use crate::commands::runtime_commands::{
     release_python_gpu_if_running, stop_audiocpp_if_running, sync_audiocpp_paths, sync_python_paths,
@@ -570,13 +569,13 @@ impl TtsManager {
 
         // Try audio.cpp first when installed & model is supported/local (or explicitly selected)
         if let Some(audiocpp) = &self.audiocpp_backend {
-            let (is_installed, models_dir) = audiocpp
+            let (is_installed, search_dirs) = audiocpp
                 .lock()
                 .map(|mut s| {
                     sync_audiocpp_paths(&mut s, &self.settings_manager);
-                    (s.is_installed(), s.effective_models_dir())
+                    (s.is_installed(), s.effective_search_dirs())
                 })
-                .unwrap_or((false, self.settings_manager.app_data_dir().join("models")));
+                .unwrap_or_else(|_| (false, vec![self.settings_manager.app_data_dir().join("models")]));
 
             let supports_audiocpp = backend_name == "audiocpp"
                 || (opts.prefer_audiocpp != Some(false)
@@ -584,7 +583,11 @@ impl TtsManager {
                         && (opts.use_local == Some(false)
                             || opts.extra_references.as_ref().is_some_and(|r| !r.is_empty())))
                     && !(backend_name == "voxcpm" && opts.denoise == Some(true))
-                    && has_local_tts_model(backend_name, &model_ref, &models_dir));
+                    && crate::audiocpp::process::has_local_tts_model_in_dirs(
+                        backend_name,
+                        &model_ref,
+                        &search_dirs,
+                    ));
 
             if is_installed && supports_audiocpp {
                 let model_id = if backend_name == "audiocpp" {

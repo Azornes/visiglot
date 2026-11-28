@@ -15,9 +15,9 @@ use crate::python_backend::{
 };
 use client::{AudioCppClient, AudioCppSpeechOptions};
 use process::{
-    find_audiocpp_binary_with_app_data, find_free_port, find_models_dir_with_context,
-    is_audiocpp_installed, spawn_audiocpp_server, wait_for_server_healthy,
-    ActiveAudioCppProcess,
+    collect_models_search_dirs, find_audiocpp_binary_with_app_data, find_free_port,
+    find_models_dir_with_context, is_audiocpp_installed, spawn_audiocpp_server_with_dirs,
+    wait_for_server_healthy, ActiveAudioCppProcess,
 };
 
 pub type AudioCppState = Arc<Mutex<AudioCppServer>>;
@@ -35,6 +35,7 @@ pub fn new_setup_state() -> AudioCppSetupState {
 pub struct AudioCppServer {
     app_data_dir: Option<PathBuf>,
     custom_models_dir: Option<PathBuf>,
+    extra_models_dirs: Vec<PathBuf>,
     active_process: Option<ActiveAudioCppProcess>,
     backend_type: Option<String>,
     cpu_expert_layers: Option<u32>,
@@ -46,6 +47,23 @@ impl AudioCppServer {
     pub fn set_paths(&mut self, app_data_dir: Option<PathBuf>, custom_models_dir: Option<PathBuf>) {
         self.app_data_dir = app_data_dir;
         self.custom_models_dir = custom_models_dir.filter(|p| !p.as_os_str().is_empty());
+    }
+
+    pub fn set_extra_models_dirs(&mut self, extra_models_dirs: Vec<PathBuf>) {
+        self.extra_models_dirs = extra_models_dirs
+            .into_iter()
+            .filter(|p| !p.as_os_str().is_empty())
+            .collect();
+    }
+
+    pub fn effective_search_dirs(&self) -> Vec<PathBuf> {
+        let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        collect_models_search_dirs(
+            self.app_data_dir.as_deref(),
+            self.custom_models_dir.as_deref(),
+            &self.extra_models_dirs,
+            &project_root,
+        )
     }
 
     pub fn effective_models_dir(&self) -> PathBuf {
@@ -119,17 +137,17 @@ impl AudioCppServer {
 
         let binary_path = find_audiocpp_binary_with_app_data(self.app_data_dir.as_deref())?;
         let port = find_free_port()?;
-        let models_dir = self.effective_models_dir();
+        let search_dirs = self.effective_search_dirs();
         let effective_drama_model = requested_drama_model
             .as_deref()
             .or(self.drama_model.as_deref());
         let effective_device = requested_device.or(self.device_id);
 
-        let process = spawn_audiocpp_server(
+        let process = spawn_audiocpp_server_with_dirs(
             &binary_path,
             port,
             requested_backend,
-            &models_dir,
+            &search_dirs,
             requested_expert_layers.or(self.cpu_expert_layers),
             effective_drama_model,
             effective_device,

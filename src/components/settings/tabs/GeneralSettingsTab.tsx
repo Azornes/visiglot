@@ -1,14 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { CheckCircle2, Download, FolderOpen, ShieldAlert, Upload, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, ShieldAlert, Upload, XCircle } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import {
   LanguageSettingsSection,
-  PathInput,
   SettingRow,
   SettingSection,
 } from '../../../shared-ui';
-import { api } from '../../../api/tauri';
 import type { SupportedLocale } from '../../../shared-ui';
+import { ModelFoldersControl } from '../ModelFoldersControl';
 
 export interface BackupFeedbackState {
   type: 'success' | 'error';
@@ -27,6 +26,10 @@ export interface GeneralSettingsTabProps {
   onLanguageChange: (lang: SupportedLocale) => void;
   globalModelsDir: string;
   onGlobalModelsDirChange: (dir: string) => void;
+  extraModelsDirs: string[];
+  onExtraModelsDirsChange: (dirs: string[]) => void;
+  huggingfaceCacheDir: string;
+  onHuggingfaceCacheDirChange: (dir: string) => void;
   onExportProfile?: (options: BackupExportOptions) => BackupFeedbackState;
   onImportProfileJson?: (rawJson: string) => Promise<BackupFeedbackState>;
 }
@@ -36,6 +39,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   onLanguageChange,
   globalModelsDir,
   onGlobalModelsDirChange,
+  extraModelsDirs,
+  onExtraModelsDirsChange,
+  huggingfaceCacheDir,
+  onHuggingfaceCacheDirChange,
   onExportProfile,
   onImportProfileJson,
 }) => {
@@ -172,36 +179,13 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
       <SettingSection
         title={t('settings.modelsStorageSection', { defaultValue: 'AI Models & Local Storage' })}
       >
-        <SettingRow
-          label={t('settings.globalModelsDir', { defaultValue: 'Global models directory' })}
-          description={t('settings.globalModelsDirDesc', {
-            defaultValue:
-              'Shared folder for all local AI weights (TTS, OCR, Translation). If left empty, uses default ./models/ with fallback to AppData.',
-          })}
-          control={
-            <div className="flex items-center gap-2 w-full max-w-lg">
-              <PathInput
-                value={globalModelsDir}
-                onChange={onGlobalModelsDirChange}
-                placeholder={t('settings.globalModelsDirPlaceholder', {
-                  defaultValue: 'Default: ./models/ or AppData',
-                })}
-                mode="directory"
-                dialogTitle={t('settings.globalModelsDirDialogTitle', {
-                  defaultValue: 'Select global models directory',
-                })}
-              />
-              <button
-                type="button"
-                onClick={() => api.openModelsFolder()}
-                className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shrink-0"
-                title={t('settings.openModelsFolder', { defaultValue: 'Open models folder' })}
-              >
-                <FolderOpen size={13} />
-                <span>{t('settings.openBtn', { defaultValue: 'Open' })}</span>
-              </button>
-            </div>
-          }
+        <ModelFoldersControl
+          globalModelsDir={globalModelsDir}
+          extraModelsDirs={extraModelsDirs}
+          huggingfaceCacheDir={huggingfaceCacheDir}
+          onGlobalModelsDirChange={onGlobalModelsDirChange}
+          onExtraModelsDirsChange={onExtraModelsDirsChange}
+          onHuggingfaceCacheDirChange={onHuggingfaceCacheDirChange}
         />
       </SettingSection>
 

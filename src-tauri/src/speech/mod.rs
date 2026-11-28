@@ -337,16 +337,19 @@ impl SpeechManager {
         };
 
         if let Some(audiocpp) = &self.audiocpp_backend {
-            let (is_installed, models_dir) = audiocpp
+            let (is_installed, search_dirs) = audiocpp
                 .lock()
                 .map(|mut s| {
                     sync_audiocpp_paths(&mut s, &self.settings);
-                    (s.is_installed(), s.effective_models_dir())
+                    (s.is_installed(), s.effective_search_dirs())
                 })
-                .unwrap_or((false, self.settings.app_data_dir().join("models")));
+                .unwrap_or_else(|_| (false, vec![self.settings.app_data_dir().join("models")]));
             if is_installed
                 && matches!(asr_backend, AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper)
-                && crate::audiocpp::process::has_local_asr_model(asr_backend.model_name(), &models_dir)
+                && crate::audiocpp::process::has_local_asr_model_in_dirs(
+                    asr_backend.model_name(),
+                    &search_dirs,
+                )
             {
                 if request.use_gpu && request.auto_release_models {
                     if let Some(pb) = &self.python_backend {

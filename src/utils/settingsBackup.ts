@@ -426,6 +426,19 @@ export function parseAndMergeSettingsBackup(
     importedSections.push('global_models_dir');
   }
 
+  if (Array.isArray(incomingSettings.extra_models_dirs)) {
+    merged.extra_models_dirs = incomingSettings.extra_models_dirs
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    importedSections.push('extra_models_dirs');
+  }
+
+  if (typeof incomingSettings.huggingface_cache_dir === 'string') {
+    merged.huggingface_cache_dir = incomingSettings.huggingface_cache_dir.trim();
+    importedSections.push('huggingface_cache_dir');
+  }
+
   if (Array.isArray(incomingSettings.disabled_plugins)) {
     merged.disabled_plugins = incomingSettings.disabled_plugins.filter(
       (item): item is string => typeof item === 'string'

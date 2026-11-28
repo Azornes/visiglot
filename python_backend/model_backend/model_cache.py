@@ -19,9 +19,24 @@ from typing import Any, Callable
 from .model_catalog import BACKEND_SPECS
 from .registry import BackendSpec
 from .paths import canonical_model_reference, huggingface_repo_id
-from .runtime_context import LOGGER, PROJECT_ROOT
+from .runtime_context import CUSTOM_MODELS_DIR, EXTRA_MODELS_DIRS, HF_CACHE_DIR, LOGGER, PROJECT_ROOT
+
+
+def _normalize_hf_cache_dir(path: Path) -> Path:
+    if any(
+        child.is_dir() and child.name.startswith("models--")
+        for child in (path.iterdir() if path.is_dir() else ())
+    ):
+        return path
+    hub = path / "hub"
+    if hub.is_dir() or path.name.lower() == "huggingface":
+        return hub
+    return path
+
 
 def huggingface_cache_root() -> Path | None:
+    if HF_CACHE_DIR is not None:
+        return _normalize_hf_cache_dir(HF_CACHE_DIR)
     try:
         from huggingface_hub.constants import HUGGINGFACE_HUB_CACHE
 
@@ -257,27 +272,42 @@ def huggingface_cache_folder(repo_id: str) -> str:
 
 
 def huggingface_cache_entries() -> list[dict[str, Any]]:
-    """Scan only model cache directories below the Hugging Face cache root."""
+    """Scan model cache directories below the Hugging Face cache root and configured extra roots."""
+    roots: list[Path] = []
     cache_root = huggingface_cache_root()
-    if cache_root is None or not cache_root.is_dir():
-        return []
+    if cache_root is not None and cache_root.is_dir():
+        roots.append(cache_root.expanduser().resolve())
+    for candidate_dir in (CUSTOM_MODELS_DIR, *EXTRA_MODELS_DIRS):
+        if candidate_dir is None or not candidate_dir.is_dir():
+            continue
+        roots.append(candidate_dir.expanduser().resolve())
+        hub_sub = candidate_dir / "hub"
+        if hub_sub.is_dir():
+            roots.append(hub_sub.expanduser().resolve())
 
-    root = cache_root.expanduser().resolve()
     entries = []
-    for path in sorted(root.iterdir(), key=lambda candidate: candidate.name.lower()):
-        if not path.is_dir() or path.is_symlink() or not path.name.startswith("models--"):
+    seen_folders: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
             continue
-        encoded_repo = path.name.removeprefix("models--")
-        if "--" not in encoded_repo:
-            continue
-        metadata = inspect_huggingface_cache_path(path, include_revision=False)
-        entries.append(
-            {
-                "repoId": encoded_repo.replace("--", "/", 1),
-                "folderName": path.name,
-                **metadata,
-            }
-        )
+        for path in sorted(root.iterdir(), key=lambda candidate: candidate.name.lower()):
+            if not path.is_dir() or path.is_symlink() or not path.name.startswith("models--"):
+                continue
+            folder_key = path.name.lower()
+            if folder_key in seen_folders:
+                continue
+            encoded_repo = path.name.removeprefix("models--")
+            if "--" not in encoded_repo:
+                continue
+            seen_folders.add(folder_key)
+            metadata = inspect_huggingface_cache_path(path, include_revision=False)
+            entries.append(
+                {
+                    "repoId": encoded_repo.replace("--", "/", 1),
+                    "folderName": path.name,
+                    **metadata,
+                }
+            )
     return entries
 
 

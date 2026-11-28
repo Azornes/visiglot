@@ -1,0 +1,839 @@
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
+use crate::python_backend::{
+    ModelInventoryRequest, PythonModelCacheEntry, PythonModelCacheSummary,
+    PythonModelInventoryItem, PythonModelOperationResult,
+};
+
+const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../catalog.json");
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogFile {
+    #[serde(default)]
+    models: HashMap<String, Vec<CatalogModelEntry>>,
+    #[serde(default)]
+    backends: HashMap<String, CatalogBackendMeta>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogModelEntry {
+    value: String,
+    #[serde(default)]
+    model_id: Option<String>,
+    #[serde(default)]
+    estimated_size_bytes: Option<u64>,
+    #[serde(default)]
+    estimated_vram_gb: Option<f32>,
+    #[serde(default)]
+    cuda_recommended: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogBackendMeta {
+    #[serde(default)]
+    capabilities: Vec<String>,
+    #[serde(default)]
+    package: Option<String>,
+    #[serde(default)]
+    runtime: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ScannedHfCacheEntry {
+    pub repo_id: String,
+    pub folder_name: String,
+    pub location: PathBuf,
+    pub size_bytes: u64,
+    pub downloaded: bool,
+    pub revision: Option<String>,
+}
+
+pub fn clean_path_string(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+}
+
+fn dir_contains_hf_models(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        path.is_dir()
+            && entry
+                .file_name()
+                .to_str()
+                .map(|name| name.starts_with("models--") && name.contains("--"))
+                .unwrap_or(false)
+    })
+}
+
+fn normalize_hf_hub_candidate(path: &Path) -> PathBuf {
+    let cleaned = PathBuf::from(clean_path_string(path));
+    if dir_contains_hf_models(&cleaned) {
+        return fs::canonicalize(&cleaned)
+            .map(|p| PathBuf::from(clean_path_string(&p)))
+            .unwrap_or(cleaned);
+    }
+    let hub = cleaned.join("hub");
+    if hub.is_dir() || cleaned.file_name().and_then(|n| n.to_str()) == Some("huggingface") {
+        return fs::canonicalize(&hub)
+            .map(|p| PathBuf::from(clean_path_string(&p)))
+            .unwrap_or(hub);
+    }
+    fs::canonicalize(&cleaned)
+        .map(|p| PathBuf::from(clean_path_string(&p)))
+        .unwrap_or(cleaned)
+}
+
+/// Resolve the Hugging Face hub cache root (`.../huggingface/hub`), checking user config first,
+/// then standard Hugging Face environment variables, then default OS cache locations.
+pub fn resolve_hf_hub_cache_root(configured: Option<&Path>) -> Option<PathBuf> {
+    if let Some(cfg) = configured.filter(|p| !p.as_os_str().is_empty()) {
+        return Some(normalize_hf_hub_candidate(cfg));
+    }
+
+    for env_key in ["VISIGLOT_HF_CACHE_DIR", "HUGGINGFACE_HUB_CACHE", "HF_HUB_CACHE"] {
+        if let Ok(val) = std::env::var(env_key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return Some(normalize_hf_hub_candidate(Path::new(trimmed)));
+            }
+        }
+    }
+
+    if let Ok(hf_home) = std::env::var("HF_HOME") {
+        let trimmed = hf_home.trim();
+        if !trimmed.is_empty() {
+            return Some(normalize_hf_hub_candidate(Path::new(trimmed)));
+        }
+    }
+
+    let mut home_candidates: Vec<PathBuf> = Vec::new();
+    for env_key in ["USERPROFILE", "HOME"] {
+        if let Ok(val) = std::env::var(env_key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                home_candidates.push(PathBuf::from(trimmed).join(".cache").join("huggingface"));
+            }
+        }
+    }
+    if let Some(home) = dirs::home_dir() {
+        home_candidates.push(home.join(".cache").join("huggingface"));
+    }
+    if let Some(cache) = dirs::cache_dir() {
+        home_candidates.push(cache.join("huggingface"));
+    }
+
+    for base in home_candidates {
+        let hub = base.join("hub");
+        if hub.is_dir() {
+            return Some(
+                fs::canonicalize(&hub)
+                    .map(|p| PathBuf::from(clean_path_string(&p)))
+                    .unwrap_or(hub),
+            );
+        }
+        if base.is_dir() {
+            return Some(normalize_hf_hub_candidate(&base));
+        }
+    }
+
+    None
+}
+
+fn dir_size_bytes(path: &Path) -> u64 {
+    if path.is_file() {
+        return path.metadata().map(|m| m.len()).unwrap_or(0);
+    }
+    if !path.is_dir() {
+        return 0;
+    }
+    let mut total = 0u64;
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    for entry in entries.flatten() {
+        let child = entry.path();
+        if child.is_file() {
+            total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+        } else if child.is_dir() {
+            total = total.saturating_add(dir_size_bytes(&child));
+        }
+    }
+    total
+}
+
+fn snapshot_has_files(snapshot: &Path) -> bool {
+    let Ok(mut entries) = fs::read_dir(snapshot) else {
+        return false;
+    };
+    entries.any(|res| res.is_ok())
+}
+
+fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCacheEntry> {
+    let encoded = folder_name.strip_prefix("models--")?;
+    if !encoded.contains("--") {
+        return None;
+    }
+    let repo_id = encoded.replacen("--", "/", 1);
+    let snapshots = repo_dir.join("snapshots");
+    let mut downloaded = false;
+    let mut snapshot_names = Vec::new();
+    if snapshots.is_dir() {
+        if let Ok(entries) = fs::read_dir(&snapshots) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    if let Some(name) = entry.file_name().to_str() {
+                        snapshot_names.push(name.to_string());
+                    }
+                    if snapshot_has_files(&path) {
+                        downloaded = true;
+                    }
+                }
+            }
+        }
+    }
+    let refs_main = repo_dir.join("refs").join("main");
+    let mut revision = fs::read_to_string(&refs_main)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if revision.is_none() && !snapshot_names.is_empty() {
+        snapshot_names.sort();
+        revision = snapshot_names.pop();
+    }
+
+    Some(ScannedHfCacheEntry {
+        repo_id,
+        folder_name: folder_name.to_string(),
+        location: PathBuf::from(clean_path_string(repo_dir)),
+        size_bytes: dir_size_bytes(repo_dir),
+        downloaded,
+        revision,
+    })
+}
+
+fn collect_hf_entries_from_root(
+    root: &Path,
+    seen_folders: &mut HashSet<String>,
+    out: &mut Vec<ScannedHfCacheEntry>,
+) {
+    if !root.is_dir() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    let mut dirs: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_dir() {
+                return None;
+            }
+            let name = entry.file_name().to_str()?.to_string();
+            if !name.starts_with("models--") {
+                return None;
+            }
+            Some((name, path))
+        })
+        .collect();
+    dirs.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+
+    for (folder_name, path) in dirs {
+        let key = folder_name.to_lowercase();
+        if !seen_folders.insert(key) {
+            continue;
+        }
+        if let Some(scanned) = inspect_hf_repo_dir(&path, &folder_name) {
+            out.push(scanned);
+        }
+    }
+}
+
+/// Scan the Hugging Face hub cache root and any extra directories that directly contain `models--*`
+/// (or a `hub/models--*` subdirectory).
+pub fn scan_hf_cache_entries(
+    hf_hub_root: Option<&Path>,
+    extra_roots: &[PathBuf],
+) -> Vec<ScannedHfCacheEntry> {
+    let mut out = Vec::new();
+    let mut seen_folders = HashSet::new();
+
+    if let Some(root) = hf_hub_root {
+        collect_hf_entries_from_root(root, &mut seen_folders, &mut out);
+    }
+    for extra in extra_roots {
+        collect_hf_entries_from_root(extra, &mut seen_folders, &mut out);
+        let hub_sub = extra.join("hub");
+        if hub_sub.is_dir() {
+            collect_hf_entries_from_root(&hub_sub, &mut seen_folders, &mut out);
+        }
+    }
+    out
+}
+
+fn load_catalog() -> CatalogFile {
+    if let Ok(path) = crate::python_backend::find_catalog_path() {
+        if let Ok(content) = fs::read_to_string(&path) {
+            if let Ok(parsed) = serde_json::from_str::<CatalogFile>(&content) {
+                return parsed;
+            }
+        }
+    }
+    serde_json::from_str::<CatalogFile>(EMBEDDED_CATALOG_JSON).unwrap_or(CatalogFile {
+        models: HashMap::new(),
+        backends: HashMap::new(),
+    })
+}
+
+fn is_valid_hf_repo_id(reference: &str) -> bool {
+    let trimmed = reference.trim();
+    let normalized = trimmed.replace('\\', "/");
+    if normalized.starts_with("./")
+        || normalized.starts_with("../")
+        || normalized.starts_with("models/")
+    {
+        return false;
+    }
+    let Some((org, repo)) = trimmed.split_once('/') else {
+        return false;
+    };
+    !org.is_empty()
+        && !repo.is_empty()
+        && !repo.contains('/')
+        && org
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        && repo
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
+fn resolve_alias(catalog: &CatalogFile, backend: &str, reference: &str) -> String {
+    if matches!(backend, "whisper" | "crisperwhisper") {
+        if let Some(entries) = catalog.models.get(backend) {
+            for entry in entries {
+                if entry.value.eq_ignore_ascii_case(reference) {
+                    if let Some(model_id) = &entry.model_id {
+                        if model_id != &entry.value {
+                            return model_id.clone();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    reference.to_string()
+}
+
+fn find_local_model_in_search_dirs(
+    reference: &str,
+    resolved_reference: &str,
+    search_dirs: &[PathBuf],
+) -> Option<PathBuf> {
+    let trimmed = reference.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let direct = Path::new(trimmed);
+    if direct.is_absolute() && direct.exists() {
+        return Some(PathBuf::from(clean_path_string(direct)));
+    }
+
+    let normalized = trimmed.replace('\\', "/");
+    let sub_after_models = normalized.strip_prefix("models/");
+
+    for dir in search_dirs {
+        if let Some(rel) = sub_after_models {
+            let candidate = dir.join(rel);
+            if candidate.exists() {
+                return Some(PathBuf::from(clean_path_string(&candidate)));
+            }
+        } else if !is_valid_hf_repo_id(trimmed) {
+            let candidate = dir.join(trimmed);
+            if candidate.exists() {
+                return Some(PathBuf::from(clean_path_string(&candidate)));
+            }
+        }
+    }
+
+    // Also match an explicit Hugging Face repo's final segment (e.g. `Qwen/Qwen3-ASR-1.7B` -> `<models_dir>/Qwen3-ASR-1.7B`)
+    // when the user placed the cloned folder directly inside a configured models directory.
+    if let Some((_, repo_name)) = resolved_reference.split_once('/') {
+        for dir in search_dirs {
+            let candidate = dir.join(repo_name);
+            if candidate.is_dir() {
+                return Some(PathBuf::from(clean_path_string(&candidate)));
+            }
+        }
+    }
+
+    None
+}
+
+fn find_catalog_requirements(
+    catalog: &CatalogFile,
+    backend: &str,
+    reference: &str,
+    resolved_reference: &str,
+) -> (Option<u64>, Option<f32>, bool) {
+    if let Some(entries) = catalog.models.get(backend) {
+        for entry in entries {
+            let matches_ref = entry.value.eq_ignore_ascii_case(reference)
+                || entry.value.eq_ignore_ascii_case(resolved_reference)
+                || entry
+                    .model_id
+                    .as_deref()
+                    .map(|id| {
+                        id.eq_ignore_ascii_case(reference)
+                            || id.eq_ignore_ascii_case(resolved_reference)
+                    })
+                    .unwrap_or(false);
+            if matches_ref {
+                return (
+                    entry.estimated_size_bytes,
+                    entry.estimated_vram_gb,
+                    entry.cuda_recommended,
+                );
+            }
+        }
+    }
+    (None, None, false)
+}
+
+fn default_package_for_backend(catalog: &CatalogFile, backend: &str) -> String {
+    match backend {
+        "qwen3-asr" | "qwen3-forced-aligner" => "qwen_asr".to_string(),
+        "whisper" => "faster_whisper".to_string(),
+        "crisperwhisper" => "crisperwhisper".to_string(),
+        "dots-tts" => "dots_tts".to_string(),
+        "fish-speech" => "fish_speech".to_string(),
+        "voxcpm" => "voxcpm".to_string(),
+        _ => catalog
+            .backends
+            .get(backend)
+            .and_then(|meta| meta.package.clone().or_else(|| meta.runtime.clone()))
+            .unwrap_or_else(|| backend.to_string()),
+    }
+}
+
+/// Inspect configured model references directly in Rust across `search_dirs` and Hugging Face cache.
+/// Used both as an offline fallback when Python is not installed and to enrich `audiocpp` / local
+/// directories when Python is running.
+pub fn native_model_inventory(
+    requests: &[ModelInventoryRequest],
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+    audiocpp_installed: bool,
+) -> Vec<PythonModelInventoryItem> {
+    let catalog = load_catalog();
+    let hf_entries = scan_hf_cache_entries(hf_hub_root, search_dirs);
+    let hf_by_repo: HashMap<String, &ScannedHfCacheEntry> = hf_entries
+        .iter()
+        .map(|entry| (entry.repo_id.to_lowercase(), entry))
+        .collect();
+    let drama_ggufs = inspect_drama3_gguf_models_in_dirs(search_dirs);
+
+    requests
+        .iter()
+        .map(|req| {
+            let backend = req.backend.trim().to_string();
+            let reference = req.model_path.trim().to_string();
+            let meta = catalog.backends.get(&backend);
+            let capabilities = meta.map(|m| m.capabilities.clone()).unwrap_or_default();
+            let package = default_package_for_backend(&catalog, &backend);
+
+            if backend == "audiocpp" {
+                let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
+                    find_catalog_requirements(&catalog, &backend, &reference, &reference);
+                let downloaded = !drama_ggufs.is_empty();
+                let location = drama_ggufs.first().map(|entry| entry.path.clone());
+                let size_bytes = downloaded
+                    .then(|| drama_ggufs.iter().map(|entry| entry.size_bytes).sum::<u64>());
+                let status = if downloaded {
+                    "downloaded"
+                } else if audiocpp_installed {
+                    "not-downloaded"
+                } else {
+                    "runtime-missing"
+                };
+                return PythonModelInventoryItem {
+                    backend,
+                    display_name: req.display_name.clone(),
+                    package,
+                    capabilities,
+                    runtime_available: audiocpp_installed,
+                    cuda: false,
+                    estimated_size_bytes,
+                    estimated_vram_gb,
+                    cuda_recommended,
+                    configured_reference: reference.clone(),
+                    resolved_reference: Some(reference),
+                    model_revision: None,
+                    downloaded,
+                    location,
+                    size_bytes,
+                    loaded: false,
+                    loaded_count: 0,
+                    can_download: false,
+                    can_delete: false,
+                    free_disk_bytes: None,
+                    download_warning: None,
+                    status: status.to_string(),
+                    message: None,
+                };
+            }
+
+            let resolved_reference = resolve_alias(&catalog, &backend, &reference);
+            let repo_id = is_valid_hf_repo_id(&resolved_reference)
+                .then(|| resolved_reference.clone());
+            let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
+                find_catalog_requirements(&catalog, &backend, &reference, &resolved_reference);
+
+            let local_match =
+                find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs);
+            let hf_match = repo_id
+                .as_deref()
+                .and_then(|id| hf_by_repo.get(&id.to_lowercase()).copied());
+
+            let (downloaded, location, size_bytes, model_revision, can_delete) =
+                if let Some(local_path) = local_match {
+                    let size = dir_size_bytes(&local_path);
+                    (
+                        true,
+                        Some(clean_path_string(&local_path)),
+                        Some(size),
+                        Some("local".to_string()),
+                        false,
+                    )
+                } else if let Some(hf) = hf_match {
+                    let rev = hf
+                        .revision
+                        .as_deref()
+                        .unwrap_or(if hf.downloaded { "cached" } else { "not-downloaded" });
+                    (
+                        hf.downloaded,
+                        Some(clean_path_string(&hf.location)),
+                        Some(hf.size_bytes),
+                        Some(format!("hf:{}@{}", hf.repo_id, rev)),
+                        hf.downloaded,
+                    )
+                } else {
+                    (
+                        false,
+                        None,
+                        None,
+                        repo_id
+                            .as_deref()
+                            .map(|id| format!("hf:{id}@not-downloaded")),
+                        false,
+                    )
+                };
+
+            let status = if reference.is_empty() {
+                "not-configured"
+            } else if downloaded {
+                "downloaded"
+            } else {
+                "runtime-missing"
+            };
+
+            PythonModelInventoryItem {
+                backend,
+                display_name: req.display_name.clone(),
+                package,
+                capabilities,
+                runtime_available: false,
+                cuda: false,
+                estimated_size_bytes,
+                estimated_vram_gb,
+                cuda_recommended,
+                configured_reference: reference,
+                resolved_reference: Some(resolved_reference),
+                model_revision,
+                downloaded,
+                location,
+                size_bytes,
+                loaded: false,
+                loaded_count: 0,
+                can_download: repo_id.is_some() && !downloaded,
+                can_delete,
+                free_disk_bytes: None,
+                download_warning: None,
+                status: status.to_string(),
+                message: if !downloaded {
+                    Some("Python runtime is not installed yet; scanned local folders and Hugging Face cache directly.".to_string())
+                } else {
+                    None
+                },
+            }
+        })
+        .collect()
+}
+
+/// Merge a Python-reported inventory with native Rust detections (such as `audio.cpp` GGUFs
+/// or local model directories / HF caches located in `extra_models_dirs`).
+pub fn merge_inventory_with_native(
+    mut python_items: Vec<PythonModelInventoryItem>,
+    native_items: &[PythonModelInventoryItem],
+) -> Vec<PythonModelInventoryItem> {
+    let native_by_key: HashMap<(&str, &str), &PythonModelInventoryItem> = native_items
+        .iter()
+        .map(|item| ((item.backend.as_str(), item.configured_reference.as_str()), item))
+        .collect();
+
+    for item in &mut python_items {
+        if let Some(native) = native_by_key.get(&(
+            item.backend.as_str(),
+            item.configured_reference.as_str(),
+        )) {
+            if item.backend == "audiocpp" {
+                item.runtime_available = native.runtime_available;
+                if native.downloaded && !item.downloaded {
+                    item.downloaded = true;
+                    item.location = native.location.clone();
+                    item.size_bytes = native.size_bytes;
+                    item.status = "downloaded".to_string();
+                    item.message = None;
+                }
+            } else if native.downloaded && !item.downloaded {
+                item.downloaded = true;
+                item.location = native.location.clone();
+                item.size_bytes = native.size_bytes;
+                item.model_revision = native.model_revision.clone();
+                item.can_download = false;
+                item.can_delete = native.can_delete;
+                if item.status == "not-downloaded" || item.status == "runtime-missing" {
+                    item.status = "downloaded".to_string();
+                    item.message = None;
+                }
+            }
+        }
+    }
+    python_items
+}
+
+pub fn native_model_cache_summary(
+    requests: &[ModelInventoryRequest],
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> PythonModelCacheSummary {
+    let catalog = load_catalog();
+    let mut protected_folders = HashSet::new();
+    for req in requests {
+        let resolved = resolve_alias(&catalog, req.backend.trim(), req.model_path.trim());
+        if is_valid_hf_repo_id(&resolved) {
+            protected_folders.insert(format!("models--{}", resolved.replace('/', "--")).to_lowercase());
+        }
+    }
+
+    let scanned = scan_hf_cache_entries(hf_hub_root, search_dirs);
+    let mut total_bytes = 0u64;
+    let mut reclaimable_bytes = 0u64;
+    let mut entries = Vec::with_capacity(scanned.len());
+
+    for entry in scanned {
+        let protected = protected_folders.contains(&entry.folder_name.to_lowercase());
+        let can_delete = !protected;
+        total_bytes = total_bytes.saturating_add(entry.size_bytes);
+        if can_delete {
+            reclaimable_bytes = reclaimable_bytes.saturating_add(entry.size_bytes);
+        }
+        entries.push(PythonModelCacheEntry {
+            repo_id: entry.repo_id,
+            folder_name: entry.folder_name,
+            location: clean_path_string(&entry.location),
+            size_bytes: entry.size_bytes,
+            downloaded: entry.downloaded,
+            loaded: false,
+            protected,
+            can_delete,
+            reason: if protected {
+                "Configured model".to_string()
+            } else {
+                "Unused cache".to_string()
+            },
+        });
+    }
+
+    PythonModelCacheSummary {
+        cache_root: hf_hub_root.map(clean_path_string),
+        total_bytes,
+        reclaimable_bytes,
+        entries,
+        deleted_count: 0,
+        deleted_bytes: 0,
+    }
+}
+
+pub fn native_delete_hf_cache_model(
+    backend: &str,
+    model_path: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Result<PythonModelOperationResult, String> {
+    let catalog = load_catalog();
+    let resolved = resolve_alias(&catalog, backend.trim(), model_path.trim());
+    if !is_valid_hf_repo_id(&resolved) {
+        return Err(
+            "Only Hugging Face cache entries can be removed automatically; local model paths are kept intact"
+                .to_string(),
+        );
+    }
+
+    let folder_name = format!("models--{}", resolved.replace('/', "--"));
+    let scanned = scan_hf_cache_entries(hf_hub_root, search_dirs);
+    let target = scanned
+        .into_iter()
+        .find(|entry| entry.folder_name.eq_ignore_ascii_case(&folder_name));
+
+    let Some(entry) = target else {
+        return Ok(PythonModelOperationResult {
+            backend: backend.to_string(),
+            configured_reference: model_path.to_string(),
+            resolved_reference: Some(resolved),
+            downloaded: false,
+            already_present: false,
+            deleted: false,
+            location: None,
+            size_bytes: None,
+            message: "Model was not present in the Hugging Face cache".to_string(),
+        });
+    };
+
+    if entry.location.is_symlink() || !entry.location.is_dir() {
+        return Err("Refusing to remove a non-directory Hugging Face cache entry".to_string());
+    }
+
+    fs::remove_dir_all(&entry.location)
+        .map_err(|e| format!("Failed to remove Hugging Face cache entry: {e}"))?;
+
+    Ok(PythonModelOperationResult {
+        backend: backend.to_string(),
+        configured_reference: model_path.to_string(),
+        resolved_reference: Some(resolved),
+        downloaded: false,
+        already_present: false,
+        deleted: true,
+        location: None,
+        size_bytes: None,
+        message: "Model cache entry removed".to_string(),
+    })
+}
+
+pub fn native_prune_hf_cache(
+    requests: &[ModelInventoryRequest],
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Result<PythonModelCacheSummary, String> {
+    let summary = native_model_cache_summary(requests, search_dirs, hf_hub_root);
+    let mut deleted_count = 0usize;
+    let mut deleted_bytes = 0u64;
+
+    for entry in &summary.entries {
+        if !entry.can_delete {
+            continue;
+        }
+        let path = Path::new(&entry.location);
+        if path.is_dir() && !path.is_symlink() && fs::remove_dir_all(path).is_ok() {
+            deleted_count += 1;
+            deleted_bytes = deleted_bytes.saturating_add(entry.size_bytes);
+        }
+    }
+
+    let mut refreshed = native_model_cache_summary(requests, search_dirs, hf_hub_root);
+    refreshed.deleted_count = deleted_count;
+    refreshed.deleted_bytes = deleted_bytes;
+    Ok(refreshed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scans_hf_cache_and_extra_local_dirs_without_python() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let hf_hub = temp.path().join("hf").join("hub");
+        let snapshot = hf_hub
+            .join("models--fishaudio--s2-pro")
+            .join("snapshots")
+            .join("abc123");
+        fs::create_dir_all(&snapshot).expect("create snapshot");
+        fs::write(snapshot.join("config.json"), b"{}").expect("write config");
+        fs::create_dir_all(hf_hub.join("models--fishaudio--s2-pro").join("refs"))
+            .expect("create refs");
+        fs::write(
+            hf_hub
+                .join("models--fishaudio--s2-pro")
+                .join("refs")
+                .join("main"),
+            b"abc123",
+        )
+        .expect("write ref");
+
+        let extra_models = temp.path().join("subtitles_models");
+        let qwen_dir = extra_models.join("Qwen3-ASR-0.6B");
+        fs::create_dir_all(&qwen_dir).expect("create qwen dir");
+        fs::write(qwen_dir.join("model.safetensors"), b"weights").expect("write weights");
+
+        let drama_dir = extra_models.join("Drama-3-GGUF");
+        fs::create_dir_all(&drama_dir).expect("create drama dir");
+        fs::write(drama_dir.join("drama-3-q2.gguf"), b"GGUF").expect("write gguf");
+
+        let resolved_hf = resolve_hf_hub_cache_root(Some(&temp.path().join("hf")));
+        assert_eq!(
+            resolved_hf.as_deref(),
+            Some(PathBuf::from(clean_path_string(&fs::canonicalize(&hf_hub).unwrap())).as_path())
+        );
+
+        let requests = vec![
+            ModelInventoryRequest {
+                backend: "fish-speech".to_string(),
+                display_name: "Fish S2 Pro".to_string(),
+                model_path: "fishaudio/s2-pro".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "qwen3-asr".to_string(),
+                display_name: "Qwen3-ASR 0.6B (local)".to_string(),
+                model_path: "models\\Qwen3-ASR-0.6B".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "audiocpp".to_string(),
+                display_name: "Drama 3".to_string(),
+                model_path: "drama-3".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "voxcpm".to_string(),
+                display_name: "VoxCPM 2".to_string(),
+                model_path: "openbmb/VoxCPM2".to_string(),
+            },
+        ];
+
+        let items = native_model_inventory(&requests, &[extra_models.clone()], resolved_hf.as_deref(), true);
+        assert_eq!(items.len(), 4);
+        assert!(items[0].downloaded);
+        assert_eq!(items[0].status, "downloaded");
+        assert!(items[1].downloaded);
+        assert!(items[2].downloaded);
+        assert!(!items[3].downloaded);
+
+        let cache_summary =
+            native_model_cache_summary(&requests, &[extra_models], resolved_hf.as_deref());
+        assert_eq!(cache_summary.entries.len(), 1);
+        assert_eq!(cache_summary.entries[0].repo_id, "fishaudio/s2-pro");
+        assert!(cache_summary.entries[0].protected);
+    }
+}

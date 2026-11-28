@@ -227,9 +227,19 @@ pub fn run() {
             // Initialize Python Model Backend & audio.cpp GGUF server states with writable app_data_dir
             let custom_models = (!settings.global_models_dir.trim().is_empty())
                 .then(|| std::path::PathBuf::from(settings.global_models_dir.trim()));
+            let extra_models: Vec<std::path::PathBuf> = settings
+                .extra_models_dirs
+                .iter()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(std::path::PathBuf::from)
+                .collect();
+            let hf_cache_dir = (!settings.huggingface_cache_dir.trim().is_empty())
+                .then(|| std::path::PathBuf::from(settings.huggingface_cache_dir.trim()));
             let python_backend_state = python_backend::new_state();
             if let Ok(mut pb) = python_backend_state.lock() {
                 pb.set_paths(Some(app_data_dir.clone()), custom_models.clone());
+                pb.set_storage_paths(extra_models.clone(), hf_cache_dir);
             }
             app.manage(python_backend_state);
             let python_setup_state = python_backend::new_setup_state();
@@ -240,6 +250,7 @@ pub fn run() {
             let audiocpp_state = audiocpp::new_state();
             if let Ok(mut ac) = audiocpp_state.lock() {
                 ac.set_paths(Some(app_data_dir.clone()), custom_models);
+                ac.set_extra_models_dirs(extra_models);
             }
             app.manage(audiocpp_state);
             let audiocpp_setup_state = audiocpp::new_setup_state();

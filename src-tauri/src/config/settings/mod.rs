@@ -50,6 +50,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub global_models_dir: String,
     #[serde(default)]
+    pub extra_models_dirs: Vec<String>,
+    #[serde(default)]
+    pub huggingface_cache_dir: String,
+    #[serde(default)]
     pub disabled_plugins: Vec<String>,
     #[serde(default)]
     pub plugin_configs: std::collections::HashMap<String, serde_json::Value>,

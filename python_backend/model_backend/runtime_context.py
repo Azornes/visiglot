@@ -19,8 +19,29 @@ def _optional_env_dir(name: str) -> Path | None:
     return Path(raw).expanduser()
 
 
+def _optional_env_dirs(name: str) -> tuple[Path, ...]:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return ()
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    for part in raw.split(os.pathsep):
+        trimmed = part.strip()
+        if not trimmed:
+            continue
+        candidate = Path(trimmed).expanduser()
+        key = str(candidate).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        dirs.append(candidate)
+    return tuple(dirs)
+
+
 APP_DATA_DIR: Path | None = _optional_env_dir("VISIGLOT_APP_DATA_DIR")
 CUSTOM_MODELS_DIR: Path | None = _optional_env_dir("VISIGLOT_MODELS_DIR")
+EXTRA_MODELS_DIRS: tuple[Path, ...] = _optional_env_dirs("VISIGLOT_EXTRA_MODELS_DIRS")
+HF_CACHE_DIR: Path | None = _optional_env_dir("VISIGLOT_HF_CACHE_DIR")
 
 
 def payload_value(payload: dict[str, Any], key: str, default: Any = None) -> Any:
