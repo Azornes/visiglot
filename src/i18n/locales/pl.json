@@ -893,7 +893,15 @@
     "dubRegenerateSelectedTooltip": "Wygeneruj zaznaczone linie od nowa z pominięciem cache",
     "dubbingApplyDefaultVoiceBtn": "Domyślny głos",
     "dubbingApplyDefaultVoiceTooltip": "Przywróć zaznaczonym liniom domyślny głos TTS i wyczyść nadpisania",
-    "dubbingAppliedDefaultVoiceStatus": "Zastosowano domyślny głos ({{voice}}) dla {{count}} zaznaczonych wierszy."
+    "dubbingAppliedDefaultVoiceStatus": "Zastosowano domyślny głos ({{voice}}) dla {{count}} zaznaczonych wierszy.",
+    "colSpeakerVoice": "Mówca / Głos",
+    "colDubStatus": "Status / ASR",
+    "colDubAudio": "Audio",
+    "dubPlayRowTooltip": "Odtwórz wygenerowany dubbing dla tego wiersza",
+    "dubStopRowTooltip": "Zatrzymaj odtwarzanie audio",
+    "dubRetryRowTooltip": "Ponów generowanie audio dla tego wiersza",
+    "dubGenerateRowTooltip": "Wygeneruj audio dubbingu dla tego wiersza",
+    "toggleDubbingColumns": "Pokaż/ukryj kolumny dubbingu (Mówca, Głos, Audio)"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",

@@ -893,7 +893,15 @@
     "dubRegenerateSelectedTooltip": "Re-synthesize selected lines bypassing audio cache",
     "dubbingApplyDefaultVoiceBtn": "Default Voice",
     "dubbingApplyDefaultVoiceTooltip": "Reset selected lines to default TTS voice and clear overrides",
-    "dubbingAppliedDefaultVoiceStatus": "Applied default voice ({{voice}}) to {{count}} selected row(s)."
+    "dubbingAppliedDefaultVoiceStatus": "Applied default voice ({{voice}}) to {{count}} selected row(s).",
+    "colSpeakerVoice": "Speaker / Voice",
+    "colDubStatus": "Status / ASR",
+    "colDubAudio": "Audio",
+    "dubPlayRowTooltip": "Play generated dubbing audio for this row",
+    "dubStopRowTooltip": "Stop audio playback",
+    "dubRetryRowTooltip": "Retry generating audio for this failed row",
+    "dubGenerateRowTooltip": "Generate dubbing audio for this row",
+    "toggleDubbingColumns": "Toggle dubbing columns (Speaker, Voice, Audio)"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
