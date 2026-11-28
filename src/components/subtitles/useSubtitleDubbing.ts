@@ -12,10 +12,16 @@ import {
   collectBatchAudioGroups,
   mapBatchAlignmentToEntries,
 } from '../../services/batchAlignment';
+import { insertSubtitleRow } from '../../services/subtitleOperations';
 import {
+  buildDubbingGenerationManifest,
   buildDubbingRowFingerprint,
+  buildDubbingSpeakerSettings,
   buildDubbingTtsOptions,
   hasUpToDateDubbedAudio,
+  shouldAutoRepairDubbingEntry,
+  validateDubbingGeneration,
+  type DubbingValidationContext,
 } from '../../utils/dubbingSettings';
 import type {
   AppSettings,
@@ -34,6 +40,7 @@ interface UseSubtitleDubbingParams {
   settings: AppSettings;
   selectedIndices: number[];
   commitProjectEntries: (nextEntries: SubtitleEntry[], recordUndo?: boolean) => void;
+  setSelectedIndices?: React.Dispatch<React.SetStateAction<number[]>>;
   setProject: React.Dispatch<React.SetStateAction<SubtitleProject | null>>;
   setStatusMessage: React.Dispatch<React.SetStateAction<string>>;
   onJumpToRow: (index: number) => void;
@@ -45,6 +52,7 @@ export function useSubtitleDubbing({
   settings,
   selectedIndices,
   commitProjectEntries,
+  setSelectedIndices,
   setProject,
   setStatusMessage,
   t,
@@ -57,6 +65,7 @@ export function useSubtitleDubbing({
   const [assetReport, setAssetReport] = useState<DubbingProjectAssetReport | null>(null);
   const [playingRowIndex, setPlayingRowIndex] = useState<number | null>(null);
   const [hasAutosaveRecovery, setHasAutosaveRecovery] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
@@ -115,8 +124,36 @@ export function useSubtitleDubbing({
   }, []);
 
   const buildRequestSettings = useCallback(
-    (entry: SubtitleEntry, forceRegenerate = false): DubbingRequestSettings => {
+    (entry: SubtitleEntry, forceRegenerate = false, repairAttempt = 0): DubbingRequestSettings => {
       const targetLanguage = settings.translation.target_language || 'Polish';
+      const baseSpeaker = buildDubbingSpeakerSettings(entry, settings.tts);
+      const speakerSettings =
+        repairAttempt > 0
+          ? {
+              ...baseSpeaker,
+              directorNote: [
+                baseSpeaker.directorNote,
+                'Regenerate cleanly without silence or clipping and fit the subtitle slot timing.',
+              ]
+                .filter(Boolean)
+                .join(' '),
+            }
+          : baseSpeaker;
+
+      const baseOpts = buildDubbingTtsOptions(settings.tts, entry, targetLanguage, forceRegenerate);
+      const ttsOptions =
+        repairAttempt > 0
+          ? {
+              ...baseOpts,
+              numSteps: Math.min(16, (baseOpts.numSteps ?? 4) + repairAttempt * 2),
+              guidanceScale: Math.min(
+                3.0,
+                Number(((baseOpts.guidanceScale ?? 1.2) + repairAttempt * 0.2).toFixed(2))
+              ),
+              forceRegenerate: true,
+            }
+          : baseOpts;
+
       return {
         voice: entry.voice_name || settings.tts.voice || 'Kore',
         model:
@@ -125,12 +162,8 @@ export function useSubtitleDubbing({
             : settings.tts.model || settings.tts.active_provider,
         apiUrl: settings.tts.gemini_api_url || undefined,
         apiKey: settings.tts.gemini_api_key || undefined,
-        speakerSettings: entry.style_prompt
-          ? { directorNote: entry.style_prompt }
-          : settings.tts.style_prompt
-            ? { directorNote: settings.tts.style_prompt }
-            : undefined,
-        ttsOptions: buildDubbingTtsOptions(settings.tts, entry, targetLanguage, forceRegenerate),
+        speakerSettings,
+        ttsOptions,
         cleanTextForSpeech: true,
         normalizePolishText: targetLanguage.toLowerCase().startsWith('pl'),
         trimAudioSilence: Boolean(settings.tts.trim_audio_silence),
@@ -202,9 +235,108 @@ export function useSubtitleDubbing({
     [stopPlayback]
   );
 
+  const runPreflightValidation = useCallback(
+    async (targetIndices: number[]): Promise<boolean> => {
+      if (!project) return false;
+      const runtimeContext: DubbingValidationContext = {};
+      const provider = (settings.tts.active_provider || '').toLowerCase();
+
+      if (provider === 'audiocpp') {
+        try {
+          const ac = await api.getAudioCppStatus();
+          runtimeContext.audiocppInstalled = ac.installed;
+        } catch {
+          // Ignore in browser preview
+        }
+      } else if (['dots-tts', 'fish-speech', 'voxcpm'].includes(provider)) {
+        try {
+          const rt = await api.getRuntimeModelBackendStatus();
+          const adapter = rt.adapters.find((a) => a.backend === provider);
+          runtimeContext.pythonRuntimeError = rt.lastError;
+          runtimeContext.pythonAdapterAvailable = adapter?.available;
+          runtimeContext.pythonAdapterCuda = adapter?.cuda;
+        } catch {
+          // Ignore in browser preview
+        }
+      }
+
+      const errors = validateDubbingGeneration(
+        project.entries,
+        targetIndices,
+        settings,
+        runtimeContext
+      );
+      if (errors.length > 0) {
+        setValidationErrors(errors);
+        soundEffects.playErrorTone();
+        setStatusMessage(errors[0]);
+        return false;
+      }
+      setValidationErrors([]);
+      return true;
+    },
+    [project, setStatusMessage, settings]
+  );
+
+  const verifyEntryWithAsr = useCallback(
+    async (entry: SubtitleEntry, allEntries: readonly SubtitleEntry[]): Promise<SubtitleEntry> => {
+      if (!entry.audio_file) return entry;
+      const expected =
+        entry.is_translated && entry.translated_text.trim()
+          ? entry.translated_text
+          : entry.original_text;
+      const neighborTexts = [];
+      if (settings.speech.whisper_neighbor_matching ?? true) {
+        const prev = allEntries.find((e) => e.index === entry.index - 1);
+        const next = allEntries.find((e) => e.index === entry.index + 1);
+        if (prev) {
+          neighborTexts.push({
+            offset: -1,
+            text: prev.is_translated && prev.translated_text.trim() ? prev.translated_text : prev.original_text,
+          });
+        }
+        if (next) {
+          neighborTexts.push({
+            offset: 1,
+            text: next.is_translated && next.translated_text.trim() ? next.translated_text : next.original_text,
+          });
+        }
+      }
+      const res = await api.verifyAudioWithWhisper({
+        audioPath: entry.audio_file,
+        expectedText: expected,
+        neighborTexts,
+        asrBackend:
+          (settings.speech.active_provider === 'qwen3-asr' ||
+          settings.speech.active_provider === 'crisperwhisper'
+            ? settings.speech.active_provider
+            : 'whisper') as 'whisper' | 'qwen3-asr' | 'crisperwhisper',
+        modelPath: settings.speech.runtime_model || 'small',
+        language: settings.translation.target_language || null,
+        useGpu: settings.speech.use_gpu ?? true,
+        gpuDevice: settings.speech.gpu_device ?? null,
+        transcriptionMode:
+          settings.speech.crisper_whisper_mode || settings.speech.transcription_mode || 'verbatim',
+        whisperComputeType: settings.speech.whisper_compute_type ?? 'auto',
+        whisperVadFilter: settings.speech.whisper_vad_filter ?? true,
+        whisperInitialPrompt: settings.speech.whisper_initial_prompt || null,
+        autoReleaseModels: settings.speech.auto_release_models ?? true,
+      });
+      return {
+        ...entry,
+        verification_score: res.similarity,
+        transcribed_text: res.transcribedText,
+      };
+    },
+    [settings.speech, settings.translation.target_language]
+  );
+
   const runDubbingForIndices = useCallback(
     async (targetIndices: number[], forceRegenerate = false) => {
       if (!project || targetIndices.length === 0) return;
+      const okPreflight = await runPreflightValidation(targetIndices);
+      if (!okPreflight) return;
+
       stopRef.current = false;
       pauseRef.current = false;
       setIsPaused(false);
@@ -217,6 +349,7 @@ export function useSubtitleDubbing({
         : 1;
       const taskQueue = createBoundedAsyncTaskQueue(concurrency);
       const postprocessQueue = createBoundedAsyncTaskQueue(2);
+      const repairQueue = createBoundedAsyncTaskQueue(1);
       const deferredTasks: Array<Promise<void>> = [];
 
       const workingEntries = [...project.entries];
@@ -236,23 +369,66 @@ export function useSubtitleDubbing({
       const doneSet = new Set<number>();
       const deferPost = Boolean(settings.tts.defer_postprocess ?? true);
       const trimSilence = Boolean(settings.tts.trim_audio_silence);
+      const autoVerifyAsr = Boolean(settings.tts.verify_with_whisper);
+      const autoRepair = settings.tts.auto_repair_audio ?? true;
 
-      const applyCompletedEntry = (updatedEntry: SubtitleEntry, rowIdx: number) => {
-        const withFp: SubtitleEntry = {
+      const applyFinalizedEntry = (updatedEntry: SubtitleEntry, rowIdx: number) => {
+        const fingerprint = buildDubbingRowFingerprint(updatedEntry, settings);
+        const manifest = updatedEntry.audio_file
+          ? buildDubbingGenerationManifest(updatedEntry, settings, fingerprint)
+          : null;
+        const withManifest: SubtitleEntry = {
           ...updatedEntry,
-          generation_fingerprint: buildDubbingRowFingerprint(updatedEntry, settings),
+          generation_fingerprint: fingerprint,
+          generation_manifest: manifest as unknown as Record<string, unknown> | null,
         };
         const pos = workingEntries.findIndex((e) => e.index === rowIdx);
         if (pos !== -1) {
-          workingEntries[pos] = withFp;
+          workingEntries[pos] = withManifest;
           commitProjectEntries([...workingEntries], false);
           setTakeHistory((prev) =>
             recordAudioTake(
               prev,
-              withFp,
-              `Take ${(prev[withFp.id || `subtitle-${rowIdx}`]?.length ?? 0) + 1}`
+              withManifest,
+              `Take ${(prev[withManifest.id || `subtitle-${rowIdx}`]?.length ?? 0) + 1}`
             )
           );
+        }
+      };
+
+      const finishWithOptionalAsrAndRepair = async (
+        baseEntry: SubtitleEntry,
+        rowIdx: number,
+        allowRepair: boolean
+      ) => {
+        let current = baseEntry;
+        if (autoVerifyAsr && current.audio_file) {
+          try {
+            current = await verifyEntryWithAsr(current, workingEntries);
+          } catch (asrErr) {
+            logger.warn('SubtitleDubbing', `Auto ASR verify skipped for #${rowIdx}`, asrErr);
+          }
+        }
+        applyFinalizedEntry(current, rowIdx);
+
+        if (allowRepair && autoRepair && !stopRef.current && shouldAutoRepairDubbingEntry(current)) {
+          logger.warn(
+            'SubtitleDubbing',
+            `Row #${rowIdx} flagged for auto-repair (quality=${current.audio_quality}, asr=${current.verification_score})`
+          );
+          try {
+            let repaired = await repairQueue.enqueue(() =>
+              api.generateDubbingAudio(current, buildRequestSettings(current, true, 1))
+            );
+            if (repaired.dub_status !== 'completed' && repaired.audio_file) {
+              repaired = await api.postprocessGeneratedDubAudio(repaired, trimSilence);
+            }
+            if (repaired.audio_file) {
+              await finishWithOptionalAsrAndRepair(repaired, rowIdx, false);
+            }
+          } catch (repErr) {
+            logger.warn('SubtitleDubbing', `Auto-repair failed for #${rowIdx}`, repErr);
+          }
         }
       };
 
@@ -273,7 +449,6 @@ export function useSubtitleDubbing({
                 );
 
                 if (deferPost && updatedEntry.dub_status !== 'completed') {
-                  // Place intermediate entry immediately and offload FFmpeg/LUFS analysis in parallel
                   const pos = workingEntries.findIndex((e) => e.index === rowIdx);
                   if (pos !== -1) {
                     workingEntries[pos] = updatedEntry;
@@ -285,7 +460,7 @@ export function useSubtitleDubbing({
                         updatedEntry,
                         trimSilence
                       );
-                      applyCompletedEntry(finalized, rowIdx);
+                      await finishWithOptionalAsrAndRepair(finalized, rowIdx, true);
                     } catch (postErr) {
                       logger.warn(
                         'SubtitleDubbing',
@@ -296,7 +471,7 @@ export function useSubtitleDubbing({
                   });
                   deferredTasks.push(postJob);
                 } else {
-                  applyCompletedEntry(updatedEntry, rowIdx);
+                  await finishWithOptionalAsrAndRepair(updatedEntry, rowIdx, true);
                 }
               } catch (err) {
                 logger.warn('SubtitleDubbing', `Row #${rowIdx} dubbing failed`, err);
@@ -326,23 +501,33 @@ export function useSubtitleDubbing({
       } finally {
         setIsDubbing(false);
         setIsPaused(false);
+        if (settings.tts.auto_release_models ?? true) {
+          const provider = settings.tts.active_provider;
+          if (['dots-tts', 'fish-speech', 'voxcpm'].includes(provider)) {
+            void api.unloadRuntimeModel(provider).catch(() => {});
+          }
+          if (autoVerifyAsr) {
+            void api.unloadRuntimeModel(settings.speech.active_provider || 'whisper').catch(() => {});
+          }
+        }
       }
     },
     [
       buildRequestSettings,
       commitProjectEntries,
       project,
+      runPreflightValidation,
       setStatusMessage,
       settings,
       t,
+      verifyEntryWithAsr,
       waitWhilePaused,
     ]
   );
 
   const handleDubSelected = useCallback(() => {
-    // Explicit "Dub selected" forces regeneration if selected rows already had audio
-    const hasExisting = selectedIndices.some((idx) =>
-      project?.entries.find((e) => e.index === idx)?.audio_file
+    const hasExisting = selectedIndices.some(
+      (idx) => project?.entries.find((e) => e.index === idx)?.audio_file
     );
     void runDubbingForIndices(selectedIndices, hasExisting);
   }, [project, runDubbingForIndices, selectedIndices]);
@@ -357,8 +542,20 @@ export function useSubtitleDubbing({
     void runDubbingForIndices(targets, false);
   }, [project, runDubbingForIndices, settings]);
 
+  const handleRetryFailedRows = useCallback(() => {
+    if (!project) return;
+    const failed = project.entries
+      .filter((e) => e.dub_status === 'failed' || Boolean(e.dub_error?.trim()))
+      .map((e) => e.index);
+    if (failed.length === 0) return;
+    void runDubbingForIndices(failed, true);
+  }, [project, runDubbingForIndices]);
+
   const handleDubBatchGemini = useCallback(async () => {
     if (!project || selectedIndices.length === 0) return;
+    const okPreflight = await runPreflightValidation(selectedIndices);
+    if (!okPreflight) return;
+
     const selectedSet = new Set(selectedIndices);
     const subset = project.entries.filter((e) => selectedSet.has(e.index));
     if (subset.length === 0) return;
@@ -373,10 +570,19 @@ export function useSubtitleDubbing({
         0.9
       );
       const updatedByIndex = new Map(
-        updated.map((e) => [
-          e.index,
-          { ...e, generation_fingerprint: buildDubbingRowFingerprint(e, settings) },
-        ])
+        updated.map((e) => {
+          const fp = buildDubbingRowFingerprint(e, settings);
+          return [
+            e.index,
+            {
+              ...e,
+              generation_fingerprint: fp,
+              generation_manifest: e.audio_file
+                ? (buildDubbingGenerationManifest(e, settings, fp) as unknown as Record<string, unknown>)
+                : null,
+            },
+          ];
+        })
       );
       const nextEntries = project.entries.map((e) => updatedByIndex.get(e.index) ?? e);
       commitProjectEntries(nextEntries, true);
@@ -394,6 +600,7 @@ export function useSubtitleDubbing({
     buildRequestSettings,
     commitProjectEntries,
     project,
+    runPreflightValidation,
     selectedIndices,
     setStatusMessage,
     settings,
@@ -416,7 +623,7 @@ export function useSubtitleDubbing({
       setIsDubbing(true);
       setDubProgressPct(10);
       try {
-        let working = [...project.entries];
+        const working = [...project.entries];
         let totalSplitRows = 0;
 
         for (const group of groupsToProcess) {
@@ -459,9 +666,15 @@ export function useSubtitleDubbing({
               { ...working[pos], audio_file: splitPaths[i], batch_audio_file: null },
               Boolean(settings.tts.trim_audio_silence)
             );
+            const fp = buildDubbingRowFingerprint(updated, settings);
             working[pos] = {
               ...updated,
-              generation_fingerprint: buildDubbingRowFingerprint(updated, settings),
+              generation_fingerprint: fp,
+              generation_manifest: buildDubbingGenerationManifest(
+                updated,
+                settings,
+                fp
+              ) as unknown as Record<string, unknown>,
             };
             totalSplitRows += 1;
           }
@@ -506,65 +719,13 @@ export function useSubtitleDubbing({
       const entry = project.entries.find((e) => e.index === index);
       if (!entry?.audio_file) return;
       try {
-        const expected =
-          entry.is_translated && entry.translated_text.trim()
-            ? entry.translated_text
-            : entry.original_text;
-        const neighborTexts = [];
-        const neighborMatching = settings.speech.whisper_neighbor_matching ?? true;
-        if (neighborMatching) {
-          const prev = project.entries.find((e) => e.index === index - 1);
-          const next = project.entries.find((e) => e.index === index + 1);
-          if (prev) {
-            neighborTexts.push({
-              offset: -1,
-              text: prev.is_translated && prev.translated_text.trim()
-                ? prev.translated_text
-                : prev.original_text,
-            });
-          }
-          if (next) {
-            neighborTexts.push({
-              offset: 1,
-              text: next.is_translated && next.translated_text.trim()
-                ? next.translated_text
-                : next.original_text,
-            });
-          }
-        }
-        const result = await api.verifyAudioWithWhisper({
-          audioPath: entry.audio_file,
-          expectedText: expected,
-          neighborTexts,
-          asrBackend:
-            (settings.speech.active_provider === 'qwen3-asr' ||
-            settings.speech.active_provider === 'crisperwhisper'
-              ? settings.speech.active_provider
-              : 'whisper') as 'whisper' | 'qwen3-asr' | 'crisperwhisper',
-          modelPath: settings.speech.runtime_model || 'small',
-          language: settings.translation.target_language || null,
-          useGpu: settings.speech.use_gpu ?? true,
-          gpuDevice: settings.speech.gpu_device ?? null,
-          transcriptionMode: settings.speech.crisper_whisper_mode || settings.speech.transcription_mode || 'verbatim',
-          whisperComputeType: settings.speech.whisper_compute_type ?? 'auto',
-          whisperVadFilter: settings.speech.whisper_vad_filter ?? true,
-          whisperInitialPrompt: settings.speech.whisper_initial_prompt || null,
-          autoReleaseModels: settings.speech.auto_release_models ?? true,
-        });
-        const nextEntries = project.entries.map((e) =>
-          e.index === index
-            ? {
-                ...e,
-                verification_score: result.similarity,
-                transcribed_text: result.transcribedText,
-              }
-            : e
-        );
+        const verified = await verifyEntryWithAsr(entry, project.entries);
+        const nextEntries = project.entries.map((e) => (e.index === index ? verified : e));
         commitProjectEntries(nextEntries, false);
         setStatusMessage(
           t('subtitles.dubbingAsrVerifiedStatus', {
             row: index,
-            pct: Math.round(result.similarity * 100),
+            pct: Math.round((verified.verification_score ?? 0) * 100),
           })
         );
       } catch (err) {
@@ -572,7 +733,7 @@ export function useSubtitleDubbing({
         setStatusMessage(t('subtitles.dubbingFailedStatus', { error: String(err) }));
       }
     },
-    [commitProjectEntries, project, setStatusMessage, settings.speech, settings.translation.target_language, t]
+    [commitProjectEntries, project, setStatusMessage, t, verifyEntryWithAsr]
   );
 
   const handleAlignRow = useCallback(
@@ -640,10 +801,50 @@ export function useSubtitleDubbing({
     [commitProjectEntries, project]
   );
 
+  const handleUpdateRowDubbingMeta = useCallback(
+    (
+      index: number,
+      patch: Partial<
+        Pick<
+          SubtitleEntry,
+          'speaker' | 'voice_name' | 'reference_audio_path' | 'reference_text' | 'style_prompt'
+        >
+      >
+    ) => {
+      if (!project) return;
+      const nextEntries = project.entries.map((entry) =>
+        entry.index === index ? { ...entry, ...patch } : entry
+      );
+      commitProjectEntries(nextEntries, true);
+    },
+    [commitProjectEntries, project]
+  );
+
+  const handleInsertRow = useCallback(
+    (above: boolean) => {
+      if (!project) return;
+      const anchor = selectedIndices[0] ?? null;
+      const { entries, insertedIndex } = insertSubtitleRow(
+        project.entries,
+        anchor,
+        above,
+        settings.tts.voice || 'default'
+      );
+      commitProjectEntries(entries, true);
+      setSelectedIndices?.([insertedIndex]);
+    },
+    [commitProjectEntries, project, selectedIndices, setSelectedIndices, settings.tts.voice]
+  );
+
   const handleClearProblemAudio = useCallback(
     (indices: number[]) => {
       if (!project || indices.length === 0) return;
       const targetSet = new Set(indices);
+      const clearedKeys = new Set(
+        project.entries
+          .filter((e) => targetSet.has(e.index))
+          .map((e) => e.id || `subtitle-${e.index}`)
+      );
       const nextEntries = project.entries.map((entry) =>
         targetSet.has(entry.index)
           ? {
@@ -660,13 +861,23 @@ export function useSubtitleDubbing({
               transcribed_text: null,
               alignment: null,
               generation_fingerprint: null,
+              generation_manifest: null,
             }
           : entry
       );
+      setTakeHistory((prev) => {
+        const next = { ...prev };
+        for (const k of clearedKeys) delete next[k];
+        return next;
+      });
       commitProjectEntries(nextEntries, true);
     },
     [commitProjectEntries, project]
   );
+
+  const handleClearSelectedAudio = useCallback(() => {
+    handleClearProblemAudio(selectedIndices);
+  }, [handleClearProblemAudio, selectedIndices]);
 
   const handleRefreshAssetReport = useCallback(async () => {
     if (!project) {
@@ -847,7 +1058,9 @@ export function useSubtitleDubbing({
       if (doc.audioTakeHistory) setTakeHistory(doc.audioTakeHistory);
       const report = await api.dubbingProjectAssetReport(doc);
       setAssetReport(report);
-      setStatusMessage(t('subtitles.dubbingProjectLoadedStatus', { count: doc.project.entries.length }));
+      setStatusMessage(
+        t('subtitles.dubbingProjectLoadedStatus', { count: doc.project.entries.length })
+      );
     } catch (err) {
       logger.error('SubtitleDubbing', 'Load dubbing project failed', err);
     }
@@ -925,11 +1138,14 @@ export function useSubtitleDubbing({
     assetReport,
     playingRowIndex,
     hasAutosaveRecovery,
+    validationErrors,
+    dismissValidationErrors: () => setValidationErrors([]),
     handlePlayRowAudio,
     handleStopPlayback: stopPlayback,
     handleDubSelected,
     handleDubRemaining,
     handleDubBatchGemini,
+    handleRetryFailedRows,
     handleRetryDubbingIndices: (indices: number[]) => void runDubbingForIndices(indices, true),
     handleSplitBatchAudio,
     handleTogglePause: () => {
@@ -945,6 +1161,9 @@ export function useSubtitleDubbing({
     handleVerifyRowAsr,
     handleAlignRow,
     handleUpdateRowTiming,
+    handleUpdateRowDubbingMeta,
+    handleInsertRow,
+    handleClearSelectedAudio,
     handleClearProblemAudio,
     handleRefreshAssetReport,
     handleRelinkAsset,

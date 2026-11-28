@@ -1,5 +1,6 @@
 import type { SubtitleEntry, QueueItem } from '../types';
 import { normalizeLanguageCode, SUPPORTED_APP_LANGUAGES } from '../utils/languages.ts';
+import { formatSubtitleTimestampMs } from './dubbingQualityReview.ts';
 
 export type ShiftDirection = 'up' | 'down';
 
@@ -622,6 +623,53 @@ export function resolveSuggestedExportPath(options: SuggestedExportPathOptions):
   const isDual = Boolean(options.mergeDualSubs);
   const ext = isDual || (options.format !== 'srt' && !base.toLowerCase().endsWith('.srt')) ? 'ass' : 'srt';
   return base.replace(/\.[^.]+$/, `_${targetCode}.${ext}`);
+}
+
+/**
+ * Inserts a new empty subtitle row immediately above or below `anchorIndex`, reindexing entries 1..N.
+ */
+export function insertSubtitleRow(
+  entries: readonly SubtitleEntry[],
+  anchorIndex: number | null,
+  above: boolean,
+  defaultVoice = 'default'
+): { entries: SubtitleEntry[]; insertedIndex: number } {
+  const sorted = [...entries];
+  const anchorPos =
+    anchorIndex !== null ? sorted.findIndex((e) => e.index === anchorIndex) : -1;
+  const insertPos =
+    anchorPos === -1 ? sorted.length : above ? anchorPos : anchorPos + 1;
+
+  const prev = sorted[insertPos - 1];
+  const next = sorted[insertPos];
+  const template = prev?.start_time ?? next?.start_time;
+  const startMs = prev ? prev.end_ms : next ? Math.max(0, next.start_ms - 2000) : 0;
+  const endMs =
+    next && next.start_ms > startMs + 300
+      ? Math.min(next.start_ms, startMs + 3000)
+      : startMs + 2500;
+
+  const newEntry: SubtitleEntry = {
+    id: `subtitle-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    index: insertPos + 1,
+    start_time: formatSubtitleTimestampMs(startMs, template),
+    end_time: formatSubtitleTimestampMs(endMs, template),
+    start_ms: startMs,
+    end_ms: endMs,
+    original_text: '',
+    translated_text: '',
+    is_edited: true,
+    is_translated: false,
+    open_style: prev?.open_style ?? next?.open_style ?? '',
+    close_style: prev?.close_style ?? next?.close_style ?? '',
+    style_name: prev?.style_name ?? next?.style_name ?? 'Default',
+    voice_name: prev?.voice_name ?? defaultVoice,
+    speaker: prev?.speaker ?? null,
+  };
+
+  sorted.splice(insertPos, 0, newEntry);
+  const reindexed = sorted.map((entry, idx) => ({ ...entry, index: idx + 1 }));
+  return { entries: reindexed, insertedIndex: insertPos + 1 };
 }
 
 

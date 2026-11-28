@@ -881,7 +881,14 @@
     "dubbingRestoreAutosaveBtn": "Sitzung wiederherstellen",
     "dubbingDiscardAutosaveBtn": "Verwerfen",
     "dubbingAllRowsUpToDate": "Alle gewählten Zeilen entsprechen bereits dem aktuellen Fingerprint.",
-    "dubbingSplitBatchSuccess": "Batch-Audio in {{count}} Clip(s) aufgeteilt."
+    "dubbingSplitBatchSuccess": "Batch-Audio in {{count}} Clip(s) aufgeteilt.",
+    "dubbingRetryFailedBtn": "Fehlerhafte wiederholen ({{count}})",
+    "dubbingClearSelectedAudioBtn": "Audio löschen",
+    "dubbingInsertAboveBtn": "+ Zeile oben",
+    "dubbingInsertBelowBtn": "+ Zeile unten",
+    "dubbingValidationBlockedTitle": "Generierung blockiert — bitte zuerst diese Probleme beheben:",
+    "dubbingRowSpeakerPlaceholder": "Sprecher (z. B. Erzähler)",
+    "dubbingRowRefAudioPlaceholder": "Zeilen-Referenz-Audio WAV..."
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -1458,6 +1465,11 @@
     "speechInitialPromptLabel": "Whisper Initial-Prompt",
     "speechInitialPromptDesc": "Optionales Fachvokabular oder Glossar als Kontext für die ASR-Prüfung",
     "speechInitialPromptPlaceholder": "Charakternamen, Fachbegriffe...",
+    "ttsTranscribeReferenceBtn": "Mit ASR transkribieren",
+    "ttsStylePaceAccentLabel": "Stil, Tempo & Akzent",
+    "ttsStylePaceAccentDesc": "Optionale Prosodie-Merkmale für kompatible Sprecher und Gemini TTS",
+    "ttsAutoVerifyAsrLabel": "Erzeugte Clips automatisch per ASR prüfen",
+    "ttsAutoVerifyAsrDesc": "Jede neu erzeugte Zeile automatisch transkribieren (etwas langsamer)",
     "ttsDefaultSystemVoice": "Standard-Systemstimme (auto)",
     "ttsLivePreviewDesc": "Beispieltext oben mit der aktiven TTS-Engine und den Parametern abspielen",
     "ttsLivePreviewLabel": "Stimmenvorschau",
@@ -4218,6 +4230,9 @@
     "backendStopped": "Python-Modellworker gestoppt.",
     "unloadedModelsCount": "{{count}} Modell(e) aus dem Speicher entladen.",
     "cachePruned": "{{count}} Cache-Einträge bereinigt ({{size}} frei).",
-    "dramaDownloaded": "{{file}} heruntergeladen ({{size}})."
+    "dramaDownloaded": "{{file}} heruntergeladen ({{size}}).",
+    "checkAllHint": "FFmpeg, GPU/CUDA, Python-Adapter, audio.cpp und heruntergeladene Modelle gebündelt prüfen.",
+    "checkAllBtn": "Alle Anforderungen prüfen",
+    "checkAllSummaryTitle": "Umgebungs- & Anforderungsbericht"
   }
 }

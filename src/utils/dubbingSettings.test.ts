@@ -4,11 +4,15 @@ import { DEFAULT_TTS_SETTINGS, createDefaultAppSettings } from './settings.ts';
 import {
   applyModelProfileToTtsSettings,
   applyQualityPresetToTtsSettings,
+  buildDubbingGenerationManifest,
   buildDubbingRowFingerprint,
   buildDubbingTtsOptions,
   createModelProfileFromTts,
   hasUpToDateDubbedAudio,
+  shouldAutoRepairDubbingEntry,
+  validateDubbingGeneration,
 } from './dubbingSettings.ts';
+import { insertSubtitleRow } from '../services/subtitleOperations.ts';
 import type { SubtitleEntry } from '../types/index.ts';
 
 function makeEntry(overrides: Partial<SubtitleEntry> = {}): SubtitleEntry {
@@ -90,4 +94,51 @@ test('buildDubbingTtsOptions and fingerprint detect setting or text mutations', 
     translated_text: 'Zmieniony tekst',
   });
   assert.equal(hasUpToDateDubbedAudio(modifiedEntry, settings), false);
+});
+
+test('validateDubbingGeneration catches invalid engine, missing keys, and bad rows', () => {
+  const settings = createDefaultAppSettings({
+    tts: { ...DEFAULT_TTS_SETTINGS, active_provider: 'gemini-tts', gemini_api_key: '' },
+  });
+  const badRow = makeEntry({ original_text: '', translated_text: '', start_ms: 3000, end_ms: 1000 });
+  const errors = validateDubbingGeneration([badRow], [1], settings);
+  assert.ok(errors.some((e) => e.includes('empty text')));
+  assert.ok(errors.some((e) => e.includes('invalid timestamps')));
+  assert.ok(errors.some((e) => e.includes('API key')));
+});
+
+test('buildDubbingGenerationManifest omits secrets and shouldAutoRepairDubbingEntry flags issues', () => {
+  const settings = createDefaultAppSettings({
+    tts: {
+      ...DEFAULT_TTS_SETTINGS,
+      active_provider: 'gemini-tts',
+      gemini_api_key: 'secret-never-export',
+      style: 'dramatic narrator',
+      pace: 'dynamic',
+      accent: 'Polish',
+    },
+  });
+  const entry = makeEntry({
+    audio_file: 'clip.mp3',
+    audio_duration: 1.5,
+    audio_lufs: -16.0,
+    audio_quality: 'warning',
+  });
+  const manifest = buildDubbingGenerationManifest(entry, settings, 'abcd1234');
+  assert.equal(JSON.stringify(manifest).includes('secret-never-export'), false);
+  assert.equal(manifest.speakerSettings.style, 'dramatic narrator');
+  assert.equal(shouldAutoRepairDubbingEntry(entry), true);
+  assert.equal(shouldAutoRepairDubbingEntry({ ...entry, audio_quality: 'good', verification_score: 0.92 }), false);
+});
+
+test('insertSubtitleRow inserts above and below with clean 1-based reindexing', () => {
+  const initial = [makeEntry({ index: 1 }), makeEntry({ index: 2, start_ms: 3000, end_ms: 5000 })];
+  const above = insertSubtitleRow(initial, 1, true, 'Kore');
+  assert.equal(above.entries.length, 3);
+  assert.equal(above.insertedIndex, 1);
+  assert.equal(above.entries[2].index, 3);
+
+  const below = insertSubtitleRow(initial, 1, false, 'Kore');
+  assert.equal(below.insertedIndex, 2);
+  assert.equal(below.entries[1].index, 2);
 });

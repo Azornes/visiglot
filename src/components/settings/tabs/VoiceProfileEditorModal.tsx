@@ -1,21 +1,26 @@
 import React, { useState } from 'react';
-import { FolderOpen, Play, Save, Square } from 'lucide-react';
+import { FolderOpen, Loader2, Mic, Play, Save, Square } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../../i18n';
 import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
 import { Modal } from '../../../shared-ui';
 import { ACCENT_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
-import type { VoiceProfile } from '../../../types';
+import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
+import type { SpeechSettings, VoiceProfile } from '../../../types';
 
 interface VoiceProfileEditorModalProps {
   profile: VoiceProfile;
+  speechSettings?: SpeechSettings;
+  targetLanguage?: string;
   onSave: (profile: VoiceProfile) => void;
   onClose: () => void;
 }
 
 export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = ({
   profile,
+  speechSettings,
+  targetLanguage,
   onSave,
   onClose,
 }) => {
@@ -26,6 +31,8 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     notes: profile.notes ?? '',
   });
   const [isPlayingRef, setIsPlayingRef] = useState(false);
+  const [isTranscribingRef, setIsTranscribingRef] = useState(false);
+  const [asrError, setAsrError] = useState('');
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
 
   const stopPreview = () => {
@@ -69,6 +76,24 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     } catch (err) {
       logger.warn('VoiceProfileEditor', 'Failed playing reference sample', err);
       setIsPlayingRef(false);
+    }
+  };
+
+  const handleTranscribeReference = async () => {
+    if (!draft.reference_audio_path.trim() || !speechSettings) return;
+    setIsTranscribingRef(true);
+    setAsrError('');
+    try {
+      const text = await transcribeReferenceAudioSample(
+        draft.reference_audio_path,
+        speechSettings,
+        targetLanguage
+      );
+      if (text) setDraft((prev) => ({ ...prev, reference_text: text }));
+    } catch (err) {
+      setAsrError(String(err));
+    } finally {
+      setIsTranscribingRef(false);
     }
   };
 
@@ -200,10 +225,27 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
           </div>
         </label>
 
-        <label className="block space-y-1">
-          <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
-            {t('settings.ttsReferenceTextLabel')}
-          </span>
+        <div className="block space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
+              {t('settings.ttsReferenceTextLabel')}
+            </span>
+            {speechSettings && (
+              <button
+                type="button"
+                disabled={!draft.reference_audio_path.trim() || isTranscribingRef}
+                onClick={handleTranscribeReference}
+                className="btn-secondary !py-0.5 !px-2 text-[10.5px] disabled:opacity-45"
+              >
+                {isTranscribingRef ? (
+                  <Loader2 size={11} className="animate-spin" />
+                ) : (
+                  <Mic size={11} className="text-[var(--accent)]" />
+                )}
+                <span>{t('settings.ttsTranscribeReferenceBtn')}</span>
+              </button>
+            )}
+          </div>
           <textarea
             rows={2}
             value={draft.reference_text}
@@ -211,7 +253,8 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
             placeholder={t('settings.ttsReferenceTextPlaceholder')}
             className="form-input text-xs w-full"
           />
-        </label>
+          {asrError && <div className="text-[10.5px] text-[var(--c-errored)]">{asrError}</div>}
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block space-y-1">

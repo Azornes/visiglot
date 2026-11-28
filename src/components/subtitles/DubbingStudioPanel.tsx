@@ -1,19 +1,24 @@
 import React, { useMemo, useState } from 'react';
+import { open } from '@tauri-apps/plugin-dialog';
 import {
   Activity,
   AlertTriangle,
   Archive,
   CheckCircle2,
   Clock,
+  Eraser,
   FileAudio,
   FileVideo,
   FolderArchive,
+  FolderOpen,
   FolderSearch,
   Gauge,
   History,
   Mic,
   Pause,
   Play,
+  Plus,
+  RefreshCw,
   Scissors,
   Sliders,
   Sparkles,
@@ -62,9 +67,14 @@ export interface DubbingStudioPanelProps {
   qaIssuesByRow?: ReadonlyMap<number, SubtitleQaIssue[]>;
   playingRowIndex: number | null;
   hasAutosaveRecovery: boolean;
+  validationErrors: string[];
+  onDismissValidationErrors: () => void;
   onDubSelected: () => void;
   onDubRemaining: () => void;
   onDubBatchGemini: () => void;
+  onRetryFailed: () => void;
+  onClearSelectedAudio: () => void;
+  onInsertRow: (above: boolean) => void;
   onRetryIndices: (indices: number[]) => void;
   onSplitBatchAudio: (useForcedAlignment: boolean) => void;
   onTogglePause: () => void;
@@ -74,6 +84,15 @@ export interface DubbingStudioPanelProps {
   onJumpToRow: (index: number) => void;
   onSelectRows: (indices: number[]) => void;
   onUpdateEntries: (entries: SubtitleEntry[]) => void;
+  onUpdateRowDubbingMeta: (
+    index: number,
+    patch: Partial<
+      Pick<
+        SubtitleEntry,
+        'speaker' | 'voice_name' | 'reference_audio_path' | 'reference_text' | 'style_prompt'
+      >
+    >
+  ) => void;
   onUpdateRowTiming: (
     index: number,
     startMs: number,
@@ -129,9 +148,14 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   qaIssuesByRow,
   playingRowIndex,
   hasAutosaveRecovery,
+  validationErrors,
+  onDismissValidationErrors,
   onDubSelected,
   onDubRemaining,
   onDubBatchGemini,
+  onRetryFailed,
+  onClearSelectedAudio,
+  onInsertRow,
   onRetryIndices,
   onSplitBatchAudio,
   onTogglePause,
@@ -141,6 +165,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   onJumpToRow,
   onSelectRows,
   onUpdateEntries,
+  onUpdateRowDubbingMeta,
   onUpdateRowTiming,
   onClearProblemAudio,
   onRefreshAssetReport,
@@ -176,6 +201,12 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   const [showAssetsModal, setShowAssetsModal] = useState(false);
 
   const batchGroups = useMemo(() => collectBatchAudioGroups(project.entries), [project.entries]);
+  const failedCount = useMemo(
+    () =>
+      project.entries.filter((e) => e.dub_status === 'failed' || Boolean(e.dub_error?.trim()))
+        .length,
+    [project.entries]
+  );
 
   // Speaker -> Voice/Profile Mapping
   const speakers = useMemo(() => collectDubbingSpeakers(project.entries), [project.entries]);
@@ -322,6 +353,46 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
 
           <button
             type="button"
+            disabled={isDubbing || failedCount === 0}
+            onClick={onRetryFailed}
+            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+          >
+            <RefreshCw size={12} />
+            <span>{t('subtitles.dubbingRetryFailedBtn', { count: failedCount })}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isDubbing || selectedIndices.length === 0}
+            onClick={onClearSelectedAudio}
+            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+          >
+            <Eraser size={12} />
+            <span>{t('subtitles.dubbingClearSelectedAudioBtn')}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isDubbing}
+            onClick={() => onInsertRow(true)}
+            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+          >
+            <Plus size={12} />
+            <span>{t('subtitles.dubbingInsertAboveBtn')}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isDubbing}
+            onClick={() => onInsertRow(false)}
+            className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
+          >
+            <Plus size={12} />
+            <span>{t('subtitles.dubbingInsertBelowBtn')}</span>
+          </button>
+
+          <button
+            type="button"
             disabled={project.entries.length === 0}
             onClick={() => setShowTimingAssistant(true)}
             className="btn-secondary !py-1 !px-2 text-[11px] disabled:opacity-45"
@@ -384,6 +455,33 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Pre-flight Validation Alert */}
+      {validationErrors.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-2 px-3 py-2 rounded-md border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 text-[11px]"
+        >
+          <div className="space-y-0.5">
+            <div className="font-semibold text-[var(--c-errored)]">
+              {t('subtitles.dubbingValidationBlockedTitle')}
+            </div>
+            <ul className="list-disc ps-4 space-y-0.5 text-[var(--fg)]">
+              {validationErrors.slice(0, 6).map((err, i) => (
+                <li key={i}>{err}</li>
+              ))}
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissValidationErrors}
+            className="icon-btn icon-btn-sm shrink-0"
+            aria-label={t('common.close')}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
 
       {/* Autosave Recovery Banner */}
       {hasAutosaveRecovery && (
@@ -631,6 +729,76 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                   <Activity size={11} />
                   <span>{t('subtitles.dubbingAlignWordsBtn')}</span>
                 </button>
+              </div>
+
+              {/* Per-Row Speaker / Voice / Reference / Style Overrides */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  type="text"
+                  value={selectedEntry.speaker ?? ''}
+                  onChange={(e) =>
+                    onUpdateRowDubbingMeta(selectedEntry.index, {
+                      speaker: e.target.value || null,
+                    })
+                  }
+                  placeholder={t('subtitles.dubbingRowSpeakerPlaceholder')}
+                  className="form-input text-[11px] px-2 py-1"
+                />
+                <input
+                  type="text"
+                  value={selectedEntry.voice_name ?? ''}
+                  onChange={(e) =>
+                    onUpdateRowDubbingMeta(selectedEntry.index, {
+                      voice_name: e.target.value || null,
+                    })
+                  }
+                  placeholder={t('subtitles.dubbingVoicePlaceholder')}
+                  className="form-input text-[11px] px-2 py-1"
+                />
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={selectedEntry.reference_audio_path ?? ''}
+                    onChange={(e) =>
+                      onUpdateRowDubbingMeta(selectedEntry.index, {
+                        reference_audio_path: e.target.value || null,
+                      })
+                    }
+                    placeholder={t('subtitles.dubbingRowRefAudioPlaceholder')}
+                    className="form-input text-[11px] px-2 py-1 flex-1 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const picked = await open({
+                        multiple: false,
+                        filters: [
+                          { name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] },
+                        ],
+                      });
+                      if (typeof picked === 'string' && picked.trim()) {
+                        onUpdateRowDubbingMeta(selectedEntry.index, {
+                          reference_audio_path: picked.trim(),
+                        });
+                      }
+                    }}
+                    className="btn-secondary !py-1 !px-1.5 shrink-0"
+                    title={t('subtitles.browse')}
+                  >
+                    <FolderOpen size={11} />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={selectedEntry.style_prompt ?? ''}
+                  onChange={(e) =>
+                    onUpdateRowDubbingMeta(selectedEntry.index, {
+                      style_prompt: e.target.value || null,
+                    })
+                  }
+                  placeholder={t('subtitles.dubbingStylePlaceholder')}
+                  className="form-input text-[11px] px-2 py-1"
+                />
               </div>
 
               {selectedWordDiff && (

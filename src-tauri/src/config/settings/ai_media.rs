@@ -639,6 +639,14 @@ pub struct TtsSettings {
     #[serde(default)]
     pub style_prompt: String,
     #[serde(default)]
+    pub style: String,
+    #[serde(default)]
+    pub pace: String,
+    #[serde(default)]
+    pub accent: String,
+    #[serde(default = "default_false")]
+    pub verify_with_whisper: bool,
+    #[serde(default)]
     pub seed: Option<u64>,
     #[serde(default = "default_tts_temperature")]
     pub temperature: f32,
@@ -743,6 +751,10 @@ impl Default for TtsSettings {
             reference_audio_path: String::new(),
             reference_text: String::new(),
             style_prompt: String::new(),
+            style: String::new(),
+            pace: String::new(),
+            accent: String::new(),
+            verify_with_whisper: false,
             seed: None,
             temperature: default_tts_temperature(),
             top_p: default_tts_top_p(),

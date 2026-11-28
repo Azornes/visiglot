@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  ShieldCheck,
   Square,
   Star,
   Terminal,
@@ -89,6 +90,7 @@ export const ModelCenterTab: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<RuntimeModelInventoryItem | null>(null);
   const [confirmPruneCache, setConfirmPruneCache] = useState(false);
   const [setupLogsCollapsed, setSetupLogsCollapsed] = useState(false);
+  const [showRequirementsReport, setShowRequirementsReport] = useState(false);
 
   const pollTimersRef = useRef<number[]>([]);
 
@@ -637,6 +639,109 @@ export const ModelCenterTab: React.FC = () => {
         description={t('modelCenter.runtimeSectionDesc')}
       >
         <div className="p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]/50">
+            <span className="text-xs text-[var(--fg-dim)]">
+              {t('modelCenter.checkAllHint')}
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                await refreshAll(true);
+                setShowRequirementsReport(true);
+              }}
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+            >
+              <ShieldCheck size={13} className="text-[var(--accent)]" />
+              <span>{t('modelCenter.checkAllBtn')}</span>
+            </button>
+          </div>
+
+          {showRequirementsReport && (
+            <div className="p-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <strong className="text-[var(--fg-heading)]">
+                  {t('modelCenter.checkAllSummaryTitle')}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => setShowRequirementsReport(false)}
+                  className="icon-btn icon-btn-sm"
+                  aria-label={t('common.close')}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              <ul className="space-y-1 text-[11px]">
+                <li className="flex items-center gap-2">
+                  {ffmpegOk ? (
+                    <CheckCircle2 size={13} className="text-[var(--c-working)]" />
+                  ) : (
+                    <XCircle size={13} className="text-[var(--c-errored)]" />
+                  )}
+                  <span>
+                    FFmpeg / FFprobe:{' '}
+                    <strong>{ffmpegOk ? 'OK' : t('modelCenter.missing')}</strong>
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  {cudaGpus.some((g) => g.selectable) ? (
+                    <CheckCircle2 size={13} className="text-[var(--c-working)]" />
+                  ) : (
+                    <XCircle size={13} className="text-[var(--c-awaiting_permission)]" />
+                  )}
+                  <span>
+                    CUDA / GPU:{' '}
+                    <strong>
+                      {cudaGpus.find((g) => g.selectable)?.name || t('modelCenter.cpuOnly')}
+                    </strong>
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  {pythonEnv?.doctorOk ? (
+                    <CheckCircle2 size={13} className="text-[var(--c-working)]" />
+                  ) : (
+                    <XCircle size={13} className="text-[var(--c-awaiting_permission)]" />
+                  )}
+                  <span>
+                    Python & uv Adapters:{' '}
+                    <strong>
+                      {pythonEnv?.doctorOk ? 'OK' : t('modelCenter.incomplete')}
+                    </strong>{' '}
+                    ({runtimeStatus?.adapters.filter((a) => a.available).length ?? 0}/
+                    {runtimeStatus?.adapters.length ?? 0})
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  {audiocppStatus?.installed ? (
+                    <CheckCircle2 size={13} className="text-[var(--c-working)]" />
+                  ) : (
+                    <XCircle size={13} className="text-[var(--c-awaiting_permission)]" />
+                  )}
+                  <span>
+                    audio.cpp (GGUF):{' '}
+                    <strong>
+                      {audiocppStatus?.installed
+                        ? t('modelCenter.statusInstalled')
+                        : t('modelCenter.statusNotInstalled')}
+                    </strong>
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  {stats.installedCount > 0 ? (
+                    <CheckCircle2 size={13} className="text-[var(--c-working)]" />
+                  ) : (
+                    <XCircle size={13} className="text-[var(--c-awaiting_permission)]" />
+                  )}
+                  <span>
+                    {t('modelCenter.inventoryTitle')}:{' '}
+                    <strong>
+                      {stats.installedCount}/{stats.totalCount}
+                    </strong>
+                  </span>
+                </li>
+              </ul>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Python / uv Worker Status */}
             <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-2.5">
