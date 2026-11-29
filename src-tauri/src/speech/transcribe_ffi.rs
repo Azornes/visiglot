@@ -26,6 +26,7 @@ pub const TRANSCRIBE_BACKEND_MASK_CPU: u32 = 0x0000_0001;
 pub const TRANSCRIBE_BACKEND_MASK_ALL: u32 = 0xFFFF_FFFF;
 pub const TRANSCRIBE_FEATURE_LONG_FORM: u32 = 2;
 pub const TRANSCRIBE_FEATURE_VOCABULARY: u32 = 7;
+pub const TRANSCRIBE_FEATURE_CONTEXT_PROMPT: u32 = 8;
 pub const TRANSCRIBE_ROLE_ASR: u32 = 1 << 0;
 pub const TRANSCRIBE_ROLE_LANGID: u32 = 1 << 2;
 pub const TRANSCRIBE_ROLE_VAD: u32 = 1 << 3;
@@ -589,6 +590,7 @@ pub struct LoadedModelMeta {
     pub supports_streaming: bool,
     pub supports_long_form: bool,
     pub supports_vocabulary: bool,
+    pub supports_context_prompt: bool,
     pub supports_language_detect: bool,
     pub languages: Vec<String>,
 }
@@ -682,6 +684,8 @@ impl TranscribeHandle {
             let backend = cstr_to_string((syms.model_backend)(model));
             let supports_long_form = (syms.model_supports)(model, TRANSCRIBE_FEATURE_LONG_FORM);
             let supports_vocabulary = (syms.model_supports)(model, TRANSCRIBE_FEATURE_VOCABULARY);
+            let supports_context_prompt =
+                (syms.model_supports)(model, TRANSCRIBE_FEATURE_CONTEXT_PROMPT);
 
             let mut sess_params = std::mem::zeroed::<transcribe_session_params>();
             (syms.session_params_init)(&mut sess_params);
@@ -705,6 +709,7 @@ impl TranscribeHandle {
                     supports_streaming: caps.supports_streaming,
                     supports_long_form,
                     supports_vocabulary,
+                    supports_context_prompt,
                     supports_language_detect: caps.supports_language_detect,
                     languages,
                 },
@@ -740,6 +745,7 @@ impl TranscribeHandle {
         pcm: &[f32],
         lang: &str,
         vocabulary: &[String],
+        prompt: &str,
     ) -> Result<(String, Option<String>), String> {
         if pcm.is_empty() {
             return Ok((String::new(), None));
@@ -761,6 +767,16 @@ impl TranscribeHandle {
             Vec::new()
         };
         let ptr_vocab: Vec<*const c_char> = c_vocab.iter().map(|s| s.as_ptr()).collect();
+        let c_prompt = if self.meta.supports_context_prompt {
+            let trimmed = prompt.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                CString::new(trimmed).ok()
+            }
+        } else {
+            None
+        };
 
         unsafe {
             let mut params = std::mem::zeroed::<transcribe_run_params>();
@@ -771,6 +787,9 @@ impl TranscribeHandle {
             if !ptr_vocab.is_empty() {
                 params.vocabulary = ptr_vocab.as_ptr();
                 params.n_vocabulary = ptr_vocab.len() as i32;
+            }
+            if let Some(ref p) = c_prompt {
+                params.prompt = p.as_ptr();
             }
 
             let st = (self.syms.run)(
@@ -797,7 +816,12 @@ impl TranscribeHandle {
         }
     }
 
-    pub fn stream_begin(&mut self, lang: &str, vocabulary: &[String]) -> Result<(), String> {
+    pub fn stream_begin(
+        &mut self,
+        lang: &str,
+        vocabulary: &[String],
+        prompt: &str,
+    ) -> Result<(), String> {
         if !self.meta.supports_streaming {
             return Err("Ten model nie obsługuje streamingu".to_string());
         }
@@ -815,6 +839,16 @@ impl TranscribeHandle {
             Vec::new()
         };
         let ptr_vocab: Vec<*const c_char> = c_vocab.iter().map(|s| s.as_ptr()).collect();
+        let c_prompt = if self.meta.supports_context_prompt {
+            let trimmed = prompt.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                CString::new(trimmed).ok()
+            }
+        } else {
+            None
+        };
 
         unsafe {
             let mut run_params = std::mem::zeroed::<transcribe_run_params>();
@@ -825,6 +859,9 @@ impl TranscribeHandle {
             if !ptr_vocab.is_empty() {
                 run_params.vocabulary = ptr_vocab.as_ptr();
                 run_params.n_vocabulary = ptr_vocab.len() as i32;
+            }
+            if let Some(ref p) = c_prompt {
+                run_params.prompt = p.as_ptr();
             }
 
             let mut stream_params = std::mem::zeroed::<transcribe_stream_params>();
@@ -990,6 +1027,119 @@ impl SileroVad {
                 threshold,
             })
         }
+    }
+
+    pub fn set_threshold(&mut self, threshold: f32) {
+        self.threshold = threshold.clamp(0.05, 0.95);
+    }
+}
+
+struct CachedSileroVad {
+    dll_path: PathBuf,
+    model_path: PathBuf,
+    vad: SileroVad,
+}
+
+static SILERO_VAD_CACHE: Mutex<Option<CachedSileroVad>> = Mutex::new(None);
+
+/// RAII lease over a cached `SileroVad` session; resets LSTM state and returns
+/// it to the cache on drop so repeated recordings and chunking avoid reloading
+/// `silero-vad-v6.2-F32.gguf` from disk.
+pub struct SileroVadLease {
+    dll_path: PathBuf,
+    model_path: PathBuf,
+    vad: Option<SileroVad>,
+}
+
+impl SileroVadLease {
+    pub fn borrow(dll_path: &Path, model_path: &Path, threshold: f32) -> Result<Self, String> {
+        let cached = {
+            let mut guard = SILERO_VAD_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = guard.as_ref()
+                && entry.dll_path == dll_path
+                && entry.model_path == model_path
+            {
+                guard.take()
+            } else {
+                None
+            }
+        };
+
+        let vad = match cached {
+            Some(mut entry) => {
+                entry.vad.reset();
+                entry.vad.set_threshold(threshold);
+                entry.vad
+            }
+            None => SileroVad::new(dll_path, model_path, threshold)?,
+        };
+
+        Ok(Self {
+            dll_path: dll_path.to_path_buf(),
+            model_path: model_path.to_path_buf(),
+            vad: Some(vad),
+        })
+    }
+}
+
+impl Drop for SileroVadLease {
+    fn drop(&mut self) {
+        if let Some(mut vad) = self.vad.take() {
+            vad.reset();
+            if let Ok(mut guard) = SILERO_VAD_CACHE.try_lock()
+                && guard.is_none()
+            {
+                *guard = Some(CachedSileroVad {
+                    dll_path: std::mem::take(&mut self.dll_path),
+                    model_path: std::mem::take(&mut self.model_path),
+                    vad,
+                });
+            }
+        }
+    }
+}
+
+impl VoiceActivityDetector for SileroVadLease {
+    fn push_frame<'a>(&'a mut self, frame: &'a [f32]) -> Result<VadFrame<'a>, String> {
+        self.vad
+            .as_mut()
+            .expect("SileroVadLease active")
+            .push_frame(frame)
+    }
+
+    fn frame_samples(&self) -> usize {
+        self.vad
+            .as_ref()
+            .expect("SileroVadLease active")
+            .frame_samples()
+    }
+
+    fn reset(&mut self) {
+        if let Some(vad) = self.vad.as_mut() {
+            vad.reset();
+        }
+    }
+
+    fn backend_name(&self) -> &'static str {
+        "silero"
+    }
+}
+
+impl SpeechScorer for SileroVadLease {
+    fn score(&mut self, frames: &[f32]) -> Result<Vec<f32>, String> {
+        self.vad
+            .as_mut()
+            .expect("SileroVadLease active")
+            .score(frames)
+    }
+}
+
+/// Unloads the cached `SileroVad` session if not currently borrowed.
+pub fn unload_silero_vad_cache() {
+    if let Ok(mut guard) = SILERO_VAD_CACHE.try_lock()
+        && guard.take().is_some()
+    {
+        log::debug!("[SileroVad] Unloaded cached VAD session");
     }
 }
 

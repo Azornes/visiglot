@@ -17,11 +17,13 @@ use rubato::{Fft, FixedSync, Indexing, Resampler};
 use serde::{Deserialize, Serialize};
 
 use crate::speech::chunking::{chunk_audio, join_transcripts, MAX_CHUNK_SAMPLES};
-use crate::speech::language_detection::{detect_spoken_language_voxlingua, speech_head};
+use crate::speech::language_detection::{
+    detect_spoken_language_voxlingua, speech_head, unload_langid_cache,
+};
 use crate::speech::post_process::echoes_vocabulary;
 use crate::speech::transcribe_ffi::{
-    find_runtime_dll, is_windows_x64_emulated_on_arm64, list_transcribe_devices, SileroVad,
-    TranscribeDeviceInfo, TranscribeHandle,
+    find_runtime_dll, is_windows_x64_emulated_on_arm64, list_transcribe_devices,
+    unload_silero_vad_cache, SileroVadLease, TranscribeDeviceInfo, TranscribeHandle,
 };
 use crate::speech::vad::{EarshotVad, SpeechScorer, SAMPLE_RATE};
 
@@ -76,6 +78,7 @@ pub struct LoadedModelCaps {
     pub supports_streaming: bool,
     pub supports_long_form: bool,
     pub supports_vocabulary: bool,
+    pub supports_context_prompt: bool,
     pub supports_language_detect: bool,
     pub languages: Vec<String>,
 }
@@ -100,10 +103,14 @@ enum WorkerReq {
         n_samples: usize,
         lang: String,
         vocabulary: Vec<String>,
+        #[serde(default)]
+        prompt: String,
     },
     StreamBegin {
         lang: String,
         vocabulary: Vec<String>,
+        #[serde(default)]
+        prompt: String,
     },
     StreamFeed {
         n_samples: usize,
@@ -121,6 +128,8 @@ enum WorkerResp {
         supports_streaming: bool,
         supports_long_form: bool,
         supports_vocabulary: bool,
+        #[serde(default)]
+        supports_context_prompt: bool,
         #[serde(default)]
         supports_language_detect: bool,
         #[serde(default)]
@@ -246,6 +255,7 @@ pub fn run_worker_stdio_loop() -> i32 {
                             supports_streaming: meta.supports_streaming,
                             supports_long_form: meta.supports_long_form,
                             supports_vocabulary: meta.supports_vocabulary,
+                            supports_context_prompt: meta.supports_context_prompt,
                             supports_language_detect: meta.supports_language_detect,
                             languages: meta.languages,
                         }
@@ -257,12 +267,13 @@ pub fn run_worker_stdio_loop() -> i32 {
                 n_samples,
                 lang,
                 vocabulary,
+                prompt,
             } => match read_pcm(&mut reader, n_samples) {
                 Err(e) => WorkerResp::Error {
                     message: format!("Błąd odczytu PCM: {e}"),
                 },
                 Ok(pcm) => match handle.as_mut() {
-                    Some(h) => match h.run_batch(&pcm, &lang, &vocabulary) {
+                    Some(h) => match h.run_batch(&pcm, &lang, &vocabulary, &prompt) {
                         Ok((text, detected_language)) => WorkerResp::Transcript {
                             text,
                             detected_language,
@@ -274,8 +285,12 @@ pub fn run_worker_stdio_loop() -> i32 {
                     },
                 },
             },
-            WorkerReq::StreamBegin { lang, vocabulary } => match handle.as_mut() {
-                Some(h) => match h.stream_begin(&lang, &vocabulary) {
+            WorkerReq::StreamBegin {
+                lang,
+                vocabulary,
+                prompt,
+            } => match handle.as_mut() {
+                Some(h) => match h.stream_begin(&lang, &vocabulary, &prompt) {
                     Ok(()) => WorkerResp::Ok,
                     Err(message) => WorkerResp::Error { message },
                 },
@@ -359,6 +374,7 @@ struct LiveWorker {
     supports_streaming: bool,
     supports_long_form: bool,
     supports_vocabulary: bool,
+    supports_context_prompt: bool,
     supports_language_detect: bool,
     languages: Vec<String>,
     force_cpu: bool,
@@ -466,6 +482,7 @@ impl LiveWorker {
             supports_streaming: false,
             supports_long_form: false,
             supports_vocabulary: false,
+            supports_context_prompt: false,
             supports_language_detect: false,
             languages: Vec::new(),
             force_cpu,
@@ -491,6 +508,7 @@ impl LiveWorker {
                 supports_streaming,
                 supports_long_form,
                 supports_vocabulary,
+                supports_context_prompt,
                 supports_language_detect,
                 languages,
             } => {
@@ -498,6 +516,7 @@ impl LiveWorker {
                 worker.supports_streaming = supports_streaming;
                 worker.supports_long_form = supports_long_form;
                 worker.supports_vocabulary = supports_vocabulary;
+                worker.supports_context_prompt = supports_context_prompt;
                 worker.supports_language_detect = supports_language_detect;
                 worker.languages = languages;
                 Ok(worker)
@@ -624,6 +643,7 @@ impl Drop for LiveWorker {
 pub struct TranscribeSupervisor {
     worker: Mutex<Option<LiveWorker>>,
     gpu_unavailable: AtomicBool,
+    gpu_backend_error_seen: AtomicBool,
     last_activity_ms: AtomicU64,
     cancel_epoch: AtomicU64,
     active_pid: AtomicU32,
@@ -640,6 +660,7 @@ impl TranscribeSupervisor {
         Self {
             worker: Mutex::new(None),
             gpu_unavailable: AtomicBool::new(false),
+            gpu_backend_error_seen: AtomicBool::new(false),
             last_activity_ms: AtomicU64::new(Self::now_ms()),
             cancel_epoch: AtomicU64::new(0),
             active_pid: AtomicU32::new(0),
@@ -659,6 +680,7 @@ impl TranscribeSupervisor {
 
     pub fn retry_gpu(&self) {
         self.gpu_unavailable.store(false, Ordering::Release);
+        self.gpu_backend_error_seen.store(false, Ordering::Release);
     }
 
     pub fn cancel_mark(&self) -> u64 {
@@ -690,6 +712,8 @@ impl TranscribeSupervisor {
                     idle / 1000
                 );
                 *guard = None;
+                unload_langid_cache();
+                unload_silero_vad_cache();
             }
         }
     }
@@ -697,6 +721,8 @@ impl TranscribeSupervisor {
     pub fn unload(&self) {
         self.cancel();
         *self.worker.lock().unwrap() = None;
+        unload_langid_cache();
+        unload_silero_vad_cache();
     }
 
     fn ensure_worker<'a>(
@@ -788,6 +814,7 @@ impl TranscribeSupervisor {
             supports_streaming: w.supports_streaming,
             supports_long_form: w.supports_long_form,
             supports_vocabulary: w.supports_vocabulary,
+            supports_context_prompt: w.supports_context_prompt,
             supports_language_detect: w.supports_language_detect,
             languages: w.languages.clone(),
         };
@@ -826,9 +853,18 @@ impl TranscribeSupervisor {
         device_pref: &str,
         vocabulary: &[String],
     ) -> Result<bool, String> {
-        self.stream_begin_with_device(runtime_dir, model_path, lang, device_pref, None, vocabulary)
+        self.stream_begin_with_device(
+            runtime_dir,
+            model_path,
+            lang,
+            device_pref,
+            None,
+            vocabulary,
+            "",
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn stream_begin_with_device(
         &self,
         runtime_dir: Option<&Path>,
@@ -837,6 +873,7 @@ impl TranscribeSupervisor {
         device_pref: &str,
         device_index: Option<usize>,
         vocabulary: &[String],
+        prompt: &str,
     ) -> Result<bool, String> {
         self.touch();
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
@@ -881,6 +918,11 @@ impl TranscribeSupervisor {
                         vocabulary.to_vec()
                     } else {
                         Vec::new()
+                    },
+                    prompt: if worker.supports_context_prompt {
+                        prompt.trim().to_string()
+                    } else {
+                        String::new()
                     },
                 },
                 None,
@@ -1019,11 +1061,150 @@ impl TranscribeSupervisor {
             None,
             vocabulary,
             &[],
+            "",
         )
     }
 
+    fn canonical_lang_key(code: &str) -> &str {
+        let base = code.trim().split(['-', '_']).next().unwrap_or("");
+        if base.eq_ignore_ascii_case("iw") {
+            "he"
+        } else {
+            base
+        }
+    }
+
+    fn language_supported(caps: Option<&LoadedModelCaps>, code: &str) -> bool {
+        let Some(c) = caps else {
+            return true;
+        };
+        if c.languages.is_empty() {
+            return true;
+        }
+        let key = Self::canonical_lang_key(code);
+        c.languages.iter().any(|l| {
+            l.eq_ignore_ascii_case(code) || Self::canonical_lang_key(l).eq_ignore_ascii_case(key)
+        })
+    }
+
+    /// Resolves the language hint before a live streaming session starts (no audio yet).
+    pub fn resolve_streaming_language(
+        caps: &LoadedModelCaps,
+        lang: &str,
+        preferred_languages: &[String],
+    ) -> String {
+        let trimmed = lang.trim();
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("auto") {
+            return trimmed.to_string();
+        }
+        if caps.languages.len() == 1 {
+            return caps.languages[0].clone();
+        }
+        let matching: Vec<&String> = preferred_languages
+            .iter()
+            .filter(|p| !p.trim().is_empty() && Self::language_supported(Some(caps), p))
+            .collect();
+        if matching.len() == 1 {
+            return matching[0].clone();
+        }
+        if !caps.supports_language_detect
+            && let Some(first) = matching.first()
+        {
+            return (*first).clone();
+        }
+        "auto".to_string()
+    }
+
+    /// Resolves spoken language for `auto` runs using cached Silero VAD + VoxLingua107
+    /// constrained by `preferred_languages` and the loaded model's supported languages.
+    pub fn resolve_effective_language(
+        &self,
+        runtime_dir: Option<&Path>,
+        silero_path: Option<&Path>,
+        caps: Option<&LoadedModelCaps>,
+        pcm: &[f32],
+        lang: &str,
+        preferred_languages: &[String],
+    ) -> String {
+        let trimmed = lang.trim();
+        let is_auto = trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto");
+        if !is_auto {
+            return trimmed.to_string();
+        }
+
+        if let Some(c) = caps
+            && c.languages.len() == 1
+        {
+            return c.languages[0].clone();
+        }
+
+        let matching_prefs: Vec<String> = preferred_languages
+            .iter()
+            .filter(|p| !p.trim().is_empty() && Self::language_supported(caps, p))
+            .cloned()
+            .collect();
+
+        if matching_prefs.len() == 1
+            && !caps.is_some_and(|c| c.supports_language_detect)
+        {
+            return matching_prefs[0].clone();
+        }
+
+        if !caps.is_some_and(|c| c.supports_language_detect) || !matching_prefs.is_empty() {
+            let dll_opt = find_runtime_dll(runtime_dir);
+            let speech_slice = {
+                let target = SAMPLE_RATE * 5;
+                let mut collected = if let (Some(dll), Some(sp)) = (dll_opt.as_deref(), silero_path)
+                    && let Ok(mut vad) = SileroVadLease::borrow(dll, sp, 0.3)
+                {
+                    speech_head(&mut vad, pcm, target).unwrap_or_default()
+                } else {
+                    let mut vad = EarshotVad::new(0.5);
+                    speech_head(&mut vad, pcm, target).unwrap_or_default()
+                };
+                if collected.len() < SAMPLE_RATE / 2 && !pcm.is_empty() {
+                    collected = pcm[..pcm.len().min(target)].to_vec();
+                }
+                collected
+            };
+
+            let allowed: Vec<String> = matching_prefs
+                .iter()
+                .map(|p| {
+                    let base = Self::canonical_lang_key(p);
+                    if base.eq_ignore_ascii_case("he") {
+                        "iw".to_string()
+                    } else {
+                        p.clone()
+                    }
+                })
+                .collect();
+
+            if let Some((det_code, _prob)) =
+                detect_spoken_language_voxlingua(runtime_dir, &speech_slice, &allowed)
+            {
+                let normalized = if det_code.eq_ignore_ascii_case("iw") {
+                    "he".to_string()
+                } else {
+                    det_code
+                };
+                if Self::language_supported(caps, &normalized) {
+                    return normalized;
+                }
+            } else if matching_prefs.len() == 1 {
+                return matching_prefs[0].clone();
+            } else if let Some(first) = matching_prefs.first()
+                && !caps.is_some_and(|c| c.supports_language_detect)
+            {
+                return first.clone();
+            }
+        }
+
+        "auto".to_string()
+    }
+
     /// Runs batch transcription with optional GPU device index, VoxLingua107 auto language
-    /// detection (constrained by `preferred_languages`), and VAD-guided chunking.
+    /// detection (constrained by `preferred_languages`), context prompt, and VAD-guided chunking.
     #[allow(clippy::too_many_arguments)]
     pub fn transcribe_pcm_with_options(
         &self,
@@ -1036,6 +1217,7 @@ impl TranscribeSupervisor {
         device_index: Option<usize>,
         vocabulary: &[String],
         preferred_languages: &[String],
+        prompt: &str,
     ) -> Result<BatchTranscribeResult, String> {
         self.touch();
         if pcm.is_empty() {
@@ -1058,50 +1240,14 @@ impl TranscribeSupervisor {
             .as_ref()
             .is_some_and(|c| c.supports_long_form || c.supports_streaming);
 
-        // Identify spoken language locally with VoxLingua107 when `auto` is active and either
-        // the ASR model lacks built-in language detection (e.g. Canary/Parakeet) or the user
-        // constrained candidate spoken languages via `preferred_languages`.
-        let mut effective_lang = lang.to_string();
-        let is_auto = lang.trim().is_empty() || lang.eq_ignore_ascii_case("auto");
-        if is_auto
-            && (!caps.as_ref().is_some_and(|c| c.supports_language_detect)
-                || !preferred_languages.is_empty())
-        {
-            let speech_slice = {
-                let target = SAMPLE_RATE * 5;
-                let mut collected = if let Some(sp) = silero_path
-                    && let Ok(mut vad) = SileroVad::new(&dll_path, sp, 0.3)
-                {
-                    speech_head(&mut vad, pcm, target).unwrap_or_default()
-                } else {
-                    let mut vad = EarshotVad::new(0.5);
-                    speech_head(&mut vad, pcm, target).unwrap_or_default()
-                };
-                if collected.len() < SAMPLE_RATE / 2 && !pcm.is_empty() {
-                    collected = pcm[..pcm.len().min(target)].to_vec();
-                }
-                collected
-            };
-            if let Some((det_code, _prob)) =
-                detect_spoken_language_voxlingua(runtime_dir, &speech_slice, preferred_languages)
-            {
-                let supported_by_model = caps.as_ref().is_none_or(|c| {
-                    c.languages.is_empty()
-                        || c.languages.iter().any(|l| {
-                            l.eq_ignore_ascii_case(&det_code)
-                                || det_code
-                                    .split(['-', '_'])
-                                    .next()
-                                    .is_some_and(|base| l.eq_ignore_ascii_case(base))
-                        })
-                });
-                if supported_by_model {
-                    effective_lang = det_code;
-                }
-            } else if preferred_languages.len() == 1 {
-                effective_lang = preferred_languages[0].clone();
-            }
-        }
+        let effective_lang = self.resolve_effective_language(
+            runtime_dir,
+            silero_path,
+            caps.as_ref(),
+            pcm,
+            lang,
+            preferred_languages,
+        );
 
         let chunks: Vec<Vec<f32>> = if !skip_chunking && pcm.len() > MAX_CHUNK_SAMPLES {
             let dll_clone = dll_path.clone();
@@ -1110,7 +1256,7 @@ impl TranscribeSupervisor {
                 pcm.to_vec(),
                 Box::new(move || {
                     if let Some(sp) = silero_clone.as_deref()
-                        && let Ok(vad) = SileroVad::new(&dll_clone, sp, 0.3)
+                        && let Ok(vad) = SileroVadLease::borrow(&dll_clone, sp, 0.3)
                     {
                         return Ok(Box::new(vad) as Box<dyn SpeechScorer>);
                     }
@@ -1135,6 +1281,7 @@ impl TranscribeSupervisor {
                 force_cpu,
                 device_index,
                 vocabulary,
+                prompt,
                 mark,
             )?;
             any_vocab_prompted |= chunk_res.vocabulary_prompted;
@@ -1168,6 +1315,7 @@ impl TranscribeSupervisor {
             force_cpu,
             None,
             vocabulary,
+            "",
             mark,
         )
     }
@@ -1182,31 +1330,42 @@ impl TranscribeSupervisor {
         force_cpu: bool,
         device_index: Option<usize>,
         vocabulary: &[String],
+        prompt: &str,
         mark: u64,
     ) -> Result<BatchTranscribeResult, String> {
-        let attempt = |cpu_flag: bool| -> Result<BatchTranscribeResult, WorkerCallError> {
+        let attempt = |cpu_flag: bool| -> Result<(BatchTranscribeResult, bool), (WorkerCallError, bool)> {
             let mut guard = self.worker.lock().unwrap();
+            let worker_was_alive = guard.is_some();
             let eff_dev = if cpu_flag { None } else { device_index };
-            let worker =
-                self.ensure_worker(&mut guard, dll_path, model_path, cpu_flag, eff_dev, mark)?;
+            let worker = self
+                .ensure_worker(&mut guard, dll_path, model_path, cpu_flag, eff_dev, mark)
+                .map_err(|e| (e, false))?;
             let uses_vocab = worker.supports_vocabulary && !vocabulary.is_empty();
+            let eff_prompt = if worker.supports_context_prompt {
+                prompt.trim().to_string()
+            } else {
+                String::new()
+            };
             let deadline = Deadlines::for_device(!worker.force_cpu).run(pcm.len());
-            let resp = worker.request_with_deadline(
-                &WorkerReq::TranscribeBatch {
-                    n_samples: pcm.len(),
-                    lang: lang.to_string(),
-                    vocabulary: if uses_vocab {
-                        vocabulary.to_vec()
-                    } else {
-                        Vec::new()
+            let resp = worker
+                .request_with_deadline(
+                    &WorkerReq::TranscribeBatch {
+                        n_samples: pcm.len(),
+                        lang: lang.to_string(),
+                        vocabulary: if uses_vocab {
+                            vocabulary.to_vec()
+                        } else {
+                            Vec::new()
+                        },
+                        prompt: eff_prompt,
                     },
-                },
-                Some(pcm),
-                deadline,
-                &self.cancel_epoch,
-                mark,
-                &self.active_pid,
-            )?;
+                    Some(pcm),
+                    deadline,
+                    &self.cancel_epoch,
+                    mark,
+                    &self.active_pid,
+                )
+                .map_err(|e| (e, worker_was_alive))?;
             match resp {
                 WorkerResp::Transcript { text, .. } => {
                     let final_text = if uses_vocab && echoes_vocabulary(&text, vocabulary) {
@@ -1214,30 +1373,68 @@ impl TranscribeSupervisor {
                     } else {
                         text
                     };
-                    Ok(BatchTranscribeResult {
-                        text: final_text,
-                        vocabulary_prompted: uses_vocab,
-                    })
+                    Ok((
+                        BatchTranscribeResult {
+                            text: final_text,
+                            vocabulary_prompted: uses_vocab,
+                        },
+                        !worker.force_cpu,
+                    ))
                 }
-                WorkerResp::Error { message } => Err(WorkerCallError::Remote(message)),
-                _ => Err(WorkerCallError::WorkerLost(
-                    "Nieoczekiwana odpowiedź transkrypcji".to_string(),
+                WorkerResp::Error { message } => Err((WorkerCallError::Remote(message), false)),
+                _ => Err((
+                    WorkerCallError::WorkerLost(
+                        "Nieoczekiwana odpowiedź transkrypcji".to_string(),
+                    ),
+                    worker_was_alive,
                 )),
             }
         };
 
         match attempt(force_cpu) {
-            Ok(res) => Ok(res),
-            Err(err) if !force_cpu && err.is_worker_lost() => {
-                log::warn!(
-                    "[TranscribeSupervisor] GPU attempt failed ({}); falling back to CPU",
-                    err.into_message()
-                );
+            Ok((res, ran_on_gpu)) => {
+                if ran_on_gpu {
+                    self.gpu_backend_error_seen.store(false, Ordering::Release);
+                }
+                Ok(res)
+            }
+            Err((err, was_alive)) if !force_cpu && err.is_worker_lost() => {
+                // First runtime failure on GPU may be a transient driver reset; restart GPU worker once
+                // before marking GPU unavailable and falling back to CPU.
+                if was_alive && !self.gpu_backend_error_seen.swap(true, Ordering::AcqRel) {
+                    log::warn!(
+                        "[TranscribeSupervisor] Transient GPU worker failure ({}); retrying once on GPU",
+                        err.into_message()
+                    );
+                    *self.worker.lock().unwrap() = None;
+                    match attempt(false) {
+                        Ok((res, ran_on_gpu)) => {
+                            if ran_on_gpu {
+                                self.gpu_backend_error_seen.store(false, Ordering::Release);
+                            }
+                            return Ok(res);
+                        }
+                        Err((retry_err, _)) if retry_err.is_worker_lost() => {
+                            log::warn!(
+                                "[TranscribeSupervisor] Second GPU attempt failed ({}); falling back to CPU",
+                                retry_err.into_message()
+                            );
+                        }
+                        Err((retry_err, _)) => return Err(retry_err.into_message()),
+                    }
+                } else {
+                    log::warn!(
+                        "[TranscribeSupervisor] GPU attempt failed ({}); falling back to CPU",
+                        err.into_message()
+                    );
+                }
                 self.gpu_unavailable.store(true, Ordering::Release);
                 *self.worker.lock().unwrap() = None;
-                attempt(true).map_err(WorkerCallError::into_message)
+                attempt(true)
+                    .map(|(res, _)| res)
+                    .map_err(|(e, _)| e.into_message())
             }
-            Err(err) => Err(err.into_message()),
+            Err((err, _)) => Err(err.into_message()),
         }
     }
 }
@@ -1451,5 +1648,46 @@ mod tests {
         assert_eq!(gpu.run(16_000), Duration::from_secs(60));
         assert_eq!(gpu.run(16_000 * 30), Duration::from_secs(300));
         assert_eq!(cpu.run(16_000 * 30), Duration::from_secs(600));
+    }
+
+    #[test]
+    fn resolves_streaming_language_from_caps_and_preferences() {
+        let multi = LoadedModelCaps {
+            supports_streaming: true,
+            supports_long_form: false,
+            supports_vocabulary: false,
+            supports_context_prompt: false,
+            supports_language_detect: true,
+            languages: vec!["en-US".into(), "pl-PL".into(), "de-DE".into()],
+        };
+        assert_eq!(
+            TranscribeSupervisor::resolve_streaming_language(&multi, "auto", &["pl".into()]),
+            "pl"
+        );
+        assert_eq!(
+            TranscribeSupervisor::resolve_streaming_language(
+                &multi,
+                "auto",
+                &["pl".into(), "en".into()]
+            ),
+            "auto"
+        );
+        assert_eq!(
+            TranscribeSupervisor::resolve_streaming_language(&multi, "de", &["pl".into()]),
+            "de"
+        );
+
+        let mono = LoadedModelCaps {
+            supports_streaming: true,
+            supports_long_form: false,
+            supports_vocabulary: false,
+            supports_context_prompt: false,
+            supports_language_detect: false,
+            languages: vec!["en".into()],
+        };
+        assert_eq!(
+            TranscribeSupervisor::resolve_streaming_language(&mono, "auto", &["pl".into()]),
+            "en"
+        );
     }
 }

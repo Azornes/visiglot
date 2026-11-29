@@ -364,6 +364,7 @@ impl SpeechManager {
             let device_index = speech_settings.local_asr_device_index;
             let custom_words = speech_settings.custom_words.clone();
             let preferred_languages = speech_settings.preferred_languages.clone();
+            let prompt = speech_settings.whisper_initial_prompt.clone();
             let silero_path = if speech_settings.vad_backend.eq_ignore_ascii_case("earshot") {
                 None
             } else {
@@ -381,6 +382,7 @@ impl SpeechManager {
                     device_index,
                     &custom_words,
                     &preferred_languages,
+                    &prompt,
                 )
             })
             .await
