@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
-use crate::python_backend::{
-    ModelInventoryRequest, PythonModelCacheEntry, PythonModelCacheSummary,
-    PythonModelInventoryItem, PythonModelOperationResult,
+use crate::speech::resolve_local_gguf_filename;
+use super::{
+    ModelInventoryRequest, PythonBackendManifestItem, PythonBackendRuntimeStatus,
+    PythonLoadedModelInfo, PythonModelBackendInfo, PythonModelCacheEntry,
+    PythonModelCacheSummary, PythonModelCatalogItem, PythonModelInventoryItem,
+    PythonModelOperationResult,
 };
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../catalog.json");
@@ -28,6 +31,16 @@ struct CatalogModelEntry {
     #[serde(default)]
     model_id: Option<String>,
     #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    group: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    recommended: Option<bool>,
+    #[serde(default)]
+    license: Option<String>,
+    #[serde(default)]
     estimated_size_bytes: Option<u64>,
     #[serde(default)]
     estimated_vram_gb: Option<f32>,
@@ -38,6 +51,8 @@ struct CatalogModelEntry {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CatalogBackendMeta {
+    #[serde(default)]
+    display_name: Option<String>,
     #[serde(default)]
     capabilities: Vec<String>,
     #[serde(default)]
@@ -321,7 +336,7 @@ pub fn scan_hf_cache_entries(
 }
 
 fn load_catalog() -> CatalogFile {
-    if let Ok(path) = crate::python_backend::find_catalog_path() {
+    if let Ok(path) = super::find_catalog_path() {
         if let Ok(content) = fs::read_to_string(&path) {
             if let Ok(parsed) = serde_json::from_str::<CatalogFile>(&content) {
                 return parsed;
@@ -452,12 +467,15 @@ fn find_catalog_requirements(
 
 fn default_package_for_backend(catalog: &CatalogFile, backend: &str) -> String {
     match backend {
-        "qwen3-asr" | "qwen3-forced-aligner" => "qwen_asr".to_string(),
-        "whisper" => "faster_whisper".to_string(),
-        "crisperwhisper" => "crisperwhisper".to_string(),
-        "dots-tts" => "dots_tts".to_string(),
-        "fish-speech" => "fish_speech".to_string(),
-        "voxcpm" => "voxcpm".to_string(),
+        "whisper" => "transcribe.cpp".to_string(),
+        "audiocpp"
+        | "dots-tts"
+        | "fish-speech"
+        | "voxcpm"
+        | "qwen3-asr"
+        | "crisperwhisper"
+        | "qwen3-forced-aligner" => "audio.cpp".to_string(),
+        "gemini-api" => "gemini".to_string(),
         _ => catalog
             .backends
             .get(backend)
@@ -466,14 +484,71 @@ fn default_package_for_backend(catalog: &CatalogFile, backend: &str) -> String {
     }
 }
 
+pub fn is_backend_runtime_available(
+    backend: &str,
+    audiocpp_installed: bool,
+    transcribe_installed: bool,
+) -> bool {
+    match backend {
+        "gemini-api" => true,
+        "whisper" => transcribe_installed,
+        "qwen3-asr" => audiocpp_installed || transcribe_installed,
+        _ => audiocpp_installed,
+    }
+}
+
+fn find_transcribe_gguf_for_ref(
+    backend: &str,
+    reference: &str,
+    search_dirs: &[PathBuf],
+) -> Option<PathBuf> {
+    let trimmed = reference.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let candidate_filename = match backend {
+        "whisper" => {
+            let norm = trimmed.to_ascii_lowercase();
+            if norm.contains("turbo") {
+                resolve_local_gguf_filename("whisper-large-v3-turbo")
+            } else if norm == "small" || norm.ends_with("-small") || norm.contains("whisper-small") {
+                resolve_local_gguf_filename("whisper-small")
+            } else {
+                return None;
+            }
+        }
+        "qwen3-asr" => {
+            let norm = trimmed.to_ascii_lowercase();
+            if norm.contains("1.7b") {
+                resolve_local_gguf_filename("Qwen3-ASR-1.7B")
+            } else if norm.contains("0.6b") || norm == "qwen3-asr" {
+                resolve_local_gguf_filename("Qwen3-ASR-0.6B")
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+
+    for dir in search_dirs {
+        for sub in [dir.join(candidate_filename), dir.join("transcribe").join(candidate_filename)] {
+            if sub.is_file() {
+                return Some(PathBuf::from(clean_path_string(&sub)));
+            }
+        }
+    }
+    None
+}
+
 /// Inspect configured model references directly in Rust across `search_dirs` and Hugging Face cache.
-/// Used both as an offline fallback when Python is not installed and to enrich `audiocpp` / local
-/// directories when Python is running.
 pub fn native_model_inventory(
     requests: &[ModelInventoryRequest],
     search_dirs: &[PathBuf],
     hf_hub_root: Option<&Path>,
     audiocpp_installed: bool,
+    transcribe_installed: bool,
+    cuda_available: bool,
+    loaded_transcribe_model: Option<&str>,
 ) -> Vec<PythonModelInventoryItem> {
     let catalog = load_catalog();
     let hf_entries = scan_hf_cache_entries(hf_hub_root, search_dirs);
@@ -491,6 +566,8 @@ pub fn native_model_inventory(
             let meta = catalog.backends.get(&backend);
             let capabilities = meta.map(|m| m.capabilities.clone()).unwrap_or_default();
             let package = default_package_for_backend(&catalog, &backend);
+            let runtime_available =
+                is_backend_runtime_available(&backend, audiocpp_installed, transcribe_installed);
 
             if backend == "audiocpp" {
                 let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
@@ -511,8 +588,8 @@ pub fn native_model_inventory(
                     display_name: req.display_name.clone(),
                     package,
                     capabilities,
-                    runtime_available: audiocpp_installed,
-                    cuda: false,
+                    runtime_available,
+                    cuda: cuda_available,
                     estimated_size_bytes,
                     estimated_vram_gb,
                     cuda_recommended,
@@ -540,7 +617,8 @@ pub fn native_model_inventory(
                 find_catalog_requirements(&catalog, &backend, &reference, &resolved_reference);
 
             let local_match =
-                find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs);
+                find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs)
+                    .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
             let hf_match = repo_id
                 .as_deref()
                 .and_then(|id| hf_by_repo.get(&id.to_lowercase()).copied());
@@ -548,11 +626,20 @@ pub fn native_model_inventory(
             let (downloaded, location, size_bytes, model_revision, can_delete) =
                 if let Some(local_path) = local_match {
                     let size = dir_size_bytes(&local_path);
+                    let rev = if local_path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                    {
+                        "gguf".to_string()
+                    } else {
+                        "local".to_string()
+                    };
                     (
                         true,
                         Some(clean_path_string(&local_path)),
                         Some(size),
-                        Some("local".to_string()),
+                        Some(rev),
                         false,
                     )
                 } else if let Some(hf) = hf_match {
@@ -579,10 +666,18 @@ pub fn native_model_inventory(
                     )
                 };
 
+            let loaded = loaded_transcribe_model.is_some_and(|loaded_path| {
+                location
+                    .as_deref()
+                    .is_some_and(|loc| loc.eq_ignore_ascii_case(loaded_path))
+            });
+
             let status = if reference.is_empty() {
                 "not-configured"
             } else if downloaded {
                 "downloaded"
+            } else if runtime_available {
+                "not-downloaded"
             } else {
                 "runtime-missing"
             };
@@ -592,8 +687,8 @@ pub fn native_model_inventory(
                 display_name: req.display_name.clone(),
                 package,
                 capabilities,
-                runtime_available: false,
-                cuda: false,
+                runtime_available,
+                cuda: cuda_available,
                 estimated_size_bytes,
                 estimated_vram_gb,
                 cuda_recommended,
@@ -603,8 +698,8 @@ pub fn native_model_inventory(
                 downloaded,
                 location,
                 size_bytes,
-                loaded: false,
-                loaded_count: 0,
+                loaded,
+                loaded_count: usize::from(loaded),
                 can_download: repo_id.is_some() && !downloaded,
                 can_delete,
                 free_disk_bytes: None,
@@ -620,46 +715,161 @@ pub fn native_model_inventory(
         .collect()
 }
 
-/// Merge a Python-reported inventory with native Rust detections (such as `audio.cpp` GGUFs
-/// or local model directories / HF caches located in `extra_models_dirs`).
-pub fn merge_inventory_with_native(
-    mut python_items: Vec<PythonModelInventoryItem>,
-    native_items: &[PythonModelInventoryItem],
-) -> Vec<PythonModelInventoryItem> {
-    let native_by_key: HashMap<(&str, &str), &PythonModelInventoryItem> = native_items
-        .iter()
-        .map(|item| ((item.backend.as_str(), item.configured_reference.as_str()), item))
-        .collect();
-
-    for item in &mut python_items {
-        if let Some(native) = native_by_key.get(&(
-            item.backend.as_str(),
-            item.configured_reference.as_str(),
-        )) {
-            if item.backend == "audiocpp" {
-                item.runtime_available = native.runtime_available;
-                if native.downloaded && !item.downloaded {
-                    item.downloaded = true;
-                    item.location = native.location.clone();
-                    item.size_bytes = native.size_bytes;
-                    item.status = "downloaded".to_string();
-                    item.message = None;
-                }
-            } else if native.downloaded && !item.downloaded {
-                item.downloaded = true;
-                item.location = native.location.clone();
-                item.size_bytes = native.size_bytes;
-                item.model_revision = native.model_revision.clone();
-                item.can_download = false;
-                item.can_delete = native.can_delete;
-                if item.status == "not-downloaded" || item.status == "runtime-missing" {
-                    item.status = "downloaded".to_string();
-                    item.message = None;
-                }
+pub fn native_backend_list(
+    audiocpp_installed: bool,
+    transcribe_installed: bool,
+    cuda_available: bool,
+) -> Vec<PythonModelBackendInfo> {
+    let catalog = load_catalog();
+    let mut keys: Vec<String> = catalog.backends.keys().cloned().collect();
+    keys.sort();
+    keys.into_iter()
+        .map(|backend| {
+            let meta = &catalog.backends[&backend];
+            PythonModelBackendInfo {
+                package: default_package_for_backend(&catalog, &backend),
+                capabilities: meta.capabilities.clone(),
+                available: is_backend_runtime_available(
+                    &backend,
+                    audiocpp_installed,
+                    transcribe_installed,
+                ),
+                cuda: cuda_available,
+                backend,
             }
+        })
+        .collect()
+}
+
+pub fn native_backend_manifest(
+    audiocpp_installed: bool,
+    transcribe_installed: bool,
+    cuda_available: bool,
+) -> Vec<PythonBackendManifestItem> {
+    let catalog = load_catalog();
+    let mut keys: Vec<String> = catalog.backends.keys().cloned().collect();
+    keys.sort();
+    keys.into_iter()
+        .map(|backend| {
+            let meta = &catalog.backends[&backend];
+            let runtime = meta
+                .runtime
+                .clone()
+                .unwrap_or_else(|| "audiocpp".to_string());
+            let display_name = meta
+                .display_name
+                .clone()
+                .unwrap_or_else(|| backend.clone());
+            let model_count = catalog.models.get(&backend).map(|v| v.len()).unwrap_or(0);
+            PythonBackendManifestItem {
+                display_name,
+                external: runtime == "remote-api",
+                runtime,
+                capabilities: meta.capabilities.clone(),
+                package: default_package_for_backend(&catalog, &backend),
+                available: is_backend_runtime_available(
+                    &backend,
+                    audiocpp_installed,
+                    transcribe_installed,
+                ),
+                cuda: cuda_available,
+                model_count,
+                backend,
+            }
+        })
+        .collect()
+}
+
+pub fn native_model_catalog(
+    audiocpp_installed: bool,
+    transcribe_installed: bool,
+    cuda_available: bool,
+) -> Vec<PythonModelCatalogItem> {
+    let catalog = load_catalog();
+    let mut backends: Vec<String> = catalog.models.keys().cloned().collect();
+    backends.sort();
+    let mut out = Vec::new();
+    for backend in backends {
+        let Some(entries) = catalog.models.get(&backend) else {
+            continue;
+        };
+        let meta = catalog.backends.get(&backend);
+        let capabilities = meta.map(|m| m.capabilities.clone()).unwrap_or_default();
+        let package = default_package_for_backend(&catalog, &backend);
+        let runtime_available =
+            is_backend_runtime_available(&backend, audiocpp_installed, transcribe_installed);
+        for entry in entries {
+            let model_id = entry
+                .model_id
+                .clone()
+                .unwrap_or_else(|| entry.value.clone());
+            out.push(PythonModelCatalogItem {
+                backend: backend.clone(),
+                value: entry.value.clone(),
+                model_id,
+                label: entry.label.clone().unwrap_or_else(|| entry.value.clone()),
+                group: entry.group.clone().unwrap_or_default(),
+                description: entry.description.clone().unwrap_or_default(),
+                recommended: entry.recommended.unwrap_or(false),
+                license: entry.license.clone(),
+                package: package.clone(),
+                capabilities: capabilities.clone(),
+                runtime_available,
+                cuda: cuda_available,
+                estimated_size_bytes: entry.estimated_size_bytes,
+                estimated_vram_gb: entry.estimated_vram_gb,
+                cuda_recommended: entry.cuda_recommended,
+            });
         }
     }
-    python_items
+    out
+}
+
+pub fn native_runtime_status(
+    audiocpp_installed: bool,
+    audiocpp_running: bool,
+    transcribe_installed: bool,
+    transcribe_loaded_model: Option<(String, bool, i32)>,
+    transcribe_pid: Option<u32>,
+    cuda_available: bool,
+) -> PythonBackendRuntimeStatus {
+    let adapters = native_backend_list(audiocpp_installed, transcribe_installed, cuda_available);
+    let mut loaded_model_details = Vec::new();
+    if let Some((model_path, use_gpu, gpu_device)) = transcribe_loaded_model {
+        let label = Path::new(&model_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(&model_path)
+            .to_string();
+        let backend = if label.to_ascii_lowercase().contains("qwen") {
+            "qwen3-asr"
+        } else {
+            "whisper"
+        };
+        loaded_model_details.push(PythonLoadedModelInfo {
+            backend: backend.to_string(),
+            model_path,
+            label,
+            use_gpu,
+            gpu_device,
+            estimated_vram_gb: None,
+            last_used: None,
+        });
+    }
+
+    PythonBackendRuntimeStatus {
+        running: transcribe_pid.is_some() || audiocpp_running,
+        pid: transcribe_pid,
+        loaded_models: loaded_model_details.len(),
+        protocol_version: 2,
+        adapters,
+        auto_start: true,
+        restart_count: 0,
+        last_error: None,
+        last_started_at: None,
+        cuda_memory: None,
+        loaded_model_details,
+    }
 }
 
 pub fn native_model_cache_summary(
@@ -859,13 +1069,26 @@ mod tests {
             },
         ];
 
-        let items = native_model_inventory(&requests, &[extra_models.clone()], resolved_hf.as_deref(), true);
+        let items = native_model_inventory(
+            &requests,
+            &[extra_models.clone()],
+            resolved_hf.as_deref(),
+            true,
+            true,
+            true,
+            None,
+        );
         assert_eq!(items.len(), 4);
         assert!(items[0].downloaded);
         assert_eq!(items[0].status, "downloaded");
         assert!(items[1].downloaded);
         assert!(items[2].downloaded);
         assert!(!items[3].downloaded);
+        assert_eq!(items[3].status, "not-downloaded");
+
+        let catalog_items = native_model_catalog(true, true, false);
+        assert!(catalog_items.iter().any(|c| c.backend == "whisper"));
+        assert!(catalog_items.iter().any(|c| c.backend == "audiocpp"));
 
         let cache_summary =
             native_model_cache_summary(&requests, &[extra_models], resolved_hf.as_deref());

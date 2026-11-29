@@ -911,7 +911,7 @@ export function installTauriBrowserPolyfill(): void {
         case 'set_game_hud_click_through': {
           return Boolean(args.enabled);
         }
-        // Stage 1: Model Center, Python Runtime & audio.cpp Browser Preview Shims
+        // Stage 1: Model Center, transcribe.cpp & audio.cpp Browser Preview Shims
         case 'check_ffmpeg': {
           return true;
         }
@@ -925,19 +925,6 @@ export function installTauriBrowserPolyfill(): void {
             },
           ];
         }
-        case 'python_backend_diagnostics': {
-          return {
-            pythonFound: true,
-            pythonExecutable: '.venv/Scripts/python.exe (Preview)',
-            uvFound: true,
-            ffmpegAvailable: true,
-            ffprobeAvailable: true,
-            doctorOk: true,
-            doctor: { ok: true, requiredFailures: [] },
-            message: 'Browser preview mode: Python runtime checks are simulated.',
-          };
-        }
-        case 'python_backend_setup_status':
         case 'audiocpp_setup_status': {
           return {
             running: false,
@@ -952,15 +939,15 @@ export function installTauriBrowserPolyfill(): void {
             running: false,
             pid: null,
             loadedModels: 0,
-            protocolVersion: 1,
+            protocolVersion: 2,
             adapters: [
-              { backend: 'whisper', package: 'faster-whisper', capabilities: ['transcribe'], available: true, cuda: true },
-              { backend: 'qwen3-asr', package: 'qwen-asr', capabilities: ['transcribe'], available: true, cuda: true },
-              { backend: 'qwen3-forced-aligner', package: 'qwen-asr', capabilities: ['align'], available: true, cuda: true },
-              { backend: 'crisperwhisper', package: 'crisperwhisper', capabilities: ['transcribe', 'align'], available: true, cuda: true },
-              { backend: 'dots-tts', package: 'dots-tts', capabilities: ['synthesize'], available: false, cuda: true },
-              { backend: 'fish-speech', package: 'fish-speech', capabilities: ['synthesize'], available: true, cuda: true },
-              { backend: 'voxcpm', package: 'voxcpm', capabilities: ['synthesize'], available: false, cuda: true },
+              { backend: 'whisper', package: 'transcribe.cpp', capabilities: ['transcribe'], available: true, cuda: true },
+              { backend: 'qwen3-asr', package: 'audio.cpp', capabilities: ['transcribe'], available: true, cuda: true },
+              { backend: 'qwen3-forced-aligner', package: 'audio.cpp', capabilities: ['align'], available: true, cuda: true },
+              { backend: 'crisperwhisper', package: 'audio.cpp', capabilities: ['transcribe', 'align'], available: true, cuda: true },
+              { backend: 'dots-tts', package: 'audio.cpp', capabilities: ['synthesize'], available: false, cuda: true },
+              { backend: 'fish-speech', package: 'audio.cpp', capabilities: ['synthesize'], available: true, cuda: true },
+              { backend: 'voxcpm', package: 'audio.cpp', capabilities: ['synthesize'], available: false, cuda: true },
             ],
             autoStart: true,
             restartCount: 0,
@@ -979,14 +966,14 @@ export function installTauriBrowserPolyfill(): void {
         }
         case 'list_runtime_model_backends': {
           return [
-            { backend: 'whisper', package: 'faster-whisper', capabilities: ['transcribe'], available: true, cuda: true },
-            { backend: 'fish-speech', package: 'fish-speech', capabilities: ['synthesize'], available: true, cuda: true },
+            { backend: 'whisper', package: 'transcribe.cpp', capabilities: ['transcribe'], available: true, cuda: true },
+            { backend: 'fish-speech', package: 'audio.cpp', capabilities: ['synthesize'], available: true, cuda: true },
           ];
         }
         case 'runtime_backend_manifest': {
           return [
-            { backend: 'whisper', displayName: 'Faster-Whisper', runtime: 'python', capabilities: ['transcribe'], package: 'faster-whisper', available: true, cuda: true, modelCount: 4, external: false },
-            { backend: 'fish-speech', displayName: 'Fish Speech S2 Pro', runtime: 'python', capabilities: ['synthesize'], package: 'fish-speech', available: true, cuda: true, modelCount: 1, external: false },
+            { backend: 'whisper', displayName: 'Whisper (GGUF)', runtime: 'transcribe_cpp', capabilities: ['transcribe'], package: 'transcribe.cpp', available: true, cuda: true, modelCount: 4, external: false },
+            { backend: 'fish-speech', displayName: 'Fish Speech S2 Pro', runtime: 'audiocpp', capabilities: ['synthesize'], package: 'audio.cpp', available: true, cuda: true, modelCount: 1, external: false },
           ];
         }
         case 'runtime_model_catalog': {

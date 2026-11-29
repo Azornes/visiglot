@@ -1172,7 +1172,7 @@ export function buildSpeechSelectGroups(
       badge: 'LOCAL AI',
       badgeType: 'neural' as const,
       iconId: 'whistle_speech',
-      keywords: ['whisper', 'faster-whisper', 'asr', 'stt', 'python', 'cuda', 'local'],
+      keywords: ['whisper', 'faster-whisper', 'asr', 'stt', 'transcribe.cpp', 'gguf', 'cuda', 'local'],
       readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
     },
     {

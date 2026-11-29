@@ -417,7 +417,7 @@ export const api = {
     });
   },
 
-  // Stage 1: Model Center, Python Runtime & audio.cpp Commands
+  // Stage 1: Model Center, transcribe.cpp & audio.cpp Commands
   async listRuntimeModelBackends(): Promise<import('../types').PythonModelBackendInfo[]> {
     return await invoke('list_runtime_model_backends');
   },
@@ -428,18 +428,6 @@ export const api = {
 
   async getRuntimeModelBackendStatus(): Promise<import('../types').PythonBackendRuntimeStatus> {
     return await invoke('runtime_model_backend_status');
-  },
-
-  async getPythonBackendDiagnostics(): Promise<import('../types').PythonEnvironmentReport> {
-    return await invoke('python_backend_diagnostics');
-  },
-
-  async startPythonBackendSetup(): Promise<import('../types').PythonSetupStatus> {
-    return await invoke('start_python_backend_setup');
-  },
-
-  async getPythonBackendSetupStatus(): Promise<import('../types').PythonSetupStatus> {
-    return await invoke('python_backend_setup_status');
   },
 
   async stopModelBackend(): Promise<boolean> {

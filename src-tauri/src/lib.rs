@@ -9,7 +9,7 @@ pub mod gemini_api;
 pub mod ocr;
 pub mod plugins;
 pub mod project;
-pub mod python_backend;
+pub mod runtime_models;
 pub mod runtime_utils;
 pub mod screen;
 pub mod speech;
@@ -238,11 +238,6 @@ pub fn cleanup_before_exit(app: &tauri::AppHandle) {
     }
     speech::transcribe_worker::get_transcribe_supervisor().unload();
 
-    if let Some(pb_state) = app.try_state::<python_backend::PythonBackendState>() {
-        if let Ok(mut pb) = pb_state.lock() {
-            let _ = pb.stop();
-        }
-    }
     if let Some(ac_state) = app.try_state::<audiocpp::AudioCppState>() {
         if let Ok(mut ac) = ac_state.lock() {
             ac.stop();
@@ -462,7 +457,7 @@ pub fn run() {
                 log::warn!("[Tray] Initialization failed: {e}");
             }
 
-            // Initialize Python Model Backend & audio.cpp GGUF server states with writable app_data_dir
+            // Initialize native HuggingFace downloader & audio.cpp GGUF server states with writable app_data_dir
             let custom_models = (!settings.global_models_dir.trim().is_empty())
                 .then(|| std::path::PathBuf::from(settings.global_models_dir.trim()));
             let extra_models: Vec<std::path::PathBuf> = settings
@@ -472,20 +467,7 @@ pub fn run() {
                 .filter(|s| !s.is_empty())
                 .map(std::path::PathBuf::from)
                 .collect();
-            let hf_cache_dir = (!settings.huggingface_cache_dir.trim().is_empty())
-                .then(|| std::path::PathBuf::from(settings.huggingface_cache_dir.trim()));
-            let python_backend_state = python_backend::new_state();
-            if let Ok(mut pb) = python_backend_state.lock() {
-                pb.set_paths(Some(app_data_dir.clone()), custom_models.clone());
-                pb.set_storage_paths(extra_models.clone(), hf_cache_dir);
-            }
-            app.manage(python_backend_state);
-            app.manage(python_backend::new_hf_download_state());
-            let python_setup_state = python_backend::new_setup_state();
-            if let Ok(mut setup) = python_setup_state.lock() {
-                setup.set_app_data_dir(app_data_dir.clone());
-            }
-            app.manage(python_setup_state);
+            app.manage(runtime_models::new_hf_download_state());
             let audiocpp_state = audiocpp::new_state();
             if let Ok(mut ac) = audiocpp_state.lock() {
                 ac.set_paths(Some(app_data_dir.clone()), custom_models);
@@ -690,9 +672,6 @@ pub fn run() {
             commands::runtime_commands::list_runtime_model_backends,
             commands::runtime_commands::runtime_backend_manifest,
             commands::runtime_commands::runtime_model_backend_status,
-            commands::runtime_commands::python_backend_diagnostics,
-            commands::runtime_commands::start_python_backend_setup,
-            commands::runtime_commands::python_backend_setup_status,
             commands::runtime_commands::stop_model_backend,
             commands::runtime_commands::cancel_model_jobs,
             commands::runtime_commands::restart_model_backend,

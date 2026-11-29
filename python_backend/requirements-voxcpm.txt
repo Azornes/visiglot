@@ -1,4 +1,0 @@
-# Official VoxCPM 2 local runtime. The package uses the existing PyTorch build
-# and supports CPU inference; CUDA acceleration requires a compatible CUDA
-# PyTorch installation (see the setup script and official VoxCPM documentation).
-voxcpm

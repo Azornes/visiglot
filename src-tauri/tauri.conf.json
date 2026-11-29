@@ -33,8 +33,7 @@
     "active": true,
     "targets": "all",
     "resources": [
-      "../catalog.json",
-      "../python_backend"
+      "../catalog.json"
     ],
     "icon": [
       "icons/32x32.png",

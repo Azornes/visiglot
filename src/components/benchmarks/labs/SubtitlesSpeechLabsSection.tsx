@@ -406,8 +406,8 @@ export const SubtitlesSpeechLabsSection: React.FC<SubtitlesSpeechLabsSectionProp
               className="px-2 py-1 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] font-semibold"
             >
               <option value="whisper_local">Whisper Local (ONNX / C-ABI)</option>
-              <option value="whisper">Faster-Whisper (Python Runtime)</option>
-              <option value="qwen3-asr">Qwen3-ASR 0.6B (audio.cpp / Python)</option>
+              <option value="whisper">Whisper (transcribe.cpp GGUF)</option>
+              <option value="qwen3-asr">Qwen3-ASR 0.6B (audio.cpp)</option>
               <option value="crisperwhisper">CrisperWhisper Verbatim</option>
               <option value="groq_whisper">Groq Whisper Large-v3 Turbo</option>
               <option value="openai_whisper">OpenAI Whisper-1 API</option>

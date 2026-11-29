@@ -17,12 +17,10 @@ use std::sync::Arc;
 
 use crate::audiocpp::AudioCppState;
 use crate::commands::model_commands::types::resolve_engine_models_dir;
-use crate::commands::runtime_commands::{
-    release_python_gpu_if_running, stop_audiocpp_if_running, sync_audiocpp_paths, sync_python_paths,
-};
+use crate::commands::runtime_commands::{stop_audiocpp_if_running, sync_audiocpp_paths};
 use crate::config::settings::SpeechSettings;
 use crate::config::SettingsManager;
-use crate::python_backend::{AsrBackend, PythonBackendState, WhisperVerifyRequest};
+use crate::runtime_models::{AsrBackend, WhisperVerifyRequest, WhisperVerifyResult};
 use native_plugin::NativePluginSpeech;
 use post_process::{post_process_text, run_llm_speech_post_process, PostProcessOptions};
 use trait_def::SpeechProvider;
@@ -31,7 +29,6 @@ use transcribe_worker::get_transcribe_supervisor;
 
 pub struct SpeechManager {
     settings: Arc<SettingsManager>,
-    python_backend: Option<PythonBackendState>,
     audiocpp_backend: Option<AudioCppState>,
 }
 
@@ -195,17 +192,11 @@ impl SpeechManager {
     pub fn new(settings: Arc<SettingsManager>) -> Self {
         Self {
             settings,
-            python_backend: None,
             audiocpp_backend: None,
         }
     }
 
-    pub fn with_runtime_states(
-        mut self,
-        python_backend: Option<PythonBackendState>,
-        audiocpp_backend: Option<AudioCppState>,
-    ) -> Self {
-        self.python_backend = python_backend;
+    pub fn with_runtime_states(mut self, audiocpp_backend: Option<AudioCppState>) -> Self {
         self.audiocpp_backend = audiocpp_backend;
         self
     }
@@ -412,6 +403,220 @@ impl SpeechManager {
         Ok(cleaned)
     }
 
+    pub fn resolve_transcribe_runtime_dir(settings_manager: &SettingsManager) -> Option<PathBuf> {
+        let d = resolve_engine_models_dir("transcribe", settings_manager);
+        if d.exists() {
+            return Some(d);
+        }
+        let custom = settings_manager.get().speech.local_asr_models_dir;
+        if !custom.trim().is_empty() {
+            return Some(PathBuf::from(custom.trim()));
+        }
+        None
+    }
+
+    pub fn resolve_runtime_gguf_for_asr(
+        settings_manager: &SettingsManager,
+        asr_backend: AsrBackend,
+        model_ref: &str,
+    ) -> Result<(Option<PathBuf>, PathBuf), String> {
+        let runtime_dir = Self::resolve_transcribe_runtime_dir(settings_manager);
+        let speech = settings_manager.get().speech;
+
+        let mut candidates_ids: Vec<&str> = Vec::new();
+        let norm = model_ref.trim().to_ascii_lowercase();
+        match asr_backend {
+            AsrBackend::Whisper => {
+                if norm.contains("turbo") || norm.contains("large") {
+                    candidates_ids.push("whisper-large-v3-turbo");
+                    candidates_ids.push("whisper-small");
+                } else {
+                    candidates_ids.push("whisper-small");
+                    candidates_ids.push("whisper-large-v3-turbo");
+                }
+            }
+            AsrBackend::Qwen3Asr => {
+                if norm.contains("1.7b") {
+                    candidates_ids.push("Qwen3-ASR-1.7B");
+                    candidates_ids.push("Qwen3-ASR-0.6B");
+                } else {
+                    candidates_ids.push("Qwen3-ASR-0.6B");
+                    candidates_ids.push("Qwen3-ASR-1.7B");
+                }
+            }
+            AsrBackend::CrisperWhisper => {
+                return Err(
+                    "CrisperWhisper wymaga runtime audio.cpp oraz pobranego modelu CrisperWhisper."
+                        .to_string(),
+                );
+            }
+        }
+
+        let mut search_dirs: Vec<PathBuf> = Vec::new();
+        search_dirs.push(resolve_engine_models_dir("transcribe", settings_manager));
+        if !speech.local_asr_models_dir.trim().is_empty() {
+            search_dirs.push(PathBuf::from(speech.local_asr_models_dir.trim()));
+        }
+        search_dirs.push(PathBuf::from("models/transcribe"));
+        if let Some(local_data) = dirs::data_local_dir() {
+            search_dirs.push(local_data.join("visiglot").join("models").join("transcribe"));
+        }
+
+        for id in &candidates_ids {
+            let fname = resolve_local_gguf_filename(id);
+            for dir in &search_dirs {
+                let candidate = dir.join(fname);
+                if candidate.is_file() {
+                    return Ok((runtime_dir, candidate));
+                }
+            }
+        }
+
+        if let Some(path) = resolve_local_gguf_model_path(settings_manager, &speech) {
+            return Ok((runtime_dir, path));
+        }
+
+        let expected = resolve_local_gguf_filename(candidates_ids[0]);
+        Err(format!(
+            "Brak modelu GGUF '{expected}' dla transcribe.cpp. Pobierz go w Ustawieniach -> Mowa lub w Centrum Modeli."
+        ))
+    }
+
+    pub async fn verify_with_runtime_asr(
+        settings_manager: &Arc<SettingsManager>,
+        audiocpp_backend: Option<&AudioCppState>,
+        request: WhisperVerifyRequest,
+    ) -> Result<WhisperVerifyResult, String> {
+        let try_audiocpp = matches!(
+            request.asr_backend,
+            AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper
+        );
+
+        if try_audiocpp {
+            if let Some(audiocpp) = audiocpp_backend {
+                let (is_installed, search_dirs) = audiocpp
+                    .lock()
+                    .map(|mut s| {
+                        sync_audiocpp_paths(&mut s, settings_manager);
+                        (s.is_installed(), s.effective_search_dirs())
+                    })
+                    .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
+                if is_installed
+                    && crate::audiocpp::process::has_local_asr_model_in_dirs(
+                        request.asr_backend.model_name(),
+                        &search_dirs,
+                    )
+                {
+                    if request.use_gpu && request.auto_release_models {
+                        get_transcribe_supervisor().unload();
+                    }
+                    let req_clone = request.clone();
+                    let ac_clone = audiocpp.clone();
+                    let ac_res = tokio::task::spawn_blocking(move || {
+                        ac_clone
+                            .lock()
+                            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                            .verify(req_clone)
+                    })
+                    .await;
+                    match ac_res {
+                        Ok(Ok(res)) => return Ok(res),
+                        Ok(Err(err)) => log::warn!("audio.cpp ASR verify failed: {err}"),
+                        Err(err) => log::warn!("audio.cpp ASR verify task panicked: {err}"),
+                    }
+                }
+            }
+
+            if request.asr_backend == AsrBackend::CrisperWhisper {
+                return Err(
+                    "CrisperWhisper wymaga zainstalowanego runtime audio.cpp oraz lokalnego modelu CrisperWhisper."
+                        .to_string(),
+                );
+            }
+        }
+
+        // Native transcribe.cpp execution (Whisper GGUF, or Qwen3-ASR GGUF fallback)
+        if request.use_gpu && request.auto_release_models {
+            if let Some(ac) = audiocpp_backend {
+                stop_audiocpp_if_running(ac);
+            }
+        }
+
+        let (runtime_dir, model_path) = Self::resolve_runtime_gguf_for_asr(
+            settings_manager,
+            request.asr_backend,
+            &request.model_path,
+        )?;
+        let speech = settings_manager.get().speech;
+        let audio_bytes = tokio::fs::read(&request.audio_path)
+            .await
+            .map_err(|e| format!("Failed to read audio file for verification: {e}"))?;
+        let ext = Path::new(&request.audio_path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("wav")
+            .to_string();
+        let pcm = audio_decode::decode_audio_bytes_to_16khz_mono(&audio_bytes, &ext)?;
+
+        let supervisor = Arc::clone(get_transcribe_supervisor());
+        let lang = request.language.clone().unwrap_or_else(|| "auto".to_string());
+        let device = if request.use_gpu { "auto" } else { "cpu" }.to_string();
+        let device_index = request.gpu_device.and_then(|i| usize::try_from(i).ok());
+        let custom_words = speech.custom_words.clone();
+        let preferred_languages = speech.preferred_languages.clone();
+        let prompt = request
+            .whisper_initial_prompt
+            .clone()
+            .unwrap_or_else(|| speech.whisper_initial_prompt.clone());
+        let silero_path = if speech.vad_backend.eq_ignore_ascii_case("earshot")
+            || !request.whisper_vad_filter.unwrap_or(true)
+        {
+            None
+        } else {
+            find_silero_vad_model(runtime_dir.as_deref())
+        };
+
+        let res = tokio::task::spawn_blocking(move || {
+            supervisor.transcribe_pcm_with_options(
+                runtime_dir.as_deref(),
+                silero_path.as_deref(),
+                &model_path,
+                &pcm,
+                &lang,
+                &device,
+                device_index,
+                &custom_words,
+                &preferred_languages,
+                &prompt,
+            )
+        })
+        .await
+        .map_err(|e| format!("Native ASR verification thread failed: {e}"))??;
+
+        let neighbor_json: Vec<serde_json::Value> = request
+            .neighbor_texts
+            .iter()
+            .map(|n| serde_json::json!({ "offset": n.offset, "text": n.text }))
+            .collect();
+        let (expected_sim, best) = crate::audiocpp::text_matching::best_match(
+            &request.expected_text,
+            &res.text,
+            &neighbor_json,
+        );
+
+        Ok(WhisperVerifyResult {
+            available: true,
+            transcribed_text: res.text,
+            similarity: expected_sim,
+            confidence: best.similarity,
+            best_match_start_offset: Some(best.start_offset),
+            best_match_end_offset: Some(best.end_offset),
+            best_match_similarity: Some(best.similarity),
+            best_match_text: Some(best.text),
+            backend: format!("transcribe.cpp ({})", request.asr_backend.model_name()),
+        })
+    }
+
     async fn transcribe_via_runtime_asr(
         &self,
         audio_bytes: &[u8],
@@ -428,8 +633,8 @@ impl SpeechManager {
             .map_err(|e| format!("Failed to write temporary WAV file: {e}"))?;
         let wav_path = temp_wav.path().to_string_lossy().to_string();
 
-        let normalized_lang = (!lang.trim().is_empty() && lang != "auto")
-            .then(|| lang.trim().to_string());
+        let normalized_lang =
+            (!lang.trim().is_empty() && lang != "auto").then(|| lang.trim().to_string());
         let model_path = if !speech.runtime_model.trim().is_empty() {
             speech.runtime_model.trim().to_string()
         } else {
@@ -458,60 +663,9 @@ impl SpeechManager {
             auto_release_models: speech.auto_release_models,
         };
 
-        if let Some(audiocpp) = &self.audiocpp_backend {
-            let (is_installed, search_dirs) = audiocpp
-                .lock()
-                .map(|mut s| {
-                    sync_audiocpp_paths(&mut s, &self.settings);
-                    (s.is_installed(), s.effective_search_dirs())
-                })
-                .unwrap_or_else(|_| (false, vec![self.settings.app_data_dir().join("models")]));
-            if is_installed
-                && matches!(asr_backend, AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper)
-                && crate::audiocpp::process::has_local_asr_model_in_dirs(
-                    asr_backend.model_name(),
-                    &search_dirs,
-                )
-            {
-                if request.use_gpu && request.auto_release_models {
-                    if let Some(pb) = &self.python_backend {
-                        release_python_gpu_if_running(pb).await;
-                    }
-                }
-                let req_clone = request.clone();
-                let ac_clone = audiocpp.clone();
-                let ac_res = tokio::task::spawn_blocking(move || {
-                    ac_clone
-                        .lock()
-                        .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                        .verify(req_clone)
-                })
-                .await;
-                if let Ok(Ok(res)) = ac_res {
-                    return Ok(res.transcribed_text);
-                }
-            }
-        }
-
-        if request.use_gpu && request.auto_release_models {
-            if let Some(ac) = &self.audiocpp_backend {
-                stop_audiocpp_if_running(ac);
-            }
-        }
-
-        let pb = self
-            .python_backend
-            .clone()
-            .ok_or_else(|| "Python model backend is unavailable for runtime ASR".to_string())?;
-        let sm = self.settings.clone();
-        let verified = tokio::task::spawn_blocking(move || {
-            let mut backend = pb.lock().map_err(|_| "Python backend mutex poisoned".to_string())?;
-            sync_python_paths(&mut backend, &sm);
-            backend.verify(request)
-        })
-        .await
-        .map_err(|e| format!("Runtime ASR thread failed: {e}"))??;
-
+        let verified =
+            Self::verify_with_runtime_asr(&self.settings, self.audiocpp_backend.as_ref(), request)
+                .await?;
         Ok(verified.transcribed_text)
     }
 }

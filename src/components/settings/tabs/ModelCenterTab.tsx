@@ -61,7 +61,6 @@ import type {
   AudioCppStatusResponse,
   CudaGpuInfo,
   PythonBackendRuntimeStatus,
-  PythonEnvironmentReport,
   PythonSetupStatus,
   RuntimeBackendJobStatus,
   RuntimeModelCacheSummary,
@@ -99,9 +98,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [ffmpegOk, setFfmpegOk] = useState<boolean | null>(null);
   const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
-  const [pythonEnv, setPythonEnv] = useState<PythonEnvironmentReport | null>(null);
   const [runtimeStatus, setRuntimeStatus] = useState<PythonBackendRuntimeStatus | null>(null);
-  const [pythonSetup, setPythonSetup] = useState<PythonSetupStatus | null>(null);
   const [audiocppStatus, setAudiocppStatus] = useState<AudioCppStatusResponse | null>(null);
   const [audiocppSetup, setAudiocppSetup] = useState<PythonSetupStatus | null>(null);
   const [audiocppBackendChoice, setAudiocppBackendChoice] = useState<'cuda' | 'vulkan' | 'cpu'>('cuda');
@@ -143,11 +140,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       setIsLoading(true);
     }
     try {
-      const [ff, gpus, pyDiag, pySet, acStatus, acSet, rtStatus] = await Promise.all([
+      const [ff, gpus, acStatus, acSet, rtStatus] = await Promise.all([
         api.checkFfmpeg().catch(() => false),
         api.listCudaGpus().catch(() => []),
-        api.getPythonBackendDiagnostics().catch(() => null),
-        api.getPythonBackendSetupStatus().catch(() => null),
         api.getAudioCppStatus().catch(() => null),
         api.getAudioCppSetupStatus().catch(() => null),
         api.getRuntimeModelBackendStatus().catch(() => null),
@@ -155,8 +150,6 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
       setFfmpegOk(ff);
       setCudaGpus(gpus);
-      setPythonEnv(pyDiag);
-      setPythonSetup(pySet);
       setAudiocppStatus(acStatus);
       setAudiocppSetup(acSet);
       setRuntimeStatus(rtStatus);
@@ -168,7 +161,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
           resolvedCatalog = remoteCatalog;
         }
       } catch {
-        // Offline / Python missing: catalog.json local fallback remains intact
+        // Offline fallback: catalog.json local fallback remains intact
       }
       setCatalog(resolvedCatalog);
 
@@ -181,7 +174,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         setInventory(inv);
         setCacheSummary(cache);
       } catch {
-        // Build static fallback view from catalog when Python runtime is offline
+        // Build static fallback view from catalog when runtime status is unavailable
         setInventory(
           resolvedCatalog.map((item) => ({
             backend: item.backend,
@@ -248,17 +241,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     };
   }, [refreshAll]);
 
-  // Poll setup logs while python or audiocpp setup runs
+  // Poll setup logs while audio.cpp setup runs
   useEffect(() => {
-    const setupRunning = Boolean(pythonSetup?.running || audiocppSetup?.running);
+    const setupRunning = Boolean(audiocppSetup?.running);
     if (!setupRunning) return;
     const timer = window.setInterval(() => {
-      if (pythonSetup?.running) {
-        void api.getPythonBackendSetupStatus().then((st) => {
-          setPythonSetup(st);
-          if (!st.running) void refreshAll();
-        }).catch(() => {});
-      }
       if (audiocppSetup?.running) {
         void api.getAudioCppSetupStatus().then((st) => {
           setAudiocppSetup(st);
@@ -267,7 +254,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       }
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [pythonSetup?.running, audiocppSetup?.running, refreshAll]);
+  }, [audiocppSetup?.running, refreshAll]);
 
   // Poll active HuggingFace / model download jobs
   const activeJobEntries = Object.entries(activeDownloads);
@@ -350,21 +337,6 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     [filteredInventory, catalogByRef, activeDownloadKeySet]
   );
 
-  const handleStartPythonSetup = async () => {
-    setActionBusyKey('py-setup');
-    setFeedback(null);
-    try {
-      const st = await api.startPythonBackendSetup();
-      setPythonSetup(st);
-      logger.info('ModelCenter', 'Started Python uv backend setup');
-    } catch (err) {
-      logger.error('ModelCenter', 'Python setup failed to start', err);
-      setFeedback({ type: 'error', message: String(err) });
-    } finally {
-      setActionBusyKey(null);
-    }
-  };
-
   const handleStartAudiocppSetup = async (force = false) => {
     setActionBusyKey('ac-setup');
     setFeedback(null);
@@ -380,8 +352,8 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
   };
 
-  const handleRestartPythonBackend = async () => {
-    setActionBusyKey('py-restart');
+  const handleRestartNativeBackend = async () => {
+    setActionBusyKey('rt-restart');
     try {
       const st = await api.restartModelBackend();
       setRuntimeStatus(st);
@@ -394,8 +366,8 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
   };
 
-  const handleStopPythonBackend = async () => {
-    setActionBusyKey('py-stop');
+  const handleStopNativeBackend = async () => {
+    setActionBusyKey('rt-stop');
     try {
       await api.stopModelBackend();
       setFeedback({ type: 'success', message: t('modelCenter.backendStopped') });
@@ -607,16 +579,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
           name: g.name,
           selectable: g.selectable,
         })),
-        pythonEnv: pythonEnv
-          ? {
-              pythonFound: pythonEnv.pythonFound,
-              uvFound: pythonEnv.uvFound,
-              ffmpegAvailable: pythonEnv.ffmpegAvailable,
-              ffprobeAvailable: pythonEnv.ffprobeAvailable,
-              doctorOk: pythonEnv.doctorOk,
-            }
-          : null,
-        pythonBackend: runtimeStatus
+        nativeRuntime: runtimeStatus
           ? {
               running: runtimeStatus.running,
               pid: runtimeStatus.pid,
@@ -726,14 +689,12 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   const renderRuntimeBadgeLabel = (kind: ModelRuntimeRequirement) => {
     if (kind === 'audiocpp') return t('modelCenter.engineBadge.audiocpp');
-    if (kind === 'python_or_audiocpp') return t('modelCenter.engineBadge.pythonOrAudiocpp');
-    return t('modelCenter.engineBadge.python');
+    return t('modelCenter.engineBadge.transcribeCpp');
   };
 
   const getRequiredRuntimeShortName = (kind: ModelRuntimeRequirement) => {
     if (kind === 'audiocpp') return 'audio.cpp (GGUF)';
-    if (kind === 'python_or_audiocpp') return 'Python (uv) / audio.cpp';
-    return 'Python (uv)';
+    return 'transcribe.cpp (GGUF)';
   };
 
   return (
@@ -918,15 +879,17 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  {pythonEnv?.doctorOk ? (
+                  {runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available) ? (
                     <CheckCircle2 size={13} className="text-[var(--c-working)]" />
                   ) : (
                     <XCircle size={13} className="text-[var(--c-awaiting_permission)]" />
                   )}
                   <span>
-                    Python & uv Adapters:{' '}
+                    transcribe.cpp (GGUF):{' '}
                     <strong>
-                      {pythonEnv?.doctorOk ? 'OK' : t('modelCenter.incomplete')}
+                      {runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
+                        ? t('modelCenter.statusInstalled')
+                        : t('modelCenter.statusNotInstalled')}
                     </strong>{' '}
                     ({runtimeStatus?.adapters.filter((a) => a.available).length ?? 0}/
                     {runtimeStatus?.adapters.length ?? 0})
@@ -964,50 +927,55 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
             </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Python / uv Worker Status */}
+            {/* transcribe.cpp Native GGUF Worker Status */}
             <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Server size={15} className="text-[var(--accent)]" />
                   <span className="text-sm font-medium text-[var(--fg-heading)]">
-                    {t('modelCenter.pythonRuntimeTitle')}
+                    {t('modelCenter.transcribeRuntimeTitle')}
                   </span>
                 </div>
                 <span
                   className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                    runtimeStatus?.running
+                    runtimeStatus?.loadedModels
                       ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
-                      : pythonEnv?.pythonFound
+                      : runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
                         ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
                         : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
                   }`}
                 >
-                  {runtimeStatus?.running
-                    ? `${t('modelCenter.statusRunning')} (PID ${runtimeStatus.pid ?? '?'})`
-                    : pythonEnv?.pythonFound
+                  {runtimeStatus?.loadedModels
+                    ? `${t('modelCenter.statusRunning')} (${runtimeStatus.pid ? `PID ${runtimeStatus.pid}` : 'GGUF'})`
+                    : runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
                       ? t('modelCenter.statusStandby')
                       : t('modelCenter.statusNotInstalled')}
                 </span>
               </div>
 
               <div className="text-xs text-[var(--fg-dim)] space-y-1">
-                <div>{pythonEnv?.message || t('modelCenter.checkingEnv')}</div>
+                <div>{t('modelCenter.transcribeRuntimeDesc')}</div>
                 <div className="text-[11px] text-[var(--fg-dim)]">
-                  {t('modelCenter.pythonRequiredFor')}
+                  {t('modelCenter.transcribeRequiredFor')}
                 </div>
                 <div className="flex flex-wrap gap-3 text-[11px]">
                   <span>
-                    uv: <strong>{pythonEnv?.uvFound ? 'OK' : t('modelCenter.missing')}</strong>
-                  </span>
-                  <span>
-                    FFmpeg/FFprobe:{' '}
+                    transcribe.dll:{' '}
                     <strong>
-                      {ffmpegOk ? 'OK' : t('modelCenter.missing')}
+                      {runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
+                        ? 'OK'
+                        : t('modelCenter.missing')}
                     </strong>
                   </span>
                   <span>
-                    Doctor:{' '}
-                    <strong>{pythonEnv?.doctorOk ? 'OK' : t('modelCenter.incomplete')}</strong>
+                    FFmpeg/FFprobe:{' '}
+                    <strong>{ffmpegOk ? 'OK' : t('modelCenter.missing')}</strong>
+                  </span>
+                  <span>
+                    CUDA:{' '}
+                    <strong>
+                      {cudaGpus.some((g) => g.selectable) ? 'OK' : t('modelCenter.cpuOnly')}
+                    </strong>
                   </span>
                 </div>
               </div>
@@ -1015,19 +983,8 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={handleStartPythonSetup}
-                  disabled={Boolean(pythonSetup?.running) || actionBusyKey === 'py-setup'}
-                  className="btn-primary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
-                >
-                  {pythonSetup?.running ? <Loader2 size={12} className="animate-spin" /> : <Wrench size={12} />}
-                  {pythonSetup?.running
-                    ? t('modelCenter.setupRunning')
-                    : t('modelCenter.runPythonSetup')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRestartPythonBackend}
-                  disabled={actionBusyKey === 'py-restart' || !pythonEnv?.pythonFound}
+                  onClick={handleRestartNativeBackend}
+                  disabled={actionBusyKey === 'rt-restart'}
                   className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
                 >
                   <RefreshCw size={12} />
@@ -1036,8 +993,8 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                 {runtimeStatus?.running && (
                   <button
                     type="button"
-                    onClick={handleStopPythonBackend}
-                    disabled={actionBusyKey === 'py-stop'}
+                    onClick={handleStopNativeBackend}
+                    disabled={actionBusyKey === 'rt-stop'}
                     className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
                   >
                     <Square size={12} />
@@ -1131,7 +1088,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
             {t('modelCenter.otherEnginesHint')}
           </div>
 
-          {(pythonSetup?.log || audiocppSetup?.log) && (
+          {audiocppSetup?.log && (
             <CollapsibleCard
               title={t('modelCenter.setupLogsTitle')}
               icon={<Terminal size={14} />}
@@ -1139,7 +1096,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
               onToggleCollapse={() => setSetupLogsCollapsed((c) => !c)}
             >
               <pre className="text-[11px] font-mono bg-[var(--bg)] border border-[var(--border)] rounded-lg p-3 max-h-56 overflow-auto whitespace-pre-wrap text-[var(--fg-dim)]">
-                {[pythonSetup?.log, audiocppSetup?.log].filter(Boolean).join('\n\n---\n\n')}
+                {audiocppSetup.log}
               </pre>
             </CollapsibleCard>
           )}

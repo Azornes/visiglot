@@ -623,7 +623,7 @@
         "modelId": "fishaudio/s2-pro",
         "label": "S2 Pro — multilingual voice cloning",
         "group": "Fish Audio models",
-      "description": "Official Fish Audio S2 Pro checkpoint. The app loads the Llama and DAC components directly in the local Python backend; an external Fish Speech server remains optional.",
+      "description": "Official Fish Audio S2 Pro checkpoint. Runs locally via audio.cpp or via an optional external Fish Speech HTTP server.",
         "recommended": true,
         "license": "Fish Audio Research License",
         "estimatedSizeBytes": null,
@@ -663,7 +663,7 @@
   "backends": {
     "audiocpp": {
       "displayName": "audio.cpp (native)",
-      "runtime": "native",
+      "runtime": "audiocpp",
       "capabilities": ["synthesize", "transcribe", "align"],
       "usesReferenceVoice": true
     },
@@ -675,43 +675,43 @@
     },
     "dots-tts": {
       "displayName": "dots.tts",
-      "runtime": "python",
+      "runtime": "audiocpp",
       "capabilities": ["synthesize"],
       "usesReferenceVoice": true
     },
     "fish-speech": {
       "displayName": "Fish Speech",
-      "runtime": "python",
+      "runtime": "audiocpp",
       "capabilities": ["synthesize"],
       "usesReferenceVoice": true
     },
     "voxcpm": {
       "displayName": "VoxCPM 2",
-      "runtime": "python",
+      "runtime": "audiocpp",
       "capabilities": ["synthesize"],
       "usesReferenceVoice": true
     },
     "whisper": {
       "displayName": "Whisper",
-      "runtime": "python",
+      "runtime": "transcribe_cpp",
       "capabilities": ["transcribe"],
       "usesReferenceVoice": false
     },
     "qwen3-asr": {
       "displayName": "Qwen3-ASR",
-      "runtime": "python",
+      "runtime": "audiocpp",
       "capabilities": ["transcribe"],
       "usesReferenceVoice": false
     },
     "crisperwhisper": {
       "displayName": "CrisperWhisper",
-      "runtime": "python",
+      "runtime": "audiocpp",
       "capabilities": ["transcribe", "align"],
       "usesReferenceVoice": false
     },
     "qwen3-forced-aligner": {
       "displayName": "Qwen3-ForcedAligner",
-      "runtime": "python",
+      "runtime": "audiocpp",
       "capabilities": ["align"],
       "usesReferenceVoice": false,
       "supportedLanguages": [

@@ -9,7 +9,6 @@ use crate::{
     audiocpp::AudioCppState,
     config::SettingsManager,
     project::{package, persistence},
-    python_backend::PythonBackendState,
     runtime_utils::background_command,
     subtitles::models::{
         BatchDubbingRequest, DubbingAudioSegmentRange, DubbingPackageImport,
@@ -36,14 +35,12 @@ pub struct CleanupOrphanedAudioResult {
 pub(crate) async fn generate_dubbing_audio(
     app: tauri::AppHandle,
     settings_manager: tauri::State<'_, Arc<SettingsManager>>,
-    python_state: tauri::State<'_, PythonBackendState>,
     audiocpp_state: tauri::State<'_, AudioCppState>,
     request: GenerateDubbingRequest,
 ) -> Result<SubtitleEntry, String> {
     generate_dubbing_for_entry(
         &app,
         settings_manager.inner(),
-        python_state.inner(),
         audiocpp_state.inner(),
         request.entry,
         request.settings,

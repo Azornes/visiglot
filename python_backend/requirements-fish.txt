@@ -1,5 +1,0 @@
-# Optional dependencies for Fish Speech's official HTTP server fallback.
-# The local adapter itself is installed from the official repository by
-# scripts/setup-python-backend-fish.bat and uses fish_speech directly.
-requests>=2.32.0
-ormsgpack>=1.10.0

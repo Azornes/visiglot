@@ -133,7 +133,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     tab: 'models',
     titleKey: 'nav.settingsTabs.models',
     descriptionKey: 'modelCenter.searchDesc',
-    keywords: ['model center', 'models', 'modele', 'vram', 'cuda', 'gpu', 'ffmpeg', 'python', 'uv', 'audiocpp', 'drama3', 'gguf', 'whisper', 'qwen', 'fish', 'dots', 'voxcpm', 'cache', 'huggingface'],
+    keywords: ['model center', 'models', 'modele', 'vram', 'cuda', 'gpu', 'ffmpeg', 'transcribe.cpp', 'audiocpp', 'drama3', 'gguf', 'whisper', 'qwen', 'fish', 'dots', 'voxcpm', 'cache', 'huggingface'],
   },
   {
     id: 'subtitles-config',

@@ -165,7 +165,7 @@ pub fn collect_models_search_dirs(
             push_unique(candidate);
         }
     }
-    if let Ok(proj_root) = crate::python_backend::find_project_root() {
+    if let Ok(proj_root) = crate::runtime_models::find_project_root() {
         let candidate = proj_root.join("models");
         if candidate.is_dir() {
             push_unique(candidate);
@@ -423,13 +423,13 @@ impl AudioCppSetupProcess {
         &mut self,
         backend: Option<&str>,
         force: bool,
-    ) -> Result<crate::python_backend::PythonSetupStatus, String> {
+    ) -> Result<crate::runtime_models::PythonSetupStatus, String> {
         let current = self.status()?;
         if current.running {
             return Ok(current);
         }
 
-        let root = crate::python_backend::find_project_root()?;
+        let root = crate::runtime_models::find_project_root()?;
         let script = root.join("scripts").join("setup-audiocpp.bat");
         if !script.is_file() {
             return Err(format!(
@@ -497,7 +497,7 @@ impl AudioCppSetupProcess {
         self.status()
     }
 
-    pub fn status(&mut self) -> Result<crate::python_backend::PythonSetupStatus, String> {
+    pub fn status(&mut self) -> Result<crate::runtime_models::PythonSetupStatus, String> {
         let mut running = false;
         if let Some(child) = self.child.as_mut() {
             match child.try_wait() {
@@ -516,9 +516,9 @@ impl AudioCppSetupProcess {
             .log_path
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
-            .map(|value| crate::python_backend::tail_text(&value, 12_000))
+            .map(|value| crate::runtime_models::tail_text(&value, 12_000))
             .unwrap_or_default();
-        Ok(crate::python_backend::PythonSetupStatus {
+        Ok(crate::runtime_models::PythonSetupStatus {
             running,
             exit_code: self.last_exit_code,
             log,

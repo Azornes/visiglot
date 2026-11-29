@@ -1,4 +1,0 @@
-# Official Qwen3-ASR runtime. Install a CUDA-enabled PyTorch build separately
-# when GPU inference is required: https://pytorch.org/get-started/locally/
-qwen-asr
-hf-xet
