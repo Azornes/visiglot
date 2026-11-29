@@ -1,0 +1,121 @@
+{
+  "id": "hy_mt3",
+  "name": "Tencent Hy-MT3 (Local / OpenAI-API)",
+  "version": "1.0.0",
+  "description": "Specjalistyczny otwarty model tłumaczeniowy Tencent Hy-MT3 (1.8B / 7B / 30B-A3B, 102 języki) — odporny na błędy OCR, zachowujący tagi gier/napisów i glosariusz (Ollama / llama-server / vLLM).",
+  "author": "Tencent Hunyuan / Visiglot",
+  "enabled": true,
+  "priority": 92,
+  "executionType": "llm",
+  "supportedLanguages": [
+    "auto",
+    "pl",
+    "en",
+    "zh",
+    "zh-tw",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "ru",
+    "uk",
+    "pt",
+    "cs",
+    "nl",
+    "tr",
+    "sv",
+    "ar",
+    "hi"
+  ],
+  "configSchema": [
+    {
+      "id": "api_url",
+      "label": "Adres API (Ollama / llama-server / vLLM)",
+      "type": "text",
+      "defaultValue": "http://localhost:11434/v1",
+      "placeholder": "http://localhost:11434/v1",
+      "urlProtocol": true,
+      "hint": "Domyślnie Ollama (http://localhost:11434/v1), llama.cpp server (http://127.0.0.1:8080/v1) lub zdalny endpoint OpenAI-compatible."
+    },
+    {
+      "id": "model",
+      "label": "Nazwa modelu Hy-MT3",
+      "type": "text",
+      "defaultValue": "hy-mt3:1.8b",
+      "placeholder": "hy-mt3:1.8b",
+      "hint": "Np. hy-mt3:1.8b, hy-mt3:7b, hy-mt3:30b-a3b lub tencent/Hy-MT3-1.8B (zależnie od lokalnego serwera)."
+    },
+    {
+      "id": "api_key",
+      "label": "Klucz API (Opcjonalny dla lokalnych)",
+      "type": "secret",
+      "required": false,
+      "placeholder": "opcjonalny dla localhost...",
+      "hint": "Pozostaw puste dla lokalnej Ollamy / llama-server. Wpisz token dla zdalnego vLLM lub proxy."
+    },
+    {
+      "id": "temperature",
+      "label": "Temperature",
+      "type": "text",
+      "defaultValue": "0.7",
+      "placeholder": "0.7",
+      "hint": "Zalecane przez Tencent dla Hy-MT3 (1.8B / 7B): 0.7."
+    },
+    {
+      "id": "top_p",
+      "label": "Top-P",
+      "type": "text",
+      "defaultValue": "0.6",
+      "placeholder": "0.6",
+      "hint": "Zalecane przez Tencent: 0.6 (dla 1.8B/7B) lub 1.0 (dla 30B-A3B)."
+    },
+    {
+      "id": "top_k",
+      "label": "Top-K",
+      "type": "text",
+      "defaultValue": "20",
+      "placeholder": "20",
+      "hint": "Zalecane przez Tencent: 20."
+    },
+    {
+      "id": "repetition_penalty",
+      "label": "Repetition Penalty",
+      "type": "text",
+      "defaultValue": "1.05",
+      "placeholder": "1.05",
+      "hint": "Zalecane przez Tencent: 1.05 (zapobiega zapętleniom)."
+    },
+    {
+      "id": "max_tokens",
+      "label": "Max Tokens",
+      "type": "text",
+      "defaultValue": "2048",
+      "placeholder": "2048",
+      "hint": "Maksymalna liczba tokenów odpowiedzi (Hy-MT3 obsługuje do 4096)."
+    }
+  ],
+  "specialization": "Lokalny MT-LLM (OCR + Tagi + Glosariusz)",
+  "proTip": "Hy-MT3 nie używa system promptu — wtyczka wysyła wszystkie instrukcje (język, glosariusz, ochronę tagów ASS/gry) w wiadomości user zgodnie z oficjalnym szablonem Tencent.",
+  "highlights": [
+    "Specjalnie trenowany pod potoki OCR → tłumaczenie (odporny na drobne literówki z ekranu)",
+    "Natywna ochrona tagów ASS ({\\an8}, {\\i1}), zmiennych gier ({var}, %s) i glosariusza",
+    "Warianty 1.8B, 7B i 30B-A3B (MoE) na licencji Apache-2.0 — 100% offline przez Ollama lub llama.cpp"
+  ],
+  "bestFor": [
+    "Tłumaczenie z OCR w grach (Game HUD / In-place), gdzie występują artefakty czcionek",
+    "Napisy filmowe / anime (SRT, ASS) oraz dialogi RPG z zachowaniem glosariusza i tagów"
+  ],
+  "weaknesses": [
+    "Wymaga uruchomionego lokalnego serwera (Ollama / llama-server / vLLM) z pobranym modelem Hy-MT3"
+  ],
+  "recommendedUseCases": [
+    "inplace_game_hud",
+    "subtitles_srt_ass",
+    "rpg_items_tech",
+    "manga_ja",
+    "manhwa_ko",
+    "manhua_zh"
+  ]
+}

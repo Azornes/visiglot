@@ -449,7 +449,7 @@ test('all bundled dynamic translators and OCR engines are present immediately on
     INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length >= 10,
     `Expected >=10 pending translators on initial load (not 3), got ${INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.length}`
   );
-  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'baidu', 'papago', 'niutrans', 'yandex', 'gemini']) {
+  for (const expectedId of ['DeepL', 'CustomLLM', 'GrokWeb', 'baidu', 'papago', 'niutrans', 'yandex', 'gemini', 'hy_mt3']) {
     assert.ok(
       INITIAL_PENDING_TRANSLATOR_IDS_ON_LOAD.includes(expectedId),
       `Missing pending translator ${expectedId} on initial load`

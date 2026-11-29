@@ -52,6 +52,7 @@ test('estimateEngineCost computes realistic zero vs paid API estimates', () => {
 
 test('isFreeOrOfflineEngine and formatUsdEstimate behave deterministically', () => {
   assert.equal(isFreeOrOfflineEngine('opus_mt', 'translator', 'offline'), true);
+  assert.equal(isFreeOrOfflineEngine('hy_mt3', 'translator', 'llm'), true);
   assert.equal(isFreeOrOfflineEngine('GoogleFree', 'translator', 'web_free'), true);
   assert.equal(isFreeOrOfflineEngine('DeepL', 'translator', 'api_key'), false);
   assert.equal(isFreeOrOfflineEngine('google_vision_ocr', 'ocr', 'api_key'), false);

@@ -902,7 +902,10 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
   if (
     norm.includes('ollama') ||
     norm.includes('custom_llm') ||
-    norm.includes('customllm')
+    norm.includes('customllm') ||
+    norm.includes('hy_mt') ||
+    norm.includes('hy-mt') ||
+    norm.includes('hunyuan')
   ) {
     return <OllamaIcon size={size} className={className} />;
   }

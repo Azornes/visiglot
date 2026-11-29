@@ -11,6 +11,8 @@ test('isLlmTranslatorProvider identifies LLM engines vs standard MT engines', ()
   assert.equal(isLlmTranslatorProvider('CustomLLM'), true);
   assert.equal(isLlmTranslatorProvider('claude-3-5-sonnet'), true);
   assert.equal(isLlmTranslatorProvider('gemini-2.5-flash'), true);
+  assert.equal(isLlmTranslatorProvider('hy_mt3'), true);
+  assert.equal(isLlmTranslatorProvider('Hy-MT3-7B'), true);
   assert.equal(isLlmTranslatorProvider('GoogleFree'), false);
   assert.equal(isLlmTranslatorProvider('DeepL'), false);
 });
