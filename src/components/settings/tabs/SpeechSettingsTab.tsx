@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Cpu, Download, HardDrive, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
-import type { AppSettings, CudaGpuInfo, GgufInspectResult, TranscribeDeviceInfo } from '../../../types';
+import { ArrowRight, Cpu, Download, FolderOpen, HardDrive, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
+import type { AppSettings, CudaGpuInfo, GgufInspectResult, SoundTheme, TranscribeDeviceInfo } from '../../../types';
 import { api } from '../../../api/tauri';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
+import {
+  invalidateCustomSoundCueCache,
+  playDictationStartCue,
+  playDictationStopCue,
+} from '../../../utils/speechSoundCues';
 import { useTranslation } from '../../../i18n';
 import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
@@ -721,6 +726,190 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               />
             }
           />
+        )}
+
+        <SettingRow
+          label={t('settings.speechSaveRecordingsHistoryLabel')}
+          description={t('settings.speechSaveRecordingsHistoryDesc')}
+          control={
+            <Switch
+              checked={formData.speech.save_recordings_history ?? true}
+              onChange={(val) => updateSetting('speech', 'save_recordings_history', val)}
+            />
+          }
+        />
+
+        {(formData.speech.save_recordings_history ?? true) && (
+          <SettingRow
+            label={t('settings.speechRecordingRetentionLabel')}
+            description={t('settings.speechRecordingRetentionDesc')}
+            control={
+              <select
+                value={formData.speech.recording_retention || '30d'}
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'recording_retention',
+                    e.target.value as AppSettings['speech']['recording_retention']
+                  )
+                }
+                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
+              >
+                <option value="3d">{t('settings.speechRetention3d')}</option>
+                <option value="14d">{t('settings.speechRetention14d')}</option>
+                <option value="30d">{t('settings.speechRetention30d')}</option>
+                <option value="max_20">{t('settings.speechRetentionMax20')}</option>
+                <option value="never">{t('settings.speechRetentionNever')}</option>
+              </select>
+            }
+          />
+        )}
+
+        <SettingRow
+          label={t('settings.speechChineseScriptModeLabel')}
+          description={t('settings.speechChineseScriptModeDesc')}
+          control={
+            <select
+              value={formData.speech.chinese_script_mode || 'auto'}
+              onChange={(e) =>
+                updateSetting(
+                  'speech',
+                  'chinese_script_mode',
+                  e.target.value as AppSettings['speech']['chinese_script_mode']
+                )
+              }
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
+            >
+              <option value="auto">{t('settings.speechChineseScriptAuto')}</option>
+              <option value="simplified">{t('settings.speechChineseScriptSimplified')}</option>
+              <option value="traditional">{t('settings.speechChineseScriptTraditional')}</option>
+            </select>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechSoundThemeLabel')}
+          description={t('settings.speechSoundThemeDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <select
+                value={formData.speech.sound_theme || 'builtin'}
+                onChange={(e) =>
+                  updateSetting('speech', 'sound_theme', e.target.value as SoundTheme)
+                }
+                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-40"
+              >
+                <option value="builtin">{t('settings.speechSoundThemeBuiltin')}</option>
+                <option value="soft">{t('settings.speechSoundThemeSoft')}</option>
+                <option value="mechanical">{t('settings.speechSoundThemeMechanical')}</option>
+                <option value="custom">{t('settings.speechSoundThemeCustom')}</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => void playDictationStartCue(formData)}
+                className="btn-secondary text-xs !py-1 !px-2 flex items-center gap-1"
+                title={t('settings.audioCueDictationStart')}
+              >
+                <Play size={11} />
+                <span>{t('settings.speechTestSoundStart')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void playDictationStopCue(formData)}
+                className="btn-secondary text-xs !py-1 !px-2 flex items-center gap-1"
+                title={t('settings.audioCueDictationStop')}
+              >
+                <Square size={11} />
+                <span>{t('settings.speechTestSoundStop')}</span>
+              </button>
+            </div>
+          }
+        />
+
+        {(formData.speech.sound_theme || 'builtin') === 'custom' && (
+          <>
+            <SettingRow
+              label={t('settings.speechSoundCustomStartLabel')}
+              description={t('settings.speechSoundCustomStartDesc')}
+              control={
+                <div className="flex items-center gap-1.5 w-72">
+                  <input
+                    type="text"
+                    value={formData.speech.sound_custom_start_path || ''}
+                    onChange={(e) => {
+                      invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
+                      updateSetting('speech', 'sound_custom_start_path', e.target.value);
+                    }}
+                    placeholder="C:\\sounds\\start.wav"
+                    className="form-input flex-1 bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { open } = await import('@tauri-apps/plugin-dialog');
+                        const selected = await open({
+                          multiple: false,
+                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
+                        });
+                        if (typeof selected === 'string' && selected.trim()) {
+                          invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
+                          updateSetting('speech', 'sound_custom_start_path', selected);
+                        }
+                      } catch {
+                        // Ignore in browser preview
+                      }
+                    }}
+                    className="btn-secondary text-xs !py-1.5 !px-2 flex items-center gap-1 shrink-0"
+                    title={t('settings.speechSoundCustomBrowse')}
+                  >
+                    <FolderOpen size={12} />
+                  </button>
+                </div>
+              }
+            />
+
+            <SettingRow
+              label={t('settings.speechSoundCustomStopLabel')}
+              description={t('settings.speechSoundCustomStopDesc')}
+              control={
+                <div className="flex items-center gap-1.5 w-72">
+                  <input
+                    type="text"
+                    value={formData.speech.sound_custom_stop_path || ''}
+                    onChange={(e) => {
+                      invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
+                      updateSetting('speech', 'sound_custom_stop_path', e.target.value);
+                    }}
+                    placeholder="C:\\sounds\\stop.wav"
+                    className="form-input flex-1 bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { open } = await import('@tauri-apps/plugin-dialog');
+                        const selected = await open({
+                          multiple: false,
+                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
+                        });
+                        if (typeof selected === 'string' && selected.trim()) {
+                          invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
+                          updateSetting('speech', 'sound_custom_stop_path', selected);
+                        }
+                      } catch {
+                        // Ignore in browser preview
+                      }
+                    }}
+                    className="btn-secondary text-xs !py-1.5 !px-2 flex items-center gap-1 shrink-0"
+                    title={t('settings.speechSoundCustomBrowse')}
+                  >
+                    <FolderOpen size={12} />
+                  </button>
+                </div>
+              }
+            />
+          </>
         )}
       </SettingSection>
 

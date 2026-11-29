@@ -7,6 +7,7 @@ import {
   SettingSection,
 } from '../../../shared-ui';
 import type { SupportedLocale } from '../../../shared-ui';
+import type { AppSettings } from '../../../types';
 import { ModelFoldersControl } from '../ModelFoldersControl';
 
 export interface BackupFeedbackState {
@@ -30,6 +31,11 @@ export interface GeneralSettingsTabProps {
   onExtraModelsDirsChange: (dirs: string[]) => void;
   huggingfaceCacheDir: string;
   onHuggingfaceCacheDirChange: (dir: string) => void;
+  uiSettings?: AppSettings['ui'];
+  onUpdateUiSetting?: <K extends keyof AppSettings['ui']>(
+    field: K,
+    value: AppSettings['ui'][K]
+  ) => void;
   onExportProfile?: (options: BackupExportOptions) => BackupFeedbackState;
   onImportProfileJson?: (rawJson: string) => Promise<BackupFeedbackState>;
 }
@@ -43,6 +49,8 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   onExtraModelsDirsChange,
   huggingfaceCacheDir,
   onHuggingfaceCacheDirChange,
+  uiSettings,
+  onUpdateUiSetting,
   onExportProfile,
   onImportProfileJson,
 }) => {
@@ -112,11 +120,33 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             defaultValue: 'Start Visiglot automatically when Windows starts',
           })}
           control={
-            <span className="text-xs text-[var(--fg-dim)] py-1 px-2.5 bg-[var(--control-bg)] border border-[var(--border)] rounded-md font-medium">
-              {t('settings.openStartupAppsBadge', {
-                defaultValue: 'Open Windows Startup Apps',
-              })}
-            </span>
+            <label className="switch">
+              <input
+                type="checkbox"
+                className="switch-input"
+                checked={Boolean(uiSettings?.autostart_enabled)}
+                onChange={(e) => onUpdateUiSetting?.('autostart_enabled', e.target.checked)}
+              />
+              <span className="switch-track" />
+            </label>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.startMinimized', { defaultValue: 'Start minimized in tray' })}
+          description={t('settings.startMinimizedDesc', {
+            defaultValue: 'Launch directly into the system tray without showing the main window on startup',
+          })}
+          control={
+            <label className="switch">
+              <input
+                type="checkbox"
+                className="switch-input"
+                checked={Boolean(uiSettings?.start_minimized)}
+                onChange={(e) => onUpdateUiSetting?.('start_minimized', e.target.checked)}
+              />
+              <span className="switch-track" />
+            </label>
           }
         />
 
@@ -130,8 +160,8 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
               <input
                 type="checkbox"
                 className="switch-input"
-                defaultChecked={false}
-                onChange={() => {}}
+                checked={Boolean(uiSettings?.default_full_window)}
+                onChange={(e) => onUpdateUiSetting?.('default_full_window', e.target.checked)}
               />
               <span className="switch-track" />
             </label>
@@ -148,8 +178,8 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
               <input
                 type="checkbox"
                 className="switch-input"
-                defaultChecked={true}
-                onChange={() => {}}
+                checked={uiSettings?.minimize_to_tray ?? true}
+                onChange={(e) => onUpdateUiSetting?.('minimize_to_tray', e.target.checked)}
               />
               <span className="switch-track" />
             </label>
@@ -167,8 +197,8 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
               <input
                 type="checkbox"
                 className="switch-input"
-                defaultChecked={true}
-                onChange={() => {}}
+                checked={uiSettings?.confirm_before_exit ?? true}
+                onChange={(e) => onUpdateUiSetting?.('confirm_before_exit', e.target.checked)}
               />
               <span className="switch-track" />
             </label>

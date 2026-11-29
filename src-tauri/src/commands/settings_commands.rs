@@ -19,6 +19,8 @@ pub fn save_settings(
     settings_state.save(settings.clone())?;
     sync_measured_benchmarks_to_repo_files(&settings);
     crate::update_global_shortcuts(&app, &settings);
+    crate::autostart::apply_autostart(settings.ui.autostart_enabled, settings.ui.start_minimized);
+    crate::tray::sync_from_settings(&app, &settings);
     if let Some(audio_mgr) = app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>() {
         audio_mgr.sync_from_settings(&app, &settings.speech);
     }

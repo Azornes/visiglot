@@ -807,6 +807,34 @@ export function installTauriBrowserPolyfill(): void {
         case 'cancel_dictation_session': {
           return null;
         }
+        case 'list_speech_recordings': {
+          return [];
+        }
+        case 'get_speech_recording_audio':
+        case 'read_audio_cue_data_url': {
+          return '';
+        }
+        case 'retranscribe_speech_recording': {
+          return {
+            id: String(args.id || 'preview'),
+            timestamp_ms: Date.now(),
+            wav_filename: null,
+            source_file: null,
+            duration_ms: 1200,
+            provider: 'local_gguf',
+            model: 'cohere-transcribe-03-2026',
+            language: 'auto',
+            text: 'Re-transcribed preview sample.',
+          };
+        }
+        case 'delete_speech_recording':
+        case 'clear_speech_recordings': {
+          return null;
+        }
+        case 'get_last_transcript':
+        case 'repaste_last_transcript': {
+          return 'Sample previous transcript.';
+        }
         case 'start_native_recording':
         case 'start_native_mic_test':
         case 'start_native_vad_continuous': {

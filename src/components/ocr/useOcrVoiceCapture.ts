@@ -4,6 +4,11 @@ import { api } from '../../api/tauri';
 import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
 import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
 import { soundEffects } from '../../shared-ui';
+import {
+  playDictationStartCue,
+  playDictationStopCue,
+  playDictationSuccessCue,
+} from '../../utils/speechSoundCues';
 import type { AppSettings } from '../../types';
 
 export interface UseOcrVoiceCaptureParams {
@@ -136,7 +141,7 @@ export function useOcrVoiceCapture({
   }, []);
 
   const stopVoiceRecording = async (customMessage?: string) => {
-    soundEffects.playRecordStop();
+    void playDictationStopCue(settings);
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
@@ -204,7 +209,7 @@ export function useOcrVoiceCapture({
           return;
         }
 
-        soundEffects.playSuccessChime();
+        playDictationSuccessCue(settings);
         setLiveStreamText('');
         setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
         setStatusMessage(
@@ -280,7 +285,7 @@ export function useOcrVoiceCapture({
         return;
       }
 
-      soundEffects.playSuccessChime();
+      playDictationSuccessCue(settings);
       setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
       setStatusMessage(
         t('ocr.voiceStatusRecognized', {
@@ -328,7 +333,7 @@ export function useOcrVoiceCapture({
       (settings.speech?.native_capture_enabled ?? true);
 
     if (!willAttemptNative) {
-      soundEffects.playRecordStart();
+      void playDictationStartCue(settings);
     }
 
     const initialStatus = isDictationMode
@@ -440,7 +445,7 @@ export function useOcrVoiceCapture({
         const unReady = await api.onNativeRecordingReady(() => {
           if (!readyCuePlayedRef.current) {
             readyCuePlayedRef.current = true;
-            soundEffects.playRecordStart();
+            void playDictationStartCue(settings);
           }
         });
         const unMic = await api.onNativeMicLevel((ev) => {
@@ -460,7 +465,7 @@ export function useOcrVoiceCapture({
       } catch (nativeErr) {
         clearNativeListeners();
         void api.hideDictationOverlay().catch(() => {});
-        soundEffects.playRecordStart();
+        void playDictationStartCue(settings);
         console.warn('Native capture failed, falling back to WebAudio recorder:', nativeErr);
       }
     }
@@ -536,7 +541,7 @@ export function useOcrVoiceCapture({
       await api.startNativeVadContinuous(lang);
       nativeContinuousActiveRef.current = true;
       setIsContinuousVadActive(true);
-      soundEffects.playRecordStart();
+      void playDictationStartCue(settings);
       setStatusMessage(t('ocr.voiceStatusVadListening'));
     } catch (err) {
       clearContinuousListeners();
@@ -598,7 +603,7 @@ export function useOcrVoiceCapture({
         setStatusMessage(t('ocr.voiceStatusNoText'));
         return;
       }
-      soundEffects.playSuccessChime();
+      playDictationSuccessCue(settings);
       setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
       setStatusMessage(
         t('ocr.voiceStatusFileTranscribed', {

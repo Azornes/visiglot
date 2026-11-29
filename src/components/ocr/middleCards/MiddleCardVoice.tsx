@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Mic, Volume2, Check, Download, FileAudio } from 'lucide-react';
+import { Mic, Volume2, Check, Download, FileAudio, History } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import type { AppSettings, NativePluginInfo } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
@@ -26,6 +26,7 @@ export interface MiddleCardVoiceProps {
   setStatusMessage: (msg: string) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info', details?: unknown) => void;
   onTranscribeAudioFile?: (filePath: string) => Promise<void>;
+  onOpenRecordingsHistory?: () => void;
 }
 
 export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
@@ -38,6 +39,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   setStatusMessage,
   onShowToast,
   onTranscribeAudioFile,
+  onOpenRecordingsHistory,
 }) => {
   const { t, i18n } = useTranslation();
 
@@ -824,6 +826,18 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             >
               <FileAudio size={11} className="text-[var(--accent)]" />
               <span>{t('ocr.middleCard.transcribeFileBtn')}</span>
+            </button>
+          )}
+
+          {onOpenRecordingsHistory && (
+            <button
+              type="button"
+              onClick={onOpenRecordingsHistory}
+              className="px-2 py-1 rounded text-[10.5px] font-medium transition-all flex items-center gap-1 border cursor-pointer bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]"
+              title={t('ocr.middleCard.recordingsHistoryTooltip')}
+            >
+              <History size={11} className="text-[var(--accent)]" />
+              <span>{t('ocr.middleCard.recordingsHistoryBtn')}</span>
             </button>
           )}
         </div>

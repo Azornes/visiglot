@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod audiocpp;
+pub mod autostart;
 pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
@@ -15,6 +16,7 @@ pub mod speech;
 pub mod subtitles;
 pub mod time_utils;
 pub mod translation;
+pub mod tray;
 pub mod tts;
 
 use config::SettingsManager;
@@ -217,6 +219,79 @@ pub fn hide_dictation_overlay_window(app: &tauri::AppHandle) {
     }
 }
 
+pub fn cleanup_before_exit(app: &tauri::AppHandle) {
+    static CLEANED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if CLEANED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+
+    if let Some(watcher) = app.try_state::<Arc<clipboard_watcher::ClipboardWatcher>>() {
+        watcher.stop();
+    }
+    if let Some(audio_mgr) = app.try_state::<Arc<speech::audio_capture::NativeAudioManager>>() {
+        audio_mgr.cancel_recording();
+        audio_mgr.close_idle_stream();
+    }
+    if let Some(hk_mgr) = app.try_state::<Arc<speech::hotkey_coordinator::DictationHotkeyManager>>()
+    {
+        hk_mgr.shutdown();
+    }
+    speech::transcribe_worker::get_transcribe_supervisor().unload();
+
+    if let Some(pb_state) = app.try_state::<python_backend::PythonBackendState>() {
+        if let Ok(mut pb) = pb_state.lock() {
+            let _ = pb.stop();
+        }
+    }
+    if let Some(ac_state) = app.try_state::<audiocpp::AudioCppState>() {
+        if let Ok(mut ac) = ac_state.lock() {
+            ac.stop();
+        }
+    }
+
+    let mgr = plugins::get_native_plugin_manager();
+    if let Some(engine) = mgr.create_speech("chrome_speech") {
+        let _ = engine.transcribe(
+            abi_stable::std_types::RSlice::from_slice(&[]),
+            abi_stable::std_types::RStr::from("__CMD__"),
+            abi_stable::std_types::RStr::from("terminate"),
+        );
+    }
+
+    if let Some(window) = app.get_webview_window("main") {
+        let is_minimized = window.is_minimized().unwrap_or(false);
+        let is_maximized = window.is_maximized().unwrap_or(false);
+        if !is_minimized
+            && let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size())
+            && let Some(settings_manager) = app.try_state::<Arc<SettingsManager>>()
+        {
+            let dir = settings_manager.app_data_dir();
+            let (save_x, save_y, save_w, save_h) = if is_maximized {
+                if let Some(prev) = config::load_window_state(&dir) {
+                    (prev.x, prev.y, prev.width, prev.height)
+                } else {
+                    (pos.x, pos.y, size.width, size.height)
+                }
+            } else {
+                (pos.x, pos.y, size.width, size.height)
+            };
+
+            if save_w >= 600 && save_h >= 400 {
+                let _ = config::save_window_state(
+                    &dir,
+                    &config::WindowState {
+                        x: save_x,
+                        y: save_y,
+                        width: save_w,
+                        height: save_h,
+                        is_maximized,
+                    },
+                );
+            }
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if std::env::args().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
@@ -279,7 +354,17 @@ pub fn run() {
                             if let Ok(glob_sc) = s.ui.global_hotkey.parse::<Shortcut>() {
                                 if shortcut == &glob_sc {
                                     let _ = app.emit("trigger-global-capture", ());
+                                    return;
                                 }
+                            }
+                            if !s.ui.repaste_last_hotkey.trim().is_empty()
+                                && let Ok(repaste_sc) = s.ui.repaste_last_hotkey.parse::<Shortcut>()
+                                && shortcut == &repaste_sc
+                            {
+                                let app_clone = app.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let _ = commands::speech_commands::repaste_last_transcript_impl(&app_clone).await;
+                                });
                             }
                         }
                     }
@@ -299,6 +384,12 @@ pub fn run() {
             let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
             log::info!("[Startup::Setup] SettingsManager initialized (+{:?})", t_setup.elapsed());
+
+            let recordings_manager =
+                Arc::new(speech::recordings_history::SpeechRecordingsManager::new(&app_data_dir));
+            app.manage(recordings_manager);
+
+            let launched_minimized = std::env::args().any(|a| a == "--minimized");
 
             // Restore saved window state (position, size, maximized)
             if let Some(window) = app.get_webview_window("main") {
@@ -325,9 +416,11 @@ pub fn run() {
                             restored_pos = true;
                         }
                     }
-                    if state.is_maximized {
+                    if state.is_maximized || settings_manager.get().ui.default_full_window {
                         let _ = window.maximize();
                     }
+                } else if settings_manager.get().ui.default_full_window {
+                    let _ = window.maximize();
                 }
                 if !restored_pos {
                     let _ = window.center();
@@ -354,14 +447,20 @@ pub fn run() {
                     );
                 }
 
-                // Reveal window only after size, position, maximization, and theme are configured: prevents startup jump/flicker
-                let _ = window.show();
-                let _ = window.set_focus();
+                // Reveal window only after size, position, maximization, and theme are configured (unless launched --minimized)
+                if !launched_minimized && !ui_settings.start_minimized {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
 
-                log::info!("[Startup::Setup] Main window geometry restored and shown (+{:?})", t_setup.elapsed());
+                log::info!("[Startup::Setup] Main window geometry restored (+{:?})", t_setup.elapsed());
             }
 
             let settings = settings_manager.get();
+            autostart::apply_autostart(settings.ui.autostart_enabled, settings.ui.start_minimized);
+            if let Err(e) = tray::init_tray(app.handle()) {
+                log::warn!("[Tray] Initialization failed: {e}");
+            }
 
             // Initialize Python Model Backend & audio.cpp GGUF server states with writable app_data_dir
             let custom_models = (!settings.global_models_dir.trim().is_empty())
@@ -468,7 +567,13 @@ pub fn run() {
                 tauri::webview::PageLoadEvent::Finished => {
                     log::info!("[Startup::Webview] Window '{}' finished page load: {:?}", window.label(), payload.url());
                     if window.label() == "main" {
-                        let _ = window.show();
+                        let launched_minimized = std::env::args().any(|a| a == "--minimized");
+                        let start_minimized = window
+                            .try_state::<Arc<SettingsManager>>()
+                            .is_some_and(|sm| sm.get().ui.start_minimized);
+                        if !launched_minimized && !start_minimized {
+                            let _ = window.show();
+                        }
                     }
                 }
             }
@@ -538,6 +643,14 @@ pub fn run() {
             commands::show_dictation_overlay,
             commands::hide_dictation_overlay,
             commands::cancel_dictation_session,
+            commands::list_speech_recordings,
+            commands::get_speech_recording_audio,
+            commands::retranscribe_speech_recording,
+            commands::delete_speech_recording,
+            commands::clear_speech_recordings,
+            commands::get_last_transcript,
+            commands::repaste_last_transcript,
+            commands::read_audio_cue_data_url,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,
             commands::is_chrome_speech_available,
@@ -628,85 +741,27 @@ pub fn run() {
                 tauri::WindowEvent::Focused(f) => {
                     log::info!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
                 }
-                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
-                    log::info!("[Startup::Window] Window '{}' close requested / destroyed", window.label());
+                tauri::WindowEvent::CloseRequested { api, .. } => {
                     if window.label() == "main" {
-                        // Stop background clipboard listener thread cleanly
-                        if let Some(watcher) = window.try_state::<Arc<clipboard_watcher::ClipboardWatcher>>() {
-                            watcher.stop();
+                        let minimize_to_tray = !tray::is_exiting()
+                            && window
+                                .try_state::<Arc<SettingsManager>>()
+                                .is_some_and(|sm| sm.get().ui.minimize_to_tray);
+                        if minimize_to_tray {
+                            log::info!("[Startup::Window] Main window minimize-to-tray triggered; hiding instead of exiting.");
+                            api.prevent_close();
+                            let _ = window.hide();
+                        } else {
+                            log::info!("[Startup::Window] Window 'main' closing cleanly.");
+                            cleanup_before_exit(window.app_handle());
+                            window.app_handle().exit(0);
                         }
-
-                        // Stop active native audio capture, handy-keys dictation hook, and worker subprocess cleanly
-                        if let Some(audio_mgr) = window.try_state::<Arc<speech::audio_capture::NativeAudioManager>>() {
-                            audio_mgr.cancel_recording();
-                            audio_mgr.close_idle_stream();
-                        }
-                        if let Some(hk_mgr) = window.try_state::<Arc<speech::hotkey_coordinator::DictationHotkeyManager>>() {
-                            hk_mgr.shutdown();
-                        }
-                        speech::transcribe_worker::get_transcribe_supervisor().unload();
-
-                        // Stop long-lived Python Model Backend & audio.cpp server cleanly
-                        if let Some(pb_state) = window.try_state::<python_backend::PythonBackendState>() {
-                            if let Ok(mut pb) = pb_state.lock() {
-                                let _ = pb.stop();
-                            }
-                        }
-                        if let Some(ac_state) = window.try_state::<audiocpp::AudioCppState>() {
-                            if let Ok(mut ac) = ac_state.lock() {
-                                ac.stop();
-                            }
-                        }
-
-                        // Always terminate the dedicated Chrome speech process on main application close
-                        let mgr = plugins::get_native_plugin_manager();
-                        if let Some(engine) = mgr.create_speech("chrome_speech") {
-                            let _ = engine.transcribe(
-                                abi_stable::std_types::RSlice::from_slice(&[]),
-                                abi_stable::std_types::RStr::from("__CMD__"),
-                                abi_stable::std_types::RStr::from("terminate"),
-                            );
-                        }
-
-                        let is_minimized = window.is_minimized().unwrap_or(false);
-                        let is_maximized = window.is_maximized().unwrap_or(false);
-
-                        // Only save geometry when window is not minimized to avoid (-32000, -32000) coords
-                        if !is_minimized {
-                            if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
-                                if let Some(settings_manager) = window.try_state::<Arc<SettingsManager>>() {
-                                    let dir = settings_manager.app_data_dir();
-
-                                    // If currently maximized, preserve previous unmaximized size and position
-                                    let (save_x, save_y, save_w, save_h) = if is_maximized {
-                                        if let Some(prev) = config::load_window_state(&dir) {
-                                            (prev.x, prev.y, prev.width, prev.height)
-                                        } else {
-                                            (pos.x, pos.y, size.width, size.height)
-                                        }
-                                    } else {
-                                        (pos.x, pos.y, size.width, size.height)
-                                    };
-
-                                    if save_w >= 600 && save_h >= 400 {
-                                        let _ = config::save_window_state(
-                                            &dir,
-                                            &config::WindowState {
-                                                x: save_x,
-                                                y: save_y,
-                                                width: save_w,
-                                                height: save_h,
-                                                is_maximized,
-                                            },
-                                        );
-                                    }
-                                }
-                            }
-                        }
-
-                        // Terminate entire Tauri application when main window is closed.
-                        // Without this, pre-warmed background overlay windows (game-hud, quick-popup)
-                        // keep the event loop alive indefinitely, causing zombie processes and port collisions.
+                    }
+                }
+                tauri::WindowEvent::Destroyed => {
+                    log::info!("[Startup::Window] Window '{}' destroyed", window.label());
+                    if window.label() == "main" {
+                        cleanup_before_exit(window.app_handle());
                         window.app_handle().exit(0);
                     }
                 }
@@ -770,6 +825,17 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
             }
         } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
             let _ = global_shortcut.register(fallback);
+        }
+    }
+
+    // Optional global hotkey to re-paste the last speech transcript into the active window
+    if !settings.ui.repaste_last_hotkey.trim().is_empty() {
+        if let Ok(repaste_sc) = settings.ui.repaste_last_hotkey.parse::<Shortcut>() {
+            if let Err(e) = global_shortcut.register(repaste_sc) {
+                log::warn!("[Shortcut] Failed to register repaste shortcut '{}': {}", settings.ui.repaste_last_hotkey, e);
+            } else {
+                log::info!("[Shortcut] Registered repaste last transcript shortcut: {}", settings.ui.repaste_last_hotkey);
+            }
         }
     }
 }

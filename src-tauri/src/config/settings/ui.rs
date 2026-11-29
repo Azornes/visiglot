@@ -74,6 +74,24 @@ pub struct UiSettings {
     pub sidebar_show_theme_toggle: bool,
     #[serde(default = "default_true")]
     pub sidebar_show_logs: bool,
+    #[serde(default = "default_true")]
+    pub minimize_to_tray: bool,
+    #[serde(default = "default_false")]
+    pub autostart_enabled: bool,
+    #[serde(default = "default_false")]
+    pub start_minimized: bool,
+    #[serde(default = "default_false")]
+    pub default_full_window: bool,
+    #[serde(default = "default_true")]
+    pub confirm_before_exit: bool,
+    #[serde(default)]
+    pub repaste_last_hotkey: String,
+    #[serde(default = "default_app_language")]
+    pub app_language: String,
+}
+
+fn default_app_language() -> String {
+    "en".to_string()
 }
 
 fn default_global_hotkey() -> String {
@@ -179,6 +197,13 @@ impl Default for UiSettings {
             sidebar_show_language: true,
             sidebar_show_theme_toggle: true,
             sidebar_show_logs: true,
+            minimize_to_tray: true,
+            autostart_enabled: false,
+            start_minimized: false,
+            default_full_window: false,
+            confirm_before_exit: true,
+            repaste_last_hotkey: String::new(),
+            app_language: default_app_language(),
         }
     }
 }

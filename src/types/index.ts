@@ -278,6 +278,26 @@ export interface SpeechSettings {
   dictation_overlay_position?: 'bottom' | 'top' | 'none' | string;
   cancel_dictation_on_escape?: boolean;
   model_unload_timeout_secs?: number;
+  save_recordings_history?: boolean;
+  recording_retention?: '3d' | '14d' | '30d' | 'max_20' | 'never' | string;
+  chinese_script_mode?: 'auto' | 'simplified' | 'traditional' | string;
+  sound_theme?: SoundTheme;
+  sound_custom_start_path?: string;
+  sound_custom_stop_path?: string;
+}
+
+export type SoundTheme = 'builtin' | 'soft' | 'mechanical' | 'custom' | string;
+
+export interface SpeechRecordingEntry {
+  id: string;
+  timestamp_ms: number;
+  wav_filename?: string | null;
+  source_file?: string | null;
+  duration_ms: number;
+  provider: string;
+  model: string;
+  language: string;
+  text: string;
 }
 
 export interface DictationOverlayStateEvent {
@@ -635,6 +655,13 @@ export interface UiSettings {
   sidebar_show_language?: boolean;
   sidebar_show_theme_toggle?: boolean;
   sidebar_show_logs?: boolean;
+  minimize_to_tray?: boolean;
+  autostart_enabled?: boolean;
+  start_minimized?: boolean;
+  default_full_window?: boolean;
+  confirm_before_exit?: boolean;
+  repaste_last_hotkey?: string;
+  app_language?: string;
 }
 
 export interface ClipboardCapturedPayload {
