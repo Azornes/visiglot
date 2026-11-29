@@ -18,13 +18,29 @@ use tauri::{Emitter, Manager};
 
 use crate::config::settings::SpeechSettings;
 use crate::speech::chunking::{join_transcripts, Chunker};
-use crate::speech::transcribe_ffi::{find_runtime_dll, find_silero_vad_model, SileroVad};
-use crate::speech::transcribe_worker::{encode_16khz_mono_wav, get_transcribe_supervisor};
+use crate::speech::transcribe_ffi::{
+    find_runtime_dll, find_silero_vad_model, SileroVadLease,
+};
+use crate::speech::transcribe_worker::{
+    encode_16khz_mono_wav, get_transcribe_supervisor, TranscribeSupervisor,
+};
 use crate::speech::vad::{
     frames_for_duration_ms, EarshotVad, SmoothedVad, SpeechScorer, VadFrame,
     VoiceActivityDetector, SAMPLE_RATE, VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS,
     VAD_ONSET_MS, VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS,
 };
+
+const SILERO_VAD_DEFAULT_THRESHOLD: f32 = 0.30;
+const EARSHOT_VAD_DEFAULT_THRESHOLD: f32 = 0.50;
+
+fn resolve_silero_vad_threshold(configured: f32) -> f32 {
+    // Legacy Web Audio RMS defaults (e.g. 0.015) are not speech probabilities.
+    if configured > 0.05 && configured <= 0.95 {
+        configured
+    } else {
+        SILERO_VAD_DEFAULT_THRESHOLD
+    }
+}
 
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -247,12 +263,8 @@ fn build_smoothed_vad(
             find_runtime_dll(explicit_dir.as_deref()),
             find_silero_vad_model(explicit_dir.as_deref()),
         ) {
-            let threshold = if settings.vad_threshold > 0.05 && settings.vad_threshold <= 0.95 {
-                settings.vad_threshold
-            } else {
-                0.3
-            };
-            match SileroVad::new(&dll_path, &model_path, threshold) {
+            let threshold = resolve_silero_vad_threshold(settings.vad_threshold);
+            match SileroVadLease::borrow(&dll_path, &model_path, threshold) {
                 Ok(silero) => {
                     let frame_samples = silero.frame_samples();
                     let smoothed = SmoothedVad::new(
@@ -275,7 +287,7 @@ fn build_smoothed_vad(
         }
     }
 
-    let earshot = EarshotVad::new(0.5);
+    let earshot = EarshotVad::new(EARSHOT_VAD_DEFAULT_THRESHOLD);
     let frame_samples = earshot.frame_samples();
     let smoothed = SmoothedVad::new(
         Box::new(earshot),
@@ -856,14 +868,20 @@ impl NativeAudioManager {
 
         // 1. Native token streaming (e.g. Nemotron 3.5, Voxtral Realtime)
         if caps.supports_streaming {
+            let effective_stream_lang = TranscribeSupervisor::resolve_streaming_language(
+                &caps,
+                lang,
+                &settings.preferred_languages,
+            );
             if !matches!(
                 supervisor.stream_begin_with_device(
                     explicit_dir.as_deref(),
                     &model_path,
-                    lang,
+                    &effective_stream_lang,
                     &settings.local_asr_device,
                     settings.local_asr_device_index,
                     &settings.custom_words,
+                    &settings.whisper_initial_prompt,
                 ),
                 Ok(true)
             ) {
@@ -940,6 +958,7 @@ impl NativeAudioManager {
             } else {
                 find_silero_vad_model(explicit_dir.as_deref())
             };
+            let vad_threshold = resolve_silero_vad_threshold(settings.vad_threshold);
             let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(256);
             let (res_tx, res_rx) =
                 mpsc::sync_channel::<Result<Option<LiveFinalizeResult>, String>>(1);
@@ -947,6 +966,8 @@ impl NativeAudioManager {
             let app_clone = app_handle.clone();
             let supervisor = Arc::clone(supervisor);
             let lang_owned = lang.to_string();
+            let preferred_languages = settings.preferred_languages.clone();
+            let prompt = settings.whisper_initial_prompt.clone();
             let force_cpu = settings.local_asr_device.eq_ignore_ascii_case("cpu");
             let device_index = settings.local_asr_device_index;
             let custom_words = settings.custom_words.clone();
@@ -954,18 +975,21 @@ impl NativeAudioManager {
 
             std::thread::spawn(move || {
                 let dll_for_vad = dll_path.clone();
+                let silero_for_vad = silero_path.clone();
                 let mut chunker = Chunker::new(Box::new(move || {
-                    if let Some(sp) = silero_path.as_deref()
-                        && let Ok(vad) = SileroVad::new(&dll_for_vad, sp, 0.3)
+                    if let Some(sp) = silero_for_vad.as_deref()
+                        && let Ok(vad) = SileroVadLease::borrow(&dll_for_vad, sp, vad_threshold)
                     {
                         return Ok(Box::new(vad) as Box<dyn SpeechScorer>);
                     }
-                    Ok(Box::new(EarshotVad::new(0.5)) as Box<dyn SpeechScorer>)
+                    Ok(Box::new(EarshotVad::new(EARSHOT_VAD_DEFAULT_THRESHOLD))
+                        as Box<dyn SpeechScorer>)
                 }));
 
                 let mut parts: Vec<String> = Vec::new();
                 let mut decoded_while_recording = 0usize;
                 let mut any_vocab_prompted = false;
+                let mut resolved_lang: Option<String> = None;
 
                 while let Ok(frame) = rx.recv() {
                     if supervisor.is_cancelled_since(mark) {
@@ -973,14 +997,25 @@ impl NativeAudioManager {
                         return;
                     }
                     for chunk in chunker.push(frame) {
+                        let eff_lang = resolved_lang.get_or_insert_with(|| {
+                            supervisor.resolve_effective_language(
+                                explicit_dir.as_deref(),
+                                silero_path.as_deref(),
+                                Some(&caps),
+                                &chunk,
+                                &lang_owned,
+                                &preferred_languages,
+                            )
+                        });
                         match supervisor.transcribe_chunk_with_device_and_mark(
                             &dll_path,
                             &model_path,
                             &chunk,
-                            &lang_owned,
+                            eff_lang,
                             force_cpu,
                             device_index,
                             &custom_words,
+                            &prompt,
                             mark,
                         ) {
                             Ok(res) => {
@@ -1016,14 +1051,25 @@ impl NativeAudioManager {
                 }
 
                 for chunk in chunker.finish() {
+                    let eff_lang = resolved_lang.get_or_insert_with(|| {
+                        supervisor.resolve_effective_language(
+                            explicit_dir.as_deref(),
+                            silero_path.as_deref(),
+                            Some(&caps),
+                            &chunk,
+                            &lang_owned,
+                            &preferred_languages,
+                        )
+                    });
                     match supervisor.transcribe_chunk_with_device_and_mark(
                         &dll_path,
                         &model_path,
                         &chunk,
-                        &lang_owned,
+                        eff_lang,
                         force_cpu,
                         device_index,
                         &custom_words,
+                        &prompt,
                         mark,
                     ) {
                         Ok(res) => {

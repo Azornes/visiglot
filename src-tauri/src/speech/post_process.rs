@@ -253,7 +253,33 @@ pub fn detect_text_language_iso1(text: &str) -> Option<String> {
     language.to_639_1().map(str::to_string)
 }
 
-/// Removes filler words conservatively (universal fillers always, language-specific when language is known or reliably detected via `whatlang`).
+/// Whether a segment appended to `kept` would open a sentence: nothing but
+/// whitespace so far, or the last visible character ends a sentence.
+fn opens_sentence(kept: &str) -> bool {
+    kept.trim_end()
+        .chars()
+        .next_back()
+        .is_none_or(|c| matches!(c, '.' | '!' | '?' | '…'))
+}
+
+/// Appends `segment` to `kept`. While `capital_owed` is set, the first
+/// alphanumeric character of `segment` is uppercased and the debt is settled.
+fn push_restoring_capital(kept: &mut String, segment: &str, capital_owed: &mut bool) {
+    if *capital_owed
+        && let Some((index, first)) = segment.char_indices().find(|(_, c)| c.is_alphanumeric())
+    {
+        *capital_owed = false;
+        kept.push_str(&segment[..index]);
+        kept.extend(first.to_uppercase());
+        kept.push_str(&segment[index + first.len_utf8()..]);
+        return;
+    }
+    kept.push_str(segment);
+}
+
+/// Removes filler words conservatively (universal fillers always, language-specific when
+/// language is known or reliably detected via `whatlang`), restoring sentence-initial
+/// capitalization when a capitalized filler at a sentence start is deleted.
 pub fn remove_filler_words(text: &str, lang: &str) -> String {
     if text.trim().is_empty() {
         return text.to_string();
@@ -270,21 +296,29 @@ pub fn remove_filler_words(text: &str, lang: &str) -> String {
         fillers.extend_from_slice(gated_filler_words_for_language(l));
     }
 
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let mut kept = Vec::with_capacity(words.len());
-
-    for word in words {
-        let (_, suffix) = extract_punctuation(word);
-        let core = build_match_key(word);
-        if !core.is_empty() && fillers.iter().any(|f| *f == core) {
-            // If filler carried trailing sentence punctuation (e.g. "uh,"), drop both cleanly.
-            let _ = suffix;
+    let mut filtered = text.to_string();
+    for filler in fillers {
+        let Ok(pattern) = Regex::new(&format!(r"(?i)\b{}\b[,.]?", regex::escape(filler))) else {
             continue;
+        };
+        let mut kept = String::with_capacity(filtered.len());
+        let mut resume = 0;
+        let mut capital_owed = false;
+
+        for m in pattern.find_iter(&filtered) {
+            push_restoring_capital(&mut kept, &filtered[resume..m.start()], &mut capital_owed);
+            let capitalized = m.as_str().starts_with(char::is_uppercase);
+            capital_owed |= capitalized && opens_sentence(&kept);
+            resume = m.end();
         }
-        kept.push(word);
+        push_restoring_capital(&mut kept, &filtered[resume..], &mut capital_owed);
+        filtered = kept;
     }
 
-    kept.join(" ")
+    filtered
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Collapses 3 or more consecutive identical alphabetic words (e.g. "I I I I" -> "I").
@@ -596,6 +630,12 @@ mod tests {
         };
         let res = post_process_text("uhm I I I I think um this works , nicely .", &opts);
         assert_eq!(res, "I think this works, nicely.");
+
+        let cap = post_process_text("Um, hello world. Uh, second sentence!", &opts);
+        assert_eq!(cap, "Hello world. Second sentence!");
+
+        let mid = post_process_text("So, um, I think this works.", &opts);
+        assert_eq!(mid, "So, I think this works.");
     }
 
     #[test]
