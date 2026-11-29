@@ -1,6 +1,8 @@
 //! Native Rust microphone capture (`handy-recorder`) with real VAD (`SileroVad` / `EarshotVad`),
-//! smoothed pre-roll & hangover, optional system-audio mute while recording, VU level events,
-//! live streaming feed to `TranscribeSupervisor`, and continuous VAD utterance emission.
+//! smoothed pre-roll & hangover, `AlwaysOn` / `lazy_stream_close` microphone lifecycle,
+//! device ID caching, `RecordingReadiness` first-sample notifications, optional system-audio mute,
+//! VU level events, live streaming + live long-form chunking to `TranscribeSupervisor`, and
+//! continuous VAD utterance emission.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -8,18 +10,21 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use handy_recorder::{AudioChunk, Channels, EndReason, Recorder, RecorderConfig, Sink};
+use handy_recorder::{AudioChunk, Channels, EndReason, ErrorKind, Recorder, RecorderConfig, Sink};
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 use crate::config::settings::SpeechSettings;
+use crate::speech::chunking::{join_transcripts, Chunker};
 use crate::speech::transcribe_ffi::{find_runtime_dll, find_silero_vad_model, SileroVad};
 use crate::speech::transcribe_worker::{encode_16khz_mono_wav, get_transcribe_supervisor};
 use crate::speech::vad::{
-    frames_for_duration_ms, EarshotVad, SmoothedVad, VadFrame, VoiceActivityDetector, SAMPLE_RATE,
-    VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS, VAD_PREFILL_MS,
-    VAD_STREAMING_HANGOVER_MS,
+    frames_for_duration_ms, EarshotVad, SmoothedVad, SpeechScorer, VadFrame,
+    VoiceActivityDetector, SAMPLE_RATE, VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS,
+    VAD_ONSET_MS, VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS,
 };
+
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeAudioDevice {
@@ -37,6 +42,12 @@ pub struct NativeMicLevelEvent {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NativeRecordingReadyEvent {
+    pub session_id: u64,
+    pub vad_backend: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeRecordingResult {
     pub wav_base64: String,
     pub duration_ms: u64,
@@ -44,6 +55,8 @@ pub struct NativeRecordingResult {
     pub vad_backend: String,
     pub input_silent: bool,
     pub stream_text: Option<String>,
+    #[serde(default)]
+    pub stream_vocabulary_prompted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,24 +208,40 @@ fn build_smoothed_vad(
     (smoothed, "earshot")
 }
 
+struct LiveFinalizeResult {
+    text: String,
+    vocabulary_prompted: bool,
+}
+
+enum LiveBridgeKind {
+    Streaming,
+    Chunked,
+}
+
 struct LiveStreamBridge {
-    result_rx: Mutex<Option<mpsc::Receiver<Result<String, String>>>>,
+    kind: LiveBridgeKind,
+    result_rx: Mutex<Option<mpsc::Receiver<Result<Option<LiveFinalizeResult>, String>>>>,
     stop_flag: Arc<AtomicBool>,
 }
 
 impl LiveStreamBridge {
     /// Called AFTER `CaptureSink` has been dropped so the channel closes cleanly.
-    fn finalize(self) -> Option<String> {
+    fn finalize(self) -> Option<(String, bool)> {
         self.stop_flag.store(true, Ordering::Release);
         let rx = self.result_rx.lock().unwrap().take()?;
-        match rx.recv_timeout(Duration::from_secs(12)) {
-            Ok(Ok(text)) => Some(text),
+        let timeout = match self.kind {
+            LiveBridgeKind::Streaming => Duration::from_secs(15),
+            LiveBridgeKind::Chunked => Duration::from_secs(90),
+        };
+        match rx.recv_timeout(timeout) {
+            Ok(Ok(Some(res))) => Some((res.text, res.vocabulary_prompted)),
+            Ok(Ok(None)) => None,
             Ok(Err(err)) => {
-                log::warn!("[NativeAudio] Live stream finalize error: {err}");
+                log::warn!("[NativeAudio] Live bridge finalize error: {err}");
                 None
             }
             Err(_) => {
-                log::warn!("[NativeAudio] Live stream finalize timed out");
+                log::warn!("[NativeAudio] Live bridge finalize timed out");
                 None
             }
         }
@@ -233,6 +262,7 @@ struct CaptureSink {
     last_level_emit: Instant,
     stream_tx: Option<mpsc::SyncSender<Vec<f32>>>,
     had_any_chunk: bool,
+    first_sample_tx: Option<mpsc::SyncSender<()>>,
 }
 
 impl CaptureSink {
@@ -245,6 +275,7 @@ impl CaptureSink {
         mic_test_only: bool,
         app_handle: tauri::AppHandle,
         stream_tx: Option<mpsc::SyncSender<Vec<f32>>>,
+        first_sample_tx: Option<mpsc::SyncSender<()>>,
     ) -> Self {
         Self {
             vad,
@@ -260,6 +291,7 @@ impl CaptureSink {
             last_level_emit: Instant::now() - Duration::from_secs(1),
             stream_tx,
             had_any_chunk: false,
+            first_sample_tx,
         }
     }
 
@@ -296,6 +328,9 @@ impl CaptureSink {
 
 impl Sink for CaptureSink {
     fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
+        if let Some(tx) = self.first_sample_tx.take() {
+            let _ = tx.try_send(());
+        }
         self.had_any_chunk = true;
         if !self.heard_sound && !chunk.is_digital_silence() {
             self.heard_sound = true;
@@ -378,21 +413,49 @@ impl Sink for CaptureSink {
     }
 }
 
-struct ActiveCapture {
+struct OpenMicrophone {
     recorder: Recorder<CaptureSink>,
+    failed: Arc<AtomicBool>,
+    device_pref: String,
+    frame_samples: usize,
+}
+
+impl OpenMicrophone {
+    fn is_reusable(&self, device_pref: &str, frame_samples: usize) -> bool {
+        !self.failed.load(Ordering::Acquire)
+            && self.device_pref == device_pref
+            && self.frame_samples == frame_samples
+    }
+}
+
+struct ActiveCapture {
+    mic: OpenMicrophone,
     kind: CaptureSessionKind,
     vad_backend: &'static str,
     started_at: Instant,
     stream_bridge: Option<LiveStreamBridge>,
 }
 
+struct DeviceResolution {
+    id: Option<String>,
+    from_cache: bool,
+}
+
 pub struct NativeAudioManager {
     active: Mutex<Option<ActiveCapture>>,
-    mute_state: Mutex<MuteState>,
-    recording_flag: AtomicBool,
-    continuous_flag: AtomicBool,
-    session_counter: AtomicU64,
+    open_mic: Mutex<Option<OpenMicrophone>>,
+    app_handle: Mutex<Option<tauri::AppHandle>>,
+    mute_state: Arc<Mutex<MuteState>>,
+    recording_flag: Arc<AtomicBool>,
+    continuous_flag: Arc<AtomicBool>,
+    always_on: AtomicBool,
+    lazy_stream_close: AtomicBool,
+    close_generation: Arc<AtomicU64>,
+    session_counter: Arc<ArcU64Alias>,
+    cached_device: Mutex<Option<(String, String)>>,
 }
+
+type ArcU64Alias = AtomicU64;
 
 impl Default for NativeAudioManager {
     fn default() -> Self {
@@ -404,10 +467,16 @@ impl NativeAudioManager {
     pub fn new() -> Self {
         Self {
             active: Mutex::new(None),
-            mute_state: Mutex::new(MuteState::default()),
-            recording_flag: AtomicBool::new(false),
-            continuous_flag: AtomicBool::new(false),
-            session_counter: AtomicU64::new(0),
+            open_mic: Mutex::new(None),
+            app_handle: Mutex::new(None),
+            mute_state: Arc::new(Mutex::new(MuteState::default())),
+            recording_flag: Arc::new(AtomicBool::new(false)),
+            continuous_flag: Arc::new(AtomicBool::new(false)),
+            always_on: AtomicBool::new(false),
+            lazy_stream_close: AtomicBool::new(true),
+            close_generation: Arc::new(AtomicU64::new(0)),
+            session_counter: Arc::new(AtomicU64::new(0)),
+            cached_device: Mutex::new(None),
         }
     }
 
@@ -417,6 +486,120 @@ impl NativeAudioManager {
 
     pub fn is_continuous_active(&self) -> bool {
         self.continuous_flag.load(Ordering::Acquire)
+    }
+
+    pub fn invalidate_device_cache(&self) {
+        *self.cached_device.lock().unwrap() = None;
+    }
+
+    pub fn sync_from_settings(&self, app_handle: &tauri::AppHandle, speech: &SpeechSettings) {
+        *self.app_handle.lock().unwrap() = Some(app_handle.clone());
+        let prev_always_on = self.always_on.swap(speech.always_on_microphone, Ordering::AcqRel);
+        self.lazy_stream_close
+            .store(speech.lazy_stream_close, Ordering::Release);
+
+        let pref = speech.microphone_device_id.trim().to_string();
+        let should_drop_cached = self
+            .cached_device
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|(cached_pref, _)| cached_pref != &pref);
+        if should_drop_cached {
+            self.invalidate_device_cache();
+        }
+
+        // If an idle stream is open on a different device or AlwaysOn was turned off, drop it.
+        if !speech.always_on_microphone && prev_always_on {
+            self.close_idle_stream();
+            return;
+        }
+        {
+            let mut idle_guard = self.open_mic.lock().unwrap();
+            if let Some(mic) = idle_guard.as_ref() {
+                if mic.device_pref != pref || mic.failed.load(Ordering::Acquire) {
+                    if let Some(old) = idle_guard.take() {
+                        let _ = old.recorder.close();
+                    }
+                }
+            }
+        }
+
+        if speech.always_on_microphone
+            && !self.is_recording()
+            && !self.is_continuous_active()
+            && self.open_mic.lock().unwrap().is_none()
+        {
+            let speech_clone = speech.clone();
+            let app_clone = app_handle.clone();
+            std::thread::Builder::new()
+                .name("native-mic-prewarm".into())
+                .spawn(move || {
+                    if let Some(mgr) = app_clone.try_state::<Arc<NativeAudioManager>>() {
+                        mgr.prewarm_stream(&speech_clone);
+                    }
+                })
+                .ok();
+        }
+    }
+
+    fn prewarm_stream(&self, speech: &SpeechSettings) {
+        if self.active.lock().unwrap().is_some() || self.open_mic.lock().unwrap().is_some() {
+            return;
+        }
+        let (vad, _vad_backend) = build_smoothed_vad(speech, VAD_OFFLINE_HANGOVER_MS, false);
+        let frames_per_chunk = vad.frame_samples();
+        let pref = speech.microphone_device_id.trim().to_string();
+        match self.open_recorder_with_cache(&pref, frames_per_chunk) {
+            Ok(mic) => {
+                let mut guard = self.open_mic.lock().unwrap();
+                if guard.is_none() && self.active.lock().unwrap().is_none() {
+                    *guard = Some(mic);
+                    log::info!("[NativeAudio] Pre-warmed AlwaysOn microphone stream");
+                } else {
+                    let _ = mic.recorder.close();
+                }
+            }
+            Err(err) => {
+                log::debug!("[NativeAudio] AlwaysOn pre-warm skipped: {err}");
+            }
+        }
+    }
+
+    pub fn close_idle_stream(&self) {
+        if let Some(old) = self.open_mic.lock().unwrap().take() {
+            let _ = old.recorder.close();
+            log::debug!("[NativeAudio] Closed idle microphone stream");
+        }
+    }
+
+    fn schedule_lazy_close(&self, app_handle: Option<tauri::AppHandle>) {
+        let Some(app) = app_handle else {
+            self.close_idle_stream();
+            return;
+        };
+        let target_gen = self.close_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let close_gen = Arc::clone(&self.close_generation);
+        let _ = std::thread::Builder::new()
+            .name("native-mic-lazy-close".into())
+            .spawn(move || {
+                std::thread::sleep(STREAM_IDLE_TIMEOUT);
+                if close_gen.load(Ordering::SeqCst) != target_gen {
+                    return;
+                }
+                if let Some(mgr) = app.try_state::<Arc<NativeAudioManager>>() {
+                    if close_gen.load(Ordering::SeqCst) == target_gen
+                        && !mgr.always_on.load(Ordering::Acquire)
+                        && mgr.active.lock().unwrap().is_none()
+                    {
+                        log::debug!(
+                            "[NativeAudio] Closing idle microphone stream after {:?}",
+                            STREAM_IDLE_TIMEOUT
+                        );
+                        mgr.close_idle_stream();
+                    }
+                }
+            });
     }
 
     pub fn list_devices() -> Result<Vec<NativeAudioDevice>, String> {
@@ -434,31 +617,91 @@ impl NativeAudioManager {
         Ok(out)
     }
 
-    fn resolve_device_id(selected_name_or_id: &str) -> Option<String> {
+    fn resolve_device_id(&self, selected_name_or_id: &str) -> DeviceResolution {
         let trimmed = selected_name_or_id.trim();
         if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("default") {
-            return None;
+            return DeviceResolution {
+                id: None,
+                from_cache: false,
+            };
         }
+
+        if let Some((cached_pref, cached_id)) = self.cached_device.lock().unwrap().as_ref() {
+            if cached_pref == trimmed {
+                return DeviceResolution {
+                    id: Some(cached_id.clone()),
+                    from_cache: true,
+                };
+            }
+        }
+
         if let Ok(devices) = handy_recorder::list_input_devices() {
             if let Some(d) = devices
                 .iter()
                 .find(|d| d.id == trimmed || d.name.eq_ignore_ascii_case(trimmed))
             {
-                return Some(d.id.clone());
+                *self.cached_device.lock().unwrap() = Some((trimmed.to_string(), d.id.clone()));
+                return DeviceResolution {
+                    id: Some(d.id.clone()),
+                    from_cache: false,
+                };
             }
         }
-        None
+
+        DeviceResolution {
+            id: None,
+            from_cache: false,
+        }
     }
 
-    fn apply_mute_if_needed(&self, enabled: bool) {
-        if !enabled {
-            return;
+    fn open_recorder_with_cache(
+        &self,
+        device_pref: &str,
+        frames_per_chunk: usize,
+    ) -> Result<OpenMicrophone, String> {
+        let resolution = self.resolve_device_id(device_pref);
+        match Self::open_raw_recorder(resolution.id.clone(), device_pref, frames_per_chunk) {
+            Ok(mic) => Ok(mic),
+            Err(err) if resolution.from_cache => {
+                log::warn!("[NativeAudio] Cached device open failed ({err}); refreshing devices");
+                self.invalidate_device_cache();
+                let fresh = self.resolve_device_id(device_pref);
+                Self::open_raw_recorder(fresh.id, device_pref, frames_per_chunk)
+            }
+            Err(err) => Err(err),
         }
-        let mut guard = self.mute_state.lock().unwrap();
-        if !guard.did_mute {
-            guard.prev_muted = win_set_system_mute(true);
-            guard.did_mute = true;
-        }
+    }
+
+    fn open_raw_recorder(
+        device_id: Option<String>,
+        device_pref: &str,
+        frames_per_chunk: usize,
+    ) -> Result<OpenMicrophone, String> {
+        let failed = Arc::new(AtomicBool::new(false));
+        let failed_cb = Arc::clone(&failed);
+        let config = RecorderConfig {
+            device: device_id,
+            channels: Channels::MixToMono,
+            frames_per_chunk: Some(frames_per_chunk),
+            ..RecorderConfig::speech()
+        };
+
+        let recorder = Recorder::open_with_failure_handler(config, move |err| {
+            log::warn!("[NativeAudio] Recorder failure callback: {err}");
+            failed_cb.store(true, Ordering::Release);
+        })
+        .map_err(|e| match e.kind() {
+            ErrorKind::PermissionDenied => format!("Brak uprawnień do mikrofonu: {e}"),
+            ErrorKind::DeviceUnavailable => format!("Brak dostępnego mikrofonu: {e}"),
+            _ => format!("Nie udało się otworzyć mikrofonu: {e}"),
+        })?;
+
+        Ok(OpenMicrophone {
+            recorder,
+            failed,
+            device_pref: device_pref.to_string(),
+            frame_samples: frames_per_chunk,
+        })
     }
 
     fn restore_mute_if_needed(&self) {
@@ -487,71 +730,218 @@ impl NativeAudioManager {
             None
         };
         let supervisor = get_transcribe_supervisor();
-        if !supervisor.model_supports_streaming(
+        let Some(caps) = supervisor.model_capabilities(
             explicit_dir.as_deref(),
             &model_path,
             &settings.local_asr_device,
-        ) {
+        ) else {
             return (None, None);
-        }
-        match supervisor.stream_begin(
-            explicit_dir.as_deref(),
-            &model_path,
-            lang,
-            &settings.local_asr_device,
-            &settings.custom_words,
-        ) {
-            Ok(true) => {}
-            _ => return (None, None),
-        }
+        };
 
-        let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(256);
-        let (res_tx, res_rx) = mpsc::sync_channel::<Result<String, String>>(1);
-        let stop_flag = Arc::new(AtomicBool::new(false));
-        let stop_clone = Arc::clone(&stop_flag);
-        let app_clone = app_handle.clone();
-        let supervisor = Arc::clone(supervisor);
+        // 1. Native token streaming (e.g. Nemotron 3.5, Voxtral Realtime)
+        if caps.supports_streaming {
+            if !matches!(
+                supervisor.stream_begin(
+                    explicit_dir.as_deref(),
+                    &model_path,
+                    lang,
+                    &settings.local_asr_device,
+                    &settings.custom_words,
+                ),
+                Ok(true)
+            ) {
+                return (None, None);
+            }
 
-        std::thread::spawn(move || {
-            let mut batch: Vec<f32> = Vec::with_capacity(SAMPLE_RATE / 2);
-            while let Ok(chunk) = rx.recv() {
-                batch.extend_from_slice(&chunk);
-                // Feed in ~320 ms increments to keep CPU/GPU overhead tiny
-                if batch.len() >= 5120 || stop_clone.load(Ordering::Acquire) {
-                    let feed = std::mem::take(&mut batch);
-                    if let Ok(Some((committed, tentative))) = supervisor.stream_feed(&feed) {
-                        let full = if committed.is_empty() {
-                            tentative.clone()
-                        } else if tentative.is_empty() {
-                            committed.clone()
-                        } else {
-                            format!("{committed} {tentative}")
-                        };
-                        let _ = app_clone.emit(
-                            "native-stt-stream-text",
-                            NativeStreamTextEvent {
-                                committed,
-                                tentative,
-                                text: full,
-                            },
-                        );
+            let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(256);
+            let (res_tx, res_rx) =
+                mpsc::sync_channel::<Result<Option<LiveFinalizeResult>, String>>(1);
+            let stop_flag = Arc::new(AtomicBool::new(false));
+            let stop_clone = Arc::clone(&stop_flag);
+            let app_clone = app_handle.clone();
+            let supervisor = Arc::clone(supervisor);
+
+            std::thread::spawn(move || {
+                let mut batch: Vec<f32> = Vec::with_capacity(SAMPLE_RATE / 2);
+                while let Ok(chunk) = rx.recv() {
+                    batch.extend_from_slice(&chunk);
+                    // Feed in ~320 ms increments to keep CPU/GPU overhead tiny
+                    if batch.len() >= 5120 || stop_clone.load(Ordering::Acquire) {
+                        let feed = std::mem::take(&mut batch);
+                        if let Ok(Some((committed, tentative))) = supervisor.stream_feed(&feed) {
+                            let full = if committed.is_empty() {
+                                tentative.clone()
+                            } else if tentative.is_empty() {
+                                committed.clone()
+                            } else {
+                                format!("{committed} {tentative}")
+                            };
+                            let _ = app_clone.emit(
+                                "native-stt-stream-text",
+                                NativeStreamTextEvent {
+                                    committed,
+                                    tentative,
+                                    text: full,
+                                },
+                            );
+                        }
                     }
                 }
-            }
-            if !batch.is_empty() {
-                let _ = supervisor.stream_feed(&batch);
-            }
-            let final_res = supervisor.stream_finalize().map(|(text, _lang)| text);
-            let _ = res_tx.send(final_res);
-        });
+                if !batch.is_empty() {
+                    let _ = supervisor.stream_feed(&batch);
+                }
+                let final_res = supervisor.stream_finalize().map(|(text, _lang, vocab_used)| {
+                    if text.trim().is_empty() {
+                        None
+                    } else {
+                        Some(LiveFinalizeResult {
+                            text,
+                            vocabulary_prompted: vocab_used,
+                        })
+                    }
+                });
+                let _ = res_tx.send(final_res);
+            });
 
-        (
-            Some(tx),
-            Some(LiveStreamBridge {
-                result_rx: Mutex::new(Some(res_rx)),
-                stop_flag,
-            }),
-        )
+            return (
+                Some(tx),
+                Some(LiveStreamBridge {
+                    kind: LiveBridgeKind::Streaming,
+                    result_rx: Mutex::new(Some(res_rx)),
+                    stop_flag,
+                }),
+            );
+        }
+
+        // 2. Live long-form chunking during recording (for non-streaming, finite-window models)
+        if !caps.supports_long_form {
+            let Some(dll_path) = find_runtime_dll(explicit_dir.as_deref()) else {
+                return (None, None);
+            };
+            let silero_path = if settings.vad_backend.eq_ignore_ascii_case("earshot") {
+                None
+            } else {
+                find_silero_vad_model(explicit_dir.as_deref())
+            };
+            let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(256);
+            let (res_tx, res_rx) =
+                mpsc::sync_channel::<Result<Option<LiveFinalizeResult>, String>>(1);
+            let stop_flag = Arc::new(AtomicBool::new(false));
+            let app_clone = app_handle.clone();
+            let supervisor = Arc::clone(supervisor);
+            let lang_owned = lang.to_string();
+            let force_cpu = settings.local_asr_device.eq_ignore_ascii_case("cpu");
+            let custom_words = settings.custom_words.clone();
+            let mark = supervisor.cancel_mark();
+
+            std::thread::spawn(move || {
+                let dll_for_vad = dll_path.clone();
+                let mut chunker = Chunker::new(Box::new(move || {
+                    if let Some(sp) = silero_path.as_deref()
+                        && let Ok(vad) = SileroVad::new(&dll_for_vad, sp, 0.3)
+                    {
+                        return Ok(Box::new(vad) as Box<dyn SpeechScorer>);
+                    }
+                    Ok(Box::new(EarshotVad::new(0.5)) as Box<dyn SpeechScorer>)
+                }));
+
+                let mut parts: Vec<String> = Vec::new();
+                let mut decoded_while_recording = 0usize;
+                let mut any_vocab_prompted = false;
+
+                while let Ok(frame) = rx.recv() {
+                    if supervisor.is_cancelled_since(mark) {
+                        let _ = res_tx.send(Ok(None));
+                        return;
+                    }
+                    for chunk in chunker.push(frame) {
+                        match supervisor.transcribe_chunk_with_mark(
+                            &dll_path,
+                            &model_path,
+                            &chunk,
+                            &lang_owned,
+                            force_cpu,
+                            &custom_words,
+                            mark,
+                        ) {
+                            Ok(res) => {
+                                decoded_while_recording += 1;
+                                any_vocab_prompted |= res.vocabulary_prompted;
+                                if !res.text.trim().is_empty() {
+                                    parts.push(res.text);
+                                    let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
+                                    let committed = join_transcripts(&refs);
+                                    let _ = app_clone.emit(
+                                        "native-stt-stream-text",
+                                        NativeStreamTextEvent {
+                                            committed: committed.clone(),
+                                            tentative: String::new(),
+                                            text: committed,
+                                        },
+                                    );
+                                }
+                            }
+                            Err(err) => {
+                                let _ = res_tx.send(Err(err));
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                // Only finish tail chunks via bridge if recording actually crossed >40s live boundary;
+                // short clips (<40s) return None so standard batch transcription runs with full UX.
+                if decoded_while_recording == 0 || supervisor.is_cancelled_since(mark) {
+                    let _ = res_tx.send(Ok(None));
+                    return;
+                }
+
+                for chunk in chunker.finish() {
+                    match supervisor.transcribe_chunk_with_mark(
+                        &dll_path,
+                        &model_path,
+                        &chunk,
+                        &lang_owned,
+                        force_cpu,
+                        &custom_words,
+                        mark,
+                    ) {
+                        Ok(res) => {
+                            any_vocab_prompted |= res.vocabulary_prompted;
+                            if !res.text.trim().is_empty() {
+                                parts.push(res.text);
+                            }
+                        }
+                        Err(err) => {
+                            let _ = res_tx.send(Err(err));
+                            return;
+                        }
+                    }
+                }
+
+                let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
+                let full = join_transcripts(&refs);
+                log::info!(
+                    "[NativeAudio] Live chunked decode completed: {} chunks while recording + tail",
+                    decoded_while_recording
+                );
+                let _ = res_tx.send(Ok(Some(LiveFinalizeResult {
+                    text: full,
+                    vocabulary_prompted: any_vocab_prompted,
+                })));
+            });
+
+            return (
+                Some(tx),
+                Some(LiveStreamBridge {
+                    kind: LiveBridgeKind::Chunked,
+                    result_rx: Mutex::new(Some(res_rx)),
+                    stop_flag,
+                }),
+            );
+        }
+
+        (None, None)
     }
 
     pub fn start_session(
@@ -562,6 +952,13 @@ impl NativeAudioManager {
         lang: &str,
         streaming_model_path: Option<PathBuf>,
     ) -> Result<&'static str, String> {
+        *self.app_handle.lock().unwrap() = Some(app_handle.clone());
+        self.always_on
+            .store(settings.always_on_microphone, Ordering::Release);
+        self.lazy_stream_close
+            .store(settings.lazy_stream_close, Ordering::Release);
+        self.close_generation.fetch_add(1, Ordering::SeqCst);
+
         // Stop any prior session cleanly first
         if self.active.lock().unwrap().is_some() {
             let _ = self.stop_internal(false);
@@ -583,7 +980,10 @@ impl NativeAudioManager {
 
         let hangover_ms = if continuous_mode {
             VAD_CONTINUOUS_SILENCE_MS
-        } else if stream_bridge.is_some() {
+        } else if matches!(
+            stream_bridge.as_ref().map(|b| &b.kind),
+            Some(LiveBridgeKind::Streaming)
+        ) {
             VAD_STREAMING_HANGOVER_MS
         } else {
             VAD_OFFLINE_HANGOVER_MS
@@ -591,20 +991,27 @@ impl NativeAudioManager {
 
         let (vad, vad_backend) = build_smoothed_vad(settings, hangover_ms, continuous_mode);
         let frames_per_chunk = vad.frame_samples();
+        let device_pref = settings.microphone_device_id.trim().to_string();
 
-        let device_id = Self::resolve_device_id(&settings.microphone_device_id);
-        let config = RecorderConfig {
-            device: device_id,
-            channels: Channels::MixToMono,
-            frames_per_chunk: Some(frames_per_chunk),
-            ..RecorderConfig::speech()
+        // Reuse pre-warmed AlwaysOn/lazy-closed microphone stream if compatible
+        let cached_open = {
+            let mut guard = self.open_mic.lock().unwrap();
+            match guard.take() {
+                Some(mic) if mic.is_reusable(&device_pref, frames_per_chunk) => Some(mic),
+                Some(old) => {
+                    let _ = old.recorder.close();
+                    None
+                }
+                None => None,
+            }
         };
 
-        let recorder = Recorder::open_with_failure_handler(config, |err| {
-            log::warn!("[NativeAudio] Recorder failure callback: {err}");
-        })
-        .map_err(|e| format!("Nie udało się otworzyć mikrofonu: {e}"))?;
+        let mic = match cached_open {
+            Some(m) => m,
+            None => self.open_recorder_with_cache(&device_pref, frames_per_chunk)?,
+        };
 
+        let (ready_tx, ready_rx) = mpsc::sync_channel::<()>(1);
         let sink = CaptureSink::new(
             Some(vad),
             vad_enabled,
@@ -613,18 +1020,52 @@ impl NativeAudioManager {
             mic_test_only,
             app_handle.clone(),
             stream_tx,
+            Some(ready_tx),
         );
 
-        if let Err(err) = recorder.start(sink) {
-            let _ = recorder.close();
-            if stream_bridge.is_some() {
-                get_transcribe_supervisor().stream_reset();
+        let mic = match mic.recorder.start(sink) {
+            Ok(()) => mic,
+            Err(err) => {
+                let _ = mic.recorder.close();
+                // Retry once with a freshly opened recorder in case a cached/warm stream became stale
+                let fresh = self.open_recorder_with_cache(&device_pref, frames_per_chunk);
+                match fresh {
+                    Ok(fresh_mic) => {
+                        let (retry_tx, _retry_rx) = mpsc::sync_channel::<()>(1);
+                        let retry_vad = build_smoothed_vad(settings, hangover_ms, continuous_mode).0;
+                        let retry_sink = CaptureSink::new(
+                            Some(retry_vad),
+                            vad_enabled,
+                            vad_backend,
+                            continuous_mode,
+                            mic_test_only,
+                            app_handle.clone(),
+                            None,
+                            Some(retry_tx),
+                        );
+                        if let Err(retry_err) = fresh_mic.recorder.start(retry_sink) {
+                            let _ = fresh_mic.recorder.close();
+                            if stream_bridge.is_some() {
+                                get_transcribe_supervisor().cancel();
+                            }
+                            return Err(format!(
+                                "Nie udało się uruchomić nagrywania: {}",
+                                retry_err.error
+                            ));
+                        }
+                        fresh_mic
+                    }
+                    Err(_) => {
+                        if stream_bridge.is_some() {
+                            get_transcribe_supervisor().cancel();
+                        }
+                        return Err(format!("Nie udało się uruchomić nagrywania: {}", err.error));
+                    }
+                }
             }
-            return Err(format!("Nie udało się uruchomić nagrywania: {}", err.error));
-        }
+        };
 
         if matches!(kind, CaptureSessionKind::Dictation) {
-            self.apply_mute_if_needed(settings.mute_while_recording);
             self.recording_flag.store(true, Ordering::Release);
             self.continuous_flag.store(false, Ordering::Release);
         } else if continuous_mode {
@@ -635,14 +1076,53 @@ impl NativeAudioManager {
             self.continuous_flag.store(false, Ordering::Release);
         }
 
-        self.session_counter.fetch_add(1, Ordering::AcqRel);
+        let session_id = self.session_counter.fetch_add(1, Ordering::AcqRel) + 1;
         *self.active.lock().unwrap() = Some(ActiveCapture {
-            recorder,
+            mic,
             kind,
             vad_backend,
             started_at: Instant::now(),
             stream_bridge,
         });
+
+        // Emit readiness event & apply mute only once real audio samples arrive
+        if !mic_test_only {
+            let app_clone = app_handle.clone();
+            let sess_counter = Arc::clone(&self.session_counter);
+            let rec_flag = Arc::clone(&self.recording_flag);
+            let cont_flag = Arc::clone(&self.continuous_flag);
+            let mute_state = Arc::clone(&self.mute_state);
+            let want_mute = matches!(kind, CaptureSessionKind::Dictation) && settings.mute_while_recording;
+            let _ = std::thread::Builder::new()
+                .name("native-mic-readiness".into())
+                .spawn(move || {
+                    if ready_rx.recv_timeout(Duration::from_secs(5)).is_err() {
+                        return;
+                    }
+                    let still_active = sess_counter.load(Ordering::Acquire) == session_id
+                        && (rec_flag.load(Ordering::Acquire) || cont_flag.load(Ordering::Acquire));
+                    if !still_active {
+                        return;
+                    }
+                    let _ = app_clone.emit(
+                        "native-recording-ready",
+                        NativeRecordingReadyEvent {
+                            session_id,
+                            vad_backend: vad_backend.to_string(),
+                        },
+                    );
+                    if want_mute {
+                        let mut guard = mute_state.lock().unwrap();
+                        if !guard.did_mute
+                            && sess_counter.load(Ordering::Acquire) == session_id
+                            && rec_flag.load(Ordering::Acquire)
+                        {
+                            guard.prev_muted = win_set_system_mute(true);
+                            guard.did_mute = true;
+                        }
+                    }
+                });
+        }
 
         Ok(vad_backend)
     }
@@ -657,12 +1137,12 @@ impl NativeAudioManager {
             return Ok(None);
         };
 
-        let stopped = match capture.recorder.stop() {
+        let stopped = match capture.mic.recorder.stop() {
             Ok(s) => s,
             Err(e) => {
-                let _ = capture.recorder.close();
+                let _ = capture.mic.recorder.close();
                 if capture.stream_bridge.is_some() {
-                    get_transcribe_supervisor().stream_reset();
+                    get_transcribe_supervisor().cancel();
                 }
                 return Err(format!("Błąd zatrzymywania mikrofonu: {e}"));
             }
@@ -672,9 +1152,11 @@ impl NativeAudioManager {
             EndReason::StopCalled => {}
             EndReason::RecorderFailed(e) => {
                 log::warn!("[NativeAudio] Recording ended with device error: {e}");
+                capture.mic.failed.store(true, Ordering::Release);
             }
             EndReason::SinkPanicked(msg) => {
                 log::error!("[NativeAudio] Recording sink panicked: {msg}");
+                capture.mic.failed.store(true, Ordering::Release);
             }
         }
 
@@ -684,17 +1166,37 @@ impl NativeAudioManager {
         }
         let samples = std::mem::take(&mut sink.samples);
         let input_silent = sink.had_any_chunk && !sink.heard_sound;
-        // Drop sink (closes stream_tx sender so streaming thread drains cleanly)
+        // Drop sink (closes stream_tx sender so streaming/chunked thread drains cleanly)
         drop(sink);
-        let _ = capture.recorder.close();
 
-        let stream_text = if encode_wav {
-            capture.stream_bridge.and_then(|b| b.finalize())
+        let keep_warm = !capture.mic.failed.load(Ordering::Acquire)
+            && (self.always_on.load(Ordering::Acquire)
+                || self.lazy_stream_close.load(Ordering::Acquire));
+
+        if keep_warm {
+            let mut idle_guard = self.open_mic.lock().unwrap();
+            if let Some(old) = idle_guard.replace(capture.mic) {
+                let _ = old.recorder.close();
+            }
+            drop(idle_guard);
+            if !self.always_on.load(Ordering::Acquire) {
+                let app = self.app_handle.lock().unwrap().clone();
+                self.schedule_lazy_close(app);
+            }
+        } else {
+            let _ = capture.mic.recorder.close();
+        }
+
+        let (stream_text, stream_vocabulary_prompted) = if encode_wav {
+            match capture.stream_bridge.and_then(|b| b.finalize()) {
+                Some((txt, vocab_used)) => (Some(txt), vocab_used),
+                None => (None, false),
+            }
         } else {
             if capture.stream_bridge.is_some() {
-                get_transcribe_supervisor().stream_reset();
+                get_transcribe_supervisor().cancel();
             }
-            None
+            (None, false)
         };
 
         if !encode_wav {
@@ -733,6 +1235,7 @@ impl NativeAudioManager {
             vad_backend: capture.vad_backend.to_string(),
             input_silent,
             stream_text,
+            stream_vocabulary_prompted,
         }))
     }
 
@@ -745,5 +1248,6 @@ impl NativeAudioManager {
         if let Err(e) = self.stop_internal(false) {
             log::debug!("[NativeAudio] Cancel cleanup note: {e}");
         }
+        get_transcribe_supervisor().cancel();
     }
 }

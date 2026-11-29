@@ -739,6 +739,11 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
               hint: t('pluginSchemas.fields.localGgufCohereHint'),
             },
             {
+              value: 'parakeet-ultra',
+              label: 'NVIDIA Parakeet Ultra (Q8_0, 25 EU langs, Top PL)',
+              hint: t('pluginSchemas.fields.localGgufParakeetUltraHint'),
+            },
+            {
               value: 'nemotron-3.5-asr-streaming-0.6b',
               label: 'NVIDIA Nemotron 3.5 Streaming 0.6B (Live)',
               hint: t('pluginSchemas.fields.localGgufNemotronHint'),
@@ -752,6 +757,21 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
               value: 'canary-1b-v2',
               label: 'NVIDIA Canary 1B v2 (Accurate, Multi)',
               hint: t('pluginSchemas.fields.localGgufCanaryHint'),
+            },
+            {
+              value: 'Voxtral-Mini-4B-Realtime-2602',
+              label: 'Voxtral Mini 4B Realtime (Live, GPU)',
+              hint: t('pluginSchemas.fields.localGgufVoxtralHint'),
+            },
+            {
+              value: 'Qwen3-ASR-0.6B',
+              label: 'Qwen3-ASR 0.6B (Q8_0, Asian/EN/PL)',
+              hint: t('pluginSchemas.fields.localGgufQwen06Hint'),
+            },
+            {
+              value: 'Qwen3-ASR-1.7B',
+              label: 'Qwen3-ASR 1.7B (Q8_0, High Accuracy, GPU)',
+              hint: t('pluginSchemas.fields.localGgufQwen17Hint'),
             },
             {
               value: 'whisper-large-v3-turbo',

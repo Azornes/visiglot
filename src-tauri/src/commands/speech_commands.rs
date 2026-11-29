@@ -5,7 +5,9 @@ use crate::python_backend::PythonBackendState;
 use crate::speech::audio_capture::{
     CaptureSessionKind, NativeAudioDevice, NativeAudioManager, NativeRecordingResult,
 };
-use crate::speech::{apply_speech_post_processing, resolve_local_gguf_model_path, SpeechManager};
+use crate::speech::{
+    apply_speech_post_processing_with_prompted, resolve_local_gguf_model_path, SpeechManager,
+};
 use abi_stable::std_types::{RResult, RSlice, RStr};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -199,7 +201,12 @@ pub async fn stop_native_recording(
     if let Some(raw_stream) = result.stream_text.take() {
         let speech = settings_manager.get().speech;
         let lang_code = lang.unwrap_or_else(|| speech.language.clone());
-        let cleaned = apply_speech_post_processing(&raw_stream, &lang_code, &speech);
+        let cleaned = apply_speech_post_processing_with_prompted(
+            &raw_stream,
+            &lang_code,
+            &speech,
+            result.stream_vocabulary_prompted,
+        );
         result.stream_text = if cleaned.is_empty() {
             None
         } else {

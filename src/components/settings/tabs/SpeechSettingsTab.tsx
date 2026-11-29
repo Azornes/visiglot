@@ -337,6 +337,34 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
+        {(formData.speech.native_capture_enabled ?? true) && (
+          <>
+            <SettingRow
+              label={t('settings.speechAlwaysOnMicLabel')}
+              description={t('settings.speechAlwaysOnMicDesc')}
+              control={
+                <Switch
+                  checked={Boolean(formData.speech.always_on_microphone)}
+                  onChange={(val) => updateSetting('speech', 'always_on_microphone', val)}
+                />
+              }
+            />
+
+            {!formData.speech.always_on_microphone && (
+              <SettingRow
+                label={t('settings.speechLazyStreamCloseLabel')}
+                description={t('settings.speechLazyStreamCloseDesc')}
+                control={
+                  <Switch
+                    checked={formData.speech.lazy_stream_close ?? true}
+                    onChange={(val) => updateSetting('speech', 'lazy_stream_close', val)}
+                  />
+                }
+              />
+            )}
+          </>
+        )}
+
         <SettingRow
           label={t('settings.speechVadBackendLabel')}
           description={t('settings.speechVadBackendDesc')}

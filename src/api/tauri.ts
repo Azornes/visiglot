@@ -18,6 +18,7 @@ import type {
   NativeAudioDevice,
   NativeMicLevelEvent,
   NativePluginInfo,
+  NativeRecordingReadyEvent,
   NativeRecordingResult,
   NativeStreamTextEvent,
   NativeVadUtteranceEvent,
@@ -266,6 +267,12 @@ export const api = {
 
   async onNativeMicLevel(cb: (ev: NativeMicLevelEvent) => void): Promise<UnlistenFn> {
     return await listen<NativeMicLevelEvent>('native-mic-level', (event) => {
+      cb(event.payload);
+    });
+  },
+
+  async onNativeRecordingReady(cb: (ev: NativeRecordingReadyEvent) => void): Promise<UnlistenFn> {
+    return await listen<NativeRecordingReadyEvent>('native-recording-ready', (event) => {
       cb(event.payload);
     });
   },

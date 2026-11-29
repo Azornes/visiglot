@@ -1,14 +1,19 @@
 //! Isolated subprocess worker + supervisor for `transcribe.dll` GGUF ASR models.
-//! Protects the main Visiglot process from GPU/Vulkan driver crashes or hangs
-//! and transparently falls back to CPU-only execution when GPU fails.
+//! Protects the main Visiglot process from GPU/Vulkan driver crashes or hangs,
+//! enforces device-aware deadlines, supports immediate in-flight cancellation,
+//! captures worker stderr diagnostics, and transparently falls back to CPU-only
+//! execution when GPU fails.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
+use rubato::audioadapter_buffers::direct::InterleavedSlice;
+use rubato::{Fft, FixedSync, Indexing, Resampler};
 use serde::{Deserialize, Serialize};
 
 use crate::speech::chunking::{chunk_audio, join_transcripts, MAX_CHUNK_SAMPLES};
@@ -18,6 +23,62 @@ use crate::speech::vad::{EarshotVad, SpeechScorer, SAMPLE_RATE};
 
 pub const WORKER_FLAG: &str = "--transcribe-worker";
 pub const CPU_ONLY_FLAG: &str = "--transcribe-cpu-only";
+
+const LOAD_TIMEOUT: Duration = Duration::from_secs(180);
+const STDERR_TAIL_LINES: usize = 64;
+const RESAMPLER_CHUNK_FRAMES: usize = 1024;
+
+#[derive(Debug, Clone, Copy)]
+struct Deadlines {
+    call_floor: Duration,
+    run_floor: Duration,
+    audio_factor: f64,
+}
+
+const GPU_DEADLINES: Deadlines = Deadlines {
+    call_floor: Duration::from_secs(30),
+    run_floor: Duration::from_secs(60),
+    audio_factor: 10.0,
+};
+
+const CPU_DEADLINES: Deadlines = Deadlines {
+    call_floor: Duration::from_secs(120),
+    run_floor: Duration::from_secs(300),
+    audio_factor: 20.0,
+};
+
+impl Deadlines {
+    fn for_device(on_gpu: bool) -> Self {
+        if on_gpu {
+            GPU_DEADLINES
+        } else {
+            CPU_DEADLINES
+        }
+    }
+
+    fn audio(&self, samples: usize) -> Duration {
+        self.call_floor.max(Duration::from_secs_f64(
+            samples as f64 / SAMPLE_RATE as f64 * self.audio_factor,
+        ))
+    }
+
+    fn run(&self, samples: usize) -> Duration {
+        self.run_floor.max(self.audio(samples))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct LoadedModelCaps {
+    pub supports_streaming: bool,
+    pub supports_long_form: bool,
+    pub supports_vocabulary: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct BatchTranscribeResult {
+    pub text: String,
+    pub vocabulary_prompted: bool,
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -90,6 +151,29 @@ fn read_pcm<R: Read>(r: &mut R, n_samples: usize) -> Result<Vec<f32>, String> {
         pcm.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
     }
     Ok(pcm)
+}
+
+#[cfg(windows)]
+fn terminate_pid(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    if pid == 0 {
+        return;
+    }
+    unsafe {
+        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            let _ = TerminateProcess(handle, 1);
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn terminate_pid(pid: u32) {
+    if pid == 0 {
+        return;
+    }
+    let _ = Command::new("kill").args(["-9", &pid.to_string()]).output();
 }
 
 /// Entrypoint when `Visiglot.exe --transcribe-worker` is spawned.
@@ -228,10 +312,31 @@ pub fn run_worker_stdio_loop() -> i32 {
     0
 }
 
+#[derive(Debug)]
+enum WorkerCallError {
+    Cancelled,
+    WorkerLost(String),
+    Remote(String),
+}
+
+impl WorkerCallError {
+    fn is_worker_lost(&self) -> bool {
+        matches!(self, Self::WorkerLost(_))
+    }
+
+    fn into_message(self) -> String {
+        match self {
+            Self::Cancelled => "Transkrypcja została anulowana".to_string(),
+            Self::WorkerLost(m) | Self::Remote(m) => m,
+        }
+    }
+}
+
 struct LiveWorker {
     child: Child,
     stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    resp_rx: mpsc::Receiver<Result<String, String>>,
+    stderr_tail: Arc<Mutex<VecDeque<String>>>,
     dll_path: PathBuf,
     model_path: PathBuf,
     backend: String,
@@ -242,9 +347,17 @@ struct LiveWorker {
 }
 
 impl LiveWorker {
-    fn spawn(dll_path: &Path, model_path: &Path, force_cpu: bool) -> Result<Self, String> {
-        let exe = std::env::current_exe()
-            .map_err(|e| format!("Nie można odczytać ścieżki aplikacji: {e}"))?;
+    fn spawn(
+        dll_path: &Path,
+        model_path: &Path,
+        force_cpu: bool,
+        cancel_epoch: &AtomicU64,
+        mark: u64,
+        active_pid: &AtomicU32,
+    ) -> Result<Self, WorkerCallError> {
+        let exe = std::env::current_exe().map_err(|e| {
+            WorkerCallError::WorkerLost(format!("Nie można odczytać ścieżki aplikacji: {e}"))
+        })?;
         let mut cmd = Command::new(&exe);
         cmd.arg(WORKER_FLAG);
         if force_cpu {
@@ -252,7 +365,7 @@ impl LiveWorker {
         }
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
 
         #[cfg(windows)]
         {
@@ -261,24 +374,72 @@ impl LiveWorker {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("Nie udało się uruchomić workera STT: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| {
+            WorkerCallError::WorkerLost(format!("Nie udało się uruchomić workera STT: {e}"))
+        })?;
         let stdin = child
             .stdin
             .take()
-            .ok_or_else(|| "Brak stdin workera STT".to_string())?;
-        let stdout = BufReader::new(
-            child
-                .stdout
-                .take()
-                .ok_or_else(|| "Brak stdout workera STT".to_string())?,
-        );
+            .ok_or_else(|| WorkerCallError::WorkerLost("Brak stdin workera STT".to_string()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| WorkerCallError::WorkerLost("Brak stdout workera STT".to_string()))?;
+        let stderr = child.stderr.take();
+
+        let (resp_tx, resp_rx) = mpsc::channel::<Result<String, String>>();
+        std::thread::Builder::new()
+            .name("transcribe-stdout".into())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line) {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            if resp_tx.send(Ok(line.clone())).is_err() {
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            let _ = resp_tx.send(Err(format!("Worker STT przerwał połączenie: {e}")));
+                            break;
+                        }
+                    }
+                }
+            })
+            .map_err(|e| {
+                WorkerCallError::WorkerLost(format!("Nie udało się uruchomić wątku stdout: {e}"))
+            })?;
+
+        let stderr_tail = Arc::new(Mutex::new(VecDeque::with_capacity(STDERR_TAIL_LINES)));
+        if let Some(stderr_pipe) = stderr {
+            let tail_ref = Arc::clone(&stderr_tail);
+            let _ = std::thread::Builder::new()
+                .name("transcribe-stderr".into())
+                .spawn(move || {
+                    let reader = BufReader::new(stderr_pipe);
+                    for line in reader.lines().map_while(Result::ok) {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        if let Ok(mut guard) = tail_ref.lock() {
+                            if guard.len() >= STDERR_TAIL_LINES {
+                                guard.pop_front();
+                            }
+                            guard.push_back(trimmed.to_string());
+                        }
+                    }
+                });
+        }
 
         let mut worker = Self {
             child,
             stdin,
-            stdout,
+            resp_rx,
+            stderr_tail,
             dll_path: dll_path.to_path_buf(),
             model_path: model_path.to_path_buf(),
             backend: String::new(),
@@ -288,13 +449,17 @@ impl LiveWorker {
             force_cpu,
         };
 
-        let resp = worker.request(
+        let resp = worker.request_with_deadline(
             &WorkerReq::Load {
                 dll_path: dll_path.to_string_lossy().to_string(),
                 model_path: model_path.to_string_lossy().to_string(),
                 force_cpu,
             },
             None,
+            LOAD_TIMEOUT,
+            cancel_epoch,
+            mark,
+            active_pid,
         )?;
         match resp {
             WorkerResp::Loaded {
@@ -309,26 +474,100 @@ impl LiveWorker {
                 worker.supports_vocabulary = supports_vocabulary;
                 Ok(worker)
             }
-            WorkerResp::Error { message } => Err(message),
-            _ => Err("Nieoczekiwana odpowiedź podczas ładowania modelu ASR".to_string()),
+            WorkerResp::Error { message } => Err(WorkerCallError::WorkerLost(message)),
+            _ => Err(WorkerCallError::WorkerLost(
+                "Nieoczekiwana odpowiedź podczas ładowania modelu ASR".to_string(),
+            )),
         }
     }
 
-    fn request(&mut self, req: &WorkerReq, pcm: Option<&[f32]>) -> Result<WorkerResp, String> {
-        write_json_line(&mut self.stdin, req)?;
+    fn stderr_summary(&self) -> String {
+        let Ok(guard) = self.stderr_tail.lock() else {
+            return String::new();
+        };
+        if guard.is_empty() {
+            return String::new();
+        }
+        let lines: Vec<&str> = guard.iter().rev().take(6).rev().map(|s| s.as_str()).collect();
+        format!(" [stderr: {}]", lines.join(" | "))
+    }
+
+    fn request_with_deadline(
+        &mut self,
+        req: &WorkerReq,
+        pcm: Option<&[f32]>,
+        deadline: Duration,
+        cancel_epoch: &AtomicU64,
+        mark: u64,
+        active_pid: &AtomicU32,
+    ) -> Result<WorkerResp, WorkerCallError> {
+        if cancel_epoch.load(Ordering::Acquire) != mark {
+            return Err(WorkerCallError::Cancelled);
+        }
+
+        let pid = self.child.id();
+        active_pid.store(pid, Ordering::Release);
+        if cancel_epoch.load(Ordering::Acquire) != mark {
+            active_pid.store(0, Ordering::Release);
+            let _ = self.child.kill();
+            return Err(WorkerCallError::Cancelled);
+        }
+
+        if let Err(e) = write_json_line(&mut self.stdin, req) {
+            active_pid.store(0, Ordering::Release);
+            return Err(WorkerCallError::WorkerLost(format!(
+                "{e}{}",
+                self.stderr_summary()
+            )));
+        }
         if let Some(samples) = pcm {
-            write_pcm(&mut self.stdin, samples)?;
+            if let Err(e) = write_pcm(&mut self.stdin, samples) {
+                active_pid.store(0, Ordering::Release);
+                return Err(WorkerCallError::WorkerLost(format!(
+                    "{e}{}",
+                    self.stderr_summary()
+                )));
+            }
         }
-        let mut line = String::new();
-        let n = self
-            .stdout
-            .read_line(&mut line)
-            .map_err(|e| format!("Worker STT przerwał połączenie: {e}"))?;
-        if n == 0 {
-            return Err("Worker STT niespodziewanie zakończył działanie".to_string());
+
+        let recv_res = self.resp_rx.recv_timeout(deadline);
+        active_pid.store(0, Ordering::Release);
+
+        if cancel_epoch.load(Ordering::Acquire) != mark {
+            let _ = self.child.kill();
+            return Err(WorkerCallError::Cancelled);
         }
-        serde_json::from_str::<WorkerResp>(line.trim())
-            .map_err(|e| format!("Błąd parsowania odpowiedzi workera STT: {e}"))
+
+        let line = match recv_res {
+            Ok(Ok(line)) => line,
+            Ok(Err(e)) => {
+                return Err(WorkerCallError::WorkerLost(format!(
+                    "{e}{}",
+                    self.stderr_summary()
+                )));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let _ = self.child.kill();
+                return Err(WorkerCallError::WorkerLost(format!(
+                    "Worker STT przekroczył limit czasu ({:.1}s){}",
+                    deadline.as_secs_f64(),
+                    self.stderr_summary()
+                )));
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(WorkerCallError::WorkerLost(format!(
+                    "Worker STT niespodziewanie zakończył działanie{}",
+                    self.stderr_summary()
+                )));
+            }
+        };
+
+        serde_json::from_str::<WorkerResp>(line.trim()).map_err(|e| {
+            WorkerCallError::WorkerLost(format!(
+                "Błąd parsowania odpowiedzi workera STT: {e}{}",
+                self.stderr_summary()
+            ))
+        })
     }
 
     fn matches(&self, dll_path: &Path, model_path: &Path, force_cpu: bool) -> bool {
@@ -343,11 +582,14 @@ impl Drop for LiveWorker {
     }
 }
 
-/// Manages the persistent isolated STT worker with GPU->CPU fallback and idle unload.
+/// Manages the persistent isolated STT worker with deadlines, immediate cancel,
+/// GPU->CPU fallback, and idle unload.
 pub struct TranscribeSupervisor {
     worker: Mutex<Option<LiveWorker>>,
     gpu_unavailable: AtomicBool,
     last_activity_ms: AtomicU64,
+    cancel_epoch: AtomicU64,
+    active_pid: AtomicU32,
 }
 
 impl Default for TranscribeSupervisor {
@@ -362,6 +604,8 @@ impl TranscribeSupervisor {
             worker: Mutex::new(None),
             gpu_unavailable: AtomicBool::new(false),
             last_activity_ms: AtomicU64::new(Self::now_ms()),
+            cancel_epoch: AtomicU64::new(0),
+            active_pid: AtomicU32::new(0),
         }
     }
 
@@ -380,27 +624,55 @@ impl TranscribeSupervisor {
         self.gpu_unavailable.store(false, Ordering::Release);
     }
 
+    pub fn cancel_mark(&self) -> u64 {
+        self.cancel_epoch.load(Ordering::Acquire)
+    }
+
+    pub fn is_cancelled_since(&self, mark: u64) -> bool {
+        self.cancel_epoch.load(Ordering::Acquire) != mark
+    }
+
+    /// Cancels any in-flight or queued transcription by bumping `cancel_epoch`
+    /// and immediately terminating any active worker subprocess.
+    pub fn cancel(&self) {
+        self.cancel_epoch.fetch_add(1, Ordering::AcqRel);
+        let pid = self.active_pid.swap(0, Ordering::AcqRel);
+        if pid != 0 {
+            log::info!("[TranscribeSupervisor] Cancelling in-flight STT worker (pid={pid})");
+            terminate_pid(pid);
+        }
+    }
+
     pub fn unload_if_idle(&self, max_idle: Duration) {
         let idle = Self::now_ms().saturating_sub(self.last_activity_ms.load(Ordering::Relaxed));
         if idle > max_idle.as_millis() as u64 {
             let mut guard = self.worker.lock().unwrap();
             if guard.is_some() {
-                log::info!("[TranscribeSupervisor] Unloading idle local ASR worker after {}s", idle / 1000);
+                log::info!(
+                    "[TranscribeSupervisor] Unloading idle local ASR worker after {}s",
+                    idle / 1000
+                );
                 *guard = None;
             }
         }
     }
 
     pub fn unload(&self) {
+        self.cancel();
         *self.worker.lock().unwrap() = None;
     }
 
     fn ensure_worker<'a>(
+        &self,
         guard: &'a mut Option<LiveWorker>,
         dll_path: &Path,
         model_path: &Path,
         force_cpu: bool,
-    ) -> Result<&'a mut LiveWorker, String> {
+        mark: u64,
+    ) -> Result<&'a mut LiveWorker, WorkerCallError> {
+        if self.is_cancelled_since(mark) {
+            return Err(WorkerCallError::Cancelled);
+        }
         let needs_respawn = match guard.as_mut() {
             Some(w) if w.matches(dll_path, model_path, force_cpu) => {
                 matches!(w.child.try_wait(), Ok(Some(_)) | Err(_))
@@ -409,17 +681,61 @@ impl TranscribeSupervisor {
         };
         if needs_respawn {
             *guard = None;
-            let spawned = LiveWorker::spawn(dll_path, model_path, force_cpu)?;
+            let spawned = LiveWorker::spawn(
+                dll_path,
+                model_path,
+                force_cpu,
+                &self.cancel_epoch,
+                mark,
+                &self.active_pid,
+            )?;
             log::info!(
-                "[TranscribeSupervisor] Loaded '{}' on backend '{}' (streaming={}, long_form={})",
+                "[TranscribeSupervisor] Loaded '{}' on backend '{}' (streaming={}, long_form={}, vocab={})",
                 model_path.display(),
                 spawned.backend,
                 spawned.supports_streaming,
-                spawned.supports_long_form
+                spawned.supports_long_form,
+                spawned.supports_vocabulary
             );
             *guard = Some(spawned);
         }
         Ok(guard.as_mut().unwrap())
+    }
+
+    pub fn model_capabilities(
+        &self,
+        runtime_dir: Option<&Path>,
+        model_path: &Path,
+        device_pref: &str,
+    ) -> Option<LoadedModelCaps> {
+        let dll_path = find_runtime_dll(runtime_dir)?;
+        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
+            || self.gpu_unavailable.load(Ordering::Acquire);
+        let mark = self.cancel_mark();
+        let mut guard = self.worker.lock().unwrap();
+        match self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, mark) {
+            Ok(w) => Some(LoadedModelCaps {
+                supports_streaming: w.supports_streaming,
+                supports_long_form: w.supports_long_form,
+                supports_vocabulary: w.supports_vocabulary,
+            }),
+            Err(err) if !force_cpu && err.is_worker_lost() => {
+                log::warn!(
+                    "[TranscribeSupervisor] GPU load failed during capability probe ({}), retrying on CPU",
+                    err.into_message()
+                );
+                self.gpu_unavailable.store(true, Ordering::Release);
+                *guard = None;
+                self.ensure_worker(&mut guard, &dll_path, model_path, true, mark)
+                    .ok()
+                    .map(|w| LoadedModelCaps {
+                        supports_streaming: w.supports_streaming,
+                        supports_long_form: w.supports_long_form,
+                        supports_vocabulary: w.supports_vocabulary,
+                    })
+            }
+            Err(_) => None,
+        }
     }
 
     pub fn model_supports_streaming(
@@ -428,16 +744,8 @@ impl TranscribeSupervisor {
         model_path: &Path,
         device_pref: &str,
     ) -> bool {
-        let Some(dll_path) = find_runtime_dll(runtime_dir) else {
-            return false;
-        };
-        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire);
-        let mut guard = self.worker.lock().unwrap();
-        match Self::ensure_worker(&mut guard, &dll_path, model_path, force_cpu) {
-            Ok(w) => w.supports_streaming,
-            Err(_) => false,
-        }
+        self.model_capabilities(runtime_dir, model_path, device_pref)
+            .is_some_and(|c| c.supports_streaming)
     }
 
     pub fn stream_begin(
@@ -454,27 +762,45 @@ impl TranscribeSupervisor {
         })?;
         let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
             || self.gpu_unavailable.load(Ordering::Acquire);
+        let mark = self.cancel_mark();
 
         let mut guard = self.worker.lock().unwrap();
-        let worker = match Self::ensure_worker(&mut guard, &dll_path, model_path, force_cpu) {
+        let worker = match self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, mark) {
             Ok(w) => w,
-            Err(err) if !force_cpu => {
-                log::warn!("[TranscribeSupervisor] GPU load failed ({err}), retrying on CPU");
+            Err(err) if !force_cpu && err.is_worker_lost() => {
+                log::warn!(
+                    "[TranscribeSupervisor] GPU load failed ({}), retrying on CPU",
+                    err.into_message()
+                );
                 self.gpu_unavailable.store(true, Ordering::Release);
-                Self::ensure_worker(&mut guard, &dll_path, model_path, true)?
+                *guard = None;
+                self.ensure_worker(&mut guard, &dll_path, model_path, true, mark)
+                    .map_err(WorkerCallError::into_message)?
             }
-            Err(err) => return Err(err),
+            Err(err) => return Err(err.into_message()),
         };
         if !worker.supports_streaming {
             return Ok(false);
         }
-        match worker.request(
-            &WorkerReq::StreamBegin {
-                lang: lang.to_string(),
-                vocabulary: vocabulary.to_vec(),
-            },
-            None,
-        )? {
+        let deadline = Deadlines::for_device(!worker.force_cpu).call_floor;
+        let resp = worker
+            .request_with_deadline(
+                &WorkerReq::StreamBegin {
+                    lang: lang.to_string(),
+                    vocabulary: if worker.supports_vocabulary {
+                        vocabulary.to_vec()
+                    } else {
+                        Vec::new()
+                    },
+                },
+                None,
+                deadline,
+                &self.cancel_epoch,
+                mark,
+                &self.active_pid,
+            )
+            .map_err(WorkerCallError::into_message)?;
+        match resp {
             WorkerResp::Ok => Ok(true),
             WorkerResp::Error { message } => Err(message),
             _ => Err("Nieoczekiwana odpowiedź stream_begin".to_string()),
@@ -483,11 +809,25 @@ impl TranscribeSupervisor {
 
     pub fn stream_feed(&self, pcm: &[f32]) -> Result<Option<(String, String)>, String> {
         self.touch();
+        let mark = self.cancel_mark();
         let mut guard = self.worker.lock().unwrap();
         let Some(worker) = guard.as_mut() else {
             return Ok(None);
         };
-        match worker.request(&WorkerReq::StreamFeed { n_samples: pcm.len() }, Some(pcm))? {
+        let deadline = Deadlines::for_device(!worker.force_cpu).audio(pcm.len());
+        let resp = worker
+            .request_with_deadline(
+                &WorkerReq::StreamFeed {
+                    n_samples: pcm.len(),
+                },
+                Some(pcm),
+                deadline,
+                &self.cancel_epoch,
+                mark,
+                &self.active_pid,
+            )
+            .map_err(WorkerCallError::into_message)?;
+        match resp {
             WorkerResp::StreamUpdate {
                 committed,
                 tentative,
@@ -498,17 +838,30 @@ impl TranscribeSupervisor {
         }
     }
 
-    pub fn stream_finalize(&self) -> Result<(String, Option<String>), String> {
+    pub fn stream_finalize(&self) -> Result<(String, Option<String>, bool), String> {
         self.touch();
+        let mark = self.cancel_mark();
         let mut guard = self.worker.lock().unwrap();
         let Some(worker) = guard.as_mut() else {
             return Err("Worker streamingu nie jest aktywny".to_string());
         };
-        match worker.request(&WorkerReq::StreamFinalize, None)? {
+        let vocab_supported = worker.supports_vocabulary;
+        let deadline = Deadlines::for_device(!worker.force_cpu).call_floor;
+        let resp = worker
+            .request_with_deadline(
+                &WorkerReq::StreamFinalize,
+                None,
+                deadline,
+                &self.cancel_epoch,
+                mark,
+                &self.active_pid,
+            )
+            .map_err(WorkerCallError::into_message)?;
+        match resp {
             WorkerResp::Transcript {
                 text,
                 detected_language,
-            } => Ok((text, detected_language)),
+            } => Ok((text, detected_language, vocab_supported)),
             WorkerResp::Error { message } => Err(message),
             _ => Err("Nieoczekiwana odpowiedź stream_finalize".to_string()),
         }
@@ -518,7 +871,15 @@ impl TranscribeSupervisor {
         if let Ok(mut guard) = self.worker.lock()
             && let Some(worker) = guard.as_mut()
         {
-            let _ = worker.request(&WorkerReq::StreamReset, None);
+            let mark = self.cancel_mark();
+            let _ = worker.request_with_deadline(
+                &WorkerReq::StreamReset,
+                None,
+                Duration::from_secs(5),
+                &self.cancel_epoch,
+                mark,
+                &self.active_pid,
+            );
         }
     }
 
@@ -534,17 +895,48 @@ impl TranscribeSupervisor {
         device_pref: &str,
         vocabulary: &[String],
     ) -> Result<String, String> {
+        self.transcribe_pcm_with_meta(
+            runtime_dir,
+            silero_path,
+            model_path,
+            pcm,
+            lang,
+            device_pref,
+            vocabulary,
+        )
+        .map(|res| res.text)
+    }
+
+    /// Runs batch transcription and reports whether the model received native vocabulary prompts.
+    #[allow(clippy::too_many_arguments)]
+    pub fn transcribe_pcm_with_meta(
+        &self,
+        runtime_dir: Option<&Path>,
+        silero_path: Option<&Path>,
+        model_path: &Path,
+        pcm: &[f32],
+        lang: &str,
+        device_pref: &str,
+        vocabulary: &[String],
+    ) -> Result<BatchTranscribeResult, String> {
         self.touch();
         if pcm.is_empty() {
-            return Ok(String::new());
+            return Ok(BatchTranscribeResult {
+                text: String::new(),
+                vocabulary_prompted: false,
+            });
         }
+        let mark = self.cancel_mark();
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
         let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
             || self.gpu_unavailable.load(Ordering::Acquire);
 
-        let chunks: Vec<Vec<f32>> = if pcm.len() > MAX_CHUNK_SAMPLES {
+        let caps = self.model_capabilities(runtime_dir, model_path, device_pref);
+        let skip_chunking = caps.is_some_and(|c| c.supports_long_form || c.supports_streaming);
+
+        let chunks: Vec<Vec<f32>> = if !skip_chunking && pcm.len() > MAX_CHUNK_SAMPLES {
             let dll_clone = dll_path.clone();
             let silero_clone = silero_path.map(|p| p.to_path_buf());
             chunk_audio(
@@ -563,24 +955,34 @@ impl TranscribeSupervisor {
         };
 
         let mut parts = Vec::with_capacity(chunks.len());
+        let mut any_vocab_prompted = false;
         for chunk in chunks {
-            let text = self.transcribe_single_chunk(
+            if self.is_cancelled_since(mark) {
+                return Err("Transkrypcja została anulowana".to_string());
+            }
+            let chunk_res = self.transcribe_chunk_with_mark(
                 &dll_path,
                 model_path,
                 &chunk,
                 lang,
                 force_cpu,
                 vocabulary,
+                mark,
             )?;
-            if !text.trim().is_empty() {
-                parts.push(text);
+            any_vocab_prompted |= chunk_res.vocabulary_prompted;
+            if !chunk_res.text.trim().is_empty() {
+                parts.push(chunk_res.text);
             }
         }
         let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
-        Ok(join_transcripts(&refs))
+        Ok(BatchTranscribeResult {
+            text: join_transcripts(&refs),
+            vocabulary_prompted: any_vocab_prompted,
+        })
     }
 
-    fn transcribe_single_chunk(
+    #[allow(clippy::too_many_arguments)]
+    pub fn transcribe_chunk_with_mark(
         &self,
         dll_path: &Path,
         model_path: &Path,
@@ -588,12 +990,14 @@ impl TranscribeSupervisor {
         lang: &str,
         force_cpu: bool,
         vocabulary: &[String],
-    ) -> Result<String, String> {
-        let attempt = |cpu_flag: bool| -> Result<String, String> {
+        mark: u64,
+    ) -> Result<BatchTranscribeResult, String> {
+        let attempt = |cpu_flag: bool| -> Result<BatchTranscribeResult, WorkerCallError> {
             let mut guard = self.worker.lock().unwrap();
-            let worker = Self::ensure_worker(&mut guard, dll_path, model_path, cpu_flag)?;
-            let uses_vocab = worker.supports_vocabulary;
-            let resp = worker.request(
+            let worker = self.ensure_worker(&mut guard, dll_path, model_path, cpu_flag, mark)?;
+            let uses_vocab = worker.supports_vocabulary && !vocabulary.is_empty();
+            let deadline = Deadlines::for_device(!worker.force_cpu).run(pcm.len());
+            let resp = worker.request_with_deadline(
                 &WorkerReq::TranscribeBatch {
                     n_samples: pcm.len(),
                     lang: lang.to_string(),
@@ -604,38 +1008,145 @@ impl TranscribeSupervisor {
                     },
                 },
                 Some(pcm),
+                deadline,
+                &self.cancel_epoch,
+                mark,
+                &self.active_pid,
             )?;
             match resp {
                 WorkerResp::Transcript { text, .. } => {
-                    if uses_vocab && echoes_vocabulary(&text, vocabulary) {
-                        Ok(String::new())
+                    let final_text = if uses_vocab && echoes_vocabulary(&text, vocabulary) {
+                        String::new()
                     } else {
-                        Ok(text)
-                    }
+                        text
+                    };
+                    Ok(BatchTranscribeResult {
+                        text: final_text,
+                        vocabulary_prompted: uses_vocab,
+                    })
                 }
-                WorkerResp::Error { message } => Err(message),
-                _ => Err("Nieoczekiwana odpowiedź transkrypcji".to_string()),
+                WorkerResp::Error { message } => Err(WorkerCallError::Remote(message)),
+                _ => Err(WorkerCallError::WorkerLost(
+                    "Nieoczekiwana odpowiedź transkrypcji".to_string(),
+                )),
             }
         };
 
         match attempt(force_cpu) {
-            Ok(t) => Ok(t),
-            Err(err) if !force_cpu => {
-                log::warn!("[TranscribeSupervisor] GPU attempt failed ({err}); falling back to CPU");
+            Ok(res) => Ok(res),
+            Err(err) if !force_cpu && err.is_worker_lost() => {
+                log::warn!(
+                    "[TranscribeSupervisor] GPU attempt failed ({}); falling back to CPU",
+                    err.into_message()
+                );
                 self.gpu_unavailable.store(true, Ordering::Release);
                 *self.worker.lock().unwrap() = None;
-                attempt(true)
+                attempt(true).map_err(WorkerCallError::into_message)
             }
-            Err(err) => Err(err),
+            Err(err) => Err(err.into_message()),
         }
     }
 }
 
-/// Decodes a 16-bit PCM WAV buffer into mono 16 kHz f32 samples using `hound`.
+/// Resamples mono f32 PCM from `sample_rate` to 16 kHz using `rubato` FFT.
+pub fn resample_mono_to_16khz(mono: &[f32], sample_rate: u32) -> Result<Vec<f32>, String> {
+    if sample_rate as usize == SAMPLE_RATE || mono.is_empty() {
+        return Ok(mono.to_vec());
+    }
+    if sample_rate == 0 {
+        return Err("Nieprawidłowa częstotliwość próbkowania WAV: 0 Hz".to_string());
+    }
+
+    let mut resampler = Fft::<f32>::new(
+        sample_rate as usize,
+        SAMPLE_RATE,
+        RESAMPLER_CHUNK_FRAMES,
+        1,
+        FixedSync::Input,
+    )
+    .map_err(|e| format!("Błąd inicjalizacji resamplera FFT ({sample_rate} Hz): {e}"))?;
+
+    let expected_len = (resampler.resample_ratio() * mono.len() as f64).ceil() as usize;
+    let mut pending: Vec<f32> = Vec::with_capacity(2 * resampler.input_frames_max());
+    let mut scratch: Vec<f32> = vec![0.0; resampler.output_frames_max()];
+    let mut delay_left = resampler.output_delay();
+    let mut output: Vec<f32> = Vec::with_capacity(expected_len);
+
+    let step_slice = |pending: &[f32],
+                      scratch: &mut [f32],
+                      resampler: &mut Fft<f32>,
+                      delay_left: &mut usize,
+                      offset: usize,
+                      partial: Option<usize>,
+                      out_vec: &mut Vec<f32>|
+     -> Result<usize, String> {
+        let input = InterleavedSlice::new(pending, 1, pending.len())
+            .map_err(|e| format!("Błąd bufora wejściowego resamplera: {e}"))?;
+        let scratch_len = scratch.len();
+        let mut out = InterleavedSlice::new_mut(scratch, 1, scratch_len)
+            .map_err(|e| format!("Błąd bufora wyjściowego resamplera: {e}"))?;
+        let mut indexing = Indexing::new().input_offset(offset);
+        indexing.partial_len = partial;
+        let (taken, produced) = resampler
+            .process_into_buffer(&input, &mut out, Some(&indexing))
+            .map_err(|e| format!("Błąd resamplingu FFT: {e}"))?;
+        let dropped = (*delay_left).min(produced);
+        *delay_left -= dropped;
+        out_vec.extend_from_slice(&scratch[dropped..produced]);
+        Ok(taken)
+    };
+
+    for packet in mono.chunks(4096) {
+        pending.extend_from_slice(packet);
+        let mut taken = 0usize;
+        while pending.len() - taken >= resampler.input_frames_next() {
+            taken += step_slice(
+                &pending,
+                &mut scratch,
+                &mut resampler,
+                &mut delay_left,
+                taken,
+                None,
+                &mut output,
+            )?;
+        }
+        pending.drain(..taken);
+    }
+
+    if !pending.is_empty() {
+        let left = pending.len();
+        step_slice(
+            &pending,
+            &mut scratch,
+            &mut resampler,
+            &mut delay_left,
+            0,
+            Some(left),
+            &mut output,
+        )?;
+    }
+
+    while output.len() < expected_len {
+        step_slice(
+            &[],
+            &mut scratch,
+            &mut resampler,
+            &mut delay_left,
+            0,
+            Some(0),
+            &mut output,
+        )?;
+    }
+
+    output.truncate(expected_len);
+    Ok(output)
+}
+
+/// Decodes a PCM/float WAV buffer into mono 16 kHz f32 samples using `hound` and `rubato`.
 pub fn decode_wav_to_16khz_mono(wav_bytes: &[u8]) -> Result<Vec<f32>, String> {
     let cursor = std::io::Cursor::new(wav_bytes);
-    let mut reader = hound::WavReader::new(cursor)
-        .map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
+    let mut reader =
+        hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
     let spec = reader.spec();
     let channels = spec.channels.max(1) as usize;
 
@@ -663,23 +1174,7 @@ pub fn decode_wav_to_16khz_mono(wav_bytes: &[u8]) -> Result<Vec<f32>, String> {
             .collect()
     };
 
-    if spec.sample_rate as usize == SAMPLE_RATE || mono.is_empty() {
-        return Ok(mono);
-    }
-
-    // Simple linear resampler to 16 kHz if caller passed e.g. 44.1/48 kHz WAV
-    let ratio = spec.sample_rate as f64 / SAMPLE_RATE as f64;
-    let out_len = ((mono.len() as f64) / ratio).round() as usize;
-    let mut out = Vec::with_capacity(out_len);
-    for i in 0..out_len {
-        let pos = i as f64 * ratio;
-        let idx = pos.floor() as usize;
-        let frac = (pos - idx as f64) as f32;
-        let s0 = mono.get(idx).copied().unwrap_or(0.0);
-        let s1 = mono.get(idx + 1).copied().unwrap_or(s0);
-        out.push(s0 + (s1 - s0) * frac);
-    }
-    Ok(out)
+    resample_mono_to_16khz(&mono, spec.sample_rate)
 }
 
 /// Encodes mono 16 kHz f32 PCM samples into a 16-bit WAV byte buffer.
@@ -724,5 +1219,43 @@ mod tests {
         let wav = encode_16khz_mono_wav(&input).unwrap();
         let decoded = decode_wav_to_16khz_mono(&wav).unwrap();
         assert_eq!(decoded.len(), input.len());
+    }
+
+    #[test]
+    fn rubato_resamples_stereo_44k_to_16k_mono_accurately() {
+        let rate = 44_100u32;
+        let frames = 44_100usize;
+        let mut buf = std::io::Cursor::new(Vec::new());
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: rate,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        {
+            let mut writer = hound::WavWriter::new(&mut buf, spec).unwrap();
+            for i in 0..frames {
+                let s = ((i as f32 / rate as f32) * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+                let sample = (s * i16::MAX as f32) as i16;
+                writer.write_sample(sample).unwrap();
+                writer.write_sample(sample).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+
+        let resampled = decode_wav_to_16khz_mono(buf.get_ref()).unwrap();
+        assert_eq!(resampled.len(), 16_000);
+        let peak = resampled.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!((0.4..0.6).contains(&peak), "unexpected peak: {peak}");
+    }
+
+    #[test]
+    fn deadlines_scale_with_audio_duration() {
+        let gpu = Deadlines::for_device(true);
+        let cpu = Deadlines::for_device(false);
+        assert_eq!(gpu.audio(16_000), Duration::from_secs(30));
+        assert_eq!(gpu.run(16_000), Duration::from_secs(60));
+        assert_eq!(gpu.run(16_000 * 30), Duration::from_secs(300));
+        assert_eq!(cpu.run(16_000 * 30), Duration::from_secs(600));
     }
 }

@@ -31,18 +31,107 @@ pub struct SpeechManager {
     audiocpp_backend: Option<AudioCppState>,
 }
 
+/// Metadata for a curated GGUF ASR or VAD model asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalGgufModelSpec {
+    pub id: &'static str,
+    pub filename: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+}
+
+pub const SILERO_VAD_SPEC: LocalGgufModelSpec = LocalGgufModelSpec {
+    id: "silero-vad-v6.2",
+    filename: "silero-vad-v6.2-F32.gguf",
+    url: "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf",
+    sha256: "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
+};
+
+pub const CURATED_LOCAL_GGUF_MODELS: &[LocalGgufModelSpec] = &[
+    LocalGgufModelSpec {
+        id: "cohere-transcribe-03-2026",
+        filename: "cohere-transcribe-03-2026-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/cohere-transcribe-03-2026-Q8_0.gguf",
+        sha256: "931916663432fd895423a4291a8400221802b288967ca2d435fc5e3141c9e71e",
+    },
+    LocalGgufModelSpec {
+        id: "parakeet-ultra",
+        filename: "parakeet-ultra-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/main/parakeet-ultra-Q8_0.gguf",
+        sha256: "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59",
+    },
+    LocalGgufModelSpec {
+        id: "nemotron-3.5-asr-streaming-0.6b",
+        filename: "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/main/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
+        sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c",
+    },
+    LocalGgufModelSpec {
+        id: "parakeet-tdt-0.6b-v3",
+        filename: "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/parakeet-tdt-0.6b-v3-Q8_0.gguf",
+        sha256: "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
+    },
+    LocalGgufModelSpec {
+        id: "canary-1b-v2",
+        filename: "canary-1b-v2-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/canary-1b-v2-gguf/resolve/main/canary-1b-v2-Q8_0.gguf",
+        sha256: "224f83d1bc487b3303b495a7d6874912fdece93de19d1a04b550829c30a5d289",
+    },
+    LocalGgufModelSpec {
+        id: "Voxtral-Mini-4B-Realtime-2602",
+        filename: "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf/resolve/main/Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
+        sha256: "6fb22249463c1e7a600d920ad732e2dd0a231510e9db59fb8061d3d1d48d0c67",
+    },
+    LocalGgufModelSpec {
+        id: "Qwen3-ASR-0.6B",
+        filename: "Qwen3-ASR-0.6B-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf/resolve/main/Qwen3-ASR-0.6B-Q8_0.gguf",
+        sha256: "f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8",
+    },
+    LocalGgufModelSpec {
+        id: "Qwen3-ASR-1.7B",
+        filename: "Qwen3-ASR-1.7B-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/main/Qwen3-ASR-1.7B-Q8_0.gguf",
+        sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7",
+    },
+    LocalGgufModelSpec {
+        id: "whisper-large-v3-turbo",
+        filename: "whisper-large-v3-turbo-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/main/whisper-large-v3-turbo-Q8_0.gguf",
+        sha256: "b2e30cc286bc9f3aba4db9099fc7403543497c05ce7100d0d83091ddfd25a183",
+    },
+    LocalGgufModelSpec {
+        id: "whisper-small",
+        filename: "whisper-small-Q8_0.gguf",
+        url: "https://huggingface.co/handy-computer/whisper-small-gguf/resolve/main/whisper-small-Q8_0.gguf",
+        sha256: "9b9c8811bbcc82a7766f0fb0925614bdacb0923b2cc630daeac17108b655b860",
+    },
+];
+
+/// Resolves curated model metadata (filename, URL, SHA-256) for a logical local ASR model id.
+pub fn resolve_local_gguf_spec(model_id: &str) -> &'static LocalGgufModelSpec {
+    let norm = model_id.trim().to_ascii_lowercase();
+    match norm.as_str() {
+        "parakeet-ultra" | "parakeet_ultra" => &CURATED_LOCAL_GGUF_MODELS[1],
+        "nemotron-3.5-asr-streaming-0.6b" | "nemotron" => &CURATED_LOCAL_GGUF_MODELS[2],
+        "parakeet-tdt-0.6b-v3" | "parakeet" => &CURATED_LOCAL_GGUF_MODELS[3],
+        "canary-1b-v2" | "canary" => &CURATED_LOCAL_GGUF_MODELS[4],
+        "voxtral-mini-4b-realtime-2602" | "voxtral-mini-4b-realtime" | "voxtral" => {
+            &CURATED_LOCAL_GGUF_MODELS[5]
+        }
+        "qwen3-asr-0.6b" | "qwen3-asr-0.6b-gguf" => &CURATED_LOCAL_GGUF_MODELS[6],
+        "qwen3-asr-1.7b" | "qwen3-asr-1.7b-gguf" => &CURATED_LOCAL_GGUF_MODELS[7],
+        "whisper-large-v3-turbo" | "large-v3-turbo" => &CURATED_LOCAL_GGUF_MODELS[8],
+        "whisper-small" | "small" => &CURATED_LOCAL_GGUF_MODELS[9],
+        _ => &CURATED_LOCAL_GGUF_MODELS[0],
+    }
+}
+
 /// Curated GGUF model filename for a logical local ASR model id.
 pub fn resolve_local_gguf_filename(model_id: &str) -> &'static str {
-    match model_id.trim().to_ascii_lowercase().as_str() {
-        "nemotron-3.5-asr-streaming-0.6b" | "nemotron" => {
-            "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"
-        }
-        "parakeet-tdt-0.6b-v3" | "parakeet" => "parakeet-tdt-0.6b-v3-Q8_0.gguf",
-        "canary-1b-v2" | "canary" => "canary-1b-v2-Q8_0.gguf",
-        "whisper-large-v3-turbo" | "large-v3-turbo" => "whisper-large-v3-turbo-Q8_0.gguf",
-        "whisper-small" | "small" => "whisper-small-Q8_0.gguf",
-        _ => "cohere-transcribe-03-2026-Q8_0.gguf",
-    }
+    resolve_local_gguf_spec(model_id).filename
 }
 
 pub fn resolve_local_gguf_model_path(
@@ -70,11 +159,20 @@ pub fn resolve_local_gguf_model_path(
 }
 
 pub fn apply_speech_post_processing(text: &str, lang: &str, speech: &SpeechSettings) -> String {
+    apply_speech_post_processing_with_prompted(text, lang, speech, false)
+}
+
+pub fn apply_speech_post_processing_with_prompted(
+    text: &str,
+    lang: &str,
+    speech: &SpeechSettings,
+    custom_words_already_prompted: bool,
+) -> String {
     let opts = PostProcessOptions {
         lang,
         custom_words: &speech.custom_words,
         word_correction_threshold: speech.word_correction_threshold as f64,
-        custom_words_already_prompted: false,
+        custom_words_already_prompted,
         filler_word_removal_enabled: speech.filler_word_removal_enabled,
         collapse_stutters_enabled: speech.collapse_stutters_enabled,
     };
@@ -224,6 +322,7 @@ impl SpeechManager {
             .map(|s| s.to_string())
             .unwrap_or_else(|| speech_settings.active_provider.clone());
 
+        let mut custom_words_already_prompted = false;
         let raw_text = if let Some(asr_backend) = Self::runtime_asr_backend(&provider_name) {
             self.transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
                 .await?
@@ -265,8 +364,8 @@ impl SpeechManager {
                 find_silero_vad_model(runtime_dir.as_deref())
             };
 
-            tokio::task::spawn_blocking(move || {
-                supervisor.transcribe_pcm(
+            let res = tokio::task::spawn_blocking(move || {
+                supervisor.transcribe_pcm_with_meta(
                     runtime_dir.as_deref().map(Path::new),
                     silero_path.as_deref(),
                     &model_path,
@@ -277,16 +376,19 @@ impl SpeechManager {
                 )
             })
             .await
-            .map_err(|e| format!("Błąd wątku lokalnej transkrypcji: {e}"))??
+            .map_err(|e| format!("Błąd wątku lokalnej transkrypcji: {e}"))??;
+            custom_words_already_prompted = res.vocabulary_prompted;
+            res.text
         } else {
             let provider = self.get_provider(&provider_name)?;
             provider.transcribe(audio_bytes, format, lang).await?
         };
 
-        Ok(apply_speech_post_processing(
+        Ok(apply_speech_post_processing_with_prompted(
             &raw_text,
             lang,
             &speech_settings,
+            custom_words_already_prompted,
         ))
     }
 
@@ -417,5 +519,57 @@ mod tests {
             Some(AsrBackend::CrisperWhisper)
         );
         assert_eq!(SpeechManager::runtime_asr_backend("local_gguf"), None);
+    }
+
+    #[test]
+    fn resolves_curated_gguf_models_with_valid_sha256() {
+        for id in [
+            "cohere-transcribe-03-2026",
+            "parakeet-ultra",
+            "nemotron-3.5-asr-streaming-0.6b",
+            "parakeet-tdt-0.6b-v3",
+            "canary-1b-v2",
+            "Voxtral-Mini-4B-Realtime-2602",
+            "Qwen3-ASR-0.6B",
+            "Qwen3-ASR-1.7B",
+            "whisper-large-v3-turbo",
+            "whisper-small",
+        ] {
+            let spec = resolve_local_gguf_spec(id);
+            assert_eq!(spec.sha256.len(), 64, "invalid sha256 len for {id}");
+            assert!(
+                spec.sha256.chars().all(|c| c.is_ascii_hexdigit()),
+                "non-hex sha256 for {id}"
+            );
+            assert!(spec.filename.ends_with(".gguf"));
+        }
+        assert_eq!(
+            resolve_local_gguf_filename("parakeet-ultra"),
+            "parakeet-ultra-Q8_0.gguf"
+        );
+        assert_eq!(
+            resolve_local_gguf_filename("Voxtral-Mini-4B-Realtime-2602"),
+            "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf"
+        );
+        assert_eq!(
+            resolve_local_gguf_filename("Qwen3-ASR-1.7B"),
+            "Qwen3-ASR-1.7B-Q8_0.gguf"
+        );
+    }
+
+    #[test]
+    fn post_processing_respects_custom_words_already_prompted_flag() {
+        let mut speech = SpeechSettings::default();
+        speech.custom_words = vec!["Visiglot".to_string()];
+        speech.word_correction_threshold = 0.45;
+        speech.filler_word_removal_enabled = true;
+
+        let skipped_fuzzy =
+            apply_speech_post_processing_with_prompted("uhm visi glot works", "en", &speech, true);
+        assert_eq!(skipped_fuzzy, "visi glot works");
+
+        let applied_fuzzy =
+            apply_speech_post_processing_with_prompted("uhm visi glot works", "en", &speech, false);
+        assert_eq!(applied_fuzzy, "Visiglot works");
     }
 }

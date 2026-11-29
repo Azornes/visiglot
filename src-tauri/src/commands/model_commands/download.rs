@@ -484,55 +484,54 @@ pub(super) async fn download_model_impl(
                 }
             }
 
-            // 2. Download Silero VAD v6.2 neural GGUF if missing
-            let vad_name = "silero-vad-v6.2-F32.gguf";
-            let target_vad = abs_dir.join(vad_name);
+            // 2. Download Silero VAD v6.2 neural GGUF if missing + verify SHA-256
+            let vad_spec = crate::speech::SILERO_VAD_SPEC;
+            let target_vad = abs_dir.join(vad_spec.filename);
             if !target_vad.is_file() {
-                let vad_url = "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf";
                 download_file_with_progress(
                     client,
-                    vad_url,
+                    vad_spec.url,
                     &target_vad,
                     &engine,
                     &resolved_model_id,
                     &app_handle,
                 )
                 .await?;
+                let meta = DownloadMeta {
+                    app_handle: &app_handle,
+                    engine: &engine,
+                    model_id: &resolved_model_id,
+                };
+                emit_progress(&meta, vad_spec.filename, 0, 0, 99.5, "verifying", None);
+                if let Err(err) = verify_file_sha256(&target_vad, Some(vad_spec.sha256)) {
+                    let _ = std::fs::remove_file(&target_vad);
+                    return Err(err);
+                }
             }
 
-            // 3. Download the chosen GGUF ASR model weights
-            let model_fname = crate::speech::resolve_local_gguf_filename(&resolved_model_id);
-            let target_model = abs_dir.join(model_fname);
+            // 3. Download the chosen GGUF ASR model weights + verify SHA-256
+            let model_spec = crate::speech::resolve_local_gguf_spec(&resolved_model_id);
+            let target_model = abs_dir.join(model_spec.filename);
             if !target_model.is_file() {
-                let model_url = match model_fname {
-                    "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf" => {
-                        "https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/main/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"
-                    }
-                    "parakeet-tdt-0.6b-v3-Q8_0.gguf" => {
-                        "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/parakeet-tdt-0.6b-v3-Q8_0.gguf"
-                    }
-                    "canary-1b-v2-Q8_0.gguf" => {
-                        "https://huggingface.co/handy-computer/canary-1b-v2-gguf/resolve/main/canary-1b-v2-Q8_0.gguf"
-                    }
-                    "whisper-large-v3-turbo-Q8_0.gguf" => {
-                        "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/main/whisper-large-v3-turbo-Q8_0.gguf"
-                    }
-                    "whisper-small-Q8_0.gguf" => {
-                        "https://huggingface.co/handy-computer/whisper-small-gguf/resolve/main/whisper-small-Q8_0.gguf"
-                    }
-                    _ => {
-                        "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/cohere-transcribe-03-2026-Q8_0.gguf"
-                    }
-                };
                 download_file_with_progress(
                     client,
-                    model_url,
+                    model_spec.url,
                     &target_model,
                     &engine,
                     &resolved_model_id,
                     &app_handle,
                 )
                 .await?;
+                let meta = DownloadMeta {
+                    app_handle: &app_handle,
+                    engine: &engine,
+                    model_id: &resolved_model_id,
+                };
+                emit_progress(&meta, model_spec.filename, 0, 0, 99.5, "verifying", None);
+                if let Err(err) = verify_file_sha256(&target_model, Some(model_spec.sha256)) {
+                    let _ = std::fs::remove_file(&target_model);
+                    return Err(err);
+                }
             }
 
             let status = check_model_status_impl(

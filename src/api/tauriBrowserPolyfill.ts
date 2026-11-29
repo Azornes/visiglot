@@ -782,6 +782,7 @@ export function installTauriBrowserPolyfill(): void {
             vad_backend: 'earshot',
             input_silent: false,
             stream_text: null,
+            stream_vocabulary_prompted: false,
           };
         }
         case 'cancel_native_recording':
