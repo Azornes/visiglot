@@ -44,6 +44,7 @@ import type {
   MarketplaceIndexResponse,
   RoiWatchEvaluation,
   ForegroundWindowInfo,
+  SpeechRecordingEntry,
   DubbingRequestSettings,
   ExportDubbedAudioRequest,
   ExportDubbedVideoRequest,
@@ -1160,5 +1161,46 @@ export const api = {
 
   async getProcessResourceMetrics(): Promise<ProcessResourceMetrics> {
     return await invoke<ProcessResourceMetrics>('get_process_resource_metrics');
+  },
+
+  // Speech Recordings History, Repaste & Audio Cue Helpers
+  async listSpeechRecordings(): Promise<SpeechRecordingEntry[]> {
+    return await invoke<SpeechRecordingEntry[]>('list_speech_recordings');
+  },
+
+  async getSpeechRecordingAudio(id: string): Promise<string> {
+    return await invoke<string>('get_speech_recording_audio', { id });
+  },
+
+  async retranscribeSpeechRecording(
+    id: string,
+    options?: { providerOverride?: string; modelOverride?: string; langOverride?: string }
+  ): Promise<SpeechRecordingEntry> {
+    return await invoke<SpeechRecordingEntry>('retranscribe_speech_recording', {
+      id,
+      providerOverride: options?.providerOverride ?? null,
+      modelOverride: options?.modelOverride ?? null,
+      langOverride: options?.langOverride ?? null,
+    });
+  },
+
+  async deleteSpeechRecording(id: string): Promise<void> {
+    return await invoke<void>('delete_speech_recording', { id });
+  },
+
+  async clearSpeechRecordings(): Promise<void> {
+    return await invoke<void>('clear_speech_recordings');
+  },
+
+  async getLastTranscript(): Promise<string | null> {
+    return await invoke<string | null>('get_last_transcript');
+  },
+
+  async repasteLastTranscript(): Promise<string> {
+    return await invoke<string>('repaste_last_transcript');
+  },
+
+  async readAudioCueDataUrl(filePath: string): Promise<string> {
+    return await invoke<string>('read_audio_cue_data_url', { filePath });
   },
 };

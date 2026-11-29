@@ -9,17 +9,19 @@ use crate::speech::audio_capture::{
 use crate::speech::gguf_meta::{inspect_gguf_file, GgufInspectResult};
 use crate::speech::hotkey_coordinator::DictationHotkeyManager;
 use crate::speech::post_process::run_llm_speech_post_process;
+use crate::speech::recordings_history::{SpeechRecordingEntry, SpeechRecordingsManager};
 use crate::speech::transcribe_ffi::TranscribeDeviceInfo;
 use crate::speech::transcribe_worker::get_transcribe_supervisor;
 use crate::speech::{
     apply_speech_post_processing_with_prompted, resolve_local_gguf_model_path, SpeechManager,
 };
+use base64::Engine;
 use std::path::PathBuf;
 use abi_stable::std_types::{RResult, RSlice, RStr};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 static CHROME_LISTENING: AtomicBool = AtomicBool::new(false);
 
@@ -133,10 +135,12 @@ pub async fn transcribe_audio(
     format: String,
     lang: String,
     provider: Option<String>,
+    app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
     python_backend: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Result<String, String> {
     let audio_bytes = super::decode_base64_payload(&audio_base64)?;
 
@@ -144,6 +148,7 @@ pub async fn transcribe_audio(
         return Err("Przesłane dane audio są puste".to_string());
     }
 
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
     hk_mgr.set_processing_busy(true);
     let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
         Some(python_backend.inner().clone()),
@@ -153,7 +158,46 @@ pub async fn transcribe_audio(
         .transcribe(&audio_bytes, &format, &lang, provider.as_deref())
         .await;
     hk_mgr.set_processing_busy(false);
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
+
+    if let Ok(ref text) = res
+        && !text.trim().is_empty()
+    {
+        let speech = settings_manager.get().speech;
+        let used_provider = provider.unwrap_or_else(|| speech.active_provider.clone());
+        let used_model = if SpeechManager::is_local_gguf_provider(&used_provider) {
+            speech.local_asr_model.clone()
+        } else {
+            speech.whisper_model_tier.clone()
+        };
+        let duration_ms = wav_duration_ms(&audio_bytes);
+        let _ = rec_mgr.record_entry(
+            Some(&audio_bytes),
+            &format,
+            None,
+            duration_ms,
+            &used_provider,
+            &used_model,
+            &lang,
+            text,
+            speech.save_recordings_history,
+            &speech.recording_retention,
+        );
+        crate::tray::refresh_tray(&app_handle);
+    }
+
     res
+}
+
+fn wav_duration_ms(bytes: &[u8]) -> u64 {
+    if bytes.len() >= 44 && bytes.starts_with(b"RIFF") {
+        let byte_rate = u32::from_le_bytes([bytes[28], bytes[29], bytes[30], bytes[31]]);
+        if byte_rate > 0 {
+            let data_len = bytes.len().saturating_sub(44) as u64;
+            return (data_len * 1000) / byte_rate as u64;
+        }
+    }
+    0
 }
 
 #[tauri::command]
@@ -201,16 +245,20 @@ pub fn start_native_recording(
         &lang,
         streaming_model_path,
     )?;
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Recording);
     Ok(vad_backend.to_string())
 }
 
 #[tauri::command]
 pub async fn stop_native_recording(
     lang: Option<String>,
+    app_handle: AppHandle,
     audio_mgr: State<'_, Arc<NativeAudioManager>>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Result<NativeRecordingResult, String> {
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
     hk_mgr.set_processing_busy(true);
     let mgr = Arc::clone(audio_mgr.inner());
     let stop_res = tokio::task::spawn_blocking(move || mgr.stop_recording())
@@ -221,10 +269,12 @@ pub async fn stop_native_recording(
         Ok(Ok(r)) => r,
         Ok(Err(e)) => {
             hk_mgr.set_processing_busy(false);
+            crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
             return Err(e);
         }
         Err(e) => {
             hk_mgr.set_processing_busy(false);
+            crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
             return Err(e);
         }
     };
@@ -245,6 +295,24 @@ pub async fn stop_native_recording(
         } else {
             cleaned
         };
+        if !final_text.is_empty() {
+            let wav_bytes = base64::engine::general_purpose::STANDARD
+                .decode(&result.wav_base64)
+                .ok();
+            let _ = rec_mgr.record_entry(
+                wav_bytes.as_deref(),
+                "wav",
+                None,
+                result.duration_ms,
+                &speech.active_provider,
+                &speech.local_asr_model,
+                &lang_code,
+                &final_text,
+                speech.save_recordings_history,
+                &speech.recording_retention,
+            );
+            crate::tray::refresh_tray(&app_handle);
+        }
         result.stream_text = if final_text.is_empty() {
             None
         } else {
@@ -253,12 +321,17 @@ pub async fn stop_native_recording(
     }
 
     hk_mgr.set_processing_busy(false);
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
     Ok(result)
 }
 
 #[tauri::command]
-pub fn cancel_native_recording(audio_mgr: State<'_, Arc<NativeAudioManager>>) -> Result<(), String> {
+pub fn cancel_native_recording(
+    app_handle: AppHandle,
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+) -> Result<(), String> {
     audio_mgr.cancel_recording();
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
     Ok(())
 }
 
@@ -369,10 +442,12 @@ pub async fn transcribe_audio_file(
     file_path: String,
     lang: String,
     provider: Option<String>,
+    app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
     python_backend: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Result<String, String> {
     let trimmed = file_path.trim();
     if trimmed.is_empty() {
@@ -398,6 +473,7 @@ pub async fn transcribe_audio_file(
         .unwrap_or("wav")
         .to_ascii_lowercase();
 
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
     hk_mgr.set_processing_busy(true);
     let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
         Some(python_backend.inner().clone()),
@@ -407,6 +483,34 @@ pub async fn transcribe_audio_file(
         .transcribe(&audio_bytes, &format_hint, &lang, provider.as_deref())
         .await;
     hk_mgr.set_processing_busy(false);
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
+
+    if let Ok(ref text) = res
+        && !text.trim().is_empty()
+    {
+        let speech = settings_manager.get().speech;
+        let used_provider = provider.unwrap_or_else(|| speech.active_provider.clone());
+        let used_model = if SpeechManager::is_local_gguf_provider(&used_provider) {
+            speech.local_asr_model.clone()
+        } else {
+            speech.whisper_model_tier.clone()
+        };
+        let duration_ms = wav_duration_ms(&audio_bytes);
+        let _ = rec_mgr.record_entry(
+            None,
+            &format_hint,
+            Some(trimmed.to_string()),
+            duration_ms,
+            &used_provider,
+            &used_model,
+            &lang,
+            text,
+            speech.save_recordings_history,
+            &speech.recording_retention,
+        );
+        crate::tray::refresh_tray(&app_handle);
+    }
+
     res
 }
 
@@ -417,6 +521,16 @@ pub fn show_dictation_overlay(
     app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
+    match phase.as_str() {
+        "arming" | "recording" | "streaming" => {
+            crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Recording);
+        }
+        "transcribing" => {
+            crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
+        }
+        _ => crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle),
+    }
+
     let speech = settings_manager.get().speech;
     if !speech.dictation_overlay_enabled {
         crate::hide_dictation_overlay_window(&app_handle);
@@ -433,6 +547,7 @@ pub fn show_dictation_overlay(
 
 #[tauri::command]
 pub fn hide_dictation_overlay(app_handle: AppHandle) -> Result<(), String> {
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
     crate::hide_dictation_overlay_window(&app_handle);
     Ok(())
 }
@@ -452,6 +567,170 @@ pub fn cancel_dictation_session(
             source: "overlay_button".to_string(),
         },
     );
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
     crate::hide_dictation_overlay_window(&app_handle);
     Ok(())
+}
+
+pub async fn repaste_last_transcript_impl(app_handle: &AppHandle) -> Result<String, String> {
+    let text = app_handle
+        .try_state::<Arc<SpeechRecordingsManager>>()
+        .and_then(|m| m.get_last_transcript())
+        .ok_or_else(|| "Brak zapisanej ostatniej transkrypcji".to_string())?;
+    let speech = app_handle
+        .try_state::<Arc<SettingsManager>>()
+        .map(|sm| sm.get().speech)
+        .unwrap_or_default();
+    crate::clipboard_watcher::paste_text_to_focused_window_with_options(
+        app_handle,
+        &text,
+        speech.restore_clipboard_after_paste,
+        &speech.paste_method,
+        speech.auto_submit_after_paste,
+    )
+    .await?;
+    Ok(text)
+}
+
+#[tauri::command]
+pub fn get_last_transcript(rec_mgr: State<'_, Arc<SpeechRecordingsManager>>) -> Option<String> {
+    rec_mgr.get_last_transcript()
+}
+
+#[tauri::command]
+pub async fn repaste_last_transcript(app_handle: AppHandle) -> Result<String, String> {
+    repaste_last_transcript_impl(&app_handle).await
+}
+
+#[tauri::command]
+pub fn list_speech_recordings(
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Vec<SpeechRecordingEntry> {
+    rec_mgr.list_entries()
+}
+
+#[tauri::command]
+pub fn get_speech_recording_audio(
+    id: String,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Result<String, String> {
+    let (bytes, ext) = rec_mgr.read_audio_bytes(&id)?;
+    let mime = match ext.as_str() {
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/opus",
+        "flac" => "audio/flac",
+        "webm" => "audio/webm",
+        _ => "audio/wav",
+    };
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:{mime};base64,{encoded}"))
+}
+
+#[tauri::command]
+pub async fn retranscribe_speech_recording(
+    id: String,
+    provider_override: Option<String>,
+    model_override: Option<String>,
+    lang_override: Option<String>,
+    app_handle: AppHandle,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+    python_backend: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
+    hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Result<SpeechRecordingEntry, String> {
+    let (bytes, ext) = rec_mgr.read_audio_bytes(&id)?;
+    let orig_settings = settings_manager.get();
+    let mut override_settings = orig_settings.clone();
+    if let Some(ref m) = model_override
+        && !m.trim().is_empty()
+    {
+        override_settings.speech.local_asr_model = m.trim().to_string();
+    }
+    let effective_lang = lang_override
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| orig_settings.speech.language.clone());
+    let effective_provider = provider_override
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| orig_settings.speech.active_provider.clone());
+
+    if model_override.is_some() {
+        let _ = settings_manager.save(override_settings.clone());
+    }
+
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
+    hk_mgr.set_processing_busy(true);
+    let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
+        Some(python_backend.inner().clone()),
+        Some(audiocpp_state.inner().clone()),
+    );
+    let res = manager
+        .transcribe(&bytes, &ext, &effective_lang, Some(&effective_provider))
+        .await;
+    hk_mgr.set_processing_busy(false);
+    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
+
+    if model_override.is_some() {
+        let _ = settings_manager.save(orig_settings);
+    }
+
+    let text = res?;
+    let used_model = model_override
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| override_settings.speech.local_asr_model.clone());
+    let updated = rec_mgr.update_entry_text(
+        &id,
+        &text,
+        &effective_provider,
+        &used_model,
+        &effective_lang,
+    )?;
+    crate::tray::refresh_tray(&app_handle);
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn delete_speech_recording(
+    id: String,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Result<(), String> {
+    rec_mgr.delete_entry(&id)
+}
+
+#[tauri::command]
+pub fn clear_speech_recordings(
+    app_handle: AppHandle,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Result<(), String> {
+    rec_mgr.clear_all()?;
+    crate::tray::refresh_tray(&app_handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn read_audio_cue_data_url(file_path: String) -> Result<String, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("Ścieżka pliku dźwiękowego jest pusta".to_string());
+    }
+    let path = PathBuf::from(trimmed);
+    let meta = std::fs::metadata(&path).map_err(|e| format!("Nie można odczytać pliku: {e}"))?;
+    if !meta.is_file() || meta.len() > 10 * 1024 * 1024 {
+        return Err("Plik dźwiękowy jest nieprawidłowy lub przekracza 10 MB".to_string());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("Błąd odczytu pliku: {e}"))?;
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("wav")
+        .to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        _ => "audio/wav",
+    };
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:{mime};base64,{encoded}"))
 }

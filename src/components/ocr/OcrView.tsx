@@ -147,6 +147,10 @@ const ScreenSelectorModal = lazyWithRetry(
   () => import('./ScreenSelectorModal').then((m) => ({ default: m.ScreenSelectorModal })),
   { label: 'ScreenSelectorModal', reloadPath: '/src/components/ocr/ScreenSelectorModal.tsx' }
 );
+const SpeechRecordingsModal = lazyWithRetry(
+  () => import('./SpeechRecordingsModal').then((m) => ({ default: m.SpeechRecordingsModal })),
+  { label: 'SpeechRecordingsModal', reloadPath: '/src/components/ocr/SpeechRecordingsModal.tsx' }
+);
 
 const loadMiddleCardVoice = () =>
   import('./middleCards/MiddleCardVoice').then((m) => ({ default: m.MiddleCardVoice }));
@@ -203,6 +207,8 @@ export const OcrView = memo(({
   const [glossaryDraft, setGlossaryDraft] = useState<QuickGlossaryDraft | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [hasOpenedBatchModal, setHasOpenedBatchModal] = useState(false);
+  const [showRecordingsModal, setShowRecordingsModal] = useState(false);
+  const [hasOpenedRecordingsModal, setHasOpenedRecordingsModal] = useState(false);
   const [batchPreloadFiles, setBatchPreloadFiles] = useState<File[]>([]);
   const [isImageDragOver, setIsImageDragOver] = useState(false);
   const dragDepthRef = useRef(0);
@@ -1260,11 +1266,55 @@ export const OcrView = memo(({
 
   const handleStartRef = useRef(handleStart);
   const handleTranslateClipboardNowRef = useRef(handleTranslateClipboardNow);
+  const transcribeAudioFileRef = useRef(transcribeAudioFile);
   useEffect(() => {
     toggleVoiceRecordingRef.current = toggleVoiceRecording;
     handleStartRef.current = handleStart;
     handleTranslateClipboardNowRef.current = handleTranslateClipboardNow;
-  }, [toggleVoiceRecording, handleStart, handleTranslateClipboardNow]);
+    transcribeAudioFileRef.current = transcribeAudioFile;
+  }, [toggleVoiceRecording, handleStart, handleTranslateClipboardNow, transcribeAudioFile]);
+
+  // Accept dragged-and-dropped audio files via Tauri native drag-drop paths when OCR tab is visible
+  useEffect(() => {
+    const AUDIO_EXT_RE = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff|webm)$/i;
+    const lifecycle = { mounted: true, unlisten: null as (() => void) | null };
+
+    const bindAudioDrop = async () => {
+      try {
+        const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+        const webview = getCurrentWebview();
+        if (!webview || typeof webview.onDragDropEvent !== 'function') return;
+        const unlisten = await webview.onDragDropEvent((event) => {
+          if (!lifecycle.mounted || showBatchModal) return;
+          if (!editorsContainerRef.current || editorsContainerRef.current.offsetParent === null) {
+            return;
+          }
+          const payload = event.payload;
+          if (payload.type === 'drop' && Array.isArray(payload.paths) && payload.paths.length > 0) {
+            const audioPaths = payload.paths.filter((p) => AUDIO_EXT_RE.test(p));
+            if (audioPaths.length === 0) return;
+            for (const audioPath of audioPaths) {
+              const name = audioPath.split(/[\\/]/).pop() || audioPath;
+              void enqueueTask('ocr_rerun', name, () => transcribeAudioFileRef.current(audioPath));
+            }
+          }
+        });
+        if (lifecycle.mounted) {
+          lifecycle.unlisten = unlisten;
+        } else {
+          unlisten();
+        }
+      } catch {
+        // Non-Tauri browser preview ignores native path drop
+      }
+    };
+
+    void bindAudioDrop();
+    return () => {
+      lifecycle.mounted = false;
+      lifecycle.unlisten?.();
+    };
+  }, [enqueueTask, showBatchModal]);
 
   const handleToggleVoiceRecordingStable = useCallback(() => {
     toggleVoiceRecordingRef.current();
@@ -1555,6 +1605,10 @@ export const OcrView = memo(({
                 setStatusMessage={setStatusMessage}
                 onShowToast={onShowToast}
                 onTranscribeAudioFile={transcribeAudioFile}
+                onOpenRecordingsHistory={() => {
+                  setHasOpenedRecordingsModal(true);
+                  setShowRecordingsModal(true);
+                }}
               />
             ) : inputMode === 'game_hook' ? (
               <MiddleCardGameHook
@@ -2507,6 +2561,22 @@ export const OcrView = memo(({
             ocrEngine={activeSingleOcrEngine}
             initialFiles={batchPreloadFiles}
             onConsumeInitialFiles={handleConsumeBatchPreload}
+            onShowToast={onShowToast}
+          />
+        </Suspense>
+      )}
+
+      {/* Persistent Dictation & Audio File Recordings History Modal */}
+      {(showRecordingsModal || hasOpenedRecordingsModal) && (
+        <Suspense fallback={null}>
+          <SpeechRecordingsModal
+            open={showRecordingsModal}
+            onClose={() => setShowRecordingsModal(false)}
+            settings={settings}
+            nativePlugins={nativePlugins}
+            onUseTranscript={(text) => {
+              setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text));
+            }}
             onShowToast={onShowToast}
           />
         </Suspense>

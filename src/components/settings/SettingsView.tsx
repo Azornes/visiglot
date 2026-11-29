@@ -217,6 +217,7 @@ export const SettingsView = memo(({
   const handleLanguageChange = async (newLocale: string) => {
     const norm = normalizeLocale(newLocale);
     await changeLanguage(norm);
+    updateSetting('ui', 'app_language', norm);
   };
 
   const [formData, setFormData] = useState<AppSettings>(() => hydrateAppSettingsForm(settings));
@@ -1467,6 +1468,8 @@ export const SettingsView = memo(({
               setFormData(next);
               onUpdateSettings(next);
             }}
+            uiSettings={formData.ui}
+            onUpdateUiSetting={(field, val) => updateSetting('ui', field, val)}
             onExportProfile={handleExportProfile}
             onImportProfileJson={handleImportProfileJson}
           />
@@ -1594,6 +1597,15 @@ export const SettingsView = memo(({
                   defaultValue: 'Control+Alt+D',
                   onChange: (val) => updateSetting('ui', 'dictation_hotkey', val),
                 },
+                {
+                  id: 'repaste_last_hotkey',
+                  label: t('settings.hotkeyRepasteLabel'),
+                  description: t('settings.hotkeyRepasteDesc'),
+                  tooltipText: t('tooltips.hotkeyRepaste'),
+                  value: formData.ui.repaste_last_hotkey || '',
+                  defaultValue: '',
+                  onChange: (val) => updateSetting('ui', 'repaste_last_hotkey', val),
+                },
               ]}
               onResetAll={() => {
                 updateSection('ui', {
@@ -1601,6 +1613,7 @@ export const SettingsView = memo(({
                   selection_hotkey: 'Control+Alt+T',
                   replace_hotkey: 'Control+Alt+R',
                   dictation_hotkey: 'Control+Alt+D',
+                  repaste_last_hotkey: '',
                 });
               }}
             />

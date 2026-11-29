@@ -380,3 +380,21 @@ test('UI settings cache reconstructs legacy ocr_* keys and avoids Visiglot hex o
   assert.equal(initialFromFull.ui.contrast, 80);
 });
 
+test('createDefaultAppSettings includes tray, autostart, recording history, sound theme, and Chinese script defaults', () => {
+  const defaults = createDefaultAppSettings();
+  assert.equal(defaults.ui.minimize_to_tray, true);
+  assert.equal(defaults.ui.autostart_enabled, false);
+  assert.equal(defaults.ui.start_minimized, false);
+  assert.equal(defaults.ui.default_full_window, false);
+  assert.equal(defaults.ui.confirm_before_exit, true);
+  assert.equal(defaults.ui.repaste_last_hotkey, '');
+  assert.equal(defaults.ui.app_language, 'en');
+
+  assert.equal(defaults.speech.save_recordings_history, true);
+  assert.equal(defaults.speech.recording_retention, '30d');
+  assert.equal(defaults.speech.chinese_script_mode, 'auto');
+  assert.equal(defaults.speech.sound_theme, 'builtin');
+  assert.equal(defaults.speech.sound_custom_start_path, '');
+  assert.equal(defaults.speech.sound_custom_stop_path, '');
+});
+

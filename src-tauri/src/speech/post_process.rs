@@ -404,6 +404,62 @@ pub fn post_process_text(raw: &str, opts: &PostProcessOptions<'_>) -> String {
     }
 }
 
+fn is_han_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{20000}'..='\u{3134F}'
+    )
+}
+
+fn is_kana_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3040}'..='\u{309F}'
+            | '\u{30A0}'..='\u{30FA}'
+            | '\u{30FC}'..='\u{30FF}'
+            | '\u{31F0}'..='\u{31FF}'
+            | '\u{FF66}'..='\u{FF9F}'
+    )
+}
+
+/// Converts Han characters between Simplified and Traditional Chinese using embedded OpenCC tables,
+/// leaving Japanese (with kana) and Korean outputs untouched even under mixed transcripts.
+pub fn apply_chinese_script(text: &str, lang: &str, mode: &str) -> String {
+    use ferrous_opencc::{config::BuiltinConfig, OpenCC};
+
+    let norm_mode = mode.trim().to_ascii_lowercase();
+    let target_cfg = match norm_mode.as_str() {
+        "simplified" | "zh-hans" | "s" => BuiltinConfig::T2s,
+        "traditional" | "zh-hant" | "t" => BuiltinConfig::S2t,
+        _ => return text.to_string(),
+    };
+
+    let base_lang = lang.trim().split(['-', '_']).next().unwrap_or("");
+    if base_lang.eq_ignore_ascii_case("ja")
+        || base_lang.eq_ignore_ascii_case("ko")
+        || !text.chars().any(is_han_char)
+        || text.chars().any(is_kana_char)
+    {
+        return text.to_string();
+    }
+
+    static T2S: OnceLock<Option<OpenCC>> = OnceLock::new();
+    static S2T: OnceLock<Option<OpenCC>> = OnceLock::new();
+
+    let cell = match target_cfg {
+        BuiltinConfig::T2s => T2S.get_or_init(|| OpenCC::from_config(BuiltinConfig::T2s).ok()),
+        _ => S2T.get_or_init(|| OpenCC::from_config(BuiltinConfig::S2t).ok()),
+    };
+
+    match cell {
+        Some(cc) => cc.convert(text),
+        None => text.to_string(),
+    }
+}
+
 /// Strips leading `<think>...</think>` reasoning blocks and invisible zero-width chars.
 pub fn clean_llm_post_process_output(raw: &str) -> String {
     let trimmed = raw.trim_start();
@@ -564,5 +620,13 @@ mod tests {
             "auto",
         );
         assert_eq!(out, "I really think this speech recognition system works very well today");
+    }
+
+    #[test]
+    fn converts_chinese_script_and_skips_japanese_with_kana() {
+        assert_eq!(apply_chinese_script("繁体字测试", "zh", "traditional"), "繁體字測試");
+        assert_eq!(apply_chinese_script("繁體字測試", "zh", "simplified"), "繁体字测试");
+        assert_eq!(apply_chinese_script("日本語の漢字", "ja", "simplified"), "日本語の漢字");
+        assert_eq!(apply_chinese_script("テスト漢字", "auto", "simplified"), "テスト漢字");
     }
 }

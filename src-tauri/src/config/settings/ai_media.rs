@@ -351,6 +351,18 @@ pub struct SpeechSettings {
     pub cancel_dictation_on_escape: bool,
     #[serde(default = "default_model_unload_timeout_secs")]
     pub model_unload_timeout_secs: u64,
+    #[serde(default = "default_true")]
+    pub save_recordings_history: bool,
+    #[serde(default = "default_recording_retention")]
+    pub recording_retention: String,
+    #[serde(default = "default_chinese_script_mode")]
+    pub chinese_script_mode: String,
+    #[serde(default = "default_sound_theme")]
+    pub sound_theme: String,
+    #[serde(default)]
+    pub sound_custom_start_path: String,
+    #[serde(default)]
+    pub sound_custom_stop_path: String,
 }
 
 fn default_crisper_whisper_mode() -> String {
@@ -417,6 +429,12 @@ impl Default for SpeechSettings {
             dictation_overlay_position: default_overlay_position(),
             cancel_dictation_on_escape: true,
             model_unload_timeout_secs: default_model_unload_timeout_secs(),
+            save_recordings_history: true,
+            recording_retention: default_recording_retention(),
+            chinese_script_mode: default_chinese_script_mode(),
+            sound_theme: default_sound_theme(),
+            sound_custom_start_path: String::new(),
+            sound_custom_stop_path: String::new(),
         }
     }
 }
@@ -431,6 +449,18 @@ fn default_overlay_position() -> String {
 
 fn default_model_unload_timeout_secs() -> u64 {
     300
+}
+
+fn default_recording_retention() -> String {
+    "30d".to_string()
+}
+
+fn default_chinese_script_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_sound_theme() -> String {
+    "builtin".to_string()
 }
 
 fn default_tts_provider() -> String {

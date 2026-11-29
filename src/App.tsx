@@ -68,7 +68,7 @@ import {
   canGoForward as canGoForwardHistory,
   type TabHistoryState,
 } from './utils/tabHistory';
-import { useTranslation } from './i18n';
+import { useTranslation, normalizeLocale } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
 import {
   createInitialSettingsWithCachedUi,
@@ -253,7 +253,7 @@ export function App() {
   const backEntriesRaw = useMemo(() => getBackHistoryEntries(tabHistoryState), [tabHistoryState]);
   const forwardEntriesRaw = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast, showToast, dismissToast } = useToast();
 
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -400,6 +400,55 @@ export function App() {
   useEffect(() => {
     soundEffects.setEnabled(settings.ui?.sound_cues_enabled ?? true);
   }, [settings.ui?.sound_cues_enabled]);
+
+  useEffect(() => {
+    let unlistenFn: UnlistenFn | null = null;
+    listen('settings-updated-from-backend', () => {
+      api
+        .getSettings()
+        .then((s) => {
+          saveCachedUiSettings(s.ui);
+          setSettings((prev) => ({
+            ...prev,
+            ...s,
+            llm: s.llm || prev.llm,
+            tts: s.tts ? { ...prev.tts, ...s.tts } : prev.tts,
+          }));
+        })
+        .catch(() => {});
+    }).then((unlisten) => {
+      unlistenFn = unlisten;
+    });
+    return () => {
+      unlistenFn?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onLangChanged = (lng: string) => {
+      const norm = normalizeLocale(lng);
+      api
+        .getSettings()
+        .then((latest) => {
+          if (!latest?.ui || latest.ui.app_language === norm) return;
+          const next: AppSettings = {
+            ...latest,
+            ui: {
+              ...latest.ui,
+              app_language: norm,
+            },
+          };
+          saveCachedUiSettings(next.ui);
+          setSettings(next);
+          return api.saveSettings(next);
+        })
+        .catch(() => {});
+    };
+    i18n.on('languageChanged', onLangChanged);
+    return () => {
+      i18n.off('languageChanged', onLangChanged);
+    };
+  }, [i18n]);
 
   useEffect(() => {
     let unlistenFn: UnlistenFn | null = null;

@@ -6,6 +6,7 @@ pub mod hotkey_coordinator;
 pub mod language_detection;
 pub mod native_plugin;
 pub mod post_process;
+pub mod recordings_history;
 pub mod trait_def;
 pub mod transcribe_ffi;
 pub mod transcribe_worker;
@@ -186,7 +187,8 @@ pub fn apply_speech_post_processing_with_prompted(
         filler_word_removal_enabled: speech.filler_word_removal_enabled,
         collapse_stutters_enabled: speech.collapse_stutters_enabled,
     };
-    post_process_text(text, &opts)
+    let processed = post_process_text(text, &opts);
+    post_process::apply_chinese_script(&processed, lang, &speech.chinese_script_mode)
 }
 
 impl SpeechManager {
