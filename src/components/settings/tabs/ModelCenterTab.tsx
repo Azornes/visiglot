@@ -47,11 +47,13 @@ import {
   formatDownloadEta,
   formatModelBytes,
   formatModelRowTitle,
+  getBackendRuntimeRequirement,
   groupInventoryByBackend,
   isRedundantCatalogEntry,
   summarizeModelInventory,
   type ModelCapabilityFilter,
   type ModelInventoryGroup,
+  type ModelRuntimeRequirement,
 } from '../../../utils/modelCenter';
 import { ModelFoldersControl } from '../ModelFoldersControl';
 import type {
@@ -722,6 +724,18 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const renderCapabilityLabel = (cap: string) =>
     t(`modelCenter.capabilities.${cap}`, { defaultValue: cap.toUpperCase() });
 
+  const renderRuntimeBadgeLabel = (kind: ModelRuntimeRequirement) => {
+    if (kind === 'audiocpp') return t('modelCenter.engineBadge.audiocpp');
+    if (kind === 'python_or_audiocpp') return t('modelCenter.engineBadge.pythonOrAudiocpp');
+    return t('modelCenter.engineBadge.python');
+  };
+
+  const getRequiredRuntimeShortName = (kind: ModelRuntimeRequirement) => {
+    if (kind === 'audiocpp') return 'audio.cpp (GGUF)';
+    if (kind === 'python_or_audiocpp') return 'Python (uv) / audio.cpp';
+    return 'Python (uv)';
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -978,6 +992,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
               <div className="text-xs text-[var(--fg-dim)] space-y-1">
                 <div>{pythonEnv?.message || t('modelCenter.checkingEnv')}</div>
+                <div className="text-[11px] text-[var(--fg-dim)]">
+                  {t('modelCenter.pythonRequiredFor')}
+                </div>
                 <div className="flex flex-wrap gap-3 text-[11px]">
                   <span>
                     uv: <strong>{pythonEnv?.uvFound ? 'OK' : t('modelCenter.missing')}</strong>
@@ -1058,6 +1075,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
               <div className="text-xs text-[var(--fg-dim)] space-y-1">
                 <div>{t('modelCenter.audiocppDesc')}</div>
+                <div className="text-[11px] text-[var(--fg-dim)]">
+                  {t('modelCenter.audiocppRequiredFor')}
+                </div>
                 <div className="flex flex-wrap gap-3 text-[11px]">
                   <span>
                     Drama 3 GGUF: <strong>{audiocppStatus?.drama3Models.length ?? 0}</strong>
@@ -1092,15 +1112,6 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                   {audiocppSetup?.running ? <Loader2 size={12} className="animate-spin" /> : <Wrench size={12} />}
                   {audiocppStatus?.installed ? t('modelCenter.updateAudiocpp') : t('modelCenter.installAudiocpp')}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadDrama3}
-                  disabled={isDownloadingDrama}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
-                >
-                  {isDownloadingDrama ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-                  {t('modelCenter.downloadDrama3')}
-                </button>
                 {audiocppStatus?.running && (
                   <button
                     type="button"
@@ -1113,27 +1124,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                   </button>
                 )}
               </div>
-
-              {dramaProgress && isDownloadingDrama && (
-                <div className="pt-1 space-y-1">
-                  <div className="flex justify-between text-[11px] text-[var(--fg-dim)]">
-                    <span className="truncate">{dramaProgress.fileName}</span>
-                    <span>
-                      {formatModelBytes(dramaProgress.downloadedBytes)}
-                      {dramaProgress.totalBytes ? ` / ${formatModelBytes(dramaProgress.totalBytes)}` : ''}
-                    </span>
-                  </div>
-                  <ProgressBar
-                    variant="bar"
-                    percent={
-                      dramaProgress.totalBytes && dramaProgress.totalBytes > 0
-                        ? (dramaProgress.downloadedBytes / dramaProgress.totalBytes) * 100
-                        : 15
-                    }
-                  />
-                </div>
-              )}
             </div>
+          </div>
+
+          <div className="px-3 py-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg)] text-[11px] text-[var(--fg-dim)]">
+            {t('modelCenter.otherEnginesHint')}
           </div>
 
           {(pythonSetup?.log || audiocppSetup?.log) && (
@@ -1365,9 +1360,14 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                             {renderCapabilityLabel(cap)}
                           </span>
                         ))}
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-mono">
-                          {group.package}
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent)] font-medium">
+                          {renderRuntimeBadgeLabel(group.runtimeKind)}
                         </span>
+                        {group.package !== 'native' && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-mono">
+                            {group.package}
+                          </span>
+                        )}
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
                             group.installedCount > 0
@@ -1382,7 +1382,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                         </span>
                         {!group.runtimeAvailable && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--c-awaiting_permission)]/15 text-[var(--c-awaiting_permission)] font-medium">
-                            {t('modelCenter.statusRuntimeMissing')}
+                            {t('modelCenter.runtimeMissingNamed', {
+                              runtime: getRequiredRuntimeShortName(group.runtimeKind),
+                            })}
                           </span>
                         )}
                       </div>
@@ -1405,6 +1407,10 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                         const prog = activeJob?.job?.progressPayload;
                         const fraction = prog ? computeDownloadFraction(prog) : null;
                         const rowTitle = formatModelRowTitle(item.displayName);
+                        const isDramaRow = item.backend === 'audiocpp';
+                        const missingRuntimeHint = t('modelCenter.runtimeMissingHintNamed', {
+                          runtime: getRequiredRuntimeShortName(getBackendRuntimeRequirement(item.backend)),
+                        });
 
                         return (
                           <div
@@ -1441,6 +1447,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                     title={catalogMeta.description}
                                   >
                                     {catalogMeta.description}
+                                  </p>
+                                )}
+                                {isDramaRow && !item.downloaded && (
+                                  <p className="text-[11px] text-[var(--fg-dim)]">
+                                    {t('modelCenter.dramaDownloadNote')}
                                   </p>
                                 )}
                               </div>
@@ -1482,6 +1493,29 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                     <X size={12} />
                                     {t('modelCenter.cancel')}
                                   </button>
+                                ) : isDramaRow ? (
+                                  !item.downloaded && (
+                                    <button
+                                      type="button"
+                                      onClick={handleDownloadDrama3}
+                                      disabled={isDownloadingDrama}
+                                      title={
+                                        !item.runtimeAvailable
+                                          ? missingRuntimeHint
+                                          : t('modelCenter.dramaDownloadNote')
+                                      }
+                                      className={`${
+                                        item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
+                                      } inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap`}
+                                    >
+                                      {isDownloadingDrama ? (
+                                        <Loader2 size={12} className="animate-spin" />
+                                      ) : (
+                                        <Download size={12} />
+                                      )}
+                                      {t('modelCenter.downloadDrama3')}
+                                    </button>
+                                  )
                                 ) : (
                                   <>
                                     {!item.downloaded && item.canDownload && (
@@ -1489,7 +1523,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         type="button"
                                         onClick={() => handleStartModelDownload(item)}
                                         disabled={actionBusyKey === `dl-${itemKey}`}
-                                        title={!item.runtimeAvailable ? t('modelCenter.runtimeMissingHint') : undefined}
+                                        title={!item.runtimeAvailable ? missingRuntimeHint : undefined}
                                         className={`${
                                           item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
                                         } inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap`}
@@ -1524,6 +1558,28 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                 )}
                               </div>
                             </div>
+
+                            {isDramaRow && isDownloadingDrama && dramaProgress && (
+                              <div className="mt-2 space-y-1">
+                                <div className="flex justify-between text-[11px] text-[var(--fg-dim)]">
+                                  <span className="truncate">{dramaProgress.fileName}</span>
+                                  <span>
+                                    {formatModelBytes(dramaProgress.downloadedBytes)}
+                                    {dramaProgress.totalBytes
+                                      ? ` / ${formatModelBytes(dramaProgress.totalBytes)}`
+                                      : ''}
+                                  </span>
+                                </div>
+                                <ProgressBar
+                                  variant="bar"
+                                  percent={
+                                    dramaProgress.totalBytes && dramaProgress.totalBytes > 0
+                                      ? (dramaProgress.downloadedBytes / dramaProgress.totalBytes) * 100
+                                      : 15
+                                  }
+                                />
+                              </div>
+                            )}
 
                             {activeJob && (
                               <div className="mt-2 space-y-1">
