@@ -4340,7 +4340,7 @@
     "runtimeSectionTitle": "بيئات التشغيل المحلية واعتمادات النظام",
     "runtimeSectionDesc": "تُعد Python/uv و FFmpeg و audio.cpp اختيارية بالكامل — تعمل ميزات OCR والترجمة الأساسية دائماً بدونها.",
     "pythonRuntimeTitle": "عامل Python المحلي (uv)",
-    "pythonRequiredFor": "مطلوب لـ: Whisper (faster-whisper) وتنزيلات Hugging Face بنقرة واحدة في الكتالوج أدناه. بيئة بديلة لـ: Qwen3 و CrisperWhisper و dots.tts و Fish Speech و VoxCPM 2.",
+    "pythonRequiredFor": "مطلوب لـ: Whisper (faster-whisper). بيئة بديلة لـ: Qwen3 و CrisperWhisper و dots.tts و Fish Speech و VoxCPM 2 (تعمل تنزيلات HF الآن مباشرة في Rust دون Python).",
     "statusRunning": "قيد التشغيل",
     "statusStandby": "في الانتظار",
     "statusNotInstalled": "غير مثبت",

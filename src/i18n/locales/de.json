@@ -4340,7 +4340,7 @@
     "runtimeSectionTitle": "Lokale Laufzeiten & Systemabhängigkeiten",
     "runtimeSectionDesc": "Python/uv, FFmpeg und audio.cpp sind vollständig optional — OCR und Übersetzung funktionieren auch ohne sie.",
     "pythonRuntimeTitle": "Python-Modellworker (uv)",
-    "pythonRequiredFor": "Erforderlich für: Whisper (faster-whisper) und HF-Downloads im Katalog unten. Alternative Laufzeit für: Qwen3, CrisperWhisper, dots.tts, Fish Speech, VoxCPM 2.",
+    "pythonRequiredFor": "Erforderlich für: Whisper (faster-whisper). Alternative Laufzeit für: Qwen3, CrisperWhisper, dots.tts, Fish Speech, VoxCPM 2 (HF-Downloads laufen jetzt nativ in Rust ohne Python).",
     "statusRunning": "Läuft",
     "statusStandby": "Bereit",
     "statusNotInstalled": "Nicht installiert",

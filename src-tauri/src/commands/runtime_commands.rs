@@ -8,11 +8,11 @@ use crate::audiocpp::{AudioCppSetupState, AudioCppState};
 use crate::config::SettingsManager;
 use crate::python_backend::native_inventory::{
     merge_inventory_with_native, native_delete_hf_cache_model, native_model_cache_summary,
-    native_model_inventory, native_prune_hf_cache, resolve_hf_hub_cache_root,
+    native_model_inventory, native_prune_hf_cache, resolve_hf_hub_cache_root, resolve_hf_repo_id,
 };
 use crate::python_backend::{
-    self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, PythonBackend,
-    PythonBackendJobStart, PythonBackendJobStatus, PythonBackendManifestItem,
+    self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, NativeHfDownloadState,
+    PythonBackend, PythonBackendJobStart, PythonBackendJobStatus, PythonBackendManifestItem,
     PythonBackendRuntimeStatus, PythonBackendState, PythonBackendStatus, PythonEnvironmentReport,
     PythonModelBackendInfo, PythonModelCacheSummary, PythonModelCatalogItem,
     PythonModelInventoryItem, PythonModelOperationResult, PythonSetupState, PythonSetupStatus,
@@ -255,14 +255,18 @@ pub(crate) async fn stop_model_backend(
 #[tauri::command]
 pub(crate) async fn cancel_model_jobs(
     state: State<'_, PythonBackendState>,
+    hf_downloader: State<'_, NativeHfDownloadState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<usize, String> {
-    with_python_backend_blocking(
+    let native_cancelled = hf_downloader.cancel_all();
+    let py_cancelled = with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
         |backend| backend.cancel_jobs(),
     )
     .await
+    .unwrap_or(0);
+    Ok(native_cancelled.saturating_add(py_cancelled))
 }
 
 #[tauri::command]
@@ -383,9 +387,19 @@ pub(crate) async fn runtime_model_catalog(
 #[tauri::command]
 pub(crate) async fn start_runtime_model_download(
     state: State<'_, PythonBackendState>,
+    hf_downloader: State<'_, NativeHfDownloadState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
 ) -> Result<PythonBackendJobStart, String> {
+    if resolve_hf_repo_id(&request.backend, &request.model_path).is_some() {
+        let resolved = resolve_settings_paths(settings_manager.inner());
+        return hf_downloader.start_download(
+            request,
+            resolved.app_data_dir,
+            resolved.hf_cache_dir,
+        );
+    }
+
     with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
@@ -397,9 +411,14 @@ pub(crate) async fn start_runtime_model_download(
 #[tauri::command]
 pub(crate) async fn runtime_model_download_status(
     state: State<'_, PythonBackendState>,
+    hf_downloader: State<'_, NativeHfDownloadState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     job_id: String,
 ) -> Result<PythonBackendJobStatus, String> {
+    if job_id.starts_with("rust-hf-") {
+        return hf_downloader.job_status(&job_id);
+    }
+
     with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),
@@ -411,9 +430,14 @@ pub(crate) async fn runtime_model_download_status(
 #[tauri::command]
 pub(crate) async fn cancel_runtime_model_download(
     state: State<'_, PythonBackendState>,
+    hf_downloader: State<'_, NativeHfDownloadState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     job_id: String,
 ) -> Result<bool, String> {
+    if job_id.starts_with("rust-hf-") {
+        return hf_downloader.cancel_job(&job_id);
+    }
+
     with_python_backend_blocking(
         state.inner().clone(),
         settings_manager.inner().clone(),

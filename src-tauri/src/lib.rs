@@ -480,6 +480,7 @@ pub fn run() {
                 pb.set_storage_paths(extra_models.clone(), hf_cache_dir);
             }
             app.manage(python_backend_state);
+            app.manage(python_backend::new_hf_download_state());
             let python_setup_state = python_backend::new_setup_state();
             if let Ok(mut setup) = python_setup_state.lock() {
                 setup.set_app_data_dir(app_data_dir.clone());

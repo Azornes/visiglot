@@ -1,0 +1,683 @@
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use futures_util::StreamExt;
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
+use serde::Deserialize;
+use tokio::io::AsyncWriteExt;
+
+use super::native_inventory::{
+    clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id,
+};
+use super::protocol_types::{
+    ModelManagementRequest, PythonBackendJobStart, PythonBackendJobStatus,
+    PythonModelDownloadProgress, PythonModelOperationResult,
+};
+
+const HF_USER_AGENT: &str = "Visiglot/3.1 (native-rust-hf-downloader)";
+
+pub type NativeHfDownloadState = Arc<NativeHfDownloadManager>;
+
+pub fn new_hf_download_state() -> NativeHfDownloadState {
+    Arc::new(NativeHfDownloadManager::new())
+}
+
+#[derive(Debug, Deserialize)]
+struct HfModelMetaResponse {
+    #[serde(default)]
+    sha: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HfLfsMeta {
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HfTreeEntry {
+    #[serde(rename = "type")]
+    entry_type: String,
+    path: String,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    lfs: Option<HfLfsMeta>,
+}
+
+#[derive(Debug, Clone)]
+struct PlannedHfFile {
+    rel_path: String,
+    size_bytes: u64,
+}
+
+#[derive(Debug)]
+struct NativeHfJobRecord {
+    status: PythonBackendJobStatus,
+    cancel: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Default)]
+pub struct NativeHfDownloadManager {
+    next_id: AtomicU64,
+    jobs: Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
+}
+
+impl NativeHfDownloadManager {
+    pub fn new() -> Self {
+        Self {
+            next_id: AtomicU64::new(1),
+            jobs: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    pub fn start_download(
+        &self,
+        request: ModelManagementRequest,
+        app_data_dir: PathBuf,
+        hf_cache_dir: Option<PathBuf>,
+    ) -> Result<PythonBackendJobStart, String> {
+        let repo_id = resolve_hf_repo_id(&request.backend, &request.model_path).ok_or_else(|| {
+            format!(
+                "Model '{}' for backend '{}' is not a valid Hugging Face repository.",
+                request.model_path, request.backend
+            )
+        })?;
+        let hub_root = default_writable_hf_hub_cache_root(hf_cache_dir.as_deref(), &app_data_dir);
+        let job_num = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let job_id = format!("rust-hf-{job_num}");
+        let cancel = Arc::new(AtomicBool::new(false));
+
+        let initial_progress = PythonModelDownloadProgress {
+            backend: request.backend.clone(),
+            configured_reference: request.model_path.clone(),
+            repo_id: Some(repo_id.clone()),
+            status: "queued".to_string(),
+            downloaded_bytes: 0,
+            total_bytes: None,
+            progress: Some(0.0),
+            speed_bytes_per_second: None,
+            eta_seconds: None,
+            current_file: None,
+            error: None,
+        };
+
+        let initial_status = PythonBackendJobStatus {
+            job_id: job_id.clone(),
+            operation: "download".to_string(),
+            status: "queued".to_string(),
+            progress: 0.0,
+            progress_payload: Some(initial_progress),
+            result: None,
+            error: None,
+        };
+
+        {
+            let mut guard = self
+                .jobs
+                .lock()
+                .map_err(|_| "Native HF downloader mutex poisoned".to_string())?;
+            guard.insert(
+                job_id.clone(),
+                NativeHfJobRecord {
+                    status: initial_status,
+                    cancel: cancel.clone(),
+                },
+            );
+        }
+
+        let jobs_map = self.jobs.clone();
+        let job_id_clone = job_id.clone();
+        let backend_clone = request.backend.clone();
+        let ref_clone = request.model_path.clone();
+
+        tauri::async_runtime::spawn(async move {
+            let outcome = run_hf_snapshot_download(
+                &job_id_clone,
+                &backend_clone,
+                &ref_clone,
+                &repo_id,
+                &hub_root,
+                &cancel,
+                &jobs_map,
+            )
+            .await;
+
+            if let Ok(mut guard) = jobs_map.lock() {
+                if let Some(record) = guard.get_mut(&job_id_clone) {
+                    match outcome {
+                        Ok(op_result) => {
+                            let final_bytes = op_result.size_bytes.unwrap_or(0);
+                            record.status.status = "completed".to_string();
+                            record.status.progress = 1.0;
+                            record.status.error = None;
+                            record.status.progress_payload = Some(PythonModelDownloadProgress {
+                                backend: backend_clone,
+                                configured_reference: ref_clone,
+                                repo_id: Some(repo_id),
+                                status: "completed".to_string(),
+                                downloaded_bytes: final_bytes,
+                                total_bytes: Some(final_bytes),
+                                progress: Some(1.0),
+                                speed_bytes_per_second: None,
+                                eta_seconds: Some(0.0),
+                                current_file: None,
+                                error: None,
+                            });
+                            record.status.result = serde_json::to_value(op_result).ok();
+                        }
+                        Err(DownloadFailure::Cancelled) => {
+                            record.status.status = "cancelled".to_string();
+                            record.status.error = Some("Download cancelled".to_string());
+                            if let Some(payload) = record.status.progress_payload.as_mut() {
+                                payload.status = "cancelled".to_string();
+                                payload.error = Some("Download cancelled".to_string());
+                            }
+                        }
+                        Err(DownloadFailure::Error(err)) => {
+                            record.status.status = "failed".to_string();
+                            record.status.error = Some(err.clone());
+                            if let Some(payload) = record.status.progress_payload.as_mut() {
+                                payload.status = "failed".to_string();
+                                payload.error = Some(err);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        Ok(PythonBackendJobStart {
+            job_id,
+            operation: "download".to_string(),
+            status: "queued".to_string(),
+            progress: 0.0,
+        })
+    }
+
+    pub fn job_status(&self, job_id: &str) -> Result<PythonBackendJobStatus, String> {
+        let guard = self
+            .jobs
+            .lock()
+            .map_err(|_| "Native HF downloader mutex poisoned".to_string())?;
+        guard
+            .get(job_id)
+            .map(|r| r.status.clone())
+            .ok_or_else(|| format!("Unknown native HF download job: {job_id}"))
+    }
+
+    pub fn cancel_job(&self, job_id: &str) -> Result<bool, String> {
+        let mut guard = self
+            .jobs
+            .lock()
+            .map_err(|_| "Native HF downloader mutex poisoned".to_string())?;
+        let Some(record) = guard.get_mut(job_id) else {
+            return Ok(false);
+        };
+        record.cancel.store(true, Ordering::Relaxed);
+        if matches!(record.status.status.as_str(), "queued" | "running" | "downloading") {
+            record.status.status = "cancelled".to_string();
+            if let Some(payload) = record.status.progress_payload.as_mut() {
+                payload.status = "cancelled".to_string();
+            }
+        }
+        Ok(true)
+    }
+
+    pub fn cancel_all(&self) -> usize {
+        let Ok(mut guard) = self.jobs.lock() else {
+            return 0;
+        };
+        let mut count = 0usize;
+        for record in guard.values_mut() {
+            if matches!(record.status.status.as_str(), "queued" | "running" | "downloading") {
+                record.cancel.store(true, Ordering::Relaxed);
+                record.status.status = "cancelled".to_string();
+                count += 1;
+            }
+        }
+        count
+    }
+}
+
+enum DownloadFailure {
+    Cancelled,
+    Error(String),
+}
+
+pub(crate) fn repo_cache_folder_name(repo_id: &str) -> String {
+    format!("models--{}", repo_id.trim().replace('/', "--"))
+}
+
+pub(crate) fn sanitize_hf_relative_path(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('\\') || trimmed.starts_with('/') {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for comp in Path::new(trimmed).components() {
+        match comp {
+            Component::Normal(seg) => out.push(seg),
+            _ => return None,
+        }
+    }
+    if out.as_os_str().is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+pub(crate) fn parse_next_link_header(link_header: &str) -> Option<String> {
+    for part in link_header.split(',') {
+        let mut url_part: Option<&str> = None;
+        let mut is_next = false;
+        for segment in part.split(';').map(str::trim) {
+            if segment.starts_with('<') && segment.ends_with('>') && segment.len() > 2 {
+                url_part = Some(&segment[1..segment.len() - 1]);
+            } else if segment == r#"rel="next""# || segment == "rel=next" {
+                is_next = true;
+            }
+        }
+        if is_next {
+            if let Some(url) = url_part {
+                return Some(url.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn build_hf_client() -> Result<reqwest::Client, String> {
+    let mut headers = HeaderMap::new();
+    headers.insert(USER_AGENT, HeaderValue::from_static(HF_USER_AGENT));
+    if let Some(token) = std::env::var("HF_TOKEN")
+        .ok()
+        .or_else(|| std::env::var("HUGGING_FACE_HUB_TOKEN").ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        if let Ok(val) = HeaderValue::from_str(&format!("Bearer {token}")) {
+            headers.insert(AUTHORIZATION, val);
+        }
+    }
+    reqwest::Client::builder()
+        .default_headers(headers)
+        .connect_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(7200))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))
+}
+
+fn update_job_progress(
+    jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
+    job_id: &str,
+    backend: &str,
+    configured_reference: &str,
+    repo_id: &str,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
+    started_at: Instant,
+    current_file: Option<&str>,
+) {
+    let elapsed = started_at.elapsed().as_secs_f64().max(0.001);
+    let bounded = total_bytes
+        .map(|t| downloaded_bytes.min(t))
+        .unwrap_or(downloaded_bytes);
+    let speed = bounded as f64 / elapsed;
+    let progress = total_bytes
+        .filter(|t| *t > 0)
+        .map(|t| (bounded as f64 / t as f64).clamp(0.0, 1.0));
+    let eta = total_bytes.and_then(|t| {
+        if speed > 0.0 {
+            Some(((t.saturating_sub(bounded)) as f64 / speed).max(0.0))
+        } else {
+            None
+        }
+    });
+
+    if let Ok(mut guard) = jobs_map.lock() {
+        if let Some(record) = guard.get_mut(job_id) {
+            record.status.status = "running".to_string();
+            if let Some(p) = progress {
+                record.status.progress = p as f32;
+            }
+            record.status.progress_payload = Some(PythonModelDownloadProgress {
+                backend: backend.to_string(),
+                configured_reference: configured_reference.to_string(),
+                repo_id: Some(repo_id.to_string()),
+                status: "downloading".to_string(),
+                downloaded_bytes: bounded,
+                total_bytes,
+                progress,
+                speed_bytes_per_second: (speed > 0.0).then_some(speed),
+                eta_seconds: eta,
+                current_file: current_file.map(ToOwned::to_owned),
+                error: None,
+            });
+        }
+    }
+}
+
+fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -> String {
+    match status.as_u16() {
+        401 | 403 => format!(
+            "Access denied ({status}) for Hugging Face repository '{repo_id}'. If this is a gated/Pro model, set the HF_TOKEN environment variable."
+        ),
+        404 => format!("Hugging Face repository or file not found ({status}): '{repo_id}'."),
+        _ => format!("Hugging Face request failed with HTTP {status} for '{repo_id}'."),
+    }
+}
+
+async fn fetch_repo_revision_and_files(
+    client: &reqwest::Client,
+    repo_id: &str,
+    cancel: &AtomicBool,
+) -> Result<(String, Vec<PlannedHfFile>), DownloadFailure> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(DownloadFailure::Cancelled);
+    }
+
+    let meta_url = format!("https://huggingface.co/api/models/{repo_id}");
+    let meta_resp = client
+        .get(&meta_url)
+        .send()
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Failed to query Hugging Face API: {e}")))?;
+
+    if !meta_resp.status().is_success() {
+        return Err(DownloadFailure::Error(format_hf_http_error(
+            repo_id,
+            meta_resp.status(),
+        )));
+    }
+
+    let meta = meta_resp
+        .json::<HfModelMetaResponse>()
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Invalid Hugging Face metadata JSON: {e}")))?;
+    let revision = meta
+        .sha
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !s.contains('/') && !s.contains('\\') && !s.contains(".."))
+        .unwrap_or_else(|| "main".to_string());
+
+    let mut files = Vec::new();
+    let mut next_url = Some(format!(
+        "https://huggingface.co/api/models/{repo_id}/tree/{revision}?recursive=true"
+    ));
+
+    while let Some(url) = next_url.take() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(DownloadFailure::Cancelled);
+        }
+        let resp = client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| DownloadFailure::Error(format!("Failed to list repo files: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(DownloadFailure::Error(format_hf_http_error(
+                repo_id,
+                resp.status(),
+            )));
+        }
+
+        next_url = resp
+            .headers()
+            .get(reqwest::header::LINK)
+            .and_then(|h| h.to_str().ok())
+            .and_then(parse_next_link_header);
+
+        let entries = resp
+            .json::<Vec<HfTreeEntry>>()
+            .await
+            .map_err(|e| DownloadFailure::Error(format!("Invalid Hugging Face tree JSON: {e}")))?;
+
+        for entry in entries {
+            if entry.entry_type != "file" {
+                continue;
+            }
+            if sanitize_hf_relative_path(&entry.path).is_none() {
+                continue;
+            }
+            let size_bytes = entry
+                .lfs
+                .as_ref()
+                .and_then(|l| l.size)
+                .or(entry.size)
+                .unwrap_or(0);
+            files.push(PlannedHfFile {
+                rel_path: entry.path,
+                size_bytes,
+            });
+        }
+    }
+
+    if files.is_empty() {
+        return Err(DownloadFailure::Error(format!(
+            "No downloadable files found in Hugging Face repository '{repo_id}'."
+        )));
+    }
+
+    Ok((revision, files))
+}
+
+async fn run_hf_snapshot_download(
+    job_id: &str,
+    backend: &str,
+    configured_reference: &str,
+    repo_id: &str,
+    hub_root: &Path,
+    cancel: &AtomicBool,
+    jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
+) -> Result<PythonModelOperationResult, DownloadFailure> {
+    let client = build_hf_client().map_err(DownloadFailure::Error)?;
+    let started_at = Instant::now();
+
+    update_job_progress(
+        jobs_map,
+        job_id,
+        backend,
+        configured_reference,
+        repo_id,
+        0,
+        None,
+        started_at,
+        Some("Fetching file list..."),
+    );
+
+    let (revision, files) = fetch_repo_revision_and_files(&client, repo_id, cancel).await?;
+    let total_sum: u64 = files.iter().map(|f| f.size_bytes).sum();
+    let total_bytes = (total_sum > 0).then_some(total_sum);
+
+    let repo_dir = hub_root.join(repo_cache_folder_name(repo_id));
+    let snapshot_dir = repo_dir.join("snapshots").join(&revision);
+    let refs_dir = repo_dir.join("refs");
+
+    tokio::fs::create_dir_all(&snapshot_dir)
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Failed to create HF snapshot folder: {e}")))?;
+    tokio::fs::create_dir_all(&refs_dir)
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Failed to create HF refs folder: {e}")))?;
+
+    let mut downloaded_total = 0u64;
+    let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+    for file in &files {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(DownloadFailure::Cancelled);
+        }
+
+        let Some(safe_rel) = sanitize_hf_relative_path(&file.rel_path) else {
+            continue;
+        };
+        let final_path = snapshot_dir.join(&safe_rel);
+        if let Some(parent) = final_path.parent() {
+            tokio::fs::create_dir_all(parent).await.map_err(|e| {
+                DownloadFailure::Error(format!("Failed to create directory for {}: {e}", file.rel_path))
+            })?;
+        }
+
+        if final_path.is_file() {
+            let existing_len = tokio::fs::metadata(&final_path)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
+            if file.size_bytes == 0 || existing_len == file.size_bytes {
+                downloaded_total = downloaded_total.saturating_add(existing_len);
+                update_job_progress(
+                    jobs_map,
+                    job_id,
+                    backend,
+                    configured_reference,
+                    repo_id,
+                    downloaded_total,
+                    total_bytes,
+                    started_at,
+                    Some(&file.rel_path),
+                );
+                continue;
+            }
+        }
+
+        let part_path = PathBuf::from(format!("{}.part", final_path.display()));
+        let url = format!(
+            "https://huggingface.co/{repo_id}/resolve/{revision}/{}",
+            file.rel_path
+        );
+
+        let resp = client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| DownloadFailure::Error(format!("Download failed for {}: {e}", file.rel_path)))?;
+        if !resp.status().is_success() {
+            return Err(DownloadFailure::Error(format_hf_http_error(
+                repo_id,
+                resp.status(),
+            )));
+        }
+
+        let mut out_file = tokio::fs::File::create(&part_path).await.map_err(|e| {
+            DownloadFailure::Error(format!("Could not create {}: {e}", part_path.display()))
+        })?;
+        let mut stream = resp.bytes_stream();
+
+        while let Some(chunk_res) = stream.next().await {
+            if cancel.load(Ordering::Relaxed) {
+                drop(out_file);
+                let _ = tokio::fs::remove_file(&part_path).await;
+                return Err(DownloadFailure::Cancelled);
+            }
+            let chunk = match chunk_res {
+                Ok(c) => c,
+                Err(e) => {
+                    drop(out_file);
+                    let _ = tokio::fs::remove_file(&part_path).await;
+                    return Err(DownloadFailure::Error(format!(
+                        "Stream error while downloading {}: {e}",
+                        file.rel_path
+                    )));
+                }
+            };
+            if let Err(e) = out_file.write_all(&chunk).await {
+                drop(out_file);
+                let _ = tokio::fs::remove_file(&part_path).await;
+                return Err(DownloadFailure::Error(format!(
+                    "Disk write error for {}: {e}",
+                    file.rel_path
+                )));
+            }
+            downloaded_total = downloaded_total.saturating_add(chunk.len() as u64);
+            if last_emit.elapsed() >= Duration::from_millis(120) {
+                last_emit = Instant::now();
+                update_job_progress(
+                    jobs_map,
+                    job_id,
+                    backend,
+                    configured_reference,
+                    repo_id,
+                    downloaded_total,
+                    total_bytes,
+                    started_at,
+                    Some(&file.rel_path),
+                );
+            }
+        }
+
+        out_file.flush().await.map_err(|e| {
+            DownloadFailure::Error(format!("Failed to flush {}: {e}", part_path.display()))
+        })?;
+        drop(out_file);
+
+        if final_path.exists() {
+            let _ = tokio::fs::remove_file(&final_path).await;
+        }
+        tokio::fs::rename(&part_path, &final_path).await.map_err(|e| {
+            DownloadFailure::Error(format!("Failed to finalize {}: {e}", final_path.display()))
+        })?;
+    }
+
+    tokio::fs::write(refs_dir.join("main"), format!("{revision}\n"))
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Failed to write refs/main: {e}")))?;
+
+    let final_size = total_bytes.unwrap_or(downloaded_total);
+    let location_str = clean_path_string(&repo_dir);
+
+    Ok(PythonModelOperationResult {
+        backend: backend.to_string(),
+        configured_reference: configured_reference.to_string(),
+        resolved_reference: Some(repo_id.to_string()),
+        downloaded: true,
+        already_present: false,
+        deleted: false,
+        location: Some(location_str),
+        size_bytes: Some(final_size),
+        message: format!("Downloaded {repo_id} natively via Rust"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_relative_paths_and_blocks_traversal() {
+        assert_eq!(
+            sanitize_hf_relative_path("model.safetensors"),
+            Some(PathBuf::from("model.safetensors"))
+        );
+        assert_eq!(
+            sanitize_hf_relative_path("speech_tokenizer/config.json"),
+            Some(PathBuf::from("speech_tokenizer").join("config.json"))
+        );
+        assert_eq!(sanitize_hf_relative_path("../escape.bin"), None);
+        assert_eq!(sanitize_hf_relative_path("/etc/passwd"), None);
+        assert_eq!(sanitize_hf_relative_path(r"sub\win.bin"), None);
+        assert_eq!(sanitize_hf_relative_path(""), None);
+    }
+
+    #[test]
+    fn parses_link_next_header() {
+        let header = r#"<https://huggingface.co/api/models/a/b/tree/main?cursor=abc>; rel="next", <https://huggingface.co/last>; rel="last""#;
+        assert_eq!(
+            parse_next_link_header(header).as_deref(),
+            Some("https://huggingface.co/api/models/a/b/tree/main?cursor=abc")
+        );
+        assert_eq!(parse_next_link_header(r#"<https://example.com>; rel="prev""#), None);
+    }
+
+    #[test]
+    fn formats_repo_cache_folder_name() {
+        assert_eq!(
+            repo_cache_folder_name("Qwen/Qwen3-ASR-0.6B"),
+            "models--Qwen--Qwen3-ASR-0.6B"
+        );
+    }
+}
