@@ -164,6 +164,8 @@ export function useOcrVoiceCapture({
     if (nativeCaptureActiveRef.current) {
       nativeCaptureActiveRef.current = false;
       clearNativeListeners();
+      void api.notifyDictationProcessingState(true).catch(() => {});
+      void api.showDictationOverlay('transcribing').catch(() => {});
       try {
         setIsLoading(true);
         setStatusMessage(t('ocr.voiceStatusTranscribing'));
@@ -233,6 +235,8 @@ export function useOcrVoiceCapture({
       } finally {
         setIsLoading(false);
         isDictationHotKeyTriggered.current = false;
+        void api.notifyDictationProcessingState(false).catch(() => {});
+        void api.hideDictationOverlay().catch(() => {});
       }
       return;
     }
@@ -240,6 +244,8 @@ export function useOcrVoiceCapture({
     if (!recorderRef.current) return;
     const recorder = recorderRef.current;
     recorderRef.current = null;
+    void api.notifyDictationProcessingState(true).catch(() => {});
+    void api.showDictationOverlay('transcribing').catch(() => {});
 
     try {
       setIsLoading(true);
@@ -304,6 +310,8 @@ export function useOcrVoiceCapture({
     } finally {
       setIsLoading(false);
       isDictationHotKeyTriggered.current = false;
+      void api.notifyDictationProcessingState(false).catch(() => {});
+      void api.hideDictationOverlay().catch(() => {});
     }
   };
 
@@ -428,6 +436,7 @@ export function useOcrVoiceCapture({
       try {
         clearNativeListeners();
         readyCuePlayedRef.current = false;
+        void api.showDictationOverlay('arming').catch(() => {});
         const unReady = await api.onNativeRecordingReady(() => {
           if (!readyCuePlayedRef.current) {
             readyCuePlayedRef.current = true;
@@ -450,6 +459,7 @@ export function useOcrVoiceCapture({
         return;
       } catch (nativeErr) {
         clearNativeListeners();
+        void api.hideDictationOverlay().catch(() => {});
         soundEffects.playRecordStart();
         console.warn('Native capture failed, falling back to WebAudio recorder:', nativeErr);
       }
@@ -535,6 +545,80 @@ export function useOcrVoiceCapture({
     }
   };
 
+  const cancelVoiceRecording = async () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    setIsRecording(false);
+    setAudioVolume(0);
+    lastVolumeValueRef.current = 0;
+    lastVolumeUpdateTsRef.current = 0;
+    setLiveStreamText('');
+    isDictationHotKeyTriggered.current = false;
+    clearNativeListeners();
+
+    if (nativeCaptureActiveRef.current) {
+      nativeCaptureActiveRef.current = false;
+      await api.cancelNativeRecording().catch(() => {});
+    }
+    if (recorderRef.current) {
+      recorderRef.current.cancel();
+      recorderRef.current = null;
+    }
+    if (webSpeechStopRef.current) {
+      webSpeechStopRef.current();
+      webSpeechStopRef.current = null;
+    }
+    if (chromeSpeechUnlistenRef.current) {
+      chromeSpeechUnlistenRef.current();
+      chromeSpeechUnlistenRef.current = null;
+      await api.stopChromeSpeech().catch(() => {});
+    }
+    void api.notifyDictationProcessingState(false).catch(() => {});
+    void api.hideDictationOverlay().catch(() => {});
+    setStatusMessage(t('ocr.voiceStatusCancelled'));
+  };
+
+  const transcribeAudioFile = async (filePath: string) => {
+    const trimmedPath = filePath.trim();
+    if (!trimmedPath) return;
+    const fileName = trimmedPath.split(/[\\/]/).pop() || trimmedPath;
+    void api.notifyDictationProcessingState(true).catch(() => {});
+    void api.showDictationOverlay('transcribing', fileName).catch(() => {});
+    try {
+      setIsLoading(true);
+      setStatusMessage(t('ocr.voiceStatusTranscribingFile', { name: fileName }));
+      const lang = settings.speech?.language || settings.translation.source_language || 'auto';
+      const provider = settings.speech?.active_provider || 'GroqWhisper';
+      const transcript = await api.transcribeAudioFile(trimmedPath, lang, provider);
+      const trimmed = transcript.trim();
+      if (!trimmed) {
+        soundEffects.playErrorTone();
+        setStatusMessage(t('ocr.voiceStatusNoText'));
+        return;
+      }
+      soundEffects.playSuccessChime();
+      setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
+      setStatusMessage(
+        t('ocr.voiceStatusFileTranscribed', {
+          name: fileName,
+          preview: trimmed.substring(0, 35),
+        })
+      );
+      if (settings.speech?.auto_translate) {
+        await runTranslation(trimmed);
+      }
+    } catch (err: unknown) {
+      soundEffects.playErrorTone();
+      setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
+    } finally {
+      setIsLoading(false);
+      void api.notifyDictationProcessingState(false).catch(() => {});
+      void api.hideDictationOverlay().catch(() => {});
+    }
+  };
+
   const toggleVoiceRecording = () => {
     if (settings.speech?.speech_trigger_mode === 'vad' && !isBrowserPolyfillRuntime()) {
       if (nativeContinuousActiveRef.current) {
@@ -553,6 +637,7 @@ export function useOcrVoiceCapture({
 
   const startVoiceRecordingRef = useRef(startVoiceRecording);
   const stopVoiceRecordingRef = useRef(stopVoiceRecording);
+  const cancelVoiceRecordingRef = useRef(cancelVoiceRecording);
   const startContinuousVadRef = useRef(startContinuousVad);
   const stopContinuousVadRef = useRef(stopContinuousVad);
   const setStatusMessageRef = useRef(setStatusMessage);
@@ -560,6 +645,7 @@ export function useOcrVoiceCapture({
   useEffect(() => {
     startVoiceRecordingRef.current = startVoiceRecording;
     stopVoiceRecordingRef.current = stopVoiceRecording;
+    cancelVoiceRecordingRef.current = cancelVoiceRecording;
     startContinuousVadRef.current = startContinuousVad;
     stopContinuousVadRef.current = stopContinuousVad;
     setStatusMessageRef.current = setStatusMessage;
@@ -570,7 +656,9 @@ export function useOcrVoiceCapture({
     let unlistenAction: (() => void) | null = null;
     api
       .onDictationHotkeyAction((ev) => {
-        if (ev.action === 'start') {
+        if (ev.action === 'cancel') {
+          void cancelVoiceRecordingRef.current();
+        } else if (ev.action === 'start') {
           if (!isRecordingRef.current) {
             void startVoiceRecordingRef.current(true);
           }
@@ -613,6 +701,8 @@ export function useOcrVoiceCapture({
     recordingSeconds,
     startVoiceRecording,
     stopVoiceRecording,
+    cancelVoiceRecording,
+    transcribeAudioFile,
     toggleVoiceRecording,
     startContinuousVad,
     stopContinuousVad,

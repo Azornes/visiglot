@@ -5,6 +5,7 @@ import type {
   AppSettings,
   ChunkTranslationResponse,
   DictationHotkeyActionEvent,
+  DictationOverlayStateEvent,
   DynamicExtensionInfo,
   FullScreenCaptureResult,
   GgufInspectResult,
@@ -221,6 +222,41 @@ export const api = {
       format,
       lang,
       provider: provider || null,
+    });
+  },
+
+  async transcribeAudioFile(
+    filePath: string,
+    lang: string = 'auto',
+    provider?: string
+  ): Promise<string> {
+    return await invoke<string>('transcribe_audio_file', {
+      filePath,
+      lang,
+      provider: provider || null,
+    });
+  },
+
+  async showDictationOverlay(phase: string, label?: string): Promise<void> {
+    return await invoke<void>('show_dictation_overlay', {
+      phase,
+      label: label || null,
+    });
+  },
+
+  async hideDictationOverlay(): Promise<void> {
+    return await invoke<void>('hide_dictation_overlay');
+  },
+
+  async cancelDictationSession(): Promise<void> {
+    return await invoke<void>('cancel_dictation_session');
+  },
+
+  async onDictationOverlayState(
+    cb: (ev: DictationOverlayStateEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<DictationOverlayStateEvent>('dictation-overlay-state', (event) => {
+      cb(event.payload);
     });
   },
 

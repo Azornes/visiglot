@@ -32,6 +32,7 @@ enum CoordinatorCmd {
     SyncMode {
         trigger_mode: String,
         hold_threshold_ms: u32,
+        cancel_on_escape: bool,
     },
     ProcessingFinished,
     Shutdown,
@@ -46,6 +47,7 @@ enum PendingPress {
 struct HotkeyRuntimeState {
     trigger_mode: String,
     hold_threshold: Duration,
+    cancel_on_escape: bool,
     last_press_time: Option<Instant>,
     press_started_at: Option<Instant>,
     locked_session: bool,
@@ -59,10 +61,11 @@ struct PendingRelease {
 }
 
 impl HotkeyRuntimeState {
-    fn new(trigger_mode: String, hold_threshold_ms: u32) -> Self {
+    fn new(trigger_mode: String, hold_threshold_ms: u32, cancel_on_escape: bool) -> Self {
         Self {
             trigger_mode,
             hold_threshold: Duration::from_millis(hold_threshold_ms.clamp(120, 2000) as u64),
+            cancel_on_escape,
             last_press_time: None,
             press_started_at: None,
             locked_session: false,
@@ -132,6 +135,7 @@ impl DictationHotkeyManager {
                 let reg_clone = Arc::clone(&registered);
                 let mode = initial_speech.speech_trigger_mode.clone();
                 let hold_ms = initial_speech.hold_threshold_ms;
+                let cancel_on_escape = initial_speech.cancel_dictation_on_escape;
                 let handle = thread::spawn(move || {
                     Self::worker_loop(
                         rx,
@@ -139,6 +143,7 @@ impl DictationHotkeyManager {
                         hk_manager,
                         mode,
                         hold_ms,
+                        cancel_on_escape,
                         reg_clone,
                         busy_clone,
                     );
@@ -186,6 +191,7 @@ impl DictationHotkeyManager {
         let _ = self.tx.lock().unwrap().send(CoordinatorCmd::SyncMode {
             trigger_mode: s.speech.speech_trigger_mode.clone(),
             hold_threshold_ms: s.speech.hold_threshold_ms,
+            cancel_on_escape: s.speech.cancel_dictation_on_escape,
         });
 
         let raw = s.ui.dictation_hotkey.trim();
@@ -398,14 +404,32 @@ impl DictationHotkeyManager {
         manager: HotkeyManager,
         initial_mode: String,
         initial_hold_ms: u32,
+        initial_cancel_on_escape: bool,
         registered_flag: Arc<AtomicBool>,
         processing_busy: Arc<AtomicBool>,
     ) {
         let mut active_id: Option<handy_keys::HotkeyId> = None;
-        let mut state = HotkeyRuntimeState::new(initial_mode, initial_hold_ms);
+        let mut cancel_id: Option<handy_keys::HotkeyId> = None;
+        let mut state =
+            HotkeyRuntimeState::new(initial_mode, initial_hold_ms, initial_cancel_on_escape);
 
         loop {
             while let Some(ev) = manager.try_recv() {
+                if cancel_id == Some(ev.id) {
+                    if ev.state == HotkeyState::Pressed {
+                        if let Some(audio) = app.try_state::<Arc<NativeAudioManager>>() {
+                            audio.cancel_recording();
+                        }
+                        crate::speech::transcribe_worker::get_transcribe_supervisor().cancel();
+                        state.pending_press = None;
+                        state.pending_release = None;
+                        state.press_started_at = None;
+                        state.locked_session = false;
+                        emit_action(&app, "cancel", &state.trigger_mode, "escape");
+                        crate::hide_dictation_overlay_window(&app);
+                    }
+                    continue;
+                }
                 if active_id == Some(ev.id) {
                     let pressed = ev.state == HotkeyState::Pressed;
                     Self::handle_key_event(&app, &mut state, pressed, &processing_busy);
@@ -414,6 +438,18 @@ impl DictationHotkeyManager {
 
             Self::flush_pending_release(&app, &mut state);
             Self::flush_pending_press(&app, &mut state, &processing_busy);
+
+            let should_have_cancel = state.cancel_on_escape
+                && (is_recording_now(&app) || processing_busy.load(Ordering::Acquire));
+            if should_have_cancel && cancel_id.is_none() {
+                if let Ok(hk) = "escape".parse::<Hotkey>()
+                    && let Ok(id) = manager.register(hk)
+                {
+                    cancel_id = Some(id);
+                }
+            } else if !should_have_cancel && let Some(id) = cancel_id.take() {
+                let _ = manager.unregister(id);
+            }
 
             match rx.recv_timeout(Duration::from_millis(12)) {
                 Ok(CoordinatorCmd::RegisterHotkey(hk_str)) => {
@@ -449,15 +485,20 @@ impl DictationHotkeyManager {
                 Ok(CoordinatorCmd::SyncMode {
                     trigger_mode,
                     hold_threshold_ms,
+                    cancel_on_escape,
                 }) => {
                     state.trigger_mode = trigger_mode;
                     state.hold_threshold =
                         Duration::from_millis(hold_threshold_ms.clamp(120, 2000) as u64);
+                    state.cancel_on_escape = cancel_on_escape;
                 }
                 Ok(CoordinatorCmd::ProcessingFinished) => {
                     Self::flush_pending_press(&app, &mut state, &processing_busy);
                 }
                 Ok(CoordinatorCmd::Shutdown) => {
+                    if let Some(old_id) = cancel_id.take() {
+                        let _ = manager.unregister(old_id);
+                    }
                     if let Some(old_id) = active_id.take() {
                         let _ = manager.unregister(old_id);
                     }

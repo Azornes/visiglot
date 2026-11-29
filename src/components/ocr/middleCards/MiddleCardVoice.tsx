@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Mic, Volume2, Check, Download } from 'lucide-react';
+import { Mic, Volume2, Check, Download, FileAudio } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import type { AppSettings, NativePluginInfo } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
@@ -25,6 +25,7 @@ export interface MiddleCardVoiceProps {
   audioVolume: number;
   setStatusMessage: (msg: string) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info', details?: unknown) => void;
+  onTranscribeAudioFile?: (filePath: string) => Promise<void>;
 }
 
 export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
@@ -36,6 +37,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   audioVolume,
   setStatusMessage,
   onShowToast,
+  onTranscribeAudioFile,
 }) => {
   const { t, i18n } = useTranslation();
 
@@ -778,6 +780,52 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                 : t('ocr.middleCard.testMicBtn', { defaultValue: 'Test mic' })}
             </span>
           </button>
+
+          {onTranscribeAudioFile && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (isBrowserPolyfillRuntime()) {
+                  await onTranscribeAudioFile('preview-sample.mp3');
+                  return;
+                }
+                try {
+                  const { open } = await import('@tauri-apps/plugin-dialog');
+                  const selected = await open({
+                    multiple: false,
+                    filters: [
+                      {
+                        name: 'Audio',
+                        extensions: [
+                          'mp3',
+                          'm4a',
+                          'aac',
+                          'wav',
+                          'flac',
+                          'ogg',
+                          'oga',
+                          'opus',
+                          'aif',
+                          'aiff',
+                          'webm',
+                        ],
+                      },
+                    ],
+                  });
+                  if (typeof selected === 'string' && selected.trim()) {
+                    await onTranscribeAudioFile(selected);
+                  }
+                } catch (err) {
+                  console.warn('Audio file picker failed:', err);
+                }
+              }}
+              className="px-2 py-1 rounded text-[10.5px] font-medium transition-all flex items-center gap-1 border cursor-pointer bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]"
+              title={t('ocr.middleCard.transcribeFileTooltip')}
+            >
+              <FileAudio size={11} className="text-[var(--accent)]" />
+              <span>{t('ocr.middleCard.transcribeFileBtn')}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

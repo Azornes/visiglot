@@ -1,6 +1,9 @@
 //! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
-use super::input_sim::{get_cursor_pos, simulate_ctrl_c, simulate_ctrl_v};
+use super::input_sim::{
+    get_cursor_pos, simulate_ctrl_c, simulate_direct_text, simulate_enter_key,
+    simulate_paste_chord,
+};
 #[cfg(windows)]
 use super::input_sim::wait_for_modifiers_release;
 use super::ClipboardWatcher;
@@ -162,7 +165,39 @@ pub async fn paste_text_to_focused_window_with_restore(
     text: &str,
     restore_clipboard: bool,
 ) -> Result<(), String> {
+    paste_text_to_focused_window_with_options(
+        app_handle,
+        text,
+        restore_clipboard,
+        "ctrl_v",
+        false,
+    )
+    .await
+}
+
+/// Wkleja lub wpisuje bezpośrednio tekst do aktywnego okna, obsługując tryby:
+/// `"ctrl_v"`, `"ctrl_shift_v"`, `"shift_insert"`, `"direct"` (SendInput Unicode bez zmiany schowka)
+/// oraz `"clipboard_only"`, wraz z opcjonalnym wysłaniem `Enter` (`auto_submit`) i UIPI checkiem.
+pub async fn paste_text_to_focused_window_with_options(
+    app_handle: &AppHandle,
+    text: &str,
+    restore_clipboard: bool,
+    paste_method: &str,
+    auto_submit: bool,
+) -> Result<(), String> {
     if text.trim().is_empty() {
+        return Ok(());
+    }
+
+    let method = paste_method.trim().to_ascii_lowercase();
+    if method == "clipboard_only" {
+        if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
+            watcher.set_last_text(text);
+        }
+        app_handle
+            .clipboard()
+            .write_text(text.to_string())
+            .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
         return Ok(());
     }
 
@@ -171,6 +206,15 @@ pub async fn paste_text_to_focused_window_with_restore(
         return Err(
             "Okno docelowe działa z uprawnieniami administratora (UIPI blokuje wklejanie). Uruchom Visiglot jako administrator lub wklej ze schowka ręcznie.".to_string(),
         );
+    }
+
+    #[cfg(windows)]
+    if method == "direct" {
+        simulate_direct_text(text).await;
+        if auto_submit {
+            simulate_enter_key().await;
+        }
+        return Ok(());
     }
 
     // Suppress watcher from capturing Visiglot's own text write
@@ -183,7 +227,10 @@ pub async fn paste_text_to_focused_window_with_restore(
         match delayed_paste::start_transaction(app_handle.clone(), text.to_string()) {
             Ok(tx) => {
                 tx.mark_injected();
-                simulate_ctrl_v().await;
+                simulate_paste_chord(&method).await;
+                if auto_submit {
+                    simulate_enter_key().await;
+                }
                 return Ok(());
             }
             Err(err) => {
@@ -210,7 +257,12 @@ pub async fn paste_text_to_focused_window_with_restore(
     tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
     #[cfg(windows)]
-    simulate_ctrl_v().await;
+    {
+        simulate_paste_chord(&method).await;
+        if auto_submit {
+            simulate_enter_key().await;
+        }
+    }
 
     #[cfg(windows)]
     if let Some(snapshot) = saved_snapshot {

@@ -51,6 +51,10 @@ const GameHudWindow = lazyWithRetry(
   () => import('./windows/GameHudWindow.tsx').then(m => ({ default: m.GameHudWindow })),
   { label: 'GameHudWindow', reloadPath: '/src/windows/GameHudWindow.tsx' }
 )
+const DictationOverlayWindow = lazyWithRetry(
+  () => import('./windows/DictationOverlayWindow.tsx').then(m => ({ default: m.DictationOverlayWindow })),
+  { label: 'DictationOverlayWindow', reloadPath: '/src/windows/DictationOverlayWindow.tsx' }
+)
 
 export function RootRouter() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -70,6 +74,15 @@ export function RootRouter() {
       <AppErrorBoundary variant="silent" appTitle="Visiglot">
         <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
           <GameHudWindow />
+        </Suspense>
+      </AppErrorBoundary>
+    );
+  }
+  if (windowParam === 'dictation-overlay') {
+    return (
+      <AppErrorBoundary variant="silent" appTitle="Visiglot">
+        <Suspense fallback={<div className="w-full h-screen bg-transparent" />}>
+          <DictationOverlayWindow />
         </Suspense>
       </AppErrorBoundary>
     );
