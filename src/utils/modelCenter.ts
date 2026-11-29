@@ -8,10 +8,13 @@ import type {
 
 export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'installed';
 
+export type ModelRuntimeRequirement = 'python' | 'audiocpp' | 'python_or_audiocpp';
+
 export interface ModelBackendMeta {
   backend: string;
   displayName: string;
   runtime: string;
+  runtimeKind: ModelRuntimeRequirement;
   capabilities: string[];
 }
 
@@ -19,6 +22,7 @@ export interface ModelInventoryGroup {
   backend: string;
   displayName: string;
   runtime: string;
+  runtimeKind: ModelRuntimeRequirement;
   package: string;
   capabilities: string[];
   runtimeAvailable: boolean;
@@ -27,6 +31,15 @@ export interface ModelInventoryGroup {
   allItems: RuntimeModelInventoryItem[];
   installedCount: number;
   loadedCount: number;
+}
+
+export function getBackendRuntimeRequirement(backend: string): ModelRuntimeRequirement {
+  const normalized = backend.trim().toLowerCase();
+  if (normalized === 'audiocpp') return 'audiocpp';
+  if (normalized === 'qwen3-asr' || normalized === 'qwen3-forced-aligner') {
+    return 'python_or_audiocpp';
+  }
+  return 'python';
 }
 
 export function formatModelBytes(bytes: number | null | undefined): string {
@@ -136,13 +149,21 @@ export function filterInventoryItems(
     if (filter === 'align' && !item.capabilities.includes('align')) return false;
     if (filter === 'installed' && !item.downloaded && !item.loaded) return false;
     if (!q) return true;
-    const backendDisplayName = getModelBackendMeta(item.backend).displayName.toLowerCase();
+    const backendMeta = getModelBackendMeta(item.backend);
+    const backendDisplayName = backendMeta.displayName.toLowerCase();
+    const runtimeKeywords =
+      backendMeta.runtimeKind === 'audiocpp'
+        ? 'audio.cpp audiocpp gguf native'
+        : backendMeta.runtimeKind === 'python_or_audiocpp'
+          ? 'python uv audio.cpp audiocpp'
+          : 'python uv';
     return (
       item.displayName.toLowerCase().includes(q) ||
       item.backend.toLowerCase().includes(q) ||
       backendDisplayName.includes(q) ||
       item.configuredReference.toLowerCase().includes(q) ||
-      item.package.toLowerCase().includes(q)
+      item.package.toLowerCase().includes(q) ||
+      runtimeKeywords.includes(q)
     );
   });
 }
@@ -180,6 +201,7 @@ export function getModelBackendMeta(backend: string): ModelBackendMeta {
     backend,
     displayName: typeof meta.displayName === 'string' && meta.displayName.trim() ? meta.displayName : backend,
     runtime: typeof meta.runtime === 'string' && meta.runtime.trim() ? meta.runtime : 'python',
+    runtimeKind: getBackendRuntimeRequirement(backend),
     capabilities: Array.isArray(meta.capabilities) ? meta.capabilities.map((c) => String(c)) : [],
   };
 }
@@ -263,6 +285,7 @@ export function groupInventoryByBackend(
         backend: item.backend,
         displayName: backendMeta.displayName,
         runtime: backendMeta.runtime,
+        runtimeKind: backendMeta.runtimeKind,
         package: item.package,
         capabilities: item.capabilities.length > 0 ? item.capabilities : backendMeta.capabilities,
         runtimeAvailable: item.runtimeAvailable,

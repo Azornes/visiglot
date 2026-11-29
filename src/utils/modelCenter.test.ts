@@ -8,6 +8,7 @@ import {
   formatDownloadEta,
   formatModelBytes,
   formatModelRowTitle,
+  getBackendRuntimeRequirement,
   getModelBackendMeta,
   groupInventoryByBackend,
   isRedundantCatalogEntry,
@@ -143,6 +144,18 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
 
   assert.equal(formatModelRowTitle('Qwen3-ASR 0.6B — download from Hugging Face'), 'Qwen3-ASR 0.6B');
   assert.equal(getModelBackendMeta('fish-speech').displayName, 'Fish Speech');
+  assert.equal(getBackendRuntimeRequirement('audiocpp'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('qwen3-asr'), 'python_or_audiocpp');
+  assert.equal(getBackendRuntimeRequirement('qwen3-forced-aligner'), 'python_or_audiocpp');
+  assert.equal(getBackendRuntimeRequirement('whisper'), 'python');
+
+  const audiocppGroup = groups.find((g) => g.backend === 'audiocpp');
+  assert.ok(audiocppGroup);
+  assert.equal(audiocppGroup.runtimeKind, 'audiocpp');
+  assert.equal(qwenGroup.runtimeKind, 'python_or_audiocpp');
+  assert.equal(whisperGroup.runtimeKind, 'python');
+  assert.ok(filterInventoryItems(inventory, 'all', 'audio.cpp').some((i) => i.backend === 'audiocpp'));
+
   assert.equal(isRedundantCatalogEntry(inventory.find((i) => i.configuredReference === 'models\\Qwen3-ASR-0.6B')!), true);
   assert.equal(isSecondaryModelVariant(inventory.find((i) => i.configuredReference === 'small_pro')!), true);
 });
