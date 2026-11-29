@@ -147,14 +147,22 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.equal(getBackendRuntimeRequirement('audiocpp'), 'audiocpp');
   assert.equal(getBackendRuntimeRequirement('qwen3-asr'), 'python_or_audiocpp');
   assert.equal(getBackendRuntimeRequirement('qwen3-forced-aligner'), 'python_or_audiocpp');
+  assert.equal(getBackendRuntimeRequirement('crisperwhisper'), 'python_or_audiocpp');
+  assert.equal(getBackendRuntimeRequirement('dots-tts'), 'python_or_audiocpp');
+  assert.equal(getBackendRuntimeRequirement('fish-speech'), 'python_or_audiocpp');
+  assert.equal(getBackendRuntimeRequirement('voxcpm'), 'python_or_audiocpp');
   assert.equal(getBackendRuntimeRequirement('whisper'), 'python');
 
   const audiocppGroup = groups.find((g) => g.backend === 'audiocpp');
+  const fishGroup = groups.find((g) => g.backend === 'fish-speech');
   assert.ok(audiocppGroup);
+  assert.ok(fishGroup);
   assert.equal(audiocppGroup.runtimeKind, 'audiocpp');
   assert.equal(qwenGroup.runtimeKind, 'python_or_audiocpp');
+  assert.equal(fishGroup.runtimeKind, 'python_or_audiocpp');
   assert.equal(whisperGroup.runtimeKind, 'python');
   assert.ok(filterInventoryItems(inventory, 'all', 'audio.cpp').some((i) => i.backend === 'audiocpp'));
+  assert.ok(filterInventoryItems(inventory, 'all', 'audio.cpp').some((i) => i.backend === 'fish-speech'));
 
   assert.equal(isRedundantCatalogEntry(inventory.find((i) => i.configuredReference === 'models\\Qwen3-ASR-0.6B')!), true);
   assert.equal(isSecondaryModelVariant(inventory.find((i) => i.configuredReference === 'small_pro')!), true);

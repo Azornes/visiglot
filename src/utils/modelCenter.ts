@@ -36,7 +36,14 @@ export interface ModelInventoryGroup {
 export function getBackendRuntimeRequirement(backend: string): ModelRuntimeRequirement {
   const normalized = backend.trim().toLowerCase();
   if (normalized === 'audiocpp') return 'audiocpp';
-  if (normalized === 'qwen3-asr' || normalized === 'qwen3-forced-aligner') {
+  if (
+    normalized === 'qwen3-asr' ||
+    normalized === 'qwen3-forced-aligner' ||
+    normalized === 'crisperwhisper' ||
+    normalized === 'dots-tts' ||
+    normalized === 'fish-speech' ||
+    normalized === 'voxcpm'
+  ) {
     return 'python_or_audiocpp';
   }
   return 'python';
