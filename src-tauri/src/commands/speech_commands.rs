@@ -162,9 +162,15 @@ pub async fn paste_text_to_active_window(
     app_handle: tauri::AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
-    let restore = settings_manager.get().speech.restore_clipboard_after_paste;
-    crate::clipboard_watcher::paste_text_to_focused_window_with_restore(&app_handle, &text, restore)
-        .await
+    let speech = settings_manager.get().speech;
+    crate::clipboard_watcher::paste_text_to_focused_window_with_options(
+        &app_handle,
+        &text,
+        speech.restore_clipboard_after_paste,
+        &speech.paste_method,
+        speech.auto_submit_after_paste,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -355,5 +361,97 @@ pub fn notify_dictation_processing_state(
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
 ) -> Result<(), String> {
     hk_mgr.set_processing_busy(busy);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn transcribe_audio_file(
+    file_path: String,
+    lang: String,
+    provider: Option<String>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+    python_backend: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
+    hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
+) -> Result<String, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("Ścieżka do pliku audio jest pusta".to_string());
+    }
+    let path = PathBuf::from(trimmed);
+    let meta = tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| format!("Nie można odczytać pliku audio: {e}"))?;
+    if !meta.is_file() {
+        return Err("Wybrana ścieżka nie jest plikiem".to_string());
+    }
+    const MAX_AUDIO_FILE_BYTES: u64 = 512 * 1024 * 1024;
+    if meta.len() > MAX_AUDIO_FILE_BYTES {
+        return Err("Plik audio przekracza limit 512 MB".to_string());
+    }
+    let audio_bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|e| format!("Błąd odczytu pliku audio: {e}"))?;
+    let format_hint = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("wav")
+        .to_ascii_lowercase();
+
+    hk_mgr.set_processing_busy(true);
+    let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
+        Some(python_backend.inner().clone()),
+        Some(audiocpp_state.inner().clone()),
+    );
+    let res = manager
+        .transcribe(&audio_bytes, &format_hint, &lang, provider.as_deref())
+        .await;
+    hk_mgr.set_processing_busy(false);
+    res
+}
+
+#[tauri::command]
+pub fn show_dictation_overlay(
+    phase: String,
+    label: Option<String>,
+    app_handle: AppHandle,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<(), String> {
+    let speech = settings_manager.get().speech;
+    if !speech.dictation_overlay_enabled {
+        crate::hide_dictation_overlay_window(&app_handle);
+        return Ok(());
+    }
+    crate::show_dictation_overlay_window(
+        &app_handle,
+        &phase,
+        label.as_deref(),
+        &speech.dictation_overlay_position,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_dictation_overlay(app_handle: AppHandle) -> Result<(), String> {
+    crate::hide_dictation_overlay_window(&app_handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_dictation_session(
+    app_handle: AppHandle,
+    audio_mgr: State<'_, Arc<NativeAudioManager>>,
+) -> Result<(), String> {
+    audio_mgr.cancel_recording();
+    get_transcribe_supervisor().cancel();
+    let _ = app_handle.emit(
+        "dictation-hotkey-action",
+        crate::speech::hotkey_coordinator::DictationHotkeyActionEvent {
+            action: "cancel".to_string(),
+            mode: "overlay".to_string(),
+            source: "overlay_button".to_string(),
+        },
+    );
+    crate::hide_dictation_overlay_window(&app_handle);
     Ok(())
 }

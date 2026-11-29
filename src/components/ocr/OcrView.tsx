@@ -1247,6 +1247,7 @@ export const OcrView = memo(({
     isRecording,
     audioVolume,
     recordingSeconds,
+    transcribeAudioFile,
     toggleVoiceRecording,
   } = useOcrVoiceCapture({
     settings,
@@ -1553,6 +1554,7 @@ export const OcrView = memo(({
                 audioVolume={audioVolume}
                 setStatusMessage={setStatusMessage}
                 onShowToast={onShowToast}
+                onTranscribeAudioFile={transcribeAudioFile}
               />
             ) : inputMode === 'game_hook' ? (
               <MiddleCardGameHook

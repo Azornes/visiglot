@@ -339,6 +339,18 @@ pub struct SpeechSettings {
     pub llm_post_process_enabled: bool,
     #[serde(default)]
     pub llm_post_process_prompt: String,
+    #[serde(default = "default_paste_method")]
+    pub paste_method: String,
+    #[serde(default = "default_false")]
+    pub auto_submit_after_paste: bool,
+    #[serde(default = "default_true")]
+    pub dictation_overlay_enabled: bool,
+    #[serde(default = "default_overlay_position")]
+    pub dictation_overlay_position: String,
+    #[serde(default = "default_true")]
+    pub cancel_dictation_on_escape: bool,
+    #[serde(default = "default_model_unload_timeout_secs")]
+    pub model_unload_timeout_secs: u64,
 }
 
 fn default_crisper_whisper_mode() -> String {
@@ -399,8 +411,26 @@ impl Default for SpeechSettings {
             preferred_languages: Vec::new(),
             llm_post_process_enabled: false,
             llm_post_process_prompt: String::new(),
+            paste_method: default_paste_method(),
+            auto_submit_after_paste: false,
+            dictation_overlay_enabled: true,
+            dictation_overlay_position: default_overlay_position(),
+            cancel_dictation_on_escape: true,
+            model_unload_timeout_secs: default_model_unload_timeout_secs(),
         }
     }
+}
+
+fn default_paste_method() -> String {
+    "ctrl_v".to_string()
+}
+
+fn default_overlay_position() -> String {
+    "bottom".to_string()
+}
+
+fn default_model_unload_timeout_secs() -> u64 {
+    300
 }
 
 fn default_tts_provider() -> String {

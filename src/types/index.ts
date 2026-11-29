@@ -272,6 +272,17 @@ export interface SpeechSettings {
   preferred_languages?: string[];
   llm_post_process_enabled?: boolean;
   llm_post_process_prompt?: string;
+  paste_method?: 'ctrl_v' | 'ctrl_shift_v' | 'shift_insert' | 'direct' | 'clipboard_only' | string;
+  auto_submit_after_paste?: boolean;
+  dictation_overlay_enabled?: boolean;
+  dictation_overlay_position?: 'bottom' | 'top' | 'none' | string;
+  cancel_dictation_on_escape?: boolean;
+  model_unload_timeout_secs?: number;
+}
+
+export interface DictationOverlayStateEvent {
+  phase: 'arming' | 'recording' | 'streaming' | 'transcribing' | 'cancelled' | 'idle' | string;
+  label?: string | null;
 }
 
 export interface TranscribeDeviceInfo {

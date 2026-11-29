@@ -78,6 +78,145 @@ pub fn get_or_create_game_hud(app: &tauri::AppHandle) -> Result<tauri::WebviewWi
     Ok(hud)
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DictationOverlayStateEvent {
+    pub phase: String,
+    pub label: Option<String>,
+}
+
+const DICTATION_OVERLAY_WIDTH: f64 = 300.0;
+const DICTATION_OVERLAY_HEIGHT: f64 = 72.0;
+
+pub fn get_or_create_dictation_overlay(
+    app: &tauri::AppHandle,
+) -> Result<tauri::WebviewWindow, String> {
+    if let Some(w) = app.get_webview_window("dictation-overlay") {
+        return Ok(w);
+    }
+    let overlay = tauri::WebviewWindowBuilder::new(
+        app,
+        "dictation-overlay",
+        tauri::WebviewUrl::App("index.html?window=dictation-overlay".into()),
+    )
+    .title("Visiglot Dictation Overlay")
+    .inner_size(DICTATION_OVERLAY_WIDTH, DICTATION_OVERLAY_HEIGHT)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .visible(false)
+    .skip_taskbar(true)
+    .resizable(false)
+    .shadow(false)
+    .focused(false)
+    .focusable(false)
+    .additional_browser_args(WEBVIEW2_FAST_ARGS)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = overlay.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+    }
+    Ok(overlay)
+}
+
+pub fn show_dictation_overlay_window(
+    app: &tauri::AppHandle,
+    phase: &str,
+    label: Option<&str>,
+    position_pref: &str,
+) {
+    if position_pref.eq_ignore_ascii_case("none") {
+        hide_dictation_overlay_window(app);
+        return;
+    }
+    let _ = app.emit(
+        "dictation-overlay-state",
+        DictationOverlayStateEvent {
+            phase: phase.to_string(),
+            label: label.map(str::to_string),
+        },
+    );
+
+    let Ok(overlay) = get_or_create_dictation_overlay(app) else {
+        return;
+    };
+
+    // Position on the monitor holding the cursor without stealing foreground focus
+    let (cx, cy) = clipboard_watcher::get_cursor_pos();
+    let target_mon = overlay
+        .available_monitors()
+        .ok()
+        .and_then(|mons| {
+            mons.into_iter().find(|m| {
+                let p = m.position();
+                let s = m.size();
+                cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
+            })
+        })
+        .or_else(|| overlay.primary_monitor().ok().flatten());
+
+    if let Some(mon) = target_mon {
+        let scale = mon.scale_factor();
+        let wa = mon.work_area();
+        let w_phys = (DICTATION_OVERLAY_WIDTH * scale).round() as i32;
+        let h_phys = (DICTATION_OVERLAY_HEIGHT * scale).round() as i32;
+        let x = wa.position.x + ((wa.size.width as i32 - w_phys) / 2).max(0);
+        let margin = (18.0 * scale).round() as i32;
+        let y = if position_pref.eq_ignore_ascii_case("top") {
+            wa.position.y + margin
+        } else {
+            wa.position.y + wa.size.height as i32 - h_phys - margin
+        };
+        let _ = overlay.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+        };
+        let overlay_clone = overlay.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Ok(hwnd) = overlay_clone.hwnd() {
+                unsafe {
+                    let win_hwnd = windows::Win32::Foundation::HWND(hwnd.0);
+                    let _ = SetWindowPos(
+                        win_hwnd,
+                        HWND_TOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
+                }
+            } else {
+                let _ = overlay_clone.show();
+            }
+        });
+        return;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = overlay.show();
+    }
+}
+
+pub fn hide_dictation_overlay_window(app: &tauri::AppHandle) {
+    let _ = app.emit(
+        "dictation-overlay-state",
+        DictationOverlayStateEvent {
+            phase: "idle".to_string(),
+            label: None,
+        },
+    );
+    if let Some(overlay) = app.get_webview_window("dictation-overlay") {
+        let _ = overlay.hide();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if std::env::args().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
@@ -293,6 +432,30 @@ pub fn run() {
             // Pre-warm overlay windows in background so WebView2 and event listeners are fully ready
             let _ = get_or_create_game_hud(app.handle());
             let _ = get_or_create_quick_popup(app.handle());
+            let _ = get_or_create_dictation_overlay(app.handle());
+
+            // Background idle watchdog: unloads local GGUF STT worker cleanly after configured idle timeout
+            {
+                let app_wd = app.handle().clone();
+                let settings_wd = settings_manager.clone();
+                std::thread::Builder::new()
+                    .name("local-asr-idle-watchdog".into())
+                    .spawn(move || loop {
+                        std::thread::sleep(std::time::Duration::from_secs(15));
+                        let timeout_secs = settings_wd.get().speech.model_unload_timeout_secs;
+                        if timeout_secs == 0 {
+                            continue;
+                        }
+                        let active_audio = app_wd
+                            .try_state::<Arc<speech::audio_capture::NativeAudioManager>>()
+                            .is_some_and(|m| m.is_recording() || m.is_continuous_active());
+                        if !active_audio {
+                            speech::transcribe_worker::get_transcribe_supervisor()
+                                .unload_if_idle(std::time::Duration::from_secs(timeout_secs));
+                        }
+                    })
+                    .ok();
+            }
 
             log::info!("[Startup::Setup] All backend setup completed in +{:?}. Main UI loop starting...", t_setup.elapsed());
             Ok(())
@@ -371,6 +534,10 @@ pub fn run() {
             commands::list_local_asr_devices,
             commands::inspect_local_gguf_model,
             commands::notify_dictation_processing_state,
+            commands::transcribe_audio_file,
+            commands::show_dictation_overlay,
+            commands::hide_dictation_overlay,
+            commands::cancel_dictation_session,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,
             commands::is_chrome_speech_available,

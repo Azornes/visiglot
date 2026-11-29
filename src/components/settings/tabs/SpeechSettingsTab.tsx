@@ -518,13 +518,103 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         )}
 
         <SettingRow
-          label={t('settings.speechRestoreClipboardLabel')}
-          description={t('settings.speechRestoreClipboardDesc')}
+          label={t('settings.speechPasteMethodLabel')}
+          description={t('settings.speechPasteMethodDesc')}
+          control={
+            <select
+              value={formData.speech.paste_method || 'ctrl_v'}
+              onChange={(e) => updateSetting('speech', 'paste_method', e.target.value)}
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-56"
+            >
+              <option value="ctrl_v">Ctrl+V ({t('settings.speechPasteClipboard')})</option>
+              <option value="ctrl_shift_v">Ctrl+Shift+V ({t('settings.speechPasteTerminal')})</option>
+              <option value="shift_insert">Shift+Insert</option>
+              <option value="direct">{t('settings.speechPasteDirect')}</option>
+              <option value="clipboard_only">{t('settings.speechPasteClipboardOnly')}</option>
+            </select>
+          }
+        />
+
+        {formData.speech.paste_method !== 'clipboard_only' && (
+          <SettingRow
+            label={t('settings.speechAutoSubmitLabel')}
+            description={t('settings.speechAutoSubmitDesc')}
+            control={
+              <Switch
+                checked={Boolean(formData.speech.auto_submit_after_paste)}
+                onChange={(val) => updateSetting('speech', 'auto_submit_after_paste', val)}
+              />
+            }
+          />
+        )}
+
+        {formData.speech.paste_method !== 'direct' &&
+          formData.speech.paste_method !== 'clipboard_only' && (
+            <SettingRow
+              label={t('settings.speechRestoreClipboardLabel')}
+              description={t('settings.speechRestoreClipboardDesc')}
+              control={
+                <Switch
+                  checked={formData.speech.restore_clipboard_after_paste ?? true}
+                  onChange={(val) => updateSetting('speech', 'restore_clipboard_after_paste', val)}
+                />
+              }
+            />
+          )}
+
+        <SettingRow
+          label={t('settings.speechDictationOverlayLabel')}
+          description={t('settings.speechDictationOverlayDesc')}
+          control={
+            <div className="flex items-center gap-2.5">
+              {(formData.speech.dictation_overlay_enabled ?? true) && (
+                <select
+                  value={formData.speech.dictation_overlay_position || 'bottom'}
+                  onChange={(e) =>
+                    updateSetting('speech', 'dictation_overlay_position', e.target.value)
+                  }
+                  className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2 py-1 text-xs text-[var(--fg)] w-32"
+                >
+                  <option value="bottom">{t('settings.speechOverlayBottom')}</option>
+                  <option value="top">{t('settings.speechOverlayTop')}</option>
+                </select>
+              )}
+              <Switch
+                checked={formData.speech.dictation_overlay_enabled ?? true}
+                onChange={(val) => updateSetting('speech', 'dictation_overlay_enabled', val)}
+              />
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechCancelEscapeLabel')}
+          description={t('settings.speechCancelEscapeDesc')}
           control={
             <Switch
-              checked={formData.speech.restore_clipboard_after_paste ?? true}
-              onChange={(val) => updateSetting('speech', 'restore_clipboard_after_paste', val)}
+              checked={formData.speech.cancel_dictation_on_escape ?? true}
+              onChange={(val) => updateSetting('speech', 'cancel_dictation_on_escape', val)}
             />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechModelUnloadTimeoutLabel')}
+          description={t('settings.speechModelUnloadTimeoutDesc')}
+          control={
+            <select
+              value={String(formData.speech.model_unload_timeout_secs ?? 300)}
+              onChange={(e) =>
+                updateSetting('speech', 'model_unload_timeout_secs', Number(e.target.value))
+              }
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
+            >
+              <option value="15">{t('settings.speechUnloadImmediately')}</option>
+              <option value="120">2 min</option>
+              <option value="300">5 min</option>
+              <option value="600">10 min</option>
+              <option value="0">{t('settings.speechUnloadNever')}</option>
+            </select>
           }
         />
 

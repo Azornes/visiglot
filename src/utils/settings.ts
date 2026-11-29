@@ -254,6 +254,12 @@ export function createDefaultAppSettings(
       preferred_languages: [],
       llm_post_process_enabled: false,
       llm_post_process_prompt: '',
+      paste_method: 'ctrl_v',
+      auto_submit_after_paste: false,
+      dictation_overlay_enabled: true,
+      dictation_overlay_position: 'bottom',
+      cancel_dictation_on_escape: true,
+      model_unload_timeout_secs: 300,
       ...overrides.speech,
     },
     tts: {

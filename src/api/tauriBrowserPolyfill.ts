@@ -795,6 +795,18 @@ export function installTauriBrowserPolyfill(): void {
         case 'notify_dictation_processing_state': {
           return null;
         }
+        case 'transcribe_audio_file': {
+          const lang = String(args.lang || 'en').toLowerCase();
+          if (lang.startsWith('pl')) {
+            return 'Przykładowa transkrypcja pliku audio z dysku.';
+          }
+          return 'Sample local audio file transcription preview.';
+        }
+        case 'show_dictation_overlay':
+        case 'hide_dictation_overlay':
+        case 'cancel_dictation_session': {
+          return null;
+        }
         case 'start_native_recording':
         case 'start_native_mic_test':
         case 'start_native_vad_continuous': {
