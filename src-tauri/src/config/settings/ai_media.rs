@@ -329,6 +329,16 @@ pub struct SpeechSettings {
     pub always_on_microphone: bool,
     #[serde(default = "default_true")]
     pub lazy_stream_close: bool,
+    #[serde(default)]
+    pub microphone_channel: Option<u16>,
+    #[serde(default)]
+    pub local_asr_device_index: Option<usize>,
+    #[serde(default)]
+    pub preferred_languages: Vec<String>,
+    #[serde(default = "default_false")]
+    pub llm_post_process_enabled: bool,
+    #[serde(default)]
+    pub llm_post_process_prompt: String,
 }
 
 fn default_crisper_whisper_mode() -> String {
@@ -384,6 +394,11 @@ impl Default for SpeechSettings {
             whisper_neighbor_matching: true,
             always_on_microphone: false,
             lazy_stream_close: true,
+            microphone_channel: None,
+            local_asr_device_index: None,
+            preferred_languages: Vec::new(),
+            llm_post_process_enabled: false,
+            llm_post_process_prompt: String::new(),
         }
     }
 }

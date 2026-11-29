@@ -7,6 +7,7 @@ import type {
   DictationHotkeyActionEvent,
   DynamicExtensionInfo,
   FullScreenCaptureResult,
+  GgufInspectResult,
   GrokWebStatus,
   HookProcessInfo,
   HookStatus,
@@ -32,6 +33,7 @@ import type {
   ProcessResourceMetrics,
   SystemFontFamily,
   TextCleanSettings,
+  TranscribeDeviceInfo,
   TtsAudioResult,
   ModelStatus,
   ModelDownloadProgress,
@@ -228,6 +230,20 @@ export const api = {
 
   async listNativeAudioDevices(): Promise<NativeAudioDevice[]> {
     return await invoke<NativeAudioDevice[]>('list_native_audio_devices');
+  },
+
+  async listLocalAsrDevices(): Promise<TranscribeDeviceInfo[]> {
+    return await invoke<TranscribeDeviceInfo[]>('list_local_asr_devices');
+  },
+
+  async inspectLocalGgufModel(modelId?: string): Promise<GgufInspectResult> {
+    return await invoke<GgufInspectResult>('inspect_local_gguf_model', {
+      modelId: modelId || null,
+    });
+  },
+
+  async notifyDictationProcessingState(busy: boolean): Promise<void> {
+    return await invoke<void>('notify_dictation_processing_state', { busy });
   },
 
   async startNativeRecording(lang: string, provider?: string): Promise<string> {

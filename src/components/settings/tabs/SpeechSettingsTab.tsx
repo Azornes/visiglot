@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Cpu, Download, HardDrive, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
-import type { AppSettings, CudaGpuInfo } from '../../../types';
+import type { AppSettings, CudaGpuInfo, GgufInspectResult, TranscribeDeviceInfo } from '../../../types';
 import { api } from '../../../api/tauri';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
 import { useTranslation } from '../../../i18n';
@@ -79,6 +79,12 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+  const [localAsrDevices, setLocalAsrDevices] = useState<TranscribeDeviceInfo[]>([]);
+  const [ggufMeta, setGgufMeta] = useState<GgufInspectResult | null>(null);
+  const [preferredLangsDraft, setPreferredLangsDraft] = useState<string | null>(null);
+
+  const preferredLangsValue =
+    preferredLangsDraft ?? (formData.speech.preferred_languages || []).join(', ');
 
   useEffect(() => {
     let active = true;
@@ -88,10 +94,43 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         if (active && Array.isArray(gpus)) setCudaGpus(gpus);
       })
       .catch(() => {});
+    void api
+      .listLocalAsrDevices()
+      .then((devs) => {
+        if (active && Array.isArray(devs)) setLocalAsrDevices(devs);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
+
+  const activeProviderLower = (formData.speech.active_provider || '').toLowerCase();
+  const isLocalGgufProvider =
+    activeProviderLower === 'local_gguf' ||
+    activeProviderLower === 'localgguf' ||
+    activeProviderLower === 'transcribe_cpp' ||
+    activeProviderLower === 'plugin:local_gguf';
+
+  useEffect(() => {
+    if (!isLocalGgufProvider) {
+      return;
+    }
+    let active = true;
+    void api
+      .inspectLocalGgufModel(formData.speech.local_asr_model || undefined)
+      .then((meta) => {
+        if (active) setGgufMeta(meta);
+      })
+      .catch(() => {
+        if (active) setGgufMeta(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isLocalGgufProvider, formData.speech.local_asr_model]);
+
+  const effectiveGgufMeta = isLocalGgufProvider ? ggufMeta : null;
 
   return (
     <div className="space-y-6">
@@ -152,6 +191,36 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         />
 
         <SettingRow
+          label={t('settings.speechMicChannelLabel')}
+          description={t('settings.speechMicChannelDesc')}
+          control={
+            <select
+              value={
+                formData.speech.microphone_channel === null ||
+                formData.speech.microphone_channel === undefined
+                  ? ''
+                  : String(formData.speech.microphone_channel)
+              }
+              onChange={(e) =>
+                updateSetting(
+                  'speech',
+                  'microphone_channel',
+                  e.target.value === '' ? null : Number(e.target.value)
+                )
+              }
+              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+            >
+              <option value="">{t('settings.speechMicChannelAuto')}</option>
+              {[0, 1, 2, 3].map((ch) => (
+                <option key={ch} value={String(ch)}>
+                  {t('settings.speechMicChannelN', { num: ch + 1 })}
+                </option>
+              ))}
+            </select>
+          }
+        />
+
+        <SettingRow
           label={t('settings.speechLanguageLabel')}
           description={t('settings.speechLanguageDesc')}
           control={
@@ -163,6 +232,31 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             />
           }
         />
+
+        {(formData.speech.language || 'auto') === 'auto' && (
+          <SettingRow
+            label={t('settings.speechPreferredLanguagesLabel')}
+            description={t('settings.speechPreferredLanguagesDesc')}
+            control={
+              <input
+                type="text"
+                value={preferredLangsValue}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setPreferredLangsDraft(raw);
+                  const parsed = raw
+                    .split(/[,\s;]+/)
+                    .map((s) => s.trim().toLowerCase())
+                    .filter(Boolean);
+                  updateSetting('speech', 'preferred_languages', parsed);
+                }}
+                onBlur={() => setPreferredLangsDraft(null)}
+                placeholder={t('settings.speechPreferredLanguagesPlaceholder')}
+                className="form-input bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-56"
+              />
+            }
+          />
+        )}
 
         {/* Contextual Speech-to-Text Status & Configuration Panel */}
         {(() => {
@@ -381,6 +475,48 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
+        {(localAsrDevices.length > 0 || effectiveGgufMeta) && (
+          <SettingRow
+            label={t('settings.speechLocalAsrDeviceIndexLabel')}
+            description={t('settings.speechLocalAsrDeviceIndexDesc')}
+            badge={
+              effectiveGgufMeta?.architecture ? (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+                  {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
+                  {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
+                  {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
+                </span>
+              ) : undefined
+            }
+            control={
+              <select
+                value={
+                  formData.speech.local_asr_device_index === null ||
+                  formData.speech.local_asr_device_index === undefined
+                    ? ''
+                    : String(formData.speech.local_asr_device_index)
+                }
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'local_asr_device_index',
+                    e.target.value === '' ? null : Number(e.target.value)
+                  )
+                }
+                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-60"
+              >
+                <option value="">{t('settings.speechLocalAsrDeviceIndexAuto')}</option>
+                {localAsrDevices.map((dev) => (
+                  <option key={dev.index} value={String(dev.index)}>
+                    #{dev.index}: {dev.name}
+                    {dev.memory_total_mb > 0 ? ` (${Math.round(dev.memory_total_mb / 1024)} GB)` : ''}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+        )}
+
         <SettingRow
           label={t('settings.speechRestoreClipboardLabel')}
           description={t('settings.speechRestoreClipboardDesc')}
@@ -469,6 +605,33 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             </div>
           }
         />
+
+        <SettingRow
+          label={t('settings.speechLlmPostProcessLabel')}
+          description={t('settings.speechLlmPostProcessDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.speech.llm_post_process_enabled)}
+              onChange={(val) => updateSetting('speech', 'llm_post_process_enabled', val)}
+            />
+          }
+        />
+
+        {formData.speech.llm_post_process_enabled && (
+          <SettingRow
+            label={t('settings.speechLlmPostProcessPromptLabel')}
+            description={t('settings.speechLlmPostProcessPromptDesc')}
+            control={
+              <textarea
+                rows={2}
+                value={formData.speech.llm_post_process_prompt || ''}
+                onChange={(e) => updateSetting('speech', 'llm_post_process_prompt', e.target.value)}
+                placeholder={t('settings.speechLlmPostProcessPromptPlaceholder')}
+                className="form-input bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-72 resize-y"
+              />
+            }
+          />
+        )}
       </SettingSection>
 
       <SettingSection title={t('settings.speechDiagnosticsSection')}>

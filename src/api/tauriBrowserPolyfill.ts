@@ -769,6 +769,32 @@ export function installTauriBrowserPolyfill(): void {
         case 'list_native_audio_devices': {
           return [{ id: 'default', name: 'Default Microphone (Preview)', is_default: true }];
         }
+        case 'list_local_asr_devices': {
+          return [
+            {
+              index: 0,
+              name: 'CPU',
+              description: 'CPU Fallback (Preview)',
+              kind: 'cpu',
+              device_id: null,
+              memory_total_mb: 0,
+              device_type: 1,
+            },
+          ];
+        }
+        case 'inspect_local_gguf_model': {
+          return {
+            architecture: 'cohere_asr',
+            name: 'Cohere Transcribe 03-2026 (Preview)',
+            supports_streaming: false,
+            supports_translate: false,
+            supports_vocabulary: true,
+            languages: ['en', 'pl', 'de', 'fr', 'es', 'ja', 'zh', 'ar'],
+          };
+        }
+        case 'notify_dictation_processing_state': {
+          return null;
+        }
         case 'start_native_recording':
         case 'start_native_mic_test':
         case 'start_native_vad_continuous': {

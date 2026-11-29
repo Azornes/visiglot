@@ -44,6 +44,11 @@ handy-keys = "0.3.5"
 earshot = "1.2.2"
 hound = "3.5.1"
 rubato = "5"
+rustfft = "6.4.0"
+symphonia = { version = "0.6.1", features = ["aac", "alac", "isomp4", "mkv", "mp3", "aiff", "flac", "ogg", "vorbis", "pcm", "wav"] }
+symphonia-opus = "0.1.3"
+whatlang = "0.16"
+isolang = "2"
 strsim = "0.11.0"
 natural = "0.5.0"
 libloading = "0.8"
@@ -66,6 +71,7 @@ windows = { version = "0.58", features = [
     "Win32_System_Com",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Shell",

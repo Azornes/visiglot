@@ -1,6 +1,9 @@
 pub mod audio_capture;
+pub mod audio_decode;
 pub mod chunking;
+pub mod gguf_meta;
 pub mod hotkey_coordinator;
+pub mod language_detection;
 pub mod native_plugin;
 pub mod post_process;
 pub mod trait_def;
@@ -20,10 +23,10 @@ use crate::config::settings::SpeechSettings;
 use crate::config::SettingsManager;
 use crate::python_backend::{AsrBackend, PythonBackendState, WhisperVerifyRequest};
 use native_plugin::NativePluginSpeech;
-use post_process::{post_process_text, PostProcessOptions};
+use post_process::{post_process_text, run_llm_speech_post_process, PostProcessOptions};
 use trait_def::SpeechProvider;
 use transcribe_ffi::find_silero_vad_model;
-use transcribe_worker::{decode_wav_to_16khz_mono, get_transcribe_supervisor};
+use transcribe_worker::get_transcribe_supervisor;
 
 pub struct SpeechManager {
     settings: Arc<SettingsManager>,
@@ -45,6 +48,13 @@ pub const SILERO_VAD_SPEC: LocalGgufModelSpec = LocalGgufModelSpec {
     filename: "silero-vad-v6.2-F32.gguf",
     url: "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf",
     sha256: "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
+};
+
+pub const VOXLINGUA_LANGID_SPEC: LocalGgufModelSpec = LocalGgufModelSpec {
+    id: "lang-id-voxlingua107-ecapa",
+    filename: "lang-id-voxlingua107-ecapa-Q8_0.gguf",
+    url: "https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf/resolve/main/lang-id-voxlingua107-ecapa-Q8_0.gguf",
+    sha256: "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a",
 };
 
 pub const CURATED_LOCAL_GGUF_MODELS: &[LocalGgufModelSpec] = &[
@@ -345,19 +355,13 @@ impl SpeechManager {
                 }
             };
 
-            let fmt_lower = format.trim().to_ascii_lowercase();
-            if fmt_lower != "wav" && !audio_bytes.starts_with(b"RIFF") {
-                return Err(format!(
-                    "Lokalny silnik GGUF wymaga formatu WAV PCM (otrzymano: '{}'). Włącz natywne nagrywanie w Ustawieniach mowy.",
-                    format
-                ));
-            }
-
-            let pcm = decode_wav_to_16khz_mono(audio_bytes)?;
+            let pcm = audio_decode::decode_audio_bytes_to_16khz_mono(audio_bytes, format)?;
             let supervisor = Arc::clone(get_transcribe_supervisor());
             let lang_clone = lang.to_string();
             let device = speech_settings.local_asr_device.clone();
+            let device_index = speech_settings.local_asr_device_index;
             let custom_words = speech_settings.custom_words.clone();
+            let preferred_languages = speech_settings.preferred_languages.clone();
             let silero_path = if speech_settings.vad_backend.eq_ignore_ascii_case("earshot") {
                 None
             } else {
@@ -365,14 +369,16 @@ impl SpeechManager {
             };
 
             let res = tokio::task::spawn_blocking(move || {
-                supervisor.transcribe_pcm_with_meta(
+                supervisor.transcribe_pcm_with_options(
                     runtime_dir.as_deref().map(Path::new),
                     silero_path.as_deref(),
                     &model_path,
                     &pcm,
                     &lang_clone,
                     &device,
+                    device_index,
                     &custom_words,
+                    &preferred_languages,
                 )
             })
             .await
@@ -384,12 +390,22 @@ impl SpeechManager {
             provider.transcribe(audio_bytes, format, lang).await?
         };
 
-        Ok(apply_speech_post_processing_with_prompted(
+        let cleaned = apply_speech_post_processing_with_prompted(
             &raw_text,
             lang,
             &speech_settings,
             custom_words_already_prompted,
-        ))
+        );
+        if speech_settings.llm_post_process_enabled {
+            let llm_settings = self.settings.get().llm;
+            return Ok(run_llm_speech_post_process(
+                &llm_settings,
+                &cleaned,
+                &speech_settings.llm_post_process_prompt,
+            )
+            .await);
+        }
+        Ok(cleaned)
     }
 
     async fn transcribe_via_runtime_asr(

@@ -509,6 +509,31 @@ pub(super) async fn download_model_impl(
                 }
             }
 
+            // 2b. Download VoxLingua107 ECAPA local spoken language ID model + verify SHA-256
+            let langid_spec = crate::speech::VOXLINGUA_LANGID_SPEC;
+            let target_langid = abs_dir.join(langid_spec.filename);
+            if !target_langid.is_file() {
+                download_file_with_progress(
+                    client,
+                    langid_spec.url,
+                    &target_langid,
+                    &engine,
+                    &resolved_model_id,
+                    &app_handle,
+                )
+                .await?;
+                let meta = DownloadMeta {
+                    app_handle: &app_handle,
+                    engine: &engine,
+                    model_id: &resolved_model_id,
+                };
+                emit_progress(&meta, langid_spec.filename, 0, 0, 99.5, "verifying", None);
+                if let Err(err) = verify_file_sha256(&target_langid, Some(langid_spec.sha256)) {
+                    let _ = std::fs::remove_file(&target_langid);
+                    return Err(err);
+                }
+            }
+
             // 3. Download the chosen GGUF ASR model weights + verify SHA-256
             let model_spec = crate::speech::resolve_local_gguf_spec(&resolved_model_id);
             let target_model = abs_dir.join(model_spec.filename);

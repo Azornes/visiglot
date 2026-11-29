@@ -5,10 +5,14 @@
 //! - Vocabulary echo hallucination guard
 //! - Whitespace and spacing normalization
 
+use std::time::Duration;
+
 use natural::phonetics::soundex;
 use regex::Regex;
 use std::sync::OnceLock;
 use strsim::levenshtein;
+
+use crate::config::settings::LlmSettings;
 
 fn build_match_key(word: &str) -> String {
     word.chars()
@@ -234,15 +238,36 @@ fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
     }
 }
 
-/// Removes filler words conservatively (universal fillers always, language-specific only when language is known).
+/// Detects ISO 639-1 language code from transcribed text using `whatlang` + `isolang`
+/// when confidence is high enough for safe language-gated filler removal.
+pub fn detect_text_language_iso1(text: &str) -> Option<String> {
+    if text.trim().chars().count() < 16 {
+        return None;
+    }
+    let info = whatlang::detect(text)?;
+    if !info.is_reliable() || info.confidence() < 0.75 {
+        return None;
+    }
+    let iso3 = info.lang().code();
+    let language = isolang::Language::from_639_3(iso3)?;
+    language.to_639_1().map(str::to_string)
+}
+
+/// Removes filler words conservatively (universal fillers always, language-specific when language is known or reliably detected via `whatlang`).
 pub fn remove_filler_words(text: &str, lang: &str) -> String {
     if text.trim().is_empty() {
         return text.to_string();
     }
 
     let mut fillers: Vec<&str> = UNIVERSAL_FILLER_WORDS.to_vec();
-    if !lang.trim().is_empty() && !lang.eq_ignore_ascii_case("auto") {
-        fillers.extend_from_slice(gated_filler_words_for_language(lang));
+    let effective_lang: Option<String> =
+        if !lang.trim().is_empty() && !lang.eq_ignore_ascii_case("auto") {
+            Some(lang.to_string())
+        } else {
+            detect_text_language_iso1(text)
+        };
+    if let Some(ref l) = effective_lang {
+        fillers.extend_from_slice(gated_filler_words_for_language(l));
     }
 
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -379,6 +404,112 @@ pub fn post_process_text(raw: &str, opts: &PostProcessOptions<'_>) -> String {
     }
 }
 
+/// Strips leading `<think>...</think>` reasoning blocks and invisible zero-width chars.
+pub fn clean_llm_post_process_output(raw: &str) -> String {
+    let trimmed = raw.trim_start();
+    let without_think = if let Some(rest) = trimmed.strip_prefix("<think>") {
+        if let Some(end) = rest.find("</think>") {
+            rest[end + "</think>".len()..].trim_start()
+        } else {
+            raw
+        }
+    } else {
+        raw
+    };
+    without_think
+        .replace(['\u{200B}', '\u{200C}', '\u{200D}', '\u{FEFF}'], "")
+        .trim()
+        .to_string()
+}
+
+/// Optional LLM post-processing pass for dictated text using Visiglot's configured LLM profile.
+/// Always falls back cleanly to `transcription` on empty response, missing configuration, or timeout.
+pub async fn run_llm_speech_post_process(
+    llm: &LlmSettings,
+    transcription: &str,
+    custom_prompt: &str,
+) -> String {
+    if transcription.trim().is_empty() {
+        return transcription.to_string();
+    }
+
+    let raw_url = llm.api_url.trim();
+    let base_url = if raw_url.is_empty() {
+        "https://api.openai.com/v1"
+    } else {
+        raw_url.trim_end_matches('/')
+    };
+    let endpoint = if base_url.ends_with("/chat/completions") {
+        base_url.to_string()
+    } else {
+        format!("{base_url}/chat/completions")
+    };
+    let model = if llm.model.trim().is_empty() {
+        "gpt-4o-mini"
+    } else {
+        llm.model.trim()
+    };
+
+    let is_local = base_url.contains("localhost") || base_url.contains("127.0.0.1");
+    if llm.api_key.trim().is_empty() && !is_local {
+        return transcription.to_string();
+    }
+
+    let system_prompt = if custom_prompt.trim().is_empty() {
+        "Clean up the speech-to-text transcription: fix punctuation, capitalization, and obvious grammar errors without changing the meaning, language, or adding commentary. Output only the cleaned text."
+    } else {
+        custom_prompt.trim()
+    };
+
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+    else {
+        return transcription.to_string();
+    };
+
+    let mut req = client.post(&endpoint);
+    let key = llm.api_key.trim();
+    if !key.is_empty() {
+        let auth = if key.to_ascii_lowercase().starts_with("bearer ") {
+            key.to_string()
+        } else {
+            format!("Bearer {key}")
+        };
+        req = req.header("Authorization", auth);
+    }
+
+    let payload = serde_json::json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": system_prompt },
+            { "role": "user", "content": transcription }
+        ],
+        "temperature": 0.1,
+        "max_tokens": llm.max_tokens.clamp(128, 4096),
+    });
+
+    let Ok(resp) = req.json(&payload).send().await else {
+        return transcription.to_string();
+    };
+    if !resp.status().is_success() {
+        return transcription.to_string();
+    }
+    let Ok(body) = resp.json::<serde_json::Value>().await else {
+        return transcription.to_string();
+    };
+    let Some(content) = body["choices"][0]["message"]["content"].as_str() else {
+        return transcription.to_string();
+    };
+
+    let cleaned = clean_llm_post_process_output(content);
+    if cleaned.is_empty() {
+        transcription.to_string()
+    } else {
+        cleaned
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +547,22 @@ mod tests {
         let vocab = vec!["Visiglot".into(), "Tauri".into(), "Silero".into(), "Parakeet".into()];
         assert!(echoes_vocabulary("Visiglot, Tauri, Silero, Parakeet", &vocab));
         assert!(!echoes_vocabulary("I am using Visiglot and Tauri to transcribe audio today", &vocab));
+    }
+
+    #[test]
+    fn cleans_think_blocks_and_invisible_chars_from_llm_output() {
+        assert_eq!(
+            clean_llm_post_process_output("<think>reasoning</think>\n\u{200B}Hello, world!\u{FEFF}"),
+            "Hello, world!"
+        );
+    }
+
+    #[test]
+    fn whatlang_detects_english_text_for_auto_filler_removal() {
+        let out = remove_filler_words(
+            "um I really think this speech recognition system works very well today",
+            "auto",
+        );
+        assert_eq!(out, "I really think this speech recognition system works very well today");
     }
 }
