@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 
+pub mod native_hf_downloader;
 pub mod native_inventory;
 mod process;
 mod protocol_types;
 
+pub use native_hf_downloader::{new_hf_download_state, NativeHfDownloadState};
 pub use protocol_types::*;
 
 pub type PythonBackendState = Arc<Mutex<PythonBackend>>;

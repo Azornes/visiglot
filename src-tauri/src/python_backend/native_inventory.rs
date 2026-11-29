@@ -150,6 +150,25 @@ pub fn resolve_hf_hub_cache_root(configured: Option<&Path>) -> Option<PathBuf> {
     None
 }
 
+pub fn default_writable_hf_hub_cache_root(
+    configured: Option<&Path>,
+    app_data_dir: &Path,
+) -> PathBuf {
+    if let Some(existing) = resolve_hf_hub_cache_root(configured) {
+        return existing;
+    }
+    if let Some(home) = dirs::home_dir() {
+        return home.join(".cache").join("huggingface").join("hub");
+    }
+    app_data_dir.join("hf_cache").join("hub")
+}
+
+pub fn resolve_hf_repo_id(backend: &str, reference: &str) -> Option<String> {
+    let catalog = load_catalog();
+    let resolved = resolve_alias(&catalog, backend.trim(), reference.trim());
+    is_valid_hf_repo_id(&resolved).then_some(resolved)
+}
+
 fn dir_size_bytes(path: &Path) -> u64 {
     if path.is_file() {
         return path.metadata().map(|m| m.len()).unwrap_or(0);
@@ -173,10 +192,28 @@ fn dir_size_bytes(path: &Path) -> u64 {
 }
 
 fn snapshot_has_files(snapshot: &Path) -> bool {
-    let Ok(mut entries) = fs::read_dir(snapshot) else {
+    let Ok(entries) = fs::read_dir(snapshot) else {
         return false;
     };
-    entries.any(|res| res.is_ok())
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if snapshot_has_files(&path) {
+                return true;
+            }
+            continue;
+        }
+        if path.is_file() {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase());
+            if !matches!(ext.as_deref(), Some("part" | "tmp")) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCacheEntry> {
@@ -573,8 +610,8 @@ pub fn native_model_inventory(
                 free_disk_bytes: None,
                 download_warning: None,
                 status: status.to_string(),
-                message: if !downloaded {
-                    Some("Python runtime is not installed yet; scanned local folders and Hugging Face cache directly.".to_string())
+                message: if !downloaded && repo_id.is_some() {
+                    Some("Ready to download directly from Hugging Face via native Rust.".to_string())
                 } else {
                     None
                 },
