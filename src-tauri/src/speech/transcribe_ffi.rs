@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use libloading::Library;
+use serde::{Deserialize, Serialize};
 
 use crate::speech::vad::{SpeechScorer, VadFrame, VoiceActivityDetector, SAMPLE_RATE};
 
@@ -26,6 +27,7 @@ pub const TRANSCRIBE_BACKEND_MASK_ALL: u32 = 0xFFFF_FFFF;
 pub const TRANSCRIBE_FEATURE_LONG_FORM: u32 = 2;
 pub const TRANSCRIBE_FEATURE_VOCABULARY: u32 = 7;
 pub const TRANSCRIBE_ROLE_ASR: u32 = 1 << 0;
+pub const TRANSCRIBE_ROLE_LANGID: u32 = 1 << 2;
 pub const TRANSCRIBE_ROLE_VAD: u32 = 1 << 3;
 pub const TRANSCRIBE_STREAM_COMMIT_AUTO: u32 = 0;
 
@@ -152,6 +154,63 @@ pub struct transcribe_vad_result {
     pub n_segments: i32,
 }
 
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_device_info {
+    pub struct_size: u64,
+    pub name: *const c_char,
+    pub description: *const c_char,
+    pub kind: *const c_char,
+    pub device_id: *const c_char,
+    pub memory_total: u64,
+    pub memory_free: u64,
+    pub device_type: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_langid_info {
+    pub struct_size: u64,
+    pub sample_rate: i32,
+    pub n_labels: i32,
+    pub min_audio_ms: i32,
+    pub max_audio_ms: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_langid_session_params {
+    pub struct_size: u64,
+    pub n_threads: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_langid_params {
+    pub struct_size: u64,
+    pub allowed: *const *const c_char,
+    pub n_allowed: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_langid_result {
+    pub struct_size: u64,
+    pub n_candidates: i32,
+    pub allowed_mass: f32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_langid_candidate {
+    pub struct_size: u64,
+    pub index: i32,
+    pub code: *const c_char,
+    pub name: *const c_char,
+    pub p: f32,
+    pub logit: f32,
+}
+
 // Compile-time ABI layout verification against transcribe.h v0.5.1
 const _: () = {
     assert!(std::mem::size_of::<transcribe_backend_init_params>() == 24);
@@ -165,6 +224,12 @@ const _: () = {
     assert!(std::mem::size_of::<transcribe_vad_info>() == 16);
     assert!(std::mem::size_of::<transcribe_vad_session_params>() == 16);
     assert!(std::mem::size_of::<transcribe_vad_result>() == 32);
+    assert!(std::mem::size_of::<transcribe_device_info>() == 64);
+    assert!(std::mem::size_of::<transcribe_langid_info>() == 24);
+    assert!(std::mem::size_of::<transcribe_langid_session_params>() == 16);
+    assert!(std::mem::size_of::<transcribe_langid_params>() == 24);
+    assert!(std::mem::size_of::<transcribe_langid_result>() == 16);
+    assert!(std::mem::size_of::<transcribe_langid_candidate>() == 40);
 };
 
 struct Symbols {
@@ -172,6 +237,10 @@ struct Symbols {
     status_string: unsafe extern "C" fn(c_int) -> *const c_char,
     backend_init_params_init: unsafe extern "C" fn(*mut transcribe_backend_init_params),
     init_backends_ex: unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32,
+    device_count: Option<unsafe extern "C" fn() -> c_int>,
+    device_get: Option<unsafe extern "C" fn(c_int) -> *mut c_void>,
+    device_info_init: Option<unsafe extern "C" fn(*mut transcribe_device_info)>,
+    device_get_info: Option<unsafe extern "C" fn(*mut c_void, *mut transcribe_device_info) -> u32>,
     model_load_params_init: unsafe extern "C" fn(*mut transcribe_model_load_params),
     model_load_file: unsafe extern "C" fn(*const c_char, *const transcribe_model_load_params, *mut *mut c_void) -> u32,
     model_free: unsafe extern "C" fn(*mut c_void),
@@ -205,6 +274,17 @@ struct Symbols {
     vad_stream_reset: unsafe extern "C" fn(*mut c_void),
     vad_get_result: unsafe extern "C" fn(*const c_void, *mut transcribe_vad_result) -> u32,
     vad_probs: unsafe extern "C" fn(*const c_void) -> *const f32,
+    langid_info_init: Option<unsafe extern "C" fn(*mut transcribe_langid_info)>,
+    langid_session_params_init: Option<unsafe extern "C" fn(*mut transcribe_langid_session_params)>,
+    langid_params_init: Option<unsafe extern "C" fn(*mut transcribe_langid_params)>,
+    langid_result_init: Option<unsafe extern "C" fn(*mut transcribe_langid_result)>,
+    langid_candidate_init: Option<unsafe extern "C" fn(*mut transcribe_langid_candidate)>,
+    langid_get_info: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_info) -> u32>,
+    langid_session_init: Option<unsafe extern "C" fn(*mut c_void, *const transcribe_langid_session_params, *mut *mut c_void) -> u32>,
+    langid_session_free: Option<unsafe extern "C" fn(*mut c_void)>,
+    langid_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_langid_params) -> u32>,
+    langid_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32>,
+    langid_get_candidate: Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32>,
 }
 
 unsafe impl Send for Symbols {}
@@ -250,7 +330,15 @@ pub fn find_runtime_dll(explicit_dir: Option<&Path>) -> Option<PathBuf> {
 
 /// Locates `silero-vad-v6.2-F32.gguf` on disk if downloaded.
 pub fn find_silero_vad_model(explicit_dir: Option<&Path>) -> Option<PathBuf> {
-    let name = "silero-vad-v6.2-F32.gguf";
+    find_gguf_asset_in_dirs("silero-vad-v6.2-F32.gguf", explicit_dir)
+}
+
+/// Locates `lang-id-voxlingua107-ecapa-Q8_0.gguf` on disk if downloaded.
+pub fn find_langid_model(explicit_dir: Option<&Path>) -> Option<PathBuf> {
+    find_gguf_asset_in_dirs("lang-id-voxlingua107-ecapa-Q8_0.gguf", explicit_dir)
+}
+
+fn find_gguf_asset_in_dirs(name: &str, explicit_dir: Option<&Path>) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(dir) = explicit_dir {
         candidates.push(dir.join(name));
@@ -268,6 +356,40 @@ pub fn find_silero_vad_model(explicit_dir: Option<&Path>) -> Option<PathBuf> {
         );
     }
     candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Returns `true` when running as an x64 Windows build under emulation on Windows-on-ARM64,
+/// where Vulkan compute drivers are unstable and CPU execution should be preferred.
+pub fn is_windows_x64_emulated_on_arm64() -> bool {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    {
+        static DETECTED: OnceLock<bool> = OnceLock::new();
+        *DETECTED.get_or_init(|| unsafe {
+            use windows::core::{s, w};
+            use windows::Win32::Foundation::{BOOL, HANDLE};
+            use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+            use windows::Win32::System::Threading::GetCurrentProcess;
+
+            type IsWow64Process2Fn = unsafe extern "system" fn(HANDLE, *mut u16, *mut u16) -> BOOL;
+            const IMAGE_FILE_MACHINE_ARM64: u16 = 0xaa64;
+
+            let Ok(kernel32) = GetModuleHandleW(w!("kernel32.dll")) else {
+                return false;
+            };
+            let Some(addr) = GetProcAddress(kernel32, s!("IsWow64Process2")) else {
+                return false;
+            };
+            let func: IsWow64Process2Fn = std::mem::transmute(addr);
+            let mut proc_machine = 0u16;
+            let mut native_machine = 0u16;
+            func(GetCurrentProcess(), &mut proc_machine, &mut native_machine).as_bool()
+                && native_machine == IMAGE_FILE_MACHINE_ARM64
+        })
+    }
+    #[cfg(not(all(target_os = "windows", target_arch = "x86_64")))]
+    {
+        false
+    }
 }
 
 fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String> {
@@ -292,10 +414,20 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
             }};
         }
 
+        macro_rules! opt_sym {
+            ($name:literal, $ty:ty) => {{
+                lib.get::<$ty>($name).ok().map(|s| *s)
+            }};
+        }
+
         Ok(Arc::new(Symbols {
             status_string: sym!(b"transcribe_status_string\0", unsafe extern "C" fn(c_int) -> *const c_char),
             backend_init_params_init: sym!(b"transcribe_backend_init_params_init\0", unsafe extern "C" fn(*mut transcribe_backend_init_params)),
             init_backends_ex: sym!(b"transcribe_init_backends_ex\0", unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32),
+            device_count: opt_sym!(b"transcribe_device_count\0", unsafe extern "C" fn() -> c_int),
+            device_get: opt_sym!(b"transcribe_device_get\0", unsafe extern "C" fn(c_int) -> *mut c_void),
+            device_info_init: opt_sym!(b"transcribe_device_info_init\0", unsafe extern "C" fn(*mut transcribe_device_info)),
+            device_get_info: opt_sym!(b"transcribe_device_get_info\0", unsafe extern "C" fn(*mut c_void, *mut transcribe_device_info) -> u32),
             model_load_params_init: sym!(b"transcribe_model_load_params_init\0", unsafe extern "C" fn(*mut transcribe_model_load_params)),
             model_load_file: sym!(b"transcribe_model_load_file\0", unsafe extern "C" fn(*const c_char, *const transcribe_model_load_params, *mut *mut c_void) -> u32),
             model_free: sym!(b"transcribe_model_free\0", unsafe extern "C" fn(*mut c_void)),
@@ -329,12 +461,24 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
             vad_stream_reset: sym!(b"transcribe_vad_stream_reset\0", unsafe extern "C" fn(*mut c_void)),
             vad_get_result: sym!(b"transcribe_vad_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_vad_result) -> u32),
             vad_probs: sym!(b"transcribe_vad_probs\0", unsafe extern "C" fn(*const c_void) -> *const f32),
+            langid_info_init: opt_sym!(b"transcribe_langid_info_init\0", unsafe extern "C" fn(*mut transcribe_langid_info)),
+            langid_session_params_init: opt_sym!(b"transcribe_langid_session_params_init\0", unsafe extern "C" fn(*mut transcribe_langid_session_params)),
+            langid_params_init: opt_sym!(b"transcribe_langid_params_init\0", unsafe extern "C" fn(*mut transcribe_langid_params)),
+            langid_result_init: opt_sym!(b"transcribe_langid_result_init\0", unsafe extern "C" fn(*mut transcribe_langid_result)),
+            langid_candidate_init: opt_sym!(b"transcribe_langid_candidate_init\0", unsafe extern "C" fn(*mut transcribe_langid_candidate)),
+            langid_get_info: opt_sym!(b"transcribe_langid_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_langid_info) -> u32),
+            langid_session_init: opt_sym!(b"transcribe_langid_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_langid_session_params, *mut *mut c_void) -> u32),
+            langid_session_free: opt_sym!(b"transcribe_langid_session_free\0", unsafe extern "C" fn(*mut c_void)),
+            langid_run: opt_sym!(b"transcribe_langid_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_langid_params) -> u32),
+            langid_get_result: opt_sym!(b"transcribe_langid_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32),
+            langid_get_candidate: opt_sym!(b"transcribe_langid_get_candidate\0", unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32),
             _lib: lib,
         }))
     });
 
     let syms = runtime_res.as_ref().map_err(|e| e.clone())?.clone();
 
+    let effective_cpu_only = cpu_only || is_windows_x64_emulated_on_arm64();
     let mut guard = BACKENDS_INIT_ONCE.lock().unwrap();
     if guard.is_none() {
         let dir_str = dll_path
@@ -347,7 +491,7 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
             let mut params = std::mem::zeroed::<transcribe_backend_init_params>();
             (syms.backend_init_params_init)(&mut params);
             params.artifact_dir = c_dir.as_ptr();
-            params.allowed_backends = if cpu_only {
+            params.allowed_backends = if effective_cpu_only {
                 TRANSCRIBE_BACKEND_MASK_CPU
             } else {
                 TRANSCRIBE_BACKEND_MASK_ALL
@@ -387,6 +531,58 @@ unsafe fn cstr_to_string(ptr: *const c_char) -> String {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TranscribeDeviceInfo {
+    pub index: usize,
+    pub name: String,
+    pub description: String,
+    pub kind: String,
+    pub device_id: Option<String>,
+    pub memory_total_mb: u64,
+    pub device_type: u32,
+}
+
+pub fn list_transcribe_devices(
+    dll_path: &Path,
+    cpu_only: bool,
+) -> Result<Vec<TranscribeDeviceInfo>, String> {
+    let syms = load_symbols(dll_path, cpu_only)?;
+    let (Some(count_fn), Some(get_fn), Some(init_fn), Some(info_fn)) = (
+        syms.device_count,
+        syms.device_get,
+        syms.device_info_init,
+        syms.device_get_info,
+    ) else {
+        return Ok(Vec::new());
+    };
+
+    unsafe {
+        let count = count_fn().max(0) as usize;
+        let mut out = Vec::with_capacity(count);
+        for i in 0..count {
+            let dev = get_fn(i as c_int);
+            if dev.is_null() {
+                continue;
+            }
+            let mut info = std::mem::zeroed::<transcribe_device_info>();
+            init_fn(&mut info);
+            if info_fn(dev, &mut info) == TRANSCRIBE_OK {
+                let dev_id = cstr_to_string(info.device_id);
+                out.push(TranscribeDeviceInfo {
+                    index: i,
+                    name: cstr_to_string(info.name),
+                    description: cstr_to_string(info.description),
+                    kind: cstr_to_string(info.kind),
+                    device_id: if dev_id.is_empty() { None } else { Some(dev_id) },
+                    memory_total_mb: info.memory_total / (1024 * 1024),
+                    device_type: info.device_type,
+                });
+            }
+        }
+        Ok(out)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LoadedModelMeta {
     pub backend: String,
@@ -421,18 +617,37 @@ impl Drop for TranscribeHandle {
 
 impl TranscribeHandle {
     pub fn load(dll_path: &Path, model_path: &Path, force_cpu: bool) -> Result<Self, String> {
-        let syms = load_symbols(dll_path, force_cpu)?;
+        Self::load_with_device(dll_path, model_path, force_cpu, None)
+    }
+
+    pub fn load_with_device(
+        dll_path: &Path,
+        model_path: &Path,
+        force_cpu: bool,
+        device_index: Option<usize>,
+    ) -> Result<Self, String> {
+        let effective_cpu = force_cpu || is_windows_x64_emulated_on_arm64();
+        let syms = load_symbols(dll_path, effective_cpu)?;
         let c_model = CString::new(model_path.to_string_lossy().as_ref())
             .map_err(|e| format!("Nieprawidłowa ścieżka modelu: {e}"))?;
 
         unsafe {
             let mut load_params = std::mem::zeroed::<transcribe_model_load_params>();
             (syms.model_load_params_init)(&mut load_params);
-            load_params.backend = if force_cpu {
+            load_params.backend = if effective_cpu {
                 TRANSCRIBE_BACKEND_CPU
             } else {
                 TRANSCRIBE_BACKEND_AUTO
             };
+            if !effective_cpu
+                && let Some(idx) = device_index
+                && let Some(get_dev) = syms.device_get
+            {
+                let dev = get_dev(idx as c_int);
+                if !dev.is_null() {
+                    load_params.device = dev;
+                }
+            }
 
             let mut model: *mut c_void = std::ptr::null_mut();
             let st = (syms.model_load_file)(c_model.as_ptr(), &load_params, &mut model);
@@ -842,6 +1057,153 @@ impl SpeechScorer for SileroVad {
             }
             let slice = std::slice::from_raw_parts(ptr, res.n_probs as usize);
             Ok(slice.to_vec())
+        }
+    }
+}
+
+/// Spoken language classifier backed by `transcribe.dll` + `lang-id-voxlingua107-ecapa-Q8_0.gguf` on CPU.
+pub struct LangIdHandle {
+    syms: Arc<Symbols>,
+    model: *mut c_void,
+    session: *mut c_void,
+}
+
+unsafe impl Send for LangIdHandle {}
+
+impl Drop for LangIdHandle {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.session.is_null()
+                && let Some(free_fn) = self.syms.langid_session_free
+            {
+                free_fn(self.session);
+            }
+            if !self.model.is_null() {
+                (self.syms.model_free)(self.model);
+            }
+        }
+    }
+}
+
+impl LangIdHandle {
+    pub fn load(dll_path: &Path, model_path: &Path) -> Result<Self, String> {
+        let syms = load_symbols(dll_path, false)?;
+        let (Some(info_init), Some(get_info), Some(sess_params_init), Some(sess_init)) = (
+            syms.langid_info_init,
+            syms.langid_get_info,
+            syms.langid_session_params_init,
+            syms.langid_session_init,
+        ) else {
+            return Err("Zainstalowana biblioteka transcribe.dll nie obsługuje LangID".to_string());
+        };
+        let c_model = CString::new(model_path.to_string_lossy().as_ref())
+            .map_err(|e| format!("Nieprawidłowa ścieżka LangID: {e}"))?;
+
+        unsafe {
+            let mut load_params = std::mem::zeroed::<transcribe_model_load_params>();
+            (syms.model_load_params_init)(&mut load_params);
+            load_params.backend = TRANSCRIBE_BACKEND_CPU;
+
+            let mut model: *mut c_void = std::ptr::null_mut();
+            let st = (syms.model_load_file)(c_model.as_ptr(), &load_params, &mut model);
+            if st != TRANSCRIBE_OK || model.is_null() {
+                return Err(format!(
+                    "Nie udało się załadować LangID {}: {}",
+                    model_path.display(),
+                    status_to_str(&syms, st)
+                ));
+            }
+            if ((syms.model_roles)(model) & TRANSCRIBE_ROLE_LANGID) == 0 {
+                (syms.model_free)(model);
+                return Err("Model nie obsługuje roli LangID".to_string());
+            }
+
+            let mut info = std::mem::zeroed::<transcribe_langid_info>();
+            info_init(&mut info);
+            let _ = get_info(model, &mut info);
+
+            let mut sess_params = std::mem::zeroed::<transcribe_langid_session_params>();
+            sess_params_init(&mut sess_params);
+            sess_params.n_threads = 2;
+
+            let mut session: *mut c_void = std::ptr::null_mut();
+            let st = sess_init(model, &sess_params, &mut session);
+            if st != TRANSCRIBE_OK || session.is_null() {
+                (syms.model_free)(model);
+                return Err(format!(
+                    "Nie udało się utworzyć sesji LangID: {}",
+                    status_to_str(&syms, st)
+                ));
+            }
+
+            Ok(Self {
+                syms,
+                model,
+                session,
+            })
+        }
+    }
+
+    pub fn identify(&self, pcm: &[f32], allowed: &[String]) -> Result<Option<(String, f32)>, String> {
+        let (
+            Some(params_init),
+            Some(result_init),
+            Some(cand_init),
+            Some(run_fn),
+            Some(get_result),
+            Some(get_cand),
+        ) = (
+            self.syms.langid_params_init,
+            self.syms.langid_result_init,
+            self.syms.langid_candidate_init,
+            self.syms.langid_run,
+            self.syms.langid_get_result,
+            self.syms.langid_get_candidate,
+        )
+        else {
+            return Ok(None);
+        };
+
+        let c_allowed: Vec<CString> = allowed
+            .iter()
+            .filter_map(|s| {
+                let t = s.trim();
+                if t.is_empty() { None } else { CString::new(t).ok() }
+            })
+            .collect();
+        let ptr_allowed: Vec<*const c_char> = c_allowed.iter().map(|s| s.as_ptr()).collect();
+
+        unsafe {
+            let mut params = std::mem::zeroed::<transcribe_langid_params>();
+            params_init(&mut params);
+            if !ptr_allowed.is_empty() {
+                params.allowed = ptr_allowed.as_ptr();
+                params.n_allowed = ptr_allowed.len() as i32;
+            }
+
+            let st = run_fn(self.session, pcm.as_ptr(), pcm.len() as c_int, &params);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_langid_run błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+
+            let mut res = std::mem::zeroed::<transcribe_langid_result>();
+            result_init(&mut res);
+            if get_result(self.session, &mut res) != TRANSCRIBE_OK || res.n_candidates <= 0 {
+                return Ok(None);
+            }
+
+            let mut cand = std::mem::zeroed::<transcribe_langid_candidate>();
+            cand_init(&mut cand);
+            if get_cand(self.session, 0, &mut cand) == TRANSCRIBE_OK {
+                let code = cstr_to_string(cand.code);
+                if !code.is_empty() {
+                    return Ok(Some((code, cand.p)));
+                }
+            }
+            Ok(None)
         }
     }
 }

@@ -17,8 +17,12 @@ use rubato::{Fft, FixedSync, Indexing, Resampler};
 use serde::{Deserialize, Serialize};
 
 use crate::speech::chunking::{chunk_audio, join_transcripts, MAX_CHUNK_SAMPLES};
+use crate::speech::language_detection::{detect_spoken_language_voxlingua, speech_head};
 use crate::speech::post_process::echoes_vocabulary;
-use crate::speech::transcribe_ffi::{find_runtime_dll, SileroVad, TranscribeHandle};
+use crate::speech::transcribe_ffi::{
+    find_runtime_dll, is_windows_x64_emulated_on_arm64, list_transcribe_devices, SileroVad,
+    TranscribeDeviceInfo, TranscribeHandle,
+};
 use crate::speech::vad::{EarshotVad, SpeechScorer, SAMPLE_RATE};
 
 pub const WORKER_FLAG: &str = "--transcribe-worker";
@@ -67,11 +71,13 @@ impl Deadlines {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct LoadedModelCaps {
     pub supports_streaming: bool,
     pub supports_long_form: bool,
     pub supports_vocabulary: bool,
+    pub supports_language_detect: bool,
+    pub languages: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +93,8 @@ enum WorkerReq {
         dll_path: String,
         model_path: String,
         force_cpu: bool,
+        #[serde(default)]
+        device_index: Option<usize>,
     },
     TranscribeBatch {
         n_samples: usize,
@@ -113,6 +121,10 @@ enum WorkerResp {
         supports_streaming: bool,
         supports_long_form: bool,
         supports_vocabulary: bool,
+        #[serde(default)]
+        supports_language_detect: bool,
+        #[serde(default)]
+        languages: Vec<String>,
     },
     Transcript {
         text: String,
@@ -217,12 +229,14 @@ pub fn run_worker_stdio_loop() -> i32 {
                 dll_path,
                 model_path,
                 force_cpu,
+                device_index,
             } => {
                 handle = None;
-                match TranscribeHandle::load(
+                match TranscribeHandle::load_with_device(
                     Path::new(&dll_path),
                     Path::new(&model_path),
                     force_cpu || cpu_only,
+                    device_index,
                 ) {
                     Ok(h) => {
                         let meta = h.meta.clone();
@@ -232,6 +246,8 @@ pub fn run_worker_stdio_loop() -> i32 {
                             supports_streaming: meta.supports_streaming,
                             supports_long_form: meta.supports_long_form,
                             supports_vocabulary: meta.supports_vocabulary,
+                            supports_language_detect: meta.supports_language_detect,
+                            languages: meta.languages,
                         }
                     }
                     Err(message) => WorkerResp::Error { message },
@@ -343,7 +359,10 @@ struct LiveWorker {
     supports_streaming: bool,
     supports_long_form: bool,
     supports_vocabulary: bool,
+    supports_language_detect: bool,
+    languages: Vec<String>,
     force_cpu: bool,
+    device_index: Option<usize>,
 }
 
 impl LiveWorker {
@@ -351,6 +370,7 @@ impl LiveWorker {
         dll_path: &Path,
         model_path: &Path,
         force_cpu: bool,
+        device_index: Option<usize>,
         cancel_epoch: &AtomicU64,
         mark: u64,
         active_pid: &AtomicU32,
@@ -446,7 +466,10 @@ impl LiveWorker {
             supports_streaming: false,
             supports_long_form: false,
             supports_vocabulary: false,
+            supports_language_detect: false,
+            languages: Vec::new(),
             force_cpu,
+            device_index,
         };
 
         let resp = worker.request_with_deadline(
@@ -454,6 +477,7 @@ impl LiveWorker {
                 dll_path: dll_path.to_string_lossy().to_string(),
                 model_path: model_path.to_string_lossy().to_string(),
                 force_cpu,
+                device_index,
             },
             None,
             LOAD_TIMEOUT,
@@ -467,11 +491,15 @@ impl LiveWorker {
                 supports_streaming,
                 supports_long_form,
                 supports_vocabulary,
+                supports_language_detect,
+                languages,
             } => {
                 worker.backend = backend;
                 worker.supports_streaming = supports_streaming;
                 worker.supports_long_form = supports_long_form;
                 worker.supports_vocabulary = supports_vocabulary;
+                worker.supports_language_detect = supports_language_detect;
+                worker.languages = languages;
                 Ok(worker)
             }
             WorkerResp::Error { message } => Err(WorkerCallError::WorkerLost(message)),
@@ -570,8 +598,17 @@ impl LiveWorker {
         })
     }
 
-    fn matches(&self, dll_path: &Path, model_path: &Path, force_cpu: bool) -> bool {
-        self.dll_path == dll_path && self.model_path == model_path && self.force_cpu == force_cpu
+    fn matches(
+        &self,
+        dll_path: &Path,
+        model_path: &Path,
+        force_cpu: bool,
+        device_index: Option<usize>,
+    ) -> bool {
+        self.dll_path == dll_path
+            && self.model_path == model_path
+            && self.force_cpu == force_cpu
+            && self.device_index == device_index
     }
 }
 
@@ -668,13 +705,20 @@ impl TranscribeSupervisor {
         dll_path: &Path,
         model_path: &Path,
         force_cpu: bool,
+        device_index: Option<usize>,
         mark: u64,
     ) -> Result<&'a mut LiveWorker, WorkerCallError> {
         if self.is_cancelled_since(mark) {
             return Err(WorkerCallError::Cancelled);
         }
+        let effective_force_cpu = force_cpu || is_windows_x64_emulated_on_arm64();
+        let effective_device_idx = if effective_force_cpu {
+            None
+        } else {
+            device_index
+        };
         let needs_respawn = match guard.as_mut() {
-            Some(w) if w.matches(dll_path, model_path, force_cpu) => {
+            Some(w) if w.matches(dll_path, model_path, effective_force_cpu, effective_device_idx) => {
                 matches!(w.child.try_wait(), Ok(Some(_)) | Err(_))
             }
             _ => true,
@@ -684,22 +728,38 @@ impl TranscribeSupervisor {
             let spawned = LiveWorker::spawn(
                 dll_path,
                 model_path,
-                force_cpu,
+                effective_force_cpu,
+                effective_device_idx,
                 &self.cancel_epoch,
                 mark,
                 &self.active_pid,
             )?;
             log::info!(
-                "[TranscribeSupervisor] Loaded '{}' on backend '{}' (streaming={}, long_form={}, vocab={})",
+                "[TranscribeSupervisor] Loaded '{}' on backend '{}' (streaming={}, long_form={}, vocab={}, lang_detect={})",
                 model_path.display(),
                 spawned.backend,
                 spawned.supports_streaming,
                 spawned.supports_long_form,
-                spawned.supports_vocabulary
+                spawned.supports_vocabulary,
+                spawned.supports_language_detect
             );
             *guard = Some(spawned);
         }
         Ok(guard.as_mut().unwrap())
+    }
+
+    pub fn list_devices(
+        &self,
+        runtime_dir: Option<&Path>,
+        cpu_only: bool,
+    ) -> Result<Vec<TranscribeDeviceInfo>, String> {
+        let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
+            "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
+        })?;
+        let force_cpu = cpu_only
+            || self.gpu_unavailable.load(Ordering::Acquire)
+            || is_windows_x64_emulated_on_arm64();
+        list_transcribe_devices(&dll_path, force_cpu)
     }
 
     pub fn model_capabilities(
@@ -708,17 +768,31 @@ impl TranscribeSupervisor {
         model_path: &Path,
         device_pref: &str,
     ) -> Option<LoadedModelCaps> {
+        self.model_capabilities_with_device(runtime_dir, model_path, device_pref, None)
+    }
+
+    pub fn model_capabilities_with_device(
+        &self,
+        runtime_dir: Option<&Path>,
+        model_path: &Path,
+        device_pref: &str,
+        device_index: Option<usize>,
+    ) -> Option<LoadedModelCaps> {
         let dll_path = find_runtime_dll(runtime_dir)?;
         let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire);
+            || self.gpu_unavailable.load(Ordering::Acquire)
+            || is_windows_x64_emulated_on_arm64();
         let mark = self.cancel_mark();
         let mut guard = self.worker.lock().unwrap();
-        match self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, mark) {
-            Ok(w) => Some(LoadedModelCaps {
-                supports_streaming: w.supports_streaming,
-                supports_long_form: w.supports_long_form,
-                supports_vocabulary: w.supports_vocabulary,
-            }),
+        let to_caps = |w: &LiveWorker| LoadedModelCaps {
+            supports_streaming: w.supports_streaming,
+            supports_long_form: w.supports_long_form,
+            supports_vocabulary: w.supports_vocabulary,
+            supports_language_detect: w.supports_language_detect,
+            languages: w.languages.clone(),
+        };
+        match self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, device_index, mark) {
+            Ok(w) => Some(to_caps(w)),
             Err(err) if !force_cpu && err.is_worker_lost() => {
                 log::warn!(
                     "[TranscribeSupervisor] GPU load failed during capability probe ({}), retrying on CPU",
@@ -726,13 +800,9 @@ impl TranscribeSupervisor {
                 );
                 self.gpu_unavailable.store(true, Ordering::Release);
                 *guard = None;
-                self.ensure_worker(&mut guard, &dll_path, model_path, true, mark)
+                self.ensure_worker(&mut guard, &dll_path, model_path, true, None, mark)
                     .ok()
-                    .map(|w| LoadedModelCaps {
-                        supports_streaming: w.supports_streaming,
-                        supports_long_form: w.supports_long_form,
-                        supports_vocabulary: w.supports_vocabulary,
-                    })
+                    .map(|w| to_caps(w))
             }
             Err(_) => None,
         }
@@ -756,16 +826,36 @@ impl TranscribeSupervisor {
         device_pref: &str,
         vocabulary: &[String],
     ) -> Result<bool, String> {
+        self.stream_begin_with_device(runtime_dir, model_path, lang, device_pref, None, vocabulary)
+    }
+
+    pub fn stream_begin_with_device(
+        &self,
+        runtime_dir: Option<&Path>,
+        model_path: &Path,
+        lang: &str,
+        device_pref: &str,
+        device_index: Option<usize>,
+        vocabulary: &[String],
+    ) -> Result<bool, String> {
         self.touch();
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
         let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire);
+            || self.gpu_unavailable.load(Ordering::Acquire)
+            || is_windows_x64_emulated_on_arm64();
         let mark = self.cancel_mark();
 
         let mut guard = self.worker.lock().unwrap();
-        let worker = match self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, mark) {
+        let worker = match self.ensure_worker(
+            &mut guard,
+            &dll_path,
+            model_path,
+            force_cpu,
+            device_index,
+            mark,
+        ) {
             Ok(w) => w,
             Err(err) if !force_cpu && err.is_worker_lost() => {
                 log::warn!(
@@ -774,7 +864,7 @@ impl TranscribeSupervisor {
                 );
                 self.gpu_unavailable.store(true, Ordering::Release);
                 *guard = None;
-                self.ensure_worker(&mut guard, &dll_path, model_path, true, mark)
+                self.ensure_worker(&mut guard, &dll_path, model_path, true, None, mark)
                     .map_err(WorkerCallError::into_message)?
             }
             Err(err) => return Err(err.into_message()),
@@ -919,6 +1009,34 @@ impl TranscribeSupervisor {
         device_pref: &str,
         vocabulary: &[String],
     ) -> Result<BatchTranscribeResult, String> {
+        self.transcribe_pcm_with_options(
+            runtime_dir,
+            silero_path,
+            model_path,
+            pcm,
+            lang,
+            device_pref,
+            None,
+            vocabulary,
+            &[],
+        )
+    }
+
+    /// Runs batch transcription with optional GPU device index, VoxLingua107 auto language
+    /// detection (constrained by `preferred_languages`), and VAD-guided chunking.
+    #[allow(clippy::too_many_arguments)]
+    pub fn transcribe_pcm_with_options(
+        &self,
+        runtime_dir: Option<&Path>,
+        silero_path: Option<&Path>,
+        model_path: &Path,
+        pcm: &[f32],
+        lang: &str,
+        device_pref: &str,
+        device_index: Option<usize>,
+        vocabulary: &[String],
+        preferred_languages: &[String],
+    ) -> Result<BatchTranscribeResult, String> {
         self.touch();
         if pcm.is_empty() {
             return Ok(BatchTranscribeResult {
@@ -931,10 +1049,59 @@ impl TranscribeSupervisor {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
         let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire);
+            || self.gpu_unavailable.load(Ordering::Acquire)
+            || is_windows_x64_emulated_on_arm64();
 
-        let caps = self.model_capabilities(runtime_dir, model_path, device_pref);
-        let skip_chunking = caps.is_some_and(|c| c.supports_long_form || c.supports_streaming);
+        let caps =
+            self.model_capabilities_with_device(runtime_dir, model_path, device_pref, device_index);
+        let skip_chunking = caps
+            .as_ref()
+            .is_some_and(|c| c.supports_long_form || c.supports_streaming);
+
+        // Identify spoken language locally with VoxLingua107 when `auto` is active and either
+        // the ASR model lacks built-in language detection (e.g. Canary/Parakeet) or the user
+        // constrained candidate spoken languages via `preferred_languages`.
+        let mut effective_lang = lang.to_string();
+        let is_auto = lang.trim().is_empty() || lang.eq_ignore_ascii_case("auto");
+        if is_auto
+            && (!caps.as_ref().is_some_and(|c| c.supports_language_detect)
+                || !preferred_languages.is_empty())
+        {
+            let speech_slice = {
+                let target = SAMPLE_RATE * 5;
+                let mut collected = if let Some(sp) = silero_path
+                    && let Ok(mut vad) = SileroVad::new(&dll_path, sp, 0.3)
+                {
+                    speech_head(&mut vad, pcm, target).unwrap_or_default()
+                } else {
+                    let mut vad = EarshotVad::new(0.5);
+                    speech_head(&mut vad, pcm, target).unwrap_or_default()
+                };
+                if collected.len() < SAMPLE_RATE / 2 && !pcm.is_empty() {
+                    collected = pcm[..pcm.len().min(target)].to_vec();
+                }
+                collected
+            };
+            if let Some((det_code, _prob)) =
+                detect_spoken_language_voxlingua(runtime_dir, &speech_slice, preferred_languages)
+            {
+                let supported_by_model = caps.as_ref().is_none_or(|c| {
+                    c.languages.is_empty()
+                        || c.languages.iter().any(|l| {
+                            l.eq_ignore_ascii_case(&det_code)
+                                || det_code
+                                    .split(['-', '_'])
+                                    .next()
+                                    .is_some_and(|base| l.eq_ignore_ascii_case(base))
+                        })
+                });
+                if supported_by_model {
+                    effective_lang = det_code;
+                }
+            } else if preferred_languages.len() == 1 {
+                effective_lang = preferred_languages[0].clone();
+            }
+        }
 
         let chunks: Vec<Vec<f32>> = if !skip_chunking && pcm.len() > MAX_CHUNK_SAMPLES {
             let dll_clone = dll_path.clone();
@@ -960,12 +1127,13 @@ impl TranscribeSupervisor {
             if self.is_cancelled_since(mark) {
                 return Err("Transkrypcja została anulowana".to_string());
             }
-            let chunk_res = self.transcribe_chunk_with_mark(
+            let chunk_res = self.transcribe_chunk_with_device_and_mark(
                 &dll_path,
                 model_path,
                 &chunk,
-                lang,
+                &effective_lang,
                 force_cpu,
+                device_index,
                 vocabulary,
                 mark,
             )?;
@@ -992,9 +1160,35 @@ impl TranscribeSupervisor {
         vocabulary: &[String],
         mark: u64,
     ) -> Result<BatchTranscribeResult, String> {
+        self.transcribe_chunk_with_device_and_mark(
+            dll_path,
+            model_path,
+            pcm,
+            lang,
+            force_cpu,
+            None,
+            vocabulary,
+            mark,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn transcribe_chunk_with_device_and_mark(
+        &self,
+        dll_path: &Path,
+        model_path: &Path,
+        pcm: &[f32],
+        lang: &str,
+        force_cpu: bool,
+        device_index: Option<usize>,
+        vocabulary: &[String],
+        mark: u64,
+    ) -> Result<BatchTranscribeResult, String> {
         let attempt = |cpu_flag: bool| -> Result<BatchTranscribeResult, WorkerCallError> {
             let mut guard = self.worker.lock().unwrap();
-            let worker = self.ensure_worker(&mut guard, dll_path, model_path, cpu_flag, mark)?;
+            let eff_dev = if cpu_flag { None } else { device_index };
+            let worker =
+                self.ensure_worker(&mut guard, dll_path, model_path, cpu_flag, eff_dev, mark)?;
             let uses_vocab = worker.supports_vocabulary && !vocabulary.is_empty();
             let deadline = Deadlines::for_device(!worker.force_cpu).run(pcm.len());
             let resp = worker.request_with_deadline(

@@ -4,6 +4,7 @@
 //! VU level events, live streaming + live long-form chunking to `TranscribeSupervisor`, and
 //! continuous VAD utterance emission.
 
+use std::f32::consts::PI;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use handy_recorder::{AudioChunk, Channels, EndReason, ErrorKind, Recorder, RecorderConfig, Sink};
+use rustfft::{num_complex::Complex, Fft, FftPlanner};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
@@ -115,36 +117,115 @@ fn win_set_system_mute(_mute: bool) -> Option<bool> {
     None
 }
 
-fn compute_bands_and_levels(samples: &[f32]) -> (f32, f32, Vec<f32>) {
-    if samples.is_empty() {
-        return (0.0, 0.0, vec![0.0; 12]);
-    }
-    let mut sum_sq = 0.0f32;
-    let mut peak = 0.0f32;
-    for &s in samples {
-        let a = s.abs();
-        sum_sq += s * s;
-        if a > peak {
-            peak = a;
-        }
-    }
-    let rms = (sum_sq / samples.len() as f32).sqrt();
+const FFT_WINDOW_SIZE: usize = 512;
+const FFT_BUCKETS: usize = 12;
 
-    let buckets = 12usize;
-    let mut bands = Vec::with_capacity(buckets);
-    let step = (samples.len() / buckets).max(1);
-    for b in 0..buckets {
-        let start = b * step;
-        let end = ((b + 1) * step).min(samples.len());
-        if start >= end {
-            bands.push(0.0);
-        } else {
-            let slice = &samples[start..end];
-            let s_rms = (slice.iter().map(|x| x * x).sum::<f32>() / slice.len() as f32).sqrt();
-            bands.push((s_rms * 6.0).clamp(0.0, 1.0));
+struct AudioVisualiser {
+    fft: Arc<dyn Fft<f32>>,
+    hann_window: Vec<f32>,
+    fft_input: Vec<Complex<f32>>,
+    fft_scratch: Vec<Complex<f32>>,
+    sample_buf: Vec<f32>,
+    noise_floor: [f32; FFT_BUCKETS],
+    bucket_ranges: [(usize, usize); FFT_BUCKETS],
+}
+
+impl AudioVisualiser {
+    fn new() -> Self {
+        let mut planner = FftPlanner::<f32>::new();
+        let fft = planner.plan_fft_forward(FFT_WINDOW_SIZE);
+        let scratch_len = fft.get_inplace_scratch_len();
+        let hann_window: Vec<f32> = (0..FFT_WINDOW_SIZE)
+            .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f32 / (FFT_WINDOW_SIZE - 1) as f32).cos()))
+            .collect();
+
+        // Log-spaced bins across ~125 Hz .. 6000 Hz at 16 kHz sample rate
+        let freq_min = 125.0f32;
+        let freq_max = 6000.0f32;
+        let bin_hz = SAMPLE_RATE as f32 / FFT_WINDOW_SIZE as f32;
+        let max_bin = FFT_WINDOW_SIZE / 2;
+        let mut bucket_ranges = [(1usize, 2usize); FFT_BUCKETS];
+        for (i, slot) in bucket_ranges.iter_mut().enumerate() {
+            let f_lo = freq_min * (freq_max / freq_min).powf(i as f32 / FFT_BUCKETS as f32);
+            let f_hi = freq_min * (freq_max / freq_min).powf((i + 1) as f32 / FFT_BUCKETS as f32);
+            let b_lo = ((f_lo / bin_hz).floor() as usize).clamp(1, max_bin - 1);
+            let b_hi = ((f_hi / bin_hz).ceil() as usize).clamp(b_lo + 1, max_bin);
+            *slot = (b_lo, b_hi);
+        }
+
+        Self {
+            fft,
+            hann_window,
+            fft_input: vec![Complex::new(0.0, 0.0); FFT_WINDOW_SIZE],
+            fft_scratch: vec![Complex::new(0.0, 0.0); scratch_len],
+            sample_buf: Vec::with_capacity(FFT_WINDOW_SIZE * 2),
+            noise_floor: [-68.0; FFT_BUCKETS],
+            bucket_ranges,
         }
     }
-    (rms.clamp(0.0, 1.0), peak.clamp(0.0, 1.0), bands)
+
+    fn feed(&mut self, samples: &[f32]) {
+        self.sample_buf.extend_from_slice(samples);
+        if self.sample_buf.len() > FFT_WINDOW_SIZE * 2 {
+            let drain = self.sample_buf.len() - FFT_WINDOW_SIZE;
+            self.sample_buf.drain(..drain);
+        }
+    }
+
+    fn compute_bands_and_levels(&mut self, latest: &[f32]) -> (f32, f32, Vec<f32>) {
+        if latest.is_empty() {
+            return (0.0, 0.0, vec![0.0; FFT_BUCKETS]);
+        }
+        let mut sum_sq = 0.0f32;
+        let mut peak = 0.0f32;
+        for &s in latest {
+            let a = s.abs();
+            sum_sq += s * s;
+            if a > peak {
+                peak = a;
+            }
+        }
+        let rms = (sum_sq / latest.len() as f32).sqrt();
+
+        for slot in &mut self.fft_input {
+            *slot = Complex::new(0.0, 0.0);
+        }
+        let available = self.sample_buf.len().min(FFT_WINDOW_SIZE);
+        let offset = FFT_WINDOW_SIZE - available;
+        let src_start = self.sample_buf.len() - available;
+        for (i, &sample) in self.sample_buf[src_start..].iter().enumerate() {
+            let idx = offset + i;
+            self.fft_input[idx] = Complex::new(sample * self.hann_window[idx], 0.0);
+        }
+
+        self.fft
+            .process_with_scratch(&mut self.fft_input, &mut self.fft_scratch);
+
+        let db_min = -68.0f32;
+        let db_max = -30.0f32;
+        let mut bands = Vec::with_capacity(FFT_BUCKETS);
+        for (b, &(b_lo, b_hi)) in self.bucket_ranges.iter().enumerate() {
+            let mut max_mag = 0.0f32;
+            for c in &self.fft_input[b_lo..b_hi] {
+                let mag = c.norm() / FFT_WINDOW_SIZE as f32;
+                if mag > max_mag {
+                    max_mag = mag;
+                }
+            }
+            let db = 20.0 * (max_mag + 1e-7).log10();
+            if db < self.noise_floor[b] {
+                self.noise_floor[b] = self.noise_floor[b] * 0.85 + db * 0.15;
+            } else {
+                self.noise_floor[b] = (self.noise_floor[b] * 0.995 + db * 0.005).min(-45.0);
+            }
+            let effective_floor = self.noise_floor[b].clamp(db_min, -42.0);
+            let norm =
+                ((db - effective_floor) / (db_max - effective_floor).max(6.0)).clamp(0.0, 1.0);
+            bands.push(norm.powf(0.85));
+        }
+
+        (rms.clamp(0.0, 1.0), peak.clamp(0.0, 1.0), bands)
+    }
 }
 
 fn build_smoothed_vad(
@@ -263,6 +344,7 @@ struct CaptureSink {
     stream_tx: Option<mpsc::SyncSender<Vec<f32>>>,
     had_any_chunk: bool,
     first_sample_tx: Option<mpsc::SyncSender<()>>,
+    visualiser: AudioVisualiser,
 }
 
 impl CaptureSink {
@@ -292,6 +374,7 @@ impl CaptureSink {
             stream_tx,
             had_any_chunk: false,
             first_sample_tx,
+            visualiser: AudioVisualiser::new(),
         }
     }
 
@@ -336,6 +419,7 @@ impl Sink for CaptureSink {
             self.heard_sound = true;
         }
         let valid = &chunk.samples[..chunk.valid_frames];
+        self.visualiser.feed(valid);
 
         let mut is_speech = !self.vad_enabled;
         let mut flush_utterance = false;
@@ -399,7 +483,7 @@ impl Sink for CaptureSink {
         // Throttle mic level UI events to ~28 Hz
         if self.last_level_emit.elapsed() >= Duration::from_millis(35) {
             self.last_level_emit = Instant::now();
-            let (rms, peak, bands) = compute_bands_and_levels(valid);
+            let (rms, peak, bands) = self.visualiser.compute_bands_and_levels(valid);
             let _ = self.app_handle.emit(
                 "native-mic-level",
                 NativeMicLevelEvent {
@@ -417,13 +501,15 @@ struct OpenMicrophone {
     recorder: Recorder<CaptureSink>,
     failed: Arc<AtomicBool>,
     device_pref: String,
+    channel: Option<u16>,
     frame_samples: usize,
 }
 
 impl OpenMicrophone {
-    fn is_reusable(&self, device_pref: &str, frame_samples: usize) -> bool {
+    fn is_reusable(&self, device_pref: &str, channel: Option<u16>, frame_samples: usize) -> bool {
         !self.failed.load(Ordering::Acquire)
             && self.device_pref == device_pref
+            && self.channel == channel
             && self.frame_samples == frame_samples
     }
 }
@@ -517,7 +603,10 @@ impl NativeAudioManager {
         {
             let mut idle_guard = self.open_mic.lock().unwrap();
             if let Some(mic) = idle_guard.as_ref() {
-                if mic.device_pref != pref || mic.failed.load(Ordering::Acquire) {
+                if mic.device_pref != pref
+                    || mic.channel != speech.microphone_channel
+                    || mic.failed.load(Ordering::Acquire)
+                {
                     if let Some(old) = idle_guard.take() {
                         let _ = old.recorder.close();
                     }
@@ -550,7 +639,7 @@ impl NativeAudioManager {
         let (vad, _vad_backend) = build_smoothed_vad(speech, VAD_OFFLINE_HANGOVER_MS, false);
         let frames_per_chunk = vad.frame_samples();
         let pref = speech.microphone_device_id.trim().to_string();
-        match self.open_recorder_with_cache(&pref, frames_per_chunk) {
+        match self.open_recorder_with_cache(&pref, speech.microphone_channel, frames_per_chunk) {
             Ok(mic) => {
                 let mut guard = self.open_mic.lock().unwrap();
                 if guard.is_none() && self.active.lock().unwrap().is_none() {
@@ -657,16 +746,18 @@ impl NativeAudioManager {
     fn open_recorder_with_cache(
         &self,
         device_pref: &str,
+        channel: Option<u16>,
         frames_per_chunk: usize,
     ) -> Result<OpenMicrophone, String> {
         let resolution = self.resolve_device_id(device_pref);
-        match Self::open_raw_recorder(resolution.id.clone(), device_pref, frames_per_chunk) {
+        match Self::open_raw_recorder(resolution.id.clone(), device_pref, channel, frames_per_chunk)
+        {
             Ok(mic) => Ok(mic),
             Err(err) if resolution.from_cache => {
                 log::warn!("[NativeAudio] Cached device open failed ({err}); refreshing devices");
                 self.invalidate_device_cache();
                 let fresh = self.resolve_device_id(device_pref);
-                Self::open_raw_recorder(fresh.id, device_pref, frames_per_chunk)
+                Self::open_raw_recorder(fresh.id, device_pref, channel, frames_per_chunk)
             }
             Err(err) => Err(err),
         }
@@ -675,33 +766,57 @@ impl NativeAudioManager {
     fn open_raw_recorder(
         device_id: Option<String>,
         device_pref: &str,
+        channel: Option<u16>,
         frames_per_chunk: usize,
     ) -> Result<OpenMicrophone, String> {
-        let failed = Arc::new(AtomicBool::new(false));
-        let failed_cb = Arc::clone(&failed);
-        let config = RecorderConfig {
-            device: device_id,
-            channels: Channels::MixToMono,
-            frames_per_chunk: Some(frames_per_chunk),
-            ..RecorderConfig::speech()
+        let try_open = |ch_mode: Channels| -> Result<OpenMicrophone, (ErrorKind, String)> {
+            let failed = Arc::new(AtomicBool::new(false));
+            let failed_cb = Arc::clone(&failed);
+            let config = RecorderConfig {
+                device: device_id.clone(),
+                channels: ch_mode,
+                frames_per_chunk: Some(frames_per_chunk),
+                ..RecorderConfig::speech()
+            };
+
+            let recorder = Recorder::open_with_failure_handler(config, move |err| {
+                log::warn!("[NativeAudio] Recorder failure callback: {err}");
+                failed_cb.store(true, Ordering::Release);
+            })
+            .map_err(|e| {
+                let kind = e.kind();
+                let msg = match kind {
+                    ErrorKind::PermissionDenied => format!("Brak uprawnień do mikrofonu: {e}"),
+                    ErrorKind::DeviceUnavailable => format!("Brak dostępnego mikrofonu: {e}"),
+                    _ => format!("Nie udało się otworzyć mikrofonu: {e}"),
+                };
+                (kind, msg)
+            })?;
+
+            Ok(OpenMicrophone {
+                recorder,
+                failed,
+                device_pref: device_pref.to_string(),
+                channel,
+                frame_samples: frames_per_chunk,
+            })
         };
 
-        let recorder = Recorder::open_with_failure_handler(config, move |err| {
-            log::warn!("[NativeAudio] Recorder failure callback: {err}");
-            failed_cb.store(true, Ordering::Release);
-        })
-        .map_err(|e| match e.kind() {
-            ErrorKind::PermissionDenied => format!("Brak uprawnień do mikrofonu: {e}"),
-            ErrorKind::DeviceUnavailable => format!("Brak dostępnego mikrofonu: {e}"),
-            _ => format!("Nie udało się otworzyć mikrofonu: {e}"),
-        })?;
+        if let Some(ch) = channel {
+            match try_open(Channels::Only(ch)) {
+                Ok(mic) => return Ok(mic),
+                Err((ErrorKind::InvalidChannel, err_msg)) => {
+                    log::warn!(
+                        "[NativeAudio] Requested channel {} invalid for device ({}); falling back to MixToMono",
+                        ch,
+                        err_msg
+                    );
+                }
+                Err((_, err_msg)) => return Err(err_msg),
+            }
+        }
 
-        Ok(OpenMicrophone {
-            recorder,
-            failed,
-            device_pref: device_pref.to_string(),
-            frame_samples: frames_per_chunk,
-        })
+        try_open(Channels::MixToMono).map_err(|(_, msg)| msg)
     }
 
     fn restore_mute_if_needed(&self) {
@@ -730,10 +845,11 @@ impl NativeAudioManager {
             None
         };
         let supervisor = get_transcribe_supervisor();
-        let Some(caps) = supervisor.model_capabilities(
+        let Some(caps) = supervisor.model_capabilities_with_device(
             explicit_dir.as_deref(),
             &model_path,
             &settings.local_asr_device,
+            settings.local_asr_device_index,
         ) else {
             return (None, None);
         };
@@ -741,11 +857,12 @@ impl NativeAudioManager {
         // 1. Native token streaming (e.g. Nemotron 3.5, Voxtral Realtime)
         if caps.supports_streaming {
             if !matches!(
-                supervisor.stream_begin(
+                supervisor.stream_begin_with_device(
                     explicit_dir.as_deref(),
                     &model_path,
                     lang,
                     &settings.local_asr_device,
+                    settings.local_asr_device_index,
                     &settings.custom_words,
                 ),
                 Ok(true)
@@ -831,6 +948,7 @@ impl NativeAudioManager {
             let supervisor = Arc::clone(supervisor);
             let lang_owned = lang.to_string();
             let force_cpu = settings.local_asr_device.eq_ignore_ascii_case("cpu");
+            let device_index = settings.local_asr_device_index;
             let custom_words = settings.custom_words.clone();
             let mark = supervisor.cancel_mark();
 
@@ -855,12 +973,13 @@ impl NativeAudioManager {
                         return;
                     }
                     for chunk in chunker.push(frame) {
-                        match supervisor.transcribe_chunk_with_mark(
+                        match supervisor.transcribe_chunk_with_device_and_mark(
                             &dll_path,
                             &model_path,
                             &chunk,
                             &lang_owned,
                             force_cpu,
+                            device_index,
                             &custom_words,
                             mark,
                         ) {
@@ -897,12 +1016,13 @@ impl NativeAudioManager {
                 }
 
                 for chunk in chunker.finish() {
-                    match supervisor.transcribe_chunk_with_mark(
+                    match supervisor.transcribe_chunk_with_device_and_mark(
                         &dll_path,
                         &model_path,
                         &chunk,
                         &lang_owned,
                         force_cpu,
+                        device_index,
                         &custom_words,
                         mark,
                     ) {
@@ -992,12 +1112,15 @@ impl NativeAudioManager {
         let (vad, vad_backend) = build_smoothed_vad(settings, hangover_ms, continuous_mode);
         let frames_per_chunk = vad.frame_samples();
         let device_pref = settings.microphone_device_id.trim().to_string();
+        let mic_channel = settings.microphone_channel;
 
         // Reuse pre-warmed AlwaysOn/lazy-closed microphone stream if compatible
         let cached_open = {
             let mut guard = self.open_mic.lock().unwrap();
             match guard.take() {
-                Some(mic) if mic.is_reusable(&device_pref, frames_per_chunk) => Some(mic),
+                Some(mic) if mic.is_reusable(&device_pref, mic_channel, frames_per_chunk) => {
+                    Some(mic)
+                }
                 Some(old) => {
                     let _ = old.recorder.close();
                     None
@@ -1008,7 +1131,7 @@ impl NativeAudioManager {
 
         let mic = match cached_open {
             Some(m) => m,
-            None => self.open_recorder_with_cache(&device_pref, frames_per_chunk)?,
+            None => self.open_recorder_with_cache(&device_pref, mic_channel, frames_per_chunk)?,
         };
 
         let (ready_tx, ready_rx) = mpsc::sync_channel::<()>(1);
@@ -1028,7 +1151,8 @@ impl NativeAudioManager {
             Err(err) => {
                 let _ = mic.recorder.close();
                 // Retry once with a freshly opened recorder in case a cached/warm stream became stale
-                let fresh = self.open_recorder_with_cache(&device_pref, frames_per_chunk);
+                let fresh =
+                    self.open_recorder_with_cache(&device_pref, mic_channel, frames_per_chunk);
                 match fresh {
                     Ok(fresh_mic) => {
                         let (retry_tx, _retry_rx) = mpsc::sync_channel::<()>(1);

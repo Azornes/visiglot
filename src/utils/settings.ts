@@ -249,6 +249,11 @@ export function createDefaultAppSettings(
       whisper_neighbor_matching: true,
       always_on_microphone: false,
       lazy_stream_close: true,
+      microphone_channel: null,
+      local_asr_device_index: null,
+      preferred_languages: [],
+      llm_post_process_enabled: false,
+      llm_post_process_prompt: '',
       ...overrides.speech,
     },
     tts: {

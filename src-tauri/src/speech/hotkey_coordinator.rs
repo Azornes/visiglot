@@ -33,7 +33,14 @@ enum CoordinatorCmd {
         trigger_mode: String,
         hold_threshold_ms: u32,
     },
+    ProcessingFinished,
     Shutdown,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum PendingPress {
+    Start { started_at: Instant },
+    Toggle { received_at: Instant },
 }
 
 struct HotkeyRuntimeState {
@@ -43,6 +50,7 @@ struct HotkeyRuntimeState {
     press_started_at: Option<Instant>,
     locked_session: bool,
     pending_release: Option<PendingRelease>,
+    pending_press: Option<PendingPress>,
 }
 
 struct PendingRelease {
@@ -59,6 +67,7 @@ impl HotkeyRuntimeState {
             press_started_at: None,
             locked_session: false,
             pending_release: None,
+            pending_press: None,
         }
     }
 }
@@ -109,11 +118,14 @@ pub struct DictationHotkeyManager {
     thread: Mutex<Option<JoinHandle<()>>>,
     available: AtomicBool,
     registered: Arc<AtomicBool>,
+    processing_busy: Arc<AtomicBool>,
 }
 
 impl DictationHotkeyManager {
     pub fn new(app: AppHandle, initial_speech: &SpeechSettings) -> Self {
         let (tx, rx) = mpsc::channel::<CoordinatorCmd>();
+        let processing_busy = Arc::new(AtomicBool::new(false));
+        let busy_clone = Arc::clone(&processing_busy);
         let available = match HotkeyManager::new() {
             Ok(hk_manager) => {
                 let registered = Arc::new(AtomicBool::new(false));
@@ -121,13 +133,22 @@ impl DictationHotkeyManager {
                 let mode = initial_speech.speech_trigger_mode.clone();
                 let hold_ms = initial_speech.hold_threshold_ms;
                 let handle = thread::spawn(move || {
-                    Self::worker_loop(rx, app, hk_manager, mode, hold_ms, reg_clone);
+                    Self::worker_loop(
+                        rx,
+                        app,
+                        hk_manager,
+                        mode,
+                        hold_ms,
+                        reg_clone,
+                        busy_clone,
+                    );
                 });
                 return Self {
                     tx: Mutex::new(tx),
                     thread: Mutex::new(Some(handle)),
                     available: AtomicBool::new(true),
                     registered,
+                    processing_busy,
                 };
             }
             Err(e) => {
@@ -143,6 +164,14 @@ impl DictationHotkeyManager {
             thread: Mutex::new(None),
             available: AtomicBool::new(available),
             registered: Arc::new(AtomicBool::new(false)),
+            processing_busy,
+        }
+    }
+
+    pub fn set_processing_busy(&self, busy: bool) {
+        let was_busy = self.processing_busy.swap(busy, Ordering::AcqRel);
+        if !busy && was_busy && self.available.load(Ordering::Acquire) {
+            let _ = self.tx.lock().unwrap().send(CoordinatorCmd::ProcessingFinished);
         }
     }
 
@@ -197,9 +226,38 @@ impl DictationHotkeyManager {
         app: &AppHandle,
         state: &mut HotkeyRuntimeState,
         pressed: bool,
+        processing_busy: &AtomicBool,
     ) {
         let mode = state.trigger_mode.as_str();
         let now = Instant::now();
+        let is_busy = processing_busy.load(Ordering::Acquire);
+
+        if is_busy && !is_recording_now(app) {
+            if pressed {
+                if let Some(prev) = state.last_press_time {
+                    if now.duration_since(prev) < DEBOUNCE {
+                        return;
+                    }
+                }
+                state.last_press_time = Some(now);
+                match mode {
+                    "toggle" | "vad" => {
+                        if state.pending_press.is_some() {
+                            state.pending_press = None;
+                        } else {
+                            state.pending_press = Some(PendingPress::Toggle { received_at: now });
+                        }
+                    }
+                    _ => {
+                        state.pending_release = None;
+                        state.pending_press = Some(PendingPress::Start { started_at: now });
+                    }
+                }
+            } else if matches!(state.pending_press, Some(PendingPress::Start { .. })) {
+                state.pending_press = None;
+            }
+            return;
+        }
 
         match mode {
             "vad" => {
@@ -277,6 +335,36 @@ impl DictationHotkeyManager {
         }
     }
 
+    fn flush_pending_press(app: &AppHandle, state: &mut HotkeyRuntimeState, processing_busy: &AtomicBool) {
+        if processing_busy.load(Ordering::Acquire) {
+            return;
+        }
+        let Some(pending) = state.pending_press.take() else {
+            return;
+        };
+        let now = Instant::now();
+        let max_age = Duration::from_secs(15);
+        match pending {
+            PendingPress::Toggle { received_at } => {
+                if now.duration_since(received_at) <= max_age {
+                    let action = if state.trigger_mode == "vad" {
+                        "toggle_vad"
+                    } else {
+                        "toggle"
+                    };
+                    emit_action(app, action, &state.trigger_mode, "handy_keys_pending");
+                }
+            }
+            PendingPress::Start { started_at } => {
+                if now.duration_since(started_at) <= max_age && !is_recording_now(app) {
+                    state.press_started_at = Some(started_at);
+                    state.locked_session = false;
+                    emit_action(app, "start", &state.trigger_mode, "handy_keys_pending");
+                }
+            }
+        }
+    }
+
     fn flush_pending_release(app: &AppHandle, state: &mut HotkeyRuntimeState) {
         let Some(pending) = state.pending_release.as_ref() else {
             return;
@@ -311,6 +399,7 @@ impl DictationHotkeyManager {
         initial_mode: String,
         initial_hold_ms: u32,
         registered_flag: Arc<AtomicBool>,
+        processing_busy: Arc<AtomicBool>,
     ) {
         let mut active_id: Option<handy_keys::HotkeyId> = None;
         let mut state = HotkeyRuntimeState::new(initial_mode, initial_hold_ms);
@@ -319,11 +408,12 @@ impl DictationHotkeyManager {
             while let Some(ev) = manager.try_recv() {
                 if active_id == Some(ev.id) {
                     let pressed = ev.state == HotkeyState::Pressed;
-                    Self::handle_key_event(&app, &mut state, pressed);
+                    Self::handle_key_event(&app, &mut state, pressed, &processing_busy);
                 }
             }
 
             Self::flush_pending_release(&app, &mut state);
+            Self::flush_pending_press(&app, &mut state, &processing_busy);
 
             match rx.recv_timeout(Duration::from_millis(12)) {
                 Ok(CoordinatorCmd::RegisterHotkey(hk_str)) => {
@@ -363,6 +453,9 @@ impl DictationHotkeyManager {
                     state.trigger_mode = trigger_mode;
                     state.hold_threshold =
                         Duration::from_millis(hold_threshold_ms.clamp(120, 2000) as u64);
+                }
+                Ok(CoordinatorCmd::ProcessingFinished) => {
+                    Self::flush_pending_press(&app, &mut state, &processing_busy);
                 }
                 Ok(CoordinatorCmd::Shutdown) => {
                     if let Some(old_id) = active_id.take() {

@@ -1,13 +1,108 @@
-//! Selection capture, paste-back, and pop-up translation triggers.
+//! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
-use crate::config::SettingsManager;
-use super::input_sim::{get_cursor_pos, simulate_ctrl_c};
+use super::input_sim::{get_cursor_pos, simulate_ctrl_c, simulate_ctrl_v};
 #[cfg(windows)]
-use super::input_sim::{simulate_ctrl_v, wait_for_modifiers_release};
+use super::input_sim::wait_for_modifiers_release;
 use super::ClipboardWatcher;
+use crate::config::SettingsManager;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+
+#[cfg(any(test, target_os = "windows"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ForegroundIntegrity {
+    Level(u32),
+    Denied,
+    Unknown,
+}
+
+#[cfg(any(test, target_os = "windows"))]
+fn integrity_blocks_input(foreground: ForegroundIntegrity, ours: Option<u32>) -> bool {
+    match foreground {
+        ForegroundIntegrity::Level(theirs) => ours.is_some_and(|ours| theirs > ours),
+        ForegroundIntegrity::Denied => true,
+        ForegroundIntegrity::Unknown => false,
+    }
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn process_integrity_level(
+    process: windows::Win32::Foundation::HANDLE,
+) -> windows::core::Result<u32> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel,
+        TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::OpenProcessToken;
+
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(process, TOKEN_QUERY, &mut token)?;
+
+        let mut buffer = [0u64; 16];
+        let mut written = 0u32;
+        let queried = GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(buffer.as_mut_ptr().cast()),
+            std::mem::size_of_val(&buffer) as u32,
+            &mut written,
+        );
+        let _ = CloseHandle(token);
+        queried?;
+
+        let sid = (*buffer.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+        let count = u32::from(*GetSidSubAuthorityCount(sid));
+        Ok(*GetSidSubAuthority(sid, count.saturating_sub(1)))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn foreground_integrity() -> ForegroundIntegrity {
+    use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+    let level = unsafe {
+        let window = GetForegroundWindow();
+        if window.0.is_null() {
+            return ForegroundIntegrity::Unknown;
+        }
+        let mut process_id = 0u32;
+        if GetWindowThreadProcessId(window, Some(&mut process_id)) == 0 || process_id == 0 {
+            return ForegroundIntegrity::Unknown;
+        }
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).and_then(|process| {
+            let lvl = process_integrity_level(process);
+            let _ = CloseHandle(process);
+            lvl
+        })
+    };
+
+    match level {
+        Ok(lvl) => ForegroundIntegrity::Level(lvl),
+        Err(e) if e.code() == E_ACCESSDENIED => ForegroundIntegrity::Denied,
+        Err(_) => ForegroundIntegrity::Unknown,
+    }
+}
+
+/// Returns `true` when the currently focused Windows window runs at a higher integrity level
+/// (e.g. Administrator), meaning UIPI will silently drop `SendInput` Ctrl+V.
+pub fn foreground_window_is_elevated() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        let ours = unsafe { process_integrity_level(GetCurrentProcess()) }.ok();
+        let fg = foreground_integrity();
+        integrity_blocks_input(fg, ours)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
 
 /// Przechwytuje bieżące zaznaczenie tekstu użytkownika: zwalnia klawisze modyfikatorów,
 /// symuluje Ctrl+C i oczekuje do 350 ms na zaktualizowanie bufora schowka przez system operacyjny.
@@ -15,7 +110,6 @@ pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
     #[cfg(windows)]
     let initial_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
 
-    // 1. Wait briefly for modifier release and then simulate Ctrl+C
     #[cfg(windows)]
     {
         wait_for_modifiers_release().await;
@@ -26,7 +120,6 @@ pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
         simulate_ctrl_c().await;
     }
 
-    // 2. Wait up to 350ms for clipboard sequence number to change and text to appear
     let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(350);
 
     while tokio::time::Instant::now() < deadline {
@@ -52,8 +145,8 @@ pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
     None
 }
 
-/// Zapisuje tekst do schowka systemowego, czeka 50ms na zatwierdzenie bufora przez OS
-/// i symuluje skrót Ctrl+V w aktywnym oknie docelowym.
+/// Zapisuje tekst do schowka systemowego i symuluje Ctrl+V w aktywnym oknie,
+/// przywracając poprzedni schowek po zakończeniu odczytu.
 pub async fn paste_text_to_focused_window(
     app_handle: &AppHandle,
     text: &str,
@@ -61,9 +154,9 @@ pub async fn paste_text_to_focused_window(
     paste_text_to_focused_window_with_restore(app_handle, text, true).await
 }
 
-/// Zapisuje tekst do schowka systemowego, symuluje Ctrl+V, a gdy `restore_clipboard` == true
-/// (Windows), przywraca pełną poprzednią zawartość schowka (tekst, obrazy CF_BITMAP, inne formaty),
-/// o ile żadna inna aplikacja nie zmieniła schowka w międzyczasie (`GetClipboardSequenceNumber`).
+/// Zapisuje tekst do schowka systemowego, symuluje Ctrl+V i przy `restore_clipboard == true`
+/// na Windowsie używa mechanizmu delayed rendering (`WM_RENDERFORMAT`), aby przywrócić poprzednią
+/// zawartość schowka (w tym `CF_BITMAP`) dopiero po potwierdzonym odczycie przez okno docelowe.
 pub async fn paste_text_to_focused_window_with_restore(
     app_handle: &AppHandle,
     text: &str,
@@ -74,16 +167,37 @@ pub async fn paste_text_to_focused_window_with_restore(
     }
 
     #[cfg(windows)]
-    let saved_snapshot = if restore_clipboard {
-        capture_windows_clipboard_snapshot()
-    } else {
-        None
-    };
+    if foreground_window_is_elevated() {
+        return Err(
+            "Okno docelowe działa z uprawnieniami administratora (UIPI blokuje wklejanie). Uruchom Visiglot jako administrator lub wklej ze schowka ręcznie.".to_string(),
+        );
+    }
 
     // Suppress watcher from capturing Visiglot's own text write
     if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
         watcher.set_last_text(text);
     }
+
+    #[cfg(windows)]
+    if restore_clipboard {
+        match delayed_paste::start_transaction(app_handle.clone(), text.to_string()) {
+            Ok(tx) => {
+                tx.mark_injected();
+                simulate_ctrl_v().await;
+                return Ok(());
+            }
+            Err(err) => {
+                log::debug!("[Paste] Delayed-render fallback to legacy path: {err}");
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    let saved_snapshot = if restore_clipboard {
+        capture_windows_clipboard_snapshot()
+    } else {
+        None
+    };
 
     app_handle
         .clipboard()
@@ -93,7 +207,6 @@ pub async fn paste_text_to_focused_window_with_restore(
     #[cfg(windows)]
     let seq_after_write = get_clipboard_sequence_number();
 
-    // Short sleep to ensure OS clipboard commitment
     tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
 
     #[cfg(windows)]
@@ -151,6 +264,13 @@ impl Drop for SavedClipboardSnapshot {
 
 #[cfg(windows)]
 fn capture_windows_clipboard_snapshot() -> Option<SavedClipboardSnapshot> {
+    capture_windows_clipboard_snapshot_with_owner(windows::Win32::Foundation::HWND::default())
+}
+
+#[cfg(windows)]
+fn capture_windows_clipboard_snapshot_with_owner(
+    owner: windows::Win32::Foundation::HWND,
+) -> Option<SavedClipboardSnapshot> {
     use windows::Win32::Foundation::HGLOBAL;
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EnumClipboardFormats, GetClipboardData, OpenClipboard,
@@ -160,9 +280,10 @@ fn capture_windows_clipboard_snapshot() -> Option<SavedClipboardSnapshot> {
     use windows::Win32::UI::WindowsAndMessaging::{CopyImage, IMAGE_BITMAP, IMAGE_FLAGS};
 
     const CF_UNICODETEXT_ID: u32 = 13;
+    const MAX_FORMAT_BYTES: usize = 64 * 1024 * 1024;
 
     unsafe {
-        if OpenClipboard(None).is_err() {
+        if OpenClipboard(owner).is_err() {
             return None;
         }
 
@@ -183,7 +304,7 @@ fn capture_windows_clipboard_snapshot() -> Option<SavedClipboardSnapshot> {
                 } else if !handle.is_invalid() {
                     let hglobal = HGLOBAL(handle.0);
                     let size = GlobalSize(hglobal);
-                    if size > 0 {
+                    if size > 0 && size <= MAX_FORMAT_BYTES {
                         let ptr = GlobalLock(hglobal);
                         if !ptr.is_null() {
                             let slice = std::slice::from_raw_parts(ptr as *const u8, size);
@@ -230,7 +351,7 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
     };
 
     unsafe {
-        if OpenClipboard(None).is_err() {
+        if OpenClipboard(windows::Win32::Foundation::HWND::default()).is_err() {
             return Err("OpenClipboard failed".to_string());
         }
         if EmptyClipboard().is_err() {
@@ -267,13 +388,360 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
     Ok(())
 }
 
+#[cfg(windows)]
+mod delayed_paste {
+    use super::{
+        capture_windows_clipboard_snapshot_with_owner, get_clipboard_sequence_number,
+        restore_windows_clipboard_snapshot, SavedClipboardSnapshot,
+    };
+    use crate::clipboard_watcher::ClipboardWatcher;
+    use std::sync::{mpsc, Arc, Mutex, Once};
+    use std::time::{Duration, Instant};
+    use tauri::{AppHandle, Manager};
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::{
+        GlobalFree, SetLastError, ERROR_SUCCESS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+    };
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW,
+        SetClipboardData,
+    };
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+        GetWindowLongPtrW, KillTimer, PostQuitMessage, RegisterClassW, SetTimer, SetWindowLongPtrW,
+        GWLP_USERDATA, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD,
+        WM_RENDERALLFORMATS, WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
+    };
+
+    const CLASS_NAME: PCWSTR = w!("VisiglotDelayedPasteWindow");
+    const TIMER_ID: usize = 1;
+    const TIMER_INTERVAL_MS: u32 = 25;
+    const QUIET_PERIOD: Duration = Duration::from_millis(200);
+    const RESTORE_TIMEOUT: Duration = Duration::from_secs(8);
+
+    struct TxState {
+        published_at: Instant,
+        injected_at: Option<Instant>,
+        last_receipt: Option<Instant>,
+        ownership_lost: bool,
+        cancelled: bool,
+    }
+
+    struct SharedTx {
+        state: Mutex<TxState>,
+        text: String,
+        snapshot: Mutex<Option<SavedClipboardSnapshot>>,
+        sequence: Mutex<u32>,
+        app_handle: AppHandle,
+    }
+
+    pub struct PasteHandle {
+        shared: Arc<SharedTx>,
+    }
+
+    impl PasteHandle {
+        pub fn mark_injected(&self) {
+            if let Ok(mut st) = self.shared.state.lock() {
+                st.injected_at = Some(Instant::now());
+            }
+        }
+    }
+
+    static PENDING: Mutex<Option<Arc<SharedTx>>> = Mutex::new(None);
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    unsafe fn render_text(shared: &SharedTx) {
+        let wide_text = wide(&shared.text);
+        unsafe {
+            let Ok(hg) = GlobalAlloc(GMEM_MOVEABLE, wide_text.len() * 2) else {
+                return;
+            };
+            let ptr = GlobalLock(hg) as *mut u16;
+            if ptr.is_null() {
+                let _ = GlobalFree(hg);
+                return;
+            }
+            std::ptr::copy_nonoverlapping(wide_text.as_ptr(), ptr, wide_text.len());
+            let _ = GlobalUnlock(hg);
+            if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(hg.0)).is_err() {
+                let _ = GlobalFree(hg);
+            }
+        }
+    }
+
+    fn settle_shared(shared: &SharedTx) {
+        let snap = shared.snapshot.lock().ok().and_then(|mut g| g.take());
+        if let Some(snapshot) = snap {
+            if let Some(watcher) = shared.app_handle.try_state::<Arc<ClipboardWatcher>>() {
+                watcher.set_last_text(snapshot.unicode_text.as_deref().unwrap_or(""));
+            }
+            if let Err(e) = restore_windows_clipboard_snapshot(snapshot) {
+                log::debug!("[DelayedPaste] Restore skipped: {e}");
+            }
+        }
+    }
+
+    fn flush_pending() {
+        let prev = PENDING.lock().ok().and_then(|mut g| g.take());
+        let Some(prev) = prev else {
+            return;
+        };
+        let lost = {
+            let mut st = prev.state.lock().unwrap();
+            st.cancelled = true;
+            st.ownership_lost
+        };
+        let seq = *prev.sequence.lock().unwrap();
+        if !lost && get_clipboard_sequence_number() == seq {
+            settle_shared(&prev);
+        }
+    }
+
+    unsafe extern "system" fn wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        unsafe {
+            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const SharedTx;
+            match msg {
+                WM_RENDERFORMAT => {
+                    if !ptr.is_null() {
+                        let shared = &*ptr;
+                        if let Ok(mut st) = shared.state.lock() {
+                            let now = Instant::now();
+                            if st.injected_at.is_some_and(|inj| now >= inj) {
+                                st.last_receipt = Some(now);
+                            }
+                        }
+                        if wparam.0 as u32 == CF_UNICODETEXT.0 as u32 {
+                            render_text(shared);
+                        }
+                    }
+                    LRESULT(0)
+                }
+                WM_RENDERALLFORMATS => {
+                    if !ptr.is_null() {
+                        let shared = &*ptr;
+                        if OpenClipboard(hwnd).is_ok() {
+                            if GetClipboardOwner().is_ok_and(|o| o == hwnd) {
+                                render_text(shared);
+                            }
+                            let _ = CloseClipboard();
+                        }
+                    }
+                    LRESULT(0)
+                }
+                WM_DESTROYCLIPBOARD => {
+                    if !ptr.is_null() {
+                        if let Ok(mut st) = (&*ptr).state.lock() {
+                            st.ownership_lost = true;
+                        }
+                    }
+                    LRESULT(0)
+                }
+                WM_TIMER => {
+                    if !ptr.is_null() {
+                        let shared = &*ptr;
+                        let now = Instant::now();
+                        let (finish, lost) = {
+                            let mut st = shared.state.lock().unwrap();
+                            let should_finish = st.cancelled
+                                || st.ownership_lost
+                                || st
+                                    .last_receipt
+                                    .is_some_and(|r| now.duration_since(r) >= QUIET_PERIOD)
+                                || now.duration_since(st.published_at) >= RESTORE_TIMEOUT;
+                            if should_finish {
+                                st.cancelled = true;
+                            }
+                            (should_finish, st.ownership_lost)
+                        };
+                        if finish {
+                            let seq = *shared.sequence.lock().unwrap();
+                            if !lost && get_clipboard_sequence_number() == seq {
+                                settle_shared(shared);
+                            }
+                            if let Ok(mut slot) = PENDING.lock() {
+                                if slot
+                                    .as_ref()
+                                    .is_some_and(|p| Arc::as_ptr(p) == shared as *const _)
+                                {
+                                    *slot = None;
+                                }
+                            }
+                            PostQuitMessage(0);
+                        }
+                    }
+                    LRESULT(0)
+                }
+                _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+            }
+        }
+    }
+
+    fn ensure_class(hinstance: HINSTANCE) {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| {
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(wnd_proc),
+                hInstance: hinstance,
+                lpszClassName: CLASS_NAME,
+                ..Default::default()
+            };
+            unsafe {
+                RegisterClassW(&wc);
+            }
+        });
+    }
+
+    unsafe fn publish(hwnd: HWND) -> Result<u32, String> {
+        unsafe {
+            OpenClipboard(hwnd).map_err(|e| format!("OpenClipboard failed: {e}"))?;
+            let res = (|| -> Result<(), String> {
+                EmptyClipboard().map_err(|e| format!("EmptyClipboard failed: {e}"))?;
+                for (name, val) in [
+                    ("ExcludeClipboardContentFromMonitorProcessing", 1u32),
+                    ("CanIncludeInClipboardHistory", 0u32),
+                    ("CanUploadToCloudClipboard", 0u32),
+                ] {
+                    let w = wide(name);
+                    let fmt = RegisterClipboardFormatW(PCWSTR(w.as_ptr()));
+                    if fmt != 0
+                        && let Ok(hg) = GlobalAlloc(GMEM_MOVEABLE, 4)
+                    {
+                        let p = GlobalLock(hg) as *mut u32;
+                        if !p.is_null() {
+                            *p = val;
+                            let _ = GlobalUnlock(hg);
+                            if SetClipboardData(fmt, HANDLE(hg.0)).is_err() {
+                                let _ = GlobalFree(hg);
+                            }
+                        } else {
+                            let _ = GlobalFree(hg);
+                        }
+                    }
+                }
+                SetLastError(ERROR_SUCCESS);
+                if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE::default()) {
+                    if e.code().is_err() {
+                        return Err(format!("SetClipboardData(NULL) failed: {e}"));
+                    }
+                }
+                Ok(())
+            })();
+            let closed = CloseClipboard();
+            res?;
+            closed.map_err(|e| format!("CloseClipboard failed: {e}"))?;
+            Ok(get_clipboard_sequence_number())
+        }
+    }
+
+    pub fn start_transaction(app_handle: AppHandle, text: String) -> Result<PasteHandle, String> {
+        let shared = Arc::new(SharedTx {
+            state: Mutex::new(TxState {
+                published_at: Instant::now(),
+                injected_at: None,
+                last_receipt: None,
+                ownership_lost: false,
+                cancelled: false,
+            }),
+            text,
+            snapshot: Mutex::new(None),
+            sequence: Mutex::new(0),
+            app_handle,
+        });
+
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+        let shared_worker = Arc::clone(&shared);
+
+        std::thread::Builder::new()
+            .name("visiglot-delayed-paste".into())
+            .spawn(move || unsafe {
+                flush_pending();
+                let Ok(hmod) = GetModuleHandleW(PCWSTR::null()) else {
+                    let _ = ready_tx.send(Err("GetModuleHandleW failed".to_string()));
+                    return;
+                };
+                let hinst = HINSTANCE(hmod.0);
+                ensure_class(hinst);
+                let Ok(hwnd) = CreateWindowExW(
+                    WINDOW_EX_STYLE::default(),
+                    CLASS_NAME,
+                    w!("VisiglotPasteTx"),
+                    WINDOW_STYLE::default(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    HWND_MESSAGE,
+                    windows::Win32::UI::WindowsAndMessaging::HMENU::default(),
+                    hinst,
+                    None,
+                ) else {
+                    let _ = ready_tx.send(Err("CreateWindowExW failed".to_string()));
+                    return;
+                };
+
+                SetWindowLongPtrW(
+                    hwnd,
+                    GWLP_USERDATA,
+                    Arc::into_raw(Arc::clone(&shared_worker)) as isize,
+                );
+
+                *shared_worker.snapshot.lock().unwrap() =
+                    capture_windows_clipboard_snapshot_with_owner(hwnd);
+
+                match publish(hwnd) {
+                    Ok(seq) => {
+                        *shared_worker.sequence.lock().unwrap() = seq;
+                        shared_worker.state.lock().unwrap().published_at = Instant::now();
+                        if let Ok(mut slot) = PENDING.lock() {
+                            *slot = Some(Arc::clone(&shared_worker));
+                        }
+                        let _ = SetTimer(hwnd, TIMER_ID, TIMER_INTERVAL_MS, None);
+                        let _ = ready_tx.send(Ok(()));
+
+                        let mut msg = MSG::default();
+                        while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
+                            let _ = DispatchMessageW(&msg);
+                        }
+                        let _ = KillTimer(hwnd, TIMER_ID);
+                    }
+                    Err(e) => {
+                        settle_shared(&shared_worker);
+                        let _ = ready_tx.send(Err(e));
+                    }
+                }
+
+                let raw = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const SharedTx;
+                let _ = DestroyWindow(hwnd);
+                if !raw.is_null() {
+                    drop(Arc::from_raw(raw));
+                }
+            })
+            .map_err(|e| format!("Nie udało się uruchomić wątku wklejania: {e}"))?;
+
+        ready_rx
+            .recv()
+            .map_err(|_| "Wątek delayed-paste zakończył się przed publikacją".to_string())??;
+
+        Ok(PasteHandle { shared })
+    }
+}
+
 pub async fn trigger_selection_translate(app_handle: &AppHandle) {
     let captured_text = capture_selected_text(app_handle).await;
 
-    // 3. Get cursor position
     let (cx, cy) = get_cursor_pos();
 
-    // 4. Show popup with either captured text or informative guidance
     let payload = match captured_text {
         Some(text) => serde_json::json!({
             "text": text,
@@ -285,7 +753,6 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
         }),
     };
 
-    // 5. If quick-popup window exists (or can be created), position and show it
     let popup_opt = app_handle
         .get_webview_window("quick-popup")
         .or_else(|| crate::get_or_create_quick_popup(app_handle).ok());
@@ -295,7 +762,6 @@ pub async fn trigger_selection_translate(app_handle: &AppHandle) {
         let _ = popup.set_focus();
         let _ = popup.emit("quick-translate-request", payload);
     } else {
-        // Fallback: emit global event to main window
         let _ = app_handle.emit("quick-translate-request", payload);
     }
 }
@@ -318,7 +784,6 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
     let from_lang = trans_settings.source_language.clone();
     let to_lang = trans_settings.target_language.clone();
 
-    // 3. Translate the captured text
     match crate::translation::TranslationManager::translate_for_app(
         &settings,
         &trans_settings,
@@ -340,7 +805,6 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
                 return;
             }
 
-            // Emit event so UI can play a chime or log history
             let _ = app_handle.emit(
                 "selection-replaced",
                 serde_json::json!({
@@ -358,5 +822,21 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
         Err(e) => {
             log::error!("[SelectionReplace] Translation failed: {}", e);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uipi_integrity_blocks_only_higher_target_or_denied() {
+        const MEDIUM: u32 = 0x2000;
+        const HIGH: u32 = 0x3000;
+        assert!(integrity_blocks_input(ForegroundIntegrity::Level(HIGH), Some(MEDIUM)));
+        assert!(!integrity_blocks_input(ForegroundIntegrity::Level(MEDIUM), Some(MEDIUM)));
+        assert!(!integrity_blocks_input(ForegroundIntegrity::Level(HIGH), Some(HIGH)));
+        assert!(integrity_blocks_input(ForegroundIntegrity::Denied, Some(MEDIUM)));
+        assert!(!integrity_blocks_input(ForegroundIntegrity::Unknown, Some(MEDIUM)));
     }
 }

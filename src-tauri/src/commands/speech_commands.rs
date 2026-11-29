@@ -1,13 +1,20 @@
 use crate::audiocpp::AudioCppState;
+use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
 use crate::python_backend::PythonBackendState;
 use crate::speech::audio_capture::{
     CaptureSessionKind, NativeAudioDevice, NativeAudioManager, NativeRecordingResult,
 };
+use crate::speech::gguf_meta::{inspect_gguf_file, GgufInspectResult};
+use crate::speech::hotkey_coordinator::DictationHotkeyManager;
+use crate::speech::post_process::run_llm_speech_post_process;
+use crate::speech::transcribe_ffi::TranscribeDeviceInfo;
+use crate::speech::transcribe_worker::get_transcribe_supervisor;
 use crate::speech::{
     apply_speech_post_processing_with_prompted, resolve_local_gguf_model_path, SpeechManager,
 };
+use std::path::PathBuf;
 use abi_stable::std_types::{RResult, RSlice, RStr};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -129,6 +136,7 @@ pub async fn transcribe_audio(
     settings_manager: State<'_, Arc<SettingsManager>>,
     python_backend: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
+    hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
 ) -> Result<String, String> {
     let audio_bytes = super::decode_base64_payload(&audio_base64)?;
 
@@ -136,13 +144,16 @@ pub async fn transcribe_audio(
         return Err("Przesłane dane audio są puste".to_string());
     }
 
+    hk_mgr.set_processing_busy(true);
     let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
         Some(python_backend.inner().clone()),
         Some(audiocpp_state.inner().clone()),
     );
-    manager
+    let res = manager
         .transcribe(&audio_bytes, &format, &lang, provider.as_deref())
-        .await
+        .await;
+    hk_mgr.set_processing_busy(false);
+    res
 }
 
 #[tauri::command]
@@ -192,28 +203,50 @@ pub async fn stop_native_recording(
     lang: Option<String>,
     audio_mgr: State<'_, Arc<NativeAudioManager>>,
     settings_manager: State<'_, Arc<SettingsManager>>,
+    hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
 ) -> Result<NativeRecordingResult, String> {
+    hk_mgr.set_processing_busy(true);
     let mgr = Arc::clone(audio_mgr.inner());
-    let mut result = tokio::task::spawn_blocking(move || mgr.stop_recording())
+    let stop_res = tokio::task::spawn_blocking(move || mgr.stop_recording())
         .await
-        .map_err(|e| format!("Błąd zatrzymywania natywnego nagrania: {e}"))??;
+        .map_err(|e| format!("Błąd zatrzymywania natywnego nagrania: {e}"));
+
+    let mut result = match stop_res {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => {
+            hk_mgr.set_processing_busy(false);
+            return Err(e);
+        }
+        Err(e) => {
+            hk_mgr.set_processing_busy(false);
+            return Err(e);
+        }
+    };
 
     if let Some(raw_stream) = result.stream_text.take() {
-        let speech = settings_manager.get().speech;
+        let all_settings = settings_manager.get();
+        let speech = &all_settings.speech;
         let lang_code = lang.unwrap_or_else(|| speech.language.clone());
         let cleaned = apply_speech_post_processing_with_prompted(
             &raw_stream,
             &lang_code,
-            &speech,
+            speech,
             result.stream_vocabulary_prompted,
         );
-        result.stream_text = if cleaned.is_empty() {
+        let final_text = if speech.llm_post_process_enabled && !cleaned.is_empty() {
+            run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
+                .await
+        } else {
+            cleaned
+        };
+        result.stream_text = if final_text.is_empty() {
             None
         } else {
-            Some(cleaned)
+            Some(final_text)
         };
     }
 
+    hk_mgr.set_processing_busy(false);
     Ok(result)
 }
 
@@ -270,5 +303,57 @@ pub fn stop_native_vad_continuous(
     audio_mgr: State<'_, Arc<NativeAudioManager>>,
 ) -> Result<(), String> {
     audio_mgr.cancel_recording();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_local_asr_devices(
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<Vec<TranscribeDeviceInfo>, String> {
+    let speech = settings_manager.get().speech;
+    let runtime_dir = {
+        let d = resolve_engine_models_dir("transcribe", &settings_manager);
+        if d.exists() {
+            Some(d)
+        } else if !speech.local_asr_models_dir.trim().is_empty() {
+            Some(PathBuf::from(speech.local_asr_models_dir.trim()))
+        } else {
+            None
+        }
+    };
+    let cpu_only = speech.local_asr_device.eq_ignore_ascii_case("cpu");
+    tokio::task::spawn_blocking(move || {
+        get_transcribe_supervisor().list_devices(runtime_dir.as_deref(), cpu_only)
+    })
+    .await
+    .map_err(|e| format!("Błąd wątku listowania urządzeń ASR: {e}"))?
+}
+
+#[tauri::command]
+pub fn inspect_local_gguf_model(
+    model_id: Option<String>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<GgufInspectResult, String> {
+    let mut speech = settings_manager.get().speech;
+    if let Some(id) = model_id
+        && !id.trim().is_empty()
+    {
+        speech.local_asr_model = id.trim().to_string();
+    }
+    let path = resolve_local_gguf_model_path(&settings_manager, &speech).ok_or_else(|| {
+        format!(
+            "Model GGUF '{}' nie jest zainstalowany.",
+            speech.local_asr_model
+        )
+    })?;
+    inspect_gguf_file(&path)
+}
+
+#[tauri::command]
+pub fn notify_dictation_processing_state(
+    busy: bool,
+    hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
+) -> Result<(), String> {
+    hk_mgr.set_processing_busy(busy);
     Ok(())
 }

@@ -267,6 +267,30 @@ export interface SpeechSettings {
   whisper_neighbor_matching?: boolean;
   always_on_microphone?: boolean;
   lazy_stream_close?: boolean;
+  microphone_channel?: number | null;
+  local_asr_device_index?: number | null;
+  preferred_languages?: string[];
+  llm_post_process_enabled?: boolean;
+  llm_post_process_prompt?: string;
+}
+
+export interface TranscribeDeviceInfo {
+  index: number;
+  name: string;
+  description: string;
+  kind: string;
+  device_id: string | null;
+  memory_total_mb: number;
+  device_type: number;
+}
+
+export interface GgufInspectResult {
+  architecture: string | null;
+  name: string | null;
+  supports_streaming: boolean;
+  supports_translate: boolean;
+  supports_vocabulary: boolean;
+  languages: string[];
 }
 
 export interface NativeAudioDevice {
