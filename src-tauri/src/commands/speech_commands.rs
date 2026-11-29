@@ -2,7 +2,6 @@ use crate::audiocpp::AudioCppState;
 use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
-use crate::python_backend::PythonBackendState;
 use crate::speech::audio_capture::{
     CaptureSessionKind, NativeAudioDevice, NativeAudioManager, NativeRecordingResult,
 };
@@ -137,7 +136,6 @@ pub async fn transcribe_audio(
     provider: Option<String>,
     app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
-    python_backend: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
@@ -150,10 +148,8 @@ pub async fn transcribe_audio(
 
     crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
     hk_mgr.set_processing_busy(true);
-    let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
-        Some(python_backend.inner().clone()),
-        Some(audiocpp_state.inner().clone()),
-    );
+    let manager = SpeechManager::new(settings_manager.inner().clone())
+        .with_runtime_states(Some(audiocpp_state.inner().clone()));
     let res = manager
         .transcribe(&audio_bytes, &format, &lang, provider.as_deref())
         .await;
@@ -444,7 +440,6 @@ pub async fn transcribe_audio_file(
     provider: Option<String>,
     app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
-    python_backend: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
@@ -475,10 +470,8 @@ pub async fn transcribe_audio_file(
 
     crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
     hk_mgr.set_processing_busy(true);
-    let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
-        Some(python_backend.inner().clone()),
-        Some(audiocpp_state.inner().clone()),
-    );
+    let manager = SpeechManager::new(settings_manager.inner().clone())
+        .with_runtime_states(Some(audiocpp_state.inner().clone()));
     let res = manager
         .transcribe(&audio_bytes, &format_hint, &lang, provider.as_deref())
         .await;
@@ -636,7 +629,6 @@ pub async fn retranscribe_speech_recording(
     lang_override: Option<String>,
     app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
-    python_backend: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
@@ -662,10 +654,8 @@ pub async fn retranscribe_speech_recording(
 
     crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
     hk_mgr.set_processing_busy(true);
-    let manager = SpeechManager::new(settings_manager.inner().clone()).with_runtime_states(
-        Some(python_backend.inner().clone()),
-        Some(audiocpp_state.inner().clone()),
-    );
+    let manager = SpeechManager::new(settings_manager.inner().clone())
+        .with_runtime_states(Some(audiocpp_state.inner().clone()));
     let res = manager
         .transcribe(&bytes, &ext, &effective_lang, Some(&effective_provider))
         .await;

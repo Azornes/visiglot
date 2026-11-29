@@ -1323,7 +1323,7 @@ export const SettingsView = memo(({
             label: t('nav.settingsTabs.models', { defaultValue: 'Model Center' }),
             icon: HardDrive,
             badge: null,
-            keywords: ['models', 'model center', 'vram', 'cuda', 'ffmpeg', 'python', 'uv', 'audiocpp', 'drama3', 'whisper', 'qwen', 'cache'],
+            keywords: ['models', 'model center', 'vram', 'cuda', 'ffmpeg', 'transcribe.cpp', 'audiocpp', 'drama3', 'whisper', 'qwen', 'cache'],
           },
           {
             id: 'subtitles' as const,

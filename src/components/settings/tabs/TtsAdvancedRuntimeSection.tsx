@@ -194,17 +194,6 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
       />
 
       <SettingRow
-        label={t('settings.ttsTorchCompileLabel')}
-        description={t('settings.ttsTorchCompileDesc')}
-        control={
-          <Switch
-            checked={tts.use_torch_compile ?? false}
-            onChange={(val) => updateField('use_torch_compile', val)}
-          />
-        }
-      />
-
-      <SettingRow
         label={t('settings.ttsPreferAudiocppLabel')}
         description={t('settings.ttsPreferAudiocppDesc')}
         control={

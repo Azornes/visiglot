@@ -16,7 +16,6 @@ use crate::{
     audiocpp::AudioCppState,
     config::SettingsManager,
     gemini_api::GeminiApiClient,
-    python_backend::PythonBackendState,
     subtitles::models::{
         DubbingRequestSettings, DubbingTtsOptions, SubtitleEntry, TtsGenerationPhaseEvent,
     },
@@ -148,7 +147,6 @@ fn emit_dub_phase(
 pub(crate) async fn generate_dubbing_for_entry(
     app: &tauri::AppHandle,
     settings_manager: &std::sync::Arc<SettingsManager>,
-    python_backend: &PythonBackendState,
     audiocpp_backend: &AudioCppState,
     mut entry: SubtitleEntry,
     settings: DubbingRequestSettings,
@@ -369,10 +367,8 @@ pub(crate) async fn generate_dubbing_for_entry(
         ..Default::default()
     };
 
-    let tts_manager = TtsManager::new(settings_manager.clone()).with_runtime_states(
-        Some(python_backend.clone()),
-        Some(audiocpp_backend.clone()),
-    );
+    let tts_manager =
+        TtsManager::new(settings_manager.clone()).with_runtime_states(Some(audiocpp_backend.clone()));
 
     let result = if backend == "gemini-tts"
         && settings

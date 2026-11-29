@@ -342,7 +342,7 @@ pub struct DubbingTtsOptions {
     #[serde(default)]
     pub language_code: Option<String>,
     #[serde(default)]
-    pub extra_references: Option<Vec<crate::python_backend::FishReferenceInput>>,
+    pub extra_references: Option<Vec<crate::runtime_models::FishReferenceInput>>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

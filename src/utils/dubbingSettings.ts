@@ -218,11 +218,11 @@ export function validateDubbingGeneration(
   }
   if (['dots-tts', 'fish-speech', 'voxcpm'].includes(provider)) {
     if (runtimeContext?.pythonRuntimeError) {
-      errors.push(`Python backend error: ${runtimeContext.pythonRuntimeError}`);
+      errors.push(`Runtime backend error: ${runtimeContext.pythonRuntimeError}`);
     } else if (runtimeContext?.pythonAdapterAvailable === false) {
-      errors.push(`${provider} adapter is not installed in Python Model Center.`);
+      errors.push(`${provider} backend is not ready in Model Center.`);
     } else if (settings.tts.use_gpu && runtimeContext?.pythonAdapterCuda === false) {
-      errors.push(`${provider} is set to use GPU, but CUDA is unavailable in the Python environment.`);
+      errors.push(`${provider} is set to use GPU, but CUDA is unavailable on this machine.`);
     }
   }
 

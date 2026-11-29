@@ -145,22 +145,22 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.equal(formatModelRowTitle('Qwen3-ASR 0.6B — download from Hugging Face'), 'Qwen3-ASR 0.6B');
   assert.equal(getModelBackendMeta('fish-speech').displayName, 'Fish Speech');
   assert.equal(getBackendRuntimeRequirement('audiocpp'), 'audiocpp');
-  assert.equal(getBackendRuntimeRequirement('qwen3-asr'), 'python_or_audiocpp');
-  assert.equal(getBackendRuntimeRequirement('qwen3-forced-aligner'), 'python_or_audiocpp');
-  assert.equal(getBackendRuntimeRequirement('crisperwhisper'), 'python_or_audiocpp');
-  assert.equal(getBackendRuntimeRequirement('dots-tts'), 'python_or_audiocpp');
-  assert.equal(getBackendRuntimeRequirement('fish-speech'), 'python_or_audiocpp');
-  assert.equal(getBackendRuntimeRequirement('voxcpm'), 'python_or_audiocpp');
-  assert.equal(getBackendRuntimeRequirement('whisper'), 'python');
+  assert.equal(getBackendRuntimeRequirement('qwen3-asr'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('qwen3-forced-aligner'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('crisperwhisper'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('dots-tts'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('fish-speech'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('voxcpm'), 'audiocpp');
+  assert.equal(getBackendRuntimeRequirement('whisper'), 'transcribe_cpp');
 
   const audiocppGroup = groups.find((g) => g.backend === 'audiocpp');
   const fishGroup = groups.find((g) => g.backend === 'fish-speech');
   assert.ok(audiocppGroup);
   assert.ok(fishGroup);
   assert.equal(audiocppGroup.runtimeKind, 'audiocpp');
-  assert.equal(qwenGroup.runtimeKind, 'python_or_audiocpp');
-  assert.equal(fishGroup.runtimeKind, 'python_or_audiocpp');
-  assert.equal(whisperGroup.runtimeKind, 'python');
+  assert.equal(qwenGroup.runtimeKind, 'audiocpp');
+  assert.equal(fishGroup.runtimeKind, 'audiocpp');
+  assert.equal(whisperGroup.runtimeKind, 'transcribe_cpp');
   assert.ok(filterInventoryItems(inventory, 'all', 'audio.cpp').some((i) => i.backend === 'audiocpp'));
   assert.ok(filterInventoryItems(inventory, 'all', 'audio.cpp').some((i) => i.backend === 'fish-speech'));
 

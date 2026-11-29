@@ -725,6 +725,45 @@ impl TranscribeSupervisor {
         unload_silero_vad_cache();
     }
 
+    pub fn loaded_worker_summary(&self) -> Option<(String, bool, i32)> {
+        let guard = self.worker.lock().ok()?;
+        let w = guard.as_ref()?;
+        Some((
+            w.model_path.to_string_lossy().into_owned(),
+            !w.force_cpu,
+            w.device_index.map(|i| i as i32).unwrap_or(0),
+        ))
+    }
+
+    pub fn active_worker_pid(&self) -> Option<u32> {
+        let active = self.active_pid.load(Ordering::Acquire);
+        if active != 0 {
+            return Some(active);
+        }
+        let guard = self.worker.lock().ok()?;
+        guard.as_ref().map(|w| w.child.id())
+    }
+
+    pub fn preload_model(
+        &self,
+        runtime_dir: Option<&Path>,
+        model_path: &Path,
+        device_pref: &str,
+        device_index: Option<usize>,
+    ) -> Result<(), String> {
+        let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
+            "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
+        })?;
+        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
+            || self.gpu_unavailable.load(Ordering::Acquire)
+            || is_windows_x64_emulated_on_arm64();
+        let mark = self.cancel_mark();
+        let mut guard = self.worker.lock().unwrap();
+        self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, device_index, mark)
+            .map(|_| ())
+            .map_err(|err| err.into_message())
+    }
+
     fn ensure_worker<'a>(
         &self,
         guard: &'a mut Option<LiveWorker>,

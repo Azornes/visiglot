@@ -1,13 +1,12 @@
 use crate::audio::encode_pcm_s16le_wav_bytes;
 use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::audiocpp::AudioCppState;
-use crate::commands::runtime_commands::{
-    release_python_gpu_if_running, stop_audiocpp_if_running, sync_audiocpp_paths, sync_python_paths,
-};
+use crate::commands::runtime_commands::sync_audiocpp_paths;
 use crate::config::{AppSettings, SettingsManager};
 use crate::gemini_api::GeminiApiClient;
 use crate::plugins::get_native_plugin_manager;
-use crate::python_backend::{PythonBackendState, TtsSynthesisOptions, TtsSynthesisRequest};
+use crate::runtime_models::{FishReferenceInput, TtsSynthesisOptions};
+use crate::speech::transcribe_worker::get_transcribe_supervisor;
 use abi_stable::std_types::{RResult, RStr};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -114,7 +113,6 @@ pub fn try_synthesize_with_piper_cli(
 pub struct TtsManager {
     settings_manager: Arc<SettingsManager>,
     http_client: reqwest::Client,
-    python_backend: Option<PythonBackendState>,
     audiocpp_backend: Option<AudioCppState>,
 }
 
@@ -128,17 +126,11 @@ impl TtsManager {
         Self {
             settings_manager,
             http_client,
-            python_backend: None,
             audiocpp_backend: None,
         }
     }
 
-    pub fn with_runtime_states(
-        mut self,
-        python_backend: Option<PythonBackendState>,
-        audiocpp_backend: Option<AudioCppState>,
-    ) -> Self {
-        self.python_backend = python_backend;
+    pub fn with_runtime_states(mut self, audiocpp_backend: Option<AudioCppState>) -> Self {
         self.audiocpp_backend = audiocpp_backend;
         self
     }
@@ -439,11 +431,11 @@ impl TtsManager {
                     opts.use_memory_cache = Some(true);
                 }
                 if opts.extra_references.is_none() && !tts_cfg.fish_extra_references.is_empty() {
-                    let mapped: Vec<crate::python_backend::FishReferenceInput> = tts_cfg
+                    let mapped: Vec<FishReferenceInput> = tts_cfg
                         .fish_extra_references
                         .iter()
                         .filter(|r| !r.audio_path.trim().is_empty())
-                        .map(|r| crate::python_backend::FishReferenceInput {
+                        .map(|r| FishReferenceInput {
                             audio_path: r.audio_path.trim().to_string(),
                             prompt_text: r.prompt_text.trim().to_string(),
                         })
@@ -567,207 +559,254 @@ impl TtsManager {
         let use_gpu = opts.use_gpu.unwrap_or(true);
         let auto_release = tts_cfg.auto_release_models;
 
-        // Try audio.cpp first when installed & model is supported/local (or explicitly selected)
-        if let Some(audiocpp) = &self.audiocpp_backend {
-            let (is_installed, search_dirs) = audiocpp
-                .lock()
-                .map(|mut s| {
-                    sync_audiocpp_paths(&mut s, &self.settings_manager);
-                    (s.is_installed(), s.effective_search_dirs())
-                })
-                .unwrap_or_else(|_| (false, vec![self.settings_manager.app_data_dir().join("models")]));
+        // External Fish Speech HTTP server when `use_local == false`
+        if backend_name == "fish-speech" && opts.use_local == Some(false) {
+            return self
+                .synthesize_fish_http(text, tts_cfg.fish_api_url.trim(), "", &opts)
+                .await;
+        }
 
-            let supports_audiocpp = backend_name == "audiocpp"
-                || (opts.prefer_audiocpp != Some(false)
-                    && !(backend_name == "fish-speech"
-                        && (opts.use_local == Some(false)
-                            || opts.extra_references.as_ref().is_some_and(|r| !r.is_empty())))
-                    && !(backend_name == "voxcpm" && opts.denoise == Some(true))
-                    && crate::audiocpp::process::has_local_tts_model_in_dirs(
-                        backend_name,
-                        &model_ref,
-                        &search_dirs,
-                    ));
+        let audiocpp = self
+            .audiocpp_backend
+            .as_ref()
+            .ok_or_else(|| "audio.cpp runtime state is unavailable".to_string())?;
+        let (is_installed, search_dirs) = audiocpp
+            .lock()
+            .map(|mut s| {
+                sync_audiocpp_paths(&mut s, &self.settings_manager);
+                (s.is_installed(), s.effective_search_dirs())
+            })
+            .unwrap_or_else(|_| (false, vec![self.settings_manager.app_data_dir().join("models")]));
 
-            if is_installed && supports_audiocpp {
-                let model_id = if backend_name == "audiocpp" {
-                    "drama-3".to_string()
-                } else {
-                    backend_name.to_string()
-                };
-                if auto_release && use_gpu {
-                    if let Some(pb) = &self.python_backend {
-                        release_python_gpu_if_running(pb).await;
-                    }
-                }
+        if !is_installed {
+            return Err(
+                "audio.cpp runtime is not installed. Configure it in Settings -> Model Center."
+                    .to_string(),
+            );
+        }
 
-                let voice_ref_arg = opts
-                    .reference_audio_path
-                    .as_deref()
-                    .or(opts.prompt_audio_path.as_deref())
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned);
-                if let Some(ref p) = voice_ref_arg {
-                    if !Path::new(p).is_file() {
-                        return Err(format!("Configured reference audio file does not exist: {p}"));
-                    }
-                }
-                let ref_text_arg = opts
-                    .prompt_text
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned);
-                let backend_type = opts
-                    .audiocpp_backend
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| matches!(*s, "cuda" | "vulkan" | "cpu"))
-                    .unwrap_or(if use_gpu { "cuda" } else { "cpu" })
-                    .to_string();
-                let drama_override = (model_id == "drama-3"
-                    && model_ref.to_ascii_lowercase().ends_with(".gguf"))
+        if backend_name != "audiocpp"
+            && !crate::audiocpp::process::has_local_tts_model_in_dirs(
+                backend_name,
+                &model_ref,
+                &search_dirs,
+            )
+        {
+            return Err(format!(
+                "Local model '{model_ref}' for backend '{backend_name}' was not found in configured models directories for audio.cpp."
+            ));
+        }
+
+        if backend_name == "fish-speech"
+            && opts.extra_references.as_ref().is_some_and(|r| !r.is_empty())
+        {
+            log::debug!("audio.cpp uses primary reference audio; additional references are ignored locally.");
+        }
+        if backend_name == "voxcpm" && opts.denoise == Some(true) {
+            log::debug!("audio.cpp VoxCPM 2 ignores Python denoise toggle and synthesizes natively.");
+        }
+
+        let model_id = if backend_name == "audiocpp" {
+            "drama-3".to_string()
+        } else {
+            backend_name.to_string()
+        };
+        if auto_release && use_gpu {
+            get_transcribe_supervisor().unload();
+        }
+
+        let voice_ref_arg = opts
+            .reference_audio_path
+            .as_deref()
+            .or(opts.prompt_audio_path.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        if let Some(ref p) = voice_ref_arg {
+            if !Path::new(p).is_file() {
+                return Err(format!("Configured reference audio file does not exist: {p}"));
+            }
+        }
+        let ref_text_arg = opts
+            .prompt_text
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let backend_type = opts
+            .audiocpp_backend
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| matches!(*s, "cuda" | "vulkan" | "cpu"))
+            .unwrap_or(if use_gpu { "cuda" } else { "cpu" })
+            .to_string();
+        let drama_override =
+            (model_id == "drama-3" && model_ref.to_ascii_lowercase().ends_with(".gguf"))
                 .then(|| model_ref.clone());
 
-                let audiocpp_clone = audiocpp.clone();
-                let text_owned = text.to_string();
-                let language_owned = opts.language.clone();
-                let temperature = opts.temperature;
-                let top_p = opts.top_p;
-                let top_k = opts.top_k;
-                let seed = opts.seed;
-                let num_steps = opts.num_steps;
-                let guidance_scale = opts.guidance_scale;
-                let speaker_scale = opts.speaker_scale;
-                let cfg_value = opts.cfg_value;
-                let inference_timesteps = opts.inference_timesteps;
-                let cpu_expert_layers = opts.cpu_expert_layers;
-                let gpu_device = opts.gpu_device;
+        let audiocpp_clone = audiocpp.clone();
+        let text_owned = text.to_string();
+        let language_owned = opts.language.clone();
+        let temperature = opts.temperature;
+        let top_p = opts.top_p;
+        let top_k = opts.top_k;
+        let seed = opts.seed;
+        let num_steps = opts.num_steps;
+        let guidance_scale = opts.guidance_scale;
+        let speaker_scale = opts.speaker_scale;
+        let cfg_value = opts.cfg_value;
+        let inference_timesteps = opts.inference_timesteps;
+        let cpu_expert_layers = opts.cpu_expert_layers;
+        let gpu_device = opts.gpu_device;
 
-                let res = tokio::task::spawn_blocking(move || {
-                    let speech_options = AudioCppSpeechOptions {
-                        voice: None,
-                        voice_ref: voice_ref_arg.as_deref(),
-                        reference_text: ref_text_arg.as_deref(),
-                        temperature,
-                        top_p,
-                        top_k,
-                        seed,
-                        language: language_owned.as_deref(),
-                        num_steps,
-                        guidance_scale,
-                        speaker_scale,
-                        cfg_value,
-                        inference_timesteps,
-                    };
-                    audiocpp_clone
-                        .lock()
-                        .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                        .synthesize_with_options(
-                            &model_id,
-                            &text_owned,
-                            &speech_options,
-                            cpu_expert_layers,
-                            Some(&backend_type),
-                            drama_override.as_deref(),
-                            gpu_device,
-                        )
-                })
+        let (pcm, sample_rate) = tokio::task::spawn_blocking(move || {
+            let speech_options = AudioCppSpeechOptions {
+                voice: None,
+                voice_ref: voice_ref_arg.as_deref(),
+                reference_text: ref_text_arg.as_deref(),
+                temperature,
+                top_p,
+                top_k,
+                seed,
+                language: language_owned.as_deref(),
+                num_steps,
+                guidance_scale,
+                speaker_scale,
+                cfg_value,
+                inference_timesteps,
+            };
+            audiocpp_clone
+                .lock()
+                .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                .synthesize_with_options(
+                    &model_id,
+                    &text_owned,
+                    &speech_options,
+                    cpu_expert_layers,
+                    Some(&backend_type),
+                    drama_override.as_deref(),
+                    gpu_device,
+                )
+        })
+        .await
+        .map_err(|e| format!("audio.cpp task error: {e}"))??;
+
+        let wav = encode_pcm_s16le_wav_bytes(&pcm, sample_rate)?;
+        Ok(TtsAudioResult {
+            audio_base64: STANDARD.encode(&wav),
+            format: "wav".to_string(),
+            sample_rate,
+            channels: 1,
+            message: None,
+        })
+    }
+
+    async fn synthesize_fish_http(
+        &self,
+        text: &str,
+        api_url: &str,
+        api_key: &str,
+        opts: &TtsSynthesisOptions,
+    ) -> Result<TtsAudioResult, String> {
+        let base_url = if api_url.trim().is_empty() {
+            "http://127.0.0.1:8080"
+        } else {
+            api_url.trim().trim_end_matches('/')
+        };
+
+        let mut references: Vec<serde_json::Value> = Vec::new();
+        let primary_ref = opts
+            .reference_audio_path
+            .as_deref()
+            .or(opts.prompt_audio_path.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let Some(ref_path) = primary_ref {
+            let bytes = tokio::fs::read(ref_path)
                 .await
-                .map_err(|e| format!("audio.cpp task error: {e}"))?;
-
-                match res {
-                    Ok((pcm, sample_rate)) => {
-                        let wav = encode_pcm_s16le_wav_bytes(&pcm, sample_rate)?;
-                        return Ok(TtsAudioResult {
-                            audio_base64: STANDARD.encode(&wav),
-                            format: "wav".to_string(),
-                            sample_rate,
-                            channels: 1,
-                            message: None,
-                        });
-                    }
-                    Err(err) if backend_name == "audiocpp" => return Err(err),
-                    Err(err) => {
-                        log::warn!("audio.cpp TTS failed ({err}), falling back to Python backend");
-                    }
+                .map_err(|e| format!("Failed reading Fish Speech reference audio '{ref_path}': {e}"))?;
+            references.push(json!({
+                "audio": STANDARD.encode(&bytes),
+                "text": opts.prompt_text.as_deref().unwrap_or("")
+            }));
+        }
+        if let Some(extra) = &opts.extra_references {
+            for item in extra {
+                let p = item.audio_path.trim();
+                if p.is_empty() {
+                    continue;
                 }
-            } else if backend_name == "audiocpp" {
-                return Err("audio.cpp runtime is not installed. Configure it in Settings -> Model Center.".to_string());
+                let bytes = tokio::fs::read(p)
+                    .await
+                    .map_err(|e| format!("Failed reading Fish Speech extra reference audio '{p}': {e}"))?;
+                references.push(json!({
+                    "audio": STANDARD.encode(&bytes),
+                    "text": item.prompt_text
+                }));
             }
         }
 
-        // Python runtime TTS (dots-tts / fish-speech / voxcpm) with per-request synthesis_options
-        let pb = self
-            .python_backend
-            .clone()
-            .ok_or_else(|| "Python model backend state is unavailable".to_string())?;
-        if auto_release && use_gpu {
-            if let Some(ac) = &self.audiocpp_backend {
-                stop_audiocpp_if_running(ac);
-            }
+        let mut payload = json!({
+            "text": text,
+            "format": "wav",
+            "chunk_length": opts.chunk_length.unwrap_or(200),
+            "top_p": opts.top_p.unwrap_or(0.8),
+            "repetition_penalty": opts.repetition_penalty.unwrap_or(1.1),
+            "max_new_tokens": opts.max_new_tokens.unwrap_or(1024),
+            "temperature": opts.temperature.unwrap_or(0.8),
+            "references": references,
+        });
+        if let Some(ref_id) = opts.reference_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            payload["reference_id"] = json!(ref_id);
+        }
+        if let Some(latency) = opts.latency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            payload["latency"] = json!(latency);
+        }
+        if let Some(seed) = opts.seed {
+            payload["seed"] = json!(seed);
         }
 
-        let fish_server_url = if backend_name == "fish-speech" && opts.use_local == Some(false) {
-            tts_cfg.fish_api_url.trim().to_string()
-        } else {
-            String::new()
-        };
-        let request = TtsSynthesisRequest {
-            backend: backend_name.to_string(),
-            model_path: model_ref,
-            text: text.to_string(),
-            synthesis_options: opts,
-            api_url: fish_server_url,
-            api_key: String::new(),
-        };
-        let sm = self.settings_manager.clone();
-        let job_id = tokio::task::spawn_blocking(move || {
-            let mut backend = pb.lock().map_err(|_| "Python backend mutex poisoned".to_string())?;
-            sync_python_paths(&mut backend, &sm);
-            backend.start_synthesis_job(request)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let endpoint = format!("{base_url}/v1/tts");
+        let mut req = self
+            .http_client
+            .post(&endpoint)
+            .timeout(Duration::from_secs(180))
+            .json(&payload);
+        if !api_key.trim().is_empty() {
+            req = req.bearer_auth(api_key.trim());
+        }
 
-        let pb_poll = self.python_backend.clone().expect("python_backend checked");
-        let sm_poll = self.settings_manager.clone();
-        let result = tokio::time::timeout(Duration::from_secs(300), async {
-            loop {
-                let pb_iter = pb_poll.clone();
-                let sm_iter = sm_poll.clone();
-                let jid = job_id.clone();
-                let poll = tokio::task::spawn_blocking(move || {
-                    let mut backend = pb_iter
-                        .lock()
-                        .map_err(|_| "Python backend mutex poisoned".to_string())?;
-                    sync_python_paths(&mut backend, &sm_iter);
-                    backend.poll_synthesis_job(&jid)
-                })
-                .await
-                .map_err(|e| e.to_string())??;
-                if let Some(done) = poll {
-                    break Ok::<_, String>(done);
-                }
-                tokio::time::sleep(Duration::from_millis(120)).await;
-            }
-        })
-        .await
-        .map_err(|_| "Python TTS synthesis timed out".to_string())??;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| format!("Fish Speech HTTP request failed ({endpoint}): {e}"))?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let err_body = resp.text().await.unwrap_or_default();
+            return Err(format!(
+                "Fish Speech server returned {status}: {}",
+                err_body.chars().take(400).collect::<String>()
+            ));
+        }
 
-        let pcm = STANDARD
-            .decode(&result.audio_base64)
-            .map_err(|e| format!("Invalid Python TTS audio base64: {e}"))?;
-        let wav = if pcm.starts_with(b"RIFF") {
-            pcm
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed reading Fish Speech response bytes: {e}"))?;
+        let sample_rate = if bytes.len() >= 28 && bytes.starts_with(b"RIFF") {
+            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]).max(8_000)
         } else {
-            encode_pcm_s16le_wav_bytes(&pcm, result.sample_rate.max(8_000))?
+            44_100
+        };
+        let wav = if bytes.starts_with(b"RIFF") {
+            bytes.to_vec()
+        } else {
+            encode_pcm_s16le_wav_bytes(&bytes, sample_rate)?
         };
         Ok(TtsAudioResult {
             audio_base64: STANDARD.encode(&wav),
             format: "wav".to_string(),
-            sample_rate: result.sample_rate,
+            sample_rate,
             channels: 1,
             message: None,
         })

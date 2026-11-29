@@ -10,7 +10,7 @@ pub mod client;
 pub mod process;
 pub mod text_matching;
 
-use crate::python_backend::{
+use crate::runtime_models::{
     ForcedAlignRequest, ForcedAlignResult, WhisperVerifyRequest, WhisperVerifyResult,
 };
 use client::{AudioCppClient, AudioCppSpeechOptions};
@@ -228,19 +228,19 @@ impl AudioCppServer {
             .as_deref()
             .unwrap_or(&request.model_path);
         let model_id = match request.asr_backend {
-            crate::python_backend::AsrBackend::Qwen3Asr => {
+            crate::runtime_models::AsrBackend::Qwen3Asr => {
                 if qwen_ref.to_ascii_lowercase().contains("1.7b") {
                     "qwen3-asr-1.7b"
                 } else {
                     "qwen3-asr"
                 }
             }
-            crate::python_backend::AsrBackend::CrisperWhisper => "crisperwhisper",
+            crate::runtime_models::AsrBackend::CrisperWhisper => "crisperwhisper",
             _ => "qwen3-asr",
         };
         let transcription_mode = if matches!(
             request.asr_backend,
-            crate::python_backend::AsrBackend::CrisperWhisper
+            crate::runtime_models::AsrBackend::CrisperWhisper
         ) {
             request.transcription_mode.as_deref()
         } else {

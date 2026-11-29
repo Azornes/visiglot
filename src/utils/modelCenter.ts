@@ -8,7 +8,7 @@ import type {
 
 export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'installed';
 
-export type ModelRuntimeRequirement = 'python' | 'audiocpp' | 'python_or_audiocpp';
+export type ModelRuntimeRequirement = 'transcribe_cpp' | 'audiocpp';
 
 export interface ModelBackendMeta {
   backend: string;
@@ -35,18 +35,8 @@ export interface ModelInventoryGroup {
 
 export function getBackendRuntimeRequirement(backend: string): ModelRuntimeRequirement {
   const normalized = backend.trim().toLowerCase();
-  if (normalized === 'audiocpp') return 'audiocpp';
-  if (
-    normalized === 'qwen3-asr' ||
-    normalized === 'qwen3-forced-aligner' ||
-    normalized === 'crisperwhisper' ||
-    normalized === 'dots-tts' ||
-    normalized === 'fish-speech' ||
-    normalized === 'voxcpm'
-  ) {
-    return 'python_or_audiocpp';
-  }
-  return 'python';
+  if (normalized === 'whisper') return 'transcribe_cpp';
+  return 'audiocpp';
 }
 
 export function formatModelBytes(bytes: number | null | undefined): string {
@@ -161,9 +151,7 @@ export function filterInventoryItems(
     const runtimeKeywords =
       backendMeta.runtimeKind === 'audiocpp'
         ? 'audio.cpp audiocpp gguf native'
-        : backendMeta.runtimeKind === 'python_or_audiocpp'
-          ? 'python uv audio.cpp audiocpp'
-          : 'python uv';
+        : 'transcribe.cpp transcribe whisper gguf native';
     return (
       item.displayName.toLowerCase().includes(q) ||
       item.backend.toLowerCase().includes(q) ||
@@ -207,7 +195,7 @@ export function getModelBackendMeta(backend: string): ModelBackendMeta {
   return {
     backend,
     displayName: typeof meta.displayName === 'string' && meta.displayName.trim() ? meta.displayName : backend,
-    runtime: typeof meta.runtime === 'string' && meta.runtime.trim() ? meta.runtime : 'python',
+    runtime: typeof meta.runtime === 'string' && meta.runtime.trim() ? meta.runtime : 'audiocpp',
     runtimeKind: getBackendRuntimeRequirement(backend),
     capabilities: Array.isArray(meta.capabilities) ? meta.capabilities.map((c) => String(c)) : [],
   };

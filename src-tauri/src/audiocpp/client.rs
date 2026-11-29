@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::{
     audio::read_pcm_s16le_wav,
-    python_backend::{ForcedAlignItem, ForcedAlignResult},
+    runtime_models::{ForcedAlignItem, ForcedAlignResult},
 };
 
 pub struct AudioCppClient {

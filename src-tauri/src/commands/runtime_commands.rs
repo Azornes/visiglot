@@ -5,19 +5,24 @@ use crate::audiocpp::process::{
     AudioCppGgufEntry,
 };
 use crate::audiocpp::{AudioCppSetupState, AudioCppState};
+use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::SettingsManager;
-use crate::python_backend::native_inventory::{
-    merge_inventory_with_native, native_delete_hf_cache_model, native_model_cache_summary,
-    native_model_inventory, native_prune_hf_cache, resolve_hf_hub_cache_root, resolve_hf_repo_id,
+use crate::runtime_models::native_inventory::{
+    native_backend_list, native_backend_manifest, native_delete_hf_cache_model,
+    native_model_cache_summary, native_model_catalog, native_model_inventory,
+    native_prune_hf_cache, native_runtime_status, resolve_hf_hub_cache_root, resolve_hf_repo_id,
 };
-use crate::python_backend::{
-    self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, NativeHfDownloadState,
-    PythonBackend, PythonBackendJobStart, PythonBackendJobStatus, PythonBackendManifestItem,
-    PythonBackendRuntimeStatus, PythonBackendState, PythonBackendStatus, PythonEnvironmentReport,
+use crate::runtime_models::{
+    self, AsrBackend, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest,
+    NativeHfDownloadState, PythonBackendJobStart, PythonBackendJobStatus,
+    PythonBackendManifestItem, PythonBackendRuntimeStatus, PythonBackendStatus,
     PythonModelBackendInfo, PythonModelCacheSummary, PythonModelCatalogItem,
-    PythonModelInventoryItem, PythonModelOperationResult, PythonSetupState, PythonSetupStatus,
+    PythonModelInventoryItem, PythonModelOperationResult, PythonSetupStatus,
 };
 use crate::runtime_utils::{background_command, command_succeeds};
+use crate::speech::{
+    transcribe_ffi::find_runtime_dll, transcribe_worker::get_transcribe_supervisor, SpeechManager,
+};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -86,23 +91,25 @@ fn resolve_search_dirs_and_hf(
 ) -> (Vec<PathBuf>, Option<PathBuf>) {
     let resolved = resolve_settings_paths(settings_manager);
     let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let search_dirs = collect_models_search_dirs(
+    let mut search_dirs = collect_models_search_dirs(
         Some(&resolved.app_data_dir),
         resolved.custom_models.as_deref(),
         &resolved.extra_models,
         &project_root,
     );
+    let transcribe_dir = resolve_engine_models_dir("transcribe", settings_manager);
+    if !search_dirs.contains(&transcribe_dir) {
+        search_dirs.push(transcribe_dir);
+    }
+    let custom_asr = settings_manager.get().speech.local_asr_models_dir;
+    if !custom_asr.trim().is_empty() {
+        let p = PathBuf::from(custom_asr.trim());
+        if !search_dirs.contains(&p) {
+            search_dirs.push(p);
+        }
+    }
     let hf_hub_root = resolve_hf_hub_cache_root(resolved.hf_cache_dir.as_deref());
     (search_dirs, hf_hub_root)
-}
-
-pub(crate) fn sync_python_paths(
-    backend: &mut PythonBackend,
-    settings_manager: &SettingsManager,
-) {
-    let resolved = resolve_settings_paths(settings_manager);
-    backend.set_paths(Some(resolved.app_data_dir), resolved.custom_models);
-    backend.set_storage_paths(resolved.extra_models, resolved.hf_cache_dir);
 }
 
 pub(crate) fn sync_audiocpp_paths(
@@ -114,279 +121,174 @@ pub(crate) fn sync_audiocpp_paths(
     server.set_extra_models_dirs(resolved.extra_models);
 }
 
-pub(crate) fn with_python_backend<T>(
-    state: &PythonBackendState,
-    settings_manager: &SettingsManager,
-    operation: impl FnOnce(&mut PythonBackend) -> Result<T, String>,
-) -> Result<T, String> {
-    let mut backend = state
-        .lock()
-        .map_err(|_| "Python model backend mutex poisoned".to_string())?;
-    sync_python_paths(&mut backend, settings_manager);
-    operation(&mut backend)
-}
-
-pub(crate) async fn with_python_backend_blocking<T, F>(
-    state: PythonBackendState,
-    settings_manager: Arc<SettingsManager>,
-    operation: F,
-) -> Result<T, String>
-where
-    T: Send + 'static,
-    F: FnOnce(&mut PythonBackend) -> Result<T, String> + Send + 'static,
-{
-    tokio::task::spawn_blocking(move || with_python_backend(&state, &settings_manager, operation))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
 pub(crate) fn stop_audiocpp_if_running(audiocpp: &AudioCppState) {
     let stopped = audiocpp
         .lock()
         .map(|mut s| s.is_running() && s.stop())
         .unwrap_or(false);
     if stopped {
-        log::info!("Stopped audio.cpp server before loading Python GPU model");
+        log::info!("Stopped audio.cpp server before loading transcribe.cpp GPU model");
     }
 }
 
-pub(crate) async fn release_python_gpu_if_running(state: &PythonBackendState) {
-    let pb = state.clone();
-    let released = tokio::task::spawn_blocking(move || {
-        pb.lock()
-            .ok()
-            .and_then(|mut backend| backend.unload_if_running(None).ok())
-            .unwrap_or(0)
-    })
-    .await
-    .unwrap_or(0);
-    if released > 0 {
-        log::info!("Unloaded {released} Python GPU model(s) before audio.cpp execution");
-    }
+fn runtime_capabilities(
+    audiocpp_state: &AudioCppState,
+    settings_manager: &SettingsManager,
+) -> (bool, bool, bool, bool) {
+    let (audiocpp_installed, audiocpp_running) = audiocpp_state
+        .lock()
+        .map(|mut s| {
+            sync_audiocpp_paths(&mut s, settings_manager);
+            (s.is_installed(), s.is_running())
+        })
+        .unwrap_or((false, false));
+    let transcribe_installed =
+        find_runtime_dll(SpeechManager::resolve_transcribe_runtime_dir(settings_manager).as_deref())
+            .is_some();
+    let cuda_available = !query_cuda_gpus().is_empty();
+    (
+        audiocpp_installed,
+        audiocpp_running,
+        transcribe_installed,
+        cuda_available,
+    )
 }
 
 #[tauri::command]
 pub(crate) fn list_runtime_model_backends(
-    state: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<PythonModelBackendInfo>, String> {
-    with_python_backend(state.inner(), settings_manager.inner(), |backend| {
-        backend.list_backends()
-    })
+    let (audiocpp_installed, _, transcribe_installed, cuda_available) =
+        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    Ok(native_backend_list(
+        audiocpp_installed,
+        transcribe_installed,
+        cuda_available,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn runtime_backend_manifest(
-    state: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<PythonBackendManifestItem>, String> {
-    with_python_backend(state.inner(), settings_manager.inner(), |backend| {
-        backend.backend_manifest()
-    })
+    let (audiocpp_installed, _, transcribe_installed, cuda_available) =
+        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    Ok(native_backend_manifest(
+        audiocpp_installed,
+        transcribe_installed,
+        cuda_available,
+    ))
 }
 
 #[tauri::command]
 pub(crate) async fn runtime_model_backend_status(
-    state: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<PythonBackendRuntimeStatus, String> {
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        |backend| match backend.runtime_status() {
-            Ok(status) => Ok(status),
-            Err(error) => Ok(backend.unavailable_runtime_status(error)),
-        },
-    )
-    .await
-}
-
-#[tauri::command]
-pub(crate) fn python_backend_diagnostics(
-    settings_manager: State<'_, Arc<SettingsManager>>,
-) -> Result<PythonEnvironmentReport, String> {
-    let resolved = resolve_settings_paths(settings_manager.inner());
-    let models_dir = resolved
-        .custom_models
-        .unwrap_or_else(|| resolved.app_data_dir.join("models"));
-    python_backend::environment_diagnostics_with_storage(
-        Some(&resolved.app_data_dir),
-        Some(&models_dir),
-        &resolved.extra_models,
-        resolved.hf_cache_dir.as_deref(),
-    )
-}
-
-#[tauri::command]
-pub(crate) fn start_python_backend_setup(
-    state: State<'_, PythonSetupState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
-) -> Result<PythonSetupStatus, String> {
-    let mut setup = state
-        .lock()
-        .map_err(|_| "Python setup mutex poisoned".to_string())?;
-    setup.set_app_data_dir(settings_manager.app_data_dir());
-    setup.start()
-}
-
-#[tauri::command]
-pub(crate) fn python_backend_setup_status(
-    state: State<'_, PythonSetupState>,
-) -> Result<PythonSetupStatus, String> {
-    state
-        .lock()
-        .map_err(|_| "Python setup mutex poisoned".to_string())?
-        .status()
+    let (audiocpp_installed, audiocpp_running, transcribe_installed, cuda_available) =
+        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    let supervisor = get_transcribe_supervisor();
+    Ok(native_runtime_status(
+        audiocpp_installed,
+        audiocpp_running,
+        transcribe_installed,
+        supervisor.loaded_worker_summary(),
+        supervisor.active_worker_pid(),
+        cuda_available,
+    ))
 }
 
 #[tauri::command]
 pub(crate) async fn stop_model_backend(
-    state: State<'_, PythonBackendState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
+    audiocpp_state: State<'_, AudioCppState>,
 ) -> Result<bool, String> {
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        |backend| backend.stop(),
-    )
-    .await
+    get_transcribe_supervisor().unload();
+    let _ = audiocpp_state.inner().lock().map(|mut s| s.stop());
+    Ok(true)
 }
 
 #[tauri::command]
 pub(crate) async fn cancel_model_jobs(
-    state: State<'_, PythonBackendState>,
     hf_downloader: State<'_, NativeHfDownloadState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<usize, String> {
     let native_cancelled = hf_downloader.cancel_all();
-    let py_cancelled = with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        |backend| backend.cancel_jobs(),
-    )
-    .await
-    .unwrap_or(0);
-    Ok(native_cancelled.saturating_add(py_cancelled))
+    get_transcribe_supervisor().cancel();
+    Ok(native_cancelled)
 }
 
 #[tauri::command]
 pub(crate) async fn restart_model_backend(
-    state: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<PythonBackendRuntimeStatus, String> {
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        |backend| backend.restart(),
-    )
-    .await
+    get_transcribe_supervisor().unload();
+    let _ = audiocpp_state.inner().lock().map(|mut s| s.stop());
+    runtime_model_backend_status(audiocpp_state, settings_manager).await
 }
 
 #[tauri::command]
 pub(crate) async fn runtime_model_inventory(
-    state: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     models: Vec<ModelInventoryRequest>,
 ) -> Result<Vec<PythonModelInventoryItem>, String> {
     let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
-    let audiocpp_installed = audiocpp_state
-        .inner()
-        .lock()
-        .map(|mut s| {
-            sync_audiocpp_paths(&mut s, settings_manager.inner());
-            s.is_installed()
-        })
-        .unwrap_or(false);
-    let native_items = native_model_inventory(
+    let (audiocpp_installed, _, transcribe_installed, cuda_available) =
+        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    let loaded_model = get_transcribe_supervisor()
+        .loaded_worker_summary()
+        .map(|(path, _, _)| path);
+    Ok(native_model_inventory(
         &models,
         &search_dirs,
         hf_hub_root.as_deref(),
         audiocpp_installed,
-    );
-
-    match with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.model_inventory(models),
-    )
-    .await
-    {
-        Ok(items) => Ok(merge_inventory_with_native(items, &native_items)),
-        Err(err) => {
-            log::debug!(
-                "Python model inventory unavailable ({err}); returning native Rust HF/local scan"
-            );
-            Ok(native_items)
-        }
-    }
+        transcribe_installed,
+        cuda_available,
+        loaded_model.as_deref(),
+    ))
 }
 
 #[tauri::command]
 pub(crate) async fn runtime_model_cache_summary(
-    state: State<'_, PythonBackendState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     models: Vec<ModelInventoryRequest>,
 ) -> Result<PythonModelCacheSummary, String> {
     let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
-    let fallback_models = models.clone();
-    match with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.model_cache_summary(models),
-    )
-    .await
-    {
-        Ok(summary) => Ok(summary),
-        Err(err) => {
-            log::debug!(
-                "Python model cache summary unavailable ({err}); returning native Rust HF scan"
-            );
-            Ok(native_model_cache_summary(
-                &fallback_models,
-                &search_dirs,
-                hf_hub_root.as_deref(),
-            ))
-        }
-    }
+    Ok(native_model_cache_summary(
+        &models,
+        &search_dirs,
+        hf_hub_root.as_deref(),
+    ))
 }
 
 #[tauri::command]
 pub(crate) async fn prune_runtime_model_cache(
-    state: State<'_, PythonBackendState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     models: Vec<ModelInventoryRequest>,
 ) -> Result<PythonModelCacheSummary, String> {
     let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
-    let fallback_models = models.clone();
-    match with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.prune_model_cache(models),
-    )
-    .await
-    {
-        Ok(summary) => Ok(summary),
-        Err(_) => native_prune_hf_cache(&fallback_models, &search_dirs, hf_hub_root.as_deref()),
-    }
+    native_prune_hf_cache(&models, &search_dirs, hf_hub_root.as_deref())
 }
 
 #[tauri::command]
 pub(crate) async fn runtime_model_catalog(
-    state: State<'_, PythonBackendState>,
+    audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<PythonModelCatalogItem>, String> {
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        |backend| backend.model_catalog(),
-    )
-    .await
+    let (audiocpp_installed, _, transcribe_installed, cuda_available) =
+        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    Ok(native_model_catalog(
+        audiocpp_installed,
+        transcribe_installed,
+        cuda_available,
+    ))
 }
 
 #[tauri::command]
 pub(crate) async fn start_runtime_model_download(
-    state: State<'_, PythonBackendState>,
     hf_downloader: State<'_, NativeHfDownloadState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
@@ -399,108 +301,134 @@ pub(crate) async fn start_runtime_model_download(
             resolved.hf_cache_dir,
         );
     }
-
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.start_model_download_job(request),
-    )
-    .await
+    Err(format!(
+        "Model '{}' for backend '{}' is not a Hugging Face repository ID; download GGUF models via Speech Settings or the audio.cpp card.",
+        request.model_path, request.backend
+    ))
 }
 
 #[tauri::command]
 pub(crate) async fn runtime_model_download_status(
-    state: State<'_, PythonBackendState>,
     hf_downloader: State<'_, NativeHfDownloadState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
     job_id: String,
 ) -> Result<PythonBackendJobStatus, String> {
-    if job_id.starts_with("rust-hf-") {
-        return hf_downloader.job_status(&job_id);
-    }
-
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.model_download_job_status(&job_id),
-    )
-    .await
+    hf_downloader.job_status(&job_id)
 }
 
 #[tauri::command]
 pub(crate) async fn cancel_runtime_model_download(
-    state: State<'_, PythonBackendState>,
     hf_downloader: State<'_, NativeHfDownloadState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
     job_id: String,
 ) -> Result<bool, String> {
-    if job_id.starts_with("rust-hf-") {
-        return hf_downloader.cancel_job(&job_id);
-    }
-
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.cancel_model_download_job(&job_id),
-    )
-    .await
+    hf_downloader.cancel_job(&job_id)
 }
 
 #[tauri::command]
 pub(crate) async fn delete_runtime_model(
-    state: State<'_, PythonBackendState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
 ) -> Result<PythonModelOperationResult, String> {
     let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
-    let fallback_req = request.clone();
-    match with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.delete_model(request),
+    native_delete_hf_cache_model(
+        &request.backend,
+        &request.model_path,
+        &search_dirs,
+        hf_hub_root.as_deref(),
     )
-    .await
-    {
-        Ok(res) => Ok(res),
-        Err(_) => native_delete_hf_cache_model(
-            &fallback_req.backend,
-            &fallback_req.model_path,
-            &search_dirs,
-            hf_hub_root.as_deref(),
-        ),
-    }
 }
 
 #[tauri::command]
 pub(crate) async fn unload_runtime_model(
-    state: State<'_, PythonBackendState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
+    audiocpp_state: State<'_, AudioCppState>,
     backend_name: Option<String>,
 ) -> Result<usize, String> {
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.unload(backend_name),
-    )
-    .await
+    let target = backend_name.as_deref().map(str::trim).unwrap_or("");
+    let mut unloaded = 0usize;
+    if target.is_empty() || matches!(target, "whisper" | "transcribe_cpp" | "qwen3-asr") {
+        let supervisor = get_transcribe_supervisor();
+        if supervisor.loaded_worker_summary().is_some() {
+            supervisor.unload();
+            unloaded += 1;
+        }
+    }
+    if target.is_empty() || target != "whisper" {
+        if let Ok(mut server) = audiocpp_state.inner().lock() {
+            if server.is_running() && server.stop() {
+                unloaded += 1;
+            }
+        }
+    }
+    Ok(unloaded)
 }
 
 #[tauri::command]
 pub(crate) async fn load_runtime_model(
-    state: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelLoadRequest,
 ) -> Result<PythonBackendStatus, String> {
-    if request.use_gpu && request.auto_release_models {
-        stop_audiocpp_if_running(audiocpp_state.inner());
+    let backend_norm = request.backend.trim().to_ascii_lowercase();
+    if backend_norm == "whisper" {
+        if request.use_gpu && request.auto_release_models {
+            stop_audiocpp_if_running(audiocpp_state.inner());
+        }
+        let (runtime_dir, model_path) = SpeechManager::resolve_runtime_gguf_for_asr(
+            settings_manager.inner(),
+            AsrBackend::Whisper,
+            &request.model_path,
+        )?;
+        let device_pref = if request.use_gpu { "auto" } else { "cpu" }.to_string();
+        let dev_idx = request.gpu_device.and_then(|i| usize::try_from(i).ok());
+        tokio::task::spawn_blocking(move || {
+            get_transcribe_supervisor().preload_model(
+                runtime_dir.as_deref(),
+                &model_path,
+                &device_pref,
+                dev_idx,
+            )
+        })
+        .await
+        .map_err(|e| format!("Failed joining transcribe preload task: {e}"))??;
+        let supervisor = get_transcribe_supervisor();
+        return Ok(PythonBackendStatus {
+            available: true,
+            backend: "transcribe.cpp (whisper)".to_string(),
+            loaded_models: usize::from(supervisor.loaded_worker_summary().is_some()),
+            pid: supervisor.active_worker_pid(),
+            protocol_version: Some(2),
+        });
     }
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.load(request),
-    )
+
+    if request.use_gpu && request.auto_release_models {
+        get_transcribe_supervisor().unload();
+    }
+    let ac = audiocpp_state.inner().clone();
+    let sm = settings_manager.inner().clone();
+    let dev_pref = if request.use_gpu { "cuda" } else { "cpu" };
+    let running = tokio::task::spawn_blocking(move || -> Result<bool, String> {
+        let mut server = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?;
+        sync_audiocpp_paths(&mut server, &sm);
+        if !server.is_installed() {
+            return Err(
+                "audio.cpp runtime is not installed. Click Install on the audio.cpp card in Model Center."
+                    .to_string(),
+            );
+        }
+        let _port = server.ensure_started(Some(dev_pref), None)?;
+        Ok(server.is_running())
+    })
     .await
+    .map_err(|e| format!("audio.cpp startup task failed: {e}"))??;
+
+    Ok(PythonBackendStatus {
+        available: running,
+        backend: "audio.cpp".to_string(),
+        loaded_models: usize::from(running),
+        pid: None,
+        protocol_version: Some(2),
+    })
 }
 
 #[tauri::command]
@@ -735,123 +663,112 @@ pub(crate) async fn download_drama3_gguf(
     Ok(entry)
 }
 
-pub(crate) fn asr_unavailable_backend_label(backend: python_backend::AsrBackend) -> &'static str {
-    match backend {
-        python_backend::AsrBackend::Whisper => "python whisper backend unavailable",
-        python_backend::AsrBackend::Qwen3Asr => "qwen3-asr backend unavailable",
-        python_backend::AsrBackend::CrisperWhisper => "crisperwhisper backend unavailable",
-    }
-}
-
 #[tauri::command]
 pub(crate) fn runtime_asr_status(
-    state: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
-    backend: python_backend::AsrBackend,
+    backend: AsrBackend,
 ) -> AsrStatusResponse {
-    let (audiocpp_installed, search_dirs) = audiocpp_state
+    let (audiocpp_installed, _, transcribe_installed, _) =
+        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
+    let search_dirs = audiocpp_state
         .inner()
         .lock()
-        .map(|mut s| {
-            sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (s.is_installed(), s.effective_search_dirs())
-        })
-        .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
-    if audiocpp_installed
-        && matches!(
-            backend,
-            python_backend::AsrBackend::Qwen3Asr | python_backend::AsrBackend::CrisperWhisper
-        )
-        && has_local_asr_model_in_dirs(backend.model_name(), &search_dirs)
-    {
-        return AsrStatusResponse {
-            available: true,
-            backend: format!("audio.cpp ({})", backend.model_name()),
-        };
-    }
+        .map(|s| s.effective_search_dirs())
+        .unwrap_or_else(|_| vec![settings_manager.app_data_dir().join("models")]);
 
-    let unavailable = asr_unavailable_backend_label(backend);
-    with_python_backend(state.inner(), settings_manager.inner(), |b| b.status(backend))
-        .map(|status| AsrStatusResponse {
-            available: status.available,
-            backend: status.backend,
-        })
-        .unwrap_or_else(|_| AsrStatusResponse {
-            available: false,
-            backend: unavailable.to_string(),
-        })
+    match backend {
+        AsrBackend::Whisper => {
+            let ready = transcribe_installed
+                && SpeechManager::resolve_runtime_gguf_for_asr(
+                    settings_manager.inner(),
+                    AsrBackend::Whisper,
+                    "",
+                )
+                .is_ok();
+            AsrStatusResponse {
+                available: ready,
+                backend: if ready {
+                    "transcribe.cpp (whisper)".to_string()
+                } else {
+                    "transcribe.cpp whisper GGUF missing".to_string()
+                },
+            }
+        }
+        AsrBackend::Qwen3Asr => {
+            let ac_ready = audiocpp_installed
+                && has_local_asr_model_in_dirs(backend.model_name(), &search_dirs);
+            if ac_ready {
+                return AsrStatusResponse {
+                    available: true,
+                    backend: format!("audio.cpp ({})", backend.model_name()),
+                };
+            }
+            let gguf_ready = transcribe_installed
+                && SpeechManager::resolve_runtime_gguf_for_asr(
+                    settings_manager.inner(),
+                    AsrBackend::Qwen3Asr,
+                    "",
+                )
+                .is_ok();
+            AsrStatusResponse {
+                available: gguf_ready,
+                backend: if gguf_ready {
+                    "transcribe.cpp (qwen3-asr)".to_string()
+                } else {
+                    "qwen3-asr backend unavailable".to_string()
+                },
+            }
+        }
+        AsrBackend::CrisperWhisper => {
+            let ac_ready = audiocpp_installed
+                && has_local_asr_model_in_dirs(backend.model_name(), &search_dirs);
+            AsrStatusResponse {
+                available: ac_ready,
+                backend: if ac_ready {
+                    "audio.cpp (crisperwhisper)".to_string()
+                } else {
+                    "crisperwhisper backend unavailable".to_string()
+                },
+            }
+        }
+    }
 }
 
 #[tauri::command]
 pub(crate) async fn verify_audio_with_whisper(
-    state: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
-    request: python_backend::WhisperVerifyRequest,
-) -> Result<python_backend::WhisperVerifyResult, String> {
-    let audiocpp = audiocpp_state.inner().clone();
-    let (is_installed, search_dirs) = audiocpp
-        .lock()
-        .map(|mut s| {
-            sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (s.is_installed(), s.effective_search_dirs())
-        })
-        .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
-
-    if is_installed
-        && matches!(
-            request.asr_backend,
-            python_backend::AsrBackend::Qwen3Asr | python_backend::AsrBackend::CrisperWhisper
-        )
-        && has_local_asr_model_in_dirs(request.asr_backend.model_name(), &search_dirs)
-    {
-        if request.use_gpu && request.auto_release_models {
-            release_python_gpu_if_running(state.inner()).await;
-        }
-        let req_clone = request.clone();
-        let ac_res = tokio::task::spawn_blocking(move || {
-            audiocpp
-                .lock()
-                .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                .verify(req_clone)
-        })
-        .await;
-        match ac_res {
-            Ok(Ok(result)) => return Ok(result),
-            Ok(Err(err)) => log::warn!("audio.cpp verify failed ({err}), falling back to Python backend"),
-            Err(err) => log::warn!("audio.cpp verify task panicked ({err}), falling back to Python backend"),
-        }
-    }
-
-    if request.use_gpu && request.auto_release_models {
-        stop_audiocpp_if_running(audiocpp_state.inner());
-    }
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.verify(request),
+    request: runtime_models::WhisperVerifyRequest,
+) -> Result<runtime_models::WhisperVerifyResult, String> {
+    SpeechManager::verify_with_runtime_asr(
+        settings_manager.inner(),
+        Some(audiocpp_state.inner()),
+        request,
     )
     .await
 }
 
 pub(crate) fn should_try_audiocpp_for_align_in_dirs(
     audiocpp_installed: bool,
-    request: &python_backend::ForcedAlignRequest,
+    request: &runtime_models::ForcedAlignRequest,
     search_dirs: &[PathBuf],
 ) -> bool {
-    audiocpp_installed
-        && request.backend != "crisperwhisper"
-        && has_local_asr_model_in_dirs("qwen3-forced-aligner", search_dirs)
+    if !audiocpp_installed {
+        return false;
+    }
+    if request.backend == "crisperwhisper" {
+        return has_local_asr_model_in_dirs("crisperwhisper", search_dirs);
+    }
+    has_local_asr_model_in_dirs("qwen3-forced-aligner", search_dirs)
 }
 
 #[tauri::command]
 pub(crate) async fn align_audio(
-    state: State<'_, PythonBackendState>,
     audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
-    request: python_backend::ForcedAlignRequest,
-) -> Result<python_backend::ForcedAlignResult, String> {
+    request: runtime_models::ForcedAlignRequest,
+) -> Result<runtime_models::ForcedAlignResult, String> {
     let audiocpp = audiocpp_state.inner().clone();
     let (is_installed, search_dirs) = audiocpp
         .lock()
@@ -861,34 +778,25 @@ pub(crate) async fn align_audio(
         })
         .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
 
-    if should_try_audiocpp_for_align_in_dirs(is_installed, &request, &search_dirs) {
-        if request.use_gpu && request.auto_release_models {
-            release_python_gpu_if_running(state.inner()).await;
-        }
-        let req_clone = request.clone();
-        let ac_res = tokio::task::spawn_blocking(move || {
-            audiocpp
-                .lock()
-                .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-                .align(req_clone)
-        })
-        .await;
-        match ac_res {
-            Ok(Ok(result)) => return Ok(result),
-            Ok(Err(err)) => log::warn!("audio.cpp align failed ({err}), falling back to Python backend"),
-            Err(err) => log::warn!("audio.cpp align task panicked ({err}), falling back to Python backend"),
-        }
+    if !should_try_audiocpp_for_align_in_dirs(is_installed, &request, &search_dirs) {
+        return Err(
+            "Forced alignment requires audio.cpp to be installed with the configured aligner model."
+                .to_string(),
+        );
     }
 
     if request.use_gpu && request.auto_release_models {
-        stop_audiocpp_if_running(audiocpp_state.inner());
+        get_transcribe_supervisor().unload();
     }
-    with_python_backend_blocking(
-        state.inner().clone(),
-        settings_manager.inner().clone(),
-        move |backend| backend.align(request),
-    )
+
+    tokio::task::spawn_blocking(move || {
+        audiocpp
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+            .align(request)
+    })
     .await
+    .map_err(|e| format!("audio.cpp align task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -956,7 +864,7 @@ fn query_windows_gpus() -> Result<Vec<(String, String)>, String> {
 }
 
 #[tauri::command]
-pub(crate) fn list_cuda_gpus() -> Result<Vec<python_backend::CudaGpuInfo>, String> {
+pub(crate) fn list_cuda_gpus() -> Result<Vec<runtime_models::CudaGpuInfo>, String> {
     let cuda_gpus = query_cuda_gpus();
     let windows_gpus = query_windows_gpus().unwrap_or_default();
 
@@ -966,7 +874,7 @@ pub(crate) fn list_cuda_gpus() -> Result<Vec<python_backend::CudaGpuInfo>, Strin
             .iter()
             .find(|(_, cuda_name)| cuda_name.eq_ignore_ascii_case(&name))
             .map(|(index, _)| *index);
-        gpus.push(python_backend::CudaGpuInfo {
+        gpus.push(runtime_models::CudaGpuInfo {
             selectable: cuda_index.is_some(),
             cuda_index,
             name,
@@ -976,7 +884,7 @@ pub(crate) fn list_cuda_gpus() -> Result<Vec<python_backend::CudaGpuInfo>, Strin
 
     for (cuda_index, name) in cuda_gpus {
         if !gpus.iter().any(|gpu| gpu.name.eq_ignore_ascii_case(&name)) {
-            gpus.push(python_backend::CudaGpuInfo {
+            gpus.push(runtime_models::CudaGpuInfo {
                 cuda_index: Some(cuda_index),
                 name,
                 adapter: Some("NVIDIA".to_string()),
@@ -991,7 +899,7 @@ pub(crate) fn list_cuda_gpus() -> Result<Vec<python_backend::CudaGpuInfo>, Strin
 #[cfg(test)]
 mod tests {
     use super::{should_try_audiocpp_for_align_in_dirs, validate_drama3_download_filename};
-    use crate::python_backend::ForcedAlignRequest;
+    use crate::runtime_models::ForcedAlignRequest;
 
     #[test]
     fn validates_drama3_download_filenames() {

@@ -1,1 +1,0 @@
-"""Chinese normalizer compatibility namespace."""

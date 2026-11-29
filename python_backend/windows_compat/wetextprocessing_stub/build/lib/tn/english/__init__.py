@@ -1,1 +1,0 @@
-"""English normalizer compatibility namespace."""
