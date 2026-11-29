@@ -265,6 +265,8 @@ export interface SpeechSettings {
   crisper_whisper_mode?: 'verbatim' | 'clean' | string;
   whisper_initial_prompt?: string;
   whisper_neighbor_matching?: boolean;
+  always_on_microphone?: boolean;
+  lazy_stream_close?: boolean;
 }
 
 export interface NativeAudioDevice {
@@ -280,6 +282,11 @@ export interface NativeMicLevelEvent {
   speech: boolean;
 }
 
+export interface NativeRecordingReadyEvent {
+  session_id: number;
+  vad_backend: string;
+}
+
 export interface NativeRecordingResult {
   wav_base64: string;
   duration_ms: number;
@@ -287,6 +294,7 @@ export interface NativeRecordingResult {
   vad_backend: string;
   input_silent: boolean;
   stream_text?: string | null;
+  stream_vocabulary_prompted?: boolean;
 }
 
 export interface NativeStreamTextEvent {

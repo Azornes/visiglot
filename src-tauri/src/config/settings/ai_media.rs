@@ -325,6 +325,10 @@ pub struct SpeechSettings {
     pub whisper_initial_prompt: String,
     #[serde(default = "default_true")]
     pub whisper_neighbor_matching: bool,
+    #[serde(default = "default_false")]
+    pub always_on_microphone: bool,
+    #[serde(default = "default_true")]
+    pub lazy_stream_close: bool,
 }
 
 fn default_crisper_whisper_mode() -> String {
@@ -378,6 +382,8 @@ impl Default for SpeechSettings {
             crisper_whisper_mode: default_crisper_whisper_mode(),
             whisper_initial_prompt: String::new(),
             whisper_neighbor_matching: true,
+            always_on_microphone: false,
+            lazy_stream_close: true,
         }
     }
 }

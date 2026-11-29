@@ -247,6 +247,8 @@ export function createDefaultAppSettings(
       crisper_whisper_mode: 'verbatim',
       whisper_initial_prompt: '',
       whisper_neighbor_matching: true,
+      always_on_microphone: false,
+      lazy_stream_close: true,
       ...overrides.speech,
     },
     tts: {

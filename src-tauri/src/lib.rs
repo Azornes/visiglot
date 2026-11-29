@@ -261,6 +261,7 @@ pub fn run() {
 
             // Initialize native audio capture & handy-keys dictation hotkey coordinator BEFORE shortcut registration
             let native_audio_manager = Arc::new(speech::audio_capture::NativeAudioManager::new());
+            native_audio_manager.sync_from_settings(app.handle(), &settings.speech);
             app.manage(native_audio_manager);
             let dictation_hotkey_manager = Arc::new(
                 speech::hotkey_coordinator::DictationHotkeyManager::new(
@@ -468,6 +469,7 @@ pub fn run() {
                         // Stop active native audio capture, handy-keys dictation hook, and worker subprocess cleanly
                         if let Some(audio_mgr) = window.try_state::<Arc<speech::audio_capture::NativeAudioManager>>() {
                             audio_mgr.cancel_recording();
+                            audio_mgr.close_idle_stream();
                         }
                         if let Some(hk_mgr) = window.try_state::<Arc<speech::hotkey_coordinator::DictationHotkeyManager>>() {
                             hk_mgr.shutdown();
