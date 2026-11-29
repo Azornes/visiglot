@@ -28,7 +28,10 @@ export function isLlmTranslatorProvider(provider: string): boolean {
     lower.includes('gemini') ||
     lower.includes('ollama') ||
     lower.includes('openrouter') ||
-    lower.includes('deepseek')
+    lower.includes('deepseek') ||
+    lower.includes('hy_mt') ||
+    lower.includes('hy-mt') ||
+    lower.includes('hunyuan')
   );
 }
 

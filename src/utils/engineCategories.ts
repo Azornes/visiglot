@@ -1743,6 +1743,7 @@ export function getPluginExecutionMethod(
     cleanId === 'custom_llm_translator' ||
     cleanId === 'custom_llm' ||
     cleanId === 'customllm' ||
+    cleanId === 'hy_mt3' ||
     cleanId.includes('ollama') ||
     cleanId.includes('lmstudio')
   ) {

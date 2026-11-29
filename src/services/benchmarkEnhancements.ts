@@ -67,6 +67,12 @@ export const OCR_PRICING_CATALOG: Record<string, EnginePricingSpec> = {
 
 export const TRANSLATOR_PRICING_CATALOG: Record<string, EnginePricingSpec> = {
   opus_mt: { tier: 'free_offline', usdPer1MChars: 0, usdPer1kFrames: 0 },
+  hy_mt3: {
+    tier: 'free_offline',
+    usdPer1MChars: 0,
+    usdPer1kFrames: 0,
+    freeTierNote: 'Local GGUF / Ollama',
+  },
   GoogleFree: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
   fallback: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },
   bing: { tier: 'free_web', usdPer1MChars: 0, usdPer1kFrames: 0 },

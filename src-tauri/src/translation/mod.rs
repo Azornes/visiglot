@@ -106,6 +106,55 @@ impl TranslationManager {
         }
     }
 
+    /// Resolves dynamic translator configuration together with runtime translation context
+    /// (`system_prompt` / `custom_prompt` and active `glossary_entries`).
+    pub fn resolve_dynamic_translator_config_with_context(
+        app_settings: Option<&AppSettings>,
+        trans_settings: &TranslationSettings,
+        plugin_id: &str,
+        system_prompt: Option<&str>,
+    ) -> Option<serde_json::Value> {
+        let mut merged = match app_settings.and_then(|app| Self::resolve_dynamic_translator_config(app, plugin_id)) {
+            Some(serde_json::Value::Object(map)) => map,
+            _ => serde_json::Map::new(),
+        };
+
+        if let Some(prompt) = system_prompt.map(str::trim).filter(|p| !p.is_empty()) {
+            merged.insert(
+                "system_prompt".to_string(),
+                serde_json::Value::String(prompt.to_string()),
+            );
+            merged.insert(
+                "custom_prompt".to_string(),
+                serde_json::Value::String(prompt.to_string()),
+            );
+        }
+
+        if trans_settings.glossary_enabled && !trans_settings.glossary_entries.is_empty() {
+            let active_glossary: Vec<_> = trans_settings
+                .glossary_entries
+                .iter()
+                .filter(|entry| {
+                    entry.enabled
+                        && !entry.source.trim().is_empty()
+                        && !entry.target.trim().is_empty()
+                })
+                .cloned()
+                .collect();
+            if !active_glossary.is_empty() {
+                if let Ok(val) = serde_json::to_value(active_glossary) {
+                    merged.insert("glossary_entries".to_string(), val);
+                }
+            }
+        }
+
+        if merged.is_empty() {
+            None
+        } else {
+            Some(serde_json::Value::Object(merged))
+        }
+    }
+
     pub fn get_provider(settings: &TranslationSettings) -> Box<dyn TranslationProvider> {
         Self::build_provider(None, settings, None)
     }
@@ -132,11 +181,19 @@ impl TranslationManager {
     ) -> Box<dyn TranslationProvider> {
         let active = settings.active_provider.as_str();
 
-        let config_json = if let Some(sys_prompt) = system_prompt {
+        let sys_prompt_ref = system_prompt.as_deref();
+
+        let config_json = if let Some(sys_prompt) = sys_prompt_ref {
             let mut val = serde_json::to_value(settings).unwrap_or_default();
             if let Some(obj) = val.as_object_mut() {
-                obj.insert("custom_prompt".to_string(), serde_json::Value::String(sys_prompt.clone()));
-                obj.insert("system_prompt".to_string(), serde_json::Value::String(sys_prompt));
+                obj.insert(
+                    "custom_prompt".to_string(),
+                    serde_json::Value::String(sys_prompt.to_string()),
+                );
+                obj.insert(
+                    "system_prompt".to_string(),
+                    serde_json::Value::String(sys_prompt.to_string()),
+                );
             }
             serde_json::to_string(&val).unwrap_or_default()
         } else {
@@ -157,7 +214,12 @@ impl TranslationManager {
 
         // 1. Sprawdź, czy to wtyczka dynamiczna JS z prefiksem (np. "dynamic:bing")
         if let Some(stripped) = active.strip_prefix("dynamic:") {
-            let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_translator_config(app, stripped));
+            let dyn_cfg = Self::resolve_dynamic_translator_config_with_context(
+                app_settings,
+                settings,
+                stripped,
+                sys_prompt_ref,
+            );
             return Box::new(DynamicTranslatorProvider::with_config(stripped, dyn_cfg));
         }
 
@@ -190,7 +252,12 @@ impl TranslationManager {
             other => {
                 let lower = other.to_ascii_lowercase();
                 if dynamic::get_manager().get_translator(&lower).is_some() {
-                    let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_translator_config(app, &lower));
+                    let dyn_cfg = Self::resolve_dynamic_translator_config_with_context(
+                        app_settings,
+                        settings,
+                        &lower,
+                        sys_prompt_ref,
+                    );
                     Box::new(DynamicTranslatorProvider::with_config(&lower, dyn_cfg))
                 } else if native_mgr.has_translator(other) {
                     Box::new(NativePluginTranslator::new(other, config_json))
@@ -357,6 +424,58 @@ mod tests {
             .expect("gemini fallback config should resolve from llm.providers");
         assert_eq!(gem["api_key"], "gem-llm-key");
         assert_eq!(gem["model"], "gemini-2.5-flash");
+    }
+
+    #[test]
+    fn test_resolve_dynamic_translator_config_with_context_attaches_prompt_and_glossary() {
+        let mut app = AppSettings::default();
+        app.plugin_configs.insert(
+            "hy_mt3".to_string(),
+            serde_json::json!({ "model": "hy-mt3:7b" }),
+        );
+        app.translation.glossary_enabled = true;
+        app.translation.glossary_entries = vec![
+            crate::config::settings::GlossaryEntry {
+                id: "g1".to_string(),
+                source: "Qi Condensation".to_string(),
+                target: "Kondensacja Qi".to_string(),
+                source_lang: "en".to_string(),
+                target_lang: "pl".to_string(),
+                case_sensitive: false,
+                is_regex: false,
+                enabled: true,
+                notes: "".to_string(),
+            },
+            crate::config::settings::GlossaryEntry {
+                id: "g2".to_string(),
+                source: "Disabled Term".to_string(),
+                target: "Wyłączony".to_string(),
+                source_lang: "".to_string(),
+                target_lang: "".to_string(),
+                case_sensitive: false,
+                is_regex: false,
+                enabled: false,
+                notes: "".to_string(),
+            },
+        ];
+
+        let resolved = TranslationManager::resolve_dynamic_translator_config_with_context(
+            Some(&app),
+            &app.translation,
+            "hy_mt3",
+            Some("Preserve numbered lines"),
+        )
+        .expect("hy_mt3 config with context should resolve");
+
+        assert_eq!(resolved["model"], "hy-mt3:7b");
+        assert_eq!(resolved["system_prompt"], "Preserve numbered lines");
+        assert_eq!(resolved["custom_prompt"], "Preserve numbered lines");
+        let glossary = resolved["glossary_entries"]
+            .as_array()
+            .expect("glossary_entries array should be attached");
+        assert_eq!(glossary.len(), 1);
+        assert_eq!(glossary[0]["source"], "Qi Condensation");
+        assert_eq!(glossary[0]["target"], "Kondensacja Qi");
     }
 
     #[tokio::test]
