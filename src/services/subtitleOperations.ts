@@ -235,50 +235,71 @@ export interface SequenceAlignmentResult {
   hasGapsInserted: boolean;
 }
 
-/**
- * Heuristically scores similarity and likelihood that a translation line corresponds
- * to a given original line based on punctuation symmetry, numbers, length correlation, and Latin tokens.
- */
-export function scoreSubtitlePair(orig: string, trans: string): number {
-  const o = (orig || '').trim();
-  const t = (trans || '').trim();
+const FLAG_Q = 1;
+const FLAG_EX = 2;
+const FLAG_MUSIC = 4;
+const FLAG_ELLIPSIS = 8;
+const FLAG_DASH = 16;
 
-  if (!o && !t) return 5.0;
-  if (!o || !t) return -2.5;
+const NUM_TOKEN_REGEX = /\b\d+\b/g;
+const CAP_TOKEN_REGEX = /\b[A-Z][a-z]{2,}\b/g;
+
+interface SubtitleLineFeatures {
+  len: number;
+  flags: number;
+  nums: string[] | null;
+  caps: string[] | null;
+}
+
+function extractLineFeatures(raw: string): SubtitleLineFeatures {
+  const s = (raw || '').trim();
+  const len = s.length;
+  if (len === 0) {
+    return { len: 0, flags: 0, nums: null, caps: null };
+  }
+
+  let flags = 0;
+  if (s.includes('?') || s.includes('？')) flags |= FLAG_Q;
+  if (s.includes('!') || s.includes('！')) flags |= FLAG_EX;
+  if (s.includes('♪') || s.includes('♫')) flags |= FLAG_MUSIC;
+  if (s.endsWith('...') || s.endsWith('…')) flags |= FLAG_ELLIPSIS;
+  if (s.startsWith('-') || s.startsWith('—')) flags |= FLAG_DASH;
+
+  return {
+    len,
+    flags,
+    nums: s.match(NUM_TOKEN_REGEX),
+    caps: s.match(CAP_TOKEN_REGEX),
+  };
+}
+
+function scoreLineFeatures(o: SubtitleLineFeatures, t: SubtitleLineFeatures): number {
+  if (o.len === 0 && t.len === 0) return 5.0;
+  if (o.len === 0 || t.len === 0) return -2.5;
 
   let score = 0;
 
   // 1. Punctuation symmetry (questions, exclamations, music notes, ellipses, quotes)
-  const oQ = o.includes('?') || o.includes('？');
-  const tQ = t.includes('?') || t.includes('？');
-  if (oQ && tQ) score += 3.5;
-  else if (oQ !== tQ) score -= 2.5;
+  const bothFlags = o.flags & t.flags;
+  const diffFlags = o.flags ^ t.flags;
 
-  const oEx = o.includes('!') || o.includes('！');
-  const tEx = t.includes('!') || t.includes('！');
-  if (oEx && tEx) score += 2.5;
-  else if (oEx !== tEx) score -= 1.8;
+  if (bothFlags & FLAG_Q) score += 3.5;
+  else if (diffFlags & FLAG_Q) score -= 2.5;
 
-  const oMusic = o.includes('♪') || o.includes('♫');
-  const tMusic = t.includes('♪') || t.includes('♫');
-  if (oMusic && tMusic) score += 4.5;
-  else if (oMusic !== tMusic) score -= 3.0;
+  if (bothFlags & FLAG_EX) score += 2.5;
+  else if (diffFlags & FLAG_EX) score -= 1.8;
 
-  const oEllipsis = o.endsWith('...') || o.endsWith('…');
-  const tEllipsis = t.endsWith('...') || t.endsWith('…');
-  if (oEllipsis && tEllipsis) score += 2.0;
+  if (bothFlags & FLAG_MUSIC) score += 4.5;
+  else if (diffFlags & FLAG_MUSIC) score -= 3.0;
 
-  const oDash = o.startsWith('-') || o.startsWith('—');
-  const tDash = t.startsWith('-') || t.startsWith('—');
-  if (oDash && tDash) score += 1.5;
+  if (bothFlags & FLAG_ELLIPSIS) score += 2.0;
+  if (bothFlags & FLAG_DASH) score += 1.5;
 
   // 2. Numerical matches (e.g. 149, 10, 3)
-  const oNums: string[] = o.match(/\b\d+\b/g) ?? [];
-  const tNums: string[] = t.match(/\b\d+\b/g) ?? [];
-  if (oNums.length > 0 && tNums.length > 0) {
+  if (o.nums !== null && t.nums !== null) {
     let matchedNums = 0;
-    for (const num of oNums) {
-      if (tNums.includes(num)) matchedNums++;
+    for (let k = 0; k < o.nums.length; k++) {
+      if (t.nums.includes(o.nums[k])) matchedNums++;
     }
     if (matchedNums > 0) {
       score += matchedNums * 3.0;
@@ -288,8 +309,8 @@ export function scoreSubtitlePair(orig: string, trans: string): number {
   }
 
   // 3. Length correlation (dialogue retorts vs long sentences)
-  const oLen = o.length;
-  const tLen = t.length;
+  const oLen = o.len;
+  const tLen = t.len;
   if (oLen <= 8 && tLen <= 12) {
     score += 2.5;
   } else if (oLen <= 8 && tLen > 35) {
@@ -297,7 +318,7 @@ export function scoreSubtitlePair(orig: string, trans: string): number {
   } else if (oLen > 35 && tLen <= 8) {
     score -= 3.0;
   } else {
-    const ratio = tLen / Math.max(1, oLen);
+    const ratio = tLen / (oLen > 0 ? oLen : 1);
     if (ratio >= 0.35 && ratio <= 2.8) {
       score += 1.2;
     } else {
@@ -306,16 +327,26 @@ export function scoreSubtitlePair(orig: string, trans: string): number {
   }
 
   // 4. Token overlap (Latin proper nouns, character names)
-  const oCapitalized: string[] = o.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
-  const tCapitalized: string[] = t.match(/\b[A-Z][a-z]{2,}\b/g) ?? [];
-  if (oCapitalized.length > 0 && tCapitalized.length > 0) {
-    for (const cap of oCapitalized) {
-      if (tCapitalized.includes(cap)) score += 2.5;
+  if (o.caps !== null && t.caps !== null) {
+    for (let k = 0; k < o.caps.length; k++) {
+      if (t.caps.includes(o.caps[k])) score += 2.5;
     }
   }
 
   return score;
 }
+
+/**
+ * Heuristically scores similarity and likelihood that a translation line corresponds
+ * to a given original line based on punctuation symmetry, numbers, length correlation, and Latin tokens.
+ */
+export function scoreSubtitlePair(orig: string, trans: string): number {
+  return scoreLineFeatures(extractLineFeatures(orig), extractLineFeatures(trans));
+}
+
+const TRACE_DIAG = 0;
+const TRACE_UP = 1;
+const TRACE_LEFT = 2;
 
 /**
  * Aligns translation lines to original lines using a dynamic programming sequence alignment algorithm
@@ -346,37 +377,54 @@ export function alignSubtitleSequences(
   }
 
   const GAP_PENALTY = -2.0;
-  const dp: number[][] = Array.from({ length: N + 1 }, () => new Array(M + 1).fill(0));
-  const trace: ('diag' | 'up' | 'left')[][] = Array.from({ length: N + 1 }, () =>
-    new Array(M + 1).fill('diag')
-  );
+  const stride = M + 1;
 
-  for (let i = 1; i <= N; i++) {
-    dp[i][0] = i * GAP_PENALTY;
-    trace[i][0] = 'up';
+  // Precompute line features once in O(N + M) instead of running regexes O(N * M) times inside DP.
+  const origFeatures = new Array<SubtitleLineFeatures>(N);
+  for (let i = 0; i < N; i++) {
+    origFeatures[i] = extractLineFeatures(originals[i]);
   }
+  const transFeatures = new Array<SubtitleLineFeatures>(M);
+  for (let j = 0; j < M; j++) {
+    transFeatures[j] = extractLineFeatures(translations[j]);
+  }
+
+  // Use rolling 1D Float64Arrays for DP scores and a flat Uint8Array for traceback.
+  let prevRow = new Float64Array(stride);
+  let currRow = new Float64Array(stride);
+  const trace = new Uint8Array((N + 1) * stride);
+
   for (let j = 1; j <= M; j++) {
-    dp[0][j] = j * GAP_PENALTY;
-    trace[0][j] = 'left';
+    prevRow[j] = j * GAP_PENALTY;
+    trace[j] = TRACE_LEFT;
   }
 
   for (let i = 1; i <= N; i++) {
+    const rowOffset = i * stride;
+    const oFeat = origFeatures[i - 1];
+    currRow[0] = i * GAP_PENALTY;
+    trace[rowOffset] = TRACE_UP;
+
     for (let j = 1; j <= M; j++) {
-      const matchScore = dp[i - 1][j - 1] + scoreSubtitlePair(originals[i - 1], translations[j - 1]);
-      const upScore = dp[i - 1][j] + GAP_PENALTY; // Gap in translation (original line skipped by AI)
-      const leftScore = dp[i][j - 1] + GAP_PENALTY; // Extra line in translation
+      const matchScore = prevRow[j - 1] + scoreLineFeatures(oFeat, transFeatures[j - 1]);
+      const upScore = prevRow[j] + GAP_PENALTY; // Gap in translation (original line skipped by AI)
+      const leftScore = currRow[j - 1] + GAP_PENALTY; // Extra line in translation
 
       if (matchScore >= upScore && matchScore >= leftScore) {
-        dp[i][j] = matchScore;
-        trace[i][j] = 'diag';
+        currRow[j] = matchScore;
+        trace[rowOffset + j] = TRACE_DIAG;
       } else if (upScore >= leftScore) {
-        dp[i][j] = upScore;
-        trace[i][j] = 'up';
+        currRow[j] = upScore;
+        trace[rowOffset + j] = TRACE_UP;
       } else {
-        dp[i][j] = leftScore;
-        trace[i][j] = 'left';
+        currRow[j] = leftScore;
+        trace[rowOffset + j] = TRACE_LEFT;
       }
     }
+
+    const tmp = prevRow;
+    prevRow = currRow;
+    currRow = tmp;
   }
 
   let i = N;
@@ -384,11 +432,12 @@ export function alignSubtitleSequences(
   const pairs: { origIdx: number | null; transIdx: number | null }[] = [];
 
   while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && trace[i][j] === 'diag') {
+    const dir = trace[i * stride + j];
+    if (i > 0 && j > 0 && dir === TRACE_DIAG) {
       pairs.push({ origIdx: i - 1, transIdx: j - 1 });
       i--;
       j--;
-    } else if (i > 0 && (j === 0 || trace[i][j] === 'up')) {
+    } else if (i > 0 && (j === 0 || dir === TRACE_UP)) {
       pairs.push({ origIdx: i - 1, transIdx: null });
       i--;
     } else {
@@ -402,7 +451,8 @@ export function alignSubtitleSequences(
   const aligned: string[] = new Array(N).fill('');
   const driftPoints: SequenceDriftPoint[] = [];
 
-  for (const pair of pairs) {
+  for (let p = 0; p < pairs.length; p++) {
+    const pair = pairs[p];
     if (pair.origIdx !== null) {
       if (pair.transIdx !== null) {
         aligned[pair.origIdx] = translations[pair.transIdx];
