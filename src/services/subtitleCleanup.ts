@@ -362,8 +362,26 @@ export function analyzeSubtitleCleanup(
   const musicBlock2Indices = buildMusicBlockIndices(project.entries, 2);
   const outroJumpIndices = detectOutroTimeJumpIndices(project.entries);
   const totalEntries = project.entries.length;
-  const introEndPos = Math.floor(totalEntries * 0.15);
+  const introEndPos = Math.floor(totalEntries * 0.18);
   const outroStartPos = Math.floor(totalEntries * 0.65);
+
+  // Compute per-style frequency so dominant dialogue styles (>30% of non-empty lines) are never flagged
+  const styleNonEmptyCounts = new Map<string, number>();
+  let totalNonEmptyCount = 0;
+  for (const entry of project.entries) {
+    const hasText = Boolean(normalizeCleanupText(entry.original_text));
+    if (!hasText) continue;
+    totalNonEmptyCount += 1;
+    const styleNorm = (entry.style_name || '').trim().toLowerCase();
+    if (styleNorm && !DEFAULT_DIALOGUE_STYLES.has(styleNorm)) {
+      styleNonEmptyCounts.set(styleNorm, (styleNonEmptyCounts.get(styleNorm) || 0) + 1);
+    }
+  }
+  const isDominantStyle = (styleNorm: string): boolean => {
+    if (totalNonEmptyCount < 15) return false;
+    const count = styleNonEmptyCounts.get(styleNorm) || 0;
+    return count / totalNonEmptyCount > 0.3;
+  };
 
   const hasLearnedMusic = findBestMatchingRule(
     rules,
@@ -389,7 +407,7 @@ export function analyzeSubtitleCleanup(
     const rawOrig = entry.original_text || '';
     const norm = normalizeCleanupText(rawOrig);
     let candidate: CleanupCandidate | null = null;
-    const isEdgeSection = pos < introEndPos || pos >= outroStartPos;
+    const isEdgeSection = totalEntries < 20 || pos < introEndPos || pos >= outroStartPos;
 
     // 1. Empty / whitespace-only line
     if (!norm) {
@@ -405,10 +423,14 @@ export function analyzeSubtitleCleanup(
       }
     }
 
-    // 2. Non-dialogue ASS style (learned or unambiguous built-in OP/ED/Karaoke/Credits)
-    if (!candidate && entry.style_name) {
+    // 2. Non-dialogue ASS style — only in intro/outro zones and never for dominant (>30%) styles
+    if (!candidate && isEdgeSection && entry.style_name) {
       const styleNorm = entry.style_name.trim().toLowerCase();
-      if (!DEFAULT_DIALOGUE_STYLES.has(styleNorm) && !isRuleIgnoredForContext(rules, 'style_name', styleNorm, context)) {
+      if (
+        !DEFAULT_DIALOGUE_STYLES.has(styleNorm) &&
+        !isDominantStyle(styleNorm) &&
+        !isRuleIgnoredForContext(rules, 'style_name', styleNorm, context)
+      ) {
         const learnedStyle = findBestMatchingRule(
           rules,
           'style_name',
@@ -440,8 +462,8 @@ export function analyzeSubtitleCleanup(
       }
     }
 
-    // 3. Music / OP / ED lyrics (♪ / ♫): avoid flagging isolated single ♪ lines mid-episode
-    if (!candidate && !musicIgnored && isMusicLyricLine(rawOrig)) {
+    // 3. Music / OP / ED lyrics (♪ / ♫) — only in intro/outro zones so mid-episode lines stay untouched
+    if (!candidate && isEdgeSection && !musicIgnored && isMusicLyricLine(rawOrig)) {
       if (hasLearnedMusic && (musicBlock2Indices.has(entry.index) || isEdgeSection)) {
         candidate = {
           entryIndex: entry.index,
@@ -464,7 +486,7 @@ export function analyzeSubtitleCleanup(
     }
 
     // 4. Trailing timestamp-jump block (credits / title signs appended at end of file)
-    if (!candidate && !outroIgnored && outroJumpIndices.has(entry.index)) {
+    if (!candidate && isEdgeSection && !outroIgnored && outroJumpIndices.has(entry.index)) {
       candidate = {
         entryIndex: entry.index,
         reason: hasLearnedOutro ? 'learned_outro' : 'outro_time_jump',
@@ -475,30 +497,33 @@ export function analyzeSubtitleCleanup(
       summaryCounts.outro += 1;
     }
 
-    // 5. Learned recurring exact text (credits, watermarks, disclaimers, or repeated short signs)
+    // 5. Learned recurring exact text (promos/credits anywhere; short signs/text only in intro/outro)
     if (!candidate && norm && !isRuleIgnoredForContext(rules, 'exact_text', norm, context)) {
-      const learnedText = findBestMatchingRule(
-        rules,
-        'exact_text',
-        norm,
-        context,
-        (scope, pattern) => {
-          if (isPromoOrCreditText(pattern)) return 1;
-          if (scope === 'series' && pattern.length <= 6) return 1;
-          if (scope === 'series' || scope === 'author') return 2;
-          return 2;
+      const isPromo = isPromoOrCreditText(norm);
+      if (isPromo || isEdgeSection) {
+        const learnedText = findBestMatchingRule(
+          rules,
+          'exact_text',
+          norm,
+          context,
+          (scope, pattern) => {
+            if (isPromoOrCreditText(pattern)) return 1;
+            if (scope === 'series' && pattern.length <= 6) return 1;
+            if (scope === 'series' || scope === 'author') return 2;
+            return 2;
+          }
+        );
+        if (learnedText) {
+          candidate = {
+            entryIndex: entry.index,
+            reason: 'learned_text',
+            ruleKind: 'exact_text',
+            pattern: norm,
+            scope: learnedText.scope,
+            detail: rawOrig.trim(),
+          };
+          summaryCounts.learnedText += 1;
         }
-      );
-      if (learnedText) {
-        candidate = {
-          entryIndex: entry.index,
-          reason: 'learned_text',
-          ruleKind: 'exact_text',
-          pattern: norm,
-          scope: learnedText.scope,
-          detail: rawOrig.trim(),
-        };
-        summaryCounts.learnedText += 1;
       }
     }
 
@@ -610,23 +635,42 @@ export function learnCleanupRulesFromDeletion(
     upsertWithScopes('music_lyrics', 'music_lyrics', deletedMusicCount >= 3);
   }
 
-  // 3. ASS style_name analysis
+  // 3. ASS style_name analysis — never learn dominant (>30%) styles or mid-episode styles
+  const totalEntries = project.entries.length;
+  const introEndPos = Math.floor(totalEntries * 0.18);
+  const outroStartPos = Math.floor(totalEntries * 0.65);
+  const posByEntryIndex = new Map<number, number>();
+  let totalNonEmptyCount = 0;
+
   const totalByStyle = new Map<string, number>();
-  for (const entry of project.entries) {
+  for (let pos = 0; pos < totalEntries; pos++) {
+    const entry = project.entries[pos];
+    posByEntryIndex.set(entry.index, pos);
+    if (normalizeCleanupText(entry.original_text)) {
+      totalNonEmptyCount += 1;
+    }
     const s = (entry.style_name || '').trim().toLowerCase();
     if (!s || DEFAULT_DIALOGUE_STYLES.has(s)) continue;
     totalByStyle.set(s, (totalByStyle.get(s) || 0) + 1);
   }
   const deletedByStyle = new Map<string, number>();
+  const deletedEdgeByStyle = new Map<string, number>();
   for (const entry of deletedEntries) {
     const s = (entry.style_name || '').trim().toLowerCase();
     if (!s || DEFAULT_DIALOGUE_STYLES.has(s)) continue;
     deletedByStyle.set(s, (deletedByStyle.get(s) || 0) + 1);
+    const pos = posByEntryIndex.get(entry.index) ?? 0;
+    if (totalEntries < 20 || pos < introEndPos || pos >= outroStartPos) {
+      deletedEdgeByStyle.set(s, (deletedEdgeByStyle.get(s) || 0) + 1);
+    }
   }
   const learnedStyles = new Set<string>();
   for (const [styleNorm, delCount] of deletedByStyle.entries()) {
     const totalCount = totalByStyle.get(styleNorm) || delCount;
-    if (delCount >= 2 && delCount / totalCount >= 0.7) {
+    const isDominant = totalNonEmptyCount >= 15 && totalCount / totalNonEmptyCount > 0.3;
+    const edgeDelCount = deletedEdgeByStyle.get(styleNorm) || 0;
+    const mostlyEdge = edgeDelCount / delCount >= 0.8;
+    if (!isDominant && mostlyEdge && delCount >= 2 && delCount / totalCount >= 0.8) {
       learnedStyles.add(styleNorm);
       upsertWithScopes('style_name', styleNorm, isNonDialogueAssStyle(styleNorm));
     }
