@@ -164,3 +164,18 @@ test('detectOutroTimeJumpIndices ignores normal chronological lines and catches 
   const jumps = detectOutroTimeJumpIndices(entries);
   assert.deepEqual([...jumps], [21, 22]);
 });
+
+test('does NOT flag mid-episode character title/sign overlays or isolated single music lines', () => {
+  const entries: SubtitleEntry[] = [];
+  for (let i = 1; i <= 20; i++) {
+    entries.push(makeEntry(i, `Dialogue ${i}`, i * 10_000, i * 10_000 + 3000, 'Default'));
+  }
+  // Mid-episode character intro overlay (like screenshot line 136) under Title/Sign/Note/FX style
+  entries[8] = makeEntry(9, 'Huang Tian {\\fs40} Five-star Fight Saint', 90_000, 92_000, 'Title');
+  entries[9] = makeEntry(10, 'Nine Serene Underworld Spring', 100_000, 102_000, 'Sign');
+  entries[10] = makeEntry(11, '♪ Humming one line ♪', 110_000, 112_000, 'Default');
+
+  const project = makeProject('D:/Donghua/[Author] BTTH - 135.ass', entries);
+  const analysis = analyzeSubtitleCleanup(project, [], true);
+  assert.equal(analysis.candidates.length, 0);
+});
