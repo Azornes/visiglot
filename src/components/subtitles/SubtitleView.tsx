@@ -3,7 +3,9 @@ import { memo, Suspense, useState, useEffect, useRef, useCallback, useMemo } fro
 import {
   FileText,
   FolderOpen,
+  Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -39,6 +41,12 @@ import {
   applyTranslationMemoryToSubtitles,
   type SubtitleQaIssue,
 } from '../../services/subtitleQa';
+import {
+  analyzeSubtitleCleanup,
+  learnCleanupRulesFromDeletion,
+  ignoreCleanupCandidate,
+  type CleanupCandidate,
+} from '../../services/subtitleCleanup';
 import { upsertGlossaryEntry } from '../../utils/glossary';
 import { translationMemory, computeGlossaryFingerprint } from '../../utils/translationMemory';
 import {
@@ -997,20 +1005,49 @@ export const SubtitleView = memo(({
   const confirmDeleteEntries = () => {
     if (!project || !deleteEntriesConfirm) return;
     const indices = deleteEntriesConfirm;
-    const filtered = project.entries.filter((e) => !indices.includes(e.index));
+    const indexSet = new Set(indices);
+    const deletedEntries = project.entries.filter((e) => indexSet.has(e.index));
+    const filtered = project.entries.filter((e) => !indexSet.has(e.index));
     const reindexed = filtered.map((e, i) => ({ ...e, index: i + 1 }));
 
     commitProjectEntries(reindexed);
     setSelectedIndices(
       reindexed.length > 0 ? [Math.min(indices[0], reindexed.length)] : []
     );
-    setStatusMessage(
-      t('subtitles.deletedEntriesMsg', {
-        defaultValue: 'Permanently deleted {{count}} subtitles',
-        count: indices.length,
-      })
-    );
     setDeleteEntriesConfirm(null);
+
+    if (settings.subtitles.smart_cleanup_enabled !== false && deletedEntries.length > 0) {
+      const { updatedRules, learnedNewCount } = learnCleanupRulesFromDeletion(
+        project,
+        deletedEntries,
+        settings.subtitles.learned_cleanup_rules || []
+      );
+      onUpdateSettings({
+        ...settings,
+        subtitles: {
+          ...settings.subtitles,
+          learned_cleanup_rules: updatedRules,
+        },
+      });
+      setStatusMessage(
+        learnedNewCount > 0
+          ? t('subtitles.deletedEntriesLearnedMsg', {
+              count: indices.length,
+              learned: learnedNewCount,
+            })
+          : t('subtitles.deletedEntriesMsg', {
+              defaultValue: 'Permanently deleted {{count}} subtitles',
+              count: indices.length,
+            })
+      );
+    } else {
+      setStatusMessage(
+        t('subtitles.deletedEntriesMsg', {
+          defaultValue: 'Permanently deleted {{count}} subtitles',
+          count: indices.length,
+        })
+      );
+    }
   };
 
   const handleBulkPaste = (pastedLines: string[]) => {
@@ -1204,6 +1241,85 @@ export const SubtitleView = memo(({
         ? discoverGlossaryCandidates(project.entries, settings.translation.glossary_entries || [], 2)
         : [],
     [showToolsDrawer, project, settings.translation.glossary_entries]
+  );
+
+  const [cleanupDismissedFile, setCleanupDismissedFile] = useState<string | null>(null);
+
+  const cleanupAnalysis = useMemo(() => {
+    if (!project) {
+      return {
+        context: { seriesKey: '', authorKey: '', displaySeries: '', displayAuthor: '' },
+        candidates: [] as CleanupCandidate[],
+        byRow: new Map<number, CleanupCandidate>(),
+        summaryCounts: { music: 0, empty: 0, style: 0, outro: 0, learnedText: 0 },
+      };
+    }
+    return analyzeSubtitleCleanup(
+      project,
+      settings.subtitles.learned_cleanup_rules || [],
+      settings.subtitles.smart_cleanup_enabled !== false
+    );
+  }, [project, settings.subtitles.learned_cleanup_rules, settings.subtitles.smart_cleanup_enabled]);
+
+  const handleApplySmartCleanup = useCallback(() => {
+    if (!project || cleanupAnalysis.candidates.length === 0) return;
+    const targetIndices = new Set(cleanupAnalysis.candidates.map((c) => c.entryIndex));
+    const deletedEntries = project.entries.filter((e) => targetIndices.has(e.index));
+    if (deletedEntries.length === 0) return;
+
+    const reindexed = project.entries
+      .filter((e) => !targetIndices.has(e.index))
+      .map((e, i) => ({ ...e, index: i + 1 }));
+
+    commitProjectEntries(reindexed);
+    setSelectedIndices((prev) => prev.filter((idx) => !targetIndices.has(idx)));
+
+    if (settings.subtitles.smart_cleanup_enabled !== false) {
+      const { updatedRules } = learnCleanupRulesFromDeletion(
+        project,
+        deletedEntries,
+        settings.subtitles.learned_cleanup_rules || []
+      );
+      onUpdateSettings({
+        ...settings,
+        subtitles: {
+          ...settings.subtitles,
+          learned_cleanup_rules: updatedRules,
+        },
+      });
+    }
+
+    soundEffects.playSuccessChime();
+    setStatusMessage(
+      t('subtitles.smartCleanupAppliedMsg', {
+        count: deletedEntries.length,
+      })
+    );
+  }, [project, cleanupAnalysis.candidates, commitProjectEntries, settings, onUpdateSettings, t]);
+
+  const handleSelectSmartCleanup = useCallback(() => {
+    if (cleanupAnalysis.candidates.length === 0) return;
+    const indices = cleanupAnalysis.candidates.map((c) => c.entryIndex);
+    setSelectedIndices(indices);
+    setScrollToRowRequest((prev) => ({ index: indices[0], seq: (prev?.seq ?? 0) + 1 }));
+  }, [cleanupAnalysis.candidates]);
+
+  const handleIgnoreCleanupCandidate = useCallback(
+    (candidate: CleanupCandidate) => {
+      const updatedRules = ignoreCleanupCandidate(
+        candidate,
+        cleanupAnalysis.context,
+        settings.subtitles.learned_cleanup_rules || []
+      );
+      onUpdateSettings({
+        ...settings,
+        subtitles: {
+          ...settings.subtitles,
+          learned_cleanup_rules: updatedRules,
+        },
+      });
+    },
+    [cleanupAnalysis.context, settings, onUpdateSettings]
   );
 
   const qaIssuesByRow = useMemo(() => {
@@ -1720,6 +1836,95 @@ export const SubtitleView = memo(({
         </Suspense>
       )}
 
+      {/* Smart Cleanup Suggestion Banner (auto-detected & learned unnecessary subtitles) */}
+      {project &&
+        cleanupAnalysis.candidates.length > 0 &&
+        cleanupDismissedFile !== project.source_file && (
+          <div className="px-3 py-1.5 border-b border-rose-500/35 bg-rose-500/10 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 select-none">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-rose-400 shrink-0">
+                <Trash2 size={13} />
+                <span>
+                  {t('subtitles.smartCleanupDetectedTitle', {
+                    count: cleanupAnalysis.candidates.length,
+                  })}
+                </span>
+              </span>
+
+              {(cleanupAnalysis.context.displaySeries || cleanupAnalysis.context.displayAuthor) && (
+                <span className="text-[11px] text-[var(--fg-dim)] truncate max-w-xs">
+                  ({[cleanupAnalysis.context.displayAuthor, cleanupAnalysis.context.displaySeries]
+                    .filter(Boolean)
+                    .join(' · ')})
+                </span>
+              )}
+
+              <div className="flex items-center gap-1 flex-wrap">
+                {cleanupAnalysis.summaryCounts.music > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-300">
+                    {t('subtitles.cleanupTagMusic', { count: cleanupAnalysis.summaryCounts.music })}
+                  </span>
+                )}
+                {cleanupAnalysis.summaryCounts.empty > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-300">
+                    {t('subtitles.cleanupTagEmpty', { count: cleanupAnalysis.summaryCounts.empty })}
+                  </span>
+                )}
+                {cleanupAnalysis.summaryCounts.style > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-300">
+                    {t('subtitles.cleanupTagStyle', { count: cleanupAnalysis.summaryCounts.style })}
+                  </span>
+                )}
+                {cleanupAnalysis.summaryCounts.outro > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-300">
+                    {t('subtitles.cleanupTagOutro', { count: cleanupAnalysis.summaryCounts.outro })}
+                  </span>
+                )}
+                {cleanupAnalysis.summaryCounts.learnedText > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[10px] text-rose-300">
+                    {t('subtitles.cleanupTagLearned', { count: cleanupAnalysis.summaryCounts.learnedText })}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleSelectSmartCleanup}
+                className="btn-secondary !py-1 !px-2 text-[11px] h-6"
+              >
+                {t('subtitles.smartCleanupSelectBtn', {
+                  count: cleanupAnalysis.candidates.length,
+                })}
+              </button>
+              <button
+                type="button"
+                data-testid="subtitles-smart-cleanup-btn"
+                onClick={handleApplySmartCleanup}
+                className="btn-primary !py-1 !px-2.5 text-[11px] h-6"
+                style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
+              >
+                <Trash2 size={12} />
+                <span>
+                  {t('subtitles.smartCleanupApplyBtn', {
+                    count: cleanupAnalysis.candidates.length,
+                  })}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCleanupDismissedFile(project.source_file)}
+                className="icon-btn icon-btn-sm"
+                title={t('common.close', { defaultValue: 'Close' })}
+                aria-label={t('common.close', { defaultValue: 'Close' })}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Main Table Area */}
       {project ? (
         <SubtitleTableView
@@ -1745,6 +1950,8 @@ export const SubtitleView = memo(({
           onStopDubAudio={dubbing.handleStopPlayback}
           onGenerateSingleDubRow={(idx) => dubbing.handleRetryDubbingIndices([idx])}
           qaIssuesByRow={qaIssuesByRow}
+          cleanupCandidatesByRow={cleanupAnalysis.byRow}
+          onIgnoreCleanupCandidate={handleIgnoreCleanupCandidate}
         />
       ) : (
         <div className="flex-1 m-3 bg-[var(--bg)] border-2 border-dashed border-[var(--border)] rounded-xl flex flex-col items-center justify-center p-6 text-center gap-2.5">
