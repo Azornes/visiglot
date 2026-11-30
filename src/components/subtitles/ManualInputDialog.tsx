@@ -15,7 +15,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useClipboard, soundEffects } from '../../shared-ui';
+import { useClipboard, useVirtualList, soundEffects } from '../../shared-ui';
 import type { SubtitleEntry } from '../../types';
 import {
   cleanSubtitleResponseText,
@@ -39,6 +39,16 @@ interface ManualInputDialogProps {
 }
 
 const LINE_HEIGHT_PX = 24;
+const DRIFT_DEBOUNCE_MS = 350;
+const MAX_LIVE_DRIFT_CELLS = 1_500_000;
+
+function countNewlineRows(text: string): number {
+  let count = 1;
+  for (let idx = text.indexOf('\n'); idx !== -1; idx = text.indexOf('\n', idx + 1)) {
+    count++;
+  }
+  return count;
+}
 
 export const ManualInputDialog = ({
   chunk,
@@ -59,30 +69,59 @@ export const ManualInputDialog = ({
   const initialText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
   const [prevRawResponse, setPrevRawResponse] = useState(rawResponse);
   const [editedText, setEditedText] = useState(initialText);
-  const [hoveredRow, setHoveredRow] = useState<number | null>(null);
+  const [driftSourceText, setDriftSourceText] = useState(initialText);
+
+  const editedTextRef = useRef(editedText);
 
   const historyRef = useRef<string[]>([initialText]);
   const historyIndexRef = useRef(0);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const driftDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const unifiedScrollRef = useRef<HTMLDivElement | null>(null);
   const rightTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const leftColumnRef = useRef<HTMLDivElement | null>(null);
+  const gutterColumnRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRowRef = useRef<number | null>(null);
 
   if (prevRawResponse !== rawResponse) {
     setPrevRawResponse(rawResponse);
     const resetText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
     setEditedText(resetText);
+    setDriftSourceText(resetText);
     setCanUndo(false);
     setCanRedo(false);
   }
+
+  useEffect(() => {
+    editedTextRef.current = editedText;
+  }, [editedText]);
 
   useEffect(() => {
     const resetText = initialDraftText ?? cleanSubtitleResponseText(rawResponse);
     historyRef.current = [resetText];
     historyIndexRef.current = 0;
   }, [rawResponse, initialDraftText]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (driftDebounceTimerRef.current) clearTimeout(driftDebounceTimerRef.current);
+    };
+  }, []);
+
+  const clearPendingTimers = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (driftDebounceTimerRef.current) {
+      clearTimeout(driftDebounceTimerRef.current);
+      driftDebounceTimerRef.current = null;
+    }
+  }, []);
 
   const pushHistory = useCallback((newText: string) => {
     if (newText === historyRef.current[historyIndexRef.current]) return;
@@ -97,62 +136,93 @@ export const ManualInputDialog = ({
 
   const handleUndo = useCallback(() => {
     if (historyIndexRef.current > 0) {
+      clearPendingTimers();
       historyIndexRef.current -= 1;
       const text = historyRef.current[historyIndexRef.current];
+      editedTextRef.current = text;
       setEditedText(text);
+      setDriftSourceText(text);
       onDraftChange?.(text);
       setCanUndo(historyIndexRef.current > 0);
       setCanRedo(true);
     }
-  }, [onDraftChange]);
+  }, [clearPendingTimers, onDraftChange]);
 
   const handleRedo = useCallback(() => {
     if (historyIndexRef.current < historyRef.current.length - 1) {
+      clearPendingTimers();
       historyIndexRef.current += 1;
       const text = historyRef.current[historyIndexRef.current];
+      editedTextRef.current = text;
       setEditedText(text);
+      setDriftSourceText(text);
       onDraftChange?.(text);
       setCanUndo(true);
       setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
     }
-  }, [onDraftChange]);
+  }, [clearPendingTimers, onDraftChange]);
 
-  const updateTextWithHistory = useCallback((newText: string) => {
-    setEditedText(newText);
-    onDraftChange?.(newText);
-    pushHistory(newText);
-  }, [onDraftChange, pushHistory]);
+  const updateTextWithHistory = useCallback(
+    (newText: string) => {
+      clearPendingTimers();
+      editedTextRef.current = newText;
+      setEditedText(newText);
+      setDriftSourceText(newText);
+      onDraftChange?.(newText);
+      pushHistory(newText);
+    },
+    [clearPendingTimers, onDraftChange, pushHistory]
+  );
 
-  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setEditedText(val);
-    onDraftChange?.(val);
+  const handleTextareaChange = useCallback(
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      const val = e.target.value;
+      editedTextRef.current = val;
+      setEditedText(val);
+      onDraftChange?.(val);
 
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    debounceTimerRef.current = setTimeout(() => {
-      pushHistory(val);
-    }, 400);
-  };
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = setTimeout(() => {
+        pushHistory(val);
+      }, 400);
 
-  const parsedLines = parseSubtitleInputBlock(editedText);
+      if (driftDebounceTimerRef.current) clearTimeout(driftDebounceTimerRef.current);
+      driftDebounceTimerRef.current = setTimeout(() => {
+        setDriftSourceText(val);
+      }, DRIFT_DEBOUNCE_MS);
+    },
+    [onDraftChange, pushHistory]
+  );
+
+  const parsedLines = useMemo(() => parseSubtitleInputBlock(editedText), [editedText]);
 
   const expectedCount = chunk.length;
   const currentCount = parsedLines.length;
   const isMatch = currentCount === expectedCount;
   const difference = currentCount - expectedCount;
 
-  // Raw physical lines inside textarea (including blank lines if any)
-  const rawLines = editedText.split('\n');
-  const rawLineCount = rawLines.length;
+  // Raw physical line count inside textarea (including blank lines if any)
+  const rawLineCount = useMemo(() => countNewlineRows(editedText), [editedText]);
   const totalGutterLines = Math.max(expectedCount, rawLineCount);
-  const gutterLines = Array.from({ length: totalGutterLines }, (_, i) => i + 1);
 
-  // Detect sequence drift points when there is a mismatch
+  const origTexts = useMemo(() => chunk.map((e) => e.original_text), [chunk]);
+  const flattenedOriginals = useMemo(
+    () => chunk.map((e) => e.original_text.replace(/\r?\n/g, ' ')),
+    [chunk]
+  );
+
+  const driftParsedLines = useMemo(
+    () => (driftSourceText === editedText ? parsedLines : parseSubtitleInputBlock(driftSourceText)),
+    [driftSourceText, editedText, parsedLines]
+  );
+  const isDriftMatch = driftParsedLines.length === expectedCount;
+
+  // Detect sequence drift points when there is a mismatch (debounced while typing)
   const driftResult = useMemo(() => {
-    if (isMatch || currentCount === 0) return null;
-    const origTexts = chunk.map((e) => e.original_text);
-    return alignSubtitleSequences(origTexts, parsedLines);
-  }, [chunk, parsedLines, isMatch, currentCount]);
+    if (isMatch || isDriftMatch || driftParsedLines.length === 0) return null;
+    if (expectedCount * driftParsedLines.length > MAX_LIVE_DRIFT_CELLS) return null;
+    return alignSubtitleSequences(origTexts, driftParsedLines);
+  }, [origTexts, driftParsedLines, isMatch, isDriftMatch, expectedCount]);
 
   const probableDriftIndices = useMemo(() => {
     if (!driftResult || !driftResult.driftPoints) return new Set<number>();
@@ -160,18 +230,17 @@ export const ManualInputDialog = ({
   }, [driftResult]);
 
   const handleAutoAlign = useCallback(() => {
-    const origTexts = chunk.map((e) => e.original_text);
     const result = alignSubtitleSequences(origTexts, parsedLines);
     if (result.hasGapsInserted || result.alignedTranslations.length === expectedCount) {
       const newText = result.alignedTranslations.join('\n');
       updateTextWithHistory(newText);
       soundEffects.playSuccessChime();
     }
-  }, [chunk, parsedLines, expectedCount, updateTextWithHistory]);
+  }, [origTexts, parsedLines, expectedCount, updateTextWithHistory]);
 
   const handleInsertRowAt = useCallback(
     (lineIndex: number) => {
-      const lines = editedText.split('\n');
+      const lines = editedTextRef.current.split('\n');
       while (lines.length < lineIndex) {
         lines.push('');
       }
@@ -180,12 +249,12 @@ export const ManualInputDialog = ({
       updateTextWithHistory(newText);
       soundEffects.playSuccessChime();
     },
-    [editedText, updateTextWithHistory]
+    [updateTextWithHistory]
   );
 
   const handleDeleteRowAt = useCallback(
     (lineIndex: number) => {
-      const lines = editedText.split('\n');
+      const lines = editedTextRef.current.split('\n');
       if (lineIndex < lines.length) {
         lines.splice(lineIndex, 1);
         const newText = lines.join('\n');
@@ -193,7 +262,7 @@ export const ManualInputDialog = ({
         soundEffects.playSuccessChime();
       }
     },
-    [editedText, updateTextWithHistory]
+    [updateTextWithHistory]
   );
 
   const handlePaste = useCallback(
@@ -218,11 +287,19 @@ export const ManualInputDialog = ({
     [expectedCount, updateTextWithHistory]
   );
 
+  const isMatchRef = useRef(isMatch);
+  const parsedLinesRef = useRef(parsedLines);
+
+  useEffect(() => {
+    isMatchRef.current = isMatch;
+    parsedLinesRef.current = parsedLines;
+  }, [isMatch, parsedLines]);
+
   const handleSubmit = useCallback(() => {
-    if (isMatch) {
-      onSubmit(parsedLines);
+    if (isMatchRef.current) {
+      onSubmit(parsedLinesRef.current);
     }
-  }, [isMatch, onSubmit, parsedLines]);
+  }, [onSubmit]);
 
   // Keyboard shortcuts: Escape to cancel, Ctrl+Enter to submit, Ctrl+Z (Undo), Ctrl+Y / Ctrl+Shift+Z (Redo)
   useEffect(() => {
@@ -230,7 +307,7 @@ export const ManualInputDialog = ({
       if (e.key === 'Escape') {
         onCancel();
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        if (isMatch) {
+        if (isMatchRef.current) {
           e.preventDefault();
           handleSubmit();
         }
@@ -249,7 +326,7 @@ export const ManualInputDialog = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMatch, handleSubmit, onCancel, handleUndo, handleRedo]);
+  }, [handleSubmit, onCancel, handleUndo, handleRedo]);
 
   const handleCopyPrompt = () => {
     const promptText = buildSubtitlePrompt(chunk, {
@@ -262,69 +339,287 @@ export const ManualInputDialog = ({
   };
 
   const handleCopyOriginal = () => {
-    const textToCopy = chunk
-      .map((entry, idx) => `${idx + 1}. ${entry.original_text.replace(/\r?\n/g, ' ')}`)
+    const textToCopy = flattenedOriginals
+      .map((text, idx) => `${idx + 1}. ${text}`)
       .join('\n');
     void copy(textToCopy, 'manual-dialog-orig');
     soundEffects.playSuccessChime();
   };
 
   const handleInsertOriginal = () => {
-    const originalJoined = chunk
-      .map((entry) => entry.original_text.replace(/\r?\n/g, ' '))
-      .join('\n');
+    const originalJoined = flattenedOriginals.join('\n');
     updateTextWithHistory(originalJoined);
   };
 
   const handleStripNumbers = () => {
-    const cleaned = cleanSubtitleResponseText(editedText);
+    const cleaned = cleanSubtitleResponseText(editedTextRef.current);
     updateTextWithHistory(cleaned);
   };
 
-  const handleLeftLineClick = (lineIndex: number) => {
-    if (window.getSelection()?.toString()) return;
-    if (!rightTextareaRef.current) return;
+  const handleLeftLineClick = useCallback(
+    (lineIndex: number) => {
+      if (window.getSelection()?.toString()) return;
+      if (!rightTextareaRef.current) return;
 
-    const lines = editedText.split('\n');
-    if (lineIndex < lines.length) {
-      let charPos = 0;
-      for (let i = 0; i < lineIndex; i++) {
-        charPos += lines[i].length + 1; // +1 for newline character
+      const currentText = editedTextRef.current;
+      const lines = currentText.split('\n');
+      if (lineIndex < lines.length) {
+        let charPos = 0;
+        for (let i = 0; i < lineIndex; i++) {
+          charPos += lines[i].length + 1; // +1 for newline character
+        }
+        rightTextareaRef.current.focus();
+        rightTextareaRef.current.setSelectionRange(charPos, charPos + (lines[lineIndex]?.length || 0));
+      } else {
+        const missingCount = lineIndex - lines.length + 1;
+        const newText = currentText + '\n'.repeat(missingCount);
+        updateTextWithHistory(newText);
+        setTimeout(() => {
+          if (!rightTextareaRef.current) return;
+          rightTextareaRef.current.focus();
+          rightTextareaRef.current.setSelectionRange(newText.length, newText.length);
+        }, 0);
       }
-      rightTextareaRef.current.focus();
-      rightTextareaRef.current.setSelectionRange(charPos, charPos + (lines[lineIndex]?.length || 0));
+    },
+    [updateTextWithHistory]
+  );
+
+  const handleTextareaClick = useCallback(
+    (e: React.MouseEvent<HTMLTextAreaElement>) => {
+      const textarea = e.currentTarget;
+      if (textarea.selectionStart !== textarea.selectionEnd) return;
+      if (window.getSelection()?.toString()) return;
+
+      const rect = textarea.getBoundingClientRect();
+      const offsetY = e.clientY - rect.top - 8; // subtract py-2 (8px)
+      if (offsetY <= 0) return;
+
+      const clickedLine = Math.floor(offsetY / LINE_HEIGHT_PX);
+      const currentText = editedTextRef.current;
+      const lineCount = countNewlineRows(currentText);
+
+      if (clickedLine >= lineCount && clickedLine < expectedCount) {
+        const missingCount = clickedLine - lineCount + 1;
+        const newText = currentText + '\n'.repeat(missingCount);
+        updateTextWithHistory(newText);
+        setTimeout(() => {
+          if (!rightTextareaRef.current) return;
+          rightTextareaRef.current.focus();
+          rightTextareaRef.current.setSelectionRange(newText.length, newText.length);
+        }, 0);
+      }
+    },
+    [expectedCount, updateTextWithHistory]
+  );
+
+  // Imperative DOM hover sync across left column and gutter — avoids React re-renders on mouse move
+  const setHoveredRowAttr = useCallback((idx: number | null, active: boolean) => {
+    if (idx === null) return;
+    const selector = `[data-row-idx="${idx}"]`;
+    const leftEl = leftColumnRef.current?.querySelector(selector);
+    const gutterEl = gutterColumnRef.current?.querySelector(selector);
+    if (active) {
+      leftEl?.setAttribute('data-hovered', 'true');
+      gutterEl?.setAttribute('data-hovered', 'true');
     } else {
-      const missingCount = lineIndex - lines.length + 1;
-      const newText = editedText + '\n'.repeat(missingCount);
-      updateTextWithHistory(newText);
-      setTimeout(() => {
-        if (!rightTextareaRef.current) return;
-        rightTextareaRef.current.focus();
-        rightTextareaRef.current.setSelectionRange(newText.length, newText.length);
-      }, 0);
+      leftEl?.removeAttribute('data-hovered');
+      gutterEl?.removeAttribute('data-hovered');
     }
-  };
+  }, []);
 
-  const handleTextareaClick = (e: React.MouseEvent<HTMLTextAreaElement>) => {
-    if (window.getSelection()?.toString()) return;
-    const textarea = e.currentTarget;
-    const rect = textarea.getBoundingClientRect();
-    const offsetY = e.clientY - rect.top - 8; // subtract py-2 (8px)
-    if (offsetY <= 0) return;
-    const clickedLine = Math.floor(offsetY / LINE_HEIGHT_PX);
-    const lines = editedText.split('\n');
+  const handleDelegatedMouseOver = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const rowEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-row-idx]');
+      const nextIdx = rowEl ? Number(rowEl.dataset.rowIdx) : null;
+      const validIdx = nextIdx !== null && !Number.isNaN(nextIdx) ? nextIdx : null;
+      if (hoveredRowRef.current === validIdx) return;
+      setHoveredRowAttr(hoveredRowRef.current, false);
+      hoveredRowRef.current = validIdx;
+      setHoveredRowAttr(validIdx, true);
+    },
+    [setHoveredRowAttr]
+  );
 
-    if (clickedLine >= lines.length && clickedLine < expectedCount) {
-      const missingCount = clickedLine - lines.length + 1;
-      const newText = editedText + '\n'.repeat(missingCount);
-      updateTextWithHistory(newText);
-      setTimeout(() => {
-        if (!rightTextareaRef.current) return;
-        rightTextareaRef.current.focus();
-        rightTextareaRef.current.setSelectionRange(newText.length, newText.length);
-      }, 0);
-    }
-  };
+  const handleDelegatedMouseLeave = useCallback(() => {
+    if (hoveredRowRef.current === null) return;
+    setHoveredRowAttr(hoveredRowRef.current, false);
+    hoveredRowRef.current = null;
+  }, [setHoveredRowAttr]);
+
+  // Virtualize left lines and right gutter so large batches keep DOM node count constant
+  const {
+    startIndex,
+    endIndex,
+    offsetTop,
+    totalHeight,
+    onScroll: handleVirtualScroll,
+  } = useVirtualList({
+    containerRef: unifiedScrollRef,
+    itemCount: totalGutterLines,
+    itemHeight: LINE_HEIGHT_PX,
+    overscan: 15,
+    threshold: 40,
+  });
+
+  const leftEndIndex = Math.min(endIndex, expectedCount - 1);
+  const hasVisibleLeftRows = expectedCount > 0 && startIndex <= leftEndIndex;
+  const leftTopPadding = hasVisibleLeftRows ? offsetTop : 0;
+  const leftRenderedHeight = hasVisibleLeftRows
+    ? (leftEndIndex - startIndex + 1) * LINE_HEIGHT_PX
+    : 0;
+  const leftBottomPadding = Math.max(0, totalHeight - leftTopPadding - leftRenderedHeight);
+
+  const hasVisibleGutterRows = totalGutterLines > 0 && startIndex <= endIndex;
+  const gutterTopPadding = hasVisibleGutterRows ? offsetTop : 0;
+  const gutterRenderedHeight = hasVisibleGutterRows
+    ? (endIndex - startIndex + 1) * LINE_HEIGHT_PX
+    : 0;
+  const gutterBottomPadding = Math.max(0, totalHeight - gutterTopPadding - gutterRenderedHeight);
+
+  const probableGapTooltip = t('subtitles.probableGapTooltip');
+  const probableGapBadge = t('subtitles.probableGapBadge', { defaultValue: 'gap?' });
+  const insertLineHereTitle = t('subtitles.insertLineHere');
+  const deleteLineHereTitle = t('subtitles.deleteLineHere');
+
+  // Left column rows only re-render when visible slice, chunk, or drift detection changes (not per keystroke)
+  const leftRowsContent = useMemo(() => {
+    if (!hasVisibleLeftRows) return null;
+    return chunk.slice(startIndex, leftEndIndex + 1).map((entry, offset) => {
+      const idx = startIndex + offset;
+      const isEven = idx % 2 === 0;
+      const isProbableDrift = probableDriftIndices.has(idx);
+      const commaIdx = entry.start_time.indexOf(',');
+      const shortStartTime = commaIdx === -1 ? entry.start_time : entry.start_time.slice(0, commaIdx);
+      const flatOrig = flattenedOriginals[idx];
+
+      return (
+        <div
+          key={entry.index}
+          data-row-idx={idx}
+          onClick={() => handleLeftLineClick(idx)}
+          className={`h-6 flex items-center px-3 whitespace-pre cursor-pointer ${
+            isProbableDrift
+              ? 'bg-amber-500/15 border-l-2 border-amber-500'
+              : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
+          }`}
+          title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}${
+            isProbableDrift ? `\n⚠️ ${probableGapTooltip}` : ''
+          }`}
+        >
+          <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
+            {idx + 1}.
+          </span>
+          <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
+            {shortStartTime}
+          </span>
+          {isProbableDrift && (
+            <span
+              className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 mr-1.5 select-none shrink-0"
+              title={probableGapTooltip}
+            >
+              <AlertTriangle size={10} />
+              <span>{probableGapBadge}</span>
+            </span>
+          )}
+          <span className="text-[var(--fg)] pr-4">{flatOrig}</span>
+        </div>
+      );
+    });
+  }, [
+    hasVisibleLeftRows,
+    startIndex,
+    leftEndIndex,
+    chunk,
+    probableDriftIndices,
+    flattenedOriginals,
+    handleLeftLineClick,
+    probableGapTooltip,
+    probableGapBadge,
+  ]);
+
+  const gutterRowsContent = useMemo(() => {
+    if (!hasVisibleGutterRows) return null;
+    const count = endIndex - startIndex + 1;
+    return Array.from({ length: count }, (_, offset) => {
+      const idx = startIndex + offset;
+      const num = idx + 1;
+      const isExtra = idx >= expectedCount;
+      const isMissing = idx >= rawLineCount && idx < expectedCount;
+      const isEven = idx % 2 === 0;
+      const isProbableDrift = probableDriftIndices.has(idx);
+
+      return (
+        <div
+          key={idx}
+          data-row-idx={idx}
+          className={`group/gutter h-6 flex items-center justify-between px-1 font-mono ${
+            isProbableDrift
+              ? 'bg-amber-500/15'
+              : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)] hover:bg-[var(--panel-hover)]`
+          }`}
+        >
+          <div
+            className="hidden group-data-[hovered=true]/gutter:flex group-hover/gutter:flex items-center gap-0.5 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => handleInsertRowAt(idx)}
+              className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] cursor-pointer"
+              title={insertLineHereTitle}
+            >
+              <Plus size={9} />
+            </button>
+            {idx < rawLineCount && (
+              <button
+                type="button"
+                onClick={() => handleDeleteRowAt(idx)}
+                className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--c-errored)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] cursor-pointer"
+                title={deleteLineHereTitle}
+              >
+                <Minus size={9} />
+              </button>
+            )}
+          </div>
+
+          <div
+            className="w-5 flex group-data-[hovered=true]/gutter:hidden group-hover/gutter:hidden items-center shrink-0"
+            title={isProbableDrift ? probableGapTooltip : undefined}
+          >
+            {isProbableDrift && (
+              <AlertTriangle size={11} className="text-amber-400 mr-0.5 shrink-0" />
+            )}
+          </div>
+
+          <span
+            onClick={() => handleLeftLineClick(idx)}
+            className={`text-[11px] cursor-pointer ml-auto pr-1 ${
+              isMissing
+                ? 'text-[var(--c-errored)] font-semibold'
+                : isExtra
+                ? 'text-[var(--c-processing)] font-semibold'
+                : 'text-[var(--fg-dim)]'
+            }`}
+          >
+            {isExtra ? `+${num}` : num}
+          </span>
+        </div>
+      );
+    });
+  }, [
+    hasVisibleGutterRows,
+    startIndex,
+    endIndex,
+    expectedCount,
+    rawLineCount,
+    probableDriftIndices,
+    handleInsertRowAt,
+    handleDeleteRowAt,
+    handleLeftLineClick,
+    insertLineHereTitle,
+    deleteLineHereTitle,
+    probableGapTooltip,
+  ]);
 
   const isCopiedOriginal = isCopied('manual-dialog-orig');
   const isCopiedPrompt = isCopied('manual-dialog-prompt');
@@ -554,136 +849,40 @@ export const ManualInputDialog = ({
       {/* Unified Vertical Scroll Container */}
       <div
         ref={unifiedScrollRef}
+        onScroll={handleVirtualScroll}
         className="flex-1 overflow-y-auto overflow-x-hidden bg-[var(--bg)] select-text"
       >
         <div className="grid grid-cols-2 divide-x divide-[var(--border)] min-h-full">
-          {/* Left Column Content (Original Lines) */}
+          {/* Left Column Content (Original Lines, Virtualized) */}
           <div className="bg-[var(--bg)] overflow-x-auto py-2 font-mono text-xs focus:outline-none">
-            <div className="min-w-full w-max">
-              {chunk.map((entry, idx) => {
-                const isHovered = hoveredRow === idx;
-                const isEven = idx % 2 === 0;
-                const isProbableDrift = probableDriftIndices.has(idx);
-
-                return (
-                  <div
-                    key={entry.index}
-                    onMouseEnter={() => setHoveredRow(idx)}
-                    onMouseLeave={() => setHoveredRow(null)}
-                    onClick={() => handleLeftLineClick(idx)}
-                    className={`h-6 flex items-center px-3 whitespace-pre transition-colors duration-75 cursor-pointer ${
-                      isProbableDrift
-                        ? 'bg-amber-500/15 border-l-2 border-amber-500'
-                        : isHovered
-                        ? 'bg-[var(--panel-hover)]'
-                        : isEven
-                        ? 'bg-transparent'
-                        : 'bg-[var(--control-bg)]/25'
-                    }`}
-                    title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}${
-                      isProbableDrift ? `\n⚠️ ${t('subtitles.probableGapTooltip')}` : ''
-                    }`}
-                  >
-                    <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
-                      {idx + 1}.
-                    </span>
-                    <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
-                      {entry.start_time.split(',')[0]}
-                    </span>
-                    {isProbableDrift && (
-                      <span
-                        className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 mr-1.5 select-none shrink-0"
-                        title={t('subtitles.probableGapTooltip')}
-                      >
-                        <AlertTriangle size={10} />
-                        <span>{t('subtitles.probableGapBadge', { defaultValue: 'gap?' })}</span>
-                      </span>
-                    )}
-                    <span className="text-[var(--fg)] pr-4">
-                      {entry.original_text.replace(/\r?\n/g, ' ')}
-                    </span>
-                  </div>
-                );
-              })}
-
-              {rawLineCount > expectedCount && (
-                <div style={{ height: `${(rawLineCount - expectedCount) * LINE_HEIGHT_PX}px` }} />
-              )}
+            <div
+              ref={leftColumnRef}
+              onMouseOver={handleDelegatedMouseOver}
+              onMouseLeave={handleDelegatedMouseLeave}
+              className="min-w-full w-max"
+              style={{
+                paddingTop: `${leftTopPadding}px`,
+                paddingBottom: `${leftBottomPadding}px`,
+              }}
+            >
+              {leftRowsContent}
             </div>
           </div>
 
-          {/* Right Column Content (Gutter + Textarea) */}
+          {/* Right Column Content (Virtualized Gutter + Textarea) */}
           <div className="bg-[var(--bg-card)] flex overflow-x-auto min-w-0">
             <div className="w-16 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs flex-shrink-0">
-              {gutterLines.map((num, idx) => {
-                const isHovered = hoveredRow === idx;
-                const isExtra = idx >= expectedCount;
-                const isMissing = idx >= rawLineCount && idx < expectedCount;
-                const isEven = idx % 2 === 0;
-                const isProbableDrift = probableDriftIndices.has(idx);
-
-                return (
-                  <div
-                    key={idx}
-                    onMouseEnter={() => setHoveredRow(idx)}
-                    onMouseLeave={() => setHoveredRow(null)}
-                    className={`h-6 flex items-center justify-between px-1 font-mono transition-colors duration-75 ${
-                      isProbableDrift
-                        ? 'bg-amber-500/15'
-                        : isHovered
-                        ? 'bg-[var(--panel-hover)]'
-                        : isEven
-                        ? 'bg-transparent'
-                        : 'bg-[var(--control-bg)]/25'
-                    }`}
-                  >
-                    {isHovered ? (
-                      <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => handleInsertRowAt(idx)}
-                          className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--accent)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] transition-colors cursor-pointer"
-                          title={t('subtitles.insertLineHere')}
-                        >
-                          <Plus size={9} />
-                        </button>
-                        {idx < rawLineCount && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteRowAt(idx)}
-                            className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--control-bg)] hover:bg-[var(--c-errored)] hover:text-white border border-[var(--border)] text-[var(--fg-dim)] transition-colors cursor-pointer"
-                            title={t('subtitles.deleteLineHere')}
-                          >
-                            <Minus size={9} />
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div
-                        className="w-5 flex items-center shrink-0"
-                        title={isProbableDrift ? t('subtitles.probableGapTooltip') : undefined}
-                      >
-                        {isProbableDrift && (
-                          <AlertTriangle size={11} className="text-amber-400 mr-0.5 shrink-0" />
-                        )}
-                      </div>
-                    )}
-
-                    <span
-                      onClick={() => handleLeftLineClick(idx)}
-                      className={`text-[11px] cursor-pointer ml-auto pr-1 ${
-                        isMissing
-                          ? 'text-[var(--c-errored)] font-semibold'
-                          : isExtra
-                          ? 'text-[var(--c-processing)] font-semibold'
-                          : 'text-[var(--fg-dim)]'
-                      }`}
-                    >
-                      {isExtra ? `+${num}` : num}
-                    </span>
-                  </div>
-                );
-              })}
+              <div
+                ref={gutterColumnRef}
+                onMouseOver={handleDelegatedMouseOver}
+                onMouseLeave={handleDelegatedMouseLeave}
+                style={{
+                  paddingTop: `${gutterTopPadding}px`,
+                  paddingBottom: `${gutterBottomPadding}px`,
+                }}
+              >
+                {gutterRowsContent}
+              </div>
             </div>
 
             <textarea
@@ -700,7 +899,7 @@ export const ManualInputDialog = ({
               className="flex-1 p-0 py-2 px-3 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
               style={{
                 lineHeight: `${LINE_HEIGHT_PX}px`,
-                height: `${Math.max(expectedCount, rawLineCount) * LINE_HEIGHT_PX + 16}px`,
+                height: `${totalGutterLines * LINE_HEIGHT_PX + 16}px`,
               }}
             />
           </div>

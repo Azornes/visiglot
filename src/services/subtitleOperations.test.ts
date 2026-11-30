@@ -414,4 +414,32 @@ test('alignSubtitleSequences inserts empty slot where AI skipped a line', () => 
   assert.equal(drift[0].originalIndex, 1);
 });
 
+test('alignSubtitleSequences handles large 600-line batches quickly and finds skipped lines', () => {
+  const N = 600;
+  const originals: string[] = [];
+  const translations: string[] = [];
+  const skippedIndices = new Set([120, 350, 510]);
+
+  for (let i = 0; i < N; i++) {
+    const isQ = i % 7 === 0;
+    const orig = isQ ? `Line ${i + 1}?` : `Line ${i + 1} content.`;
+    originals.push(orig);
+    if (!skippedIndices.has(i)) {
+      translations.push(isQ ? `Linia ${i + 1}?` : `Linia ${i + 1} treść.`);
+    }
+  }
+
+  const start = performance.now();
+  const result = alignSubtitleSequences(originals, translations);
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(result.alignedTranslations.length, N);
+  assert.equal(result.hasGapsInserted, true);
+  assert.equal(result.driftPoints.length, 3);
+  for (const idx of skippedIndices) {
+    assert.equal(result.alignedTranslations[idx], '');
+  }
+  assert.ok(elapsedMs < 250, `Expected 600-line alignment under 250ms, took ${elapsedMs.toFixed(1)}ms`);
+});
+
 
