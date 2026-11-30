@@ -497,7 +497,7 @@ export const ManualInputDialog = ({
           key={entry.index}
           data-row-idx={idx}
           onClick={() => handleLeftLineClick(idx)}
-          className={`h-6 flex items-center px-3 whitespace-pre cursor-pointer ${
+          className={`h-6 flex items-center px-2 whitespace-pre cursor-pointer ${
             isProbableDrift
               ? 'bg-amber-500/15 border-l-2 border-amber-500'
               : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
@@ -624,75 +624,58 @@ export const ManualInputDialog = ({
   const isCopiedOriginal = isCopied('manual-dialog-orig');
   const isCopiedPrompt = isCopied('manual-dialog-prompt');
 
+  const differenceText =
+    difference < 0
+      ? t('subtitles.missingLinesCount', {
+          defaultValue: 'missing {{count}}',
+          count: Math.abs(difference),
+        })
+      : t('subtitles.extraLinesCount', {
+          defaultValue: 'extra {{count}}',
+          count: difference,
+        });
+
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-md select-none">
-      {/* Sub-view Header */}
-      <div className="px-5 py-3 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--control-bg)] border border-[var(--border)] shrink-0">
-            <AlertCircle size={18} color="var(--c-awaiting_permission)" />
-          </div>
-          <div className="flex flex-col min-w-0">
-            <h2 className="text-sm font-bold text-[var(--fg-heading)] truncate">
-              {t('subtitles.manualInputTitle', { defaultValue: 'Manual Batch Translation Correction (Manual Input)' })}
-            </h2>
-            <p className="text-xs text-[var(--fg-dim)] truncate">
-              {t('subtitles.manualInputSubtitle', {
-                defaultValue: 'Line count mismatch detected: {{error}}',
-                error: errorMessage || t('subtitles.correctionRequired', { defaultValue: 'Correction required' }),
-              })}
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onCancel}
-          className="icon-btn"
-          style={{ width: '28px', height: '28px' }}
-          title={t('common.close', { defaultValue: 'Close' })}
-          aria-label={t('common.close', { defaultValue: 'Close' })}
-        >
-          <X size={15} />
-        </button>
-      </div>
-
-      {/* Validation Counter Banner */}
-      <div className="px-5 py-2.5 bg-[var(--control-bg)] border-b border-[var(--border)] flex items-center justify-between text-xs shrink-0 select-none">
-        <div className="flex items-center gap-4 text-[var(--fg-dim)]">
-          <span>
-            {t('subtitles.expectedLines', { defaultValue: 'Expected lines: {{count}}', count: expectedCount })}{' '}
-            <strong className="text-[var(--fg-heading)]">{expectedCount}</strong>
-          </span>
-          <span>
-            {t('subtitles.enteredLines', { defaultValue: 'Currently entered: {{count}}', count: currentCount })}{' '}
-            <strong className={isMatch ? 'text-[var(--c-new)]' : 'text-[var(--c-errored)]'}>
-              {currentCount}
-            </strong>
-          </span>
-          {!isMatch && (
-            <span
-              className={`font-medium ${
-                difference < 0 ? 'text-[var(--c-processing)]' : 'text-[var(--c-errored)]'
-              }`}
-            >
-              ({difference < 0
-                ? t('subtitles.missingLinesCount', {
-                    defaultValue: 'missing {{count}}',
-                    count: Math.abs(difference),
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-[var(--bg-card)] select-none">
+      {/* Compact Top Bar: Title, Status, Gap Auto-Align & Close */}
+      <div className="px-3 py-1.5 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between gap-2 shrink-0 select-none">
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className="w-6 h-6 rounded-md flex items-center justify-center bg-[var(--control-bg)] border border-[var(--border)] shrink-0"
+            title={
+              isMatch
+                ? t('subtitles.lineCountValid', { defaultValue: 'Line count valid' })
+                : t('subtitles.manualInputSubtitle', {
+                    defaultValue: 'Line count mismatch detected: {{error}}',
+                    error: errorMessage || t('subtitles.correctionRequired', { defaultValue: 'Correction required' }),
                   })
-                : t('subtitles.extraLinesCount', {
-                    defaultValue: 'extra {{count}}',
-                    count: difference,
-                  })})
+            }
+          >
+            {isMatch ? (
+              <Check size={14} className="text-[var(--c-new)]" />
+            ) : (
+              <AlertCircle size={14} color="var(--c-awaiting_permission)" />
+            )}
+          </div>
+          <h2 className="text-xs font-bold text-[var(--fg-heading)] truncate">
+            {t('subtitles.manualInputTitle', { defaultValue: 'Manual Batch Translation Correction (Manual Input)' })}
+          </h2>
+          {!isMatch && errorMessage && (
+            <span
+              className="hidden lg:inline-block text-[11px] text-[var(--fg-dim)] truncate max-w-[300px] border-l border-[var(--border)] pl-2"
+              title={errorMessage}
+            >
+              {errorMessage}
             </span>
           )}
+        </div>
 
+        <div className="flex items-center gap-2 shrink-0">
           {!isMatch && driftResult?.hasGapsInserted && (
             <button
               type="button"
               onClick={handleAutoAlign}
-              className="btn-secondary text-[11px] py-0.5 px-2.5 h-6 flex items-center gap-1.5 font-medium border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer rounded shadow-sm"
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5 font-medium border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer rounded shadow-sm whitespace-nowrap"
               title={t('subtitles.autoAlignTooltip')}
             >
               <Wand2 size={12} className="text-[var(--accent)]" />
@@ -705,40 +688,51 @@ export const ManualInputDialog = ({
               </span>
             </button>
           )}
-        </div>
 
-        <div
-          className={`settings-badge ${isMatch ? 'active' : 'disabled'}`}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-        >
-          <span className={`dot-indicator ${isMatch ? 'dot-idle' : 'dot-needs'}`} />
-          <span>
-            {isMatch
-              ? t('subtitles.lineCountValid', { defaultValue: 'Line count valid' })
-              : t('subtitles.lineCountMismatch', {
-                  defaultValue: 'Mismatch ({{current}}/{{expected}})',
-                  current: currentCount,
-                  expected: expectedCount,
-                })}
-          </span>
+          <div
+            className={`settings-badge ${isMatch ? 'active' : 'disabled'} whitespace-nowrap`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          >
+            <span className={`dot-indicator ${isMatch ? 'dot-idle' : 'dot-needs'}`} />
+            <span>
+              {isMatch
+                ? t('subtitles.lineCountValid', { defaultValue: 'Line count valid' })
+                : `${t('subtitles.lineCountMismatch', {
+                    defaultValue: 'Mismatch ({{current}}/{{expected}})',
+                    current: currentCount,
+                    expected: expectedCount,
+                  })} · ${differenceText}`}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onCancel}
+            className="icon-btn shrink-0"
+            style={{ width: '24px', height: '24px' }}
+            title={t('common.close', { defaultValue: 'Close' })}
+            aria-label={t('common.close', { defaultValue: 'Close' })}
+          >
+            <X size={14} />
+          </button>
         </div>
       </div>
 
       {/* Sticky Column Headers */}
-      <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-b border-[var(--border)] bg-[var(--panel)] shrink-0 select-none">
+      <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-b border-[var(--border)] bg-[var(--panel)]/60 shrink-0 select-none">
         {/* Left Header */}
-        <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between">
-          <span className="uppercase tracking-wider">
+        <div className="px-2.5 py-1.5 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between gap-2 min-w-0">
+          <span className="uppercase tracking-wider truncate">
             {t('subtitles.originalLines', {
               defaultValue: 'Original lines ({{count}}):',
               count: expectedCount,
             })}
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleCopyPrompt}
-              className="btn-secondary text-[11px] py-0.5 px-2.5 h-6 flex items-center gap-1.5 font-medium border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--fg)] cursor-pointer"
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5 font-medium border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--fg)] cursor-pointer whitespace-nowrap"
               title={t('subtitles.copyPromptTooltip')}
             >
               {isCopiedPrompt ? (
@@ -756,7 +750,7 @@ export const ManualInputDialog = ({
             <button
               type="button"
               onClick={handleCopyOriginal}
-              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5 cursor-pointer"
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               title={t('subtitles.copyLinesOnly', { defaultValue: 'Copy lines only' })}
             >
               {isCopiedOriginal ? (
@@ -774,28 +768,23 @@ export const ManualInputDialog = ({
         </div>
 
         {/* Right Header */}
-        <div className="px-4 py-2 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="uppercase tracking-wider">
-              {t('subtitles.editableTranslation', {
-                defaultValue: 'Editable Translation ({{current}} / {{expected}}):',
-                current: currentCount,
-                expected: expectedCount,
-              })}
-            </span>
-            <span className="text-[10px] text-[var(--fg-dim)] lowercase font-normal">
-              {t('subtitles.oneLinePerEntry', { defaultValue: '1 line = 1 entry' })}
-            </span>
-          </div>
+        <div className="px-2.5 py-1.5 text-xs font-semibold text-[var(--fg-dim)] flex items-center justify-between gap-2 min-w-0">
+          <span className="uppercase tracking-wider truncate">
+            {t('subtitles.editableTranslation', {
+              defaultValue: 'Editable Translation ({{current}} / {{expected}}):',
+              current: currentCount,
+              expected: expectedCount,
+            })}
+          </span>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             {/* Undo & Redo Buttons */}
-            <div className="flex items-center gap-1 border-r border-[var(--border)] pr-1.5 mr-0.5">
+            <div className="flex items-center gap-1 border-r border-[var(--border)] pr-1 mr-0.5">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={!canUndo}
-                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap"
                 title={t('subtitles.undoTooltip', { defaultValue: 'Undo (Ctrl+Z)' })}
               >
                 <RotateCcw size={11} />
@@ -805,7 +794,7 @@ export const ManualInputDialog = ({
                 type="button"
                 onClick={handleRedo}
                 disabled={!canRedo}
-                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap"
                 title={t('subtitles.redoTooltip', { defaultValue: 'Redo (Ctrl+Y / Ctrl+Shift+Z)' })}
               >
                 <RotateCw size={11} />
@@ -817,7 +806,7 @@ export const ManualInputDialog = ({
               type="button"
               onClick={handleAutoAlign}
               disabled={isMatch}
-              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--accent)] disabled:opacity-30 disabled:cursor-not-allowed"
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--accent)] disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap"
               title={t('subtitles.autoAlignTooltip', { defaultValue: 'Automatically align lines by sequence and punctuation' })}
             >
               <Wand2 size={11} />
@@ -827,7 +816,7 @@ export const ManualInputDialog = ({
             <button
               type="button"
               onClick={handleInsertOriginal}
-              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 whitespace-nowrap"
               title={t('subtitles.insertOriginal', { defaultValue: 'Insert original' })}
             >
               <RefreshCw size={11} />
@@ -836,7 +825,7 @@ export const ManualInputDialog = ({
             <button
               type="button"
               onClick={handleStripNumbers}
-              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1"
+              className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 whitespace-nowrap"
               title={t('subtitles.cleanNumbers', { defaultValue: 'Strip numbering' })}
             >
               <Eraser size={11} />
@@ -896,7 +885,7 @@ export const ManualInputDialog = ({
               })}
               wrap="off"
               spellCheck={false}
-              className="flex-1 p-0 py-2 px-3 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
+              className="flex-1 p-0 py-2 px-2.5 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
               style={{
                 lineHeight: `${LINE_HEIGHT_PX}px`,
                 height: `${totalGutterLines * LINE_HEIGHT_PX + 16}px`,
@@ -906,25 +895,50 @@ export const ManualInputDialog = ({
         </div>
       </div>
 
-      {/* Sub-view Footer */}
-      <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between shrink-0 select-none">
-        <button
-          type="button"
-          onClick={onSkip}
-          className="btn-secondary"
-          title={t('subtitles.skipBatchTooltip', {
-            defaultValue: 'Skip this batch (leaves lines untranslated)',
-          })}
-        >
-          <RefreshCw size={14} />
-          <span>{t('subtitles.skipBatch', { defaultValue: 'Skip batch' })}</span>
-        </button>
+      {/* Sub-view Footer with Line Counts, 1-line Rule Hint, and Submit Action */}
+      <div className="px-3 py-2 border-t border-[var(--border)] bg-[var(--panel)] flex items-center justify-between gap-3 shrink-0 select-none">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={onSkip}
+            className="btn-secondary whitespace-nowrap shrink-0"
+            title={t('subtitles.skipBatchTooltip', {
+              defaultValue: 'Skip this batch (leaves lines untranslated)',
+            })}
+          >
+            <RefreshCw size={14} />
+            <span>{t('subtitles.skipBatch', { defaultValue: 'Skip batch' })}</span>
+          </button>
 
-        <div className="flex items-center gap-3">
+          <span className="hidden sm:inline-flex items-center text-[11px] text-[var(--fg-dim)] px-2 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] whitespace-nowrap">
+            {t('subtitles.oneLinePerEntry', { defaultValue: '1 line = 1 entry' })}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="hidden md:flex items-center gap-2.5 text-[11px] text-[var(--fg-dim)] mr-1 whitespace-nowrap">
+            <span>
+              {t('subtitles.expectedLines', { defaultValue: 'Expected lines: {{count}}', count: expectedCount })}
+            </span>
+            <span className="opacity-40">•</span>
+            <span className={isMatch ? 'text-[var(--c-new)] font-semibold' : 'text-[var(--c-errored)] font-semibold'}>
+              {t('subtitles.enteredLines', { defaultValue: 'Currently entered: {{count}}', count: currentCount })}
+            </span>
+            {!isMatch && (
+              <span
+                className={`font-semibold ${
+                  difference < 0 ? 'text-[var(--c-processing)]' : 'text-[var(--c-errored)]'
+                }`}
+              >
+                ({differenceText})
+              </span>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={onCancel}
-            className="btn-secondary"
+            className="btn-secondary whitespace-nowrap shrink-0"
           >
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
@@ -932,7 +946,7 @@ export const ManualInputDialog = ({
             type="button"
             onClick={handleSubmit}
             disabled={!isMatch}
-            className="btn-primary"
+            className="btn-primary whitespace-nowrap shrink-0"
           >
             <Check size={14} />
             <span>{t('subtitles.submitAndContinue', { defaultValue: 'Approve & continue' })}</span>
