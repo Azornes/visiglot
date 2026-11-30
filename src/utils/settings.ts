@@ -201,6 +201,8 @@ export function createDefaultAppSettings(
       secondary_scale: 80,
       secondary_alpha: 50,
       line_char_limit: 35,
+      smart_cleanup_enabled: true,
+      learned_cleanup_rules: [],
       ...overrides.subtitles,
     },
     speech: {

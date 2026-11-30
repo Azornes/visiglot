@@ -165,6 +165,27 @@ impl Default for LlmSettings {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SubtitleCleanupRule {
+    pub id: String,
+    pub kind: String,
+    pub pattern: String,
+    #[serde(default)]
+    pub series_key: Option<String>,
+    #[serde(default)]
+    pub author_key: Option<String>,
+    #[serde(default = "default_one_u32")]
+    pub hits: u32,
+    #[serde(default)]
+    pub ignored: bool,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
+fn default_one_u32() -> u32 {
+    1
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubtitleSettings {
     pub default_chunk_size: usize,
@@ -176,6 +197,10 @@ pub struct SubtitleSettings {
     pub secondary_scale: u32,
     pub secondary_alpha: u32,
     pub line_char_limit: u32,
+    #[serde(default = "default_true")]
+    pub smart_cleanup_enabled: bool,
+    #[serde(default)]
+    pub learned_cleanup_rules: Vec<SubtitleCleanupRule>,
 }
 
 impl Default for SubtitleSettings {
@@ -190,6 +215,8 @@ impl Default for SubtitleSettings {
             secondary_scale: 80,
             secondary_alpha: 50,
             line_char_limit: 35,
+            smart_cleanup_enabled: true,
+            learned_cleanup_rules: Vec::new(),
         }
     }
 }

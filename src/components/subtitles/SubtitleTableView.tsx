@@ -16,12 +16,14 @@ import {
   Edit3,
   ClipboardPaste,
   Eraser,
+  EyeOff,
   AlertCircle,
   AlertTriangle,
   Volume2,
 } from 'lucide-react';
 import { writeTextToClipboard } from '../../shared-ui';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
+import type { CleanupCandidate } from '../../services/subtitleCleanup';
 
 interface SubtitleTableViewProps {
   entries: SubtitleEntry[];
@@ -46,6 +48,8 @@ interface SubtitleTableViewProps {
   onStopDubAudio?: () => void;
   onGenerateSingleDubRow?: (index: number) => void;
   qaIssuesByRow?: Map<number, SubtitleQaIssue[]>;
+  cleanupCandidatesByRow?: ReadonlyMap<number, CleanupCandidate>;
+  onIgnoreCleanupCandidate?: (candidate: CleanupCandidate) => void;
 }
 
 export const SubtitleTableView = memo(({
@@ -71,6 +75,8 @@ export const SubtitleTableView = memo(({
   onStopDubAudio,
   onGenerateSingleDubRow,
   qaIssuesByRow,
+  cleanupCandidatesByRow,
+  onIgnoreCleanupCandidate,
 }: SubtitleTableViewProps) => {
   const { t } = useTranslation();
 
@@ -558,6 +564,8 @@ export const SubtitleTableView = memo(({
                 const isTranslating = activeTranslatingSet.has(entry.index);
                 const isPlayingThis = playingDubRowIndex === entry.index;
 
+                const cleanupCandidate = cleanupCandidatesByRow?.get(entry.index);
+
                 // Row background color based on status (Agent Monitor palette)
                 let rowStyle = 'hover:bg-[var(--panel-hover)]';
                 if (isSelected) {
@@ -565,6 +573,9 @@ export const SubtitleTableView = memo(({
                     'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
                 } else if (isTranslating) {
                   rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
+                } else if (cleanupCandidate) {
+                  rowStyle =
+                    'bg-rose-500/12 border-l-4 border-l-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
                 } else if (entry.is_edited) {
                   rowStyle =
                     'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
@@ -578,6 +589,11 @@ export const SubtitleTableView = memo(({
                   entry.verification_score !== undefined && entry.verification_score !== null
                     ? Math.round(entry.verification_score * 100)
                     : null;
+                const cleanupTitle = cleanupCandidate
+                  ? t(`subtitles.cleanupReason.${cleanupCandidate.reason}`, {
+                      detail: cleanupCandidate.detail || cleanupCandidate.pattern,
+                    })
+                  : undefined;
 
                 return (
                   <div
@@ -607,6 +623,14 @@ export const SubtitleTableView = memo(({
                                     : 'var(--c-working)',
                             }}
                           />
+                        </span>
+                      )}
+                      {cleanupCandidate && (
+                        <span
+                          title={cleanupTitle}
+                          className="inline-flex items-center"
+                        >
+                          <Trash2 size={11} className="text-rose-400" />
                         </span>
                       )}
                       {rowIssues && rowIssues.length > 0 && (
@@ -951,6 +975,23 @@ export const SubtitleTableView = memo(({
             <Trash2 size={13} />
             <span>{t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}</span>
           </button>
+
+          {onIgnoreCleanupCandidate &&
+            contextMenu.index !== undefined &&
+            cleanupCandidatesByRow?.get(contextMenu.index) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const cand = cleanupCandidatesByRow.get(contextMenu.index!);
+                  if (cand) onIgnoreCleanupCandidate(cand);
+                  setContextMenu(null);
+                }}
+                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+              >
+                <EyeOff size={13} className="text-rose-400" />
+                <span>{t('subtitles.ignoreCleanupPattern')}</span>
+              </button>
+            )}
 
           <div className="border-t border-[var(--border)] my-0.5" />
 

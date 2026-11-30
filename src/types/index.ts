@@ -208,6 +208,24 @@ export interface ModelListResult {
   error?: string | null;
 }
 
+export type SubtitleCleanupRuleKind =
+  | 'exact_text'
+  | 'style_name'
+  | 'music_lyrics'
+  | 'empty_line'
+  | 'outro_time_jump';
+
+export interface SubtitleCleanupRule {
+  id: string;
+  kind: SubtitleCleanupRuleKind;
+  pattern: string;
+  series_key?: string | null;
+  author_key?: string | null;
+  hits: number;
+  ignored?: boolean;
+  updated_at: number;
+}
+
 export interface SubtitleSettings {
   default_chunk_size: number;
   auto_save_interval_mins: number;
@@ -218,6 +236,8 @@ export interface SubtitleSettings {
   secondary_scale: number;
   secondary_alpha: number;
   line_char_limit: number;
+  smart_cleanup_enabled?: boolean;
+  learned_cleanup_rules?: SubtitleCleanupRule[];
 }
 
 export interface SpeechSettings {
