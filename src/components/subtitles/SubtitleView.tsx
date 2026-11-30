@@ -1395,7 +1395,7 @@ export const SubtitleView = memo(({
 
   if (subtitlesSubView === 'manual-input' && showManualInput) {
     return (
-      <div className="flex flex-col h-full overflow-hidden p-3 bg-[var(--bg)]">
+      <div className="flex flex-col flex-1 h-full min-h-0 overflow-hidden p-0 bg-[var(--bg)]">
         <Suspense fallback={null}>
           <ManualInputDialog
             chunk={showManualInput.chunk}
