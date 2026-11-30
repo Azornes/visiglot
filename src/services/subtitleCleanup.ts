@@ -56,7 +56,7 @@ const TECH_TAG_RE =
   /^(?:\d{3,4}p|4k|8k|10bit|8bit|hi10p|hevc|x265|x264|h\.?264|h\.?265|av1|aac|flac|opus|ac3|eac3|dts|web-?dl|webrip|bdrip|blu-?ray|remux|hdr|dv|multi|dual|sub|subs|raw|v\d+|en|eng|pl|pol|zh|chs|cht|jp|jpn|[0-9a-f]{8})$/i;
 
 const NON_DIALOGUE_STYLE_TOKEN_RE =
-  /^(?:op|ed|opening|ending|karaoke|kfx|credits?|staff|signs?|titles?|watermark|logo|banner|disclaimer|notes?|tl|tl[-_\s]?note|fx|romaji|kanji|lyrics?|song)$/i;
+  /^(?:op|ed|opening|ending|karaoke|kfx|credits?|staff|watermark|logo|disclaimer|romaji|kanji)$/i;
 
 const DEFAULT_DIALOGUE_STYLES = new Set([
   '',
@@ -247,12 +247,12 @@ export function detectOutroTimeJumpIndices(entries: readonly SubtitleEntry[]): S
   return flagged;
 }
 
-function buildMusicBlockIndices(entries: readonly SubtitleEntry[]): Set<number> {
+function buildMusicBlockIndices(entries: readonly SubtitleEntry[], minRunLength = 3): Set<number> {
   const result = new Set<number>();
   let run: number[] = [];
 
   const flushRun = () => {
-    if (run.length >= 3) {
+    if (run.length >= minRunLength) {
       for (const idx of run) {
         result.add(idx);
       }
@@ -358,8 +358,12 @@ export function analyzeSubtitleCleanup(
     return { context, candidates, byRow, summaryCounts };
   }
 
-  const musicBlockIndices = buildMusicBlockIndices(project.entries);
+  const musicBlock3Indices = buildMusicBlockIndices(project.entries, 3);
+  const musicBlock2Indices = buildMusicBlockIndices(project.entries, 2);
   const outroJumpIndices = detectOutroTimeJumpIndices(project.entries);
+  const totalEntries = project.entries.length;
+  const introEndPos = Math.floor(totalEntries * 0.15);
+  const outroStartPos = Math.floor(totalEntries * 0.65);
 
   const hasLearnedMusic = findBestMatchingRule(
     rules,
@@ -380,10 +384,12 @@ export function analyzeSubtitleCleanup(
   const outroIgnored = isRuleIgnoredForContext(rules, 'outro_time_jump', 'outro_time_jump', context);
   const emptyIgnored = isRuleIgnoredForContext(rules, 'empty_line', 'empty_line', context);
 
-  for (const entry of project.entries) {
+  for (let pos = 0; pos < project.entries.length; pos++) {
+    const entry = project.entries[pos];
     const rawOrig = entry.original_text || '';
     const norm = normalizeCleanupText(rawOrig);
     let candidate: CleanupCandidate | null = null;
+    const isEdgeSection = pos < introEndPos || pos >= outroStartPos;
 
     // 1. Empty / whitespace-only line
     if (!norm) {
@@ -399,7 +405,7 @@ export function analyzeSubtitleCleanup(
       }
     }
 
-    // 2. Non-dialogue ASS style (learned or built-in OP/ED/Signs/Credits)
+    // 2. Non-dialogue ASS style (learned or unambiguous built-in OP/ED/Karaoke/Credits)
     if (!candidate && entry.style_name) {
       const styleNorm = entry.style_name.trim().toLowerCase();
       if (!DEFAULT_DIALOGUE_STYLES.has(styleNorm) && !isRuleIgnoredForContext(rules, 'style_name', styleNorm, context)) {
@@ -434,9 +440,9 @@ export function analyzeSubtitleCleanup(
       }
     }
 
-    // 3. Music / OP / ED lyrics (♪ / ♫)
+    // 3. Music / OP / ED lyrics (♪ / ♫): avoid flagging isolated single ♪ lines mid-episode
     if (!candidate && !musicIgnored && isMusicLyricLine(rawOrig)) {
-      if (hasLearnedMusic) {
+      if (hasLearnedMusic && (musicBlock2Indices.has(entry.index) || isEdgeSection)) {
         candidate = {
           entryIndex: entry.index,
           reason: 'learned_music',
@@ -445,7 +451,7 @@ export function analyzeSubtitleCleanup(
           scope: hasLearnedMusic.scope,
         };
         summaryCounts.music += 1;
-      } else if (musicBlockIndices.has(entry.index)) {
+      } else if (musicBlock3Indices.has(entry.index)) {
         candidate = {
           entryIndex: entry.index,
           reason: 'music_lyrics',
@@ -469,7 +475,7 @@ export function analyzeSubtitleCleanup(
       summaryCounts.outro += 1;
     }
 
-    // 5. Learned recurring exact text (credits, watermarks, disclaimers, repeated short signs)
+    // 5. Learned recurring exact text (credits, watermarks, disclaimers, or repeated short signs)
     if (!candidate && norm && !isRuleIgnoredForContext(rules, 'exact_text', norm, context)) {
       const learnedText = findBestMatchingRule(
         rules,
@@ -478,8 +484,8 @@ export function analyzeSubtitleCleanup(
         context,
         (scope, pattern) => {
           if (isPromoOrCreditText(pattern)) return 1;
-          if (scope === 'series') return 1;
-          if (scope === 'author') return 1;
+          if (scope === 'series' && pattern.length <= 6) return 1;
+          if (scope === 'series' || scope === 'author') return 2;
           return 2;
         }
       );
@@ -641,7 +647,6 @@ export function learnCleanupRulesFromDeletion(
     deletedTextFreq.set(norm, (deletedTextFreq.get(norm) || 0) + 1);
   }
 
-  const allowSingleShotExact = deletedEntries.length <= 20;
   for (const entry of deletedEntries) {
     const norm = normalizeCleanupText(entry.original_text);
     if (!norm) continue;
@@ -653,7 +658,7 @@ export function learnCleanupRulesFromDeletion(
     const isPromo = isPromoOrCreditText(norm);
     const isShortSign = norm.length <= 6;
 
-    if (isPromo || freq >= 2 || isShortSign || allowSingleShotExact) {
+    if (isPromo || freq >= 2 || isShortSign) {
       upsertWithScopes('exact_text', norm, isPromo);
     }
   }
