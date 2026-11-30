@@ -108,28 +108,64 @@ test('learns music lyrics, empty lines, and outro timestamp-jump signs from epis
   assert.equal(analysis.byRow.get(28)?.reason, 'empty_line');
 });
 
+test('never flags dominant ASS styles (>30%) or any non-empty style/music lines in the middle of an episode', () => {
+  const entries: SubtitleEntry[] = [];
+  for (let i = 1; i <= 100; i++) {
+    entries.push(makeEntry(i, `Dialogue ${i}`, i * 5000, i * 5000 + 3000, 'Default'));
+  }
+  // Even if a stale learned rule or built-in OP/ED style appears in the middle (pos 30..45) or dominates (>30%)
+  for (let i = 30; i <= 75; i++) {
+    entries[i] = makeEntry(i + 1, `♪ Insert lyric or story line ${i} ♪`, (i + 1) * 5000, (i + 1) * 5000 + 3000, 'OP');
+  }
+  const project = makeProject('D:/Donghua/FSP - Battle Through The Heavens NF - 200 subs 5 eng.ass', entries);
+  const staleRules = [
+    {
+      id: 'style_name::fsp - battle through the heavens nf::op',
+      kind: 'style_name' as const,
+      pattern: 'op',
+      series_key: 'fsp - battle through the heavens nf',
+      author_key: null,
+      hits: 3,
+      ignored: false,
+      updated_at: Date.now(),
+    },
+  ];
+  const analysis = analyzeSubtitleCleanup(project, staleRules, true);
+  // OP covers 46/100 (>30%) AND middle lines (18..65) are mid-episode -> must NOT flag mid-episode or dominant style
+  assert.equal(
+    analysis.candidates.filter((c) => c.entryIndex >= 19 && c.entryIndex <= 64).length,
+    0
+  );
+  assert.equal(analysis.summaryCounts.style, 0);
+});
+
 test('learns custom ASS style_name deletion and applies to another series by the same author', () => {
-  const epA = makeProject('C:/Subs/[StudioZ] Series A - 01.ass', [
-    makeEntry(1, 'Hello!', 1000, 3000, 'Default'),
-    makeEntry(2, 'How are you?', 4000, 6000, 'Default'),
-    makeEntry(3, 'Credit 1', 10_000, 12_000, 'EndCard'),
-    makeEntry(4, 'Credit 2', 12_000, 14_000, 'EndCard'),
-  ]);
+  const epAEntries: SubtitleEntry[] = [];
+  for (let i = 1; i <= 18; i++) {
+    epAEntries.push(makeEntry(i, `Dialogue ${i}`, i * 3000, i * 3000 + 2000, 'Default'));
+  }
+  epAEntries.push(makeEntry(19, 'Credit 1', 60_000, 62_000, 'EndCard'));
+  epAEntries.push(makeEntry(20, 'Credit 2', 62_000, 64_000, 'EndCard'));
+
+  const epA = makeProject('C:/Subs/[StudioZ] Series A - 01.ass', epAEntries);
   const { updatedRules } = learnCleanupRulesFromDeletion(
     epA,
-    epA.entries.slice(2),
+    epA.entries.slice(18),
     []
   );
 
-  // Another series from the same author [StudioZ]
-  const epB = makeProject('C:/Subs/[StudioZ] Series B - 05.ass', [
-    makeEntry(1, 'Dialogue line', 1000, 3000, 'Default'),
-    makeEntry(2, 'Sponsor / End card', 10_000, 12_000, 'EndCard'),
-  ]);
+  // Another series from the same author [StudioZ], with EndCard at the end (outro zone)
+  const epBEntries: SubtitleEntry[] = [];
+  for (let i = 1; i <= 18; i++) {
+    epBEntries.push(makeEntry(i, `Dialogue ${i}`, i * 3000, i * 3000 + 2000, 'Default'));
+  }
+  epBEntries.push(makeEntry(19, 'Sponsor / End card', 60_000, 62_000, 'EndCard'));
+
+  const epB = makeProject('C:/Subs/[StudioZ] Series B - 05.ass', epBEntries);
 
   const analysis = analyzeSubtitleCleanup(epB, updatedRules, true);
   assert.equal(analysis.candidates.length, 1);
-  assert.equal(analysis.candidates[0].entryIndex, 2);
+  assert.equal(analysis.candidates[0].entryIndex, 19);
   assert.equal(analysis.candidates[0].reason, 'learned_style');
   assert.equal(analysis.candidates[0].scope, 'author');
 });
