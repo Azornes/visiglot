@@ -446,7 +446,8 @@ export const ManualInputDialog = ({
     hoveredRowRef.current = null;
   }, [setHoveredRowAttr]);
 
-  // Virtualize left lines and right gutter so large batches keep DOM node count constant
+  // Keep all rows mounted up to 1500 lines (like Excel) so fast scrolling never flashes blank;
+  // above 1500 lines, virtualize with a generous 80-row overscan buffer.
   const {
     startIndex,
     endIndex,
@@ -457,8 +458,8 @@ export const ManualInputDialog = ({
     containerRef: unifiedScrollRef,
     itemCount: totalGutterLines,
     itemHeight: LINE_HEIGHT_PX,
-    overscan: 15,
-    threshold: 40,
+    overscan: 80,
+    threshold: 1500,
   });
 
   const leftEndIndex = Math.min(endIndex, expectedCount - 1);
@@ -497,6 +498,7 @@ export const ManualInputDialog = ({
           key={entry.index}
           data-row-idx={idx}
           onClick={() => handleLeftLineClick(idx)}
+          style={{ contain: 'layout style' }}
           className={`h-6 flex items-center px-2 whitespace-pre cursor-pointer ${
             isProbableDrift
               ? 'bg-amber-500/15 border-l-2 border-amber-500'
@@ -552,6 +554,7 @@ export const ManualInputDialog = ({
         <div
           key={idx}
           data-row-idx={idx}
+          style={{ contain: 'layout style' }}
           className={`group/gutter h-6 flex items-center justify-between px-1 font-mono ${
             isProbableDrift
               ? 'bg-amber-500/15'

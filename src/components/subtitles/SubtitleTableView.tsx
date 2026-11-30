@@ -52,6 +52,332 @@ interface SubtitleTableViewProps {
   onIgnoreCleanupCandidate?: (candidate: CleanupCandidate) => void;
 }
 
+const ROW_HEIGHT = 32;
+const DIRECT_RENDER_THRESHOLD = 1500;
+const OVERSCAN = 80;
+const SCROLL_BUCKET_PX = ROW_HEIGHT * 16;
+
+interface SubtitleTableRowProps {
+  entry: SubtitleEntry;
+  isSelected: boolean;
+  isTranslating: boolean;
+  isPlayingThis: boolean;
+  showDubCols: boolean;
+  gridColsClass: string;
+  editingField: 'original' | 'translated' | null;
+  editValue: string;
+  editInputRef: React.RefObject<HTMLInputElement | null>;
+  rowIssues?: SubtitleQaIssue[];
+  cleanupTitle?: string;
+  noTranslationLabel: string;
+  dubStopTooltip: string;
+  dubPlayTooltip: string;
+  dubRetryTooltip: string;
+  dubGenerateTooltip: string;
+  hasGenerateSingleDubRow: boolean;
+  onRowClick: (index: number, e: React.MouseEvent) => void;
+  onRowContextMenu: (
+    index: number,
+    field: 'original' | 'translated' | undefined,
+    e: React.MouseEvent
+  ) => void;
+  onStartEditing: (index: number, field: 'original' | 'translated', initialText: string) => void;
+  onEditValueChange: (val: string) => void;
+  onCommitEdit: () => void;
+  onCancelEdit: () => void;
+  onSelectSingle: (index: number) => void;
+  onPlayDubAudio?: (index: number) => void;
+  onStopDubAudio?: () => void;
+  onGenerateSingleDubRow?: (index: number) => void;
+}
+
+const SubtitleTableRow = memo(
+  ({
+    entry,
+    isSelected,
+    isTranslating,
+    isPlayingThis,
+    showDubCols,
+    gridColsClass,
+    editingField,
+    editValue,
+    editInputRef,
+    rowIssues,
+    cleanupTitle,
+    noTranslationLabel,
+    dubStopTooltip,
+    dubPlayTooltip,
+    dubRetryTooltip,
+    dubGenerateTooltip,
+    hasGenerateSingleDubRow,
+    onRowClick,
+    onRowContextMenu,
+    onStartEditing,
+    onEditValueChange,
+    onCommitEdit,
+    onCancelEdit,
+    onSelectSingle,
+    onPlayDubAudio,
+    onStopDubAudio,
+    onGenerateSingleDubRow,
+  }: SubtitleTableRowProps) => {
+    let rowStyle = 'hover:bg-[var(--panel-hover)]';
+    if (isSelected) {
+      rowStyle =
+        'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
+    } else if (isTranslating) {
+      rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
+    } else if (cleanupTitle !== undefined) {
+      rowStyle =
+        'bg-rose-500/12 border-l-4 border-l-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
+    } else if (entry.is_edited) {
+      rowStyle = 'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
+    } else if (entry.is_translated) {
+      rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
+    }
+
+    const hasQaError = rowIssues?.some((i) => i.severity === 'error');
+    const asrPct =
+      entry.verification_score !== undefined && entry.verification_score !== null
+        ? Math.round(entry.verification_score * 100)
+        : null;
+
+    return (
+      <div
+        id={`sub-row-${entry.index}`}
+        onClick={(e) => onRowClick(entry.index, e)}
+        onContextMenu={(e) => onRowContextMenu(entry.index, undefined, e)}
+        style={{ height: `${ROW_HEIGHT}px`, contain: 'layout style paint' }}
+        className={`grid ${gridColsClass} gap-x-1.5 px-2.5 items-center cursor-pointer select-none ${rowStyle}`}
+      >
+        {/* Index + QA / Dubbing Audio badge */}
+        <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
+          <span>{entry.index}</span>
+          {!showDubCols && entry.audio_file && (
+            <span
+              title={`${entry.audio_duration?.toFixed(2) ?? '?'}s ${entry.timing_quality || ''}`}
+              className="inline-flex items-center"
+            >
+              <Volume2
+                size={11}
+                style={{
+                  color:
+                    entry.timing_quality === 'too-long' || entry.audio_quality === 'critical'
+                      ? 'var(--c-errored)'
+                      : entry.timing_quality === 'needs-speedup'
+                        ? 'var(--c-awaiting_permission)'
+                        : 'var(--c-working)',
+                }}
+              />
+            </span>
+          )}
+          {cleanupTitle !== undefined && (
+            <span title={cleanupTitle} className="inline-flex items-center">
+              <Trash2 size={11} className="text-rose-400" />
+            </span>
+          )}
+          {rowIssues && rowIssues.length > 0 && (
+            <span title={rowIssues.map((i) => i.kind).join(', ')} className="inline-flex items-center">
+              {hasQaError ? (
+                <AlertCircle size={11} className="text-rose-400" />
+              ) : (
+                <AlertTriangle size={11} className="text-amber-400" />
+              )}
+            </span>
+          )}
+        </div>
+
+        {/* Timestamp */}
+        <div className="text-[var(--fg-dim)] text-[11px] truncate select-none tabular-nums">
+          {entry.start_time} &rarr; {entry.end_time}
+        </div>
+
+        {/* Original Text */}
+        <div
+          onDoubleClick={() => onStartEditing(entry.index, 'original', entry.original_text)}
+          onContextMenu={(e) => onRowContextMenu(entry.index, 'original', e)}
+          className="pr-2 text-[var(--fg)] truncate select-text content-font"
+          title={entry.original_text}
+        >
+          {editingField === 'original' ? (
+            <input
+              ref={editInputRef}
+              type="text"
+              value={editValue}
+              onChange={(e) => onEditValueChange(e.target.value)}
+              onBlur={onCommitEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') onCommitEdit();
+                if (e.key === 'Escape') onCancelEdit();
+              }}
+              className="form-input w-full py-0.5 px-1.5 text-xs content-font"
+            />
+          ) : (
+            <span>{entry.original_text.replace('\n', ' ')}</span>
+          )}
+        </div>
+
+        {/* Translated Text */}
+        <div
+          onDoubleClick={() => onStartEditing(entry.index, 'translated', entry.translated_text)}
+          onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
+          className="pr-1 truncate select-text content-font"
+          title={
+            entry.transcribed_text
+              ? `${entry.translated_text}\n\nASR: ${entry.transcribed_text}`
+              : entry.translated_text
+          }
+        >
+          {editingField === 'translated' ? (
+            <input
+              ref={editInputRef}
+              type="text"
+              value={editValue}
+              onChange={(e) => onEditValueChange(e.target.value)}
+              onBlur={onCommitEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') onCommitEdit();
+                if (e.key === 'Escape') onCancelEdit();
+              }}
+              className="form-input w-full py-0.5 px-1.5 text-xs text-[var(--fg-heading)] content-font"
+            />
+          ) : (
+            <span
+              className={
+                entry.is_translated ? 'text-[var(--fg-heading)]' : 'text-[var(--fg-dim)] opacity-50 italic'
+              }
+            >
+              {entry.is_translated ? entry.translated_text.replace('\n', ' ') : noTranslationLabel}
+            </span>
+          )}
+        </div>
+
+        {showDubCols && (
+          <>
+            {/* Speaker / Voice */}
+            <div className="flex items-center gap-1 min-w-0 text-[10.5px]">
+              {entry.speaker ? (
+                <span
+                  title={entry.speaker}
+                  className="px-1 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)] truncate max-w-[65px]"
+                >
+                  {entry.speaker}
+                </span>
+              ) : null}
+              <span title={entry.voice_name || 'default'} className="text-[var(--fg-dim)] truncate">
+                {entry.voice_name || 'default'}
+              </span>
+            </div>
+
+            {/* Status / Timing / ASR % */}
+            <div className="flex items-center gap-1 min-w-0 text-[10px]">
+              <span
+                title={entry.dub_error || entry.timing_quality || undefined}
+                className="px-1.5 py-0.5 rounded font-medium truncate"
+                style={{
+                  backgroundColor:
+                    entry.dub_status === 'failed'
+                      ? 'color-mix(in srgb, var(--c-errored) 16%, transparent)'
+                      : entry.dub_status === 'processing'
+                        ? 'color-mix(in srgb, var(--c-processing) 16%, transparent)'
+                        : entry.audio_file
+                          ? 'color-mix(in srgb, var(--c-working) 16%, transparent)'
+                          : 'var(--control-bg)',
+                  color:
+                    entry.dub_status === 'failed'
+                      ? 'var(--c-errored)'
+                      : entry.dub_status === 'processing'
+                        ? 'var(--c-processing)'
+                        : entry.audio_file
+                          ? 'var(--c-working)'
+                          : 'var(--fg-dim)',
+                }}
+              >
+                {entry.dub_status || (entry.audio_file ? 'done' : 'idle')}
+              </span>
+              {asrPct !== null && (
+                <span
+                  title={entry.transcribed_text || undefined}
+                  className="px-1 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)] font-mono"
+                >
+                  {asrPct}%
+                </span>
+              )}
+            </div>
+
+            {/* Audio Play/Stop, Duration & Row Generate/Retry */}
+            <div
+              className="flex items-center justify-center gap-1 min-w-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {entry.audio_file ? (
+                <>
+                  <button
+                    type="button"
+                    data-testid={`sub-row-play-${entry.index}`}
+                    onClick={() => {
+                      if (isPlayingThis) {
+                        onStopDubAudio?.();
+                      } else {
+                        onSelectSingle(entry.index);
+                        onPlayDubAudio?.(entry.index);
+                      }
+                    }}
+                    title={isPlayingThis ? dubStopTooltip : dubPlayTooltip}
+                    className="p-1 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] cursor-pointer"
+                  >
+                    {isPlayingThis ? (
+                      <StopSquare size={11} style={{ color: 'var(--c-errored)' }} />
+                    ) : (
+                      <Play size={11} style={{ color: 'var(--c-working)' }} />
+                    )}
+                  </button>
+                  <span
+                    title={`${entry.audio_duration?.toFixed(2) ?? '?'}s · ${entry.timing_quality || 'ok'}`}
+                    className="text-[10.5px] font-mono tabular-nums"
+                    style={{
+                      color:
+                        entry.timing_quality === 'too-long' || entry.audio_quality === 'critical'
+                          ? 'var(--c-errored)'
+                          : entry.timing_quality === 'needs-speedup'
+                            ? 'var(--c-awaiting_permission)'
+                            : 'var(--fg-dim)',
+                    }}
+                  >
+                    {entry.audio_duration != null ? `${entry.audio_duration.toFixed(1)}s` : '✓'}
+                  </span>
+                </>
+              ) : entry.dub_status === 'failed' ? (
+                hasGenerateSingleDubRow && (
+                  <button
+                    type="button"
+                    onClick={() => onGenerateSingleDubRow?.(entry.index)}
+                    title={entry.dub_error || dubRetryTooltip}
+                    className="p-1 rounded border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 hover:bg-[var(--c-errored)]/20 cursor-pointer"
+                  >
+                    <RotateCcw size={11} style={{ color: 'var(--c-errored)' }} />
+                  </button>
+                )
+              ) : (
+                hasGenerateSingleDubRow && (
+                  <button
+                    type="button"
+                    onClick={() => onGenerateSingleDubRow?.(entry.index)}
+                    title={dubGenerateTooltip}
+                    className="p-1 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] cursor-pointer text-[var(--fg-dim)] hover:text-[var(--accent)]"
+                  >
+                    <Mic size={11} />
+                  </button>
+                )
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+);
+
 export const SubtitleTableView = memo(({
   entries,
   selectedIndices,
@@ -101,12 +427,15 @@ export const SubtitleTableView = memo(({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(600);
 
-  const ROW_HEIGHT = 32;
-  const OVERSCAN = 12;
+  const isVirtualized = entries.length > DIRECT_RENDER_THRESHOLD;
+  const isVirtualizedRef = useRef(isVirtualized);
+  useEffect(() => {
+    isVirtualizedRef.current = isVirtualized;
+  }, [isVirtualized]);
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    if (!el || !isVirtualized) return;
     setViewportHeight(el.clientHeight || 600);
 
     const ro = new ResizeObserver((observed) => {
@@ -116,27 +445,13 @@ export const SubtitleTableView = memo(({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-
-  const scrollRafRef = useRef<number | null>(null);
-  const pendingScrollTopRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      if (scrollRafRef.current !== null) {
-        cancelAnimationFrame(scrollRafRef.current);
-      }
-    };
-  }, []);
+  }, [isVirtualized]);
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    pendingScrollTopRef.current = e.currentTarget.scrollTop;
-    if (scrollRafRef.current === null) {
-      scrollRafRef.current = requestAnimationFrame(() => {
-        scrollRafRef.current = null;
-        setScrollTop(pendingScrollTopRef.current);
-      });
-    }
+    if (!isVirtualizedRef.current) return;
+    const rawTop = e.currentTarget.scrollTop;
+    const bucketTop = Math.floor(rawTop / SCROLL_BUCKET_PX) * SCROLL_BUCKET_PX;
+    setScrollTop((prev) => (prev === bucketTop ? prev : bucketTop));
   }, []);
 
   const selectedSet = useMemo(() => new Set(selectedIndices), [selectedIndices]);
@@ -146,12 +461,16 @@ export const SubtitleTableView = memo(({
   );
 
   const totalHeight = entries.length * ROW_HEIGHT;
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  const endIndex = Math.min(
-    entries.length,
-    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN
+  const startIndex = isVirtualized
+    ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
+    : 0;
+  const endIndex = isVirtualized
+    ? Math.min(entries.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN)
+    : entries.length;
+  const visibleEntries = useMemo(
+    () => (isVirtualized ? entries.slice(startIndex, endIndex) : entries),
+    [isVirtualized, entries, startIndex, endIndex]
   );
-  const visibleEntries = entries.slice(startIndex, endIndex);
 
   // Auto-scroll strictly inside the virtualized table container (never call DOM scrollIntoView on ancestors)
   const lastSelectedRef = useRef<number | null>(null);
@@ -209,26 +528,49 @@ export const SubtitleTableView = memo(({
     return () => window.removeEventListener('click', handleWindowClick);
   }, [isContextMenuOpen]);
 
-  const handleRowClick = (index: number, e: React.MouseEvent) => {
-    if (editingCell) return;
-    onSelectIndex(index, e.ctrlKey || e.metaKey, e.shiftKey);
-  };
+  const editingCellRef = useRef(editingCell);
+  const editValueRef = useRef(editValue);
+  const selectedSetRef = useRef(selectedSet);
+  useEffect(() => {
+    editingCellRef.current = editingCell;
+    editValueRef.current = editValue;
+    selectedSetRef.current = selectedSet;
+  }, [editingCell, editValue, selectedSet]);
 
-  const startEditing = (index: number, field: 'original' | 'translated', initialText: string) => {
-    setEditingCell({ index, field });
-    setEditValue(initialText);
-  };
+  const handleRowClick = useCallback(
+    (index: number, e: React.MouseEvent) => {
+      if (editingCellRef.current) return;
+      onSelectIndex(index, e.ctrlKey || e.metaKey, e.shiftKey);
+    },
+    [onSelectIndex]
+  );
 
-  const commitEdit = () => {
-    if (editingCell) {
-      onEditCell(editingCell.index, editingCell.field, editValue);
+  const startEditing = useCallback(
+    (index: number, field: 'original' | 'translated', initialText: string) => {
+      setEditingCell({ index, field });
+      setEditValue(initialText);
+    },
+    []
+  );
+
+  const commitEdit = useCallback(() => {
+    const current = editingCellRef.current;
+    if (current) {
+      onEditCell(current.index, current.field, editValueRef.current);
       setEditingCell(null);
     }
-  };
+  }, [onEditCell]);
 
-  const cancelEdit = () => {
+  const cancelEdit = useCallback(() => {
     setEditingCell(null);
-  };
+  }, []);
+
+  const handleSelectSingle = useCallback(
+    (index: number) => {
+      onSelectIndex(index, false, false);
+    },
+    [onSelectIndex]
+  );
 
   const openContextMenu = useCallback(
     (
@@ -266,21 +608,24 @@ export const SubtitleTableView = memo(({
     []
   );
 
-  const handleRowContextMenu = (
-    index: number,
-    field: 'original' | 'translated' | undefined,
-    e: React.MouseEvent
-  ) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleRowContextMenu = useCallback(
+    (
+      index: number,
+      field: 'original' | 'translated' | undefined,
+      e: React.MouseEvent
+    ) => {
+      e.preventDefault();
+      e.stopPropagation();
 
-    // If right-clicked row is not in current selection, select it
-    if (!selectedSet.has(index)) {
-      onSelectIndex(index, false, false);
-    }
+      // If right-clicked row is not in current selection, select it
+      if (!selectedSetRef.current.has(index)) {
+        onSelectIndex(index, false, false);
+      }
 
-    openContextMenu(e.clientX, e.clientY, 'row', index, field);
-  };
+      openContextMenu(e.clientX, e.clientY, 'row', index, field);
+    },
+    [onSelectIndex, openContextMenu]
+  );
 
   const handleTableContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -560,302 +905,47 @@ export const SubtitleTableView = memo(({
               className="divide-y divide-[var(--border)]"
             >
               {visibleEntries.map((entry) => {
-                const isSelected = selectedSet.has(entry.index);
-                const isTranslating = activeTranslatingSet.has(entry.index);
-                const isPlayingThis = playingDubRowIndex === entry.index;
-
                 const cleanupCandidate = cleanupCandidatesByRow?.get(entry.index);
-
-                // Row background color based on status (Agent Monitor palette)
-                let rowStyle = 'hover:bg-[var(--panel-hover)]';
-                if (isSelected) {
-                  rowStyle =
-                    'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
-                } else if (isTranslating) {
-                  rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
-                } else if (cleanupCandidate) {
-                  rowStyle =
-                    'bg-rose-500/12 border-l-4 border-l-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
-                } else if (entry.is_edited) {
-                  rowStyle =
-                    'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
-                } else if (entry.is_translated) {
-                  rowStyle = 'bg-[rgba(62,207,142,0.06)] text-[var(--fg)]';
-                }
-
-                const rowIssues = qaIssuesByRow?.get(entry.index);
-                const hasQaError = rowIssues?.some((i) => i.severity === 'error');
-                const asrPct =
-                  entry.verification_score !== undefined && entry.verification_score !== null
-                    ? Math.round(entry.verification_score * 100)
-                    : null;
                 const cleanupTitle = cleanupCandidate
                   ? t(`subtitles.cleanupReason.${cleanupCandidate.reason}`, {
                       detail: cleanupCandidate.detail || cleanupCandidate.pattern,
                     })
                   : undefined;
+                const isEditingRow = editingCell?.index === entry.index;
 
                 return (
-                  <div
+                  <SubtitleTableRow
                     key={entry.index}
-                    id={`sub-row-${entry.index}`}
-                    onClick={(e) => handleRowClick(entry.index, e)}
-                    onContextMenu={(e) => handleRowContextMenu(entry.index, undefined, e)}
-                    style={{ height: `${ROW_HEIGHT}px` }}
-                    className={`grid ${gridColsClass} gap-x-1.5 px-2.5 items-center transition cursor-pointer select-none ${rowStyle}`}
-                  >
-                    {/* Index + QA / Dubbing Audio badge */}
-                    <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
-                      <span>{entry.index}</span>
-                      {!showDubCols && entry.audio_file && (
-                        <span
-                          title={`${entry.audio_duration?.toFixed(2) ?? '?'}s ${entry.timing_quality || ''}`}
-                          className="inline-flex items-center"
-                        >
-                          <Volume2
-                            size={11}
-                            style={{
-                              color:
-                                entry.timing_quality === 'too-long' || entry.audio_quality === 'critical'
-                                  ? 'var(--c-errored)'
-                                  : entry.timing_quality === 'needs-speedup'
-                                    ? 'var(--c-awaiting_permission)'
-                                    : 'var(--c-working)',
-                            }}
-                          />
-                        </span>
-                      )}
-                      {cleanupCandidate && (
-                        <span
-                          title={cleanupTitle}
-                          className="inline-flex items-center"
-                        >
-                          <Trash2 size={11} className="text-rose-400" />
-                        </span>
-                      )}
-                      {rowIssues && rowIssues.length > 0 && (
-                        <span
-                          title={rowIssues.map((i) => i.kind).join(', ')}
-                          className="inline-flex items-center"
-                        >
-                          {hasQaError ? (
-                            <AlertCircle size={11} className="text-rose-400" />
-                          ) : (
-                            <AlertTriangle size={11} className="text-amber-400" />
-                          )}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Timestamp */}
-                    <div className="text-[var(--fg-dim)] text-[11px] truncate select-none tabular-nums">
-                      {entry.start_time} &rarr; {entry.end_time}
-                    </div>
-
-                    {/* Original Text */}
-                    <div
-                      onDoubleClick={() =>
-                        startEditing(entry.index, 'original', entry.original_text)
-                      }
-                      onContextMenu={(e) =>
-                        handleRowContextMenu(entry.index, 'original', e)
-                      }
-                      className="pr-2 text-[var(--fg)] truncate select-text content-font"
-                      title={entry.original_text}
-                    >
-                      {editingCell?.index === entry.index &&
-                      editingCell?.field === 'original' ? (
-                        <input
-                          ref={editInputRef}
-                          type="text"
-                          value={editValue}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          onBlur={commitEdit}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') commitEdit();
-                            if (e.key === 'Escape') cancelEdit();
-                          }}
-                          className="form-input w-full py-0.5 px-1.5 text-xs content-font"
-                        />
-                      ) : (
-                        <span>{entry.original_text.replace('\n', ' ')}</span>
-                      )}
-                    </div>
-
-                    {/* Translated Text */}
-                    <div
-                      onDoubleClick={() =>
-                        startEditing(entry.index, 'translated', entry.translated_text)
-                      }
-                      onContextMenu={(e) =>
-                        handleRowContextMenu(entry.index, 'translated', e)
-                      }
-                      className="pr-1 truncate select-text content-font"
-                      title={
-                        entry.transcribed_text
-                          ? `${entry.translated_text}\n\nASR: ${entry.transcribed_text}`
-                          : entry.translated_text
-                      }
-                    >
-                      {editingCell?.index === entry.index &&
-                      editingCell?.field === 'translated' ? (
-                        <input
-                          ref={editInputRef}
-                          type="text"
-                          value={editValue}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          onBlur={commitEdit}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') commitEdit();
-                            if (e.key === 'Escape') cancelEdit();
-                          }}
-                          className="form-input w-full py-0.5 px-1.5 text-xs text-[var(--fg-heading)] content-font"
-                        />
-                      ) : (
-                        <span
-                          className={
-                            entry.is_translated
-                              ? 'text-[var(--fg-heading)]'
-                              : 'text-[var(--fg-dim)] opacity-50 italic'
-                          }
-                        >
-                          {entry.is_translated
-                            ? entry.translated_text.replace('\n', ' ')
-                            : t('subtitles.noTranslationPlaceholder', { defaultValue: '(no translation)' })}
-                        </span>
-                      )}
-                    </div>
-
-                    {showDubCols && (
-                      <>
-                        {/* Speaker / Voice */}
-                        <div className="flex items-center gap-1 min-w-0 text-[10.5px]">
-                          {entry.speaker ? (
-                            <span
-                              title={entry.speaker}
-                              className="px-1 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)] truncate max-w-[65px]"
-                            >
-                              {entry.speaker}
-                            </span>
-                          ) : null}
-                          <span
-                            title={entry.voice_name || 'default'}
-                            className="text-[var(--fg-dim)] truncate"
-                          >
-                            {entry.voice_name || 'default'}
-                          </span>
-                        </div>
-
-                        {/* Status / Timing / ASR % */}
-                        <div className="flex items-center gap-1 min-w-0 text-[10px]">
-                          <span
-                            title={entry.dub_error || entry.timing_quality || undefined}
-                            className="px-1.5 py-0.5 rounded font-medium truncate"
-                            style={{
-                              backgroundColor:
-                                entry.dub_status === 'failed'
-                                  ? 'color-mix(in srgb, var(--c-errored) 16%, transparent)'
-                                  : entry.dub_status === 'processing'
-                                    ? 'color-mix(in srgb, var(--c-processing) 16%, transparent)'
-                                    : entry.audio_file
-                                      ? 'color-mix(in srgb, var(--c-working) 16%, transparent)'
-                                      : 'var(--control-bg)',
-                              color:
-                                entry.dub_status === 'failed'
-                                  ? 'var(--c-errored)'
-                                  : entry.dub_status === 'processing'
-                                    ? 'var(--c-processing)'
-                                    : entry.audio_file
-                                      ? 'var(--c-working)'
-                                      : 'var(--fg-dim)',
-                            }}
-                          >
-                            {entry.dub_status || (entry.audio_file ? 'done' : 'idle')}
-                          </span>
-                          {asrPct !== null && (
-                            <span
-                              title={entry.transcribed_text || undefined}
-                              className="px-1 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-heading)] font-mono"
-                            >
-                              {asrPct}%
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Audio Play/Stop, Duration & Row Generate/Retry */}
-                        <div
-                          className="flex items-center justify-center gap-1 min-w-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {entry.audio_file ? (
-                            <>
-                              <button
-                                type="button"
-                                data-testid={`sub-row-play-${entry.index}`}
-                                onClick={() => {
-                                  if (isPlayingThis) {
-                                    onStopDubAudio?.();
-                                  } else {
-                                    onSelectIndex(entry.index, false, false);
-                                    onPlayDubAudio?.(entry.index);
-                                  }
-                                }}
-                                title={
-                                  isPlayingThis
-                                    ? t('subtitles.dubStopRowTooltip')
-                                    : t('subtitles.dubPlayRowTooltip')
-                                }
-                                className="p-1 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] cursor-pointer transition"
-                              >
-                                {isPlayingThis ? (
-                                  <StopSquare size={11} style={{ color: 'var(--c-errored)' }} />
-                                ) : (
-                                  <Play size={11} style={{ color: 'var(--c-working)' }} />
-                                )}
-                              </button>
-                              <span
-                                title={`${entry.audio_duration?.toFixed(2) ?? '?'}s · ${entry.timing_quality || 'ok'}`}
-                                className="text-[10.5px] font-mono tabular-nums"
-                                style={{
-                                  color:
-                                    entry.timing_quality === 'too-long' ||
-                                    entry.audio_quality === 'critical'
-                                      ? 'var(--c-errored)'
-                                      : entry.timing_quality === 'needs-speedup'
-                                        ? 'var(--c-awaiting_permission)'
-                                        : 'var(--fg-dim)',
-                                }}
-                              >
-                                {entry.audio_duration != null ? `${entry.audio_duration.toFixed(1)}s` : '✓'}
-                              </span>
-                            </>
-                          ) : entry.dub_status === 'failed' ? (
-                            onGenerateSingleDubRow && (
-                              <button
-                                type="button"
-                                onClick={() => onGenerateSingleDubRow(entry.index)}
-                                title={entry.dub_error || t('subtitles.dubRetryRowTooltip')}
-                                className="p-1 rounded border border-[var(--c-errored)]/40 bg-[var(--c-errored)]/10 hover:bg-[var(--c-errored)]/20 cursor-pointer"
-                              >
-                                <RotateCcw size={11} style={{ color: 'var(--c-errored)' }} />
-                              </button>
-                            )
-                          ) : (
-                            onGenerateSingleDubRow && (
-                              <button
-                                type="button"
-                                onClick={() => onGenerateSingleDubRow(entry.index)}
-                                title={t('subtitles.dubGenerateRowTooltip')}
-                                className="p-1 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] cursor-pointer text-[var(--fg-dim)] hover:text-[var(--accent)]"
-                              >
-                                <Mic size={11} />
-                              </button>
-                            )
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
+                    entry={entry}
+                    isSelected={selectedSet.has(entry.index)}
+                    isTranslating={activeTranslatingSet.has(entry.index)}
+                    isPlayingThis={playingDubRowIndex === entry.index}
+                    showDubCols={showDubCols}
+                    gridColsClass={gridColsClass}
+                    editingField={isEditingRow ? editingCell.field : null}
+                    editValue={isEditingRow ? editValue : ''}
+                    editInputRef={editInputRef}
+                    rowIssues={qaIssuesByRow?.get(entry.index)}
+                    cleanupTitle={cleanupTitle}
+                    noTranslationLabel={t('subtitles.noTranslationPlaceholder', {
+                      defaultValue: '(no translation)',
+                    })}
+                    dubStopTooltip={t('subtitles.dubStopRowTooltip')}
+                    dubPlayTooltip={t('subtitles.dubPlayRowTooltip')}
+                    dubRetryTooltip={t('subtitles.dubRetryRowTooltip')}
+                    dubGenerateTooltip={t('subtitles.dubGenerateRowTooltip')}
+                    hasGenerateSingleDubRow={Boolean(onGenerateSingleDubRow)}
+                    onRowClick={handleRowClick}
+                    onRowContextMenu={handleRowContextMenu}
+                    onStartEditing={startEditing}
+                    onEditValueChange={setEditValue}
+                    onCommitEdit={commitEdit}
+                    onCancelEdit={cancelEdit}
+                    onSelectSingle={handleSelectSingle}
+                    onPlayDubAudio={onPlayDubAudio}
+                    onStopDubAudio={onStopDubAudio}
+                    onGenerateSingleDubRow={onGenerateSingleDubRow}
+                  />
                 );
               })}
             </div>
