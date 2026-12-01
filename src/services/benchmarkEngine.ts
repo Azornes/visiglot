@@ -1421,14 +1421,6 @@ export function resolveBlockTranslationWithProvenance(
   );
 }
 
-export function resolveBlockTranslation(
-  block: GroundTruthBlock,
-  translatorId: string,
-  sceneId?: string
-): string {
-  return resolveBlockTranslationWithProvenance(block, translatorId, sceneId).text;
-}
-
 export function evaluateOverlayAndGhosting(
   scene: VisualBenchmarkScene,
   ocrEngineId: string,

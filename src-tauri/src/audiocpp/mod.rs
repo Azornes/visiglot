@@ -17,8 +17,8 @@ use crate::runtime_models::{
 use client::{AudioCppClient, AudioCppSpeechOptions};
 use process::{
     collect_models_search_dirs, find_audiocpp_binary_with_app_data, find_free_port,
-    find_models_dir_with_context, is_audiocpp_installed, spawn_audiocpp_server_with_dirs_and_hf,
-    wait_for_server_healthy, ActiveAudioCppProcess,
+    is_audiocpp_installed, spawn_audiocpp_server_with_dirs_and_hf, wait_for_server_healthy,
+    ActiveAudioCppProcess,
 };
 
 pub type AudioCppState = Arc<Mutex<AudioCppServer>>;

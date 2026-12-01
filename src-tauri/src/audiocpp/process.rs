@@ -181,21 +181,6 @@ pub fn collect_models_search_dirs(
     dirs
 }
 
-pub fn find_models_dir_with_context(
-    app_data_dir: Option<&Path>,
-    custom_models_dir: Option<&Path>,
-    project_root: &Path,
-) -> PathBuf {
-    collect_models_search_dirs(app_data_dir, custom_models_dir, &[], project_root)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| resolve_writable_models_dir(app_data_dir, custom_models_dir, project_root))
-}
-
-pub fn find_models_dir(project_root: &Path) -> PathBuf {
-    find_models_dir_with_context(None, None, project_root)
-}
-
 pub fn format_config_path(path: &Path) -> String {
     let lossy = path.to_string_lossy();
     let s = lossy.strip_prefix(r"\\?\").unwrap_or(&lossy);
@@ -467,22 +452,6 @@ pub fn has_local_tts_model_in_dirs_with_hf(
     resolve_audiocpp_tts_path_with_hf(backend_id, model_ref, search_dirs, hf_hub_root).is_some()
 }
 
-pub fn has_local_tts_model_in_dirs(
-    backend_id: &str,
-    model_ref: &str,
-    search_dirs: &[PathBuf],
-) -> bool {
-    has_local_tts_model_in_dirs_with_hf(backend_id, model_ref, search_dirs, None)
-}
-
-pub fn has_local_tts_model(
-    backend_id: &str,
-    model_ref: &str,
-    models_dir: &Path,
-) -> bool {
-    has_local_tts_model_in_dirs(backend_id, model_ref, &[models_dir.to_path_buf()])
-}
-
 const CRISPERWHISPER_HF_REPOS: &[&str] = &[
     "nyralabs/CrisperWhisper2.0_large",
     "nyralabs/CrisperWhisper2.0_turbo",
@@ -558,14 +527,6 @@ pub fn has_local_asr_model_in_dirs_with_hf(
     }
 }
 
-pub fn has_local_asr_model_in_dirs(backend_id: &str, search_dirs: &[PathBuf]) -> bool {
-    has_local_asr_model_in_dirs_with_hf(backend_id, search_dirs, None)
-}
-
-pub fn has_local_asr_model(backend_id: &str, models_dir: &Path) -> bool {
-    has_local_asr_model_in_dirs(backend_id, &[models_dir.to_path_buf()])
-}
-
 pub fn list_whisper_cpp_bin_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<String> {
     let mut files: Vec<String> = Vec::new();
     for models_dir in search_dirs {
@@ -590,10 +551,6 @@ pub fn list_whisper_cpp_bin_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<Strin
     }
     files.sort();
     files
-}
-
-pub fn list_whisper_cpp_bin_models(models_dir: &Path) -> Vec<String> {
-    list_whisper_cpp_bin_models_in_dirs(&[models_dir.to_path_buf()])
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -681,10 +638,6 @@ pub fn inspect_audiocpp_asr_models_in_dirs_with_hf(
                 .unwrap_or_else(|| "models/CrisperWhisper or CrisperWhisper-GGUF".to_string()),
         },
     ]
-}
-
-pub fn inspect_audiocpp_asr_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioCppAsrEntry> {
-    inspect_audiocpp_asr_models_in_dirs_with_hf(search_dirs, None)
 }
 
 #[derive(Debug, Default)]
@@ -850,10 +803,6 @@ pub fn list_drama3_gguf_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
-pub fn list_drama3_gguf_models(models_dir: &Path) -> Vec<String> {
-    list_drama3_gguf_models_in_dirs(&[models_dir.to_path_buf()])
-}
-
 fn resolve_drama3_path_in_dirs(search_dirs: &[PathBuf], selected: Option<&str>) -> Option<PathBuf> {
     if let Some(raw) = selected.map(str::trim).filter(|s| !s.is_empty()) {
         let candidate = Path::new(raw);
@@ -870,55 +819,6 @@ fn resolve_drama3_path_in_dirs(search_dirs: &[PathBuf], selected: Option<&str>) 
     search_dirs
         .iter()
         .find_map(|models_dir| resolve_local_audiocpp_tts_path("drama-3", models_dir))
-}
-
-#[cfg(test)]
-pub fn build_server_config_with_options(
-    port: u16,
-    backend: &str,
-    project_root: &Path,
-    cpu_expert_layers: Option<u32>,
-) -> serde_json::Value {
-    build_server_config_for_models(
-        port,
-        backend,
-        &find_models_dir(project_root),
-        cpu_expert_layers,
-        None,
-    )
-}
-
-pub fn build_server_config_for_models(
-    port: u16,
-    backend: &str,
-    models_dir: &Path,
-    cpu_expert_layers: Option<u32>,
-    drama_model: Option<&str>,
-) -> serde_json::Value {
-    build_server_config_for_search_dirs(
-        port,
-        backend,
-        &[models_dir.to_path_buf()],
-        cpu_expert_layers,
-        drama_model,
-    )
-}
-
-pub fn build_server_config_for_search_dirs(
-    port: u16,
-    backend: &str,
-    search_dirs: &[PathBuf],
-    cpu_expert_layers: Option<u32>,
-    drama_model: Option<&str>,
-) -> serde_json::Value {
-    build_server_config_for_search_dirs_with_hf(
-        port,
-        backend,
-        search_dirs,
-        None,
-        cpu_expert_layers,
-        drama_model,
-    )
 }
 
 pub fn build_server_config_for_search_dirs_with_hf(
@@ -1219,7 +1119,14 @@ mod tests {
         fs::create_dir_all(&drama_dir).expect("create drama dir");
         fs::write(drama_dir.join("drama-3-q2.gguf"), b"GGUF").expect("write gguf");
 
-        let config = build_server_config_for_models(59999, "cuda", temp.path(), Some(24), None);
+        let config = build_server_config_for_search_dirs_with_hf(
+            59999,
+            "cuda",
+            &[temp.path().to_path_buf()],
+            None,
+            Some(24),
+            None,
+        );
         let models = config["models"].as_array().expect("models should be array");
         let drama = models.iter().find(|m| m["id"] == "drama-3").expect("drama-3");
         assert_eq!(drama["options"]["cpu_expert_layers"], 24);
@@ -1229,33 +1136,40 @@ mod tests {
     fn test_has_local_tts_model_detects_gguf_and_model_dirs() {
         let temp = tempfile::tempdir().expect("temp project");
         let models_dir = temp.path();
-        assert!(has_local_tts_model("audiocpp", "drama-3", models_dir));
-        assert!(!has_local_tts_model("dots-tts", "dots-studio/dots.tts-mf", models_dir));
-        assert!(!has_local_tts_model("fish-speech", "fishaudio/s2-pro", models_dir));
-        assert!(!has_local_tts_model("voxcpm", "openbmb/VoxCPM2", models_dir));
+        let search_dirs = vec![models_dir.to_path_buf()];
+        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "drama-3", &search_dirs, None));
+        assert!(!has_local_tts_model_in_dirs_with_hf("dots-tts", "dots-studio/dots.tts-mf", &search_dirs, None));
+        assert!(!has_local_tts_model_in_dirs_with_hf("fish-speech", "fishaudio/s2-pro", &search_dirs, None));
+        assert!(!has_local_tts_model_in_dirs_with_hf("voxcpm", "openbmb/VoxCPM2", &search_dirs, None));
 
         let gguf = models_dir.join("custom-dots.gguf");
         fs::write(&gguf, b"GGUF").expect("write gguf marker");
-        assert!(has_local_tts_model("dots-tts", &gguf.to_string_lossy(), models_dir));
+        assert!(has_local_tts_model_in_dirs_with_hf("dots-tts", &gguf.to_string_lossy(), &search_dirs, None));
 
         fs::create_dir_all(models_dir.join("VoxCPM2")).expect("create VoxCPM2 dir");
-        assert!(has_local_tts_model("voxcpm", "openbmb/VoxCPM2", models_dir));
+        assert!(has_local_tts_model_in_dirs_with_hf("voxcpm", "openbmb/VoxCPM2", &search_dirs, None));
         let fish_gguf_dir = models_dir.join("Fish-Audio-S2-Pro-GGUF");
         fs::create_dir_all(&fish_gguf_dir).expect("create fish gguf dir");
         fs::write(fish_gguf_dir.join("s2-pro-q8_0.gguf"), b"GGUF").expect("write fish gguf");
-        assert!(has_local_tts_model("fish-speech", "fishaudio/s2-pro", models_dir));
+        assert!(has_local_tts_model_in_dirs_with_hf("fish-speech", "fishaudio/s2-pro", &search_dirs, None));
 
         let drama_dir = models_dir.join("Drama-3-GGUF");
         fs::create_dir_all(&drama_dir).expect("create drama dir");
         fs::write(drama_dir.join("drama-3-q4_k_m.gguf"), b"GGUF").expect("write q4");
         fs::write(drama_dir.join("drama-3-q8_0.gguf"), b"GGUF").expect("write q8");
         assert_eq!(
-            list_drama3_gguf_models(models_dir),
+            list_drama3_gguf_models_in_dirs(&search_dirs),
             vec!["drama-3-q4_k_m.gguf".to_string(), "drama-3-q8_0.gguf".to_string()]
         );
 
-        let custom_config =
-            build_server_config_for_models(59999, "vulkan", models_dir, None, Some("drama-3-q8_0.gguf"));
+        let custom_config = build_server_config_for_search_dirs_with_hf(
+            59999,
+            "vulkan",
+            &search_dirs,
+            None,
+            None,
+            Some("drama-3-q8_0.gguf"),
+        );
         assert_eq!(custom_config["backend"], "vulkan");
         let drama_entry = custom_config["models"]
             .as_array()
@@ -1270,22 +1184,23 @@ mod tests {
     fn test_has_local_asr_model_checks_crisperwhisper_and_whisper() {
         let temp = tempfile::tempdir().expect("temp models");
         let models = temp.path();
+        let search_dirs = vec![models.to_path_buf()];
 
-        assert!(has_local_asr_model("qwen3-asr", models));
-        assert!(!has_local_asr_model("whisper", models));
-        assert!(!has_local_asr_model("crisperwhisper", models));
+        assert!(has_local_asr_model_in_dirs_with_hf("qwen3-asr", &search_dirs, None));
+        assert!(!has_local_asr_model_in_dirs_with_hf("whisper", &search_dirs, None));
+        assert!(!has_local_asr_model_in_dirs_with_hf("crisperwhisper", &search_dirs, None));
 
         fs::write(models.join("ggml-base.bin"), b"ggml").expect("write incompatible whisper ggml");
-        assert!(!has_local_asr_model("whisper", models));
+        assert!(!has_local_asr_model_in_dirs_with_hf("whisper", &search_dirs, None));
 
         fs::create_dir_all(models.join("CrisperWhisper")).expect("create crisper dir");
-        assert!(has_local_asr_model("crisperwhisper", models));
+        assert!(has_local_asr_model_in_dirs_with_hf("crisperwhisper", &search_dirs, None));
 
-        let config = build_server_config_for_models(59999, "cuda", models, None, None);
+        let config = build_server_config_for_search_dirs_with_hf(59999, "cuda", &search_dirs, None, None, None);
         let registered = config["models"].as_array().expect("models array");
         assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
-        assert!(has_local_asr_model("qwen3-forced-aligner", models));
-        assert_eq!(list_whisper_cpp_bin_models(models), vec!["ggml-base.bin".to_string()]);
+        assert!(has_local_asr_model_in_dirs_with_hf("qwen3-forced-aligner", &search_dirs, None));
+        assert_eq!(list_whisper_cpp_bin_models_in_dirs(&search_dirs), vec!["ggml-base.bin".to_string()]);
     }
 
     #[test]
@@ -1310,7 +1225,7 @@ mod tests {
             list_drama3_gguf_models_in_dirs(&dirs),
             vec!["drama-3-q2.gguf".to_string()]
         );
-        let asr = inspect_audiocpp_asr_models_in_dirs(&dirs);
+        let asr = inspect_audiocpp_asr_models_in_dirs_with_hf(&dirs, None);
         let qwen = asr.iter().find(|e| e.model_id == "qwen3-asr").expect("qwen3-asr");
         assert!(qwen.local_ready);
     }

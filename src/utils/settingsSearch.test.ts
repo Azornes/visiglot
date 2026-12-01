@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchSettingsIndex } from './settingsSearch.ts';
+import { rankQuickSearchItems } from '../shared-ui/utils/quickSearch.ts';
+import { SETTINGS_SEARCH_INDEX, type SearchableSettingsTabId } from './settingsSearch.ts';
 
 const MOCK_DICT: Record<string, string> = {
   'settings.language': 'Interface Language',
@@ -17,26 +18,37 @@ const MOCK_DICT: Record<string, string> = {
 
 const t = (key: string) => MOCK_DICT[key] || key;
 
-test('searchSettingsIndex returns empty list for blank query', () => {
-  assert.deepEqual(searchSettingsIndex('   ', t), []);
+function runSettingsQuickSearch(query: string) {
+  const items = SETTINGS_SEARCH_INDEX.map((entry) => ({
+    id: entry.id,
+    targetId: entry.tab as SearchableSettingsTabId,
+    title: t(entry.titleKey),
+    description: t(entry.descriptionKey),
+    keywords: entry.keywords,
+  }));
+  return rankQuickSearchItems(query, items);
+}
+
+test('SETTINGS_SEARCH_INDEX returns empty list for blank query via rankQuickSearchItems', () => {
+  assert.deepEqual(runSettingsQuickSearch('   '), []);
 });
 
-test('searchSettingsIndex ranks exact/title matches highest and supports multilingual keywords', () => {
-  const glossaryMatches = searchSettingsIndex('glosariusz', t);
-  assert.equal(glossaryMatches[0]?.entry.id, 'translation-glossary');
-  assert.equal(glossaryMatches[0]?.entry.tab, 'translation');
+test('SETTINGS_SEARCH_INDEX ranks exact/title matches highest and supports multilingual keywords', () => {
+  const glossaryMatches = runSettingsQuickSearch('glosariusz');
+  assert.equal(glossaryMatches[0]?.item.id, 'translation-glossary');
+  assert.equal(glossaryMatches[0]?.item.targetId, 'translation');
 
-  const backupMatches = searchSettingsIndex('backup json', t);
-  assert.equal(backupMatches[0]?.entry.id, 'general-backup');
-  assert.equal(backupMatches[0]?.entry.tab, 'general');
+  const backupMatches = runSettingsQuickSearch('backup json');
+  assert.equal(backupMatches[0]?.item.id, 'general-backup');
+  assert.equal(backupMatches[0]?.item.targetId, 'general');
 
-  const diacriticFree = searchSettingsIndex('skroty', t);
-  assert.equal(diacriticFree[0]?.entry.tab, 'hotkeys');
+  const diacriticFree = runSettingsQuickSearch('skroty');
+  assert.equal(diacriticFree[0]?.item.targetId, 'hotkeys');
 
-  const polishStrokeTranslation = searchSettingsIndex('tlumaczenia', t);
-  assert.equal(polishStrokeTranslation[0]?.entry.id, 'translation-provider');
-  assert.equal(polishStrokeTranslation[0]?.entry.tab, 'translation');
+  const polishStrokeTranslation = runSettingsQuickSearch('tlumaczenia');
+  assert.equal(polishStrokeTranslation[0]?.item.id, 'translation-provider');
+  assert.equal(polishStrokeTranslation[0]?.item.targetId, 'translation');
 
-  const polishStrokeGlossary = searchSettingsIndex('slownik', t);
-  assert.equal(polishStrokeGlossary[0]?.entry.id, 'translation-glossary');
+  const polishStrokeGlossary = runSettingsQuickSearch('slownik');
+  assert.equal(polishStrokeGlossary[0]?.item.id, 'translation-glossary');
 });

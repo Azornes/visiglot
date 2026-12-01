@@ -28,6 +28,7 @@ import { HelpTip, Switch } from '../../shared-ui';
 import {
   BENCHMARK_USE_CASES,
   computeHudFrameBudget,
+  getRecommendedEnginesForUseCase,
   type BenchmarkErrorCategory,
   type BenchmarkErrorClassification,
   type BenchmarkUseCaseId,
@@ -281,6 +282,11 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
     () =>
       BENCHMARK_USE_CASES.find((u) => u.id === selectedUseCaseId) ||
       BENCHMARK_USE_CASES[0],
+    [selectedUseCaseId]
+  );
+
+  const recommendedForUseCase = useMemo(
+    () => getRecommendedEnginesForUseCase(selectedUseCaseId),
     [selectedUseCaseId]
   );
 
@@ -901,6 +907,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
             {visibleOcrList.map((item, idx) => {
               const { engine, taskScore } = item;
               const isCurrent = activeOcrId === engine.id;
+              const isRecommendedForUseCase = recommendedForUseCase.ocrIds.some(
+                (id) => id === engine.id || engine.id.startsWith(`${id}:`)
+              );
               const consistency = getLiveOcrConsistency(engine);
               const activeProf = getActiveExecutionProfile(engine.id);
               const detailsKey = `ocr:${engine.id}`;
@@ -982,6 +991,14 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         {isCurrent && (
                           <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
                             {t('benchmarks.activeLabel', { defaultValue: 'Active' })}
+                          </span>
+                        )}
+                        {isRecommendedForUseCase && (
+                          <span
+                            data-testid={`advisor-ocr-recommended-${engine.id}`}
+                            className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                          >
+                            {t('modelCenter.recommended', { defaultValue: 'Recommended' })}
                           </span>
                         )}
                         {!engine.hasGeometryData && (
@@ -1361,6 +1378,9 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
               const { engine, taskScore } = item;
               const isCurrent =
                 activeTranslatorId.toLowerCase() === engine.id.toLowerCase();
+              const isRecommendedForUseCase = recommendedForUseCase.translatorIds.some(
+                (id) => id.toLowerCase() === engine.id.toLowerCase()
+              );
               const detailsKey = `trans:${engine.id}`;
               const isDetailsOpen = Boolean(expandedDetailsIds[detailsKey]);
               const speedVerdict = formatSpeedVerdict(engine.avgLatencyMs);
@@ -1424,6 +1444,14 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                         {isCurrent && (
                           <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
                             {t('benchmarks.activeLabel', { defaultValue: 'Active' })}
+                          </span>
+                        )}
+                        {isRecommendedForUseCase && (
+                          <span
+                            data-testid={`advisor-translator-recommended-${engine.id}`}
+                            className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                          >
+                            {t('modelCenter.recommended', { defaultValue: 'Recommended' })}
                           </span>
                         )}
                         {engine.cloneOfEngineId && (

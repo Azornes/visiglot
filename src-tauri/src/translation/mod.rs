@@ -159,6 +159,7 @@ impl TranslationManager {
         Self::build_provider(None, settings, None)
     }
 
+    #[cfg(test)]
     pub fn get_provider_with_prompt(
         settings: &TranslationSettings,
         system_prompt: Option<String>,
@@ -275,16 +276,6 @@ impl TranslationManager {
         Self::translate_internal(None, settings, text, from_lang, to_lang, None).await
     }
 
-    pub async fn translate_with_prompt(
-        settings: &TranslationSettings,
-        text: &str,
-        from_lang: &str,
-        to_lang: &str,
-        system_prompt: Option<String>,
-    ) -> Result<String, String> {
-        Self::translate_internal(None, settings, text, from_lang, to_lang, system_prompt).await
-    }
-
     pub async fn translate_for_app(
         app_settings: &AppSettings,
         trans_settings: &TranslationSettings,
@@ -347,7 +338,8 @@ mod tests {
             .expect("Disabled translation should return Ok");
         assert_eq!(res, original);
 
-        let res_prompt = TranslationManager::translate_with_prompt(
+        let res_prompt = TranslationManager::translate_for_app(
+            &AppSettings::default(),
             &settings,
             original,
             "en",

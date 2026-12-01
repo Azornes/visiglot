@@ -827,15 +827,6 @@ impl TranscribeSupervisor {
         list_transcribe_devices(&dll_path, force_cpu)
     }
 
-    pub fn model_capabilities(
-        &self,
-        runtime_dir: Option<&Path>,
-        model_path: &Path,
-        device_pref: &str,
-    ) -> Option<LoadedModelCaps> {
-        self.model_capabilities_with_device(runtime_dir, model_path, device_pref, None)
-    }
-
     pub fn model_capabilities_with_device(
         &self,
         runtime_dir: Option<&Path>,
@@ -1042,32 +1033,6 @@ impl TranscribeSupervisor {
                 &self.active_pid,
             );
         }
-    }
-
-    /// Runs batch transcription and reports whether the model received native vocabulary prompts.
-    #[allow(clippy::too_many_arguments)]
-    pub fn transcribe_pcm_with_meta(
-        &self,
-        runtime_dir: Option<&Path>,
-        silero_path: Option<&Path>,
-        model_path: &Path,
-        pcm: &[f32],
-        lang: &str,
-        device_pref: &str,
-        vocabulary: &[String],
-    ) -> Result<BatchTranscribeResult, String> {
-        self.transcribe_pcm_with_options(
-            runtime_dir,
-            silero_path,
-            model_path,
-            pcm,
-            lang,
-            device_pref,
-            None,
-            vocabulary,
-            &[],
-            "",
-        )
     }
 
     fn canonical_lang_key(code: &str) -> &str {
