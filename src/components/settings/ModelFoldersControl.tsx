@@ -88,23 +88,26 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
         label={t('settings.globalModelsDir')}
         description={t('settings.globalModelsDirDesc')}
         control={
-          <div className="flex items-center gap-2 w-full max-w-lg">
+          <div className="w-full sm:w-96 space-y-1.5">
             <PathInput
               value={globalModelsDir}
               onChange={onGlobalModelsDirChange}
               placeholder={t('settings.globalModelsDirPlaceholder')}
               mode="directory"
               dialogTitle={t('settings.globalModelsDirDialogTitle')}
+              inputClassName="!bg-[var(--bg)] h-[32px]"
             />
-            <button
-              type="button"
-              onClick={() => api.openModelsFolder()}
-              className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 shrink-0"
-              title={t('settings.openModelsFolder')}
-            >
-              <FolderOpen size={13} />
-              <span>{t('settings.openBtn')}</span>
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => api.openModelsFolder()}
+                className="btn-secondary h-[30px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5"
+                title={t('settings.openModelsFolder')}
+              >
+                <FolderOpen size={13} />
+                <span>{t('settings.openBtn')}</span>
+              </button>
+            </div>
           </div>
         }
       />
@@ -113,26 +116,26 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
         label={t('settings.extraModelsDirs')}
         description={t('settings.extraModelsDirsDesc')}
         control={
-          <div className="w-full max-w-lg space-y-2">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={manualDirInput}
-                onChange={(e) => setManualDirInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddManualDirs();
-                  }
-                }}
-                placeholder={t('settings.extraModelsDirsPlaceholder')}
-                className="form-input text-xs flex-1 min-w-0 font-mono bg-[var(--control-bg)] border border-[var(--border)] rounded px-2.5 py-1.5 focus:border-[var(--accent)] text-[var(--fg)] placeholder-[var(--fg-dim)]"
-              />
+          <div className="w-full sm:w-96 space-y-1.5">
+            <input
+              type="text"
+              value={manualDirInput}
+              onChange={(e) => setManualDirInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddManualDirs();
+                }
+              }}
+              placeholder={t('settings.extraModelsDirsPlaceholder')}
+              className="form-input text-xs w-full h-[32px] font-mono"
+            />
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button
                 type="button"
                 onClick={handleAddManualDirs}
                 disabled={!manualDirInput.trim()}
-                className="btn-secondary !py-1.5 !px-2.5 text-xs inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                className="btn-secondary h-[30px] !py-0 !px-3 text-xs inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
                 title={t('settings.addFolderBtn')}
               >
                 <Plus size={13} />
@@ -141,7 +144,7 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
               <button
                 type="button"
                 onClick={() => void handleBrowseMultipleDirs()}
-                className="btn-secondary !py-1.5 !px-2.5 text-xs inline-flex items-center gap-1.5 shrink-0"
+                className="btn-secondary h-[30px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5 shrink-0"
                 title={t('settings.browseFoldersBtn')}
               >
                 <FolderPlus size={13} />
@@ -180,7 +183,7 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
         label={t('settings.hfCacheDir')}
         description={t('settings.hfCacheDirDesc')}
         control={
-          <div className="flex items-center gap-2 w-full max-w-lg">
+          <div className="w-full sm:w-96 space-y-1.5">
             <PathInput
               value={huggingfaceCacheDir}
               onChange={onHuggingfaceCacheDirChange}
@@ -189,17 +192,20 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
               }
               mode="directory"
               dialogTitle={t('settings.hfCacheDirDialogTitle')}
+              inputClassName="!bg-[var(--bg)] h-[32px]"
             />
             {onScanNow && (
-              <button
-                type="button"
-                onClick={onScanNow}
-                disabled={isScanning}
-                className="btn-primary !py-1.5 !px-3 text-xs inline-flex items-center gap-1.5 shrink-0"
-              >
-                <RefreshCw size={13} className={isScanning ? 'animate-spin' : ''} />
-                <span>{t('modelCenter.scanFoldersBtn')}</span>
-              </button>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={onScanNow}
+                  disabled={isScanning}
+                  className="btn-primary h-[30px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw size={13} className={isScanning ? 'animate-spin' : ''} />
+                  <span>{t('modelCenter.scanFoldersBtn')}</span>
+                </button>
+              </div>
             )}
           </div>
         }
