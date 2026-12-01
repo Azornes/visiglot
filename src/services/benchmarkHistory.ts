@@ -1,6 +1,7 @@
-import type {
-  EnhancedSnapshotEngineRow,
-  SnapshotEngineKind,
+import {
+  round1,
+  type EnhancedSnapshotEngineRow,
+  type SnapshotEngineKind,
 } from './benchmarkSnapshotDiff.ts';
 
 export const BENCHMARK_HISTORY_STORAGE_KEY = 'visiglot_benchmark_trend_history_v1';
@@ -62,10 +63,6 @@ export interface BenchmarkHistoryExportFile {
   format: 'visiglot-benchmark-history-v1';
   exportedAt: string;
   entries: BenchmarkHistoryEntry[];
-}
-
-function round1(value: number): number {
-  return Number(value.toFixed(1));
 }
 
 function computeAverage(values: readonly number[]): number | null {

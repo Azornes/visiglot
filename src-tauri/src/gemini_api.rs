@@ -37,15 +37,6 @@ impl Error for GeminiApiError {
     }
 }
 
-impl GeminiApiError {
-    pub(crate) fn http_status_body(&self) -> Option<(StatusCode, &str)> {
-        match self {
-            Self::Http { status, body, .. } => Some((*status, body)),
-            Self::Request(_) | Self::Response(_) => None,
-        }
-    }
-}
-
 pub(crate) struct GeminiApiClient {
     api_url: String,
     api_key: String,
@@ -63,16 +54,6 @@ impl GeminiApiClient {
 
     pub(crate) fn endpoint(&self, path: &str) -> String {
         format!("{}/{}", self.api_url, path.trim_start_matches('/'))
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn base_url(&self) -> &str {
-        &self.api_url
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn api_key(&self) -> &str {
-        &self.api_key
     }
 
     pub(crate) async fn get_json(

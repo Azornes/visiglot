@@ -237,6 +237,7 @@ test('solveBlockLayout preserves giant display font size (>60px) and condensed a
 
 test('parseHexRgba and buildGlyphStrokeTextShadow helpers format accurately', () => {
   assert.deepEqual(parseHexRgba('#1c1e22'), [28, 30, 34, 255]);
+  assert.deepEqual(parseHexRgba('#abc'), [170, 187, 204, 255]);
   assert.deepEqual(parseHexRgba('rgba(16, 20, 26, 0.92)'), [16, 20, 26, 255]);
   assert.ok(colorDeltaSq(255, 255, 255, 0, 0, 0) > 60000);
   const shadow = buildGlyphStrokeTextShadow('#191918');

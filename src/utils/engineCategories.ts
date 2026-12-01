@@ -1019,65 +1019,6 @@ export function buildOcrSelectGroups(
 // Speech / STT Engines Categorization
 // ---------------------------------------------------------------------------
 
-export function getSpeechMeta(id: string): EngineCategoryMeta {
-  const cleanId = id.trim().toLowerCase();
-
-  if (
-    cleanId.includes('transcribe') ||
-    cleanId.includes('parakeet') ||
-    cleanId.includes('cohere') ||
-    cleanId.includes('canary') ||
-    cleanId.includes('nemotron') ||
-    cleanId.includes('voxtral')
-  ) {
-    return {
-      category: 'offline',
-      categoryLabel: t('engineMeta.options.parakeetLabel'),
-      badgeLabel: t('engineMeta.badges.offline100'),
-      badgeClass: 'new',
-      description: t('engineMeta.options.parakeetDesc'),
-    };
-  }
-
-  if (cleanId.includes('whistle')) {
-    return {
-      category: 'offline',
-      categoryLabel: t('engineMeta.categories.speechWhistleCategory'),
-      badgeLabel: t('engineMeta.badges.offline100'),
-      badgeClass: 'new',
-      description: t('engineDescriptions.whistleLocal'),
-    };
-  }
-
-  if (cleanId.includes('edge')) {
-    return {
-      category: 'offline',
-      categoryLabel: t('engineMeta.categories.speechEdgeCategory'),
-      badgeLabel: t('engineMeta.badges.offline100'),
-      badgeClass: 'new',
-      description: t('engineDescriptions.edgeOnDevice'),
-    };
-  }
-
-  if (cleanId.includes('chrome')) {
-    return {
-      category: 'offline',
-      categoryLabel: t('engineMeta.categories.speechChromeCategory'),
-      badgeLabel: t('engineMeta.badges.webSpeechBridge'),
-      badgeClass: 'working',
-      description: t('engineMeta.categories.speechChromeDesc'),
-    };
-  }
-
-  return {
-    category: 'api_key',
-    categoryLabel: t('engineMeta.categories.speechCloudCategory'),
-    badgeLabel: 'Groq / OpenAI Whisper',
-    badgeClass: 'awaiting_permission',
-    description: t('engineMeta.categories.speechCloudDesc'),
-  };
-}
-
 export interface BuildSpeechGroupsOptions {
   nativePlugins?: NativePluginInfo[];
   disabledPlugins?: string[];

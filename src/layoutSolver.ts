@@ -464,6 +464,14 @@ export function parseHexRgba(
 ): [number, number, number, number] {
   if (!hex) return fallback;
   const trimmed = hex.trim();
+  if (trimmed.length === 4 && trimmed.startsWith('#')) {
+    const r = parseInt(trimmed[1] + trimmed[1], 16);
+    const g = parseInt(trimmed[2] + trimmed[2], 16);
+    const b = parseInt(trimmed[3] + trimmed[3], 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return [r, g, b, 255];
+    }
+  }
   if (trimmed.length === 7 && trimmed.startsWith('#')) {
     const r = parseInt(trimmed.slice(1, 3), 16);
     const g = parseInt(trimmed.slice(3, 5), 16);

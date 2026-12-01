@@ -35,12 +35,6 @@ use crate::{
 
 static PENDING_AUDIO_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Clone, Copy)]
-enum CachedAudioKind {
-    Single,
-    Batch,
-}
-
 struct AudioData {
     bytes: Vec<u8>,
     sample_rate: u32,

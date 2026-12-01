@@ -202,11 +202,6 @@ pub fn format_config_path(path: &Path) -> String {
     s.replace('\\', "/")
 }
 
-#[cfg(test)]
-pub fn build_server_config(port: u16, backend: &str, project_root: &Path) -> serde_json::Value {
-    build_server_config_with_options(port, backend, project_root, None)
-}
-
 fn snapshot_dir_has_real_files(dir: &Path) -> bool {
     let Ok(entries) = fs::read_dir(dir) else {
         return false;
@@ -692,10 +687,6 @@ pub fn inspect_audiocpp_asr_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<Audio
     inspect_audiocpp_asr_models_in_dirs_with_hf(search_dirs, None)
 }
 
-pub fn inspect_audiocpp_asr_models(models_dir: &Path) -> Vec<AudioCppAsrEntry> {
-    inspect_audiocpp_asr_models_in_dirs(&[models_dir.to_path_buf()])
-}
-
 #[derive(Debug, Default)]
 pub struct AudioCppSetupProcess {
     app_data_dir: Option<PathBuf>,
@@ -850,10 +841,6 @@ pub fn inspect_drama3_gguf_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioC
     }
     entries.sort_by(|a, b| a.file_name.cmp(&b.file_name));
     entries
-}
-
-pub fn inspect_drama3_gguf_models(models_dir: &Path) -> Vec<AudioCppGgufEntry> {
-    inspect_drama3_gguf_models_in_dirs(&[models_dir.to_path_buf()])
 }
 
 pub fn list_drama3_gguf_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<String> {
@@ -1088,27 +1075,6 @@ pub fn build_server_config_for_search_dirs_with_hf(
         "max_loaded_models": 2,
         "models": model_entries
     })
-}
-
-pub fn spawn_audiocpp_server_with_dirs(
-    binary_path: &Path,
-    port: u16,
-    backend: &str,
-    search_dirs: &[PathBuf],
-    cpu_expert_layers: Option<u32>,
-    drama_model: Option<&str>,
-    device_id: Option<i32>,
-) -> Result<ActiveAudioCppProcess, String> {
-    spawn_audiocpp_server_with_dirs_and_hf(
-        binary_path,
-        port,
-        backend,
-        search_dirs,
-        None,
-        cpu_expert_layers,
-        drama_model,
-        device_id,
-    )
 }
 
 #[allow(clippy::too_many_arguments)]

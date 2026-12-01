@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { downloadTextFile, soundEffects, writeTextToClipboard } from '../../shared-ui';
-import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
+import { inpaintGlyphStrokesRgba, parseHexRgba } from '../../layoutSolver';
 import {
   renderSceneSourceToBase64Png,
   renderSceneSourceToCanvasAsync,
@@ -104,24 +104,6 @@ import {
   type BlindAbPairChoice,
 } from '../../services/benchmarkEngine';
 import type { BenchmarkSubTab } from './BenchmarkHeaderBanner';
-
-function parseHexRgbaLocal(hex: string): [number, number, number, number] {
-  const clean = (hex || '#000000').replace('#', '').trim();
-  if (clean.length === 3) {
-    return [
-      parseInt(clean[0] + clean[0], 16) || 0,
-      parseInt(clean[1] + clean[1], 16) || 0,
-      parseInt(clean[2] + clean[2], 16) || 0,
-      255,
-    ];
-  }
-  return [
-    parseInt(clean.slice(0, 2), 16) || 0,
-    parseInt(clean.slice(2, 4), 16) || 0,
-    parseInt(clean.slice(4, 6), 16) || 0,
-    255,
-  ];
-}
 
 export type BlindPairSnapshot = BlindAbPairChoice;
 
@@ -1725,8 +1707,8 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
                 imgData.data,
                 rw,
                 rh,
-                parseHexRgbaLocal(gt.textColor),
-                parseHexRgbaLocal(gt.bgColor)
+                parseHexRgba(gt.textColor, [0, 0, 0, 255]),
+                parseHexRgba(gt.bgColor, [0, 0, 0, 255])
               );
               const patchCanvas = document.createElement('canvas');
               patchCanvas.width = rw;

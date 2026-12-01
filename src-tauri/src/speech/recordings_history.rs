@@ -288,15 +288,6 @@ impl SpeechRecordingsManager {
                     .map(|e| e.text.trim().to_string())
             })
     }
-
-    pub fn set_last_transcript(&self, text: &str) {
-        if text.trim().is_empty() {
-            return;
-        }
-        let mut guard = self.state.lock().unwrap();
-        guard.last_transcript = Some(text.trim().to_string());
-        let _ = self.persist_locked(&guard);
-    }
 }
 
 #[cfg(test)]

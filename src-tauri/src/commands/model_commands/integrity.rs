@@ -188,10 +188,10 @@ pub fn compute_resume_offset(part_path: &Path) -> u64 {
 pub fn parse_content_range_total(header_val: &str) -> Option<u64> {
     let slash_idx = header_val.rfind('/')?;
     let total_str = header_val[slash_idx + 1..].trim();
-    if total_str == "*" {
+    if total_str == "*" || total_str.is_empty() {
         return None;
     }
-    total_str.parse::<u64>().ok()
+    total_str.parse::<u64>().ok().filter(|&n| n > 0)
 }
 
 /// Verifies an optional expected SHA-256 hex digest (case-insensitive) against a downloaded file.

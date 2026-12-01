@@ -180,10 +180,6 @@ impl DictationHotkeyManager {
         }
     }
 
-    pub fn is_registered(&self) -> bool {
-        self.available.load(Ordering::Acquire) && self.registered.load(Ordering::Acquire)
-    }
-
     pub fn update_from_settings(&self, s: &AppSettings) -> bool {
         if !self.available.load(Ordering::Acquire) {
             return false;

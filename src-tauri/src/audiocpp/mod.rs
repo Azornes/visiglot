@@ -78,15 +78,6 @@ impl AudioCppServer {
         )
     }
 
-    pub fn effective_models_dir(&self) -> PathBuf {
-        let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        find_models_dir_with_context(
-            self.app_data_dir.as_deref(),
-            self.custom_models_dir.as_deref(),
-            &project_root,
-        )
-    }
-
     pub fn is_installed(&self) -> bool {
         is_audiocpp_installed(self.app_data_dir.as_deref())
     }

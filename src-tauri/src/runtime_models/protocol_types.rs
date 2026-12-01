@@ -213,26 +213,6 @@ pub struct ForcedAlignResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TtsSynthesisRequest {
-    pub backend: String,
-    pub model_path: String,
-    pub text: String,
-    #[serde(flatten)]
-    pub synthesis_options: TtsSynthesisOptions,
-    pub api_url: String,
-    pub api_key: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TtsSynthesisResult {
-    pub audio_base64: String,
-    pub sample_rate: u32,
-    pub backend: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PythonBackendJobStart {
     pub job_id: String,
     pub operation: String,
@@ -298,19 +278,6 @@ pub struct PythonBackendRuntimeStatus {
     pub cuda_memory: Option<PythonCudaMemoryStatus>,
     #[serde(default)]
     pub loaded_model_details: Vec<PythonLoadedModelInfo>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PythonEnvironmentReport {
-    pub python_found: bool,
-    pub python_executable: Option<String>,
-    pub uv_found: bool,
-    pub ffmpeg_available: bool,
-    pub ffprobe_available: bool,
-    pub doctor_ok: bool,
-    pub doctor: Option<Value>,
-    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

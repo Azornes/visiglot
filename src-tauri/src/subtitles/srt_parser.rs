@@ -1,5 +1,6 @@
 use super::common::{decode_subtitle_bytes, parse_timestamp_to_ms};
 use super::models::SubtitleEntry;
+use crate::time_utils::format_srt_export_time;
 use std::fs;
 use std::path::Path;
 
@@ -77,7 +78,11 @@ impl SrtParser {
         let mut out = String::new();
         for (i, entry) in entries.iter().enumerate() {
             out.push_str(&format!("{}\n", i + 1));
-            out.push_str(&format!("{} --> {}\n", entry.start_time, entry.end_time));
+            out.push_str(&format!(
+                "{} --> {}\n",
+                format_srt_export_time(&entry.start_time),
+                format_srt_export_time(&entry.end_time)
+            ));
             out.push_str(entry.display_text(use_translated));
             out.push_str("\n\n");
         }
@@ -110,5 +115,25 @@ mod tests {
         assert_eq!(ms, (1 * 3600 + 2 * 60 + 3) * 1000 + 456);
         let back = format_ms_to_srt_time(ms);
         assert_eq!(back, "01:02:03,456");
+    }
+
+    #[test]
+    fn test_write_srt_normalizes_ass_and_vtt_timestamps() {
+        let mut entry = SubtitleEntry::new(
+            1,
+            "0:01:02.50".to_string(),
+            "00:01:05.750".to_string(),
+            62500,
+            65750,
+            "Line".to_string(),
+        );
+        entry.translated_text = "Linia".to_string();
+        entry.is_translated = true;
+        let out_path = std::env::temp_dir().join(format!("visiglot_srt_norm_{}.srt", uuid::Uuid::new_v4()));
+        SrtParser::write_srt(&out_path, &[entry], true).expect("Should write SRT");
+        let written = fs::read_to_string(&out_path).unwrap();
+        let _ = fs::remove_file(&out_path);
+        assert!(written.contains("00:01:02,500 --> 00:01:05,750"));
+        assert!(written.contains("Linia"));
     }
 }

@@ -198,24 +198,6 @@ impl SubtitleEntry {
             &self.original_text
         }
     }
-
-    pub fn mark_translated(&mut self, text: String) {
-        self.translated_text = text;
-        self.is_translated = true;
-        self.is_edited = false;
-    }
-
-    pub fn mark_edited(&mut self, text: String) {
-        self.translated_text = text;
-        self.is_translated = true;
-        self.is_edited = true;
-    }
-
-    pub fn clear_translation(&mut self) {
-        self.translated_text.clear();
-        self.is_translated = false;
-        self.is_edited = false;
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -244,16 +226,6 @@ impl SubtitleProject {
             origin_video_file: None,
             generation_job: None,
         }
-    }
-
-    pub fn get_progress(&self) -> (usize, usize, f32) {
-        let total = self.entries.len();
-        if total == 0 {
-            return (0, 0, 0.0);
-        }
-        let translated = self.entries.iter().filter(|e| e.is_translated).count();
-        let pct = (translated as f32 / total as f32) * 100.0;
-        (translated, total, pct)
     }
 }
 

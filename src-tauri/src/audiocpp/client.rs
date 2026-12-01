@@ -164,17 +164,6 @@ impl AudioCppClient {
         format!("http://127.0.0.1:{}", self.port)
     }
 
-    #[allow(dead_code)]
-    pub async fn is_healthy(&self) -> bool {
-        let url = format!("{}/health", self.base_url());
-        self.client
-            .get(&url)
-            .send()
-            .await
-            .map(|resp| resp.status().is_success())
-            .unwrap_or(false)
-    }
-
     pub async fn synthesize(
         &self,
         model_id: &str,
