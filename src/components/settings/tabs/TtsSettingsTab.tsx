@@ -29,6 +29,7 @@ import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import type { EngineTestFeedback } from './SpeechSettingsTab';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
+import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 
 export interface TtsSettingsTabProps {
   formData: AppSettings;
@@ -75,6 +76,11 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
   const [isTranscribingSample, setIsTranscribingSample] = useState(false);
+
+  const mcStatus = useModelCenterEngineStatus(
+    formData.tts.active_provider || '',
+    formData.tts.model
+  );
 
   const voiceProfiles = formData.tts.voice_profiles ?? [];
 
@@ -358,6 +364,114 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             });
           }
 
+          if (cleanTtsId === 'gemini-tts') {
+            const hasGeminiKey = Boolean(
+              formData.tts.gemini_api_key?.trim() ||
+                (formData.llm?.provider_preset?.toLowerCase().includes('gemini') &&
+                  formData.llm?.api_key?.trim())
+            );
+            return renderActiveEngineCard({
+              cleanId: 'gemini-tts',
+              titleName: 'Gemini TTS API',
+              icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+              openCardId: null,
+              statusSummary: {
+                sectionTitle: 'Gemini TTS API',
+                sectionDescription: t('settings.ttsGeminiCardDesc'),
+                title: hasGeminiKey
+                  ? t('settings.ttsGeminiReadyTitle')
+                  : t('settings.ttsGeminiMissingKeyTitle'),
+                tone: hasGeminiKey ? 'ready' : 'warning',
+                actions: !hasGeminiKey ? (
+                  <button
+                    type="button"
+                    onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                    className="btn-secondary !py-1.5 !px-3 text-xs"
+                  >
+                    {t('settings.ttsSwitchToWebSpeechBtn')}
+                  </button>
+                ) : undefined,
+              },
+            });
+          }
+
+          if (mcStatus.descriptor) {
+            const isFishHttpMode =
+              mcStatus.descriptor.backend === 'fish-speech' &&
+              formData.tts.fish_use_local === false &&
+              Boolean(formData.tts.fish_api_url?.trim());
+            const isReady = isFishHttpMode || (mcStatus.runtimeInstalled && mcStatus.modelDownloaded);
+
+            let statusTitle = t('settings.runtimeCheckingStatus');
+            let statusDesc = t('settings.runtimeModelCenterMissingDesc', {
+              runtime: mcStatus.descriptor.runtimeLabel,
+              model: mcStatus.modelRef,
+            });
+            let tone: 'ready' | 'warning' | 'neutral' = 'neutral';
+
+            if (!mcStatus.isLoading) {
+              if (isReady) {
+                tone = 'ready';
+                statusTitle = isFishHttpMode
+                  ? t('settings.ttsFishHttpReadyTitle')
+                  : t('settings.runtimeModelCenterReadyTitle', {
+                      runtime: mcStatus.descriptor.runtimeLabel,
+                    });
+                statusDesc = isFishHttpMode
+                  ? formData.tts.fish_api_url || ''
+                  : t('settings.runtimeModelCenterReadyDesc', {
+                      runtime: mcStatus.descriptor.runtimeLabel,
+                      model: mcStatus.modelRef,
+                    });
+              } else {
+                tone = 'warning';
+                statusTitle = !mcStatus.runtimeInstalled
+                  ? t('settings.runtimeBinaryMissingTitle', {
+                      runtime: mcStatus.descriptor.runtimeLabel,
+                    })
+                  : t('settings.runtimeWeightsMissingTitle', {
+                      model: mcStatus.modelRef,
+                    });
+              }
+            }
+
+            return renderActiveEngineCard({
+              cleanId: mcStatus.descriptor.backend,
+              titleName: mcStatus.descriptor.displayName,
+              icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
+              openCardId: null,
+              statusSummary: {
+                sectionTitle: mcStatus.descriptor.displayName,
+                sectionDescription: statusDesc,
+                title: statusTitle,
+                tone,
+                actions: (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {onOpenModelCenter && (
+                      <button
+                        type="button"
+                        onClick={onOpenModelCenter}
+                        className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <HardDrive size={12} />
+                        <span>{t('settings.openModelCenterBtn')}</span>
+                      </button>
+                    )}
+                    {!isReady && !mcStatus.isLoading && (
+                      <button
+                        type="button"
+                        onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+                        className="btn-secondary !py-1.5 !px-3 text-xs"
+                      >
+                        {t('settings.ttsSwitchToWebSpeechBtn')}
+                      </button>
+                    )}
+                  </div>
+                ),
+              },
+            });
+          }
+
           const targetPlugin = allPluginItems.find(
             (item) =>
               item.id.toLowerCase() === p.toLowerCase() ||
@@ -431,7 +545,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           >
             <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
             <div>{ttsFeedback.message}</div>
-            {ttsFeedback.action && (
+            {ttsFeedback.action ? (
               <button
                 type="button"
                 onClick={ttsFeedback.action.onClick}
@@ -439,6 +553,19 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               >
                 {ttsFeedback.action.label}
               </button>
+            ) : (
+              ttsFeedback.type === 'error' &&
+              onOpenModelCenter &&
+              mcStatus.descriptor && (
+                <button
+                  type="button"
+                  onClick={onOpenModelCenter}
+                  className="btn-secondary !py-1 !px-2 mt-2 text-xs inline-flex items-center gap-1.5"
+                >
+                  <HardDrive size={12} />
+                  <span>{t('settings.openModelCenterBtn')}</span>
+                </button>
+              )
             )}
           </div>
         )}
