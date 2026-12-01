@@ -780,7 +780,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
           <div className="text-[10px] uppercase tracking-wider text-[var(--fg-dim)]">
             {t('modelCenter.kpiInstalled')}
           </div>
-          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5">
+          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5 tabular-nums">
             {stats.installedCount} / {stats.totalCount}
           </div>
         </div>
@@ -788,7 +788,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
           <div className="text-[10px] uppercase tracking-wider text-[var(--fg-dim)]">
             {t('modelCenter.kpiLoadedVram')}
           </div>
-          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5">
+          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5 tabular-nums">
             {runtimeStatus?.loadedModels ?? stats.loadedCount}
             {stats.estimatedVramGb > 0 ? ` (~${stats.estimatedVramGb.toFixed(1)} GB)` : ''}
           </div>
@@ -797,22 +797,32 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
           <div className="text-[10px] uppercase tracking-wider text-[var(--fg-dim)]">
             {t('modelCenter.kpiDiskUsed')}
           </div>
-          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5">
+          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5 tabular-nums">
             {formatModelBytes(cacheSummary?.totalBytes ?? stats.totalDiskBytes)}
           </div>
         </div>
-        <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--fg-dim)]">
-            {t('modelCenter.kpiCudaVram')}
-          </div>
-          <div className="text-lg font-semibold text-[var(--fg-heading)] mt-0.5 truncate">
-            {cudaFreeGb && cudaTotalGb
+        {(() => {
+          const selectableGpuName = cudaGpus.find((g) => g.selectable)?.name;
+          const vramText =
+            cudaFreeGb && cudaTotalGb
               ? `${cudaFreeGb} / ${cudaTotalGb} GB`
-              : cudaGpus.some((g) => g.selectable)
-                ? cudaGpus.find((g) => g.selectable)?.name
-                : t('modelCenter.cpuOnly')}
-          </div>
-        </div>
+              : selectableGpuName || t('modelCenter.cpuOnly');
+          return (
+            <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] flex flex-col justify-between">
+              <div className="text-[10px] uppercase tracking-wider text-[var(--fg-dim)]">
+                {t('modelCenter.kpiCudaVram')}
+              </div>
+              <div
+                title={selectableGpuName || vramText}
+                className={`font-semibold text-[var(--fg-heading)] mt-0.5 truncate tabular-nums ${
+                  cudaFreeGb && cudaTotalGb ? 'text-lg' : 'text-sm leading-7'
+                }`}
+              >
+                {vramText}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Environment & Runtime Diagnostics */}
@@ -928,64 +938,66 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* transcribe.cpp Native GGUF Worker Status */}
-            <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Server size={15} className="text-[var(--accent)]" />
-                  <span className="text-sm font-medium text-[var(--fg-heading)]">
-                    {t('modelCenter.transcribeRuntimeTitle')}
-                  </span>
-                </div>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                    runtimeStatus?.loadedModels
-                      ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+            <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] flex flex-col justify-between gap-3">
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Server size={15} className="text-[var(--accent)] shrink-0" />
+                    <span className="text-sm font-medium text-[var(--fg-heading)] leading-snug">
+                      {t('modelCenter.transcribeRuntimeTitle')}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 whitespace-nowrap ${
+                      runtimeStatus?.loadedModels
+                        ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                        : runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
+                          ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                          : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
+                    }`}
+                  >
+                    {runtimeStatus?.loadedModels
+                      ? `${t('modelCenter.statusRunning')} (${runtimeStatus.pid ? `PID ${runtimeStatus.pid}` : 'GGUF'})`
                       : runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
-                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                        : 'bg-[var(--c-errored)]/15 text-[var(--c-errored)]'
-                  }`}
-                >
-                  {runtimeStatus?.loadedModels
-                    ? `${t('modelCenter.statusRunning')} (${runtimeStatus.pid ? `PID ${runtimeStatus.pid}` : 'GGUF'})`
-                    : runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
-                      ? t('modelCenter.statusStandby')
-                      : t('modelCenter.statusNotInstalled')}
-                </span>
-              </div>
-
-              <div className="text-xs text-[var(--fg-dim)] space-y-1">
-                <div>{t('modelCenter.transcribeRuntimeDesc')}</div>
-                <div className="text-[11px] text-[var(--fg-dim)]">
-                  {t('modelCenter.transcribeRequiredFor')}
+                        ? t('modelCenter.statusStandby')
+                        : t('modelCenter.statusNotInstalled')}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-3 text-[11px]">
-                  <span>
-                    transcribe.dll:{' '}
-                    <strong>
-                      {runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
-                        ? 'OK'
-                        : t('modelCenter.missing')}
-                    </strong>
-                  </span>
-                  <span>
-                    FFmpeg/FFprobe:{' '}
-                    <strong>{ffmpegOk ? 'OK' : t('modelCenter.missing')}</strong>
-                  </span>
-                  <span>
-                    CUDA:{' '}
-                    <strong>
-                      {cudaGpus.some((g) => g.selectable) ? 'OK' : t('modelCenter.cpuOnly')}
-                    </strong>
-                  </span>
+
+                <div className="text-xs text-[var(--fg-dim)] space-y-1">
+                  <div>{t('modelCenter.transcribeRuntimeDesc')}</div>
+                  <div className="text-[11px] text-[var(--fg-dim)]">
+                    {t('modelCenter.transcribeRequiredFor')}
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-[11px]">
+                    <span>
+                      transcribe.dll:{' '}
+                      <strong>
+                        {runtimeStatus?.adapters.some((a) => a.backend === 'whisper' && a.available)
+                          ? 'OK'
+                          : t('modelCenter.missing')}
+                      </strong>
+                    </span>
+                    <span>
+                      FFmpeg/FFprobe:{' '}
+                      <strong>{ffmpegOk ? 'OK' : t('modelCenter.missing')}</strong>
+                    </span>
+                    <span>
+                      CUDA:{' '}
+                      <strong>
+                        {cudaGpus.some((g) => g.selectable) ? 'OK' : t('modelCenter.cpuOnly')}
+                      </strong>
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleRestartNativeBackend}
                   disabled={actionBusyKey === 'rt-restart'}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs h-[32px] !py-0 !px-3"
                 >
                   <RefreshCw size={12} />
                   {t('modelCenter.restartWorker')}
@@ -995,7 +1007,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                     type="button"
                     onClick={handleStopNativeBackend}
                     disabled={actionBusyKey === 'rt-stop'}
-                    className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                    className="btn-secondary inline-flex items-center gap-1.5 text-xs h-[32px] !py-0 !px-3"
                   >
                     <Square size={12} />
                     {t('modelCenter.stopWorker')}
@@ -1005,56 +1017,58 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
             </div>
 
             {/* audio.cpp Native GGUF Server */}
-            <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Activity size={15} className="text-[var(--accent)]" />
-                  <span className="text-sm font-medium text-[var(--fg-heading)]">
-                    {t('modelCenter.audiocppTitle')}
-                  </span>
-                </div>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                    audiocppStatus?.running
-                      ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+            <div className="p-3.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] flex flex-col justify-between gap-3">
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Activity size={15} className="text-[var(--accent)] shrink-0" />
+                    <span className="text-sm font-medium text-[var(--fg-heading)] leading-snug">
+                      {t('modelCenter.audiocppTitle')}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[11px] px-2 py-0.5 rounded-full font-medium shrink-0 whitespace-nowrap ${
+                      audiocppStatus?.running
+                        ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                        : audiocppStatus?.installed
+                          ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                          : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                    }`}
+                  >
+                    {audiocppStatus?.running
+                      ? t('modelCenter.statusRunning')
                       : audiocppStatus?.installed
-                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                        : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                  }`}
-                >
-                  {audiocppStatus?.running
-                    ? t('modelCenter.statusRunning')
-                    : audiocppStatus?.installed
-                      ? t('modelCenter.statusInstalled')
-                      : t('modelCenter.statusNotInstalled')}
-                </span>
-              </div>
-
-              <div className="text-xs text-[var(--fg-dim)] space-y-1">
-                <div>{t('modelCenter.audiocppDesc')}</div>
-                <div className="text-[11px] text-[var(--fg-dim)]">
-                  {t('modelCenter.audiocppRequiredFor')}
+                        ? t('modelCenter.statusInstalled')
+                        : t('modelCenter.statusNotInstalled')}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-3 text-[11px]">
-                  <span>
-                    Drama 3 GGUF: <strong>{audiocppStatus?.drama3Models.length ?? 0}</strong>
-                  </span>
-                  <span>
-                    ASR/Align:{' '}
-                    <strong>
-                      {audiocppStatus?.asrModels.filter((m) => m.localReady).length ?? 0}/
-                      {audiocppStatus?.asrModels.length ?? 0}
-                    </strong>
-                  </span>
+
+                <div className="text-xs text-[var(--fg-dim)] space-y-1">
+                  <div>{t('modelCenter.audiocppDesc')}</div>
+                  <div className="text-[11px] text-[var(--fg-dim)]">
+                    {t('modelCenter.audiocppRequiredFor')}
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-[11px]">
+                    <span>
+                      Drama 3 GGUF: <strong>{audiocppStatus?.drama3Models.length ?? 0}</strong>
+                    </span>
+                    <span>
+                      ASR/Align:{' '}
+                      <strong>
+                        {audiocppStatus?.asrModels.filter((m) => m.localReady).length ?? 0}/
+                        {audiocppStatus?.asrModels.length ?? 0}
+                      </strong>
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={audiocppBackendChoice}
                   onChange={(e) => setAudiocppBackendChoice(e.target.value as 'cuda' | 'vulkan' | 'cpu')}
                   aria-label={t('modelCenter.audiocppBackendLabel')}
-                  className="input-field text-xs py-1 px-2"
+                  className="form-input text-xs h-[32px] !py-0 !px-2.5 w-24 cursor-pointer"
                 >
                   <option value="cuda">CUDA</option>
                   <option value="vulkan">Vulkan</option>
@@ -1064,7 +1078,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                   type="button"
                   onClick={() => handleStartAudiocppSetup(false)}
                   disabled={Boolean(audiocppSetup?.running) || actionBusyKey === 'ac-setup'}
-                  className="btn-primary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                  className="btn-primary inline-flex items-center gap-1.5 text-xs h-[32px] !py-0 !px-3"
                 >
                   {audiocppSetup?.running ? <Loader2 size={12} className="animate-spin" /> : <Wrench size={12} />}
                   {audiocppStatus?.installed ? t('modelCenter.updateAudiocpp') : t('modelCenter.installAudiocpp')}
@@ -1074,7 +1088,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                     type="button"
                     onClick={handleStopAudiocpp}
                     disabled={actionBusyKey === 'ac-stop'}
-                    className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                    className="btn-secondary inline-flex items-center gap-1.5 text-xs h-[32px] !py-0 !px-3"
                   >
                     <Square size={12} />
                     {t('modelCenter.stopWorker')}
@@ -1237,7 +1251,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleAllGroups}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 shrink-0"
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs h-[34px] !py-0 !px-2.5 shrink-0"
                 >
                   {allGroupsCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
                   {allGroupsCollapsed ? t('modelCenter.expandAll') : t('modelCenter.collapseAll')}
@@ -1247,20 +1261,20 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleDownloadMissingModels()}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 shrink-0"
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs h-[34px] !py-0 !px-2.5 shrink-0"
                 >
                   <Download size={12} />
                   {t('modelCenter.downloadMissing', { count: missingDownloadCount })}
                 </button>
               )}
               <div className="relative flex-1 sm:w-64">
-                <Search size={14} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]" />
+                <Search size={14} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('modelCenter.searchPlaceholder')}
-                  className="input-field w-full ps-8 pe-7 py-1.5 text-xs"
+                  className="form-input w-full h-[34px] !ps-8 !pe-7 text-xs"
                 />
                 {searchQuery && (
                   <button
