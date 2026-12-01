@@ -462,8 +462,62 @@ impl SpeechManager {
             search_dirs.push(local_data.join("visiglot").join("models").join("transcribe"));
         }
 
+        let mut candidate_filenames: Vec<String> = Vec::new();
+        if asr_backend == AsrBackend::Whisper {
+            if let Some(spec) =
+                crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+                    "whisper",
+                    model_ref,
+                )
+            {
+                candidate_filenames.push(spec.local_filename);
+            }
+            let speech_ref = speech.local_asr_model.trim();
+            if !speech_ref.is_empty() {
+                if let Some(spec) =
+                    crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+                        "whisper",
+                        speech_ref,
+                    )
+                {
+                    if !candidate_filenames.contains(&spec.local_filename) {
+                        candidate_filenames.push(spec.local_filename);
+                    }
+                }
+            }
+            for fallback in [
+                "base",
+                "small",
+                "medium",
+                "large-v3-turbo",
+                "large-v3",
+                "large-v2",
+                "tiny",
+                "base.en",
+                "small.en",
+                "medium.en",
+                "tiny.en",
+            ] {
+                if let Some(spec) =
+                    crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+                        "whisper",
+                        fallback,
+                    )
+                {
+                    if !candidate_filenames.contains(&spec.local_filename) {
+                        candidate_filenames.push(spec.local_filename);
+                    }
+                }
+            }
+        }
         for id in &candidates_ids {
-            let fname = resolve_local_gguf_filename(id);
+            let fname = resolve_local_gguf_filename(id).to_string();
+            if !candidate_filenames.contains(&fname) {
+                candidate_filenames.push(fname);
+            }
+        }
+
+        for fname in &candidate_filenames {
             for dir in &search_dirs {
                 let candidate = dir.join(fname);
                 if candidate.is_file() {
