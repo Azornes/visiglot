@@ -4,8 +4,8 @@ pub mod provider;
 
 pub use engine::DynamicScriptEngine;
 pub use manager::{
-    default_extensions_dir, get_dynamic_translators, get_manager, project_extensions_dir,
-    reload_dynamic_translators, toggle_dynamic_translator, DynamicTranslatorManager,
+    default_extensions_dir, get_dynamic_translators, get_manager, reload_dynamic_translators,
+    toggle_dynamic_translator, DynamicTranslatorManager,
 };
 pub use crate::dynamic_extensions::{
     DynamicExtensionInfo, DynamicExtensionManifest, LoadedDynamicExtension,

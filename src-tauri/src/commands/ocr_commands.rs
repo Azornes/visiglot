@@ -356,7 +356,9 @@ pub async fn ocr_image_multi(
 
     let settings = settings_state.get();
     let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
-    let results = OcrEngineManager::run_ocr_multi(&engines, &effective_ocr, &bytes, &lang).await;
+    let results =
+        OcrEngineManager::run_ocr_multi_for_app(Some(&settings), &engines, &effective_ocr, &bytes, &lang)
+            .await;
     Ok(results)
 }
 

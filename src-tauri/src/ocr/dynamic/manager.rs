@@ -1,6 +1,5 @@
 use crate::dynamic_extensions::{
     default_extensions_dir as resolve_default_dir,
-    project_extensions_dir as resolve_project_dir,
     DynamicExtensionInfo, DynamicExtensionManager, LoadedDynamicExtension,
 };
 use super::engine::DynamicOcrScriptEngine;
@@ -16,10 +15,6 @@ static MANAGER: OnceLock<DynamicOcrManager> = OnceLock::new();
 
 pub fn default_extensions_dir() -> PathBuf {
     resolve_default_dir("ocr")
-}
-
-pub fn project_extensions_dir() -> Option<PathBuf> {
-    resolve_project_dir("ocr")
 }
 
 impl DynamicOcrManager {

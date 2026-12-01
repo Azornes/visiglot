@@ -155,6 +155,7 @@ impl TranslationManager {
         }
     }
 
+    #[cfg(test)]
     pub fn get_provider(settings: &TranslationSettings) -> Box<dyn TranslationProvider> {
         Self::build_provider(None, settings, None)
     }
@@ -267,6 +268,7 @@ impl TranslationManager {
         }
     }
 
+    #[cfg(test)]
     pub async fn translate(
         settings: &TranslationSettings,
         text: &str,

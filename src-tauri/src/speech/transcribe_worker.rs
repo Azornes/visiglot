@@ -654,21 +654,15 @@ impl TranscribeSupervisor {
             worker: Mutex::new(None),
             gpu_unavailable: AtomicBool::new(false),
             gpu_backend_error_seen: AtomicBool::new(false),
-            last_activity_ms: AtomicU64::new(Self::now_ms()),
+            last_activity_ms: AtomicU64::new(crate::runtime_utils::unix_timestamp_ms()),
             cancel_epoch: AtomicU64::new(0),
             active_pid: AtomicU32::new(0),
         }
     }
 
-    fn now_ms() -> u64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0)
-    }
-
     pub fn touch(&self) {
-        self.last_activity_ms.store(Self::now_ms(), Ordering::Relaxed);
+        self.last_activity_ms
+            .store(crate::runtime_utils::unix_timestamp_ms(), Ordering::Relaxed);
     }
 
     pub fn retry_gpu(&self) {
@@ -696,7 +690,8 @@ impl TranscribeSupervisor {
     }
 
     pub fn unload_if_idle(&self, max_idle: Duration) {
-        let idle = Self::now_ms().saturating_sub(self.last_activity_ms.load(Ordering::Relaxed));
+        let idle = crate::runtime_utils::unix_timestamp_ms()
+            .saturating_sub(self.last_activity_ms.load(Ordering::Relaxed));
         if idle > max_idle.as_millis() as u64 {
             let mut guard = self.worker.lock().unwrap();
             if guard.is_some() {
