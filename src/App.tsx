@@ -164,13 +164,14 @@ export function App() {
 
   const currentLocation = getCurrentLocation(tabHistoryState);
   const activeTab: AppTab = currentLocation.tab;
-  const { visitedTabs, prefetchTab } = useLazyTabCache<AppTab>({
+  const { visitedTabs, prefetchTab, renderedTab, isTabPending } = useLazyTabCache<AppTab>({
     activeTab,
     loaders: TAB_PREFETCH_LOADERS,
     idleOrder: IDLE_PREFETCH_ORDER,
     idleStartDelayMs: 450,
     fallbackStepDelayMs: 180,
     prefetchedCache: prefetchedTabs,
+    mountDelayMs: 65,
   });
 
   const lastSettingsLocationRef = useRef<NavLocation>({
@@ -1134,10 +1135,11 @@ export function App() {
       }
     >
       <main className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
-        <AppErrorBoundary variant="embedded" resetKey={activeTab} appTitle={t('nav.brandTitle')}>
+        {isTabPending && <div className="tab-transition-indicator" aria-hidden="true" />}
+        <AppErrorBoundary variant="embedded" resetKey={renderedTab} appTitle={t('nav.brandTitle')}>
           <KeepAliveTabPanel
             mounted={visitedTabs.has('ocr')}
-            active={activeTab === 'ocr'}
+            active={renderedTab === 'ocr'}
             className="flex-1 h-full min-h-0 flex flex-col"
             fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
           >
@@ -1157,14 +1159,14 @@ export function App() {
 
           <KeepAliveTabPanel
             mounted={visitedTabs.has('subtitles')}
-            active={activeTab === 'subtitles'}
+            active={renderedTab === 'subtitles'}
             className="flex-1 h-full min-h-0 flex flex-col"
             fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
           >
             <SubtitleView
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
-              isActive={activeTab === 'subtitles'}
+              isActive={renderedTab === 'subtitles'}
               subtitlesSubView={currentLocation.subtitlesSubView}
               onNavigateSubView={handleNavigateSubtitles}
               onGoBack={handleGoBack}
@@ -1174,7 +1176,7 @@ export function App() {
 
           <KeepAliveTabPanel
             mounted={visitedTabs.has('chat')}
-            active={activeTab === 'chat'}
+            active={renderedTab === 'chat'}
             className="flex-1 h-full min-h-0 flex flex-col"
             fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
           >
@@ -1188,7 +1190,7 @@ export function App() {
 
           <KeepAliveTabPanel
             mounted={visitedTabs.has('benchmarks')}
-            active={activeTab === 'benchmarks'}
+            active={renderedTab === 'benchmarks'}
             className="flex-1 h-full min-h-0 flex flex-col"
             fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
           >
@@ -1202,7 +1204,7 @@ export function App() {
 
           <KeepAliveTabPanel
             mounted={visitedTabs.has('history')}
-            active={activeTab === 'history'}
+            active={renderedTab === 'history'}
             className="flex-1 h-full min-h-0 flex flex-col"
             fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
           >
@@ -1218,14 +1220,14 @@ export function App() {
               onRestoreBatchItems={handleRestoreBatchHistoryItems}
               onQuickAddGlossary={handleQuickAddGlossary}
               onAskAiExplain={handleAskAiExplain}
-              isActive={activeTab === 'history'}
+              isActive={renderedTab === 'history'}
               onAddToBenchmark={handleAddHistoryToBenchmark}
             />
           </KeepAliveTabPanel>
 
           <KeepAliveTabPanel
             mounted={visitedTabs.has('settings')}
-            active={activeTab === 'settings'}
+            active={renderedTab === 'settings'}
             className="flex-1 h-full min-h-0 flex flex-col"
             fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
           >

@@ -3,8 +3,6 @@ import {
   Activity,
   Bot,
   CheckCircle2,
-  Eye,
-  EyeOff,
   FolderOpen,
   KeyRound,
   RefreshCw,
@@ -16,7 +14,13 @@ import {
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { CollapsibleCard, PathInput, SettingRow, SettingSection } from '../../../shared-ui';
+import {
+  CollapsibleCard,
+  PathInput,
+  SecretInput,
+  SettingRow,
+  SettingSection,
+} from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { EngineStatusBanner, type ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
@@ -33,8 +37,6 @@ export interface LlmConnectionTestResult {
 export interface LlmSettingsTabProps {
   formData: AppSettings;
   llmPresetSelectGroups: SearchableSelectGroup[];
-  showApiKey: boolean;
-  onToggleShowApiKey: () => void;
   fetchingModels: boolean;
   llmTesting: boolean;
   llmTestResult: LlmConnectionTestResult | null;
@@ -70,8 +72,6 @@ export interface LlmSettingsTabProps {
 export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
   formData,
   llmPresetSelectGroups,
-  showApiKey,
-  onToggleShowApiKey,
   fetchingModels,
   llmTesting,
   llmTestResult,
@@ -262,23 +262,13 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           label={t('settings.llmApiKeyLabel')}
           description={t('settings.llmApiKeyDesc')}
           control={
-            <div className="relative w-full sm:w-[26rem]">
-              <input
-                type={showApiKey ? 'text' : 'password'}
-                value={formData.llm?.api_key || ''}
-                onChange={(e) => updateSetting('llm', 'api_key', e.target.value)}
-                placeholder={t('settings.llmApiKeyPlaceholder')}
-                className="form-input text-xs w-full h-[34px] font-mono !pr-9"
-              />
-              <button
-                type="button"
-                onClick={onToggleShowApiKey}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg-heading)] transition-colors p-1 cursor-pointer"
-                title={showApiKey ? t('settings.llmHideKeyTooltip') : t('settings.llmShowKeyTooltip')}
-              >
-                {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-            </div>
+            <SecretInput
+              value={formData.llm?.api_key || ''}
+              onChange={(val) => updateSetting('llm', 'api_key', val)}
+              placeholder={t('settings.llmApiKeyPlaceholder')}
+              ariaLabel={t('settings.llmApiKeyLabel')}
+              className="w-full sm:w-[26rem]"
+            />
           }
         />
 

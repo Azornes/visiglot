@@ -15,7 +15,6 @@ import type {
 } from '../../types';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { SubtitleHeaderToolbar } from './SubtitleHeaderToolbar';
@@ -23,7 +22,12 @@ import { shouldShowOriginalSubtitleColumn } from './subtitleTableLayout';
 import { useSubtitleTranslation } from './useSubtitleTranslation';
 import { useSubtitleDubbing } from './useSubtitleDubbing';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
-import { lazyWithRetry, soundEffects } from '../../shared-ui';
+import {
+  isDropEventHandledByChild,
+  lazyWithRetry,
+  soundEffects,
+  usePathDropTarget,
+} from '../../shared-ui';
 import {
   shiftTranslationsByIndices,
   shiftTranslationsRange,
@@ -508,112 +512,15 @@ export const SubtitleView = memo(({
     }
   };
 
-  // Register Tauri 2 Native Window/Webview Drag & Drop Listener
-  useEffect(() => {
-    const lifecycle: { mounted: boolean; unlistenFn: (() => void) | null } = {
-      mounted: true,
-      unlistenFn: null,
-    };
-
-    const setupTauriDropListener = async () => {
-      try {
-        const internals = (globalThis as unknown as {
-          __TAURI_INTERNALS__?: {
-            metadata?: {
-              currentWebview?: { label?: string };
-              currentWindow?: { label?: string };
-            };
-          };
-        }).__TAURI_INTERNALS__;
-
-        if (!internals) return;
-
-        let cleanup: (() => void) | undefined;
-
-        // 1. Try getCurrentWebview().onDragDropEvent
-        try {
-          const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-          const webview = getCurrentWebview();
-          if (webview && typeof webview.onDragDropEvent === 'function') {
-            cleanup = await webview.onDragDropEvent((event) => {
-              if (!lifecycle.mounted || !isActiveRef.current) return;
-              const payload = event.payload;
-              if (payload.type === 'enter') {
-                if (payload.paths && payload.paths.length > 0) {
-                  setIsDraggingOver(true);
-                }
-              } else if (payload.type === 'over') {
-                // Keep active state if already dragging files
-              } else if (payload.type === 'drop') {
-                setIsDraggingOver(false);
-                html5DragCounter.current = 0;
-                if (payload.paths && payload.paths.length > 0) {
-                  void subtitleActionsRef.current.handleProcessDroppedPaths?.(payload.paths);
-                }
-              } else if (payload.type === 'leave') {
-                setIsDraggingOver(false);
-                html5DragCounter.current = 0;
-              }
-            });
-          }
-        } catch (wvErr) {
-          logger.warn('SubtitleView', 'getCurrentWebview onDragDropEvent fallback', wvErr);
-        }
-
-        // 2. Fallback to getCurrentWindow().onDragDropEvent
-        if (!cleanup) {
-          try {
-            const win = getCurrentWindow();
-            if (win && typeof win.onDragDropEvent === 'function') {
-              cleanup = await win.onDragDropEvent((event) => {
-                if (!lifecycle.mounted || !isActiveRef.current) return;
-                const payload = event.payload;
-                if (payload.type === 'enter') {
-                  if (payload.paths && payload.paths.length > 0) {
-                    setIsDraggingOver(true);
-                  }
-                } else if (payload.type === 'over') {
-                  // Keep active state if already dragging files
-                } else if (payload.type === 'drop') {
-                  setIsDraggingOver(false);
-                  html5DragCounter.current = 0;
-                  if (payload.paths && payload.paths.length > 0) {
-                    void subtitleActionsRef.current.handleProcessDroppedPaths?.(payload.paths);
-                  }
-                } else if (payload.type === 'leave') {
-                  setIsDraggingOver(false);
-                  html5DragCounter.current = 0;
-                }
-              });
-            }
-          } catch (winErr) {
-            logger.warn('SubtitleView', 'getCurrentWindow onDragDropEvent fallback', winErr);
-          }
-        }
-
-        if (lifecycle.mounted && cleanup) {
-          lifecycle.unlistenFn = cleanup;
-        } else if (cleanup) {
-          cleanup();
-        }
-      } catch (err) {
-        logger.warn('SubtitleView', 'Tauri drag-drop setup failed', err);
-      }
-    };
-
-    setupTauriDropListener();
-
-    return () => {
-      lifecycle.mounted = false;
-      if (lifecycle.unlistenFn) {
-        try {
-          lifecycle.unlistenFn();
-        } catch (err) {
-          logger.warn('SubtitleView', 'Failed to unlisten drag-drop event', err);
-        }
-      }
-    };
-  }, []);
+  const { dropRef: nativeDropRef, isDragOver: isNativeDragOver } = usePathDropTarget({
+    disabled: !isActive || Boolean(showManualInput) || showVideoExtract,
+    priority: 5,
+    onDropPaths: (paths) => {
+      setIsDraggingOver(false);
+      html5DragCounter.current = 0;
+      void subtitleActionsRef.current.handleProcessDroppedPaths?.(paths);
+    },
+  });
 
   // HTML5 Drag & Drop Fallback Handlers (strictly external file drops, ignoring text selection)
   const isEventWithFiles = (e: React.DragEvent): boolean => {
@@ -647,6 +554,11 @@ export const SubtitleView = memo(({
 
   const handleHtml5Drop = (e: React.DragEvent) => {
     if (!isActiveRef.current || !isEventWithFiles(e)) return;
+    if (isDropEventHandledByChild(e.nativeEvent)) {
+      html5DragCounter.current = 0;
+      setIsDraggingOver(false);
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     html5DragCounter.current = 0;
@@ -1549,6 +1461,7 @@ export const SubtitleView = memo(({
 
   return (
     <div
+      ref={nativeDropRef}
       className="flex flex-col flex-1 h-full min-h-0 overflow-hidden p-0 gap-0 relative"
       onDragEnter={handleHtml5DragEnter}
       onDragOver={handleHtml5DragOver}
@@ -1556,7 +1469,7 @@ export const SubtitleView = memo(({
       onDrop={handleHtml5Drop}
     >
       {/* Drag & Drop Visual Overlay */}
-      {isDraggingOver && (
+      {(isDraggingOver || isNativeDragOver) && (
         <div
           className="absolute inset-0 z-50 rounded-xl flex flex-col items-center justify-center p-6 text-center pointer-events-none select-none transition-all duration-150 animate-in fade-in"
           style={{

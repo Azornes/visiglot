@@ -13,6 +13,41 @@ const SUPPORTED_IMAGE_MIME_TYPES = new Set([
 
 const SUPPORTED_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'];
 
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.gif': 'image/gif',
+};
+
+/**
+ * Checks whether a local filesystem path points to a supported raster image for OCR.
+ */
+export function isSupportedImagePath(filePath: string): boolean {
+  const lower = filePath.toLowerCase().trim();
+  return SUPPORTED_IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+/**
+ * Reads supported image paths from disk via `@tauri-apps/plugin-fs` into browser `File` objects.
+ */
+export async function loadImageFilesFromPaths(paths: readonly string[]): Promise<File[]> {
+  const imagePaths = paths.filter((p) => isSupportedImagePath(p));
+  if (imagePaths.length === 0) return [];
+  const { readFile } = await import('@tauri-apps/plugin-fs');
+  const files: File[] = [];
+  for (const filePath of imagePaths) {
+    const fileName = filePath.split(/[\\/]/).pop() || 'image.png';
+    const extMatch = fileName.toLowerCase().match(/\.[a-z0-9]+$/);
+    const mime = (extMatch && IMAGE_MIME_BY_EXT[extMatch[0]]) || 'image/png';
+    const bytes = await readFile(filePath);
+    files.push(new File([new Uint8Array(bytes)], fileName, { type: mime }));
+  }
+  return files;
+}
+
 export interface FileLike {
   name: string;
   type: string;

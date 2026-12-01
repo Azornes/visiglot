@@ -22,6 +22,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { writeTextToClipboard } from '../../shared-ui';
+import { useLazyTooltip } from '../../hooks/useLazyTooltip';
 import { describeSubtitleQaIssue, type SubtitleQaIssue } from '../../services/subtitleQa';
 import type { CleanupCandidate } from '../../services/subtitleCleanup';
 import {
@@ -74,8 +75,8 @@ interface SubtitleTableRowProps {
   editValue: string;
   editInputRef: React.RefObject<HTMLInputElement | null>;
   rowIssues?: SubtitleQaIssue[];
-  qaTitle?: string;
-  cleanupTitle?: string;
+  cleanupCandidate?: CleanupCandidate;
+  translateLabel: ReturnType<typeof useTranslation>['t'];
   noTranslationLabel: string;
   fallbackOriginalTooltip: string;
   dubStopTooltip: string;
@@ -117,8 +118,8 @@ const SubtitleTableRow = memo(
     editValue,
     editInputRef,
     rowIssues,
-    qaTitle,
-    cleanupTitle,
+    cleanupCandidate,
+    translateLabel,
     noTranslationLabel,
     fallbackOriginalTooltip,
     dubStopTooltip,
@@ -143,7 +144,7 @@ const SubtitleTableRow = memo(
         'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
     } else if (isTranslating) {
       rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
-    } else if (cleanupTitle !== undefined) {
+    } else if (cleanupCandidate !== undefined) {
       rowStyle =
         'bg-rose-500/12 border-l-4 border-l-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
     } else if (entry.is_edited) {
@@ -158,12 +159,45 @@ const SubtitleTableRow = memo(
         ? Math.round(entry.verification_score * 100)
         : null;
     const displayText = resolveSubtitleDisplayText(entry, showOriginalCol);
-    const translatedTitleBase = displayText.isFallbackOriginal
-      ? `${displayText.text}\n\n${fallbackOriginalTooltip}`
-      : entry.translated_text;
-    const translatedTitle = entry.transcribed_text
-      ? `${translatedTitleBase}\n\nASR: ${entry.transcribed_text}`
-      : translatedTitleBase;
+    const hasTranslatedTooltip = Boolean(
+      displayText.isFallbackOriginal
+        ? displayText.text || entry.transcribed_text
+        : entry.translated_text || entry.transcribed_text
+    );
+
+    const dubBadgeTooltipRef = useLazyTooltip<HTMLSpanElement>(
+      Boolean(!showDubCols && entry.audio_file),
+      () => `${entry.audio_duration?.toFixed(2) ?? '?'}s ${entry.timing_quality || ''}`
+    );
+    const cleanupTooltipRef = useLazyTooltip<HTMLSpanElement>(
+      Boolean(cleanupCandidate),
+      () =>
+        cleanupCandidate
+          ? translateLabel(`subtitles.cleanupReason.${cleanupCandidate.reason}`, {
+              detail: cleanupCandidate.detail || cleanupCandidate.pattern,
+            })
+          : ''
+    );
+    const qaTooltipRef = useLazyTooltip<HTMLSpanElement>(
+      Boolean(rowIssues && rowIssues.length > 0),
+      () =>
+        rowIssues && rowIssues.length > 0
+          ? rowIssues.map((issue) => describeSubtitleQaIssue(issue, translateLabel)).join('\n')
+          : ''
+    );
+    const translatedTooltipRef = useLazyTooltip<HTMLDivElement>(
+      hasTranslatedTooltip,
+      () => {
+        const base = displayText.isFallbackOriginal
+          ? `${displayText.text}\n\n${fallbackOriginalTooltip}`
+          : entry.translated_text;
+        return entry.transcribed_text ? `${base}\n\nASR: ${entry.transcribed_text}` : base;
+      }
+    );
+    const dubDurationTooltipRef = useLazyTooltip<HTMLSpanElement>(
+      Boolean(showDubCols && entry.audio_file),
+      () => `${entry.audio_duration?.toFixed(2) ?? '?'}s · ${entry.timing_quality || 'ok'}`
+    );
 
     return (
       <div
@@ -178,7 +212,8 @@ const SubtitleTableRow = memo(
           <span>{entry.index}</span>
           {!showDubCols && entry.audio_file && (
             <span
-              title={`${entry.audio_duration?.toFixed(2) ?? '?'}s ${entry.timing_quality || ''}`}
+              ref={dubBadgeTooltipRef}
+              data-tooltip-lazy="1"
               className="inline-flex items-center"
             >
               <Volume2
@@ -194,13 +229,21 @@ const SubtitleTableRow = memo(
               />
             </span>
           )}
-          {cleanupTitle !== undefined && (
-            <span title={cleanupTitle} className="inline-flex items-center">
+          {cleanupCandidate !== undefined && (
+            <span
+              ref={cleanupTooltipRef}
+              data-tooltip-lazy="1"
+              className="inline-flex items-center"
+            >
               <Trash2 size={11} className="text-rose-400" />
             </span>
           )}
           {rowIssues && rowIssues.length > 0 && (
-            <span title={qaTitle} className="inline-flex items-center">
+            <span
+              ref={qaTooltipRef}
+              data-tooltip-lazy="1"
+              className="inline-flex items-center"
+            >
               {hasQaError ? (
                 <AlertCircle size={11} className="text-rose-400" />
               ) : (
@@ -244,6 +287,8 @@ const SubtitleTableRow = memo(
 
         {/* Translated Text */}
         <div
+          ref={translatedTooltipRef}
+          data-tooltip-lazy={hasTranslatedTooltip ? '1' : undefined}
           onDoubleClick={() =>
             onStartEditing(
               entry.index,
@@ -254,7 +299,6 @@ const SubtitleTableRow = memo(
           }
           onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
           className="pr-1 truncate select-text content-font"
-          title={translatedTitle}
         >
           {editingField === 'translated' ? (
             <input
@@ -365,7 +409,8 @@ const SubtitleTableRow = memo(
                     )}
                   </button>
                   <span
-                    title={`${entry.audio_duration?.toFixed(2) ?? '?'}s · ${entry.timing_quality || 'ok'}`}
+                    ref={dubDurationTooltipRef}
+                    data-tooltip-lazy="1"
                     className="text-[10.5px] font-mono tabular-nums"
                     style={{
                       color:
@@ -973,16 +1018,7 @@ export const SubtitleTableView = memo(({
             >
               {visibleEntries.map((entry) => {
                 const cleanupCandidate = cleanupCandidatesByRow?.get(entry.index);
-                const cleanupTitle = cleanupCandidate
-                  ? t(`subtitles.cleanupReason.${cleanupCandidate.reason}`, {
-                      detail: cleanupCandidate.detail || cleanupCandidate.pattern,
-                    })
-                  : undefined;
                 const rowQaIssues = qaIssuesByRow?.get(entry.index);
-                const qaTitle =
-                  rowQaIssues && rowQaIssues.length > 0
-                    ? rowQaIssues.map((issue) => describeSubtitleQaIssue(issue, t)).join('\n')
-                    : undefined;
                 const isEditingRow = editingCell?.index === entry.index;
 
                 return (
@@ -999,8 +1035,8 @@ export const SubtitleTableView = memo(({
                     editValue={isEditingRow ? editValue : ''}
                     editInputRef={editInputRef}
                     rowIssues={rowQaIssues}
-                    qaTitle={qaTitle}
-                    cleanupTitle={cleanupTitle}
+                    cleanupCandidate={cleanupCandidate}
+                    translateLabel={t}
                     noTranslationLabel={t('subtitles.noTranslationPlaceholder', {
                       defaultValue: '(no translation)',
                     })}

@@ -17,7 +17,12 @@ import type { AppSettings } from '../../types';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
-import { DropzoneCard, soundEffects, type DropzoneStatusMessage } from '../../shared-ui';
+import {
+  DropzoneCard,
+  soundEffects,
+  usePathDropTarget,
+  type DropzoneStatusMessage,
+} from '../../shared-ui';
 import { exportPluginConfigs, parsePluginConfigsBackup } from '../../utils/pluginSchemas';
 
 export interface PluginHeaderDropzoneProps {
@@ -71,69 +76,11 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const processFiles = async (files: File[]) => {
-    setIsProcessing(true);
-    setStatusMessage(null);
-
-    const installedNames: string[] = [];
-    let importedConfigsCount = 0;
-    const errors: string[] = [];
-
-    for (const file of files) {
-      const lowerName = file.name.toLowerCase();
-
-      if (lowerName.endsWith('.json')) {
-        try {
-          const text = await file.text();
-          const parsed = parsePluginConfigsBackup(text);
-          if (parsed && Object.keys(parsed).length > 0) {
-            const currentConfigs = { ...(settings.plugin_configs || {}) };
-            const merged = { ...currentConfigs, ...parsed };
-            onUpdateSettings({
-              ...settings,
-              plugin_configs: merged,
-            });
-            importedConfigsCount += Object.keys(parsed).length;
-            soundEffects.playSuccessChime();
-          } else {
-            errors.push(`${file.name}: ${t('plugin.importError')}`);
-          }
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`${file.name}: ${msg}`);
-        }
-        continue;
-      }
-
-      if (lowerName.endsWith('.dll') || lowerName.endsWith('.js')) {
-        try {
-          const localPath = (file as unknown as { path?: string }).path;
-          let fileBytes: number[] | undefined;
-
-          if (!localPath) {
-            const buffer = await file.arrayBuffer();
-            fileBytes = Array.from(new Uint8Array(buffer));
-          }
-
-          const res = await api.installPluginFile(file.name, fileBytes, localPath);
-          installedNames.push(res.file_name);
-          logger.info('PluginDropzone', `Installed plugin: ${res.file_name} -> ${res.destination_path}`);
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`${file.name}: ${msg}`);
-          logger.error('PluginDropzone', `Plugin installation failed: ${file.name}`, msg);
-        }
-      } else {
-        errors.push(
-          `${file.name}: ${t('plugin.installError', {
-            error: t('plugin.onlySupportedExtensions', {
-              defaultValue: 'Only .dll, .js, .json files are supported',
-            }),
-          })}`
-        );
-      }
-    }
-
+  const finalizeDropResult = (
+    installedNames: string[],
+    importedConfigsCount: number,
+    errors: string[]
+  ) => {
     setIsProcessing(false);
 
     if (installedNames.length > 0) {
@@ -161,6 +108,137 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
       });
     }
   };
+
+  const applyConfigJsonText = (
+    fileName: string,
+    text: string,
+    errors: string[]
+  ): number => {
+    try {
+      const parsed = parsePluginConfigsBackup(text);
+      if (parsed && Object.keys(parsed).length > 0) {
+        const currentConfigs = { ...(settings.plugin_configs || {}) };
+        const merged = { ...currentConfigs, ...parsed };
+        onUpdateSettings({
+          ...settings,
+          plugin_configs: merged,
+        });
+        soundEffects.playSuccessChime();
+        return Object.keys(parsed).length;
+      }
+      errors.push(`${fileName}: ${t('plugin.importError')}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${fileName}: ${msg}`);
+    }
+    return 0;
+  };
+
+  const unsupportedExtensionError = (fileName: string) =>
+    `${fileName}: ${t('plugin.installError', {
+      error: t('plugin.onlySupportedExtensions', {
+        defaultValue: 'Only .dll, .js, .json files are supported',
+      }),
+    })}`;
+
+  const processFiles = async (files: File[]) => {
+    setIsProcessing(true);
+    setStatusMessage(null);
+
+    const installedNames: string[] = [];
+    let importedConfigsCount = 0;
+    const errors: string[] = [];
+
+    for (const file of files) {
+      const lowerName = file.name.toLowerCase();
+
+      if (lowerName.endsWith('.json')) {
+        try {
+          const text = await file.text();
+          importedConfigsCount += applyConfigJsonText(file.name, text, errors);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${file.name}: ${msg}`);
+        }
+        continue;
+      }
+
+      if (lowerName.endsWith('.dll') || lowerName.endsWith('.js')) {
+        try {
+          const localPath = (file as unknown as { path?: string }).path;
+          let fileBytes: number[] | undefined;
+
+          if (!localPath) {
+            const buffer = await file.arrayBuffer();
+            fileBytes = Array.from(new Uint8Array(buffer));
+          }
+
+          const res = await api.installPluginFile(file.name, fileBytes, localPath);
+          installedNames.push(res.file_name);
+          logger.info('PluginDropzone', `Installed plugin: ${res.file_name} -> ${res.destination_path}`);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${file.name}: ${msg}`);
+          logger.error('PluginDropzone', `Plugin installation failed: ${file.name}`, msg);
+        }
+      } else {
+        errors.push(unsupportedExtensionError(file.name));
+      }
+    }
+
+    finalizeDropResult(installedNames, importedConfigsCount, errors);
+  };
+
+  const processDroppedPaths = async (paths: string[]) => {
+    if (paths.length === 0) return;
+    setIsProcessing(true);
+    setStatusMessage(null);
+
+    const installedNames: string[] = [];
+    let importedConfigsCount = 0;
+    const errors: string[] = [];
+
+    for (const filePath of paths) {
+      const fileName = filePath.split(/[\\/]/).pop() || filePath;
+      const lowerName = fileName.toLowerCase();
+
+      if (lowerName.endsWith('.json')) {
+        try {
+          const { readTextFile } = await import('@tauri-apps/plugin-fs');
+          const text = await readTextFile(filePath);
+          importedConfigsCount += applyConfigJsonText(fileName, text, errors);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${fileName}: ${msg}`);
+        }
+        continue;
+      }
+
+      if (lowerName.endsWith('.dll') || lowerName.endsWith('.js')) {
+        try {
+          const res = await api.installPluginFile(fileName, undefined, filePath);
+          installedNames.push(res.file_name);
+          logger.info('PluginDropzone', `Installed plugin: ${res.file_name} -> ${res.destination_path}`);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${fileName}: ${msg}`);
+          logger.error('PluginDropzone', `Plugin installation failed: ${fileName}`, msg);
+        }
+      } else {
+        errors.push(unsupportedExtensionError(fileName));
+      }
+    }
+
+    finalizeDropResult(installedNames, importedConfigsCount, errors);
+  };
+
+  const { dropRef: nativeDropRef, isDragOver: isNativeDragOver } = usePathDropTarget({
+    disabled: isProcessing,
+    priority: 15,
+    onDropPaths: (paths) => {
+      void processDroppedPaths(paths);
+    },
+  });
 
   const handleExportConfigs = () => {
     try {
@@ -216,7 +294,11 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
   };
 
   return (
-    <DropzoneCard
+    <div
+      ref={nativeDropRef}
+      className={isNativeDragOver ? 'rounded-2xl ring-2 ring-[var(--accent)]/45' : undefined}
+    >
+      <DropzoneCard
       title={t('plugin.pluginTitle')}
       description={t('plugin.pluginHeaderDesc')}
       headerHint={t('plugin.dropHint')}
@@ -430,7 +512,8 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
         onChange={handleImportJsonFile}
         className="hidden"
       />
-    </DropzoneCard>
+      </DropzoneCard>
+    </div>
   );
 };
 

@@ -28,7 +28,7 @@ import {
   Images,
   Upload,
 } from 'lucide-react';
-import { LocaleFlagIcon, lazyWithRetry } from '../../shared-ui';
+import { LocaleFlagIcon, lazyWithRetry, usePathDropTarget } from '../../shared-ui';
 import { logger } from '../../services/logger';
 import type {
   AppSettings,
@@ -90,6 +90,7 @@ import { useOcrTaskQueue } from './useOcrTaskQueue';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 import {
   extractImageFilesFromTransfer,
+  loadImageFilesFromPaths,
   readImageFileAsDataUrl,
   stripDataUrlPrefix,
 } from '../../utils/imageClipboard';
@@ -1274,48 +1275,6 @@ export const OcrView = memo(({
     transcribeAudioFileRef.current = transcribeAudioFile;
   }, [toggleVoiceRecording, handleStart, handleTranslateClipboardNow, transcribeAudioFile]);
 
-  // Accept dragged-and-dropped audio files via Tauri native drag-drop paths when OCR tab is visible
-  useEffect(() => {
-    const AUDIO_EXT_RE = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff|webm)$/i;
-    const lifecycle = { mounted: true, unlisten: null as (() => void) | null };
-
-    const bindAudioDrop = async () => {
-      try {
-        const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-        const webview = getCurrentWebview();
-        if (!webview || typeof webview.onDragDropEvent !== 'function') return;
-        const unlisten = await webview.onDragDropEvent((event) => {
-          if (!lifecycle.mounted || showBatchModal) return;
-          if (!editorsContainerRef.current || editorsContainerRef.current.offsetParent === null) {
-            return;
-          }
-          const payload = event.payload;
-          if (payload.type === 'drop' && Array.isArray(payload.paths) && payload.paths.length > 0) {
-            const audioPaths = payload.paths.filter((p) => AUDIO_EXT_RE.test(p));
-            if (audioPaths.length === 0) return;
-            for (const audioPath of audioPaths) {
-              const name = audioPath.split(/[\\/]/).pop() || audioPath;
-              void enqueueTask('ocr_rerun', name, () => transcribeAudioFileRef.current(audioPath));
-            }
-          }
-        });
-        if (lifecycle.mounted) {
-          lifecycle.unlisten = unlisten;
-        } else {
-          unlisten();
-        }
-      } catch {
-        // Non-Tauri browser preview ignores native path drop
-      }
-    };
-
-    void bindAudioDrop();
-    return () => {
-      lifecycle.mounted = false;
-      lifecycle.unlisten?.();
-    };
-  }, [enqueueTask, showBatchModal]);
-
   const handleToggleVoiceRecordingStable = useCallback(() => {
     toggleVoiceRecordingRef.current();
   }, []);
@@ -1484,8 +1443,32 @@ export const OcrView = memo(({
     return () => window.removeEventListener('paste', handlePaste);
   }, [showBatchModal, handleProcessPastedOrDroppedImages]);
 
+  const { dropRef: nativeDropRef, isDragOver: isNativeDragOver } = usePathDropTarget({
+    disabled: showBatchModal,
+    priority: 5,
+    onDropPaths: (paths) => {
+      const audioExtRe = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aif|aiff|webm)$/i;
+      const audioPaths = paths.filter((p) => audioExtRe.test(p));
+      for (const audioPath of audioPaths) {
+        const name = audioPath.split(/[\\/]/).pop() || audioPath;
+        void enqueueTask('ocr_rerun', name, () => transcribeAudioFileRef.current(audioPath));
+      }
+      void (async () => {
+        try {
+          const imageFiles = await loadImageFilesFromPaths(paths);
+          if (imageFiles.length > 0) {
+            await handleProcessPastedOrDroppedImages(imageFiles);
+          }
+        } catch (err) {
+          logger.error('OCR', 'Failed to read dropped image paths', err);
+        }
+      })();
+    },
+  });
+
   return (
     <div
+      ref={nativeDropRef}
       data-testid="ocr-view-root"
       onDragEnter={(e) => {
         if (showBatchModal) return;
@@ -1523,7 +1506,7 @@ export const OcrView = memo(({
       className="relative flex flex-col h-full overflow-y-auto p-3 gap-2.5"
     >
       {/* Drag & Drop Image Overlay */}
-      {isImageDragOver && (
+      {(isImageDragOver || isNativeDragOver) && (
         <div
           data-testid="ocr-image-drop-overlay"
           className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center bg-[var(--bg)]/80 backdrop-blur-xs p-6"
