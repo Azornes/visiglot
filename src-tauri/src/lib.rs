@@ -683,6 +683,7 @@ pub fn run() {
             commands::runtime_commands::prune_runtime_model_cache,
             commands::runtime_commands::runtime_model_catalog,
             commands::runtime_commands::start_runtime_model_download,
+            commands::runtime_commands::install_transcribe_runtime,
             commands::runtime_commands::runtime_model_download_status,
             commands::runtime_commands::cancel_runtime_model_download,
             commands::runtime_commands::delete_runtime_model,

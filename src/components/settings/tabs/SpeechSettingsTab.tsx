@@ -152,7 +152,14 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     activeProviderLower === 'local_gguf' ||
     activeProviderLower === 'localgguf' ||
     activeProviderLower === 'transcribe_cpp' ||
-    activeProviderLower === 'plugin:local_gguf';
+    activeProviderLower === 'plugin:local_gguf' ||
+    mcStatus.descriptor?.runtimeLabel === 'transcribe.cpp';
+
+  const ggufInspectRef =
+    (formData.speech.runtime_model || '').trim() ||
+    mcStatus.descriptor?.defaultModelRef ||
+    (formData.speech.local_asr_model || '').trim() ||
+    undefined;
 
   useEffect(() => {
     if (!isLocalGgufProvider) {
@@ -160,7 +167,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     }
     let active = true;
     void api
-      .inspectLocalGgufModel(formData.speech.local_asr_model || undefined)
+      .inspectLocalGgufModel(ggufInspectRef)
       .then((meta) => {
         if (active) setGgufMeta(meta);
       })
@@ -170,7 +177,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     return () => {
       active = false;
     };
-  }, [isLocalGgufProvider, formData.speech.local_asr_model]);
+  }, [isLocalGgufProvider, ggufInspectRef]);
 
   const effectiveGgufMeta = isLocalGgufProvider ? ggufMeta : null;
 

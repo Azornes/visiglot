@@ -470,6 +470,10 @@ export const api = {
     return await invoke('start_runtime_model_download', { request });
   },
 
+  async installTranscribeRuntime(): Promise<boolean> {
+    return await invoke<boolean>('install_transcribe_runtime');
+  },
+
   async getRuntimeModelDownloadStatus(
     jobId: string
   ): Promise<import('../types').RuntimeBackendJobStatus> {

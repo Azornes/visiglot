@@ -33,9 +33,21 @@ export interface ModelInventoryGroup {
   loadedCount: number;
 }
 
+const TRANSCRIBE_CPP_BACKENDS = new Set([
+  'whisper',
+  'parakeet',
+  'cohere-transcribe',
+  'canary',
+  'nemotron-asr',
+  'voxtral',
+]);
+
 export function getBackendRuntimeRequirement(backend: string): ModelRuntimeRequirement {
   const normalized = backend.trim().toLowerCase();
-  if (normalized === 'whisper') return 'transcribe_cpp';
+  const backendsMap = (sharedCatalog as { backends?: Record<string, { runtime?: string }> }).backends ?? {};
+  if (backendsMap[normalized]?.runtime === 'transcribe_cpp' || TRANSCRIBE_CPP_BACKENDS.has(normalized)) {
+    return 'transcribe_cpp';
+  }
   return 'audiocpp';
 }
 
@@ -244,6 +256,11 @@ export function isSecondaryModelVariant(
 const BACKEND_DISPLAY_ORDER = [
   'qwen3-asr',
   'whisper',
+  'parakeet',
+  'cohere-transcribe',
+  'canary',
+  'nemotron-asr',
+  'voxtral',
   'crisperwhisper',
   'qwen3-forced-aligner',
   'dots-tts',

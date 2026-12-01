@@ -1,5 +1,5 @@
-mod download;
-mod downloader;
+pub(crate) mod download;
+pub(crate) mod downloader;
 pub mod integrity;
 mod status;
 pub mod types;

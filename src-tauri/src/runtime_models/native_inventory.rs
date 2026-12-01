@@ -554,9 +554,25 @@ fn find_catalog_requirements(
     (None, None, false)
 }
 
+fn is_transcribe_cpp_catalog_backend(catalog: &CatalogFile, backend: &str) -> bool {
+    if matches!(
+        backend,
+        "whisper" | "cohere-transcribe" | "parakeet" | "canary" | "nemotron-asr" | "voxtral"
+    ) {
+        return true;
+    }
+    catalog
+        .backends
+        .get(backend)
+        .and_then(|meta| meta.runtime.as_deref())
+        .is_some_and(|rt| rt == "transcribe_cpp")
+}
+
 fn default_package_for_backend(catalog: &CatalogFile, backend: &str) -> String {
+    if is_transcribe_cpp_catalog_backend(catalog, backend) {
+        return "transcribe.cpp".to_string();
+    }
     match backend {
-        "whisper" => "transcribe.cpp".to_string(),
         "audiocpp"
         | "dots-tts"
         | "fish-speech"
@@ -578,9 +594,12 @@ pub fn is_backend_runtime_available(
     audiocpp_installed: bool,
     transcribe_installed: bool,
 ) -> bool {
+    let catalog = load_catalog();
+    if is_transcribe_cpp_catalog_backend(&catalog, backend) {
+        return transcribe_installed;
+    }
     match backend {
         "gemini-api" => true,
-        "whisper" => transcribe_installed,
         "qwen3-asr" => audiocpp_installed || transcribe_installed,
         _ => audiocpp_installed,
     }
@@ -603,9 +622,9 @@ fn find_transcribe_gguf_for_ref(
     if trimmed.is_empty() {
         return None;
     }
+    let norm = trimmed.to_ascii_lowercase();
     let candidate_filename = match backend {
         "whisper" => {
-            let norm = trimmed.to_ascii_lowercase();
             if norm.contains("turbo") {
                 resolve_local_gguf_filename("whisper-large-v3-turbo")
             } else if norm == "small" || norm.ends_with("-small") || norm.contains("whisper-small") {
@@ -614,8 +633,18 @@ fn find_transcribe_gguf_for_ref(
                 return None;
             }
         }
+        "cohere-transcribe" => resolve_local_gguf_filename("cohere-transcribe-03-2026"),
+        "parakeet" => {
+            if norm.contains("tdt") || norm.contains("0.6b") {
+                resolve_local_gguf_filename("parakeet-tdt-0.6b-v3")
+            } else {
+                resolve_local_gguf_filename("parakeet-ultra")
+            }
+        }
+        "canary" => resolve_local_gguf_filename("canary-1b-v2"),
+        "nemotron-asr" => resolve_local_gguf_filename("nemotron-3.5-asr-streaming-0.6b"),
+        "voxtral" => resolve_local_gguf_filename("Voxtral-Mini-4B-Realtime-2602"),
         "qwen3-asr" => {
-            let norm = trimmed.to_ascii_lowercase();
             if norm.contains("1.7b") {
                 resolve_local_gguf_filename("Qwen3-ASR-1.7B")
             } else if norm.contains("0.6b") || norm == "qwen3-asr" {
@@ -1251,6 +1280,17 @@ mod tests {
         assert_eq!(whisper_med.repo_id, "handy-computer/whisper-medium-gguf");
         assert_eq!(whisper_med.repo_file_path, "whisper-medium-Q8_0.gguf");
         assert_eq!(whisper_med.target_dir_name, "transcribe");
+
+        let parakeet = resolve_gguf_download_spec("parakeet", "parakeet-ultra").expect("parakeet ultra");
+        assert_eq!(parakeet.repo_id, "handy-computer/parakeet-ultra-gguf");
+        assert_eq!(parakeet.repo_file_path, "parakeet-ultra-Q8_0.gguf");
+        assert_eq!(parakeet.target_dir_name, "transcribe");
+
+        let cohere =
+            resolve_gguf_download_spec("cohere-transcribe", "cohere-transcribe-03-2026")
+                .expect("cohere spec");
+        assert_eq!(cohere.repo_id, "handy-computer/cohere-transcribe-03-2026-gguf");
+        assert_eq!(cohere.target_dir_name, "transcribe");
 
         let temp = tempfile::tempdir().expect("temp dir");
         let models_root = temp.path().join("models");

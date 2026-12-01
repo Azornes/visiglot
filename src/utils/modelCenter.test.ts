@@ -152,11 +152,20 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.equal(getBackendRuntimeRequirement('fish-speech'), 'audiocpp');
   assert.equal(getBackendRuntimeRequirement('voxcpm'), 'audiocpp');
   assert.equal(getBackendRuntimeRequirement('whisper'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('parakeet'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('cohere-transcribe'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('canary'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('nemotron-asr'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('voxtral'), 'transcribe_cpp');
 
   const audiocppGroup = groups.find((g) => g.backend === 'audiocpp');
   const fishGroup = groups.find((g) => g.backend === 'fish-speech');
+  const parakeetGroup = groups.find((g) => g.backend === 'parakeet');
   assert.ok(audiocppGroup);
   assert.ok(fishGroup);
+  assert.ok(parakeetGroup);
+  assert.equal(parakeetGroup.runtimeKind, 'transcribe_cpp');
+  assert.equal(parakeetGroup.primaryItems.length, 2);
   assert.equal(audiocppGroup.runtimeKind, 'audiocpp');
   assert.equal(qwenGroup.runtimeKind, 'audiocpp');
   assert.equal(fishGroup.runtimeKind, 'audiocpp');
