@@ -51,18 +51,6 @@ impl<E: Default> DynamicExtensionManager<E> {
         self.store.reload()
     }
 
-    pub fn install(
-        &self,
-        manifest_json: &str,
-        script_code: &str,
-    ) -> Result<DynamicExtensionInfo, String> {
-        self.store.install(manifest_json, script_code)
-    }
-
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.store.delete(id)
-    }
-
     pub fn engine(&self) -> &E {
         &self.engine
     }
@@ -82,12 +70,8 @@ mod tests {
     #[test]
     fn test_dynamic_extension_manager_lifecycle() {
         let temp_dir = std::env::temp_dir().join(format!("visiglot_mgr_test_{}", uuid::Uuid::new_v4()));
-        let _ = std::fs::create_dir_all(&temp_dir);
-
-        let mgr: DynamicExtensionManager<DummyEngine> =
-            DynamicExtensionManager::init_with_dir("test_cat", temp_dir.clone(), 5).unwrap();
-
-        assert_eq!(mgr.list().len(), 0);
+        let plugin_dir = temp_dir.join("mock_plugin");
+        let _ = std::fs::create_dir_all(&plugin_dir);
 
         let manifest = r#"{
             "id": "mock_plugin",
@@ -98,21 +82,19 @@ mod tests {
             "enabled": true
         }"#;
         let script = "export default { run() { return 'ok'; } };";
+        std::fs::write(plugin_dir.join("manifest.json"), manifest).unwrap();
+        std::fs::write(plugin_dir.join("provider.js"), script).unwrap();
 
-        let installed = mgr.install(manifest, script).expect("Install should succeed");
-        assert_eq!(installed.id, "mock_plugin");
+        let mgr: DynamicExtensionManager<DummyEngine> =
+            DynamicExtensionManager::init_with_dir("test_cat", temp_dir.clone(), 5).unwrap();
+
         assert_eq!(mgr.list().len(), 1);
-
         assert!(mgr.get_provider("mock_plugin").is_some());
         assert_eq!(mgr.get_enabled_providers().len(), 1);
 
         let toggled = mgr.toggle_enabled("mock_plugin", false).expect("Toggle should succeed");
         assert!(!toggled);
         assert_eq!(mgr.get_enabled_providers().len(), 0);
-
-        let deleted = mgr.delete("mock_plugin");
-        assert!(deleted.is_ok());
-        assert_eq!(mgr.list().len(), 0);
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

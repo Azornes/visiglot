@@ -39,18 +39,6 @@ impl DynamicTranslatorManager {
         self.inner.toggle_enabled(id, enabled)
     }
 
-    pub fn install(
-        &self,
-        manifest_json: &str,
-        script_code: &str,
-    ) -> Result<DynamicExtensionInfo, String> {
-        self.inner.install(manifest_json, script_code)
-    }
-
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        self.inner.delete(id)
-    }
-
     pub fn reload(&self) -> Result<usize, String> {
         self.inner.reload()
     }
@@ -323,40 +311,6 @@ mod tests {
         assert!(list.iter().any(|t| t.id == "transmart"));
 
         let _ = std::fs::remove_dir_all(temp_dir);
-    }
-
-    #[test]
-    fn test_manager_install_and_delete() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let temp_dir = std::env::temp_dir().join(format!("test_ext_install_{nonce}"));
-        let mgr = DynamicTranslatorManager::init_with_dir(temp_dir.clone()).unwrap();
-
-        let manifest = r#"{
-            "id": "custom-mock",
-            "name": "Custom Mock Translator",
-            "version": "1.0.0",
-            "enabled": true
-        }"#;
-        let script = r#"
-        export default {
-            async translate(text) { return "Mock: " + text; }
-        };
-        "#;
-
-        let installed = mgr.install(manifest, script);
-        assert!(installed.is_ok());
-        assert_eq!(installed.unwrap().id, "custom-mock");
-
-        assert!(mgr.get_translator("custom-mock").is_some());
-
-        let deleted = mgr.delete("custom-mock");
-        assert!(deleted.is_ok());
-        assert!(mgr.get_translator("custom-mock").is_none());
-
-        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
     #[tokio::test]

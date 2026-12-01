@@ -25,6 +25,7 @@ import {
   FUZZY_CACHE_SCENARIOS,
   HYBRID_COMBO_PRESETS,
   ensureMeasuredBenchmarkDataLoaded,
+  isMeasuredBenchmarkDataLoaded,
   evaluateOverlayAndGhosting,
   evaluateTranslationSample,
   getTopEnginesForUseCase,
@@ -142,11 +143,19 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
         });
       }
     }
-    void ensureMeasuredBenchmarkDataLoaded().then(() => {
-      if (lifecycle.cancelled) return;
-      setCatalogRevision((r) => r + 1);
-      setLiveSummary(runLocalBenchmarkSuite('GoogleFree'));
-    });
+    if (isMeasuredBenchmarkDataLoaded()) {
+      Promise.resolve().then(() => {
+        if (lifecycle.cancelled) return;
+        setCatalogRevision((r) => r + 1);
+        setLiveSummary(runLocalBenchmarkSuite('GoogleFree'));
+      });
+    } else {
+      void ensureMeasuredBenchmarkDataLoaded().then(() => {
+        if (lifecycle.cancelled) return;
+        setCatalogRevision((r) => r + 1);
+        setLiveSummary(runLocalBenchmarkSuite('GoogleFree'));
+      });
+    }
     Promise.all([
       api.reloadDynamicTranslators().catch(() => []),
       api.reloadDynamicOcrEngines().catch(() => []),

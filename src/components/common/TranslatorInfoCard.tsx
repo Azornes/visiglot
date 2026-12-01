@@ -156,7 +156,9 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
     void (async () => {
       try {
         const mod = await import('../../services/benchmarkEngine');
-        await mod.ensureMeasuredBenchmarkDataLoaded();
+        if (!mod.isMeasuredBenchmarkDataLoaded()) {
+          await mod.ensureMeasuredBenchmarkDataLoaded();
+        }
         if (!cancelled) {
           setBenchmark(mod.getTranslatorBenchmarkById(info.id));
         }

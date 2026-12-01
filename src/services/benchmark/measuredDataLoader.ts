@@ -32,7 +32,7 @@ export function onMeasuredBenchmarkDataLoaded(listener: () => void): () => void 
  * Deduplicates concurrent calls and notifies subscribers once hydrated.
  */
 export async function loadMeasuredBenchmarkData(): Promise<void> {
-  if (loaded) return;
+  if (isMeasuredBenchmarkDataLoaded()) return;
   if (!loadingPromise) {
     const loadPair =
       typeof window !== 'undefined'
