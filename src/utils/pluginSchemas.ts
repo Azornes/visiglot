@@ -906,31 +906,11 @@ function buildPluginDescriptors(): Record<string, PluginDescriptor> {
 }
 
 /**
- * Universal Plugin Schemas Registry.
- * Resolves localized labels/hints dynamically for the active i18n language.
+ * Returns all built-in plugin schema descriptors localized for the active i18n language.
  */
-export const PLUGIN_DESCRIPTORS: Record<string, PluginDescriptor> = new Proxy(
-  {} as Record<string, PluginDescriptor>,
-  {
-    get(_target, prop) {
-      if (typeof prop !== 'string') return undefined;
-      return buildPluginDescriptors()[prop];
-    },
-    has(_target, prop) {
-      if (typeof prop !== 'string') return false;
-      return prop in buildPluginDescriptors();
-    },
-    ownKeys() {
-      return Object.keys(buildPluginDescriptors());
-    },
-    getOwnPropertyDescriptor(_target, prop) {
-      if (typeof prop !== 'string') return undefined;
-      const value = buildPluginDescriptors()[prop];
-      if (!value) return undefined;
-      return { configurable: true, enumerable: true, value };
-    },
-  }
-);
+export function getAllPluginDescriptors(): Record<string, PluginDescriptor> {
+  return buildPluginDescriptors();
+}
 
 export interface PluginDisplayMeta {
   headerTitle: string;

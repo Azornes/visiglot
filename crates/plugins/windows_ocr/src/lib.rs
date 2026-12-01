@@ -44,8 +44,8 @@ impl WindowsOcrPlugin {
         }
 
         let requested_lang = self.config.language.trim();
-        if !requested_lang.is_empty() && !requested_lang.eq_ignore_ascii_case("auto") {
-            let hstr = HSTRING::from(requested_lang);
+        if let Some(bcp_lang) = resolve_windows_ocr_language(requested_lang) {
+            let hstr = HSTRING::from(bcp_lang.as_str());
             if let Ok(lang_obj) = Language::CreateLanguage(&hstr) {
                 if let Ok(true) = OcrEngine::IsLanguageSupported(&lang_obj) {
                     if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&lang_obj) {
@@ -255,9 +255,34 @@ pub fn create_translator() -> ROption<TranslatorEngineBox> {
     RNone
 }
 
+fn resolve_windows_ocr_language(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+        return None;
+    }
+    if trimmed.contains('-') {
+        return Some(trimmed.to_string());
+    }
+    let mapped = to_bcp47_code(trimmed);
+    if mapped.is_empty() {
+        Some(trimmed.to_string())
+    } else {
+        Some(mapped.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_resolve_windows_ocr_language_maps_bcp47() {
+        assert_eq!(resolve_windows_ocr_language(""), None);
+        assert_eq!(resolve_windows_ocr_language("auto"), None);
+        assert_eq!(resolve_windows_ocr_language("pl").as_deref(), Some("pl-PL"));
+        assert_eq!(resolve_windows_ocr_language("zh").as_deref(), Some("zh-CN"));
+        assert_eq!(resolve_windows_ocr_language("en-GB").as_deref(), Some("en-GB"));
+    }
 
     #[test]
     fn test_windows_ocr_plugin_init() {

@@ -5,6 +5,7 @@ import type {
 } from '../types/index.ts';
 import type { GroundTruthBlock, VisualBenchmarkScene } from './benchmarkEngine.ts';
 import type { HybridCropEvaluation } from './benchmarkMetrics.ts';
+import { levenshteinDistance } from './benchmark/pureMetrics.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Real Process RAM & CPU Telemetry (Point 1)
@@ -482,21 +483,8 @@ export function computeSpeechWerPct(recognized: string, reference: string): numb
   const b = isCjk ? Array.from(refClean.replace(/\s+/g, '')) : refClean.split(' ').filter(Boolean);
   if (b.length === 0) return 0;
 
-  let prev = new Int32Array(b.length + 1);
-  let curr = new Int32Array(b.length + 1);
-  for (let j = 0; j <= b.length; j++) prev[j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    curr[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-    }
-    const tmp = prev;
-    prev = curr;
-    curr = tmp;
-  }
-
-  return Math.min(100, Number(((prev[b.length] / b.length) * 100).toFixed(1)));
+  const dist = levenshteinDistance(a, b);
+  return Math.min(100, Number(((dist / b.length) * 100).toFixed(1)));
 }
 
 export interface SttSampleTrialResult {

@@ -66,8 +66,8 @@ pub fn try_synthesize_with_piper_cli(
     let piper_exe = crate::commands::find_piper_exe(&dir)?;
     let temp_wav = std::env::temp_dir().join(format!("visiglot_piper_{}.wav", uuid::Uuid::new_v4()));
 
-    let mut cmd = std::process::Command::new(&piper_exe);
-    cmd.args(&[
+    let mut cmd = crate::runtime_utils::background_path_command(&piper_exe);
+    cmd.args([
         "-m",
         onnx_path.to_str()?,
         "-c",
@@ -75,12 +75,6 @@ pub fn try_synthesize_with_piper_cli(
         "-f",
         temp_wav.to_str()?,
     ]);
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
 
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())

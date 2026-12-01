@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PLUGIN_DESCRIPTORS,
+  getAllPluginDescriptors,
   normalizePluginId,
   getPluginDescriptor,
   getPluginDisplayMeta,
@@ -39,7 +39,7 @@ const baseSettings = {
 } as unknown as AppSettings;
 
 test('all plugins with modelRequirement have canDownload enabled', () => {
-  for (const [id, desc] of Object.entries(PLUGIN_DESCRIPTORS)) {
+  for (const [id, desc] of Object.entries(getAllPluginDescriptors())) {
     const req = desc.capabilities?.modelRequirement;
     if (req) {
       assert.equal(

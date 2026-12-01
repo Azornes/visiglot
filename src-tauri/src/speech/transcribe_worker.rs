@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -394,7 +394,7 @@ impl LiveWorker {
         let exe = std::env::current_exe().map_err(|e| {
             WorkerCallError::WorkerLost(format!("Nie można odczytać ścieżki aplikacji: {e}"))
         })?;
-        let mut cmd = Command::new(&exe);
+        let mut cmd = crate::runtime_utils::background_path_command(&exe);
         cmd.arg(WORKER_FLAG);
         if force_cpu {
             cmd.arg(CPU_ONLY_FLAG);
@@ -402,13 +402,6 @@ impl LiveWorker {
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
 
         let mut child = cmd.spawn().map_err(|e| {
             WorkerCallError::WorkerLost(format!("Nie udało się uruchomić workera STT: {e}"))
