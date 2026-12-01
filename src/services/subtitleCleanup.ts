@@ -206,8 +206,8 @@ export function extractSubtitleProjectContext(
 }
 
 /**
- * Detects trailing subtitle blocks where timestamps suddenly jump backward (e.g., 0:22:26 -> 0:01:13)
- * for appended credits, title signs, or repeated single-character overlays.
+ * Detects trailing or segment-boundary subtitle blocks where timestamps suddenly jump backward
+ * (e.g. 0:21:36 -> 0:01:13) for appended credits, empty slots, or short title/sign characters.
  */
 export function detectOutroTimeJumpIndices(entries: readonly SubtitleEntry[]): Set<number> {
   const flagged = new Set<number>();
@@ -215,33 +215,76 @@ export function detectOutroTimeJumpIndices(entries: readonly SubtitleEntry[]): S
 
   const tailStartIdx = Math.floor(entries.length * 0.7);
   let maxEndMs = 0;
-  for (let i = 0; i < tailStartIdx; i++) {
-    if (entries[i].end_ms > maxEndMs) {
-      maxEndMs = entries[i].end_ms;
-    }
-  }
 
-  const jumpIndices: number[] = [];
-  for (let i = tailStartIdx; i < entries.length; i++) {
+  // Scan segment boundaries (even before 70% in multi-part/merged files) for huge >=3min backward resets
+  // containing short sign/credit runs (<= 8 chars or empty)
+  let i = 0;
+  while (i < entries.length) {
     const entry = entries[i];
     if (entry.end_ms > maxEndMs) {
       maxEndMs = entry.end_ms;
+      i++;
       continue;
     }
-    if (maxEndMs >= 120_000 && entry.start_ms + 60_000 < maxEndMs) {
-      jumpIndices.push(entry.index);
-    }
-  }
 
-  if (jumpIndices.length >= 2) {
-    for (const idx of jumpIndices) {
-      flagged.add(idx);
+    const isTail = i >= tailStartIdx;
+    const backwardDrop = maxEndMs - entry.start_ms;
+
+    if (!isTail && maxEndMs >= 180_000 && backwardDrop >= 180_000) {
+      // Collect contiguous short/empty sign block at this segment reset
+      const runIndices: number[] = [];
+      let nonEmptyShortCount = 0;
+      let j = i;
+      while (j < entries.length) {
+        const cur = entries[j];
+        if (cur.start_ms + 180_000 >= maxEndMs) break;
+        const normLen = normalizeCleanupText(cur.original_text).length;
+        if (normLen > 8) break;
+        runIndices.push(cur.index);
+        if (normLen > 0) nonEmptyShortCount++;
+        j++;
+      }
+      if (nonEmptyShortCount >= 2) {
+        for (const idx of runIndices) {
+          flagged.add(idx);
+        }
+        // Reset segment maxEndMs after the sign block so a subsequent merged episode is tracked fresh
+        maxEndMs = j < entries.length ? entries[j].end_ms : 0;
+        i = j;
+        continue;
+      }
+      // If a full second episode started here with normal dialogue (>8 chars), reset segment baseline
+      maxEndMs = entry.end_ms;
+      i++;
+      continue;
     }
-  } else if (jumpIndices.length === 1) {
-    const entry = entries.find((e) => e.index === jumpIndices[0]);
-    if (entry && normalizeCleanupText(entry.original_text).length <= 6) {
-      flagged.add(entry.index);
+
+    if (isTail && maxEndMs >= 120_000 && backwardDrop > 60_000) {
+      const tailJumpIndices: number[] = [];
+      for (let k = i; k < entries.length; k++) {
+        const cur = entries[k];
+        if (cur.end_ms > maxEndMs) {
+          maxEndMs = cur.end_ms;
+          continue;
+        }
+        if (cur.start_ms + 60_000 < maxEndMs) {
+          tailJumpIndices.push(cur.index);
+        }
+      }
+      if (tailJumpIndices.length >= 2) {
+        for (const idx of tailJumpIndices) {
+          flagged.add(idx);
+        }
+      } else if (tailJumpIndices.length === 1) {
+        const single = entries.find((e) => e.index === tailJumpIndices[0]);
+        if (single && normalizeCleanupText(single.original_text).length <= 6) {
+          flagged.add(single.index);
+        }
+      }
+      break;
     }
+
+    i++;
   }
 
   return flagged;
@@ -462,9 +505,20 @@ export function analyzeSubtitleCleanup(
       }
     }
 
-    // 3. Music / OP / ED lyrics (♪ / ♫) — only in intro/outro zones so mid-episode lines stay untouched
-    if (!candidate && isEdgeSection && !musicIgnored && isMusicLyricLine(rawOrig)) {
-      if (hasLearnedMusic && (musicBlock2Indices.has(entry.index) || isEdgeSection)) {
+    // 3. Music / OP / ED lyrics (♪ / ♫):
+    //    - Any contiguous >=3-line ♪ block is always song lyrics (works even in merged multi-part files)
+    //    - Learned music rules also catch 2-line blocks or single ♪ lines in intro/outro zones
+    if (!candidate && !musicIgnored && isMusicLyricLine(rawOrig)) {
+      if (musicBlock3Indices.has(entry.index)) {
+        candidate = {
+          entryIndex: entry.index,
+          reason: hasLearnedMusic ? 'learned_music' : 'music_lyrics',
+          ruleKind: 'music_lyrics',
+          pattern: 'music_lyrics',
+          scope: hasLearnedMusic ? hasLearnedMusic.scope : 'builtin',
+        };
+        summaryCounts.music += 1;
+      } else if (hasLearnedMusic && (musicBlock2Indices.has(entry.index) || isEdgeSection)) {
         candidate = {
           entryIndex: entry.index,
           reason: 'learned_music',
@@ -473,20 +527,11 @@ export function analyzeSubtitleCleanup(
           scope: hasLearnedMusic.scope,
         };
         summaryCounts.music += 1;
-      } else if (musicBlock3Indices.has(entry.index)) {
-        candidate = {
-          entryIndex: entry.index,
-          reason: 'music_lyrics',
-          ruleKind: 'music_lyrics',
-          pattern: 'music_lyrics',
-          scope: 'builtin',
-        };
-        summaryCounts.music += 1;
       }
     }
 
-    // 4. Trailing timestamp-jump block (credits / title signs appended at end of file)
-    if (!candidate && isEdgeSection && !outroIgnored && outroJumpIndices.has(entry.index)) {
+    // 4. Trailing / segment-boundary timestamp-jump block (credits / short title signs)
+    if (!candidate && !outroIgnored && outroJumpIndices.has(entry.index)) {
       candidate = {
         entryIndex: entry.index,
         reason: hasLearnedOutro ? 'learned_outro' : 'outro_time_jump',
