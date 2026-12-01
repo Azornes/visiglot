@@ -199,12 +199,6 @@ pub async fn open_logs_folder(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn get_logs_path(app: tauri::AppHandle) -> Result<String, String> {
-    let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
-    Ok(log_dir.to_string_lossy().to_string())
-}
-
-#[tauri::command]
 pub async fn get_system_diagnostics(app: tauri::AppHandle) -> Result<SystemDiagnostics, String> {
     let log_dir = app
         .path()

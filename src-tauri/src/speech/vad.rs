@@ -178,16 +178,6 @@ impl SmoothedVad {
         }
     }
 
-    pub fn with_offline_profile(inner_vad: Box<dyn VoiceActivityDetector>) -> Self {
-        let fs = inner_vad.frame_samples();
-        Self::new(
-            inner_vad,
-            frames_for_duration_ms(VAD_PREFILL_MS, fs),
-            frames_for_duration_ms(VAD_OFFLINE_HANGOVER_MS, fs),
-            frames_for_duration_ms(VAD_ONSET_MS, fs),
-        )
-    }
-
     fn mark_last_emitted(&mut self) {
         if let Some(frame) = self.frame_buffer.back_mut() {
             frame.emitted = true;
@@ -296,29 +286,6 @@ impl VoiceActivityDetector for SmoothedVad {
     }
 }
 
-/// Filters a whole 16 kHz mono buffer through `SmoothedVad`, returning only active speech frames
-/// (with pre-roll and hangover preserved).
-pub fn filter_speech_pcm(vad: &mut SmoothedVad, pcm: &[f32]) -> Result<Vec<f32>, String> {
-    let frame_len = vad.frame_samples();
-    let mut out = Vec::new();
-    let mut padded = vec![0.0f32; frame_len];
-
-    for chunk in pcm.chunks(frame_len) {
-        let frame: &[f32] = if chunk.len() == frame_len {
-            chunk
-        } else {
-            padded.fill(0.0);
-            padded[..chunk.len()].copy_from_slice(chunk);
-            &padded
-        };
-        if let VadFrame::Speech(samples) = vad.push_frame(frame)? {
-            out.extend_from_slice(samples);
-        }
-    }
-
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,9 +335,17 @@ mod tests {
 
     #[test]
     fn earshot_vad_rejects_digital_silence() {
-        let mut vad = SmoothedVad::with_offline_profile(Box::new(EarshotVad::new(0.5)));
-        let silence = vec![0.0f32; 16_000];
-        let out = filter_speech_pcm(&mut vad, &silence).unwrap();
-        assert!(out.is_empty());
+        let inner = Box::new(EarshotVad::new(0.5));
+        let fs = inner.frame_samples();
+        let mut vad = SmoothedVad::new(
+            inner,
+            frames_for_duration_ms(VAD_PREFILL_MS, fs),
+            frames_for_duration_ms(VAD_OFFLINE_HANGOVER_MS, fs),
+            frames_for_duration_ms(VAD_ONSET_MS, fs),
+        );
+        let silence = vec![0.0f32; fs];
+        for _ in 0..10 {
+            assert!(!vad.push_frame(&silence).unwrap().is_speech());
+        }
     }
 }

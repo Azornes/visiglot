@@ -390,12 +390,6 @@ export interface DictationHotkeyActionEvent {
   source: string;
 }
 
-export interface ChromeSpeechEvent {
-  type: 'started' | 'interim' | 'final' | 'error' | 'ended';
-  text?: string;
-  error?: string;
-}
-
 export interface FishReferenceSample {
   audio_path: string;
   prompt_text: string;
@@ -519,11 +513,6 @@ export interface ForcedAlignItem {
 
 export interface ForcedAlignResult {
   items: ForcedAlignItem[];
-  backend: string;
-}
-
-export interface AsrStatusResponse {
-  available: boolean;
   backend: string;
 }
 
@@ -882,11 +871,6 @@ export interface ScreenBounds {
   height: number;
 }
 
-export interface FullScreenCaptureResult {
-  bounds: ScreenBounds;
-  image_base64: string;
-}
-
 export interface MultiOcrResult {
   engine: string;
   success: boolean;
@@ -1129,18 +1113,6 @@ export interface PythonModelBackendInfo {
   cuda: boolean;
 }
 
-export interface BackendManifestItem {
-  backend: string;
-  displayName: string;
-  runtime: string;
-  capabilities: string[];
-  package: string;
-  available: boolean;
-  cuda: boolean;
-  modelCount: number;
-  external: boolean;
-}
-
 export interface PythonCudaMemoryStatus {
   available: boolean;
   device?: number | null;
@@ -1172,17 +1144,6 @@ export interface PythonBackendRuntimeStatus {
   lastStartedAt?: string | null;
   cudaMemory?: PythonCudaMemoryStatus | null;
   loadedModelDetails?: PythonLoadedModelInfo[];
-}
-
-export interface PythonEnvironmentReport {
-  pythonFound: boolean;
-  pythonExecutable?: string | null;
-  uvFound: boolean;
-  ffmpegAvailable: boolean;
-  ffprobeAvailable: boolean;
-  doctorOk: boolean;
-  doctor?: Record<string, unknown> | null;
-  message: string;
 }
 
 export interface PythonSetupStatus {

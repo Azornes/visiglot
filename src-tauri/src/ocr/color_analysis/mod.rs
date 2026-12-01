@@ -7,9 +7,7 @@ mod tests;
 use crate::ocr::trait_def::OcrStructuredResult;
 
 pub use heuristics::{
-    group_lines_into_blocks, is_action_or_vote_bar, is_badge_label, is_bullet_or_list_start,
-    is_filename_or_code_identifier, is_key_value_or_metadata_row, is_likely_header,
-    is_section_divider_or_marker, is_user_metadata_header,
+    is_action_or_vote_bar, is_key_value_or_metadata_row, is_user_metadata_header,
 };
 pub use sampling::{
     analyze_image_colors, measure_block_typography_from_image, MeasuredTypography,

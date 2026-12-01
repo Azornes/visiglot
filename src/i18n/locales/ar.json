@@ -1541,6 +1541,9 @@
     "ttsGeminiApiKeyHelp": "يُحفظ محلياً في إعداداتك فقط ولا يُضمّن أبداً في تصدير مشاريع الدبلجة.",
     "ttsGeminiVoiceLabel": "صوت Gemini واللغة",
     "ttsGeminiLanguageCodeLabel": "الصوت الافتراضي (مثل Kore أو Puck) ورمز اللغة الاختياري BCP-47.",
+    "ttsGeminiModelLabel": "نموذج Gemini TTS",
+    "ttsGeminiModelDesc": "معرّف نموذج توليد الكلام Gemini (حدّث القائمة من API باستخدام مفتاحك).",
+    "ttsGeminiFetchModelsTitle": "جلب نماذج Gemini TTS المتوفرة",
     "ttsCustomModelOption": "معرّف مخصص / مسار محلي...",
     "ttsAudiocppBackendShortLabel": "محرك الحساب",
     "ttsCpuExpertLayersShortLabel": "CPU MoE (0–40)",
@@ -3467,11 +3470,6 @@
     "waitingSelection": "بانتظار النص المحدد ({{hotkey}})...",
     "addGlossaryBtn": "+ المسرد",
     "addGlossaryTooltip": "إضافة هذا المصطلح إلى مسرد المصطلحات"
-  },
-  "screenSelector": {
-    "cancelEsc": "ESC / إلغاء",
-    "instruction": "اسحب بزر الفأرة الأيسر لتحديد منطقة.",
-    "modeLabel": "وضع التحديد:"
   },
   "textHooker": {
     "antiCheatBadge": "{{name}} (يوصى بـ OCR)",

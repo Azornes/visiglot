@@ -1541,6 +1541,9 @@
     "ttsGeminiApiKeyHelp": "Stored locally in your settings and never included in exported dubbing projects.",
     "ttsGeminiVoiceLabel": "Gemini Voice & Language",
     "ttsGeminiLanguageCodeLabel": "Default prebuilt voice (e.g. Kore, Puck) and optional BCP-47 language override.",
+    "ttsGeminiModelLabel": "Gemini TTS Model",
+    "ttsGeminiModelDesc": "Gemini speech synthesis model ID (refresh from API using your key).",
+    "ttsGeminiFetchModelsTitle": "Fetch available Gemini TTS models",
     "ttsCustomModelOption": "Custom ID / local path...",
     "ttsAudiocppBackendShortLabel": "Compute Backend",
     "ttsCpuExpertLayersShortLabel": "CPU MoE (0–40)",
@@ -3467,11 +3470,6 @@
     "waitingSelection": "Waiting for selected text ({{hotkey}})...",
     "addGlossaryBtn": "+ Glossary",
     "addGlossaryTooltip": "Add this term to RPG Glossary"
-  },
-  "screenSelector": {
-    "cancelEsc": "ESC / Cancel",
-    "instruction": "Drag with the left mouse button to select an area.",
-    "modeLabel": "Selection Mode:"
   },
   "textHooker": {
     "antiCheatBadge": "{{name}} (OCR Recommended)",

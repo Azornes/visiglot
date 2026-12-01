@@ -8,16 +8,14 @@ use crate::audiocpp::{AudioCppSetupState, AudioCppState};
 use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::SettingsManager;
 use crate::runtime_models::native_inventory::{
-    native_backend_list, native_backend_manifest, native_delete_hf_cache_model,
-    native_model_cache_summary, native_model_catalog, native_model_inventory,
-    native_prune_hf_cache, native_runtime_status, resolve_gguf_download_spec,
-    resolve_hf_hub_cache_root, resolve_hf_repo_id,
+    native_delete_hf_cache_model, native_model_cache_summary, native_model_catalog,
+    native_model_inventory, native_prune_hf_cache, native_runtime_status,
+    resolve_gguf_download_spec, resolve_hf_hub_cache_root, resolve_hf_repo_id,
 };
 use crate::runtime_models::{
-    self, AsrBackend, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest,
-    NativeHfDownloadState, PythonBackendJobStart, PythonBackendJobStatus,
-    PythonBackendManifestItem, PythonBackendRuntimeStatus, PythonBackendStatus,
-    PythonModelBackendInfo, PythonModelCacheSummary, PythonModelCatalogItem,
+    self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, NativeHfDownloadState,
+    PythonBackendJobStart, PythonBackendJobStatus, PythonBackendRuntimeStatus,
+    PythonBackendStatus, PythonModelCacheSummary, PythonModelCatalogItem,
     PythonModelInventoryItem, PythonModelOperationResult, PythonSetupStatus,
 };
 use crate::runtime_utils::{background_command, command_succeeds};
@@ -28,13 +26,6 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{Emitter, State};
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AsrStatusResponse {
-    pub available: bool,
-    pub backend: String,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,34 +148,6 @@ fn runtime_capabilities(
 }
 
 #[tauri::command]
-pub(crate) fn list_runtime_model_backends(
-    audiocpp_state: State<'_, AudioCppState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
-) -> Result<Vec<PythonModelBackendInfo>, String> {
-    let (audiocpp_installed, _, transcribe_installed, cuda_available) =
-        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
-    Ok(native_backend_list(
-        audiocpp_installed,
-        transcribe_installed,
-        cuda_available,
-    ))
-}
-
-#[tauri::command]
-pub(crate) fn runtime_backend_manifest(
-    audiocpp_state: State<'_, AudioCppState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
-) -> Result<Vec<PythonBackendManifestItem>, String> {
-    let (audiocpp_installed, _, transcribe_installed, cuda_available) =
-        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
-    Ok(native_backend_manifest(
-        audiocpp_installed,
-        transcribe_installed,
-        cuda_available,
-    ))
-}
-
-#[tauri::command]
 pub(crate) async fn runtime_model_backend_status(
     audiocpp_state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
@@ -209,15 +172,6 @@ pub(crate) async fn stop_model_backend(
     get_transcribe_supervisor().unload();
     let _ = audiocpp_state.inner().lock().map(|mut s| s.stop());
     Ok(true)
-}
-
-#[tauri::command]
-pub(crate) async fn cancel_model_jobs(
-    hf_downloader: State<'_, NativeHfDownloadState>,
-) -> Result<usize, String> {
-    let native_cancelled = hf_downloader.cancel_all();
-    get_transcribe_supervisor().cancel();
-    Ok(native_cancelled)
 }
 
 #[tauri::command]
@@ -728,76 +682,6 @@ pub(crate) async fn download_drama3_gguf(
         },
     );
     Ok(entry)
-}
-
-#[tauri::command]
-pub(crate) fn runtime_asr_status(
-    audiocpp_state: State<'_, AudioCppState>,
-    settings_manager: State<'_, Arc<SettingsManager>>,
-    backend: AsrBackend,
-) -> AsrStatusResponse {
-    let (audiocpp_installed, _, transcribe_installed, _) =
-        runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
-    let (search_dirs, hf_hub_root) = audiocpp_state
-        .inner()
-        .lock()
-        .map(|s| (s.effective_search_dirs(), s.effective_hf_hub_root()))
-        .unwrap_or_else(|_| {
-            (
-                vec![settings_manager.app_data_dir().join("models")],
-                resolve_hf_hub_cache_root(None),
-            )
-        });
-
-    if backend.is_transcribe_cpp() {
-        let ready = transcribe_installed
-            && SpeechManager::resolve_runtime_gguf_for_asr(settings_manager.inner(), backend, "")
-                .is_ok();
-        return AsrStatusResponse {
-            available: ready,
-            backend: if ready {
-                format!("transcribe.cpp ({})", backend.model_name())
-            } else {
-                format!("transcribe.cpp {} GGUF missing", backend.model_name())
-            },
-        };
-    }
-
-    match backend {
-        AsrBackend::Qwen3Asr => {
-            let ac_ready = audiocpp_installed
-                && has_local_asr_model_in_dirs_with_hf(
-                    backend.model_name(),
-                    &search_dirs,
-                    hf_hub_root.as_deref(),
-                );
-            AsrStatusResponse {
-                available: ac_ready,
-                backend: if ac_ready {
-                    format!("audio.cpp ({})", backend.model_name())
-                } else {
-                    "qwen3-asr backend unavailable".to_string()
-                },
-            }
-        }
-        AsrBackend::CrisperWhisper => {
-            let ac_ready = audiocpp_installed
-                && has_local_asr_model_in_dirs_with_hf(
-                    backend.model_name(),
-                    &search_dirs,
-                    hf_hub_root.as_deref(),
-                );
-            AsrStatusResponse {
-                available: ac_ready,
-                backend: if ac_ready {
-                    "audio.cpp (crisperwhisper)".to_string()
-                } else {
-                    "crisperwhisper backend unavailable".to_string()
-                },
-            }
-        }
-        _ => unreachable!("transcribe.cpp backends handled above"),
-    }
 }
 
 #[tauri::command]

@@ -182,7 +182,11 @@ pub fn resolve_part_path(target: &Path) -> PathBuf {
 
 /// Returns the byte offset of an existing `.part` file for `Range: bytes=<offset>-`.
 pub fn compute_resume_offset(part_path: &Path) -> u64 {
-    fs::metadata(part_path).map(|m| m.len()).unwrap_or(0)
+    fs::metadata(part_path)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .unwrap_or(0)
 }
 
 /// Parses the total byte size from an HTTP `Content-Range: bytes start-end/total` header.

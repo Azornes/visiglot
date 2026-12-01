@@ -89,28 +89,6 @@ const DEFAULT_SYSTEM_FONT_FAMILIES: SystemFontFamily[] = [
   },
 ];
 
-const DEFAULT_LANGUAGE_TUPLES: [string, string][] = [
-  ['auto', 'Auto Detect'],
-  ['Polish', 'Polish'],
-  ['English', 'English'],
-  ['German', 'German'],
-  ['Japanese', 'Japanese'],
-  ['Chinese (Simplified)', 'Chinese (Simplified)'],
-  ['Chinese (Traditional)', 'Chinese (Traditional)'],
-  ['Korean', 'Korean'],
-  ['Spanish', 'Spanish'],
-  ['French', 'French'],
-  ['Italian', 'Italian'],
-  ['Portuguese', 'Portuguese'],
-  ['Russian', 'Russian'],
-  ['Ukrainian', 'Ukrainian'],
-  ['Arabic', 'Arabic'],
-  ['Czech', 'Czech'],
-  ['Dutch', 'Dutch'],
-  ['Turkish', 'Turkish'],
-  ['Vietnamese', 'Vietnamese'],
-];
-
 function loadBrowserSettings(): AppSettings {
   const defaults = createDefaultAppSettings();
   try {
@@ -569,8 +547,6 @@ export function installTauriBrowserPolyfill(): void {
           return DEFAULT_NATIVE_PLUGINS;
         case 'get_plugin_descriptors':
           return {};
-        case 'get_languages':
-          return DEFAULT_LANGUAGE_TUPLES;
         case 'check_ocr_engines_availability':
           return {
             google_free: true,
@@ -584,10 +560,6 @@ export function installTauriBrowserPolyfill(): void {
             pp_ocrv6: false,
             pp_doclayout: false,
           };
-        case 'is_chrome_speech_available':
-          return true;
-        case 'is_tts_plugin_available':
-          return false;
         case 'check_model_status': {
           const status: ModelStatus = {
             engine: String(args.engine || ''),
@@ -637,7 +609,6 @@ export function installTauriBrowserPolyfill(): void {
           };
           return metrics;
         }
-        case 'get_logs_path':
         case 'open_logs_folder':
           return '/virtual/logs/visiglot.log';
         case 'get_recent_backend_logs':
@@ -834,10 +805,6 @@ export function installTauriBrowserPolyfill(): void {
         case 'clear_speech_recordings': {
           return null;
         }
-        case 'get_last_transcript':
-        case 'repaste_last_transcript': {
-          return 'Sample previous transcript.';
-        }
         case 'start_native_recording':
         case 'start_native_mic_test':
         case 'start_native_vad_continuous': {
@@ -967,18 +934,6 @@ export function installTauriBrowserPolyfill(): void {
             loadedModelDetails: [],
           };
         }
-        case 'list_runtime_model_backends': {
-          return [
-            { backend: 'whisper', package: 'transcribe.cpp', capabilities: ['transcribe'], available: true, cuda: true },
-            { backend: 'fish-speech', package: 'audio.cpp', capabilities: ['synthesize'], available: true, cuda: true },
-          ];
-        }
-        case 'runtime_backend_manifest': {
-          return [
-            { backend: 'whisper', displayName: 'Whisper (GGUF)', runtime: 'transcribe_cpp', capabilities: ['transcribe'], package: 'transcribe.cpp', available: true, cuda: true, modelCount: 4, external: false },
-            { backend: 'fish-speech', displayName: 'Fish Speech S2 Pro', runtime: 'audiocpp', capabilities: ['synthesize'], package: 'audio.cpp', available: true, cuda: true, modelCount: 1, external: false },
-          ];
-        }
         case 'runtime_model_catalog': {
           return [];
         }
@@ -1040,9 +995,6 @@ export function installTauriBrowserPolyfill(): void {
         case 'list_gemini_tts_models': {
           return ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
         }
-        case 'runtime_asr_status': {
-          return { available: false, backend: 'browser preview' };
-        }
         case 'verify_audio_with_whisper': {
           const expected = String((args.request as Record<string, unknown> | undefined)?.expectedText || '');
           return {
@@ -1069,8 +1021,7 @@ export function installTauriBrowserPolyfill(): void {
             backend: 'browser-preview-aligner',
           };
         }
-        case 'unload_runtime_model':
-        case 'cancel_model_jobs': {
+        case 'unload_runtime_model': {
           return 0;
         }
         case 'stop_model_backend':

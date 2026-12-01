@@ -1541,6 +1541,9 @@
     "ttsGeminiApiKeyHelp": "Wird nur lokal gespeichert und nie in exportierte Dubbing-Projekte übernommen.",
     "ttsGeminiVoiceLabel": "Gemini-Stimme & Sprache",
     "ttsGeminiLanguageCodeLabel": "Standard-Stimme (z. B. Kore, Puck) und optionaler BCP-47-Sprachcode.",
+    "ttsGeminiModelLabel": "Gemini-TTS-Modell",
+    "ttsGeminiModelDesc": "Gemini-Sprachsynthese-Modell-ID (über API mit deinem Schlüssel aktualisieren).",
+    "ttsGeminiFetchModelsTitle": "Verfügbare Gemini-TTS-Modelle abrufen",
     "ttsCustomModelOption": "Eigene ID / lokaler Pfad...",
     "ttsAudiocppBackendShortLabel": "Rechen-Backend",
     "ttsCpuExpertLayersShortLabel": "CPU MoE (0–40)",
@@ -3467,11 +3470,6 @@
     "waitingSelection": "Warte auf markierten Text ({{hotkey}})...",
     "addGlossaryBtn": "+ Glossar",
     "addGlossaryTooltip": "Diesen Begriff zum RPG-Glossar hinzufügen"
-  },
-  "screenSelector": {
-    "cancelEsc": "ESC / Abbrechen",
-    "instruction": "Mit gedrückter linker Maustaste ziehen, um einen Bereich auszuwählen.",
-    "modeLabel": "Auswahlmodus:"
   },
   "textHooker": {
     "antiCheatBadge": "{{name}} (OCR empfohlen)",

@@ -169,28 +169,6 @@ impl PpDocLayoutPlugin {
         PathBuf::from("models/pp_doclayout/pp_doclayout_s.onnx")
     }
 
-    /// Przyporządkowuje linie tekstu do wykrytych kontenerów układu (np. akapit, dymek, nagłówek)
-    pub fn assign_layout_to_lines(
-        lines: &mut [DetectedLine],
-        elements: &[LayoutElement],
-    ) {
-        for line in lines.iter_mut() {
-            let line_center_x = line.x + (line.width as i32 / 2);
-            let line_center_y = line.y + (line.height as i32 / 2);
-
-            // Szukamy kontenera układu, w którym znajduje się środek linii
-            for elem in elements {
-                let inside_x = line_center_x >= elem.x && line_center_x <= (elem.x + elem.width as i32);
-                let inside_y = line_center_y >= elem.y && line_center_y <= (elem.y + elem.height as i32);
-
-                if inside_x && inside_y {
-                    line.layout_class = Some(elem.class_name.clone());
-                    break;
-                }
-            }
-        }
-    }
-
     /// Oblicza stopień nakładania się dwóch ramek (Intersection over Union)
     pub fn calculate_iou(a: &LayoutElement, b: &LayoutElement) -> f32 {
         let ax2 = a.x + a.width as i32;
@@ -567,60 +545,6 @@ mod tests {
         assert_eq!(DOC_LAYOUT_CLASSES.len(), 23);
         assert_eq!(DOC_LAYOUT_CLASSES[0], "paragraph");
         assert_eq!(DOC_LAYOUT_CLASSES[11], "speech_bubble");
-    }
-
-    #[test]
-    fn test_assign_layout_to_lines() {
-        let mut lines = vec![
-            DetectedLine {
-                text: "Nagłówek rozdziału".to_string(),
-                x: 100,
-                y: 50,
-                width: 200,
-                height: 30,
-                layout_class: None,
-                block_kind: None,
-                words: vec![],
-            },
-            DetectedLine {
-                text: "Treść akapitu w ramce".to_string(),
-                x: 100,
-                y: 120,
-                width: 400,
-                height: 100,
-                layout_class: None,
-                block_kind: None,
-                words: vec![],
-            },
-        ];
-
-        let elements = vec![
-            LayoutElement {
-                class_id: 2,
-                class_name: "header".to_string(),
-                label: "Nagłówek".to_string(),
-                score: 0.95,
-                x: 80,
-                y: 40,
-                width: 300,
-                height: 50,
-            },
-            LayoutElement {
-                class_id: 0,
-                class_name: "paragraph".to_string(),
-                label: "Akapit".to_string(),
-                score: 0.92,
-                x: 80,
-                y: 100,
-                width: 500,
-                height: 200,
-            },
-        ];
-
-        PpDocLayoutPlugin::assign_layout_to_lines(&mut lines, &elements);
-
-        assert_eq!(lines[0].layout_class.as_deref(), Some("header"));
-        assert_eq!(lines[1].layout_class.as_deref(), Some("paragraph"));
     }
 
     #[test]

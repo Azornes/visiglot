@@ -108,24 +108,6 @@ pub async fn stop_chrome_speech(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn is_chrome_speech_available() -> Result<bool, String> {
-    let mgr = get_native_plugin_manager();
-    if !mgr.has_speech("chrome_speech") {
-        return Ok(false);
-    }
-    if let Some(engine) = mgr.create_speech("chrome_speech") {
-        if let RResult::ROk(avail) = engine.transcribe(
-            RSlice::from_slice(&[]),
-            RStr::from("__CMD__"),
-            RStr::from("is_available"),
-        ) {
-            return Ok(avail.as_str() == "true");
-        }
-    }
-    Ok(false)
-}
-
 fn resolve_used_speech_model_label(
     speech: &crate::config::settings::SpeechSettings,
     used_provider: &str,
@@ -587,16 +569,6 @@ pub async fn repaste_last_transcript_impl(app_handle: &AppHandle) -> Result<Stri
     )
     .await?;
     Ok(text)
-}
-
-#[tauri::command]
-pub fn get_last_transcript(rec_mgr: State<'_, Arc<SpeechRecordingsManager>>) -> Option<String> {
-    rec_mgr.get_last_transcript()
-}
-
-#[tauri::command]
-pub async fn repaste_last_transcript(app_handle: AppHandle) -> Result<String, String> {
-    repaste_last_transcript_impl(&app_handle).await
 }
 
 #[tauri::command]

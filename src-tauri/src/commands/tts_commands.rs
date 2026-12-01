@@ -1,7 +1,6 @@
 use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::gemini_api::GeminiApiClient;
-use crate::plugins::get_native_plugin_manager;
 use crate::runtime_models::TtsSynthesisOptions;
 use crate::tts::{TtsAudioResult, TtsManager};
 use std::sync::Arc;
@@ -32,13 +31,6 @@ pub async fn synthesize_speech(
             options,
         )
         .await
-}
-
-#[tauri::command]
-pub async fn is_tts_plugin_available(plugin_id: String) -> Result<bool, String> {
-    let mgr = get_native_plugin_manager();
-    let clean = plugin_id.strip_prefix("plugin:").unwrap_or(&plugin_id);
-    Ok(mgr.has_tts(clean))
 }
 
 #[tauri::command]

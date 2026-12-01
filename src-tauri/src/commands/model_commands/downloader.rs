@@ -1,6 +1,6 @@
 use super::types::ModelDownloadProgress;
 use futures_util::StreamExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tauri::{AppHandle, Emitter};
 
 pub(super) struct DownloadMeta<'a> {
@@ -62,11 +62,7 @@ pub(crate) fn build_download_clients() -> Result<DownloadClients, String> {
     Ok(DownloadClients { primary, http1 })
 }
 
-pub(super) fn part_file_path(target_path: &Path) -> PathBuf {
-    let mut os = target_path.as_os_str().to_os_string();
-    os.push(".part");
-    PathBuf::from(os)
-}
+use super::integrity::{compute_resume_offset, parse_content_range_total, resolve_part_path};
 
 pub(super) fn format_error_chain(err: &(dyn std::error::Error + 'static)) -> String {
     let mut parts = vec![err.to_string()];
@@ -80,8 +76,6 @@ pub(super) fn format_error_chain(err: &(dyn std::error::Error + 'static)) -> Str
     }
     parts.join(" -> ")
 }
-
-use super::integrity::parse_content_range_total;
 
 pub(super) fn parse_retry_after_secs(header_val: &str) -> Option<u64> {
     header_val
@@ -239,7 +233,7 @@ async fn download_from_single_url(
 ) -> Result<u64, DownloadAttemptError> {
     use tokio::io::AsyncWriteExt;
 
-    let tmp_path = part_file_path(target_path);
+    let tmp_path = resolve_part_path(target_path);
     if let Some(parent) = target_path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -247,11 +241,7 @@ async fn download_from_single_url(
     }
 
     let client = if prefer_http1 { &clients.http1 } else { &clients.primary };
-    let mut existing_size = std::fs::metadata(&tmp_path)
-        .ok()
-        .filter(|m| m.is_file())
-        .map(|m| m.len())
-        .unwrap_or(0);
+    let mut existing_size = compute_resume_offset(&tmp_path);
 
     let mut resp = send_download_get(client, url, user_agent, existing_size).await?;
 
@@ -487,7 +477,7 @@ pub(super) async fn download_with_mirrors_ua(
     for (url_idx, url) in urls.iter().enumerate() {
         if url_idx > 0 {
             // Czyścimy częściowy plik z innego źródła lustrzanego, aby nie mieszać bajtów
-            let _ = std::fs::remove_file(part_file_path(target_path));
+            let _ = std::fs::remove_file(resolve_part_path(target_path));
         }
 
         for attempt in 0..total_attempts_per_url {

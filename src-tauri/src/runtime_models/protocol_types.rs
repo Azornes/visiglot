@@ -327,20 +327,6 @@ pub struct PythonModelBackendInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PythonBackendManifestItem {
-    pub backend: String,
-    pub display_name: String,
-    pub runtime: String,
-    pub capabilities: Vec<String>,
-    pub package: String,
-    pub available: bool,
-    pub cuda: bool,
-    pub model_count: usize,
-    pub external: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ModelInventoryRequest {
     pub backend: String,
     pub display_name: String,

@@ -15,9 +15,7 @@ import {
   isDragEventWithFiles,
   buildSubtitlePrompt,
   resolveSuggestedExportPath,
-  scoreSubtitlePair,
   alignSubtitleSequences,
-  detectSequenceDrift,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -377,17 +375,7 @@ test('parseSubtitleInputBlock preserves gaps in numbered lines when preserveNumb
   assert.equal(resultExpanded[6], '');
 });
 
-test('scoreSubtitlePair awards symmetry in punctuation and digits', () => {
-  const qMatch = scoreSubtitlePair('Where are you going?', 'Dokąd idziesz?');
-  const qMismatch = scoreSubtitlePair('Where are you going?', 'Idę do lasu.');
-  assert.ok(qMatch > qMismatch, 'Matching question mark scores higher');
-
-  const numMatch = scoreSubtitlePair('Episode 149 of Xian Ni', 'Odcinek 149 Xian Ni');
-  const numMismatch = scoreSubtitlePair('Episode 149 of Xian Ni', 'Zwykły odcinek');
-  assert.ok(numMatch > numMismatch, 'Matching numbers score higher');
-});
-
-test('alignSubtitleSequences inserts empty slot where AI skipped a line', () => {
+test('alignSubtitleSequences inserts empty slot where AI skipped a line and prefers matching punctuation/digits', () => {
   const originals = [
     'Where are you going?',
     'To the mountain.',
@@ -408,10 +396,8 @@ test('alignSubtitleSequences inserts empty slot where AI skipped a line', () => 
   assert.equal(result.alignedTranslations[1], ''); // gap correctly placed!
   assert.equal(result.alignedTranslations[2], 'Czy mogę pójść z tobą?');
   assert.equal(result.alignedTranslations[3], 'Nie, zostań tutaj ze 100 żołnierzami!');
-
-  const drift = detectSequenceDrift(originals, translations);
-  assert.equal(drift.length, 1);
-  assert.equal(drift[0].originalIndex, 1);
+  assert.equal(result.driftPoints.length, 1);
+  assert.equal(result.driftPoints[0].originalIndex, 1);
 });
 
 test('alignSubtitleSequences handles large 600-line batches quickly and finds skipped lines', () => {

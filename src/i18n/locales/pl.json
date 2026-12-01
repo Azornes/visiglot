@@ -1541,6 +1541,9 @@
     "ttsGeminiApiKeyHelp": "Przechowywany wyłącznie lokalnie — nigdy nie trafia do eksportowanych projektów.",
     "ttsGeminiVoiceLabel": "Głos Gemini i język",
     "ttsGeminiLanguageCodeLabel": "Domyślny głos (np. Kore, Puck) oraz opcjonalny kod języka BCP-47.",
+    "ttsGeminiModelLabel": "Model Gemini TTS",
+    "ttsGeminiModelDesc": "Identyfikator modelu syntezy mowy Gemini (możesz odświeżyć listę z API).",
+    "ttsGeminiFetchModelsTitle": "Pobierz dostępne modele Gemini TTS",
     "ttsCustomModelOption": "Własne ID / ścieżka lokalna...",
     "ttsAudiocppBackendShortLabel": "Backend obliczeń",
     "ttsCpuExpertLayersShortLabel": "CPU MoE (0–40)",
@@ -3467,11 +3470,6 @@
     "waitingSelection": "Oczekiwanie na zaznaczony tekst ({{hotkey}})...",
     "addGlossaryBtn": "+ Glosariusz",
     "addGlossaryTooltip": "Dodaj ten termin do Glosariusza RPG"
-  },
-  "screenSelector": {
-    "cancelEsc": "ESC / Anuluj",
-    "instruction": "Przeciągnij lewym przyciskiem myszy, aby zaznaczyć obszar.",
-    "modeLabel": "Tryb zaznaczania:"
   },
   "textHooker": {
     "antiCheatBadge": "{{name}} (Zalecany OCR)",

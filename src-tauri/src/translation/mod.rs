@@ -4,7 +4,7 @@ pub mod native_plugin;
 pub mod trait_def;
 
 pub use dynamic::{DynamicExtensionInfo, DynamicTranslatorManager, DynamicTranslatorProvider};
-pub use languages::{get_available_languages, normalize_canonical_code};
+pub use languages::normalize_canonical_code;
 pub use native_plugin::NativePluginTranslator;
 pub use trait_def::TranslationProvider;
 

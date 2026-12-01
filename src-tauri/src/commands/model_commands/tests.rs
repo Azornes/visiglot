@@ -1,8 +1,8 @@
 use super::downloader::{
-    format_error_chain, parse_retry_after_secs, part_file_path, ppocrv6_asset_urls,
+    format_error_chain, parse_retry_after_secs, ppocrv6_asset_urls,
     validate_file_magic,
 };
-use super::parse_content_range_total;
+use super::{parse_content_range_total, resolve_part_path};
 use super::*;
 use std::path::Path;
 
@@ -60,12 +60,12 @@ fn test_normalize_ppocr_tier() {
 fn test_part_file_path_appends_part_suffix() {
     let p = Path::new("models/pp_ocrv6/PP-OCRv6_det_tiny.onnx");
     assert_eq!(
-        part_file_path(p),
+        resolve_part_path(p),
         PathBuf::from("models/pp_ocrv6/PP-OCRv6_det_tiny.onnx.part")
     );
     let json_p = Path::new("models/piper/pl_PL-gosia-medium.onnx.json");
     assert_eq!(
-        part_file_path(json_p),
+        resolve_part_path(json_p),
         PathBuf::from("models/piper/pl_PL-gosia-medium.onnx.json.part")
     );
 }
