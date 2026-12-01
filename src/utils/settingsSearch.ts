@@ -18,6 +18,7 @@ export type SearchableSettingsTabId =
 export interface SettingsSearchEntry {
   id: string;
   tab: SearchableSettingsTabId;
+  subTab?: string;
   titleKey: string;
   descriptionKey: string;
   /** Cross-locale fallback keywords (EN/PL/DE/technical IDs) for forgiving search */
@@ -75,6 +76,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   {
     id: 'ocr-engine',
     tab: 'ocr',
+    subTab: 'engine',
     titleKey: 'settings.ocrSectionTitle',
     descriptionKey: 'settings.ocrSearchDesc',
     keywords: ['ocr', 'tesseract', 'rapidocr', 'paddleocr', 'pp-ocrv6', 'doclayout', 'windows ocr', 'mirage', 'capture2text', 'rozpoznawanie'],
@@ -82,6 +84,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   {
     id: 'ocr-cleaner',
     tab: 'ocr',
+    subTab: 'behavior',
     titleKey: 'settings.ocrTextCleanTitle',
     descriptionKey: 'settings.ocrTextCleanDesc',
     keywords: ['regex', 'clean', 'filter', 'czyszczenie', 'duplikaty', 'noise', 'szum', 'brackets'],
@@ -89,13 +92,23 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   {
     id: 'translation-provider',
     tab: 'translation',
+    subTab: 'engine',
     titleKey: 'settings.translationSectionTitle',
     descriptionKey: 'settings.translationSearchDesc',
-    keywords: ['translate', 'deepl', 'google', 'opus', 'grok', 'clipboard', 'schowek', 'tłumaczenia', 'übersetzung', 'provider'],
+    keywords: ['translate', 'deepl', 'google', 'opus', 'grok', 'tłumaczenia', 'übersetzung', 'provider'],
+  },
+  {
+    id: 'translation-clipboard',
+    tab: 'translation',
+    subTab: 'behavior',
+    titleKey: 'settings.translationClipboardSection',
+    descriptionKey: 'settings.translationClipboardAutoDesc',
+    keywords: ['clipboard', 'schowek', 'auto translate', 'watcher', 'zwischentext'],
   },
   {
     id: 'translation-glossary',
     tab: 'translation',
+    subTab: 'behavior',
     titleKey: 'settings.glossaryTitle',
     descriptionKey: 'settings.glossaryDesc',
     keywords: ['glossary', 'glosariusz', 'terminology', 'dictionary', 'słownik', 'pamięć tłumaczeń', 'memory', 'wörterbuch', 'terms'],
@@ -103,6 +116,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   {
     id: 'translation-cleanup-rules',
     tab: 'translation',
+    subTab: 'behavior',
     titleKey: 'settings.cleanupRulesTitle',
     descriptionKey: 'settings.cleanupRulesDesc',
     keywords: ['regex', 'cleanup', 'clean', 'replace', 'rules', 'reguły', 'czyszczenie', 'tags', 'zamiana', 'pre', 'post'],
@@ -110,23 +124,66 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   {
     id: 'llm-models',
     tab: 'llm',
+    subTab: 'provider',
     titleKey: 'settings.llmSectionTitle',
     descriptionKey: 'settings.llmSearchDesc',
-    keywords: ['llm', 'ai', 'openai', 'ollama', 'lm studio', 'groq', 'openrouter', 'deepseek', 'api key', 'prompt', 'temperature', 'model'],
+    keywords: ['llm', 'ai', 'openai', 'ollama', 'lm studio', 'groq', 'openrouter', 'deepseek', 'api key', 'model'],
+  },
+  {
+    id: 'llm-roles',
+    tab: 'llm',
+    subTab: 'roles',
+    titleKey: 'settings.llmRolesSection',
+    descriptionKey: 'settings.llmSystemPromptDesc',
+    keywords: ['llm', 'roles', 'role', 'temperature', 'max tokens', 'prompt', 'vision', 'chat', 'parametry'],
   },
   {
     id: 'speech-stt',
     tab: 'speech',
+    subTab: 'engine',
     titleKey: 'settings.speechSectionTitle',
     descriptionKey: 'settings.speechSearchDesc',
-    keywords: ['speech', 'stt', 'whisper', 'microphone', 'mikrofon', 'dyktowanie', 'mowa', 'vad', 'edge speech', 'groq whisper'],
+    keywords: ['speech', 'stt', 'whisper', 'microphone', 'mikrofon', 'mowa', 'edge speech', 'groq whisper'],
+  },
+  {
+    id: 'speech-dictation',
+    tab: 'speech',
+    subTab: 'behavior',
+    titleKey: 'settings.speechDictationBehaviorSection',
+    descriptionKey: 'settings.speechTriggerModeDesc',
+    keywords: ['dictation', 'dyktowanie', 'paste', 'wklejanie', 'overlay', 'vad', 'fillers', 'custom words'],
+  },
+  {
+    id: 'speech-runtime',
+    tab: 'speech',
+    subTab: 'runtime',
+    titleKey: 'settings.speechRuntimeTitleShort',
+    descriptionKey: 'settings.speechRuntimeSectionDesc',
+    keywords: ['asr', 'gpu', 'vram', 'cuda', 'aligner', 'crisperwhisper', 'gguf', 'whisper'],
   },
   {
     id: 'tts-voices',
     tab: 'tts',
+    subTab: 'engine',
     titleKey: 'settings.ttsSectionTitle',
     descriptionKey: 'settings.ttsSearchDesc',
-    keywords: ['tts', 'voice', 'piper', 'pocket', 'lektor', 'synteza', 'głos', 'read aloud', 'speed', 'pitch', 'sprachausgabe'],
+    keywords: ['tts', 'voice', 'piper', 'pocket', 'lektor', 'synteza', 'głos', 'read aloud', 'speed', 'pitch', 'sprachausgabe', 'gemini'],
+  },
+  {
+    id: 'tts-cloning',
+    tab: 'tts',
+    subTab: 'voice',
+    titleKey: 'settings.ttsCloningSectionTitle',
+    descriptionKey: 'settings.ttsVoiceProfilesDesc',
+    keywords: ['cloning', 'klonowanie', 'voice profile', 'profile', 'style', 'prosody', 'wav', 'sample'],
+  },
+  {
+    id: 'tts-runtime',
+    tab: 'tts',
+    subTab: 'runtime',
+    titleKey: 'settings.ttsHardwareSectionTitle',
+    descriptionKey: 'settings.ttsAdvancedDubbingSectionDesc',
+    keywords: ['dubbing', 'gpu', 'vram', 'cuda', 'audiocpp', 'drama3', 'fish speech', 'voxcpm', 'dots'],
   },
   {
     id: 'models-center',

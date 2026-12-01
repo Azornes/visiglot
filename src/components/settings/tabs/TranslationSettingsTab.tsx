@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, Bot, Languages, Layers, Settings } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, BookOpen, Bot, Languages, Layers, Puzzle, Settings } from 'lucide-react';
 import type {
   AppSettings,
   DynamicExtensionInfo,
@@ -8,7 +8,7 @@ import type {
   PluginConfigField,
 } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection } from '../../../shared-ui';
+import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect } from '../../common/SearchableSelect';
 import { buildTranslationSelectGroups } from '../../../utils/engineCategories';
@@ -19,10 +19,13 @@ import {
 } from '../../../utils/pluginSchemas';
 import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { TranslationTestSection } from '../EngineTestSections';
+import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { GlossaryManagerSection } from './GlossaryManagerSection';
 import { TextCleanupRulesSection } from './TextCleanupRulesSection';
 import { TranslationMemoryManagerSection } from './TranslationMemoryManagerSection';
 import type { LanguagePreset } from '../../../utils/languages';
+
+export type TranslationSettingsSubTab = 'engine' | 'behavior';
 
 export interface RenderActiveEngineCardArgs {
   cleanId: string;
@@ -60,6 +63,8 @@ export interface TranslationSettingsTabProps {
   onNavigateToPluginSettings: (pluginId: string) => void;
   onNavigateToInstalledPlugins: () => void;
   onDownloadModel: (engine: string, modelId: string) => void;
+  activeSubTab?: TranslationSettingsSubTab;
+  onSubTabChange?: (subTab: TranslationSettingsSubTab) => void;
 }
 
 export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
@@ -78,21 +83,51 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
   onNavigateToPluginSettings,
   onNavigateToInstalledPlugins,
   onDownloadModel,
+  activeSubTab: activeSubTabProp,
+  onSubTabChange,
 }) => {
   const { t } = useTranslation();
+  const [localSubTab, setLocalSubTab] = useState<TranslationSettingsSubTab>('engine');
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const subTab = activeSubTabProp ?? localSubTab;
+  const setSubTab = (next: TranslationSettingsSubTab) => {
+    if (onSubTabChange) onSubTabChange(next);
+    else setLocalSubTab(next);
+  };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-          {t('settings.translationTabTitle')}
-        </h2>
-        <p className="text-xs text-[var(--fg-dim)] mt-1">
-          {t('settings.translationTabDesc')}
-        </p>
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+            {t('settings.translationTabTitle')}
+          </h2>
+          <p className="text-xs text-[var(--fg-dim)] mt-1">
+            {t('settings.translationTabDesc')}
+          </p>
+        </div>
+
+        <SettingsSubTabBar<TranslationSettingsSubTab>
+          activeId={subTab}
+          onChange={setSubTab}
+          items={[
+            {
+              id: 'engine',
+              label: t('settings.subTabEngineAndLanguages'),
+              icon: <Languages size={13} />,
+            },
+            {
+              id: 'behavior',
+              label: t('settings.translationSubTabBehaviorAndMemory'),
+              icon: <BookOpen size={13} />,
+            },
+          ]}
+        />
       </div>
 
-      <SettingSection title={t('settings.translationDefaultProviderSection')}>
+      {subTab === 'engine' && (
+        <>
+          <SettingSection title={t('settings.translationDefaultProviderSection')}>
         <SettingRow
           label={t('settings.translationActiveEngineLabel')}
           description={t('settings.translationActiveEngineDesc')}
@@ -267,24 +302,6 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         })()}
       </SettingSection>
 
-      <GlossaryManagerSection
-        enabled={Boolean(formData.translation.glossary_enabled)}
-        entries={formData.translation.glossary_entries || []}
-        sourceLanguage={formData.translation.source_language || 'auto'}
-        targetLanguage={formData.translation.target_language || 'Polish'}
-        onToggleEnabled={(checked) => updateSetting('translation', 'glossary_enabled', checked)}
-        onChangeEntries={(entries) => updateSetting('translation', 'glossary_entries', entries)}
-      />
-
-      <TextCleanupRulesSection
-        enabled={Boolean(formData.translation.cleanup_rules_enabled)}
-        rules={formData.translation.cleanup_rules || []}
-        onToggleEnabled={(checked) => updateSetting('translation', 'cleanup_rules_enabled', checked)}
-        onChangeRules={(rules) => updateSetting('translation', 'cleanup_rules', rules)}
-      />
-
-      <TranslationMemoryManagerSection />
-
       {(() => {
         const transActiveProviderId = normalizePluginId(
           normalizedTranslationProvider || formData.translation.active_provider || 'GoogleFree'
@@ -324,41 +341,13 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         );
       })()}
 
-      <SettingSection title={t('settings.translationClipboardSection')}>
-        <SettingRow
-          label={t('settings.translationClipboardEnableLabel')}
-          description={t('settings.translationClipboardEnableDesc')}
-          control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={formData.translation.clipboard_watcher_enabled}
-                onChange={(e) => updateSetting('translation', 'clipboard_watcher_enabled', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.translationClipboardAutoLabel')}
-          description={t('settings.translationClipboardAutoDesc')}
-          control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={formData.translation.clipboard_watcher_auto_translate}
-                onChange={(e) => updateSetting('translation', 'clipboard_watcher_auto_translate', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
-          }
-        />
-      </SettingSection>
-
-      <SettingSection title={t('settings.translationDedicatedPluginsSection')}>
+      <CollapsibleCard
+        title={t('settings.translationDedicatedPluginsSection')}
+        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
+        isCollapsed={!pluginsOpen}
+        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
+        bodyClassName="!p-0"
+      >
         <SettingRow
           label="DeepL Translator"
           description={t('settings.translationPluginDeeplDesc')}
@@ -461,7 +450,57 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
             </button>
           }
         />
-      </SettingSection>
+      </CollapsibleCard>
+      </>
+      )}
+
+      {subTab === 'behavior' && (
+        <>
+          <SettingSection title={t('settings.translationClipboardSection')}>
+            <SettingRow
+              label={t('settings.translationClipboardEnableLabel')}
+              description={t('settings.translationClipboardEnableDesc')}
+              control={
+                <Switch
+                  checked={Boolean(formData.translation.clipboard_watcher_enabled)}
+                  onChange={(checked) => updateSetting('translation', 'clipboard_watcher_enabled', checked)}
+                />
+              }
+            />
+
+            <SettingRow
+              label={t('settings.translationClipboardAutoLabel')}
+              description={t('settings.translationClipboardAutoDesc')}
+              control={
+                <Switch
+                  checked={Boolean(formData.translation.clipboard_watcher_auto_translate)}
+                  onChange={(checked) =>
+                    updateSetting('translation', 'clipboard_watcher_auto_translate', checked)
+                  }
+                />
+              }
+            />
+          </SettingSection>
+
+          <GlossaryManagerSection
+            enabled={Boolean(formData.translation.glossary_enabled)}
+            entries={formData.translation.glossary_entries || []}
+            sourceLanguage={formData.translation.source_language || 'auto'}
+            targetLanguage={formData.translation.target_language || 'Polish'}
+            onToggleEnabled={(checked) => updateSetting('translation', 'glossary_enabled', checked)}
+            onChangeEntries={(entries) => updateSetting('translation', 'glossary_entries', entries)}
+          />
+
+          <TextCleanupRulesSection
+            enabled={Boolean(formData.translation.cleanup_rules_enabled)}
+            rules={formData.translation.cleanup_rules || []}
+            onToggleEnabled={(checked) => updateSetting('translation', 'cleanup_rules_enabled', checked)}
+            onChangeRules={(rules) => updateSetting('translation', 'cleanup_rules', rules)}
+          />
+
+          <TranslationMemoryManagerSection />
+        </>
+      )}
     </div>
   );
 };

@@ -1396,10 +1396,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                     <div className="hidden sm:flex items-center justify-between gap-3 px-3.5 py-1.5 border-b border-[var(--border)]/60 bg-[var(--panel)]/60 text-[10px] uppercase tracking-wider text-[var(--fg-dim)] font-medium">
                       <span className="flex-1 min-w-0">{t('modelCenter.colModel')}</span>
                       <div className="flex items-center gap-4 shrink-0">
-                        <span className="w-16 text-end">{t('modelCenter.colDisk')}</span>
-                        <span className="w-16 text-end">{t('modelCenter.colVram')}</span>
+                        <span className="w-16 text-center">{t('modelCenter.colDisk')}</span>
+                        <span className="w-16 text-center">{t('modelCenter.colVram')}</span>
+                        <span className="w-28 text-center">{t('modelCenter.colStatus')}</span>
+                        <span className="w-16 text-center">{t('modelCenter.colActions')}</span>
                       </div>
-                      <span className="w-40 text-end shrink-0">{t('modelCenter.colActions')}</span>
                     </div>
 
                     <div className="divide-y divide-[var(--border)]/60">
@@ -1459,33 +1460,37 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-[11px] text-[var(--fg-dim)] tabular-nums">
-                                <span className="sm:w-16 sm:text-end" title={t('modelCenter.sizeLabel')}>
-                                  <span className="sm:hidden">{t('modelCenter.colDisk')}: </span>
-                                  {formatModelBytes(item.sizeBytes ?? item.estimatedSizeBytes)}
-                                </span>
-                                <span className="sm:w-16 sm:text-end" title="VRAM">
-                                  <span className="sm:hidden">VRAM: </span>
-                                  {item.estimatedVramGb != null ? `~${item.estimatedVramGb} GB` : '—'}
-                                </span>
-                              </div>
+                              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+                                <div className="flex items-center gap-3 sm:gap-4 text-[11px] text-[var(--fg-dim)] tabular-nums">
+                                  <span className="sm:w-16 sm:text-center" title={t('modelCenter.sizeLabel')}>
+                                    <span className="sm:hidden">{t('modelCenter.colDisk')}: </span>
+                                    {formatModelBytes(item.sizeBytes ?? item.estimatedSizeBytes)}
+                                  </span>
+                                  <span className="sm:w-16 sm:text-center" title="VRAM">
+                                    <span className="sm:hidden">VRAM: </span>
+                                    {item.estimatedVramGb != null ? `~${item.estimatedVramGb} GB` : '—'}
+                                  </span>
+                                </div>
 
-                              <div className="flex items-center justify-end gap-1.5 shrink-0 sm:w-40">
-                                <span
-                                  className={`text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${
-                                    item.loaded
-                                      ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                                <div className="sm:w-28 flex sm:justify-center shrink-0">
+                                  <span
+                                    className={`text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${
+                                      item.loaded
+                                        ? 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                                        : item.downloaded
+                                          ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                          : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                                    }`}
+                                  >
+                                    {item.loaded
+                                      ? t('modelCenter.statusLoaded')
                                       : item.downloaded
-                                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                                        : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                                  }`}
-                                >
-                                  {item.loaded
-                                    ? t('modelCenter.statusLoaded')
-                                    : item.downloaded
-                                      ? t('modelCenter.statusDownloaded')
-                                      : t('modelCenter.statusNotDownloaded')}
-                                </span>
+                                        ? t('modelCenter.statusDownloaded')
+                                        : t('modelCenter.statusNotDownloaded')}
+                                  </span>
+                                </div>
+
+                                <div className="sm:w-16 flex items-center justify-end sm:justify-center gap-1.5 shrink-0">
 
                                 {activeJob ? (
                                   <button
@@ -1576,6 +1581,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                     )}
                                   </>
                                 )}
+                                </div>
                               </div>
                             </div>
 

@@ -1,14 +1,14 @@
 import React, { useRef, useState } from 'react';
-import { CheckCircle2, Download, ShieldAlert, Upload, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Download, HardDrive, ShieldAlert, Upload, XCircle } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import {
   LanguageSettingsSection,
   SettingRow,
   SettingSection,
+  Switch,
 } from '../../../shared-ui';
 import type { SupportedLocale } from '../../../shared-ui';
 import type { AppSettings } from '../../../types';
-import { ModelFoldersControl } from '../ModelFoldersControl';
 
 export interface BackupFeedbackState {
   type: 'success' | 'error';
@@ -25,17 +25,12 @@ export interface BackupExportOptions {
 export interface GeneralSettingsTabProps {
   selectedLang: SupportedLocale;
   onLanguageChange: (lang: SupportedLocale) => void;
-  globalModelsDir: string;
-  onGlobalModelsDirChange: (dir: string) => void;
-  extraModelsDirs: string[];
-  onExtraModelsDirsChange: (dirs: string[]) => void;
-  huggingfaceCacheDir: string;
-  onHuggingfaceCacheDirChange: (dir: string) => void;
   uiSettings?: AppSettings['ui'];
   onUpdateUiSetting?: <K extends keyof AppSettings['ui']>(
     field: K,
     value: AppSettings['ui'][K]
   ) => void;
+  onOpenModelCenter?: () => void;
   onExportProfile?: (options: BackupExportOptions) => BackupFeedbackState;
   onImportProfileJson?: (rawJson: string) => Promise<BackupFeedbackState>;
 }
@@ -43,14 +38,9 @@ export interface GeneralSettingsTabProps {
 export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   selectedLang,
   onLanguageChange,
-  globalModelsDir,
-  onGlobalModelsDirChange,
-  extraModelsDirs,
-  onExtraModelsDirsChange,
-  huggingfaceCacheDir,
-  onHuggingfaceCacheDirChange,
   uiSettings,
   onUpdateUiSetting,
+  onOpenModelCenter,
   onExportProfile,
   onImportProfileJson,
 }) => {
@@ -120,15 +110,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             defaultValue: 'Start Visiglot automatically when Windows starts',
           })}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={Boolean(uiSettings?.autostart_enabled)}
-                onChange={(e) => onUpdateUiSetting?.('autostart_enabled', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
+            <Switch
+              checked={Boolean(uiSettings?.autostart_enabled)}
+              onChange={(checked) => onUpdateUiSetting?.('autostart_enabled', checked)}
+            />
           }
         />
 
@@ -138,15 +123,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             defaultValue: 'Launch directly into the system tray without showing the main window on startup',
           })}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={Boolean(uiSettings?.start_minimized)}
-                onChange={(e) => onUpdateUiSetting?.('start_minimized', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
+            <Switch
+              checked={Boolean(uiSettings?.start_minimized)}
+              onChange={(checked) => onUpdateUiSetting?.('start_minimized', checked)}
+            />
           }
         />
 
@@ -156,15 +136,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             defaultValue: 'Open the application in full window mode on startup',
           })}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={Boolean(uiSettings?.default_full_window)}
-                onChange={(e) => onUpdateUiSetting?.('default_full_window', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
+            <Switch
+              checked={Boolean(uiSettings?.default_full_window)}
+              onChange={(checked) => onUpdateUiSetting?.('default_full_window', checked)}
+            />
           }
         />
 
@@ -174,15 +149,10 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             defaultValue: 'Minimize the application to the system tray when clicking the close button',
           })}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={uiSettings?.minimize_to_tray ?? true}
-                onChange={(e) => onUpdateUiSetting?.('minimize_to_tray', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
+            <Switch
+              checked={uiSettings?.minimize_to_tray ?? true}
+              onChange={(checked) => onUpdateUiSetting?.('minimize_to_tray', checked)}
+            />
           }
         />
 
@@ -193,30 +163,30 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
               'Warn if closing the window would interrupt an active OCR or subtitle translation task',
           })}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={uiSettings?.confirm_before_exit ?? true}
-                onChange={(e) => onUpdateUiSetting?.('confirm_before_exit', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
+            <Switch
+              checked={uiSettings?.confirm_before_exit ?? true}
+              onChange={(checked) => onUpdateUiSetting?.('confirm_before_exit', checked)}
+            />
           }
         />
-      </SettingSection>
 
-      <SettingSection
-        title={t('settings.modelsStorageSection', { defaultValue: 'AI Models & Local Storage' })}
-      >
-        <ModelFoldersControl
-          globalModelsDir={globalModelsDir}
-          extraModelsDirs={extraModelsDirs}
-          huggingfaceCacheDir={huggingfaceCacheDir}
-          onGlobalModelsDirChange={onGlobalModelsDirChange}
-          onExtraModelsDirsChange={onExtraModelsDirsChange}
-          onHuggingfaceCacheDirChange={onHuggingfaceCacheDirChange}
-        />
+        {onOpenModelCenter && (
+          <SettingRow
+            label={t('settings.modelsStorageSection', { defaultValue: 'AI Models & Local Storage' })}
+            description={t('settings.generalModelsStorageShortcutDesc')}
+            control={
+              <button
+                type="button"
+                onClick={onOpenModelCenter}
+                className="btn-secondary inline-flex items-center gap-1.5 text-xs !py-1.5 !px-3"
+              >
+                <HardDrive size={13} />
+                <span>{t('settings.openModelCenterBtn')}</span>
+                <ArrowRight size={12} />
+              </button>
+            }
+          />
+        )}
       </SettingSection>
 
       {onExportProfile && onImportProfileJson && (
