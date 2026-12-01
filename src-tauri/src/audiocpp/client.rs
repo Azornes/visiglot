@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::{io::Cursor, path::Path, time::Duration};
 
 use reqwest::multipart::{Form, Part};
 use serde::Deserialize;
@@ -7,7 +7,33 @@ use serde_json::json;
 use crate::{
     audio::read_pcm_s16le_wav,
     runtime_models::{ForcedAlignItem, ForcedAlignResult},
+    speech::transcribe_worker::{decode_wav_to_16khz_mono, encode_16khz_mono_wav},
 };
+
+/// Normalizes WAV uploads to 16 kHz mono PCM16 so `audio.cpp` ASR/align models (notably
+/// CrisperWhisper, which rejects non-16 kHz audio when built without SOXR) succeed reliably
+/// for any microphone/dubbing sample rate.
+pub(crate) fn normalize_wav_to_16khz_mono_pcm16(raw_bytes: Vec<u8>) -> Vec<u8> {
+    let Ok(reader) = hound::WavReader::new(Cursor::new(&raw_bytes)) else {
+        return raw_bytes;
+    };
+    let spec = reader.spec();
+    if spec.sample_rate == 16_000
+        && spec.channels == 1
+        && spec.bits_per_sample == 16
+        && spec.sample_format == hound::SampleFormat::Int
+    {
+        return raw_bytes;
+    }
+
+    match decode_wav_to_16khz_mono(&raw_bytes).and_then(|pcm| encode_16khz_mono_wav(&pcm)) {
+        Ok(normalized) => normalized,
+        Err(err) => {
+            log::warn!("Could not resample WAV to 16 kHz mono for audio.cpp: {err}");
+            raw_bytes
+        }
+    }
+}
 
 pub struct AudioCppClient {
     client: reqwest::Client,
@@ -192,9 +218,10 @@ impl AudioCppClient {
         transcription_mode: Option<&str>,
     ) -> Result<String, String> {
         let url = format!("{}/v1/audio/transcriptions", self.base_url());
-        let file_bytes = tokio::fs::read(audio_path)
+        let raw_bytes = tokio::fs::read(audio_path)
             .await
             .map_err(|e| format!("Failed to read audio file for transcription: {e}"))?;
+        let file_bytes = normalize_wav_to_16khz_mono_pcm16(raw_bytes);
 
         let file_name = audio_path
             .file_name()
@@ -256,9 +283,10 @@ impl AudioCppClient {
         language: Option<&str>,
     ) -> Result<ForcedAlignResult, String> {
         let url = format!("{}/v1/audio/alignments", self.base_url());
-        let file_bytes = tokio::fs::read(audio_path)
+        let raw_bytes = tokio::fs::read(audio_path)
             .await
             .map_err(|e| format!("Failed to read audio file for alignment: {e}"))?;
+        let file_bytes = normalize_wav_to_16khz_mono_pcm16(raw_bytes);
 
         let file_name = audio_path
             .file_name()
@@ -393,5 +421,31 @@ mod tests {
         assert_eq!(payload["options"]["speaker_scale"], 1.5_f32);
         assert_eq!(payload["options"]["cfg_value"], 2.0_f32);
         assert_eq!(payload["options"]["inference_timesteps"], 12);
+    }
+
+    #[test]
+    fn normalizes_48khz_stereo_wav_to_16khz_mono_pcm16() {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        {
+            let mut writer = hound::WavWriter::new(&mut cursor, spec).expect("wav writer");
+            for i in 0..4800 {
+                let sample = (((i as f32) * 0.05).sin() * 10_000.0) as i16;
+                writer.write_sample(sample).expect("left");
+                writer.write_sample(sample).expect("right");
+            }
+            writer.finalize().expect("finalize");
+        }
+        let normalized = super::normalize_wav_to_16khz_mono_pcm16(cursor.into_inner());
+        let reader =
+            hound::WavReader::new(std::io::Cursor::new(&normalized)).expect("read normalized wav");
+        assert_eq!(reader.spec().sample_rate, 16_000);
+        assert_eq!(reader.spec().channels, 1);
+        assert_eq!(reader.spec().bits_per_sample, 16);
     }
 }

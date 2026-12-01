@@ -858,26 +858,48 @@ pub fn convert_pth_to_safetensors(pth_path: &Path, safetensors_path: &Path) -> R
     Ok(safetensors_path.to_path_buf())
 }
 
-/// Ensures `audiovae.safetensors` exists in a VoxCPM2 checkpoint directory by converting
-/// Hugging Face's `audiovae.pth` in pure Rust when needed.
-pub fn ensure_audiovae_safetensors(model_dir: &Path) -> Result<PathBuf, String> {
-    let target = model_dir.join("audiovae.safetensors");
+/// Ensures `<safetensors_filename>` exists in `model_dir` by converting PyTorch `<pth_filename>`
+/// in pure Rust when needed.
+pub fn ensure_safetensors_from_pth(
+    model_dir: &Path,
+    pth_filename: &str,
+    safetensors_filename: &str,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let target = model_dir.join(safetensors_filename);
     if target.is_file() && target.metadata().map(|m| m.len() > 8).unwrap_or(false) {
         return Ok(target);
     }
-    let pth_path = model_dir.join("audiovae.pth");
+    let pth_path = model_dir.join(pth_filename);
     if !pth_path.is_file() {
         return Err(format!(
-            "Neither audiovae.safetensors nor audiovae.pth was found in {}",
+            "Neither {safetensors_filename} nor {pth_filename} was found in {}",
             model_dir.display()
         ));
     }
     log::info!(
-        "Converting {} -> {} for audio.cpp VoxCPM2 runtime",
+        "Converting {} -> {} for audio.cpp {label} runtime",
         pth_path.display(),
         target.display()
     );
     convert_pth_to_safetensors(&pth_path, &target)
+}
+
+/// Ensures `audiovae.safetensors` exists in a VoxCPM2 checkpoint directory by converting
+/// Hugging Face's `audiovae.pth` in pure Rust when needed.
+pub fn ensure_audiovae_safetensors(model_dir: &Path) -> Result<PathBuf, String> {
+    ensure_safetensors_from_pth(model_dir, "audiovae.pth", "audiovae.safetensors", "VoxCPM2")
+}
+
+/// Ensures `latent_stats.safetensors` exists in a dots.tts checkpoint directory by converting
+/// Hugging Face's `latent_stats.pt` in pure Rust when needed.
+pub fn ensure_dots_latent_stats_safetensors(model_dir: &Path) -> Result<PathBuf, String> {
+    ensure_safetensors_from_pth(
+        model_dir,
+        "latent_stats.pt",
+        "latent_stats.safetensors",
+        "dots.tts",
+    )
 }
 
 #[cfg(test)]

@@ -380,9 +380,12 @@ fn resolve_audiocpp_tts_path_with_hf(
                     if let Some(gguf) = find_first_gguf(&snap) {
                         return Some(gguf);
                     }
-                    if snap.join("model.safetensors").is_file()
+                    let has_weights = snap.join("model.safetensors").is_file()
                         && snap.join("vocoder.safetensors").is_file()
-                    {
+                        && snap.join("speaker_encoder.safetensors").is_file();
+                    let has_latent_stats = snap.join("latent_stats.safetensors").is_file()
+                        || snap.join("latent_stats.pt").is_file();
+                    if has_weights && has_latent_stats {
                         return Some(snap);
                     }
                 }
@@ -1123,6 +1126,14 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         if vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
             super::pth_converter::ensure_audiovae_safetensors(&vox_path)
                 .map_err(|e| format!("Failed preparing VoxCPM2 AudioVAE safetensors: {e}"))?;
+        }
+    }
+    if let Some(dots_path) =
+        resolve_audiocpp_tts_path_with_hf("dots-tts", "", search_dirs, hf_hub_root)
+    {
+        if dots_path.is_dir() && dots_path.join("latent_stats.pt").is_file() {
+            super::pth_converter::ensure_dots_latent_stats_safetensors(&dots_path)
+                .map_err(|e| format!("Failed preparing dots.tts latent_stats safetensors: {e}"))?;
         }
     }
 
