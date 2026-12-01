@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import {
   Mic,
   Volume2,
@@ -11,7 +11,7 @@ import {
   Crosshair,
 } from 'lucide-react';
 
-interface EngineIconProps {
+export interface EngineIconProps {
   id?: string;
   name?: string;
   category?: 'ocr' | 'translator' | 'speech' | 'tts' | string;
@@ -19,89 +19,168 @@ interface EngineIconProps {
   className?: string;
 }
 
-export const GoogleIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+type IconComponent = React.FC<{ size?: number; className?: string }>;
+
+export const GoogleIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
-      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
+      d="M23 12.245c0-.905-.075-1.565-.236-2.25h-10.54v4.083h6.186c-.124 1.014-.797 2.542-2.294 3.569l-.021.136 3.332 2.53.23.022C21.779 18.417 23 15.593 23 12.245z"
       fill="#4285F4"
     />
     <path
-      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.27 21.36 7.35 24 12 24z"
+      d="M12.225 23c3.03 0 5.574-.978 7.433-2.665l-3.542-2.688c-.948.648-2.22 1.1-3.891 1.1a6.745 6.745 0 01-6.386-4.572l-.132.011-3.465 2.628-.045.124C4.043 20.531 7.835 23 12.225 23z"
       fill="#34A853"
     />
     <path
-      d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.16 0 9.94 0 12s.45 3.84 1.25 5.42l4.03-3.15z"
+      d="M5.84 14.175A6.65 6.65 0 015.463 12c0-.758.138-1.491.361-2.175l-.006-.147-3.508-2.67-.115.054A10.831 10.831 0 001 12c0 1.772.436 3.447 1.197 4.938l3.642-2.763z"
       fill="#FBBC05"
     />
     <path
-      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.35 0 3.27 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-      fill="#EA4335"
+      d="M12.225 5.253c2.108 0 3.529.892 4.34 1.638l3.167-3.031C17.787 2.088 15.255 1 12.225 1 7.834 1 4.043 3.469 2.197 7.062l3.63 2.763a6.77 6.77 0 016.398-4.572z"
+      fill="#EB4335"
     />
   </svg>
 );
 
-export const DeepLIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const GoogleTranslateIcon: IconComponent = ({ size = 16, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const backId = `${uid}-gt-back`;
+  const frontId = `${uid}-gt-front`;
+  const fadeId = `${uid}-gt-fade`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" className={className} fill="none">
+      <defs>
+        <linearGradient id={backId} x1="22%" y1="0%" x2="48%" y2="56%">
+          <stop stopColor="#9FD3FF" />
+          <stop offset="1" stopColor="#BBE2FF" />
+        </linearGradient>
+        <radialGradient
+          id={frontId}
+          gradientUnits="userSpaceOnUse"
+          cx="44"
+          cy="48"
+          r="31"
+          gradientTransform="translate(0 -38.4) scale(1 1.8)"
+        >
+          <stop stopColor="#B3AAFF" />
+          <stop offset=".23" stopColor="#99A3FF" />
+          <stop offset=".47" stopColor="#7399FF" />
+          <stop offset=".70" stopColor="#4B8DFF" />
+          <stop offset=".94" stopColor="#3186FF" />
+        </radialGradient>
+        <linearGradient id={fadeId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset=".55" stopColor="#3186FF" />
+          <stop offset=".75" stopColor="#3186FF" stopOpacity=".55" />
+          <stop offset="1" stopColor="#3186FF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={`url(#${backId})`}
+        d="M32.1 15.4H53.7C57.9 15.4 61.3 18.8 61.3 23V47.7C61.3 51.9 57.9 55.3 53.7 55.3H37.3C33 55.3 29.7 51.9 29.7 47.7V20Z"
+      />
+      <g fill="none" stroke="#336EF3" strokeWidth="3.15" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M46.3 25.2V28.7M35.5 28.9H55.2" />
+        <path d="M39.6 29.2C41.7 35.9 46 40.2 53.4 43.1" />
+        <path d="M51.6 29.2C49.6 35.7 45.3 40.2 38.3 43" />
+      </g>
+      <path
+        fill="#3186FF"
+        d="M10 8.7H26.4C29.4 8.7 31.3 10.5 32.1 13.5L40.55 47.02Q41 48.8 39.17 48.8H10C5.8 48.8 2.5 45.4 2.5 41.2V16.3C2.5 12.1 5.8 8.7 10 8.7Z"
+      />
+      <path
+        fill={`url(#${frontId})`}
+        d="M10 8.7H26.4C29.4 8.7 31.3 10.5 32.1 13.5L40.55 47.02Q41 48.8 39.17 48.8H10C5.8 48.8 2.5 45.4 2.5 41.2V16.3C2.5 12.1 5.8 8.7 10 8.7Z"
+      />
+      <path
+        fill={`url(#${fadeId})`}
+        d="M10 8.7H26.4C29.4 8.7 31.3 10.5 32.1 13.5L40.55 47.02Q41 48.8 39.17 48.8H10C5.8 48.8 2.5 45.4 2.5 41.2V16.3C2.5 12.1 5.8 8.7 10 8.7Z"
+      />
+      <path
+        fill="#FFFFFF"
+        d="M20.2 18.8C22.7 18.8 25 19.7 26.7 21.3L24.4 23.7C23.3 22.7 21.8 22.1 20.2 22.1C16.5 22.1 13.6 25 13.6 28.7C13.6 32.4 16.5 35.3 20.2 35.3C23.5 35.3 25.6 33.3 26 30.7H20.1V27.4H29.2C29.3 28 29.4 28.7 29.4 29.4C29.4 34.8 25.6 38.5 20.2 38.5C14.8 38.5 10.4 34.1 10.4 28.7C10.4 23.3 14.8 18.8 20.2 18.8Z"
+      />
+    </svg>
+  );
+};
+
+export const DeepLIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0F2B46" />
-    <path
-      d="M7 6h5.2c4.1 0 6.8 2.5 6.8 6s-2.7 6-6.8 6H7V6zm3.3 2.6v6.8h1.8c2.4 0 3.8-1.4 3.8-3.4s-1.4-3.4-3.8-3.4h-1.8z"
-      fill="#0070F3"
-    />
-    <path
-      d="M14.5 12l2.8-2.8h-2.1l-1.8 1.8v2l1.8 1.8h2.1L14.5 12z"
-      fill="#FFFFFF"
-    />
-  </svg>
-);
-
-export const OpenAIIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#10A37F" />
-    <g transform="translate(2.4, 2.4) scale(0.8)">
+    <g transform="translate(3 2.4) scale(0.76)">
       <path
         fillRule="evenodd"
         clipRule="evenodd"
-        d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759c.241.139.39.397.39.675v6.735l-2.022-1.168a.078.078 0 0 1-.035-.054v-5.583a4.484 4.484 0 0 1-.273-.435h-.001v-.001zm-1.63-8.843a4.47 4.47 0 0 1 2.34-1.977v5.688a.787.787 0 0 0 .393.681l4.779 2.758-2.02 1.168a.075.075 0 0 1-.065.006l-4.838-2.793A4.503 4.503 0 0 1 1.97 9.461zm15.938 2.607L13.13 9.31a.792.792 0 0 0-.785 0L7.566 12.068 5.546 10.9a.075.075 0 0 1-.038-.052V5.265a4.504 4.504 0 0 1 7.37-3.453l-.142.08-4.778 2.758a.795.795 0 0 0-.393.681v6.737l2.02-1.168a.073.073 0 0 1 .065-.006l4.838 2.793a4.497 4.497 0 0 1 1.42 1.48v-.001zm2.39-1.567l-.142-.085-4.779-2.755a.79.79 0 0 0-.392-.681V.41l2.022 1.168a.075.075 0 0 1 .035.054v5.583a4.496 4.496 0 0 1 3.256 3.486v.001zm1.732 5.038a4.474 4.474 0 0 1-2.34 1.977v-5.688a.788.788 0 0 0-.392-.681l-4.78-2.758 2.02-1.169a.075.075 0 0 1 .065-.005l4.838 2.793a4.503 4.503 0 0 1 .589 5.532z"
+        d="M11.563 0c.24 0 .475.065.682.187l8.197 4.756a1.383 1.383 0 01.683 1.197v9.528c0 .495-.26.949-.683 1.196l-4.79 2.78.01-.002-.155.087-.23.133a.69.69 0 00-.3.563v.386l-.16-.683-2.572 1.493a1.35 1.35 0 01-1.366 0l-8.195-4.757A1.384 1.384 0 012 15.668V6.14c0-.482.26-.936.684-1.183l8.195-4.77c.207-.122.443-.187.684-.187zm-1.27 14.023a1.405 1.405 0 00-2.038-.073 1.43 1.43 0 00.984 2.464c.368 0 .722-.144.985-.401a1.428 1.428 0 00.396-1.384l3.674-2.137-.683-.386-3.317 1.917zM9.24 6.164c-.368 0-.72.145-.983.402a1.43 1.43 0 00-.326 1.592c.075.177.187.338.326.47a1.405 1.405 0 002.021-.055l3.745 2.173.013-.009a1.427 1.427 0 00.368 1.48 1.403 1.403 0 001.967 0 1.428 1.428 0 000-2.063 1.403 1.403 0 00-1.986.02l-3.77-2.201a1.427 1.427 0 00-.39-1.407 1.405 1.405 0 00-.985-.402z"
+        fill="#FFFFFF"
+      />
+      <path d="M14.978 24v-3.959l-4.781 1.182z" fill="#FFFFFF" />
+    </g>
+  </svg>
+);
+
+export const OpenAIIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#10A37F" />
+    <g transform="translate(3 3) scale(0.75)">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"
         fill="#FFFFFF"
       />
     </g>
   </svg>
 );
 
-export const GrokIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const GrokIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#111111" stroke="#333333" strokeWidth="0.8" />
-    <path
-      d="M5.5 18.5L13.8 5.5H18.5L10.2 18.5H5.5Z"
-      fill="#FFFFFF"
-    />
-    <path
-      d="M14.2 13.5L18.5 18.5H15.2L12.5 15.2L14.2 13.5Z"
-      fill="#FFFFFF"
-    />
+    <rect width="24" height="24" rx="5" fill="#111111" stroke="#3F3F46" strokeWidth="1" />
+    <g transform="translate(3 3) scale(0.75)">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"
+        fill="#FFFFFF"
+      />
+    </g>
   </svg>
 );
 
-export const GeminiIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <defs>
-      <linearGradient id="geminiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#4E82EE" />
-        <stop offset="50%" stopColor="#9B72CB" />
-        <stop offset="100%" stopColor="#D96570" />
-      </linearGradient>
-    </defs>
-    <path
-      d="M12 2C12 7.52 7.52 12 2 12C7.52 12 12 16.48 12 22C12 16.48 16.48 12 22 12C16.48 12 12 7.52 12 2Z"
-      fill="url(#geminiGrad)"
-    />
-  </svg>
-);
+export const GeminiIcon: IconComponent = ({ size = 16, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const g0 = `${uid}-gem0`;
+  const g1 = `${uid}-gem1`;
+  const g2 = `${uid}-gem2`;
+  const starPath =
+    'M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z';
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+      <defs>
+        <linearGradient id={g0} gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12">
+          <stop stopColor="#08B962" />
+          <stop offset="1" stopColor="#08B962" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={g1} gradientUnits="userSpaceOnUse" x1="8" x2="11.5" y1="5.5" y2="11">
+          <stop stopColor="#F94543" />
+          <stop offset="1" stopColor="#F94543" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={g2} gradientUnits="userSpaceOnUse" x1="3.5" x2="17.5" y1="13.5" y2="12">
+          <stop stopColor="#FABC12" />
+          <stop offset=".46" stopColor="#FABC12" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={starPath} fill="#3186FF" />
+      <path d={starPath} fill={`url(#${g0})`} />
+      <path d={starPath} fill={`url(#${g1})`} />
+      <path d={starPath} fill={`url(#${g2})`} />
+    </svg>
+  );
+};
 
-export const GroqIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const GroqIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#F55036" />
-    <g transform="translate(2.4, 2.4) scale(0.8)">
+    <g transform="translate(2.4 2.4) scale(0.8)">
       <path
         fillRule="evenodd"
         clipRule="evenodd"
@@ -112,153 +191,196 @@ export const GroqIcon: React.FC<{ size?: number; className?: string }> = ({ size
   </svg>
 );
 
-export const DeepSeekIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const DeepSeekIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#1D75F0" />
     <path
-      d="M17.8 8.6c-1.4-.7-3.4-.9-5.3-.6-3.8.6-6.5 3.3-6.5 6.2 0 1.6.8 2.7 2.2 3.1 3 .9 7.4-.2 9.5-2.5.9-1 1.2-2.3 1.2-3.4-.1-1.3-.5-2.2-1.1-2.8zm-1.9 2.5a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"
-      fill="#FFFFFF"
-    />
-    <path
-      d="M5.5 15.5c-1.2-.6-1.8-1.5-1.5-2.3.3-.7 1.3-.9 2.5-.5.2.7.5 1.4 1 2-.7.6-1.5 1-2 .8z"
-      fill="#FFFFFF"
-      opacity="0.9"
+      d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z"
+      fill="#4D6BFE"
     />
   </svg>
 );
 
-export const OpenRouterIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const OpenRouterIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#6366F1" />
-    <circle cx="7" cy="9" r="2.2" fill="#FFFFFF" />
-    <circle cx="17" cy="9" r="2.2" fill="#FFFFFF" />
-    <circle cx="12" cy="16" r="2.2" fill="#FFFFFF" />
-    <path
-      d="M8.8 9.8L10.8 14.5M15.2 9.8L13.2 14.5M9.2 9h5.6"
-      stroke="#FFFFFF"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-    />
+    <rect width="24" height="24" rx="5" fill="#4F46E5" />
+    <g transform="translate(3 2.8) scale(0.75)">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z"
+        fill="#FFFFFF"
+      />
+    </g>
   </svg>
 );
 
-export const LmStudioIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const LmStudioIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#6C35DE" />
-    <rect x="5.5" y="6" width="13" height="10" rx="2.5" stroke="#FFFFFF" strokeWidth="1.6" fill="none" />
-    <circle cx="9.5" cy="11" r="1.3" fill="#FFFFFF" />
-    <circle cx="14.5" cy="11" r="1.3" fill="#FFFFFF" />
-    <path d="M12 3.5v2.5M9 19h6" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+    <rect width="24" height="24" rx="5" fill="#4338CA" />
+    <g transform="translate(3 3) scale(0.75)">
+      <path
+        d="M2.84 2a1.273 1.273 0 100 2.547h14.107a1.273 1.273 0 100-2.547H2.84zM7.935 5.33a1.273 1.273 0 000 2.548H22.04a1.274 1.274 0 000-2.547H7.935zM3.624 9.935c0-.704.57-1.274 1.274-1.274h14.106a1.274 1.274 0 010 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM1.273 12.188a1.273 1.273 0 100 2.547H15.38a1.274 1.274 0 000-2.547H1.273zM3.624 16.792c0-.704.57-1.274 1.274-1.274h14.106a1.273 1.273 0 110 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM13.029 18.849a1.273 1.273 0 100 2.547h9.698a1.273 1.273 0 100-2.547h-9.698z"
+        fill="#FFFFFF"
+        fillOpacity=".35"
+      />
+      <path
+        d="M2.84 2a1.273 1.273 0 100 2.547h10.287a1.274 1.274 0 000-2.547H2.84zM7.935 5.33a1.273 1.273 0 000 2.548H18.22a1.274 1.274 0 000-2.547H7.935zM3.624 9.935c0-.704.57-1.274 1.274-1.274h10.286a1.273 1.273 0 010 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM1.273 12.188a1.273 1.273 0 100 2.547H11.56a1.274 1.274 0 000-2.547H1.273zM3.624 16.792c0-.704.57-1.274 1.274-1.274h10.286a1.273 1.273 0 110 2.547H4.898c-.703 0-1.274-.57-1.274-1.273zM13.029 18.849a1.273 1.273 0 100 2.547h5.78a1.273 1.273 0 100-2.547h-5.78z"
+        fill="#FFFFFF"
+      />
+    </g>
   </svg>
 );
 
-export const ClaudeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const ClaudeIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#D97757" />
     <path
-      d="M12 5.5l1.5 4.3 4.5.3-3.5 2.8 1.2 4.4-3.7-2.6-3.7 2.6 1.2-4.4-3.5-2.8 4.5-.3L12 5.5z"
-      fill="#FFFFFF"
+      d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"
+      fill="#D97757"
     />
   </svg>
 );
 
-export const ChromeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="-10 -10 276 276" className={className}>
-    <defs>
-      <linearGradient id="chromeGradA" x1="145" x2="34" y1="253" y2="61" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor="#1e8e3e" />
-        <stop offset="1" stopColor="#34a853" />
-      </linearGradient>
-      <linearGradient id="chromeGradB" x1="111" x2="222" y1="254" y2="62" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor="#fcc934" />
-        <stop offset="1" stopColor="#fbbc04" />
-      </linearGradient>
-      <linearGradient id="chromeGradC" x1="17" x2="239" y1="80" y2="80" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor="#d93025" />
-        <stop offset="1" stopColor="#ea4335" />
-      </linearGradient>
-    </defs>
-    <circle cx="128" cy="128" r="64" fill="#FFFFFF" />
-    <path fill="url(#chromeGradA)" d="M96 183.4A63.7 63.7 0 0 1 72.6 160L17.2 64A128 128 0 0 0 128 256l55.4-96A64 64 0 0 1 96 183.4Z" />
-    <path fill="url(#chromeGradB)" d="M192 128a63.7 63.7 0 0 1-8.6 32L128 256A128 128 0 0 0 238.9 64h-111a64 64 0 0 1 64 64Z" />
-    <circle cx="128" cy="128" r="52" fill="#1a73e8" />
-    <path fill="url(#chromeGradC)" d="M96 72.6a63.7 63.7 0 0 1 32-8.6h110.8a128 128 0 0 0-221.7 0l55.5 96A64 64 0 0 1 96 72.6Z" />
-  </svg>
-);
+export const ChromeIcon: IconComponent = ({ size = 16, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const gradA = `${uid}-chrA`;
+  const gradB = `${uid}-chrB`;
+  const gradC = `${uid}-chrC`;
+  return (
+    <svg width={size} height={size} viewBox="-10 -10 276 276" className={className}>
+      <defs>
+        <linearGradient id={gradA} x1="145" x2="34" y1="253" y2="61" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#1e8e3e" />
+          <stop offset="1" stopColor="#34a853" />
+        </linearGradient>
+        <linearGradient id={gradB} x1="111" x2="222" y1="254" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fcc934" />
+          <stop offset="1" stopColor="#fbbc04" />
+        </linearGradient>
+        <linearGradient id={gradC} x1="17" x2="239" y1="80" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#d93025" />
+          <stop offset="1" stopColor="#ea4335" />
+        </linearGradient>
+      </defs>
+      <circle cx="128" cy="128" r="64" fill="#FFFFFF" />
+      <path
+        fill={`url(#${gradA})`}
+        d="M96 183.4A63.7 63.7 0 0 1 72.6 160L17.2 64A128 128 0 0 0 128 256l55.4-96A64 64 0 0 1 96 183.4Z"
+      />
+      <path
+        fill={`url(#${gradB})`}
+        d="M192 128a63.7 63.7 0 0 1-8.6 32L128 256A128 128 0 0 0 238.9 64h-111a64 64 0 0 1 64 64Z"
+      />
+      <circle cx="128" cy="128" r="52" fill="#1a73e8" />
+      <path
+        fill={`url(#${gradC})`}
+        d="M96 72.6a63.7 63.7 0 0 1 32-8.6h110.8a128 128 0 0 0-221.7 0l55.5 96A64 64 0 0 1 96 72.6Z"
+      />
+    </svg>
+  );
+};
 
-export const EdgeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 27600 27600" className={className}>
-    <defs>
-      <linearGradient id="edgeGradA" gradientUnits="userSpaceOnUse" />
-      <linearGradient id="edgeGradB" x1="6870" x2="24704" y1="18705" y2="18705">
-        <stop offset="0" stopColor="#0c59a4" />
-        <stop offset="1" stopColor="#114a8b" />
-      </linearGradient>
-      <linearGradient id="edgeGradC" x1="16272" x2="5133" y1="10968" y2="23102">
-        <stop offset="0" stopColor="#1b9de2" />
-        <stop offset=".16" stopColor="#1595df" />
-        <stop offset=".67" stopColor="#0680d7" />
-        <stop offset="1" stopColor="#0078d4" />
-      </linearGradient>
-      <radialGradient id="edgeGradD" cx="16720" cy="18747" r="9538">
-        <stop offset=".72" stopOpacity="0" />
-        <stop offset=".95" stopOpacity=".53" />
-        <stop offset="1" stopOpacity="1" />
-      </radialGradient>
-      <radialGradient id="edgeGradE" cx="7130" cy="19866" r="14324" gradientTransform="matrix(.14843 -.98892 .79688 .1196 -8759 25542)">
-        <stop offset=".76" stopOpacity="0" />
-        <stop offset=".95" stopOpacity=".5" />
-        <stop offset="1" stopOpacity="1" />
-      </radialGradient>
-      <radialGradient id="edgeGradF" cx="2523" cy="4680" r="20243" gradientTransform="matrix(-.03715 .99931 -2.12836 -.07913 13579 3530)">
-        <stop offset="0" stopColor="#35c1f1" />
-        <stop offset=".11" stopColor="#34c1ed" />
-        <stop offset=".23" stopColor="#2fc2df" />
-        <stop offset=".31" stopColor="#2bc3d2" />
-        <stop offset=".67" stopColor="#36c752" />
-      </radialGradient>
-      <radialGradient id="edgeGradG" cx="24247" cy="7758" r="9734" gradientTransform="matrix(.28109 .95968 -.78353 .22949 24510 -16292)">
-        <stop offset="0" stopColor="#66eb6e" />
-        <stop offset="1" stopColor="#66eb6e" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    <path
-      d="M24105 20053a9345 9345 0 01-1053 472 10202 10202 0 01-3590 646c-4732 0-8855-3255-8855-7432 0-1175 680-2193 1643-2729-4280 180-5380 4640-5380 7253 0 7387 6810 8137 8276 8137 791 0 1984-230 2704-456l130-44a12834 12834 0 006660-5282c220-350-168-757-535-565z"
-      fill="url(#edgeGradB)"
-    />
-    <path
-      d="M24105 20053a9345 9345 0 01-1053 472 10202 10202 0 01-3590 646c-4732 0-8855-3255-8855-7432 0-1175 680-2193 1643-2729-4280 180-5380 4640-5380 7253 0 7387 6810 8137 8276 8137 791 0 1984-230 2704-456l130-44a12834 12834 0 006660-5282c220-350-168-757-535-565z"
-      fill="url(#edgeGradD)"
-      opacity=".35"
-    />
-    <path
-      d="M11571 25141a7913 7913 0 01-2273-2137 8145 8145 0 01-1514-4740 8093 8093 0 013093-6395 8082 8082 0 011373-859c312-148 846-414 1554-404a3236 3236 0 012569 1297 3184 3184 0 01636 1866c0-21 2446-7960-8005-7960-4390 0-8004 4166-8004 7820 0 2319 538 4170 1212 5604a12833 12833 0 007684 6757 12795 12795 0 003908 610c1414 0 2774-233 4045-656a7575 7575 0 01-6278-803z"
-      fill="url(#edgeGradC)"
-    />
-    <path
-      d="M11571 25141a7913 7913 0 01-2273-2137 8145 8145 0 01-1514-4740 8093 8093 0 013093-6395 8082 8082 0 011373-859c312-148 846-414 1554-404a3236 3236 0 012569 1297 3184 3184 0 01636 1866c0-21 2446-7960-8005-7960-4390 0-8004 4166-8004 7820 0 2319 538 4170 1212 5604a12833 12833 0 007684 6757 12795 12795 0 003908 610c1414 0 2774-233 4045-656a7575 7575 0 01-6278-803z"
-      fill="url(#edgeGradE)"
-      opacity=".4"
-    />
-    <path
-      d="M16231 15886c-80 105-330 250-330 566 0 260 170 512 472 723 1438 1003 4149 868 4156 868a5954 5954 0 003027-839 6147 6147 0 001133-850 6180 6180 0 001910-4437c26-2242-796-3732-1133-4392-2120-4141-6694-6525-11668-6525-7011 0-12703 5635-12798 12620 47-3654 3679-6605 7996-6605 350 0 2346 34 4200 1007 1634 858 2490 1894 3086 2921 618 1067 728 2415 728 2952s-271 1333-780 1990z"
-      fill="url(#edgeGradF)"
-    />
-    <path
-      d="M16231 15886c-80 105-330 250-330 566 0 260 170 512 472 723 1438 1003 4149 868 4156 868a5954 5954 0 003027-839 6147 6147 0 001133-850 6180 6180 0 001910-4437c26-2242-796-3732-1133-4392-2120-4141-6694-6525-11668-6525-7011 0-12703 5635-12798 12620 47-3654 3679-6605 7996-6605 350 0 2346 34 4200 1007 1634 858 2490 1894 3086 2921 618 1067 728 2415 728 2952s-271 1333-780 1990z"
-      fill="url(#edgeGradG)"
-    />
-  </svg>
-);
+export const EdgeIcon: IconComponent = ({ size = 16, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const gradB = `${uid}-edgeB`;
+  const gradC = `${uid}-edgeC`;
+  const gradD = `${uid}-edgeD`;
+  const gradE = `${uid}-edgeE`;
+  const gradF = `${uid}-edgeF`;
+  const gradG = `${uid}-edgeG`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 27600 27600" className={className}>
+      <defs>
+        <linearGradient id={gradB} x1="6870" x2="24704" y1="18705" y2="18705" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#0c59a4" />
+          <stop offset="1" stopColor="#114a8b" />
+        </linearGradient>
+        <linearGradient id={gradC} x1="16272" x2="5133" y1="10968" y2="23102" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#1b9de2" />
+          <stop offset=".16" stopColor="#1595df" />
+          <stop offset=".67" stopColor="#0680d7" />
+          <stop offset="1" stopColor="#0078d4" />
+        </linearGradient>
+        <radialGradient id={gradD} cx="16720" cy="18747" r="9538" gradientUnits="userSpaceOnUse">
+          <stop offset=".72" stopOpacity="0" />
+          <stop offset=".95" stopOpacity=".53" />
+          <stop offset="1" stopOpacity="1" />
+        </radialGradient>
+        <radialGradient
+          id={gradE}
+          cx="7130"
+          cy="19866"
+          r="14324"
+          gradientUnits="userSpaceOnUse"
+          gradientTransform="matrix(.14843 -.98892 .79688 .1196 -8759 25542)"
+        >
+          <stop offset=".76" stopOpacity="0" />
+          <stop offset=".95" stopOpacity=".5" />
+          <stop offset="1" stopOpacity="1" />
+        </radialGradient>
+        <radialGradient
+          id={gradF}
+          cx="2523"
+          cy="4680"
+          r="20243"
+          gradientUnits="userSpaceOnUse"
+          gradientTransform="matrix(-.03715 .99931 -2.12836 -.07913 13579 3530)"
+        >
+          <stop offset="0" stopColor="#35c1f1" />
+          <stop offset=".11" stopColor="#34c1ed" />
+          <stop offset=".23" stopColor="#2fc2df" />
+          <stop offset=".31" stopColor="#2bc3d2" />
+          <stop offset=".67" stopColor="#36c752" />
+        </radialGradient>
+        <radialGradient
+          id={gradG}
+          cx="24247"
+          cy="7758"
+          r="9734"
+          gradientUnits="userSpaceOnUse"
+          gradientTransform="matrix(.28109 .95968 -.78353 .22949 24510 -16292)"
+        >
+          <stop offset="0" stopColor="#66eb6e" />
+          <stop offset="1" stopColor="#66eb6e" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path
+        d="M24105 20053a9345 9345 0 01-1053 472 10202 10202 0 01-3590 646c-4732 0-8855-3255-8855-7432 0-1175 680-2193 1643-2729-4280 180-5380 4640-5380 7253 0 7387 6810 8137 8276 8137 791 0 1984-230 2704-456l130-44a12834 12834 0 006660-5282c220-350-168-757-535-565z"
+        fill={`url(#${gradB})`}
+      />
+      <path
+        d="M24105 20053a9345 9345 0 01-1053 472 10202 10202 0 01-3590 646c-4732 0-8855-3255-8855-7432 0-1175 680-2193 1643-2729-4280 180-5380 4640-5380 7253 0 7387 6810 8137 8276 8137 791 0 1984-230 2704-456l130-44a12834 12834 0 006660-5282c220-350-168-757-535-565z"
+        fill={`url(#${gradD})`}
+        opacity=".35"
+      />
+      <path
+        d="M11571 25141a7913 7913 0 01-2273-2137 8145 8145 0 01-1514-4740 8093 8093 0 013093-6395 8082 8082 0 011373-859c312-148 846-414 1554-404a3236 3236 0 012569 1297 3184 3184 0 01636 1866c0-21 2446-7960-8005-7960-4390 0-8004 4166-8004 7820 0 2319 538 4170 1212 5604a12833 12833 0 007684 6757 12795 12795 0 003908 610c1414 0 2774-233 4045-656a7575 7575 0 01-6278-803z"
+        fill={`url(#${gradC})`}
+      />
+      <path
+        d="M11571 25141a7913 7913 0 01-2273-2137 8145 8145 0 01-1514-4740 8093 8093 0 013093-6395 8082 8082 0 011373-859c312-148 846-414 1554-404a3236 3236 0 012569 1297 3184 3184 0 01636 1866c0-21 2446-7960-8005-7960-4390 0-8004 4166-8004 7820 0 2319 538 4170 1212 5604a12833 12833 0 007684 6757 12795 12795 0 003908 610c1414 0 2774-233 4045-656a7575 7575 0 01-6278-803z"
+        fill={`url(#${gradE})`}
+        opacity=".4"
+      />
+      <path
+        d="M16231 15886c-80 105-330 250-330 566 0 260 170 512 472 723 1438 1003 4149 868 4156 868a5954 5954 0 003027-839 6147 6147 0 001133-850 6180 6180 0 001910-4437c26-2242-796-3732-1133-4392-2120-4141-6694-6525-11668-6525-7011 0-12703 5635-12798 12620 47-3654 3679-6605 7996-6605 350 0 2346 34 4200 1007 1634 858 2490 1894 3086 2921 618 1067 728 2415 728 2952s-271 1333-780 1990z"
+        fill={`url(#${gradF})`}
+      />
+      <path
+        d="M16231 15886c-80 105-330 250-330 566 0 260 170 512 472 723 1438 1003 4149 868 4156 868a5954 5954 0 003027-839 6147 6147 0 001133-850 6180 6180 0 001910-4437c26-2242-796-3732-1133-4392-2120-4141-6694-6525-11668-6525-7011 0-12703 5635-12798 12620 47-3654 3679-6605 7996-6605 350 0 2346 34 4200 1007 1634 858 2490 1894 3086 2921 618 1067 728 2415 728 2952s-271 1333-780 1990z"
+        fill={`url(#${gradG})`}
+      />
+    </svg>
+  );
+};
 
-export const WebView2Icon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const WebView2Icon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0078D4" fillOpacity="0.12" stroke="#0078D4" strokeWidth="1.2" />
     <rect x="3" y="3" width="18" height="4.5" rx="1" fill="#0078D4" fillOpacity="0.3" />
     <circle cx="5.5" cy="5.25" r="0.9" fill="#0078D4" />
     <circle cx="8" cy="5.25" r="0.9" fill="#0078D4" />
     <circle cx="10.5" cy="5.25" r="0.9" fill="#0078D4" />
-    <g transform="translate(4, 8.5) scale(0.66)">
+    <g transform="translate(5.5 9.2) scale(0.55)">
       <path
         d="M21.4 15.9C20.6 19.5 16.9 22 12.4 22 6.7 22 2 17.3 2 11.6 2 6.5 5.8 2.2 10.8 2c-.4.8-.6 1.7-.6 2.6 0 3.3 2.7 6 6 6 1.2 0 2.3-.4 3.2-1 .4 1.2.6 2.5.6 3.9 0 .8-.1 1.6-.3 2.4h1.7z"
         fill="#0078D4"
@@ -271,7 +393,7 @@ export const WebView2Icon: React.FC<{ size?: number; className?: string }> = ({ 
   </svg>
 );
 
-export const MicrosoftIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const MicrosoftIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect x="2" y="2" width="9.5" height="9.5" fill="#F25022" rx="1" />
     <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00" rx="1" />
@@ -280,16 +402,16 @@ export const MicrosoftIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
-export const WindowsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <path d="M2.5 3.5L10.5 2.4V11.2H2.5V3.5Z" fill="#0078D4" />
-    <path d="M11.8 2.2L22 0.8V11.2H11.8V2.2Z" fill="#0078D4" />
-    <path d="M2.5 12.8H10.5V21.6L2.5 20.5V12.8Z" fill="#0078D4" />
-    <path d="M11.8 12.8H22V23.2L11.8 21.8V12.8Z" fill="#0078D4" />
+export const WindowsIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="none">
+    <path
+      fill="#0078D4"
+      d="M16 16h107v107H16zm117 0h107v107H133zM16 133h107v107H16zm117 0h107v107H133z"
+    />
   </svg>
 );
 
-export const OneOcrIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const OneOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0078D4" fillOpacity="0.16" stroke="#0078D4" strokeWidth="1.2" />
     <path d="M4.5 5.5L10.5 4.7V10.5H4.5V5.5Z" fill="#0078D4" />
@@ -300,38 +422,53 @@ export const OneOcrIcon: React.FC<{ size?: number; className?: string }> = ({ si
   </svg>
 );
 
-export const WhisperIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const WhisperIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#8B5CF6" fillOpacity="0.15" stroke="#8B5CF6" strokeWidth="1.2" />
-    <path
-      d="M4 12h2v3H4zm3-4h2v11H7zm3-3h2v17h-2zm3 2h2v13h-2zm3 3h2v7h-2zm3 2h2v3h-2z"
-      fill="#A855F7"
-    />
+    <path d="M4 12h2v3H4zm3-4h2v11H7zm3-3h2v17h-2zm3 2h2v13h-2zm3 3h2v7h-2zm3 2h2v3h-2z" fill="#A855F7" />
   </svg>
 );
 
-export const BaiduIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const BaiduIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <circle cx="5" cy="8" r="2.2" fill="#2932E1" />
-    <circle cx="9.5" cy="4.5" r="2.2" fill="#2932E1" />
-    <circle cx="15" cy="4.5" r="2.2" fill="#2932E1" />
-    <circle cx="19.5" cy="8" r="2.2" fill="#2932E1" />
     <path
-      d="M12 9c-3.5 0-6 2.5-6 6.5 0 3.2 2.5 5.5 6 5.5s6-2.3 6-5.5c0-4-2.5-6.5-6-6.5zm-1 9c-1.5 0-2.5-1.2-2.5-2.7 0-1.6 1-2.8 2.5-2.8s2.5 1.2 2.5 2.8c0 1.5-1 2.7-2.5 2.7z"
-      fill="#DE0F17"
+      d="M8.859 11.735c1.017-1.71 4.059-3.083 6.202.286 1.579 2.284 4.284 4.397 4.284 4.397s2.027 1.601.73 4.684c-1.24 2.956-5.64 1.607-6.005 1.49l-.024-.009s-1.746-.568-3.776-.112c-2.026.458-3.773.286-3.773.286l-.045-.001c-.328-.01-2.38-.187-3.001-2.968-.675-3.028 2.365-4.687 2.592-4.968.226-.288 1.802-1.37 2.816-3.085zm.986 1.738v2.032h-1.64s-1.64.138-2.213 2.014c-.2 1.252.177 1.99.242 2.148.067.157.596 1.073 1.927 1.342h3.078v-7.514l-1.394-.022zm3.588 2.191l-1.44.024v3.956s.064.985 1.44 1.344h3.541v-5.3h-1.528v3.979h-1.46s-.466-.068-.553-.447v-3.556zM9.82 16.715v3.06H8.58s-.863-.045-1.126-1.049c-.136-.445.02-.959.088-1.16.063-.203.353-.671.951-.85H9.82zm9.525-9.036c2.086 0 2.646 2.06 2.646 2.742 0 .688.284 3.597-2.309 3.655-2.595.057-2.704-1.77-2.704-3.08 0-1.374.277-3.317 2.367-3.317zM4.24 6.08c1.523-.135 2.645 1.55 2.762 2.513.07.625.393 3.486-1.975 4-2.364.515-3.244-2.249-2.984-3.544 0 0 .28-2.797 2.197-2.969zm8.847-1.483c.14-1.31 1.69-3.316 2.931-3.028 1.236.285 2.367 1.944 2.137 3.37-.224 1.428-1.345 3.313-3.095 3.082-1.748-.226-2.143-1.823-1.973-3.424zM9.425 1c1.307 0 2.364 1.519 2.364 3.398 0 1.879-1.057 3.4-2.364 3.4s-2.367-1.521-2.367-3.4C7.058 2.518 8.118 1 9.425 1z"
+      fill="#2932E1"
     />
   </svg>
 );
 
-export const DllChipIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const BaiduCloudIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <path
+      fill="#5BCA87"
+      d="m21.715 5.61l-3.983 2.31a.9.9 0 0 1-.896 0L12.44 5.384a.9.9 0 0 0-.897 0L7.156 7.92a.9.9 0 0 1-.896 0L2.276 5.617L12.002 0z"
+    />
+    <path
+      fill="#EC5D3E"
+      d="M18.641 9.467a.89.89 0 0 0-.438.77v5.072a.9.9 0 0 1-.445.77l-4.428 2.51a.88.88 0 0 0-.445.777v4.607l4.429-2.536l5.31-3.047V7.157z"
+    />
+    <path
+      fill="#2464F5"
+      d="M10.98 18.941a.94.94 0 0 0-.305-.352l-4.429-2.516a.9.9 0 0 1-.431-.764v-5.078a.89.89 0 0 0-.452-.757l-.451-.26L1.38 7.158V18.39l5.311 3.047L11.126 24v-4.608a.9.9 0 0 0-.146-.45z"
+    />
+  </svg>
+);
+
+export const DllChipIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect x="4" y="4" width="16" height="16" rx="3" fill="#0284C7" fillOpacity="0.15" stroke="#0284C7" strokeWidth="1.5" />
-    <path d="M12 2v2M12 20v2M2 12h2M20 12h2M7 2v2M7 20v2M17 2v2M17 20v2M2 7h2M20 7h2M2 17h2M20 17h2" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
+    <path
+      d="M12 2v2M12 20v2M2 12h2M20 12h2M7 2v2M7 20v2M17 2v2M17 20v2M2 7h2M20 7h2M2 17h2M20 17h2"
+      stroke="#38BDF8"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
     <path d="M13 8l-3 4.5h2.5L11 16l3.5-5H12l1-3z" fill="#38BDF8" />
   </svg>
 );
 
-export const QuickJsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const QuickJsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="4" fill="#F7DF1E" />
     <path
@@ -341,115 +478,255 @@ export const QuickJsIcon: React.FC<{ size?: number; className?: string }> = ({ s
   </svg>
 );
 
-export const OllamaIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const OllamaIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <circle cx="12" cy="12" r="10" fill="#1E293B" stroke="#F97316" strokeWidth="1.5" />
-    <circle cx="9" cy="10" r="1.5" fill="#F97316" />
-    <circle cx="15" cy="10" r="1.5" fill="#F97316" />
-    <path d="M10 15c.6.6 1.3 1 2 1s1.4-.4 2-1" stroke="#F97316" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M8 5l1.5 3M16 5l-1.5 3" stroke="#F97316" strokeWidth="1.5" strokeLinecap="round" />
+    <rect width="24" height="24" rx="5" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
+    <g transform="translate(3 2.6) scale(0.75)">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M7.905 1.09c.216.085.411.225.588.41.295.306.544.744.734 1.263.191.522.315 1.1.362 1.68a5.054 5.054 0 012.049-.636l.051-.004c.87-.07 1.73.087 2.48.474.101.053.2.11.297.17.05-.569.172-1.134.36-1.644.19-.52.439-.957.733-1.264a1.67 1.67 0 01.589-.41c.257-.1.53-.118.796-.042.401.114.745.368 1.016.737.248.337.434.769.561 1.287.23.934.27 2.163.115 3.645l.053.04.026.019c.757.576 1.284 1.397 1.563 2.35.435 1.487.216 3.155-.534 4.088l-.018.021.002.003c.417.762.67 1.567.724 2.4l.002.03c.064 1.065-.2 2.137-.814 3.19l-.007.01.01.024c.472 1.157.62 2.322.438 3.486l-.006.039a.651.651 0 01-.747.536.648.648 0 01-.54-.742c.167-1.033.01-2.069-.48-3.123a.643.643 0 01.04-.617l.004-.006c.604-.924.854-1.83.8-2.72-.046-.779-.325-1.544-.8-2.273a.644.644 0 01.18-.886l.009-.006c.243-.159.467-.565.58-1.12a4.229 4.229 0 00-.095-1.974c-.205-.7-.58-1.284-1.105-1.683-.595-.454-1.383-.673-2.38-.61a.653.653 0 01-.632-.371c-.314-.665-.772-1.141-1.343-1.436a3.288 3.288 0 00-1.772-.332c-1.245.099-2.343.801-2.67 1.686a.652.652 0 01-.61.425c-1.067.002-1.893.252-2.497.703-.522.39-.878.935-1.066 1.588a4.07 4.07 0 00-.068 1.886c.112.558.331 1.02.582 1.269l.008.007c.212.207.257.53.109.785-.36.622-.629 1.549-.673 2.44-.05 1.018.186 1.902.719 2.536l.016.019a.643.643 0 01.095.69c-.576 1.236-.753 2.252-.562 3.052a.652.652 0 01-1.269.298c-.243-1.018-.078-2.184.473-3.498l.014-.035-.008-.012a4.339 4.339 0 01-.598-1.309l-.005-.019a5.764 5.764 0 01-.177-1.785c.044-.91.278-1.842.622-2.59l.012-.026-.002-.002c-.293-.418-.51-.953-.63-1.545l-.005-.024a5.352 5.352 0 01.093-2.49c.262-.915.777-1.701 1.536-2.269.06-.045.123-.09.186-.132-.159-1.493-.119-2.73.112-3.67.127-.518.314-.95.562-1.287.27-.368.614-.622 1.015-.737.266-.076.54-.059.797.042zm4.116 9.09c.936 0 1.8.313 2.446.855.63.527 1.005 1.235 1.005 1.94 0 .888-.406 1.58-1.133 2.022-.62.375-1.451.557-2.403.557-1.009 0-1.871-.259-2.493-.734-.617-.47-.963-1.13-.963-1.845 0-.707.398-1.417 1.056-1.946.668-.537 1.55-.849 2.485-.849zm0 .896a3.07 3.07 0 00-1.916.65c-.461.37-.722.835-.722 1.25 0 .428.21.829.61 1.134.455.347 1.124.548 1.943.548.799 0 1.473-.147 1.932-.426.463-.28.7-.686.7-1.257 0-.423-.246-.89-.683-1.256-.484-.405-1.14-.643-1.864-.643zm.662 1.21l.004.004c.12.151.095.37-.056.49l-.292.23v.446a.375.375 0 01-.376.373.375.375 0 01-.376-.373v-.46l-.271-.218a.347.347 0 01-.052-.49.353.353 0 01.494-.051l.215.172.22-.174a.353.353 0 01.49.051zm-5.04-1.919c.478 0 .867.39.867.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zm8.706 0c.48 0 .868.39.868.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zM7.44 2.3l-.003.002a.659.659 0 00-.285.238l-.005.006c-.138.189-.258.467-.348.832-.17.692-.216 1.631-.124 2.782.43-.128.899-.208 1.404-.237l.01-.001.019-.034c.046-.082.095-.161.148-.239.123-.771.022-1.692-.253-2.444-.134-.364-.297-.65-.453-.813a.628.628 0 00-.107-.09L7.44 2.3zm9.174.04l-.002.001a.628.628 0 00-.107.09c-.156.163-.32.45-.453.814-.29.794-.387 1.776-.23 2.572l.058.097.008.014h.03a5.184 5.184 0 011.466.212c.086-1.124.038-2.043-.128-2.722-.09-.365-.21-.643-.349-.832l-.004-.006a.659.659 0 00-.285-.239h-.004z"
+        fill="#111827"
+      />
+    </g>
   </svg>
 );
 
-export const YandexIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const HunyuanIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#FC3F1D" />
+    <circle cx="12" cy="12" r="12" fill="#0055E9" />
     <path
-      d="M14.5 4.5h-2.3c-2.3 0-3.7 1.5-3.7 3.6 0 1.9 1 3 2.5 4.3l-3.5 7.1h2.5l3.5-7.2h.5v7.2h2.2V4.5h-1.7zm-.3 6.1h-.7c-1.3-.9-1.8-1.7-1.8-2.6 0-1.2.8-1.9 1.9-1.9h.6v4.5z"
-      fill="#FFFFFF"
+      d="M12 0c.518 0 1.028.033 1.528.096A6.188 6.188 0 0112.12 12.28l-.12.001c-2.99 0-5.242 2.179-5.554 5.11-.223 2.086.353 4.412 2.242 6.146C3.672 22.1 0 17.479 0 12 0 5.373 5.373 0 12 0z"
+      fill="#A8DFF5"
+    />
+    <path
+      d="M5.286 5a2.438 2.438 0 01.682 3.38c-3.962 5.966-3.215 10.743 2.648 15.136C3.636 22.056 0 17.452 0 12c0-1.787.39-3.482 1.09-5.006.253-.435.525-.872.817-1.311A2.438 2.438 0 015.286 5z"
+      fill="#0055E9"
+    />
+    <path
+      d="M12.98.04c.272.021.543.053.81.093.583.106 1.117.254 1.538.44 6.638 2.927 8.07 10.052 1.748 15.642a4.125 4.125 0 01-5.822-.358c-1.51-1.706-1.3-4.184.357-5.822.858-.848 3.108-1.223 4.045-2.441 1.257-1.634 2.122-6.009-2.523-7.506L12.98.039z"
+      fill="#00BCFF"
+    />
+    <path
+      d="M13.528.096A6.187 6.187 0 0112 12.281a5.75 5.75 0 00-1.71.255c.147-.905.595-1.784 1.321-2.501.858-.848 3.108-1.223 4.045-2.441 1.27-1.651 2.14-6.104-2.676-7.554.184.014.367.033.548.056z"
+      fill="#ECECEE"
     />
   </svg>
 );
 
-export const BingIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const QwenIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
-      d="M5 3v18l6.5-3.7 5.5 3.2 4-2.4-8-9.6v-2.3L5 3z"
-      fill="#008373"
-    />
-    <path
-      d="M13 6.2l-8-3.2v18l6.5-3.7 2.5-3.5V6.2z"
-      fill="#00B294"
+      d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z"
+      fill="#615CED"
     />
   </svg>
 );
 
-export const PapagoIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const CustomLlmIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#00C73C" />
+    <rect width="24" height="24" rx="5" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.2" />
     <path
-      d="M16.5 8c0 3-2 5.5-5 5.5H8V19H5.5V5h6c2.8 0 5 1.3 5 3zm-2.7.2c0-1.5-1.1-2.2-2.7-2.2H8.2v4.4h2.9c1.6 0 2.7-.7 2.7-2.2z"
-      fill="#FFFFFF"
+      d="M7 8h10M7 12h10M7 16h10"
+      stroke="#64748B"
+      strokeWidth="1.6"
+      strokeLinecap="round"
     />
+    <circle cx="9.5" cy="8" r="1.8" fill="#38BDF8" />
+    <circle cx="14.5" cy="12" r="1.8" fill="#38BDF8" />
+    <circle cx="10.5" cy="16" r="1.8" fill="#38BDF8" />
   </svg>
 );
 
-export const AlibabaIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const YandexIcon: IconComponent = ({ size = 16, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const clipId = `${uid}-yclip`;
+  const gradId = `${uid}-ygrad`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 44 44" className={className} fill="none">
+      <defs>
+        <clipPath id={clipId}>
+          <circle cx="22" cy="22" r="19" />
+        </clipPath>
+        <linearGradient id={gradId} x1="49.36" y1="1.11" x2="13.14" y2="32.31" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFFFFF" />
+          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
+        <path d="M41 41H29.6L14 3H41v38z" fill="#2B2B2B" />
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M33.71 19.33a4.1 4.1 0 0 0-2.2-2.17c.18-.8.24-1.46.26-1.9h-1.8a9.8 9.8 0 0 1-.2 1.41c-1.4-.2-2.98 0-4.5.54-.17-.98-.28-1.9-.34-2.7 5.41-.3 8.6-1.58 8.75-1.65L33 11.24c-.03 0-3.06 1.2-8.13 1.5 0-1.21-.04-1.2.02-1.61l-1.8-.02c-.04.34-.03.7-.02 1.7h-.17c-1.62 0-3.12-.12-3.48-.15l-.33 1.79c.53.04 2.15.13 3.6.13h.22l.23-.01c.07 1 .2 2.16.44 3.42-2.39 1.4-4.3 4.1-3.32 6.3.4.92 1.19 1.52 2.2 1.67.18.02.36.04.54.04 1.03 0 2.21-.41 3.34-1.11a10.8 10.8 0 0 0 1.39 1.7l1.24-1.29c-.02-.01-.54-.5-1.2-1.49a12.86 12.86 0 0 0 3.26-4.91c.4.23.8.57 1.02 1.09.72 1.75-.32 3.78-1.3 4.66l1.23 1.3c1.62-1.47 2.73-4.21 1.74-6.62zM22.73 24.2a.98.98 0 0 1-.83-.62c-.44-1.01.52-2.67 2.1-3.77.4 1.4.9 2.6 1.41 3.56-.96.6-1.95.94-2.68.83zm4.51-2.4-.4.42c-.44-.9-.88-1.98-1.2-3.26a8.31 8.31 0 0 1 3.65-.58 11.12 11.12 0 0 1-2.05 3.43z"
+          fill="#FFFFFF"
+        />
+        <path d="M3 3h11l16 38H3V3z" fill="#FC3F1D" />
+        <path d="M3 3h11l16 38H3V3z" fill={`url(#${gradId})`} fillOpacity=".35" />
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M15.38 17.42 9.52 30.96h2.4l1.44-3.61h5.93l1.44 3.61h2.4l-5.86-13.54h-1.9zm.94 2.79 2.19 5.31h-4.37l2.18-5.31z"
+          fill="#FFFFFF"
+        />
+      </g>
+    </svg>
+  );
+};
+
+export const BingIcon: IconComponent = ({ size = 16, className = '' }) => {
+  const uid = useId().replace(/:/g, '');
+  const b0 = `${uid}-bing0`;
+  const b1 = `${uid}-bing1`;
+  const b2 = `${uid}-bing2`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+      <defs>
+        <radialGradient
+          id={b0}
+          cx="93.717%"
+          cy="77.818%"
+          fx="93.717%"
+          fy="77.818%"
+          r="143.691%"
+          gradientTransform="scale(-1 -.7146) rotate(49.288 2.035 -2.198)"
+        >
+          <stop offset="0%" stopColor="#00CACC" />
+          <stop offset="100%" stopColor="#048FCE" />
+        </radialGradient>
+        <radialGradient
+          id={b1}
+          cx="13.893%"
+          cy="71.448%"
+          fx="13.893%"
+          fy="71.448%"
+          r="149.21%"
+          gradientTransform="scale(.6042 1) rotate(-23.34 .184 .494)"
+        >
+          <stop offset="0%" stopColor="#00BBEC" />
+          <stop offset="100%" stopColor="#2756A9" />
+        </radialGradient>
+        <linearGradient id={b2} x1="50%" x2="50%" y1="0%" y2="100%">
+          <stop offset="0%" stopColor="#00BBEC" />
+          <stop offset="100%" stopColor="#2756A9" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M11.97 7.569a.92.92 0 00-.805.863c-.013.195-.01.209.43 1.347 1 2.59 1.242 3.214 1.283 3.302.099.213.237.413.41.592.134.138.222.212.37.311.26.176.39.224 1.405.527.989.295 1.529.49 1.994.723.603.302 1.024.644 1.29 1.051.191.292.36.815.434 1.342.029.206.029.661 0 .847a2.491 2.491 0 01-.376 1.026c-.1.151-.065.126.081-.058.415-.52.838-1.408 1.054-2.213a6.728 6.728 0 00.102-3.012 6.626 6.626 0 00-3.291-4.53 104.157 104.157 0 00-1.322-.698l-.254-.133a737.941 737.941 0 01-1.575-.827c-.548-.29-.78-.406-.846-.426a1.376 1.376 0 00-.29-.045l-.093.01z"
+        fill={`url(#${b0})`}
+      />
+      <path
+        d="M13.164 17.24a4.385 4.385 0 00-.202.125 511.45 511.45 0 00-1.795 1.115 163.087 163.087 0 01-.989.614l-.463.288a99.198 99.198 0 01-1.502.941c-.326.2-.704.334-1.09.387-.18.024-.52.024-.7 0a2.807 2.807 0 01-1.318-.538 3.665 3.665 0 01-.543-.545 2.837 2.837 0 01-.506-1.141 2.161 2.161 0 00-.041-.182c-.008-.008.006.138.032.33.027.199.085.487.147.733.482 1.907 1.85 3.457 3.705 4.195a6.31 6.31 0 001.658.412c.22.025.844.035 1.074.017 1.054-.08 1.972-.393 2.913-.992a325.28 325.28 0 01.937-.596l.384-.244.684-.435.234-.149.009-.005.025-.017.013-.007.172-.11.597-.38c.76-.481.987-.65 1.34-.998.148-.146.37-.394.381-.425.002-.007.042-.068.088-.136a2.49 2.49 0 00.373-1.023 4.181 4.181 0 000-.847 4.336 4.336 0 00-.318-1.137c-.224-.472-.7-.9-1.383-1.245a2.972 2.972 0 00-.406-.181c-.01 0-.646.392-1.413.87a7089.171 7089.171 0 00-1.658 1.031l-.439.274z"
+        fill={`url(#${b1})`}
+      />
+      <path
+        d="M4.003 14.946l.004 3.33.042.193c.134.604.366 1.04.77 1.445a2.701 2.701 0 001.955.814c.536 0 1-.135 1.479-.43l.703-.435.556-.346V8.003c0-2.306-.004-3.675-.012-3.782a2.734 2.734 0 00-.797-1.765c-.145-.144-.268-.24-.637-.496A1780.102 1780.102 0 015.762.362C5.406.115 5.38.098 5.271.059a.943.943 0 00-1.254.696C4.003.818 4 1.659 4 6.223v5.394H4l.003 3.329z"
+        fill={`url(#${b2})`}
+      />
+    </svg>
+  );
+};
+
+export const PapagoIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#FF6A00" />
-    <path
-      d="M12 5.5c-3.6 0-6.5 2.9-6.5 6.5s2.9 6.5 6.5 6.5 6.5-2.9 6.5-6.5S15.6 5.5 12 5.5zm1.5 9.8c-.5.3-1.1.4-1.8.4-1.8 0-3-1.1-3-2.9 0-1.8 1.2-2.9 3-2.9.7 0 1.3.2 1.8.4v5zm0-2.3c0-.9-.5-1.5-1.4-1.5-.8 0-1.4.6-1.4 1.5s.6 1.5 1.4 1.5c.9 0 1.4-.6 1.4-1.5z"
-      fill="#FFFFFF"
-    />
-  </svg>
-);
-
-
-
-export const CambridgeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#A00000" />
-    <path
-      d="M6 7h12v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7z"
-      fill="#FFFFFF"
-    />
-    <path d="M12 7v13M6 13h12" stroke="#A00000" strokeWidth="1.5" />
-    <circle cx="9" cy="10" r="1" fill="#FFD700" />
-    <circle cx="15" cy="10" r="1" fill="#FFD700" />
-    <circle cx="9" cy="16.5" r="1" fill="#FFD700" />
-    <circle cx="15" cy="16.5" r="1" fill="#FFD700" />
-  </svg>
-);
-
-export const YoudaoIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#E53935" />
-    <path
-      d="M7 6.5h3.5v11H7v-11zm6.5 0h3.5v11h-3.5v-11zM7 11h10v2H7v-2z"
-      fill="#FFFFFF"
-    />
-  </svg>
-);
-
-export const TesseractIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#1E3A8A" fillOpacity="0.4" stroke="#3B82F6" strokeWidth="1.2" />
-    <path
-      d="M12 4l7 4v8l-7 4-7-4V8l7-4z"
-      stroke="#60A5FA"
-      strokeWidth="1.5"
+    <rect width="24" height="24" rx="5" fill="#03C75A" />
+    <g
+      transform="translate(1.8 1.8) scale(0.425)"
+      stroke="#FFFFFF"
+      strokeWidth="2.4"
+      strokeLinecap="round"
       strokeLinejoin="round"
-    />
-    <path
-      d="M12 12l7-4M12 12v8M12 12L5 8"
-      stroke="#93C5FD"
-      strokeWidth="1.2"
-    />
-    <circle cx="12" cy="12" r="2.2" fill="#60A5FA" />
+    >
+      <path d="M38.76 17.135c0-6.711-5.44-12.151-12.151-12.151v12.151z" />
+      <path d="M26.609 7.784a9.209 9.209 0 1 0 6.511 15.72l-6.511-6.369m0 0v9.066" />
+      <path d="M14.409 38.81v4.69c8.247 0 18.711-5.082 18.711-12.429v-7.567" />
+      <path d="M26.609 4.984c-.46 0-.91.03-1.356.08l.007-.006s-7.6 1.068-11.839-.558c.182 2.294 2.224 4.04 3.723 5.023a12.1 12.1 0 0 0-2.687 7.612c0 8.709-.956 17.413-5.217 21.675 7.143 0 10.105.392 14.984-6.287" />
+      <circle cx="22.875" cy="15.58" r="1.555" />
+    </g>
   </svg>
 );
 
-export const RapidOcrIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const AlibabaIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M24 14.014c-2.8 1.512-5.62 2.896-8.759 3.524-.7.139-1.476.139-2.187.043-.678-.085-1.017-.682-.776-1.31.23-.585.536-1.181.93-1.671.852-1.065 1.814-2.034 2.678-3.088a15.75 15.75 0 001.422-2.054c.306-.511.164-1.129-.372-1.384-.897-.437-1.859-.745-2.81-1.075-.11-.043-.274.074-.492.149.273.244.47.425.743.67-2.821.48-5.49 1.16-8.08 2.098-.012.053-.033.095-.023.117.383.585.208 1.032-.35 1.394a2.365 2.365 0 00-.568.522c1.706.5 3.226.213 4.68-.735-.087-.127-.175-.244-.262-.372.546.096.874.394.918.862.011.107-.054.213-.087.32-.077-.086-.175-.17-.24-.267-.045-.064-.056-.138-.088-.245-1.728 1.15-3.587 1.438-5.632.842 0 .404-.022.745.011 1.075.022.287-.098.415-.36.564-.591.362-1.204.735-1.696 1.214-.59.585-.371 1.299.427 1.597.907.34 1.859.35 2.81.234 1.126-.139 2.23-.32 3.456-.49-1.433.67-2.844 1.14-4.33 1.33-1.04.14-2.078.214-3.106-.084-1.476-.415-2.133-1.501-1.75-2.96.361-1.363 1.236-2.449 2.176-3.45 3.139-3.332 7.108-5.024 11.7-5.365 1.072-.074 2.155.064 3.16.511 1.411.639 2.002 1.99 1.313 3.354-.448.905-1.072 1.735-1.695 2.555-.612.809-1.301 1.554-1.946 2.331-.186.234-.361.48-.503.745-.274.5-.088.83.492.778 1.213-.118 2.45-.213 3.62-.511 1.716-.437 3.389-1.054 5.084-1.597.175-.043.339-.107.492-.17z"
+      fill="#FF6003"
+    />
+  </svg>
+);
+
+export const CambridgeIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <g transform="translate(12 12) scale(0.072) translate(-212.4 -224.5)">
+      <path
+        d="M82.03 73.27v157.26c0 77.32 40.6 99.39 60.12 110 3.58 1.95 63.8 31.88 67.66 33.8l2.59 1.39 2.59-1.38c3.48-1.73 64.07-31.84 67.66-33.8 19.51-10.61 60.12-32.67 60.12-110V73.27H82.03Z"
+        fill="#1D1D1B"
+      />
+      <rect x="87.66" y="78.91" width="98.21" height="100.22" fill="#E73337" />
+      <rect x="238.93" y="78.91" width="98.21" height="100.22" fill="#E73337" />
+      <path
+        d="M185.87 232.18h-98.2c.56 71.84 37.4 92.65 57.16 103.39 2 1.09 22.98 11.56 41.03 20.55V232.18Z"
+        fill="#E73337"
+      />
+      <path
+        d="M238.93 232.18v123.94c18.05-8.99 39.03-19.46 41.04-20.55 19.76-10.74 56.6-31.55 57.16-103.39h-98.2Z"
+        fill="#E73337"
+      />
+      <path
+        d="M238.93 179.13V78.91h-53.05v100.22H87.67v53.05h98.2v123.94l26.53 13.19 26.53-13.19V232.18h98.21v-53.05h-98.21Z"
+        fill="#FFFFFF"
+      />
+      <ellipse cx="137" cy="129" rx="22" ry="15" fill="#FFE500" />
+      <ellipse cx="288" cy="129" rx="22" ry="15" fill="#FFE500" />
+      <ellipse cx="142" cy="278" rx="22" ry="15" fill="#FFE500" />
+      <ellipse cx="283" cy="278" rx="22" ry="15" fill="#FFE500" />
+      <rect x="198" y="191" width="28" height="28" rx="4" fill="#1D1D1B" />
+    </g>
+  </svg>
+);
+
+export const YoudaoIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 1024 1024" className={className} fill="none">
+    <path
+      d="M931.84 1024H92.16C40.96 1024 0 983.04 0 931.84V92.16C0 40.96 40.96 0 92.16 0h837.12c51.2 0 92.16 40.96 92.16 92.16v837.12c2.56 53.76-38.4 94.72-89.6 94.72z"
+      fill="#D20B0A"
+    />
+    <path
+      d="M552.96 632.32c33.28-40.96 43.52-74.24 30.72-99.84-15.36-28.16-35.84-51.2-71.68-56.32-2.56 23.04-5.12 43.52-7.68 56.32 17.92 15.36 33.28 25.6 40.96 38.4 10.24 15.36-2.56 38.4-20.48 38.4-35.84 0-64-30.72-58.88-66.56 0-7.68 0-12.8 2.56-20.48 17.92-81.92-35.84-110.08-97.28-110.08-43.52 0-87.04 7.68-130.56 10.24 5.12-35.84 35.84-38.4 66.56-38.4 51.2-2.56 99.84-5.12 151.04-10.24 17.92-2.56 38.4-5.12 35.84-30.72H294.4c5.12-12.8 10.24-23.04 17.92-38.4-20.48-10.24-38.4-17.92-61.44-30.72-12.8 71.68-56.32 94.72-122.88 71.68-5.12 58.88 40.96 35.84 71.68 48.64-40.96 51.2-76.8 97.28-117.76 148.48 38.4 7.68 61.44-20.48 97.28-38.4-15.36 79.36-28.16 151.04-43.52 222.72 30.72 7.68 56.32-5.12 69.12-35.84 7.68-20.48 10.24-40.96 17.92-58.88 23.04-71.68 99.84-122.88 179.2-104.96-2.56 10.24-2.56 17.92-5.12 28.16-20.48 0-40.96 0-58.88 2.56-33.28 5.12-61.44 20.48-69.12 56.32-7.68 33.28 2.56 61.44 30.72 81.92 40.96 28.16 89.6 38.4 143.36 38.4 5.12-28.16 7.68-56.32 12.8-87.04 12.8 7.68 20.48 12.8 30.72 15.36 74.24 40.96 151.04 76.8 238.08 87.04 84.48 10.24 158.72-15.36 217.6-76.8 5.12-5.12 10.24-15.36 12.8-23.04-143.36 76.8-273.92 53.76-401.92-17.92zM391.68 463.36c-53.76 20.48-107.52 40.96-158.72 58.88-5.12-35.84 0-53.76 38.4-61.44 28.16-7.68 58.88-7.68 87.04-7.68h12.8c30.72 0 20.48 10.24 20.48 10.24zM384 611.84c-5.12 25.6-7.68 51.2-12.8 76.8h-12.8c-2.56 0-2.56 0-5.12-2.56-2.56 0-5.12-2.56-5.12-2.56s-2.56 0-2.56-2.56c0 0-2.56 0-2.56-2.56 0 0-2.56 0-2.56-2.56h-2.56l-2.56-2.56c-2.56 0-2.56-2.56-2.56-2.56-2.56-2.56-5.12-5.12-5.12-7.68l-2.56-2.56s0-2.56-2.56-2.56C320 652.8 320 645.12 320 640v-2.56c2.56-28.16 25.6-35.84 64-25.6z"
+      fill="#FFFFFF"
+    />
+    <path
+      d="M924.16 340.48c-28.16 2.56-53.76 2.56-87.04 5.12 12.8-17.92 20.48-28.16 28.16-40.96-20.48-10.24-38.4-17.92-56.32-25.6-30.72 20.48-33.28 64-74.24 71.68-5.12-23.04-7.68-46.08-10.24-66.56-53.76 7.68-56.32 12.8-46.08 69.12h-81.92c0 33.28 7.68 40.96 43.52 40.96h74.24c0 2.56 2.56 7.68 2.56 10.24-15.36 5.12-33.28 10.24-48.64 17.92-15.36 7.68-40.96 17.92-43.52 30.72-12.8 56.32-17.92 115.2-25.6 176.64 76.8 48.64 161.28 40.96 250.88 28.16 5.12-33.28 7.68-61.44 12.8-89.6 2.56-28.16 10.24-56.32 10.24-84.48 2.56-40.96-12.8-58.88-51.2-66.56-15.36-2.56-33.28-5.12-48.64-7.68 0-2.56-2.56-5.12-2.56-7.68 15.36-5.12 30.72-10.24 48.64-12.8 28.16-5.12 56.32-5.12 81.92-10.24 12.8-7.68 30.72-12.8 23.04-38.4zM788.48 614.4c-43.52 17.92-84.48 12.8-125.44 0 0-2.56 2.56-5.12 5.12-7.68 2.56-2.56 2.56-5.12 5.12-7.68l2.56-2.56 2.56-2.56 2.56-2.56c2.56-2.56 5.12-2.56 7.68-5.12 0 0 2.56 0 2.56-2.56 5.12-2.56 7.68-2.56 12.8-5.12h53.76c10.24 0 20.48 2.56 33.28 5.12-2.56 0 30.72 7.68-2.56 30.72zm-5.12-79.36s-2.56 0 0 0h-7.68c-5.12 0-7.68 2.56-12.8 2.56-7.68 2.56-17.92 2.56-25.6 5.12l-53.76 7.68c-5.12 0-7.68 2.56-12.8 2.56v-12.8c0-2.56 0-5.12 2.56-7.68 5.12-10.24 12.8-15.36 25.6-20.48 2.56 0 2.56 0 5.12-2.56h17.92c25.6-2.56 51.2 0 76.8 0 38.4 0-2.56 20.48-15.36 25.6zm17.92-74.24c-40.96 7.68-81.92 15.36-120.32 23.04-5.12-23.04 5.12-35.84 30.72-40.96 46.08-12.8 74.24-7.68 89.6 17.92zm-284.16-33.28l7.68-61.44c46.08 10.24 74.24 58.88 61.44 107.52-12.8-7.68-23.04-15.36-33.28-23.04-10.24-7.68-23.04-12.8-35.84-23.04z"
+      fill="#FFFFFF"
+    />
+  </svg>
+);
+
+export const TesseractIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#1E3A8A" stroke="#3B82F6" strokeWidth="1.2" />
+    {/* 4D hypercube (Schlegel tesseract projection) */}
+    <path d="M12 3.5l7.2 4.15v8.3L12 20.1l-7.2-4.15v-8.3L12 3.5z" stroke="#60A5FA" strokeWidth="1.4" strokeLinejoin="round" />
+    <path d="M12 7.5l3.8 2.2v4.4L12 16.3l-3.8-2.2V9.7L12 7.5z" stroke="#E0F2FE" strokeWidth="1.3" strokeLinejoin="round" />
+    <path
+      d="M12 3.5v4M19.2 7.65l-3.4 2.05M19.2 15.95l-3.4-1.85M12 20.1v-3.8M4.8 15.95l3.4-1.85M4.8 7.65l3.4 2.05"
+      stroke="#93C5FD"
+      strokeWidth="1.1"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const RapidOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#831843" fillOpacity="0.4" stroke="#EC4899" strokeWidth="1.2" />
-    <path
-      d="M13.5 3L6 13h5.5l-2 8 8.5-11h-5.5l1-7z"
-      fill="#F472B6"
-    />
+    <path d="M13.5 3L6 13h5.5l-2 8 8.5-11h-5.5l1-7z" fill="#F472B6" />
   </svg>
 );
 
-export const Capture2TextIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const Capture2TextIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#064E3B" fillOpacity="0.4" stroke="#10B981" strokeWidth="1.2" />
     <path
@@ -459,151 +736,296 @@ export const Capture2TextIcon: React.FC<{ size?: number; className?: string }> =
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <path
-      d="M9 12h6M12 9v6"
-      stroke="#6EE7B7"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-    />
+    <path d="M9 12h6M12 9v6" stroke="#6EE7B7" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 );
 
-export const OcrSpaceIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const OcrSpaceIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#00A651" />
+    <path d="M7 5h7l4 4v10H7V5zm2 2v12h8v-8h-3V7H9z" fill="#FFFFFF" />
+    <path d="M10 12h4M10 15h3" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+export const LingueeIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 96 96" className={className} fill="none">
+    <rect width="96" height="96" rx="20" fill="#3F556B" />
     <path
-      d="M7 5h7l4 4v10H7V5zm2 2v12h8v-8h-3V7H9z"
+      d="M17.452 33.305c13.417 3.569 30.096.735 37.669-12.204 1.494-2.556 2.884-6.972-.209-8.904-4.373-2.732-11.041 1.278-14.012 4.311-4.242 4.331-5.736 10.819-6.929 16.558-1.634 7.848-2.399 15.862-3.582 23.789-1.066 7.119-2.063 16.09-8.149 20.85-2.693 2.105-10.165 3.578-11.622-.794-.288-.857.267-1.854.686-2.547.346-.582 1.719-1.517.562-.925 1.36-.693 3.965-.081 5.416.209 6.053 1.214 11.832 3.926 17.64 5.939 17.497 6.06 35.117 6.95 52.94 1.576 1.932-.582 6.783-5.19 2.151-3.795-18.111 5.455-35.682 2.85-53.113-3.478-9.897-3.592-19.657-8.269-28.881-.683-2.517 2.07-6.154 7.025-2.281 9.577 4.21 2.779 10.298.814 14.443-1.043 15.097-6.762 16.17-23.262 18.101-37.617.981-7.272 1.915-14.65 4.161-21.663.67-2.09 1.785-5.394 3.5-6.773-1.075.863.631.18 1.86.412.772.15 1.347.376 1.831.991 2.353 3.006-1.635 8.056-3.71 9.929-5.775 5.21-15.843 3.775-22.585 1.981-2.07-.549-7.103 3.981-5.887 4.304"
       fill="#FFFFFF"
     />
-    <path d="M10 12h4M10 15h3" stroke="#00A651" strokeWidth="1.2" strokeLinecap="round" />
   </svg>
 );
 
-export const LingueeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const PonsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#024D99" />
-    <path
-      d="M8 6h3.2v8.5H16V18H8V6z"
-      fill="#FFFFFF"
-    />
-    <circle cx="15.5" cy="10.5" r="2.8" stroke="#FFCC00" strokeWidth="1.4" fill="none" />
-    <path d="M17.5 12.5l2.2 2.2" stroke="#FFCC00" strokeWidth="1.4" strokeLinecap="round" />
+    <rect width="24" height="24" rx="5" fill="#07B26F" />
+    {/* Dotted 'P' mark extracted from official PONS brand mark */}
+    <g fill="#00397F">
+      <circle cx="8.01" cy="5.04" r="1.05" />
+      <circle cx="10.33" cy="5.04" r="1.05" />
+      <circle cx="12.64" cy="5.14" r="1.05" />
+      <circle cx="14.83" cy="5.90" r="1.05" />
+      <circle cx="15.99" cy="7.91" r="1.05" />
+      <circle cx="15.76" cy="10.22" r="1.05" />
+      <circle cx="14.42" cy="12.12" r="1.05" />
+      <circle cx="12.33" cy="13.11" r="1.05" />
+      <circle cx="10.02" cy="13.15" r="1.05" />
+      <circle cx="8.01" cy="7.36" r="1.05" />
+      <circle cx="8.01" cy="9.67" r="1.05" />
+      <circle cx="8.01" cy="12.00" r="1.05" />
+      <circle cx="8.01" cy="14.32" r="1.05" />
+      <circle cx="8.01" cy="16.63" r="1.05" />
+      <circle cx="8.01" cy="18.96" r="1.05" />
+    </g>
   </svg>
 );
 
-export const PonsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#008037" />
-    <text x="12" y="16" textAnchor="middle" fill="#FFED00" fontWeight="900" fontSize="8" fontFamily="sans-serif" letterSpacing="0.5">
-      PONS
-    </text>
-  </svg>
-);
-
-export const MyMemoryIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const MyMemoryIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0D47A1" />
-    <circle cx="12" cy="12" r="6" stroke="#64B5F6" strokeWidth="1.5" />
-    <path d="M12 6v12M6 12h12M7.5 7.5l9 9M16.5 7.5l-9 9" stroke="#90CAF9" strokeWidth="1" />
+    <g transform="translate(3 3) scale(0.3)">
+      <path
+        d="M30 4.23428C35.096 4.23428 40.0775 5.74542 44.3147 8.57659C48.5518 11.4078 51.8543 15.4318 53.8044 20.1399C55.7546 24.848 56.2648 30.0286 55.2706 35.0266C54.2765 40.0247 51.8225 44.6157 48.2191 48.2191C44.6157 51.8225 40.0247 54.2764 35.0266 55.2706C30.0286 56.2648 24.848 55.7546 20.1399 53.8044C15.4318 51.8543 11.4078 48.5518 8.5766 44.3147C5.74543 40.0775 4.2343 35.096 4.2343 30C4.24224 23.1689 6.95938 16.6199 11.7897 11.7897C16.62 6.95937 23.169 4.24222 30 4.23428ZM30 0C24.0666 0 18.2664 1.75947 13.3329 5.05591C8.39943 8.35235 4.55426 13.0377 2.28363 18.5195C0.0129986 24.0013 -0.581101 30.0333 0.576455 35.8527C1.73401 41.6721 4.59123 47.0176 8.78681 51.2132C12.9824 55.4088 18.3279 58.266 24.1473 59.4235C29.9667 60.5811 35.9987 59.987 41.4805 57.7164C46.9623 55.4457 51.6476 51.6006 54.9441 46.6671C58.2405 41.7336 60 35.9334 60 30C60 22.0435 56.8393 14.4129 51.2132 8.78679C45.5871 3.1607 37.9565 0 30 0Z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M25.2211 42.9474V39.9158H23.7684C21.9684 39.9158 21.3368 38.8421 21.3368 37.1684V34.5474C21.3368 32.3053 20.4211 30.6 18.3368 29.9053C20.4211 29.1789 21.3368 27.5053 21.3368 25.2316V22.6421C21.3368 20.9684 21.9684 19.8947 23.7684 19.8947H25.2211V16.8632H22.5684C19.4421 16.8632 17.2947 18.7263 17.2947 22.1053V25.9895C17.2947 27.3474 16.8526 28.3895 15.1158 28.3895H13.6V31.4211H15.1158C16.8526 31.4211 17.2947 32.4632 17.2947 33.8211V37.7053C17.2947 41.0842 19.4421 42.9474 22.5684 42.9474H25.2211Z"
+        fill="#93C5FD"
+      />
+      <path
+        d="M45.9102 31.4211V28.3895H44.426C42.6891 28.3895 42.2155 27.3789 42.2155 25.9895V22.1053C42.2155 18.7263 40.0997 16.8632 36.9734 16.8632H34.2891V19.8947H35.7418C37.5734 19.8947 38.1734 20.9684 38.1734 22.6421V25.2632C38.1734 27.5053 39.1207 29.2105 41.1734 29.9053C39.1207 30.6316 38.1734 32.3053 38.1734 34.5789V37.1684C38.1734 38.8421 37.5734 39.9158 35.7418 39.9158H34.2891V42.9474H36.9734C40.0997 42.9474 42.2155 41.0842 42.2155 37.7053V33.8211C42.2155 32.4632 42.6891 31.4211 44.426 31.4211H45.9102Z"
+        fill="#93C5FD"
+      />
+    </g>
   </svg>
 );
 
-export const ModernMtIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const ModernMtIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#18181B" stroke="#3F3F46" strokeWidth="1" />
+    <rect width="24" height="24" rx="5" fill="#18181B" stroke="#7C3AED" strokeWidth="1" />
+    <g transform="translate(2.5 2.5) scale(0.0419)">
+      <path d="M240.6 184.5v147.8h-37.8V184.5H132v-32.9h108.6v32.9z" fill="#FFFFFF" />
+      <circle cx="298" cy="172.3" r="21.3" fill="#A855F7" />
+      <path
+        d="M226.8 32c107.6 0 194.8 87.2 194.8 194.8s-87.2 194.8-194.8 194.8S32 334.5 32 226.9C32.1 119.3 119.3 32.1 226.8 32M226.8 0C101.6 0 0 101.6 0 226.9s101.6 226.8 226.8 226.8 226.9-101.6 226.9-226.9S352.1 0 226.8 0z"
+        fill="#FFFFFF"
+      />
+    </g>
+  </svg>
+);
+
+export const LibreTranslateIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#1565C0" />
+    <g transform="translate(3.6 3.6) scale(0.7)">
+      <path
+        d="M13.784 0q-1.717 4.666-8.892 7.991l1.362 1.523q5.395-2.638 7.819-5.996q2.478 3.186 8.195 6.125l1.276-1.577q-6.103-2.928-8.42-6.242q.118-.183.483-1.255ZM9.547 7.991q-.322 3.508-1.448 5.803q-1.116 2.295-3.669 4.569l1.427 1.276q2.842-2.606 4.194-5.556q1.18 1.03 2.413 2.65l1.459-1.309q-1.148-1.459-3.229-3.25q.547-2.027.762-3.98zm7.1 0q-.171 4.151-1.415 6.393q-1.245 2.241-3.733 3.893l1.405 1.298q3.572-2.606 4.709-5.824q1.726 3.464 4.87 5.867l1.404-1.34q-1.78-1.32-3.014-2.79q-1.222-1.48-1.866-3.046q-.633-1.576-.633-2.145l.075-.75q.086-.838.086-1.395zm-16.534.81V24h9.444v-1.71H2.05V8.803Z"
+        fill="#FFFFFF"
+      />
+    </g>
+  </svg>
+);
+
+export const TransmartIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
-      d="M5.5 16.5V7.5l4.5 4.5 4.5-4.5v9"
-      stroke="#A855F7"
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M9.976 1L24 9.8l-10.587.015L10.723 23H5.489L8.18 9.8H3.244L1 5.4h8.077z"
+      fill="#0052D9"
+    />
+  </svg>
+);
+
+export const CaiyunIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#0EA5E9" />
+    <path d="M6.8 17.5a3.7 3.7 0 01-.55-7.35 4.8 4.8 0 019.3-1.25 3.6 3.6 0 011.65 8.6H6.8z" fill="#FFFFFF" />
+    <path d="M8 14.5c2-1.8 6-1.8 8 0" stroke="#F59E0B" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M9.3 12.2c1.5-1.3 3.9-1.3 5.4 0" stroke="#EC4899" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+export const SystranIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#063463" />
+    <g transform="translate(2.5 3.5) scale(0.077) translate(-13.4 -10.4)">
+      <path
+        d="M232.9 58.2v34.6c0 10-3.6 19.7-10.2 27.2l-52.1 59.5c-7.8 8.9-19.1 14-31 14H43.9c-16.8 0-30.5-13.7-30.5-30.5v-51.7c0-10 3.6-19.7 10.2-27.2l52.1-59.5c7.8-8.9 19.1-14 31-14h78.5c3.7 0 6.6 3 6.6 6.6v27.8c0 3.6-3 6.6-6.6 6.6H65.3c-6.1 0-11 4.9-11 11v78.9c0 6.1 4.9 11 11 11h115.4c6.1 0 11-4.9 11-11V58.2c0-3.7 3-6.6 6.6-6.6h27.8c3.7 0 6.6 3 6.6 6.6h.2z"
+        fill="#FFFFFF"
+      />
+    </g>
+  </svg>
+);
+
+export const SogouIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <path
+      fill="#FB6022"
+      d="M16.801 22.74L17.79 24c1.561-.676 2.926-1.62 4.051-2.851l-.946-1.318a10.3 10.3 0 0 1-4.08 2.909zM12 22.199c-5.775 0-10.455-4.619-10.455-10.35C1.545 6.15 6.225 1.53 12 1.53s10.456 4.65 10.456 10.35c0 2.55-.946 4.891-2.507 6.69l.945 1.261C22.801 17.729 24 14.939 24 11.88C24 5.295 18.63 0 12 0S0 5.311 0 11.85c0 6.57 5.37 11.88 12 11.88c1.71 0 3.33-.346 4.801-.99l-.961-1.26c-1.2.45-2.49.719-3.84.719m6-9.553c-2.25-1.86-5.34-2.101-7.801-3.556c-.75-.479-.148-1.395.602-1.425c2.699-.45 5.369.63 7.889 1.5l.151-2.655c-3.151-1.14-6.57-1.875-9.901-1.35c-1.2.3-2.4.675-3.254 1.56c-1.171 1.2-.961 3.36.389 4.32c2.236 1.755 5.176 2.011 7.621 3.36c.96.39.555 1.68-.391 1.77c-2.925.555-5.805-.721-8.325-2.1c-.03 1.02-.06 2.01-.06 3c3.195 1.409 6.75 2.069 10.2 1.529c1.17-.225 2.37-.6 3.225-1.454c1.229-1.2 1.111-3.511-.33-4.5H18z"
+    />
+  </svg>
+);
+
+export const VolcengineIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <path
+      d="M19.44 10.153l-2.936 11.586a.215.215 0 00.214.261h5.87a.215.215 0 00.214-.261l-2.95-11.586a.214.214 0 00-.412 0zM3.28 12.778l-2.275 8.96A.214.214 0 001.22 22h4.532a.212.212 0 00.214-.165.214.214 0 000-.097l-2.276-8.96a.214.214 0 00-.41 0z"
+      fill="#00E5E5"
+    />
+    <path
+      d="M7.29 5.359L3.148 21.738a.215.215 0 00.203.261h8.29a.214.214 0 00.215-.261L7.7 5.358a.214.214 0 00-.41 0z"
+      fill="#006EFF"
+    />
+    <path
+      d="M14.44.15a.214.214 0 00-.41 0L8.366 21.739a.214.214 0 00.214.261H19.9a.216.216 0 00.171-.078.214.214 0 00.044-.183L14.439.15z"
+      fill="#006EFF"
+    />
+    <path
+      d="M10.278 7.741L6.685 21.736a.214.214 0 00.214.264h7.17a.215.215 0 00.214-.264L10.688 7.741a.214.214 0 00-.41 0z"
+      fill="#00E5E5"
+    />
+  </svg>
+);
+
+export const LaraIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#0F172A" stroke="#334155" strokeWidth="1" />
+    <circle cx="12" cy="12" r="7.2" stroke="#FFFFFF" strokeWidth="1.6" />
+    <path d="M9.6 7.8v8.4h5.4" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="15.8" cy="9.4" r="1.15" fill="#38BDF8" />
+  </svg>
+);
+
+export const ItranslateIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" className={className} fill="none">
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M15.984 0c8.827 0 15.983 7.156 15.983 15.984s-7.156 15.983-15.983 15.983S0 24.811 0 15.984 7.156 0 15.984 0m-5.716 24.166-.164.073c1.258 3.173 3.213 5.298 5.39 5.577v-6.81a14.5 14.5 0 0 0-5.226 1.16m6.204-1.161v6.81c2.178-.278 4.133-2.403 5.391-5.576a14.4 14.4 0 0 0-5.39-1.234m-7.252 1.66-.316.173a14.6 14.6 0 0 0-2.287 1.585 14 14 0 0 0 6.043 3.191c-1.39-1.069-2.574-2.792-3.44-4.948m13.526 0-.095.235c-.856 2.047-2.004 3.684-3.344 4.715a14 14 0 0 0 6.043-3.19 14.5 14.5 0 0 0-2.604-1.76M7.67 16.473H1.966a13.98 13.98 0 0 0 3.943 9.27c.904-.777 1.9-1.45 2.968-2.002-.726-2.13-1.16-4.614-1.207-7.268m22.332 0h-5.705c-.047 2.653-.48 5.137-1.207 7.268a15.5 15.5 0 0 1 2.97 2 13.97 13.97 0 0 0 3.942-9.268m-14.508-.001-6.845.001c.047 2.513.453 4.85 1.119 6.844a15.4 15.4 0 0 1 5.726-1.291zm7.825.001-6.847-.001v5.554a15.4 15.4 0 0 1 5.728 1.29c.666-1.993 1.072-4.33 1.119-6.843M5.908 6.226l-.046.047a13.98 13.98 0 0 0-3.896 9.221H7.67c.048-2.654.48-5.138 1.208-7.27a15.4 15.4 0 0 1-2.97-1.998m3.86 2.426-.01.028c-.66 1.988-1.063 4.314-1.11 6.814h6.846V9.941a15.4 15.4 0 0 1-5.726-1.29m16.291-2.427-.143.123a15.5 15.5 0 0 1-2.826 1.879c.727 2.13 1.16 4.614 1.207 7.268h5.705a13.98 13.98 0 0 0-3.943-9.27m-3.86 2.425-.288.125a15.4 15.4 0 0 1-5.439 1.166v5.553h6.847c-.047-2.512-.453-4.85-1.12-6.844M10.17 7.564l-.066.166a14.5 14.5 0 0 0 5.39 1.232v-6.81c-2.14.274-4.063 2.33-5.324 5.412m6.303-5.412v6.81a14.5 14.5 0 0 0 5.391-1.232c-1.26-3.175-3.214-5.3-5.391-5.578m-3.813.2-.018.006a14 14 0 0 0-6.025 3.185A14.5 14.5 0 0 0 9.22 7.302c.866-2.156 2.05-3.88 3.44-4.95m6.646.001.04.03C20.72 3.454 21.89 5.166 22.747 7.3a14.5 14.5 0 0 0 2.604-1.757 14 14 0 0 0-6.045-3.19"
+      fill="#1A98FF"
+    />
+  </svg>
+);
+
+export const LingvanexIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <path
+      d="M0.235 12.235C0.235 5.738 5.502 0.471 12 0.471C18.498 0.471 23.765 5.738 23.765 12.235V24H12C5.502 24 0.235 18.733 0.235 12.235Z"
+      fill="#3A5FF7"
+    />
+    <path d="M8.5 7.5v8.8h6.2v-2.1h-3.8V7.5H8.5z" fill="#FFFFFF" />
+  </svg>
+);
+
+export const LingvaIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 210 210" className={className} fill="none">
+    <g transform="matrix(1.334 0 0 1.318 -28.95 -23.27)">
+      <rect x="85.37" y="21.45" width="90" height="90" rx="30.3" fill="#3CB371" />
+      <path
+        d="M119.77 48.01c-1.87-2.47-6.02-6.32-9.22-8.98l-2.89 2.71c3.19 2.89 7.17 6.93 9.04 9.46zm-2.77 34.33V56.2h-12.53v4.28h8.31v21.81c0 2.47-1.26 3.79-2.11 4.4.72.96 1.87 2.89 2.23 3.98.9-1.14 2.47-2.35 12.47-9.22-.42-.9-.96-2.65-1.2-3.79zm33.61-6.93v10.78h-20.42V75.41zm-24.7 17.05h4.28v-2.35h20.42v2.17h4.4V71.5h-29.1zm22.71-38.19c-.24 2.53-.54 5.54-.9 8.19h-12.29c.6-2.41 1.26-5.24 1.93-8.19zm3.37 8.19c.48-3.86.96-8.25 1.2-12.05l-3.19-.3-.66.24h-11.14c.54-2.29 1.02-4.64 1.45-6.75h17.35v-4.04h-34.03v4.04h12.11c-.36 2.11-.78 4.46-1.33 6.75h-8.55v3.92h7.65c-.66 2.95-1.33 5.78-1.99 8.19h-9.94v4.1h38.13v-4.1z"
+        transform="scale(0.989 1.011)"
+        fill="#E4F4EA"
+      />
+      <rect x="25.45" y="83.18" width="90" height="90" rx="30.3" fill="#E7F5ED" />
+      <path
+        d="M53.8 148.3c6.5-2.6 16.7.7 29.8-.1l1.2-.1c2-.2 4-.1 5.2 1.2 1.3 1.4 1.3 2.5 0 4.3-1.1 1.5-5.5 2.5-13.1 3-7.8.7-14.5-2.7-19.6-.2-2 1-4.1 1.7-6.5 3.1-1.8.6-3.1.2-4.1-.9-.9-1.1-.9-2.4-.1-4 3.7-8.7 6.2-16.7 7.3-23.8 1.2-7.1 2.2-13.1 2.8-18 .7-5 1.7-10.5 2.9-16.6.9-2 2.2-2.7 3.9-2.3 1.8.5 2.7 1.7 2.6 3.7-1.7 8.5-3.2 17.1-4.5 25.8-1.2 8.6-3.1 18-5.7 26.2z"
+        fill="#3CB371"
+      />
+      <path
+        d="M96.3 80.5l1.9 9 9.1 2.2-7.9 4.6.6 9.3-6.8-6.4-8.5 3.6 3.7-8.6-6-6.9 9.3.9z"
+        fill="#3CB371"
+      />
+    </g>
+  </svg>
+);
+
+export const TranslateComIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <g transform="translate(1.2 4.2) scale(0.12)">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M64.6006 22.3721V129.65H37.4665V22.3721H0V0H102.157V22.3721H64.6006ZM131.504 95.3904C141.14 85.6492 148.472 73.6038 153.814 58.835H108.984C114.116 72.8706 121.553 85.2303 131.504 95.3904ZM178.952 51.1887V58.835H162.822C156.642 76.0129 148.367 89.839 137.474 100.837C148.891 110.473 163.031 117.596 180 121.576C178.114 123.357 175.601 126.918 174.448 129.118C156.956 124.614 142.711 117.072 131.19 106.703C119.668 116.548 105.527 123.776 88.6638 129.222C87.9306 127.337 85.4168 123.566 83.7409 121.786C100.395 116.967 114.116 110.264 125.324 101.046C114.535 89.6295 106.365 75.4891 100.395 58.835H84.9978V51.1887H127.628V33.4871H135.484V51.1887H178.952Z"
+        fill="#27A2F8"
+      />
+    </g>
+  </svg>
+);
+
+export const NiutransIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#2563EB" />
+    <path
+      d="M5.5 6.5c0 2.8 1.5 4.2 3.2 4.5M18.5 6.5c0 2.8-1.5 4.2-3.2 4.5"
+      stroke="#93C5FD"
       strokeWidth="1.8"
       strokeLinecap="round"
-      strokeLinejoin="round"
     />
-    <path d="M18.5 8.5v8M16.5 12.5h4" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M7.5 18V9.5l9 8.5V9.5" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
-export const LibreTranslateIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const TartuNlpIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#4F46E5" />
-    <path
-      d="M5 7h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-3 3V7z"
-      fill="#FFFFFF"
-    />
-    <path d="M8.5 10.5l2 3 2-3" stroke="#4F46E5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <rect width="24" height="24" rx="5" fill="#0052A5" />
+    <path d="M5 7h14" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M7.5 10.5v7M10.5 10.5v7M13.5 10.5v7M16.5 10.5v7" stroke="#93C5FD" strokeWidth="1.7" strokeLinecap="round" />
+    <path d="M5.5 18.5h13" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
 
-export const TransmartIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#0052D9" />
-    <path
-      d="M12 4.5l7 7.5-7 7.5-7-7.5 7-7.5z"
-      fill="#FFFFFF"
-    />
-    <circle cx="12" cy="12" r="2.2" fill="#0052D9" />
-  </svg>
-);
-
-export const CaiyunIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const CloudTranslationIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0284C7" />
-    <path
-      d="M7 16a3.5 3.5 0 0 1-.5-6.9 4.5 4.5 0 0 1 8.8-1.3A3.5 3.5 0 0 1 17 16H7z"
-      fill="#FFFFFF"
-    />
-    <path d="M8.5 13.5h7" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M6.8 16.5a3.5 3.5 0 01-.5-6.95 4.5 4.5 0 018.85-1.15A3.4 3.4 0 0117 16.5H6.8z" fill="#FFFFFF" />
+    <path d="M9.5 11.5h5M12 9v5" stroke="#0284C7" strokeWidth="1.4" strokeLinecap="round" />
   </svg>
 );
 
-export const SystranIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const XunjieIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#E11932" />
-    <circle cx="12" cy="12" r="6" stroke="#FFFFFF" strokeWidth="1.5" />
-    <path d="M6 12h12M12 6c2 2 3 4 3 6s-1 4-3 6" stroke="#FFFFFF" strokeWidth="1.2" />
+    <rect width="24" height="24" rx="5" fill="#DC2626" />
+    <path d="M13.8 4L6.5 13h5l-1.3 7 7.3-9h-5l1.3-7z" fill="#FFFFFF" />
   </svg>
 );
 
-export const SogouIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const OpusMtIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#FB6022" />
-    <circle cx="12" cy="12" r="5" fill="#FFFFFF" />
-    <circle cx="10" cy="11" r="1.2" fill="#FB6022" />
-    <circle cx="14" cy="11" r="1.2" fill="#FB6022" />
-    <path d="M10.5 14c.8.6 2.2.6 3 0" stroke="#FB6022" strokeWidth="1" strokeLinecap="round" />
+    <rect width="24" height="24" rx="5" fill="#6D28D9" />
+    <circle cx="8.5" cy="9" r="3" stroke="#FFFFFF" strokeWidth="1.8" />
+    <circle cx="15.5" cy="15" r="3" stroke="#DDD6FE" strokeWidth="1.8" />
+    <path d="M11 10.5l2 3" stroke="#38BDF8" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 
-export const VolcengineIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#1664FF" />
-    <path d="M5.5 14l3.5-6 3.5 6M11.5 14l3.5-6 3.5 6" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-export const WhistleIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const WhistleIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#059669" />
     <path d="M12 5v14M8 8v8M16 8v8M4 11v2M20 11v2" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 
-export const GoogleVisionIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const GoogleVisionIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#4285F4" />
-    <path d="M12 7c-4.5 0-8 5-8 5s3.5 5 8 5 8-5 8-5-3.5-5-8-5z" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="12" cy="12" r="2.5" fill="#FBBC05" stroke="#FFFFFF" strokeWidth="1.2" />
+    <path fill="#669DF6" d="m6 12l6 4.99V20L2 12zm6 4.99L18 12h4l-10 8z" />
+    <path fill="#AECBFA" d="m2 12l10-8v3.01L6 12zm10-4.99L18 12h4L12 4z" />
+    <circle cx="12" cy="12" r="2.2" fill="#4285F4" />
   </svg>
 );
 
-export const PaddlePaddleIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const PaddlePaddleIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#2962FF" />
-    <path d="M6 7h6a4 4 0 0 1 0 8H6V7zm3 2.5v3h3a1.5 1.5 0 0 0 0-3H9z" fill="#FFFFFF" />
-    <path d="M14 11h4a3 3 0 0 1 0 6h-4v-6zm2.5 2v2h1.5a1 1 0 0 0 0-2h-1.5z" fill="#00E5FF" />
+    <path
+      fill="#0062B0"
+      d="M12.172 4.832a1.15 1.15 0 0 0 0 2.298a1.15 1.15 0 0 0 0-2.298m9.991 0a1.15 1.15 0 0 0 0 2.298a1.15 1.15 0 0 0 0-2.298M6.673 8.006a.08.08 0 0 0-.077.049l-1.953 4.293H.753a.13.13 0 0 0-.12.076l-.626 1.398a.074.074 0 0 0 .066.104h3.853L1.6 19.047a.085.085 0 0 0 .076.122H3.33a.09.09 0 0 0 .078-.051L8.407 8.126a.084.084 0 0 0-.077-.119zm3.478 0a.06.06 0 0 0-.059.037l-.58 1.285a.064.064 0 0 0 .059.09h1.023a3 3 0 0 1 .555.04c.825.127 1.336.732 1.324 1.534a1.393 1.393 0 0 1-1.399 1.362H7.41a.16.16 0 0 0-.145.093l-.61 1.34a.097.097 0 0 0 .09.137h4.286c1.776 0 3.194-1.533 2.995-3.299a2.935 2.935 0 0 0-2.81-2.619l-.039.004l-.021-.004zm6.476 0a.09.09 0 0 0-.078.049L11.55 19.047a.086.086 0 0 0 .078.121h1.656c.033 0 .063-.02.076-.05l5-10.992a.085.085 0 0 0-.078-.119zm3.478 0a.06.06 0 0 0-.056.037l-.58 1.285c-.02.043.01.09.056.09h1.023c.218-.003.378.012.555.04c.825.127 1.338.732 1.326 1.534a1.393 1.393 0 0 1-1.398 1.362h-3.668a.16.16 0 0 0-.144.093l-.61 1.34a.097.097 0 0 0 .09.137h4.285c1.777 0 3.196-1.533 2.998-3.299a2.94 2.94 0 0 0-2.812-2.619a.2.2 0 0 0-.04.004l-.021-.004z"
+    />
   </svg>
 );
 
-export const DocLayoutIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const DocLayoutIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#10B981" />
     <rect x="5" y="5" width="14" height="3" rx="1" fill="#FFFFFF" />
@@ -612,7 +1034,7 @@ export const DocLayoutIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
-export const MirageOcrIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const MirageOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0D9488" />
     <circle cx="12" cy="12" r="5" stroke="#FFFFFF" strokeWidth="1.8" />
@@ -621,22 +1043,58 @@ export const MirageOcrIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
-export const PiperTtsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const PiperTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#4F46E5" />
-    <path d="M14 8v8M17 10v4M20 11v2" stroke="#A5B4FC" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M5 10v4h2.5l3.5 3V7L7.5 10H5z" fill="#FFFFFF" />
+    <g transform="translate(2.5 2.5) scale(0.037)">
+      <path
+        d="M441.7 201.7c-19-15.9-44.8-25.2-77.5-28c-57.2 27-112.5 61.8-167 100.3v238h87.5V394.3h57.7c43.2 0 76.3-9.5 99.3-28.6q34.8-28.8 34.8-82.2c0-35.5-11.6-62.7-34.8-81.8m-69.3 116.9q-13.8 12.3-39.3 12.3h-48.4v-94.8h48.4q25.5 0 39.3 12.3c9.3 8.2 13.9 19.9 13.9 35s-4.7 26.9-13.9 35.2m-31.3-153.2c-62.2 29.2-105.7 58.3-145.9 87.4c-22-77.9-82.5-75.1-136.1-51.6c1 1.8 1.6 3.8 1.6 6c.1 7-5.5 12.6-12.5 12.7s-12.6-5.5-12.7-12.5S41 194.8 48 194.7c2.4 0 4.7.6 6.6 1.8c22.1-28.5 37.1-67.4 98.5-50.1c-18-56.2-7.6-85.8 14.5-122.6c-4-2.1-6.8-6.3-6.8-11.2c0-7 5.6-12.6 12.6-12.6S186 5.7 186 12.6c0 6.4-4.8 11.7-11 12.5c1.7 39.8 10.5 77.3 64 76.2c19.7-54.8 46.6-65 72.1-66.8c.5-6.5 5.9-11.6 12.6-11.6c7 0 12.6 5.6 12.6 12.6s-5.6 12.6-12.6 12.6c-1.1 0-2.2-.2-3.2-.4c-19 30.4-20.2 67 20.4 117c.1.2.6.6.2.7"
+        fill="#FFFFFF"
+      />
+    </g>
   </svg>
 );
 
-export const PocketTtsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const PocketTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect width="24" height="24" rx="5" fill="#E11D48" />
-    <path d="M5 12h1.5M8 9v6M11 6v12M14 8v8M17 10v4M20 12h-1" stroke="#FFFFFF" strokeWidth="1.9" strokeLinecap="round" />
+    <rect width="24" height="24" rx="5" fill="#0F172A" stroke="#39F2AE" strokeWidth="1" />
+    {/* Kyutai Labs official diagonal slash emblem */}
+    <path
+      d="M15.65 4.2a1.35 1.35 0 011.21 1.94l-6.64 13.7a1.35 1.35 0 01-2.42-1.18l6.64-13.7a1.35 1.35 0 011.21-.76z"
+      fill="#39F2AE"
+    />
   </svg>
 );
 
-export const WebSpeechTtsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const KokoroTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" className={className} fill="none">
+    <path fill="#6C5CE7" stroke="#0F172A" strokeWidth="2.8" d="M6 8v16c0 2 2 4 4 4h8c2 0 4-2 4-4V8z" />
+    <path fill="#6C5CE7" stroke="#FFFFFF" strokeWidth="1.4" d="M6 8v16c0 2 2 4 4 4h8c2 0 4-2 4-4V8z" />
+    <path stroke="#0F172A" strokeWidth="2.8" d="M22 12v8c2 0 4-2 4-4s-2-4-4-4z" />
+    <path stroke="#FFFFFF" strokeWidth="1.4" d="M22 12v8c2 0 4-2 4-4s-2-4-4-4z" />
+    <path stroke="#0F172A" strokeLinecap="round" strokeWidth="2.8" d="M10 4s2-2 4 0s4 0 4 0" />
+    <path stroke="#FFFFFF" strokeLinecap="round" strokeWidth="1.4" d="M10 4s2-2 4 0s4 0 4 0" />
+  </svg>
+);
+
+export const FishAudioIcon: IconComponent = ({ size = 16, className = '' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
+    <rect width="24" height="24" rx="5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
+    <g transform="translate(2.4 2.4) scale(0.8)">
+      <path
+        d="M23.556 12.189c.244 0 .444.126.444.28v.951c0 .154-.2.28-.444.28s-.444-.126-.444-.28v-.952c0-.153.2-.279.444-.279zm-1.764.372c.244 0 .444.126.444.28v2.095c0 .153-.2.279-.444.279-.245 0-.444-.126-.444-.28V12.84c0-.153.2-.28.444-.28zm-1.765.434c.244 0 .444.125.444.279v2.355c0 .154-.2.28-.444.28s-.444-.126-.444-.28v-2.355c0-.154.2-.28.444-.28zm-1.764.359c.244 0 .444.125.444.279v2.33c0 .153-.2.279-.444.279s-.444-.126-.444-.28v-2.33c0-.153.2-.278.444-.278zm-1.765.316c.245 0 .444.126.444.28v2.017c0 .154-.2.28-.444.28s-.444-.126-.444-.28V13.95c0-.154.2-.28.444-.28zm-1.755 1.287c.244 0 .444.125.444.28v.64c0 .153-.2.278-.444.278s-.444-.125-.444-.279v-.64c0-.154.2-.28.444-.28z"
+        fill="#38BDF8"
+        fillOpacity=".4"
+      />
+      <path
+        d="M23.556 9.63c.244 0 .444.125.444.279v1.575c0 .154-.2.28-.444.28s-.444-.126-.444-.28V9.909c0-.154.2-.28.444-.28zm-1.764-1.058c.244 0 .444.125.444.28v2.81c0 .153-.2.278-.444.278-.245 0-.444-.125-.444-.279v-2.81c0-.154.2-.28.444-.28zm-1.765-.398c.244 0 .444.126.444.28v3.667c0 .153-.2.28-.444.28s-.444-.127-.444-.28V8.453c0-.153.2-.28.444-.28zM18.263 8c.244 0 .444.126.444.28v4.29c0 .154-.2.28-.444.28s-.444-.126-.444-.28V8.28c0-.154.2-.28.444-.28zm-1.765.109c.245 0 .444.126.444.28v4.355c0 .154-.2.28-.444.28s-.444-.126-.444-.28V8.388c0-.153.2-.28.444-.28zm-1.755.273c.244 0 .444.125.444.28v5.434c0 .153-.2.28-.444.28s-.444-.126-.444-.28V8.66c0-.154.2-.28.444-.28zm-1.801.463c.244 0 .444.125.444.279v6.162c0 .154-.2.28-.444.28s-.444-.126-.444-.28V9.124c0-.154.2-.28.444-.28zm-1.764.784c.244 0 .444.126.444.28v5.928c0 .154-.2.28-.444.28-.245 0-.444-.126-.444-.28V9.909c0-.154.2-.28.444-.28zm-1.765 1.022c.245 0 .444.126.444.28v5.161c0 .154-.2.28-.444.28s-.444-.126-.444-.28V10.93c0-.154.2-.28.444-.28zm-1.764.706c.244 0 .444.126.444.28v5.084c0 .153-.2.279-.444.279s-.444-.126-.444-.28v-5.083c0-.154.2-.28.444-.28zm-1.756.585c.245 0 .444.126.444.28v2.705c0 .154-.2.28-.444.28s-.444-.126-.444-.28v-2.706c0-.153.2-.279.444-.279zM4.076 9.304c.244 0 .444.126.444.28v3.771c0 .154-.2.28-.444.28s-.444-.126-.444-.28V9.584c0-.154.2-.28.444-.28zm-1.814.247c.244 0 .443.126.443.28v1.16c0 .153-.2.279-.443.279-.245 0-.444-.126-.444-.28V9.83c0-.153.2-.279.444-.279zM.444 9.395c.244 0 .444.126.444.28v.523c0 .153-.2.279-.444.279S0 10.351 0 10.197v-.522c0-.154.2-.28.444-.28zm5.45-.442c.244 0 .443.126.443.28v.392c0 .154-.2.28-.444.28s-.444-.126-.444-.28v-.393c0-.154.2-.28.444-.28z"
+        fill="#FFFFFF"
+      />
+    </g>
+  </svg>
+);
+
+export const WebSpeechTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0078D4" />
     <path d="M5 10v4h2.5l3.5 3V7L7.5 10H5z" fill="#FFFFFF" />
@@ -645,7 +1103,7 @@ export const WebSpeechTtsIcon: React.FC<{ size?: number; className?: string }> =
   </svg>
 );
 
-export const CustomTtsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+export const CustomTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#EA580C" />
     <path d="M5 10v4h2.5l3.5 3V7L7.5 10H5z" fill="#FFFFFF" />
@@ -654,9 +1112,6 @@ export const CustomTtsIcon: React.FC<{ size?: number; className?: string }> = ({
   </svg>
 );
 
-/**
- * Universal Engine Icon Resolver: Maps any engine ID, provider name, or tag to its matching official brand SVG.
- */
 export const EngineIcon: React.FC<EngineIconProps> = ({
   id = '',
   name = '',
@@ -671,13 +1126,21 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <ChromeIcon size={size} className={className} />;
   }
 
-  // 1a. Google Cloud Vision API
+  // 1a. Google Cloud Vision API (paid enterprise API vs free web vision proxy)
   if ((norm.includes('google_vision') || norm.includes('gvision')) && !norm.includes('free')) {
     return <GoogleVisionIcon size={size} className={className} />;
   }
 
-  // 1b. Google products (Translate, Cloud, Free Proxy)
+  // 1b. Google Translate & Google Free Proxy vs general Google
   if (norm.includes('google')) {
+    if (
+      category === 'translator' ||
+      norm.includes('translate') ||
+      norm.includes('free') ||
+      norm.includes('gtx')
+    ) {
+      return <GoogleTranslateIcon size={size} className={className} />;
+    }
     return <GoogleIcon size={size} className={className} />;
   }
 
@@ -729,13 +1192,26 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <ClaudeIcon size={size} className={className} />;
   }
 
-  // 7. Whisper / Audio STT
-  if (norm.includes('whisper')) {
+  // 6e. Tencent Hunyuan (HY-MT / Hunyuan-MT)
+  if (norm.includes('hunyuan') || norm.includes('hy_mt') || norm.includes('hy-mt')) {
+    return <HunyuanIcon size={size} className={className} />;
+  }
+
+  // 6f. Alibaba Qwen / Qwen3-ASR
+  if (norm.includes('qwen')) {
+    return <QwenIcon size={size} className={className} />;
+  }
+
+  // 7. Whisper / Audio STT / audio.cpp
+  if (norm.includes('whisper') || norm.includes('audiocpp') || norm.includes('audio.cpp')) {
     return <WhisperIcon size={size} className={className} />;
   }
 
-  // 8. Baidu (OCR & Translator)
+  // 8. Baidu (AI Cloud for OCR, Paw for Translator)
   if (norm.includes('baidu')) {
+    if (category === 'ocr' || norm.includes('baidu_ocr')) {
+      return <BaiduCloudIcon size={size} className={className} />;
+    }
     return <BaiduIcon size={size} className={className} />;
   }
 
@@ -773,141 +1249,173 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
     return <AlibabaIcon size={size} className={className} />;
   }
 
-  // 16. Cambridge
+  // 14. Translated Lara / iTranslate / Lingvanex / Lingva / Translate.com
+  if (norm.includes('lara')) {
+    return <LaraIcon size={size} className={className} />;
+  }
+  if (norm.includes('itranslate')) {
+    return <ItranslateIcon size={size} className={className} />;
+  }
+  if (norm.includes('lingvanex')) {
+    return <LingvanexIcon size={size} className={className} />;
+  }
+  if (norm === 'lingva' || norm.includes('lingva ') || norm.includes('lingva_')) {
+    return <LingvaIcon size={size} className={className} />;
+  }
+  if (norm.includes('translatecom') || norm.includes('translate.com')) {
+    return <TranslateComIcon size={size} className={className} />;
+  }
+
+  // 15. Cambridge Dictionary
   if (norm.includes('cambridge')) {
     return <CambridgeIcon size={size} className={className} />;
   }
 
-  // 17. Youdao / NetEase
+  // 16. Youdao / NetEase
   if (norm.includes('youdao') || norm.includes('netease')) {
     return <YoudaoIcon size={size} className={className} />;
   }
 
-  // 18. Tesseract OCR
+  // 17. Tesseract OCR
   if (norm.includes('tesseract')) {
     return <TesseractIcon size={size} className={className} />;
   }
 
-  // 19. RapidOCR
+  // 18. RapidOCR
   if (norm.includes('rapid')) {
     return <RapidOcrIcon size={size} className={className} />;
   }
 
-  // PP-OCRv6 / PaddleOCR
-  if (norm.includes('pp_ocr') || norm.includes('ppocr') || norm.includes('paddle')) {
-    return <PaddlePaddleIcon size={size} className={className} />;
-  }
-
-  // PP-DocLayout-S
+  // 19. PP-DocLayout-S MUST match before generic paddle/pp_ocr check
   if (norm.includes('doclayout') || norm.includes('layout')) {
     return <DocLayoutIcon size={size} className={className} />;
   }
 
-  // Whistle STT / Cactus
+  // 20. PP-OCRv6 / PaddleOCR
+  if (norm.includes('pp_ocr') || norm.includes('ppocr') || norm.includes('paddle')) {
+    return <PaddlePaddleIcon size={size} className={className} />;
+  }
+
+  // 21. Whistle STT / Cactus
   if (norm.includes('whistle') || norm.includes('cactus')) {
     return <WhistleIcon size={size} className={className} />;
   }
 
-  // OPUS-MT
+  // 22. OPUS-MT / Marian
   if (norm.includes('opus') || norm.includes('marian')) {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-        <rect width="24" height="24" rx="5" fill="#7C3AED" />
-        <path d="M7 8h10M7 12h7M7 16h4" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-    );
+    return <OpusMtIcon size={size} className={className} />;
   }
 
-  // Mirage OCR (Cactus VLM)
+  // 23. Mirage OCR (Cactus VLM)
   if (norm.includes('mirage')) {
     return <MirageOcrIcon size={size} className={className} />;
   }
 
-  // Piper TTS
+  // 24. Fish Audio / Fish Speech
+  if (norm.includes('fish')) {
+    return <FishAudioIcon size={size} className={className} />;
+  }
+
+  // 25. Piper TTS
   if (norm.includes('piper')) {
     return <PiperTtsIcon size={size} className={className} />;
   }
 
-  // Pocket TTS / Kyutai Labs
+  // 26. Pocket TTS / Kyutai Labs
   if (norm.includes('pocket') || norm.includes('kyutai')) {
     return <PocketTtsIcon size={size} className={className} />;
   }
 
-  // Custom HTTP TTS (Kokoro / Ollama)
-  if (norm.includes('custom_http') || norm.includes('kokoro')) {
+  // 27. Kokoro TTS
+  if (norm.includes('kokoro')) {
+    return <KokoroTtsIcon size={size} className={className} />;
+  }
+
+  // 28. Custom HTTP TTS / Dots-TTS / VoxCPM
+  if (norm.includes('custom_http') || norm.includes('dots-tts') || norm.includes('voxcpm')) {
     return <CustomTtsIcon size={size} className={className} />;
   }
 
-  // 20. Capture2Text
+  // 29. Capture2Text
   if (norm.includes('capture2text')) {
     return <Capture2TextIcon size={size} className={className} />;
   }
 
-  // 21. OCR.space
+  // 30. OCR.space
   if (norm.includes('ocr_space') || norm.includes('ocrspace')) {
     return <OcrSpaceIcon size={size} className={className} />;
   }
 
-  // 22. Linguee
+  // 31. Linguee
   if (norm.includes('linguee')) {
     return <LingueeIcon size={size} className={className} />;
   }
 
-  // 23. PONS
+  // 32. PONS
   if (norm.includes('pons')) {
     return <PonsIcon size={size} className={className} />;
   }
 
-  // 24. MyMemory
+  // 33. MyMemory
   if (norm.includes('mymemory')) {
     return <MyMemoryIcon size={size} className={className} />;
   }
 
-  // 25. ModernMT
+  // 34. ModernMT
   if (norm.includes('modernmt') || norm.includes('modern_mt')) {
     return <ModernMtIcon size={size} className={className} />;
   }
 
-  // 26. LibreTranslate
+  // 35. LibreTranslate
   if (norm.includes('libretranslate') || norm.includes('libre_translate')) {
     return <LibreTranslateIcon size={size} className={className} />;
   }
 
-  // 27. Transmart
+  // 36. TranSmart / Tencent
   if (norm.includes('transmart') || norm.includes('tencent')) {
     return <TransmartIcon size={size} className={className} />;
   }
 
-  // 28. Caiyun
+  // 37. Caiyun
   if (norm.includes('caiyun') || norm.includes('colorfulclouds')) {
     return <CaiyunIcon size={size} className={className} />;
   }
 
-  // 29. Systran
+  // 38. Systran
   if (norm.includes('systran')) {
     return <SystranIcon size={size} className={className} />;
   }
 
-  // 30. Sogou
+  // 39. Sogou
   if (norm.includes('sogou')) {
     return <SogouIcon size={size} className={className} />;
   }
 
-  // 31. Volcengine / ByteDance
+  // 40. Volcengine / ByteDance
   if (norm.includes('volcengine') || norm.includes('bytedance')) {
     return <VolcengineIcon size={size} className={className} />;
   }
 
-  // 32. Ollama / Local LLM
-  if (
-    norm.includes('ollama') ||
-    norm.includes('custom_llm') ||
-    norm.includes('customllm') ||
-    norm.includes('hy_mt') ||
-    norm.includes('hy-mt') ||
-    norm.includes('hunyuan')
-  ) {
+  // 41. NiuTrans / TartuNLP / CloudTranslation / Xunjie
+  if (norm.includes('niutrans')) {
+    return <NiutransIcon size={size} className={className} />;
+  }
+  if (norm.includes('tartu') || norm.includes('tartunlp')) {
+    return <TartuNlpIcon size={size} className={className} />;
+  }
+  if (norm.includes('cloudtranslation') || norm.includes('cloud_translation')) {
+    return <CloudTranslationIcon size={size} className={className} />;
+  }
+  if (norm.includes('xunjie')) {
+    return <XunjieIcon size={size} className={className} />;
+  }
+
+  // 42. Ollama vs Custom OpenAI-compatible LLM
+  if (norm.includes('ollama')) {
     return <OllamaIcon size={size} className={className} />;
+  }
+  if (norm.includes('custom_llm') || norm.includes('customllm')) {
+    return <CustomLlmIcon size={size} className={className} />;
   }
 
   // Web Speech API / TTS
