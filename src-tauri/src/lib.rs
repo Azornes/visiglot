@@ -470,8 +470,11 @@ pub fn run() {
             app.manage(runtime_models::new_hf_download_state());
             let audiocpp_state = audiocpp::new_state();
             if let Ok(mut ac) = audiocpp_state.lock() {
+                let hf_cache = (!settings.huggingface_cache_dir.trim().is_empty())
+                    .then(|| std::path::PathBuf::from(settings.huggingface_cache_dir.trim()));
                 ac.set_paths(Some(app_data_dir.clone()), custom_models);
                 ac.set_extra_models_dirs(extra_models);
+                ac.set_hf_cache_dir(hf_cache);
             }
             app.manage(audiocpp_state);
             let audiocpp_setup_state = audiocpp::new_setup_state();

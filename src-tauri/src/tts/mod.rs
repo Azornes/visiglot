@@ -570,13 +570,23 @@ impl TtsManager {
             .audiocpp_backend
             .as_ref()
             .ok_or_else(|| "audio.cpp runtime state is unavailable".to_string())?;
-        let (is_installed, search_dirs) = audiocpp
+        let (is_installed, search_dirs, hf_hub_root) = audiocpp
             .lock()
             .map(|mut s| {
                 sync_audiocpp_paths(&mut s, &self.settings_manager);
-                (s.is_installed(), s.effective_search_dirs())
+                (
+                    s.is_installed(),
+                    s.effective_search_dirs(),
+                    s.effective_hf_hub_root(),
+                )
             })
-            .unwrap_or_else(|_| (false, vec![self.settings_manager.app_data_dir().join("models")]));
+            .unwrap_or_else(|_| {
+                (
+                    false,
+                    vec![self.settings_manager.app_data_dir().join("models")],
+                    crate::runtime_models::native_inventory::resolve_hf_hub_cache_root(None),
+                )
+            });
 
         if !is_installed {
             return Err(
@@ -586,14 +596,23 @@ impl TtsManager {
         }
 
         if backend_name != "audiocpp"
-            && !crate::audiocpp::process::has_local_tts_model_in_dirs(
+            && !crate::audiocpp::process::has_local_tts_model_in_dirs_with_hf(
                 backend_name,
                 &model_ref,
                 &search_dirs,
+                hf_hub_root.as_deref(),
             )
         {
+            if let Some(diagnostic) = crate::audiocpp::process::diagnose_unready_audiocpp_hf_snapshot(
+                backend_name,
+                &model_ref,
+                &search_dirs,
+                hf_hub_root.as_deref(),
+            ) {
+                return Err(diagnostic);
+            }
             return Err(format!(
-                "Local model '{model_ref}' for backend '{backend_name}' was not found in configured models directories for audio.cpp."
+                "Local model '{model_ref}' for backend '{backend_name}' was not found in configured models directories or Hugging Face cache for audio.cpp."
             ));
         }
 

@@ -1,8 +1,8 @@
 use crate::audiocpp::process::{
-    collect_models_search_dirs, has_local_asr_model_in_dirs, inspect_audiocpp_asr_models_in_dirs,
-    inspect_drama3_gguf_models_in_dirs, list_drama3_gguf_models_in_dirs,
-    list_whisper_cpp_bin_models_in_dirs, resolve_writable_models_dir, AudioCppAsrEntry,
-    AudioCppGgufEntry,
+    collect_models_search_dirs, has_local_asr_model_in_dirs_with_hf,
+    inspect_audiocpp_asr_models_in_dirs_with_hf, inspect_drama3_gguf_models_in_dirs,
+    list_drama3_gguf_models_in_dirs, list_whisper_cpp_bin_models_in_dirs,
+    resolve_writable_models_dir, AudioCppAsrEntry, AudioCppGgufEntry,
 };
 use crate::audiocpp::{AudioCppSetupState, AudioCppState};
 use crate::commands::model_commands::types::resolve_engine_models_dir;
@@ -24,7 +24,7 @@ use crate::speech::{
     transcribe_ffi::find_runtime_dll, transcribe_worker::get_transcribe_supervisor, SpeechManager,
 };
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{Emitter, State};
 
@@ -119,6 +119,7 @@ pub(crate) fn sync_audiocpp_paths(
     let resolved = resolve_settings_paths(settings_manager);
     server.set_paths(Some(resolved.app_data_dir), resolved.custom_models);
     server.set_extra_models_dirs(resolved.extra_models);
+    server.set_hf_cache_dir(resolved.hf_cache_dir);
 }
 
 pub(crate) fn stop_audiocpp_if_running(audiocpp: &AudioCppState) {
@@ -439,11 +440,13 @@ pub(crate) fn audiocpp_status(
     let mut installed = false;
     let mut running = false;
     let mut search_dirs = vec![settings_manager.app_data_dir().join("models")];
+    let mut hf_hub_root = resolve_hf_hub_cache_root(None);
     if let Ok(mut server) = state.inner().lock() {
         sync_audiocpp_paths(&mut server, settings_manager.inner());
         installed = server.is_installed();
         running = server.is_running();
         search_dirs = server.effective_search_dirs();
+        hf_hub_root = server.effective_hf_hub_root();
     }
     AudioCppStatusResponse {
         installed,
@@ -451,7 +454,7 @@ pub(crate) fn audiocpp_status(
         backend: "cuda".to_string(),
         incompatible_whisper_bin_models: list_whisper_cpp_bin_models_in_dirs(&search_dirs),
         drama3_models: inspect_drama3_gguf_models_in_dirs(&search_dirs),
-        asr_models: inspect_audiocpp_asr_models_in_dirs(&search_dirs),
+        asr_models: inspect_audiocpp_asr_models_in_dirs_with_hf(&search_dirs, hf_hub_root.as_deref()),
     }
 }
 
@@ -671,11 +674,16 @@ pub(crate) fn runtime_asr_status(
 ) -> AsrStatusResponse {
     let (audiocpp_installed, _, transcribe_installed, _) =
         runtime_capabilities(audiocpp_state.inner(), settings_manager.inner());
-    let search_dirs = audiocpp_state
+    let (search_dirs, hf_hub_root) = audiocpp_state
         .inner()
         .lock()
-        .map(|s| s.effective_search_dirs())
-        .unwrap_or_else(|_| vec![settings_manager.app_data_dir().join("models")]);
+        .map(|s| (s.effective_search_dirs(), s.effective_hf_hub_root()))
+        .unwrap_or_else(|_| {
+            (
+                vec![settings_manager.app_data_dir().join("models")],
+                resolve_hf_hub_cache_root(None),
+            )
+        });
 
     match backend {
         AsrBackend::Whisper => {
@@ -697,7 +705,11 @@ pub(crate) fn runtime_asr_status(
         }
         AsrBackend::Qwen3Asr => {
             let ac_ready = audiocpp_installed
-                && has_local_asr_model_in_dirs(backend.model_name(), &search_dirs);
+                && has_local_asr_model_in_dirs_with_hf(
+                    backend.model_name(),
+                    &search_dirs,
+                    hf_hub_root.as_deref(),
+                );
             if ac_ready {
                 return AsrStatusResponse {
                     available: true,
@@ -722,7 +734,11 @@ pub(crate) fn runtime_asr_status(
         }
         AsrBackend::CrisperWhisper => {
             let ac_ready = audiocpp_installed
-                && has_local_asr_model_in_dirs(backend.model_name(), &search_dirs);
+                && has_local_asr_model_in_dirs_with_hf(
+                    backend.model_name(),
+                    &search_dirs,
+                    hf_hub_root.as_deref(),
+                );
             AsrStatusResponse {
                 available: ac_ready,
                 backend: if ac_ready {
@@ -749,18 +765,28 @@ pub(crate) async fn verify_audio_with_whisper(
     .await
 }
 
-pub(crate) fn should_try_audiocpp_for_align_in_dirs(
+pub(crate) fn should_try_audiocpp_for_align_in_dirs_with_hf(
     audiocpp_installed: bool,
     request: &runtime_models::ForcedAlignRequest,
     search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
 ) -> bool {
     if !audiocpp_installed {
         return false;
     }
     if request.backend == "crisperwhisper" {
-        return has_local_asr_model_in_dirs("crisperwhisper", search_dirs);
+        return has_local_asr_model_in_dirs_with_hf("crisperwhisper", search_dirs, hf_hub_root);
     }
-    has_local_asr_model_in_dirs("qwen3-forced-aligner", search_dirs)
+    has_local_asr_model_in_dirs_with_hf("qwen3-forced-aligner", search_dirs, hf_hub_root)
+}
+
+#[cfg(test)]
+pub(crate) fn should_try_audiocpp_for_align_in_dirs(
+    audiocpp_installed: bool,
+    request: &runtime_models::ForcedAlignRequest,
+    search_dirs: &[PathBuf],
+) -> bool {
+    should_try_audiocpp_for_align_in_dirs_with_hf(audiocpp_installed, request, search_dirs, None)
 }
 
 #[tauri::command]
@@ -770,15 +796,30 @@ pub(crate) async fn align_audio(
     request: runtime_models::ForcedAlignRequest,
 ) -> Result<runtime_models::ForcedAlignResult, String> {
     let audiocpp = audiocpp_state.inner().clone();
-    let (is_installed, search_dirs) = audiocpp
+    let (is_installed, search_dirs, hf_hub_root) = audiocpp
         .lock()
         .map(|mut s| {
             sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (s.is_installed(), s.effective_search_dirs())
+            (
+                s.is_installed(),
+                s.effective_search_dirs(),
+                s.effective_hf_hub_root(),
+            )
         })
-        .unwrap_or_else(|_| (false, vec![settings_manager.app_data_dir().join("models")]));
+        .unwrap_or_else(|_| {
+            (
+                false,
+                vec![settings_manager.app_data_dir().join("models")],
+                resolve_hf_hub_cache_root(None),
+            )
+        });
 
-    if !should_try_audiocpp_for_align_in_dirs(is_installed, &request, &search_dirs) {
+    if !should_try_audiocpp_for_align_in_dirs_with_hf(
+        is_installed,
+        &request,
+        &search_dirs,
+        hf_hub_root.as_deref(),
+    ) {
         return Err(
             "Forced alignment requires audio.cpp to be installed with the configured aligner model."
                 .to_string(),

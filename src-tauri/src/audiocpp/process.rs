@@ -207,6 +207,68 @@ pub fn build_server_config(port: u16, backend: &str, project_root: &Path) -> ser
     build_server_config_with_options(port, backend, project_root, None)
 }
 
+fn snapshot_dir_has_real_files(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if snapshot_dir_has_real_files(&path) {
+                return true;
+            }
+            continue;
+        }
+        if path.is_file() {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase());
+            if !matches!(ext.as_deref(), Some("part" | "tmp")) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn resolve_hf_snapshot_in_cache(
+    repo_id: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Option<PathBuf> {
+    let trimmed = repo_id.trim();
+    if trimmed.is_empty() || !trimmed.contains('/') {
+        return None;
+    }
+    let hf_entries =
+        crate::runtime_models::native_inventory::scan_hf_cache_entries(hf_hub_root, search_dirs);
+    let entry = hf_entries
+        .into_iter()
+        .find(|item| item.downloaded && item.repo_id.eq_ignore_ascii_case(trimmed))?;
+
+    let snapshots_root = entry.location.join("snapshots");
+    if !snapshots_root.is_dir() {
+        return None;
+    }
+
+    if let Some(rev) = entry.revision.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let preferred = snapshots_root.join(rev);
+        if preferred.is_dir() && snapshot_dir_has_real_files(&preferred) {
+            return Some(preferred);
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = fs::read_dir(&snapshots_root)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && snapshot_dir_has_real_files(p))
+        .collect();
+    candidates.sort();
+    candidates.pop()
+}
+
 fn find_first_gguf(dir: &Path) -> Option<PathBuf> {
     if !dir.is_dir() {
         return None;
@@ -230,6 +292,8 @@ fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Optio
             }
             find_first_gguf(&models_dir.join("DotTTS-SOAR-GGUF"))
                 .or_else(|| find_first_gguf(&models_dir.join("DotTTS-MeanFlow-GGUF")))
+                .or_else(|| find_first_gguf(&models_dir.join("DotTTS-MF-GGUF")))
+                .or_else(|| find_first_gguf(&models_dir.join("DotTTS-Edit-GGUF")))
         }
         "fish-speech" => {
             let dir = models_dir.join("fishaudio-s2-pro");
@@ -250,10 +314,151 @@ fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Optio
     }
 }
 
-pub fn has_local_tts_model_in_dirs(
+fn resolve_audiocpp_tts_path_with_hf(
     backend_id: &str,
     model_ref: &str,
     search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Option<PathBuf> {
+    let trimmed = model_ref.trim();
+    if !trimmed.is_empty() {
+        let candidate = Path::new(trimmed);
+        if candidate.extension().and_then(|ext| ext.to_str()) == Some("gguf") && candidate.is_file()
+        {
+            return Some(candidate.to_path_buf());
+        }
+        if candidate.is_dir() && snapshot_dir_has_real_files(candidate) {
+            return Some(candidate.to_path_buf());
+        }
+    }
+
+    if let Some(found) = search_dirs
+        .iter()
+        .find_map(|dir| resolve_local_audiocpp_tts_path(backend_id, dir))
+    {
+        return Some(found);
+    }
+
+    match backend_id {
+        "voxcpm" => {
+            let candidates: Vec<&str> = if trimmed.contains('/') {
+                vec![trimmed, "openbmb/VoxCPM2"]
+            } else {
+                vec!["openbmb/VoxCPM2"]
+            };
+            for repo in candidates {
+                if let Some(snap) = resolve_hf_snapshot_in_cache(repo, search_dirs, hf_hub_root) {
+                    if let Some(gguf) = find_first_gguf(&snap) {
+                        return Some(gguf);
+                    }
+                    let has_main = snap.join("model.safetensors").is_file();
+                    let has_vae = snap.join("audiovae.safetensors").is_file()
+                        || snap.join("audiovae.pth").is_file();
+                    if has_main && has_vae {
+                        return Some(snap);
+                    }
+                }
+            }
+            None
+        }
+        "dots-tts" => {
+            let mut candidates: Vec<&str> = Vec::new();
+            if trimmed.contains('/') {
+                candidates.push(trimmed);
+            }
+            for default_repo in [
+                "dots-studio/dots.tts-mf",
+                "dots-studio/dots.tts-soar",
+                "dots-studio/dots.tts-base",
+            ] {
+                if !candidates.iter().any(|r| r.eq_ignore_ascii_case(default_repo)) {
+                    candidates.push(default_repo);
+                }
+            }
+            for repo in candidates {
+                if let Some(snap) = resolve_hf_snapshot_in_cache(repo, search_dirs, hf_hub_root) {
+                    if let Some(gguf) = find_first_gguf(&snap) {
+                        return Some(gguf);
+                    }
+                    if snap.join("model.safetensors").is_file()
+                        && snap.join("vocoder.safetensors").is_file()
+                    {
+                        return Some(snap);
+                    }
+                }
+            }
+            None
+        }
+        "fish-speech" => {
+            let candidates: Vec<&str> = if trimmed.contains('/') {
+                vec![trimmed, "fishaudio/s2-pro"]
+            } else {
+                vec!["fishaudio/s2-pro"]
+            };
+            for repo in candidates {
+                if let Some(snap) = resolve_hf_snapshot_in_cache(repo, search_dirs, hf_hub_root) {
+                    if let Some(gguf) = find_first_gguf(&snap) {
+                        return Some(gguf);
+                    }
+                    if snap.join("model_audio_cpp.safetensors.index.json").is_file()
+                        && snap.join("codec.safetensors").is_file()
+                    {
+                        return Some(snap);
+                    }
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Returns an actionable explanation when a raw Hugging Face snapshot exists on disk
+/// for `backend_id`, but lacks the format required by `audio.cpp` (e.g. GGUF / converted weights).
+pub fn diagnose_unready_audiocpp_hf_snapshot(
+    backend_id: &str,
+    model_ref: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Option<String> {
+    match backend_id {
+        "fish-speech" => {
+            let repo = if model_ref.trim().contains('/') {
+                model_ref.trim()
+            } else {
+                "fishaudio/s2-pro"
+            };
+            if let Some(snap) = resolve_hf_snapshot_in_cache(repo, search_dirs, hf_hub_root) {
+                return Some(format!(
+                    "Hugging Face snapshot for '{repo}' was found at '{}', but audio.cpp cannot load raw Fish Speech .pth checkpoints directly. Place a GGUF file in Fish-Audio-S2-Pro-GGUF/ (from audio-cpp/audio.cpp-gguf) inside your models folder.",
+                    snap.display()
+                ));
+            }
+            None
+        }
+        "dots-tts" => {
+            let repo = if model_ref.trim().contains('/') {
+                model_ref.trim()
+            } else {
+                "dots-studio/dots.tts-mf"
+            };
+            if let Some(snap) = resolve_hf_snapshot_in_cache(repo, search_dirs, hf_hub_root) {
+                return Some(format!(
+                    "Hugging Face snapshot for '{repo}' was found at '{}', but audio.cpp requires converted GGUF (DotTTS-MF-GGUF / DotTTS-SOAR-GGUF from audio-cpp/audio.cpp-gguf) or split vocoder safetensors.",
+                    snap.display()
+                ));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+pub fn has_local_tts_model_in_dirs_with_hf(
+    backend_id: &str,
+    model_ref: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
 ) -> bool {
     if matches!(
         backend_id,
@@ -261,17 +466,15 @@ pub fn has_local_tts_model_in_dirs(
     ) {
         return true;
     }
-    let trimmed = model_ref.trim();
-    if !trimmed.is_empty() {
-        let candidate = Path::new(trimmed);
-        if candidate.extension().and_then(|ext| ext.to_str()) == Some("gguf") && candidate.is_file()
-        {
-            return true;
-        }
-    }
-    search_dirs
-        .iter()
-        .any(|dir| resolve_local_audiocpp_tts_path(backend_id, dir).is_some())
+    resolve_audiocpp_tts_path_with_hf(backend_id, model_ref, search_dirs, hf_hub_root).is_some()
+}
+
+pub fn has_local_tts_model_in_dirs(
+    backend_id: &str,
+    model_ref: &str,
+    search_dirs: &[PathBuf],
+) -> bool {
+    has_local_tts_model_in_dirs_with_hf(backend_id, model_ref, search_dirs, None)
 }
 
 pub fn has_local_tts_model(
@@ -282,16 +485,83 @@ pub fn has_local_tts_model(
     has_local_tts_model_in_dirs(backend_id, model_ref, &[models_dir.to_path_buf()])
 }
 
-pub fn has_local_asr_model_in_dirs(backend_id: &str, search_dirs: &[PathBuf]) -> bool {
+const CRISPERWHISPER_HF_REPOS: &[&str] = &[
+    "nyralabs/CrisperWhisper2.0_large",
+    "nyralabs/CrisperWhisper2.0_turbo",
+    "nyralabs/CrisperWhisper2.0_medium",
+    "nyralabs/CrisperWhisper2.0_small",
+    "nyralabs/CrisperWhisper2.0_large_pro",
+    "nyralabs/CrisperWhisper2.0_turbo_pro",
+    "nyralabs/CrisperWhisper2.0_medium_pro",
+    "nyralabs/CrisperWhisper2.0_small_pro",
+    "nyrahealth/CrisperWhisper",
+];
+
+fn resolve_crisperwhisper_path_with_hf(
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(found) = search_dirs.iter().find_map(|models_dir| {
+        models_dir
+            .join("CrisperWhisper")
+            .exists()
+            .then(|| models_dir.join("CrisperWhisper"))
+            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
+            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")))
+    }) {
+        return Some(found);
+    }
+
+    for repo in CRISPERWHISPER_HF_REPOS {
+        if let Some(snap) = resolve_hf_snapshot_in_cache(repo, search_dirs, hf_hub_root) {
+            if let Some(gguf) = find_first_gguf(&snap) {
+                return Some(gguf);
+            }
+            if snap.join("model.safetensors").is_file() {
+                return Some(snap);
+            }
+        }
+    }
+    None
+}
+
+fn resolve_qwen_model_path_with_hf(
+    subdir: &str,
+    gguf_subdir: &str,
+    hf_repo: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(found) = find_first_existing_subdir(search_dirs, subdir)
+        .or_else(|| search_dirs.iter().find_map(|d| find_first_gguf(&d.join(gguf_subdir))))
+    {
+        return Some(found);
+    }
+    if let Some(snap) = resolve_hf_snapshot_in_cache(hf_repo, search_dirs, hf_hub_root) {
+        if let Some(gguf) = find_first_gguf(&snap) {
+            return Some(gguf);
+        }
+        if snap.join("model.safetensors").is_file() {
+            return Some(snap);
+        }
+    }
+    None
+}
+
+pub fn has_local_asr_model_in_dirs_with_hf(
+    backend_id: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> bool {
     match backend_id {
         "qwen3-asr" | "qwen3-forced-aligner" => true,
-        "crisperwhisper" => search_dirs.iter().any(|models_dir| {
-            models_dir.join("CrisperWhisper").is_dir()
-                || find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")).is_some()
-                || find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")).is_some()
-        }),
+        "crisperwhisper" => resolve_crisperwhisper_path_with_hf(search_dirs, hf_hub_root).is_some(),
         _ => false,
     }
+}
+
+pub fn has_local_asr_model_in_dirs(backend_id: &str, search_dirs: &[PathBuf]) -> bool {
+    has_local_asr_model_in_dirs_with_hf(backend_id, search_dirs, None)
 }
 
 pub fn has_local_asr_model(backend_id: &str, models_dir: &Path) -> bool {
@@ -352,18 +622,32 @@ fn find_first_existing_subdir(search_dirs: &[PathBuf], subdir: &str) -> Option<P
         .find(|candidate| candidate.exists())
 }
 
-pub fn inspect_audiocpp_asr_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioCppAsrEntry> {
-    let qwen_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-0.6B");
-    let qwen17b_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-1.7B");
-    let crisper_path = search_dirs.iter().find_map(|models_dir| {
-        models_dir
-            .join("CrisperWhisper")
-            .exists()
-            .then(|| models_dir.join("CrisperWhisper"))
-            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
-            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")))
-    });
-    let align_path = find_first_existing_subdir(search_dirs, "Qwen3-ForcedAligner-0.6B");
+pub fn inspect_audiocpp_asr_models_in_dirs_with_hf(
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Vec<AudioCppAsrEntry> {
+    let qwen_path = resolve_qwen_model_path_with_hf(
+        "Qwen3-ASR-0.6B",
+        "Qwen3-ASR-0.6B-GGUF",
+        "Qwen/Qwen3-ASR-0.6B",
+        search_dirs,
+        hf_hub_root,
+    );
+    let qwen17b_path = resolve_qwen_model_path_with_hf(
+        "Qwen3-ASR-1.7B",
+        "Qwen3-ASR-1.7B-GGUF",
+        "Qwen/Qwen3-ASR-1.7B",
+        search_dirs,
+        hf_hub_root,
+    );
+    let crisper_path = resolve_crisperwhisper_path_with_hf(search_dirs, hf_hub_root);
+    let align_path = resolve_qwen_model_path_with_hf(
+        "Qwen3-ForcedAligner-0.6B",
+        "Qwen3-ForcedAligner-0.6B-GGUF",
+        "Qwen/Qwen3-ForcedAligner-0.6B",
+        search_dirs,
+        hf_hub_root,
+    );
 
     vec![
         AudioCppAsrEntry {
@@ -399,6 +683,10 @@ pub fn inspect_audiocpp_asr_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<Audio
                 .unwrap_or_else(|| "models/CrisperWhisper or CrisperWhisper-GGUF".to_string()),
         },
     ]
+}
+
+pub fn inspect_audiocpp_asr_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioCppAsrEntry> {
+    inspect_audiocpp_asr_models_in_dirs_with_hf(search_dirs, None)
 }
 
 pub fn inspect_audiocpp_asr_models(models_dir: &Path) -> Vec<AudioCppAsrEntry> {
@@ -633,6 +921,24 @@ pub fn build_server_config_for_search_dirs(
     cpu_expert_layers: Option<u32>,
     drama_model: Option<&str>,
 ) -> serde_json::Value {
+    build_server_config_for_search_dirs_with_hf(
+        port,
+        backend,
+        search_dirs,
+        None,
+        cpu_expert_layers,
+        drama_model,
+    )
+}
+
+pub fn build_server_config_for_search_dirs_with_hf(
+    port: u16,
+    backend: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+    cpu_expert_layers: Option<u32>,
+    drama_model: Option<&str>,
+) -> serde_json::Value {
     if let Some(first) = search_dirs.first() {
         log::info!(
             "audio.cpp using models search dirs (primary: {})",
@@ -641,7 +947,13 @@ pub fn build_server_config_for_search_dirs(
     }
     let mut model_entries = Vec::new();
 
-    let qwen_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-0.6B");
+    let qwen_path = resolve_qwen_model_path_with_hf(
+        "Qwen3-ASR-0.6B",
+        "Qwen3-ASR-0.6B-GGUF",
+        "Qwen/Qwen3-ASR-0.6B",
+        search_dirs,
+        hf_hub_root,
+    );
     model_entries.push(json!({
         "id": "qwen3-asr",
         "family": "qwen3_asr",
@@ -649,7 +961,13 @@ pub fn build_server_config_for_search_dirs(
         "task": "asr",
         "mode": "offline"
     }));
-    let qwen_17b_path = find_first_existing_subdir(search_dirs, "Qwen3-ASR-1.7B");
+    let qwen_17b_path = resolve_qwen_model_path_with_hf(
+        "Qwen3-ASR-1.7B",
+        "Qwen3-ASR-1.7B-GGUF",
+        "Qwen/Qwen3-ASR-1.7B",
+        search_dirs,
+        hf_hub_root,
+    );
     model_entries.push(json!({
         "id": "qwen3-asr-1.7b",
         "family": "qwen3_asr",
@@ -658,15 +976,7 @@ pub fn build_server_config_for_search_dirs(
         "mode": "offline"
     }));
 
-    let crisper_path = search_dirs.iter().find_map(|models_dir| {
-        models_dir
-            .join("CrisperWhisper")
-            .exists()
-            .then(|| models_dir.join("CrisperWhisper"))
-            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper-GGUF")))
-            .or_else(|| find_first_gguf(&models_dir.join("CrisperWhisper2.0-GGUF")))
-    });
-    if let Some(crisper_path) = crisper_path {
+    if let Some(crisper_path) = resolve_crisperwhisper_path_with_hf(search_dirs, hf_hub_root) {
         model_entries.push(json!({
             "id": "crisperwhisper",
             "family": "crisperwhisper",
@@ -676,7 +986,13 @@ pub fn build_server_config_for_search_dirs(
         }));
     }
 
-    let align_path = find_first_existing_subdir(search_dirs, "Qwen3-ForcedAligner-0.6B");
+    let align_path = resolve_qwen_model_path_with_hf(
+        "Qwen3-ForcedAligner-0.6B",
+        "Qwen3-ForcedAligner-0.6B-GGUF",
+        "Qwen/Qwen3-ForcedAligner-0.6B",
+        search_dirs,
+        hf_hub_root,
+    );
     if let Some(align_path) = align_path {
         model_entries.push(json!({
             "id": "qwen3-forced-aligner",
@@ -695,9 +1011,8 @@ pub fn build_server_config_for_search_dirs(
         }));
     }
 
-    if let Some(dots_path) = search_dirs
-        .iter()
-        .find_map(|d| resolve_local_audiocpp_tts_path("dots-tts", d))
+    if let Some(dots_path) =
+        resolve_audiocpp_tts_path_with_hf("dots-tts", "", search_dirs, hf_hub_root)
     {
         model_entries.push(json!({
             "id": "dots-tts",
@@ -716,9 +1031,8 @@ pub fn build_server_config_for_search_dirs(
         }));
     }
 
-    if let Some(fish_path) = search_dirs
-        .iter()
-        .find_map(|d| resolve_local_audiocpp_tts_path("fish-speech", d))
+    if let Some(fish_path) =
+        resolve_audiocpp_tts_path_with_hf("fish-speech", "", search_dirs, hf_hub_root)
     {
         model_entries.push(json!({
             "id": "fish-speech",
@@ -729,9 +1043,8 @@ pub fn build_server_config_for_search_dirs(
         }));
     }
 
-    if let Some(vox_path) = search_dirs
-        .iter()
-        .find_map(|d| resolve_local_audiocpp_tts_path("voxcpm", d))
+    if let Some(vox_path) =
+        resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
     {
         model_entries.push(json!({
             "id": "voxcpm",
@@ -783,13 +1096,44 @@ pub fn spawn_audiocpp_server_with_dirs(
     drama_model: Option<&str>,
     device_id: Option<i32>,
 ) -> Result<ActiveAudioCppProcess, String> {
-    let temp_dir = std::env::temp_dir();
-    let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
-
-    let config_json = build_server_config_for_search_dirs(
+    spawn_audiocpp_server_with_dirs_and_hf(
+        binary_path,
         port,
         backend,
         search_dirs,
+        None,
+        cpu_expert_layers,
+        drama_model,
+        device_id,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_audiocpp_server_with_dirs_and_hf(
+    binary_path: &Path,
+    port: u16,
+    backend: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+    cpu_expert_layers: Option<u32>,
+    drama_model: Option<&str>,
+    device_id: Option<i32>,
+) -> Result<ActiveAudioCppProcess, String> {
+    if let Some(vox_path) = resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root) {
+        if vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
+            super::pth_converter::ensure_audiovae_safetensors(&vox_path)
+                .map_err(|e| format!("Failed preparing VoxCPM2 AudioVAE safetensors: {e}"))?;
+        }
+    }
+
+    let temp_dir = std::env::temp_dir();
+    let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
+
+    let config_json = build_server_config_for_search_dirs_with_hf(
+        port,
+        backend,
+        search_dirs,
+        hf_hub_root,
         cpu_expert_layers,
         drama_model,
     );
@@ -992,5 +1336,94 @@ mod tests {
         let asr = inspect_audiocpp_asr_models_in_dirs(&dirs);
         let qwen = asr.iter().find(|e| e.model_id == "qwen3-asr").expect("qwen3-asr");
         assert!(qwen.local_ready);
+    }
+
+    #[test]
+    fn test_hf_hub_cache_discovery_for_voxcpm_crisperwhisper_and_fish_diagnostic() {
+        let temp = tempfile::tempdir().expect("temp root");
+        let models_dir = temp.path().join("models");
+        fs::create_dir_all(&models_dir).expect("models dir");
+        let hf_hub = temp.path().join("hf").join("hub");
+
+        // 1. VoxCPM2 in HF cache with model.safetensors + audiovae.pth
+        let vox_snap = hf_hub
+            .join("models--openbmb--VoxCPM2")
+            .join("snapshots")
+            .join("rev123");
+        fs::create_dir_all(&vox_snap).expect("create vox snapshot");
+        fs::write(vox_snap.join("model.safetensors"), b"weights").expect("write model");
+        fs::write(vox_snap.join("audiovae.pth"), b"pth").expect("write vae");
+        fs::create_dir_all(hf_hub.join("models--openbmb--VoxCPM2").join("refs"))
+            .expect("vox refs");
+        fs::write(
+            hf_hub
+                .join("models--openbmb--VoxCPM2")
+                .join("refs")
+                .join("main"),
+            b"rev123",
+        )
+        .expect("vox ref");
+
+        // 2. CrisperWhisper2.0_large in HF cache
+        let cw_snap = hf_hub
+            .join("models--nyralabs--CrisperWhisper2.0_large")
+            .join("snapshots")
+            .join("cwrev");
+        fs::create_dir_all(&cw_snap).expect("create cw snapshot");
+        fs::write(cw_snap.join("model.safetensors"), b"cw").expect("write cw");
+
+        // 3. fishaudio/s2-pro raw HF snapshot (no GGUF / codec.safetensors)
+        let fish_snap = hf_hub
+            .join("models--fishaudio--s2-pro")
+            .join("snapshots")
+            .join("fishrev");
+        fs::create_dir_all(&fish_snap).expect("create fish snapshot");
+        fs::write(fish_snap.join("codec.pth"), b"pth").expect("write fish codec");
+
+        let search_dirs = vec![models_dir];
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "voxcpm",
+            "openbmb/VoxCPM2",
+            &search_dirs,
+            Some(&hf_hub),
+        ));
+        assert!(has_local_asr_model_in_dirs_with_hf(
+            "crisperwhisper",
+            &search_dirs,
+            Some(&hf_hub),
+        ));
+        assert!(!has_local_tts_model_in_dirs_with_hf(
+            "fish-speech",
+            "fishaudio/s2-pro",
+            &search_dirs,
+            Some(&hf_hub),
+        ));
+        let fish_diag = diagnose_unready_audiocpp_hf_snapshot(
+            "fish-speech",
+            "fishaudio/s2-pro",
+            &search_dirs,
+            Some(&hf_hub),
+        )
+        .expect("should explain fish-speech GGUF requirement");
+        assert!(fish_diag.contains("Fish-Audio-S2-Pro-GGUF"));
+
+        let config = build_server_config_for_search_dirs_with_hf(
+            59999,
+            "cuda",
+            &search_dirs,
+            Some(&hf_hub),
+            None,
+            None,
+        );
+        let registered = config["models"].as_array().expect("models array");
+        let vox_entry = registered
+            .iter()
+            .find(|m| m["id"] == "voxcpm")
+            .expect("voxcpm registered in config");
+        assert!(vox_entry["path"]
+            .as_str()
+            .unwrap()
+            .contains("models--openbmb--VoxCPM2"));
+        assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
     }
 }
