@@ -62,16 +62,23 @@ pub(super) fn check_model_status_impl(
             } else {
                 model_id.trim().to_string()
             };
-            let file_name = format!("pocket_{}.safetensors", tier);
-            let f = check_file_info(&dir.join(&file_name));
+            let f_weights = check_file_info(&dir.join("tts_b6369a24.safetensors"));
+            let f_tok_model = check_file_info(&dir.join("tokenizer.model"));
+            let f_tok_json = check_file_info(&dir.join("tokenizer.json"));
+            let f_tok = if f_tok_json.exists { f_tok_json } else { f_tok_model };
+            let f_voice = check_file_info(&dir.join("embeddings").join("alba.safetensors"));
+            let installed = f_weights.exists && f_tok.exists && f_voice.exists;
+            let total_size = f_weights.size_bytes.unwrap_or(0)
+                + f_tok.size_bytes.unwrap_or(0)
+                + f_voice.size_bytes.unwrap_or(0);
 
             Ok(ModelStatus {
                 engine,
                 model_id: tier,
-                installed: f.exists,
+                installed,
                 destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f.clone()],
-                total_size_bytes: f.size_bytes.unwrap_or(0),
+                files: vec![f_weights, f_tok, f_voice],
+                total_size_bytes: total_size,
                 has_binary: true,
                 binary_name: None,
                 resolved_binary_path: None,
