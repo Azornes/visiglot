@@ -109,24 +109,20 @@ pub(super) async fn download_model_impl(
             } else {
                 model_id.trim().to_string()
             };
-            let file_name = format!("pocket_{}.safetensors", tier);
-            let target_path = dir.join(&file_name);
+            let target_path = dir.join("tts_b6369a24.safetensors");
             let tokenizer_path = dir.join("tokenizer.model");
+            let voice_path = dir.join("embeddings").join("alba.safetensors");
 
-            let remote_subpath = match tier.to_lowercase().as_str() {
-                "1.9m" => "languages/english_2m_2026-10/model.safetensors",
-                "3.8m" | "6.9m" | "7.8m" => "languages/english_7m_2026-10/model.safetensors",
-                _ => "languages/english_18m_2026-10/model.safetensors",
-            };
-            let url = format!(
-                "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/{}",
-                remote_subpath
-            );
+            let weights_url =
+                "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tts_b6369a24.safetensors";
             let tokenizer_url =
                 "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tokenizer.model";
+            let voice_url =
+                "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/embeddings/alba.safetensors";
 
             download_file_with_progress(client, tokenizer_url, &tokenizer_path, &engine, &tier, &app_handle).await?;
-            download_file_with_progress(client, &url, &target_path, &engine, &tier, &app_handle).await?;
+            download_file_with_progress(client, voice_url, &voice_path, &engine, &tier, &app_handle).await?;
+            download_file_with_progress(client, weights_url, &target_path, &engine, &tier, &app_handle).await?;
             let status = check_model_status_impl(engine.clone(), tier.clone(), settings_manager)?;
             (tier, status)
         }

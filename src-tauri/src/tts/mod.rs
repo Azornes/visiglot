@@ -866,7 +866,16 @@ impl TtsManager {
         let plugin_key = plugin_id.to_string();
         let piper_dir = tts_cfg.piper_models_dir.clone();
         let pocket_tier = tts_cfg.pocket_tier.clone();
-        let pocket_dir = tts_cfg.pocket_models_dir.clone();
+        let pocket_dir = if !tts_cfg.pocket_models_dir.trim().is_empty() {
+            tts_cfg.pocket_models_dir.clone()
+        } else {
+            crate::commands::model_commands::resolve_engine_models_dir(
+                "pocket_tts",
+                &self.settings_manager,
+            )
+            .to_string_lossy()
+            .to_string()
+        };
         let openai_key = Self::resolve_openai_api_key(app_settings).to_string();
         let openai_model = Self::resolve_openai_model(app_settings).to_string();
         let openai_voice = if !tts_cfg.openai_voice.is_empty() {
