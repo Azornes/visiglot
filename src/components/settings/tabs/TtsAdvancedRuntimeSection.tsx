@@ -81,11 +81,11 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
         label={t('settings.ttsEnginePresetLabel')}
         description={t('settings.ttsEnginePresetDesc')}
         control={
-          <div className="flex flex-wrap items-stretch gap-1.5">
+          <div className="w-full sm:w-96 flex flex-wrap sm:flex-nowrap items-stretch gap-1.5">
             <select
               value={selectedEnginePreset}
               onChange={(e) => setSelectedEnginePreset(e.target.value as TtsEnginePresetId)}
-              className="form-input text-xs w-56 h-[34px] !py-0 cursor-pointer"
+              className="form-input text-xs flex-1 min-w-0 h-[34px] !py-0 cursor-pointer"
             >
               {TTS_ENGINE_PRESETS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -96,14 +96,14 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
             <button
               type="button"
               onClick={() => applyPatch(applyTtsEnginePresetToTtsSettings(selectedEnginePreset))}
-              className="btn-secondary h-[34px] !py-0 !px-2.5 text-xs"
+              className="btn-secondary h-[34px] !py-0 !px-2.5 text-xs shrink-0"
             >
               {t('common.apply')}
             </button>
             <button
               type="button"
               onClick={() => applyPatch(resetActiveTtsBackendSettings(tts))}
-              className="btn-secondary h-[34px] !py-0 !px-2.5 text-xs inline-flex items-center gap-1"
+              className="btn-secondary h-[34px] !py-0 !px-2.5 text-xs inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
               title={t('settings.ttsResetEngineTooltip')}
             >
               <RotateCcw size={12} />
@@ -125,7 +125,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
               const updated = applyQualityPresetToTtsSettings(preset, tts);
               applyPatch(updated);
             }}
-            className="form-input text-xs w-full sm:w-56 h-[34px] !py-0 cursor-pointer"
+            className="form-input text-xs w-full sm:w-96 h-[34px] !py-0 cursor-pointer"
           >
             <option value="fast">{t('settings.ttsQualityFast')}</option>
             <option value="balanced">{t('settings.ttsQualityBalanced')}</option>
@@ -201,38 +201,32 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
       />
 
       {/* Reusable Model Profiles */}
-      <div className="p-4 border-t border-[var(--border)]/40 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="text-xs font-semibold text-[var(--fg-heading)]">
-              {t('settings.ttsModelProfilesTitle')}
-            </div>
-            <div className="text-[11px] text-[var(--fg-dim)]">
-              {t('settings.ttsModelProfilesDesc')}
-            </div>
-          </div>
-          <div className="flex items-stretch gap-1.5">
+      <SettingRow
+        label={t('settings.ttsModelProfilesTitle')}
+        description={t('settings.ttsModelProfilesDesc')}
+        control={
+          <div className="w-full sm:w-96 flex items-stretch gap-1.5">
             <input
               type="text"
               value={newModelProfileName}
               onChange={(e) => setNewModelProfileName(e.target.value)}
               placeholder={t('settings.ttsModelProfilePlaceholder')}
-              className="form-input text-xs w-44 h-[34px]"
+              className="form-input text-xs flex-1 min-w-0 h-[34px]"
             />
             <button
               type="button"
               onClick={handleSaveModelProfile}
               disabled={!newModelProfileName.trim()}
-              className="btn-secondary inline-flex items-center gap-1 text-xs !px-3 !py-0 h-[34px] disabled:opacity-50"
+              className="btn-secondary inline-flex items-center gap-1 text-xs !px-3 !py-0 h-[34px] shrink-0 whitespace-nowrap disabled:opacity-50"
             >
               <BookmarkPlus size={12} />
               <span>{t('settings.ttsSaveModelProfileBtn')}</span>
             </button>
           </div>
-        </div>
-
-        {modelProfiles.length > 0 && (
-          <div className="space-y-1.5">
+        }
+      />
+      {modelProfiles.length > 0 && (
+        <div className="px-4 pb-3 pt-1 space-y-1.5 border-t border-[var(--border)]/35">
             {modelProfiles.map((profile) => (
               <div
                 key={profile.id}
@@ -269,9 +263,8 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                 </div>
               </div>
             ))}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Contextual Per-Engine Expert Parameters */}
       <div className="p-4 border-t border-[var(--border)]/40">
