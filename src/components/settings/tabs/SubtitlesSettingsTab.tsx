@@ -22,6 +22,25 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
 }) => {
   const { t } = useTranslation();
 
+  const scalePercent = Math.min(
+    120,
+    Math.max(
+      40,
+      subtitles.secondary_scale > 0 && subtitles.secondary_scale <= 3
+        ? Math.round(subtitles.secondary_scale * 100)
+        : Math.round(subtitles.secondary_scale ?? 80)
+    )
+  );
+  const alphaPercent = Math.min(
+    90,
+    Math.max(
+      0,
+      subtitles.secondary_alpha > 0 && subtitles.secondary_alpha <= 1
+        ? Math.round(subtitles.secondary_alpha * 100)
+        : Math.round(subtitles.secondary_alpha ?? 50)
+    )
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -54,7 +73,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
               onChange={(e) =>
                 onUpdateSubtitleSetting('default_chunk_size', parseInt(e.target.value, 10) || 30)
               }
-              className="form-input text-xs w-28 text-center"
+              className="form-input text-xs w-28 text-center font-mono"
             />
           }
         />
@@ -73,7 +92,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
               onChange={(e) =>
                 onUpdateSubtitleSetting('auto_save_interval_mins', parseInt(e.target.value, 10) || 5)
               }
-              className="form-input text-xs w-28 text-center"
+              className="form-input text-xs w-28 text-center font-mono"
             />
           }
         />
@@ -92,7 +111,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
               onChange={(e) =>
                 onUpdateSubtitleSetting('line_char_limit', parseInt(e.target.value, 10) || 45)
               }
-              className="form-input text-xs w-28 text-center"
+              className="form-input text-xs w-28 text-center font-mono"
             />
           }
         />
@@ -151,7 +170,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
             <select
               value={subtitles.prompt_profile}
               onChange={(e) => onUpdateSubtitleSetting('prompt_profile', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="general">
                 {t('settings.promptProfileGeneral', { defaultValue: 'General' })}
@@ -173,12 +192,23 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
           }
         />
 
-        <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15">
-          <label className="text-[11px] text-[var(--fg-dim)] block mb-1.5 font-medium">
-            {t('settings.customPromptLabel', {
-              defaultValue: 'Customize system instruction (Prompt):',
-            })}
-          </label>
+        <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-[11px] text-[var(--fg-dim)] font-medium">
+              {t('settings.customPromptLabel', {
+                defaultValue: 'Customize system instruction (Prompt):',
+              })}
+            </label>
+            {subtitles.custom_prompt?.trim() && (
+              <button
+                type="button"
+                onClick={() => onUpdateSubtitleSetting('custom_prompt', '')}
+                className="text-[11px] text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer transition-colors"
+              >
+                {t('common.clear')}
+              </button>
+            )}
+          </div>
           <textarea
             rows={4}
             value={subtitles.custom_prompt || ''}
@@ -234,7 +264,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
             <select
               value={subtitles.secondary_on_top ? 'top' : 'bottom'}
               onChange={(e) => onUpdateSubtitleSetting('secondary_on_top', e.target.value === 'top')}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="top">
                 {t('settings.secondaryPosTop', { defaultValue: 'Top (original above translation)' })}
@@ -251,40 +281,46 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         <SettingRow
           label={t('settings.secondaryScale', { defaultValue: 'Secondary font size scale' })}
           description={t('settings.secondaryScaleDesc', {
-            defaultValue: 'Font size multiplier for the secondary language',
+            defaultValue: 'Secondary language font size percentage (40% – 120%)',
           })}
           control={
-            <input
-              type="number"
-              step={0.05}
-              min={0.4}
-              max={1.2}
-              value={subtitles.secondary_scale}
-              onChange={(e) =>
-                onUpdateSubtitleSetting('secondary_scale', parseFloat(e.target.value) || 0.8)
-              }
-              className="form-input text-xs w-28 text-center"
-            />
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                step={5}
+                min={40}
+                max={120}
+                value={scalePercent}
+                onChange={(e) =>
+                  onUpdateSubtitleSetting('secondary_scale', parseInt(e.target.value, 10) || 80)
+                }
+                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
+              />
+              <span className="font-mono text-xs w-12 text-right">{scalePercent}%</span>
+            </div>
           }
         />
 
         <SettingRow
-          label={t('settings.secondaryAlpha', { defaultValue: 'Secondary text opacity (Alpha)' })}
+          label={t('settings.secondaryAlpha', { defaultValue: 'Secondary text transparency (Alpha)' })}
           description={t('settings.secondaryAlphaDesc', {
-            defaultValue: 'Opacity factor for original subtitles (0.0 = transparent, 1.0 = opaque)',
+            defaultValue: 'Transparency of original subtitles (0% = opaque, 90% = semi-transparent)',
           })}
           control={
-            <input
-              type="number"
-              step={0.05}
-              min={0.1}
-              max={1.0}
-              value={subtitles.secondary_alpha}
-              onChange={(e) =>
-                onUpdateSubtitleSetting('secondary_alpha', parseFloat(e.target.value) || 0.85)
-              }
-              className="form-input text-xs w-28 text-center"
-            />
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                step={5}
+                min={0}
+                max={90}
+                value={alphaPercent}
+                onChange={(e) =>
+                  onUpdateSubtitleSetting('secondary_alpha', parseInt(e.target.value, 10) || 0)
+                }
+                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
+              />
+              <span className="font-mono text-xs w-12 text-right">{alphaPercent}%</span>
+            </div>
           }
         />
       </SettingSection>
