@@ -217,9 +217,26 @@ impl NativePluginOcr {
         }
     }
 
-    async fn execute_raw_ocr(&self, image_bytes: &[u8]) -> Result<String, String> {
+    fn build_runtime_config_json(config_json: &str, lang: &str) -> String {
+        let trimmed_lang = lang.trim();
+        if trimmed_lang.is_empty() {
+            return config_json.to_string();
+        }
+        if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(config_json)
+            && let Some(obj) = value.as_object_mut()
+        {
+            obj.insert(
+                "language".to_string(),
+                serde_json::Value::String(trimmed_lang.to_string()),
+            );
+            return value.to_string();
+        }
+        serde_json::json!({ "language": trimmed_lang }).to_string()
+    }
+
+    async fn execute_raw_ocr(&self, image_bytes: &[u8], lang: &str) -> Result<String, String> {
         let plugin_id = self.plugin_id.clone();
-        let config_json = self.config_json.clone();
+        let config_json = Self::build_runtime_config_json(&self.config_json, lang);
         let bytes_owned = image_bytes.to_vec();
 
         tokio::task::spawn_blocking(move || {
@@ -334,10 +351,10 @@ impl OcrProvider for NativePluginOcr {
     fn recognize<'a>(
         &'a self,
         image_bytes: &'a [u8],
-        _lang: &'a str,
+        lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
-            let raw = self.execute_raw_ocr(image_bytes).await?;
+            let raw = self.execute_raw_ocr(image_bytes, lang).await?;
             Ok(crate::ocr::color_analysis::extract_ocr_text(&raw))
         })
     }
@@ -345,10 +362,10 @@ impl OcrProvider for NativePluginOcr {
     fn recognize_structured<'a>(
         &'a self,
         image_bytes: &'a [u8],
-        _lang: &'a str,
+        lang: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<OcrStructuredResult, String>> + Send + 'a>> {
         Box::pin(async move {
-            let raw = self.execute_raw_ocr(image_bytes).await?;
+            let raw = self.execute_raw_ocr(image_bytes, lang).await?;
             Ok(crate::ocr::color_analysis::parse_and_enrich_structured_result(&raw, image_bytes))
         })
     }
@@ -357,6 +374,20 @@ impl OcrProvider for NativePluginOcr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_build_runtime_config_json_injects_language() {
+        let merged = NativePluginOcr::build_runtime_config_json(
+            r#"{"tesseract_exe_path":"C:\\tess.exe"}"#,
+            "pl",
+        );
+        let parsed: serde_json::Value = serde_json::from_str(&merged).unwrap();
+        assert_eq!(parsed["tesseract_exe_path"], "C:\\tess.exe");
+        assert_eq!(parsed["language"], "pl");
+
+        let unchanged = NativePluginOcr::build_runtime_config_json(r#"{"a":1}"#, "   ");
+        assert_eq!(unchanged, r#"{"a":1}"#);
+    }
 
     #[test]
     fn test_native_plugin_ocr_is_available_respects_configured_paths() {

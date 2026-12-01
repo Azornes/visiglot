@@ -3,6 +3,7 @@
  * Captures microphone input, computes volume levels, and exports 16kHz 16-bit mono WAV.
  */
 import i18n from '../i18n';
+import { toBcp47LanguageTag } from './languages.ts';
 
 export function writeString(view: DataView, offset: number, string: string): void {
   for (let i = 0; i < string.length; i++) {
@@ -669,16 +670,7 @@ export function startWebSpeechRecognition(
       return () => {};
     }
   } else {
-    const raw = lang === 'auto' || !lang ? 'pl-PL' : lang;
-    cleanLang = raw === 'pl' ? 'pl-PL'
-      : raw === 'en' ? 'en-US'
-      : raw === 'de' ? 'de-DE'
-      : raw === 'zh' ? 'zh-CN'
-      : raw === 'ja' ? 'ja-JP'
-      : raw === 'ko' ? 'ko-KR'
-      : raw === 'fr' ? 'fr-FR'
-      : raw === 'es' ? 'es-ES'
-      : raw;
+    cleanLang = toBcp47LanguageTag(lang, 'pl-PL');
   }
 
   recognition.lang = cleanLang;

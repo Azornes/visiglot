@@ -127,17 +127,13 @@ impl OcrEngine for TesseractOcrPlugin {
             )));
         }
 
-        let lang = if self.config.language.is_empty() {
-            "eng"
-        } else {
-            &self.config.language
-        };
+        let lang = resolve_tesseract_language(&self.config.language);
 
         let output = Command::new(&exe)
             .arg(&temp_img)
             .arg("stdout")
             .arg("-l")
-            .arg(lang)
+            .arg(&lang)
             .output();
 
         let _ = std::fs::remove_file(&temp_img);
@@ -182,4 +178,38 @@ pub fn create_ocr() -> ROption<OcrEngineBox> {
 #[sabi_extern_fn]
 pub fn create_translator() -> ROption<TranslatorEngineBox> {
     RNone
+}
+
+fn resolve_tesseract_language(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "eng".to_string();
+    }
+    if trimmed.contains('+') {
+        let parts: Vec<&str> = trimmed
+            .split('+')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(to_tesseract_code)
+            .collect();
+        if !parts.is_empty() {
+            return parts.join("+");
+        }
+    }
+    to_tesseract_code(trimmed).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_tesseract_language_uses_sdk_adapter() {
+        assert_eq!(resolve_tesseract_language(""), "eng");
+        assert_eq!(resolve_tesseract_language("pl"), "pol");
+        assert_eq!(resolve_tesseract_language("zh"), "chi_sim");
+        assert_eq!(resolve_tesseract_language("auto"), "eng+pol");
+        assert_eq!(resolve_tesseract_language("en+pl"), "eng+pol");
+        assert_eq!(resolve_tesseract_language("eng+pol"), "eng+pol");
+    }
 }

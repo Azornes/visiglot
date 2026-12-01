@@ -1,27 +1,6 @@
-import { normalizeLanguageCode } from './languages.ts';
+import { toBcp47LanguageTag } from './languages.ts';
 import type { TtsSettings } from '../types';
 import { api } from '../api/tauri.ts';
-
-const BCP47_LANG_MAP: Record<string, string> = {
-  pl: 'pl-PL',
-  en: 'en-US',
-  zh: 'zh-CN',
-  ja: 'ja-JP',
-  ko: 'ko-KR',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  ru: 'ru-RU',
-  uk: 'uk-UA',
-  pt: 'pt-PT',
-  cs: 'cs-CZ',
-  nl: 'nl-NL',
-  tr: 'tr-TR',
-  sv: 'sv-SE',
-  ar: 'ar-SA',
-  hi: 'hi-IN',
-};
 
 let activeAudio: HTMLAudioElement | null = null;
 
@@ -137,8 +116,7 @@ function speakWithWebSpeech(
     utterance.volume = Math.max(0, Math.min(1, volume));
 
     if (langCode) {
-      const norm = normalizeLanguageCode(langCode);
-      const bcp = BCP47_LANG_MAP[norm] || norm;
+      const bcp = toBcp47LanguageTag(langCode, 'auto');
       if (bcp && bcp !== 'auto') {
         utterance.lang = bcp;
       }

@@ -138,3 +138,42 @@ export function saveLanguagePresets(presets: LanguagePreset[]): void {
     }
   } catch {}
 }
+
+const BCP47_LANG_MAP: Record<string, string> = {
+  pl: 'pl-PL',
+  en: 'en-US',
+  zh: 'zh-CN',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  ru: 'ru-RU',
+  uk: 'uk-UA',
+  pt: 'pt-PT',
+  cs: 'cs-CZ',
+  nl: 'nl-NL',
+  tr: 'tr-TR',
+  sv: 'sv-SE',
+  ar: 'ar-SA',
+  hi: 'hi-IN',
+};
+
+/**
+ * Converts a language code/name into a BCP-47 locale tag (e.g. "pl" -> "pl-PL").
+ * Preserves existing regional tags like "en-GB" and maps "auto" to `autoFallback`.
+ */
+export function toBcp47LanguageTag(code?: string, autoFallback = 'auto'): string {
+  const raw = (code || '').trim();
+  if (!raw || raw.toLowerCase() === 'auto') {
+    return autoFallback;
+  }
+  if (/^[a-z]{2,3}[-_][a-z]{2,4}$/i.test(raw)) {
+    const [langPart, regionPart] = raw.split(/[-_]/);
+    return `${langPart.toLowerCase()}-${regionPart.toUpperCase()}`;
+  }
+  const norm = normalizeLanguageCode(raw);
+  if (norm === 'auto') return autoFallback;
+  return BCP47_LANG_MAP[norm] || norm;
+}

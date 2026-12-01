@@ -21,7 +21,7 @@ export interface EngineIconProps {
 
 type IconComponent = React.FC<{ size?: number; className?: string }>;
 
-export const GoogleIcon: IconComponent = ({ size = 16, className = '' }) => (
+const GoogleIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M23 12.245c0-.905-.075-1.565-.236-2.25h-10.54v4.083h6.186c-.124 1.014-.797 2.542-2.294 3.569l-.021.136 3.332 2.53.23.022C21.779 18.417 23 15.593 23 12.245z"
@@ -42,7 +42,7 @@ export const GoogleIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const GoogleTranslateIcon: IconComponent = ({ size = 16, className = '' }) => {
+const GoogleTranslateIcon: IconComponent = ({ size = 16, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const backId = `${uid}-gt-back`;
   const frontId = `${uid}-gt-front`;
@@ -103,7 +103,7 @@ export const GoogleTranslateIcon: IconComponent = ({ size = 16, className = '' }
   );
 };
 
-export const DeepLIcon: IconComponent = ({ size = 16, className = '' }) => (
+const DeepLIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0F2B46" />
     <g transform="translate(3 2.4) scale(0.76)">
@@ -118,7 +118,7 @@ export const DeepLIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const OpenAIIcon: IconComponent = ({ size = 16, className = '' }) => (
+const OpenAIIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#10A37F" />
     <g transform="translate(3 3) scale(0.75)">
@@ -132,7 +132,7 @@ export const OpenAIIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const GrokIcon: IconComponent = ({ size = 16, className = '' }) => (
+const GrokIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#111111" stroke="#3F3F46" strokeWidth="1" />
     <g transform="translate(3 3) scale(0.75)">
@@ -146,7 +146,7 @@ export const GrokIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const GeminiIcon: IconComponent = ({ size = 16, className = '' }) => {
+const GeminiIcon: IconComponent = ({ size = 16, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const g0 = `${uid}-gem0`;
   const g1 = `${uid}-gem1`;
@@ -177,7 +177,7 @@ export const GeminiIcon: IconComponent = ({ size = 16, className = '' }) => {
   );
 };
 
-export const GroqIcon: IconComponent = ({ size = 16, className = '' }) => (
+const GroqIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#F55036" />
     <g transform="translate(2.4 2.4) scale(0.8)">
@@ -191,7 +191,7 @@ export const GroqIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const DeepSeekIcon: IconComponent = ({ size = 16, className = '' }) => (
+const DeepSeekIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z"
@@ -200,7 +200,7 @@ export const DeepSeekIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const OpenRouterIcon: IconComponent = ({ size = 16, className = '' }) => (
+const OpenRouterIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#4F46E5" />
     <g transform="translate(3 2.8) scale(0.75)">
@@ -214,7 +214,7 @@ export const OpenRouterIcon: IconComponent = ({ size = 16, className = '' }) => 
   </svg>
 );
 
-export const LmStudioIcon: IconComponent = ({ size = 16, className = '' }) => (
+const LmStudioIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#4338CA" />
     <g transform="translate(3 3) scale(0.75)">
@@ -231,7 +231,7 @@ export const LmStudioIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const ClaudeIcon: IconComponent = ({ size = 16, className = '' }) => (
+const ClaudeIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"
@@ -240,7 +240,7 @@ export const ClaudeIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const ChromeIcon: IconComponent = ({ size = 16, className = '' }) => {
+const ChromeIcon: IconComponent = ({ size = 16, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const gradA = `${uid}-chrA`;
   const gradB = `${uid}-chrB`;
@@ -279,7 +279,7 @@ export const ChromeIcon: IconComponent = ({ size = 16, className = '' }) => {
   );
 };
 
-export const EdgeIcon: IconComponent = ({ size = 16, className = '' }) => {
+const EdgeIcon: IconComponent = ({ size = 16, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const gradB = `${uid}-edgeB`;
   const gradC = `${uid}-edgeC`;
@@ -373,7 +373,7 @@ export const EdgeIcon: IconComponent = ({ size = 16, className = '' }) => {
   );
 };
 
-export const WebView2Icon: IconComponent = ({ size = 16, className = '' }) => (
+const WebView2Icon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0078D4" fillOpacity="0.12" stroke="#0078D4" strokeWidth="1.2" />
     <rect x="3" y="3" width="18" height="4.5" rx="1" fill="#0078D4" fillOpacity="0.3" />
@@ -393,7 +393,7 @@ export const WebView2Icon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const WindowsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const WindowsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="none">
     <path
       fill="#0078D4"
@@ -402,7 +402,7 @@ export const WindowsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const OneOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
+const OneOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0078D4" fillOpacity="0.16" stroke="#0078D4" strokeWidth="1.2" />
     <path d="M4.5 5.5L10.5 4.7V10.5H4.5V5.5Z" fill="#0078D4" />
@@ -413,14 +413,14 @@ export const OneOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const WhisperIcon: IconComponent = ({ size = 16, className = '' }) => (
+const WhisperIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#8B5CF6" fillOpacity="0.15" stroke="#8B5CF6" strokeWidth="1.2" />
     <path d="M4 12h2v3H4zm3-4h2v11H7zm3-3h2v17h-2zm3 2h2v13h-2zm3 3h2v7h-2zm3 2h2v3h-2z" fill="#A855F7" />
   </svg>
 );
 
-export const BaiduIcon: IconComponent = ({ size = 16, className = '' }) => (
+const BaiduIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M8.859 11.735c1.017-1.71 4.059-3.083 6.202.286 1.579 2.284 4.284 4.397 4.284 4.397s2.027 1.601.73 4.684c-1.24 2.956-5.64 1.607-6.005 1.49l-.024-.009s-1.746-.568-3.776-.112c-2.026.458-3.773.286-3.773.286l-.045-.001c-.328-.01-2.38-.187-3.001-2.968-.675-3.028 2.365-4.687 2.592-4.968.226-.288 1.802-1.37 2.816-3.085zm.986 1.738v2.032h-1.64s-1.64.138-2.213 2.014c-.2 1.252.177 1.99.242 2.148.067.157.596 1.073 1.927 1.342h3.078v-7.514l-1.394-.022zm3.588 2.191l-1.44.024v3.956s.064.985 1.44 1.344h3.541v-5.3h-1.528v3.979h-1.46s-.466-.068-.553-.447v-3.556zM9.82 16.715v3.06H8.58s-.863-.045-1.126-1.049c-.136-.445.02-.959.088-1.16.063-.203.353-.671.951-.85H9.82zm9.525-9.036c2.086 0 2.646 2.06 2.646 2.742 0 .688.284 3.597-2.309 3.655-2.595.057-2.704-1.77-2.704-3.08 0-1.374.277-3.317 2.367-3.317zM4.24 6.08c1.523-.135 2.645 1.55 2.762 2.513.07.625.393 3.486-1.975 4-2.364.515-3.244-2.249-2.984-3.544 0 0 .28-2.797 2.197-2.969zm8.847-1.483c.14-1.31 1.69-3.316 2.931-3.028 1.236.285 2.367 1.944 2.137 3.37-.224 1.428-1.345 3.313-3.095 3.082-1.748-.226-2.143-1.823-1.973-3.424zM9.425 1c1.307 0 2.364 1.519 2.364 3.398 0 1.879-1.057 3.4-2.364 3.4s-2.367-1.521-2.367-3.4C7.058 2.518 8.118 1 9.425 1z"
@@ -429,7 +429,7 @@ export const BaiduIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const BaiduCloudIcon: IconComponent = ({ size = 16, className = '' }) => (
+const BaiduCloudIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       fill="#5BCA87"
@@ -446,7 +446,7 @@ export const BaiduCloudIcon: IconComponent = ({ size = 16, className = '' }) => 
   </svg>
 );
 
-export const DllChipIcon: IconComponent = ({ size = 16, className = '' }) => (
+const DllChipIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect x="4" y="4" width="16" height="16" rx="3" fill="#0284C7" fillOpacity="0.15" stroke="#0284C7" strokeWidth="1.5" />
     <path
@@ -459,7 +459,7 @@ export const DllChipIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const QuickJsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const QuickJsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="4" fill="#F7DF1E" />
     <path
@@ -469,7 +469,7 @@ export const QuickJsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const OllamaIcon: IconComponent = ({ size = 16, className = '' }) => (
+const OllamaIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
     <g transform="translate(3 2.6) scale(0.75)">
@@ -483,7 +483,7 @@ export const OllamaIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const HunyuanIcon: IconComponent = ({ size = 16, className = '' }) => (
+const HunyuanIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <circle cx="12" cy="12" r="12" fill="#0055E9" />
     <path
@@ -505,7 +505,7 @@ export const HunyuanIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const QwenIcon: IconComponent = ({ size = 16, className = '' }) => (
+const QwenIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z"
@@ -514,7 +514,7 @@ export const QwenIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const CustomLlmIcon: IconComponent = ({ size = 16, className = '' }) => (
+const CustomLlmIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.2" />
     <path
@@ -529,7 +529,7 @@ export const CustomLlmIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const YandexIcon: IconComponent = ({ size = 16, className = '' }) => {
+const YandexIcon: IconComponent = ({ size = 16, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const clipId = `${uid}-yclip`;
   const gradId = `${uid}-ygrad`;
@@ -565,7 +565,7 @@ export const YandexIcon: IconComponent = ({ size = 16, className = '' }) => {
   );
 };
 
-export const BingIcon: IconComponent = ({ size = 16, className = '' }) => {
+const BingIcon: IconComponent = ({ size = 16, className = '' }) => {
   const uid = useId().replace(/:/g, '');
   const b0 = `${uid}-bing0`;
   const b1 = `${uid}-bing1`;
@@ -618,7 +618,7 @@ export const BingIcon: IconComponent = ({ size = 16, className = '' }) => {
   );
 };
 
-export const PapagoIcon: IconComponent = ({ size = 16, className = '' }) => (
+const PapagoIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#03C75A" />
     <g
@@ -637,7 +637,7 @@ export const PapagoIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const AlibabaIcon: IconComponent = ({ size = 16, className = '' }) => (
+const AlibabaIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       fillRule="evenodd"
@@ -648,7 +648,7 @@ export const AlibabaIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const CambridgeIcon: IconComponent = ({ size = 16, className = '' }) => (
+const CambridgeIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <g transform="translate(12 12) scale(0.072) translate(-212.4 -224.5)">
       <path
@@ -678,7 +678,7 @@ export const CambridgeIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const YoudaoIcon: IconComponent = ({ size = 16, className = '' }) => (
+const YoudaoIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 1024 1024" className={className} fill="none">
     <path
       d="M931.84 1024H92.16C40.96 1024 0 983.04 0 931.84V92.16C0 40.96 40.96 0 92.16 0h837.12c51.2 0 92.16 40.96 92.16 92.16v837.12c2.56 53.76-38.4 94.72-89.6 94.72z"
@@ -695,7 +695,7 @@ export const YoudaoIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const TesseractIcon: IconComponent = ({ size = 16, className = '' }) => (
+const TesseractIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#1E3A8A" stroke="#3B82F6" strokeWidth="1.2" />
     {/* 4D hypercube (Schlegel tesseract projection) */}
@@ -710,14 +710,14 @@ export const TesseractIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const RapidOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
+const RapidOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#831843" fillOpacity="0.4" stroke="#EC4899" strokeWidth="1.2" />
     <path d="M13.5 3L6 13h5.5l-2 8 8.5-11h-5.5l1-7z" fill="#F472B6" />
   </svg>
 );
 
-export const Capture2TextIcon: IconComponent = ({ size = 16, className = '' }) => (
+const Capture2TextIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#064E3B" fillOpacity="0.4" stroke="#10B981" strokeWidth="1.2" />
     <path
@@ -731,7 +731,7 @@ export const Capture2TextIcon: IconComponent = ({ size = 16, className = '' }) =
   </svg>
 );
 
-export const OcrSpaceIcon: IconComponent = ({ size = 16, className = '' }) => (
+const OcrSpaceIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#00A651" />
     <path d="M7 5h7l4 4v10H7V5zm2 2v12h8v-8h-3V7H9z" fill="#FFFFFF" />
@@ -739,7 +739,7 @@ export const OcrSpaceIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const LingueeIcon: IconComponent = ({ size = 16, className = '' }) => (
+const LingueeIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 96 96" className={className} fill="none">
     <rect width="96" height="96" rx="20" fill="#3F556B" />
     <path
@@ -749,7 +749,7 @@ export const LingueeIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const PonsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const PonsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#07B26F" />
     {/* Dotted 'P' mark extracted from official PONS brand mark */}
@@ -773,7 +773,7 @@ export const PonsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const MyMemoryIcon: IconComponent = ({ size = 16, className = '' }) => (
+const MyMemoryIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0D47A1" />
     <g transform="translate(3 3) scale(0.3)">
@@ -793,7 +793,7 @@ export const MyMemoryIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const ModernMtIcon: IconComponent = ({ size = 16, className = '' }) => (
+const ModernMtIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#18181B" stroke="#7C3AED" strokeWidth="1" />
     <g transform="translate(2.5 2.5) scale(0.0419)">
@@ -807,7 +807,7 @@ export const ModernMtIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const LibreTranslateIcon: IconComponent = ({ size = 16, className = '' }) => (
+const LibreTranslateIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#1565C0" />
     <g transform="translate(3.6 3.6) scale(0.7)">
@@ -819,7 +819,7 @@ export const LibreTranslateIcon: IconComponent = ({ size = 16, className = '' })
   </svg>
 );
 
-export const TransmartIcon: IconComponent = ({ size = 16, className = '' }) => (
+const TransmartIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       fillRule="evenodd"
@@ -830,7 +830,7 @@ export const TransmartIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const CaiyunIcon: IconComponent = ({ size = 16, className = '' }) => (
+const CaiyunIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0EA5E9" />
     <path d="M6.8 17.5a3.7 3.7 0 01-.55-7.35 4.8 4.8 0 019.3-1.25 3.6 3.6 0 011.65 8.6H6.8z" fill="#FFFFFF" />
@@ -839,7 +839,7 @@ export const CaiyunIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const SystranIcon: IconComponent = ({ size = 16, className = '' }) => (
+const SystranIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#063463" />
     <g transform="translate(2.5 3.5) scale(0.077) translate(-13.4 -10.4)">
@@ -851,7 +851,7 @@ export const SystranIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const SogouIcon: IconComponent = ({ size = 16, className = '' }) => (
+const SogouIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       fill="#FB6022"
@@ -860,7 +860,7 @@ export const SogouIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const VolcengineIcon: IconComponent = ({ size = 16, className = '' }) => (
+const VolcengineIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M19.44 10.153l-2.936 11.586a.215.215 0 00.214.261h5.87a.215.215 0 00.214-.261l-2.95-11.586a.214.214 0 00-.412 0zM3.28 12.778l-2.275 8.96A.214.214 0 001.22 22h4.532a.212.212 0 00.214-.165.214.214 0 000-.097l-2.276-8.96a.214.214 0 00-.41 0z"
@@ -881,7 +881,7 @@ export const VolcengineIcon: IconComponent = ({ size = 16, className = '' }) => 
   </svg>
 );
 
-export const LaraIcon: IconComponent = ({ size = 16, className = '' }) => (
+const LaraIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0F172A" stroke="#334155" strokeWidth="1" />
     <circle cx="12" cy="12" r="7.2" stroke="#FFFFFF" strokeWidth="1.6" />
@@ -890,7 +890,7 @@ export const LaraIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const ItranslateIcon: IconComponent = ({ size = 16, className = '' }) => (
+const ItranslateIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" className={className} fill="none">
     <path
       fillRule="evenodd"
@@ -901,7 +901,7 @@ export const ItranslateIcon: IconComponent = ({ size = 16, className = '' }) => 
   </svg>
 );
 
-export const LingvanexIcon: IconComponent = ({ size = 16, className = '' }) => (
+const LingvanexIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       d="M0.235 12.235C0.235 5.738 5.502 0.471 12 0.471C18.498 0.471 23.765 5.738 23.765 12.235V24H12C5.502 24 0.235 18.733 0.235 12.235Z"
@@ -911,7 +911,7 @@ export const LingvanexIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const LingvaIcon: IconComponent = ({ size = 16, className = '' }) => (
+const LingvaIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 210 210" className={className} fill="none">
     <g transform="matrix(1.334 0 0 1.318 -28.95 -23.27)">
       <rect x="85.37" y="21.45" width="90" height="90" rx="30.3" fill="#3CB371" />
@@ -933,7 +933,7 @@ export const LingvaIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const TranslateComIcon: IconComponent = ({ size = 16, className = '' }) => (
+const TranslateComIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <g transform="translate(1.2 4.2) scale(0.12)">
       <path
@@ -946,7 +946,7 @@ export const TranslateComIcon: IconComponent = ({ size = 16, className = '' }) =
   </svg>
 );
 
-export const NiutransIcon: IconComponent = ({ size = 16, className = '' }) => (
+const NiutransIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#2563EB" />
     <path
@@ -959,7 +959,7 @@ export const NiutransIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const TartuNlpIcon: IconComponent = ({ size = 16, className = '' }) => (
+const TartuNlpIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0052A5" />
     <path d="M5 7h14" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
@@ -968,7 +968,7 @@ export const TartuNlpIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const CloudTranslationIcon: IconComponent = ({ size = 16, className = '' }) => (
+const CloudTranslationIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0284C7" />
     <path d="M6.8 16.5a3.5 3.5 0 01-.5-6.95 4.5 4.5 0 018.85-1.15A3.4 3.4 0 0117 16.5H6.8z" fill="#FFFFFF" />
@@ -976,14 +976,14 @@ export const CloudTranslationIcon: IconComponent = ({ size = 16, className = '' 
   </svg>
 );
 
-export const XunjieIcon: IconComponent = ({ size = 16, className = '' }) => (
+const XunjieIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#DC2626" />
     <path d="M13.8 4L6.5 13h5l-1.3 7 7.3-9h-5l1.3-7z" fill="#FFFFFF" />
   </svg>
 );
 
-export const OpusMtIcon: IconComponent = ({ size = 16, className = '' }) => (
+const OpusMtIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#6D28D9" />
     <circle cx="8.5" cy="9" r="3" stroke="#FFFFFF" strokeWidth="1.8" />
@@ -992,14 +992,14 @@ export const OpusMtIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const WhistleIcon: IconComponent = ({ size = 16, className = '' }) => (
+const WhistleIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#059669" />
     <path d="M12 5v14M8 8v8M16 8v8M4 11v2M20 11v2" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 
-export const GoogleVisionIcon: IconComponent = ({ size = 16, className = '' }) => (
+const GoogleVisionIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path fill="#669DF6" d="m6 12l6 4.99V20L2 12zm6 4.99L18 12h4l-10 8z" />
     <path fill="#AECBFA" d="m2 12l10-8v3.01L6 12zm10-4.99L18 12h4L12 4z" />
@@ -1007,7 +1007,7 @@ export const GoogleVisionIcon: IconComponent = ({ size = 16, className = '' }) =
   </svg>
 );
 
-export const PaddlePaddleIcon: IconComponent = ({ size = 16, className = '' }) => (
+const PaddlePaddleIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <path
       fill="#0062B0"
@@ -1016,7 +1016,7 @@ export const PaddlePaddleIcon: IconComponent = ({ size = 16, className = '' }) =
   </svg>
 );
 
-export const DocLayoutIcon: IconComponent = ({ size = 16, className = '' }) => (
+const DocLayoutIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#10B981" />
     <rect x="5" y="5" width="14" height="3" rx="1" fill="#FFFFFF" />
@@ -1025,7 +1025,7 @@ export const DocLayoutIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const MirageOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
+const MirageOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0D9488" />
     <circle cx="12" cy="12" r="5" stroke="#FFFFFF" strokeWidth="1.8" />
@@ -1034,7 +1034,7 @@ export const MirageOcrIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const PiperTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const PiperTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#4F46E5" />
     <g transform="translate(2.5 2.5) scale(0.037)">
@@ -1046,7 +1046,7 @@ export const PiperTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const PocketTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const PocketTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0F172A" stroke="#39F2AE" strokeWidth="1" />
     {/* Kyutai Labs official diagonal slash emblem */}
@@ -1057,7 +1057,7 @@ export const PocketTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const KokoroTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const KokoroTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" className={className} fill="none">
     <path fill="#6C5CE7" stroke="#0F172A" strokeWidth="2.8" d="M6 8v16c0 2 2 4 4 4h8c2 0 4-2 4-4V8z" />
     <path fill="#6C5CE7" stroke="#FFFFFF" strokeWidth="1.4" d="M6 8v16c0 2 2 4 4 4h8c2 0 4-2 4-4V8z" />
@@ -1068,7 +1068,7 @@ export const KokoroTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const FishAudioIcon: IconComponent = ({ size = 16, className = '' }) => (
+const FishAudioIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
     <g transform="translate(2.4 2.4) scale(0.8)">
@@ -1085,7 +1085,7 @@ export const FishAudioIcon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const WebSpeechTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const WebSpeechTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#0078D4" />
     <path d="M5 10v4h2.5l3.5 3V7L7.5 10H5z" fill="#FFFFFF" />
@@ -1094,7 +1094,7 @@ export const WebSpeechTtsIcon: IconComponent = ({ size = 16, className = '' }) =
   </svg>
 );
 
-export const CustomTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
+const CustomTtsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
     <rect width="24" height="24" rx="5" fill="#EA580C" />
     <path d="M5 10v4h2.5l3.5 3V7L7.5 10H5z" fill="#FFFFFF" />

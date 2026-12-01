@@ -20,6 +20,8 @@ struct BaiduConfig {
     baidu_api_key: String,
     #[serde(default)]
     baidu_secret_key: String,
+    #[serde(default)]
+    language: String,
 }
 
 #[derive(Deserialize)]
@@ -114,7 +116,11 @@ impl OcrEngine for BaiduOcrPlugin {
             token
         );
 
-        let params = [("image", b64)];
+        let mut params = vec![("image", b64)];
+        let trimmed_lang = self.config.language.trim();
+        if !trimmed_lang.is_empty() && !trimmed_lang.eq_ignore_ascii_case("auto") {
+            params.push(("language_type", to_baidu_ocr_code(trimmed_lang).to_string()));
+        }
         let res = match self.client.post(&url).form(&params).send() {
             Ok(r) => r,
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
@@ -167,4 +173,17 @@ pub fn create_ocr() -> ROption<OcrEngineBox> {
 #[sabi_extern_fn]
 pub fn create_translator() -> ROption<TranslatorEngineBox> {
     RNone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_baidu_ocr_uses_sdk_language_adapter() {
+        assert_eq!(to_baidu_ocr_code("zh"), "CHN_ENG");
+        assert_eq!(to_baidu_ocr_code("en"), "ENG");
+        assert_eq!(to_baidu_ocr_code("ja"), "JAP");
+        assert_eq!(to_baidu_ocr_code("auto"), "auto_detect");
+    }
 }

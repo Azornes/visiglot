@@ -1,4 +1,5 @@
 import type { GlossaryEntry } from '../types/index.ts';
+import { computeFnv1aFingerprint } from './dubbingSettings.ts';
 import {
   clearPersistentTmEntries,
   loadPersistentTmEntries,
@@ -115,13 +116,7 @@ export function computeGlossaryFingerprint(
     .sort()
     .join('|');
   if (!active) return NO_GLOSSARY_FINGERPRINT;
-  // Fast deterministic FNV-1a 32-bit hash
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < active.length; i++) {
-    hash ^= active.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `g${entries.length}-${hash.toString(16)}`;
+  return `g${entries.length}-${computeFnv1aFingerprint(active)}`;
 }
 
 /**

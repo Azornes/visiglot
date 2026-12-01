@@ -5,6 +5,7 @@ import {
   normalizeOptionalLanguageCode,
   getLanguageDisplayName,
   formatLanguagePairLabel,
+  toBcp47LanguageTag,
 } from './languages.ts';
 
 test('normalizeLanguageCode normalizes ISO codes, Polish/English names, ISO-3 codes, and defaults empty to pl', () => {
@@ -59,4 +60,14 @@ test('getLanguageDisplayName returns localized display name or Auto Detect', () 
 test('formatLanguagePairLabel formats short language pair labels', () => {
   assert.equal(formatLanguagePairLabel('auto', 'pl'), 'Auto → PL');
   assert.equal(formatLanguagePairLabel('zh', 'en'), 'Chiński → EN');
+});
+
+test('toBcp47LanguageTag maps canonical codes, regional tags, and auto fallback', () => {
+  assert.equal(toBcp47LanguageTag('pl'), 'pl-PL');
+  assert.equal(toBcp47LanguageTag('Polish'), 'pl-PL');
+  assert.equal(toBcp47LanguageTag('zh'), 'zh-CN');
+  assert.equal(toBcp47LanguageTag('en_gb'), 'en-GB');
+  assert.equal(toBcp47LanguageTag('auto'), 'auto');
+  assert.equal(toBcp47LanguageTag('auto', 'pl-PL'), 'pl-PL');
+  assert.equal(toBcp47LanguageTag('', 'pl-PL'), 'pl-PL');
 });
