@@ -381,7 +381,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                       <select
                         value={tts.dots_language ?? ''}
                         onChange={(e) => updateField('dots_language', e.target.value)}
-                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                        className="form-input text-xs w-full cursor-pointer"
                       >
                         {DOTS_LANGUAGE_CHOICES.map((ch) => (
                           <option key={ch.value || 'auto'} value={ch.value}>
@@ -440,7 +440,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                       <select
                         value={tts.dots_ode_method ?? 'euler'}
                         onChange={(e) => updateField('dots_ode_method', e.target.value)}
-                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                        className="form-input text-xs w-full cursor-pointer"
                       >
                         <option value="euler">euler</option>
                         <option value="midpoint">midpoint</option>
@@ -508,7 +508,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                       <select
                         value={tts.fish_latency ?? 'normal'}
                         onChange={(e) => updateField('fish_latency', e.target.value)}
-                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                        className="form-input text-xs w-full cursor-pointer"
                       >
                         <option value="normal">normal</option>
                         <option value="balanced">balanced</option>
@@ -639,7 +639,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                       <select
                         value={tts.voxcpm_cloning_mode ?? 'continuation'}
                         onChange={(e) => updateField('voxcpm_cloning_mode', e.target.value)}
-                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                        className="form-input text-xs w-full cursor-pointer"
                       >
                         <option value="continuation">continuation</option>
                         <option value="design">design</option>
