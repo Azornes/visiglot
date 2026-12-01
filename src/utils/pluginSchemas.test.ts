@@ -353,3 +353,15 @@ test('exportPluginConfigs downloads valid JSON backup and cleans up DOM/blob res
   }
 });
 
+test('normalizePluginId maps legacy speech provider names to canonical descriptor IDs', () => {
+  assert.equal(normalizePluginId('GroqWhisper', 'speech'), 'groq_whisper');
+  assert.equal(normalizePluginId('OpenAIWhisper', 'speech'), 'openai_whisper');
+  assert.equal(normalizePluginId('CustomWhisper', 'speech'), 'custom_whisper');
+  assert.equal(normalizePluginId('ChromeWebSpeech', 'speech'), 'chrome_speech');
+  assert.equal(normalizePluginId('WebSpeech', 'speech'), 'chrome_speech');
+
+  const groqDesc = getPluginDescriptor('GroqWhisper');
+  assert.ok(groqDesc.schema.length > 0);
+  assert.equal(groqDesc.schema[0]?.id, 'api_key');
+});
+

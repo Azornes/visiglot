@@ -224,7 +224,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               groups={speechSelectGroups}
               placeholder={t('settings.speechSelectPlaceholder')}
               searchPlaceholder={t('settings.speechSearchPlaceholder')}
-              className="w-72 sm:w-80"
+              className="w-72 sm:w-96"
             />
           }
         />
@@ -233,11 +233,11 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           label={t('settings.speechMicrophoneLabel')}
           description={t('settings.speechMicrophoneDesc')}
           control={
-            <div className="flex items-stretch gap-2">
+            <div className="flex items-stretch gap-2 w-72 sm:w-96">
               <select
                 value={formData.speech.microphone_device_id || 'default'}
                 onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
-                className="form-input text-xs max-w-xs cursor-pointer"
+                className="form-input text-xs flex-1 min-w-0 cursor-pointer"
               >
                 <option value="default">{t('settings.speechDefaultDevice')}</option>
                 {audioDevices.map((dev) => (
@@ -249,7 +249,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               <button
                 type="button"
                 onClick={onRefreshAudioDevices}
-                className="btn-secondary !py-0 !px-2.5"
+                className="btn-secondary !py-0 !px-2.5 h-[36px] shrink-0"
                 title={t('settings.speechRefreshMicsTooltip')}
               >
                 <RefreshCw size={13} className={isLoadingDevices ? 'animate-spin' : ''} />
@@ -276,7 +276,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   e.target.value === '' ? null : Number(e.target.value)
                 )
               }
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-72 sm:w-96 cursor-pointer"
             >
               <option value="">{t('settings.speechMicChannelAuto')}</option>
               {[0, 1, 2, 3].map((ch) => (
@@ -296,7 +296,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               value={formData.speech.language || 'auto'}
               onChange={(lang) => updateSetting('speech', 'language', lang)}
               includeAuto={true}
-              className="w-36"
+              className="w-72 sm:w-96"
             />
           }
         />
@@ -320,7 +320,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 }}
                 onBlur={() => setPreferredLangsDraft(null)}
                 placeholder={t('settings.speechPreferredLanguagesPlaceholder')}
-                className="form-input bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-56"
+                className="form-input text-xs w-72 sm:w-96"
               />
             }
           />
@@ -329,13 +329,13 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         {/* Contextual Speech-to-Text Status & Configuration Panel */}
         {(() => {
           const p = formData.speech.active_provider;
-          const cleanSpeechId = normalizePluginId((p || 'chrome_speech').replace(/^plugin:/, ''));
+          const cleanSpeechId = normalizePluginId((p || 'chrome_speech').replace(/^plugin:/, ''), 'speech');
           const isBuiltin =
             cleanSpeechId === 'ChromeSpeech' ||
             cleanSpeechId === 'WebSpeech' ||
             cleanSpeechId === 'chrome_speech' ||
             !p;
-          const isEdge = p === 'Edge';
+          const isEdge = p === 'Edge' || p === 'EdgeSpeech';
 
           if (isBuiltin) {
             return renderActiveEngineCard({
@@ -629,7 +629,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 {t('settings.badgeConfigured')}
               </span>
             ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/30">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
                 {t('settings.badgeRequiresApiKey')}
               </span>
             )
@@ -676,17 +676,17 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
-        <div className="p-4 border-t border-[var(--border)]/35 space-y-2">
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-[11px] text-[var(--fg-dim)]">
-              {t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' })}:
+        <div className="px-4 py-3 border-t border-[var(--border)]/35 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <label className="text-xs font-medium text-[var(--fg-dim)]">
+              {t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' })}
             </label>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onCheckEdgeModel}
                 disabled={isCheckingEdgeModel}
-                className="btn-secondary !py-0.5 !px-2 text-[11px]"
+                className="btn-secondary !py-1 !px-2.5 text-xs"
               >
                 {isCheckingEdgeModel ? t('settings.speechEdgeChecking') : t('settings.speechEdgeCheckBtn')}
               </button>
@@ -695,7 +695,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   type="button"
                   onClick={onInstallEdgeModel}
                   disabled={isInstallingEdgeModel}
-                  className="btn-primary !py-0.5 !px-2 text-[11px]"
+                  className="btn-primary !py-1 !px-2.5 text-xs"
                 >
                   {isInstallingEdgeModel ? t('settings.speechEdgeInstalling') : t('settings.speechEdgeDownloadBtn')}
                 </button>
@@ -722,7 +722,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.speech_trigger_mode || 'push_to_talk'}
               onChange={(e) => updateSetting('speech', 'speech_trigger_mode', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="push_to_talk">{t('settings.speechModePushToTalk')}</option>
               <option value="hold_or_toggle">{t('settings.speechModeHoldOrToggle')}</option>
@@ -764,7 +764,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.paste_method || 'ctrl_v'}
               onChange={(e) => updateSetting('speech', 'paste_method', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="ctrl_v">Ctrl+V ({t('settings.speechPasteClipboard')})</option>
               <option value="ctrl_shift_v">Ctrl+Shift+V ({t('settings.speechPasteTerminal')})</option>
@@ -899,7 +899,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.vad_backend || 'auto'}
               onChange={(e) => updateSetting('speech', 'vad_backend', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="auto">{t('settings.speechVadAuto')}</option>
               <option value="silero">Silero VAD v6.2 (GGUF)</option>
@@ -1205,7 +1205,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                     e.target.value as AppSettings['speech']['recording_retention']
                   )
                 }
-                className="form-input text-xs w-full sm:w-64 cursor-pointer"
+                className="form-input text-xs w-full sm:w-72 cursor-pointer"
               >
                 <option value="3d">{t('settings.speechRetention3d')}</option>
                 <option value="14d">{t('settings.speechRetention14d')}</option>
@@ -1276,7 +1276,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                     e.target.value === '' ? null : Number(e.target.value)
                   )
                 }
-                className="form-input text-xs w-full sm:w-64 cursor-pointer"
+                className="form-input text-xs w-full sm:w-72 cursor-pointer"
               >
                 <option value="">{t('settings.runtimeGpuAutoOption')}</option>
                 {cudaGpus
@@ -1319,7 +1319,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                     e.target.value === '' ? null : Number(e.target.value)
                   )
                 }
-                className="form-input text-xs w-full sm:w-64 cursor-pointer"
+                className="form-input text-xs w-full sm:w-72 cursor-pointer"
               >
                 <option value="">{t('settings.speechLocalAsrDeviceIndexAuto')}</option>
                 {localAsrDevices.map((dev) => (
@@ -1353,7 +1353,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               onChange={(e) =>
                 updateSetting('speech', 'model_unload_timeout_secs', Number(e.target.value))
               }
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="15">{t('settings.speechUnloadImmediately')}</option>
               <option value="120">2 min</option>
@@ -1371,7 +1371,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.aligner_backend || 'qwen3-forced-aligner'}
               onChange={(e) => updateSetting('speech', 'aligner_backend', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="qwen3-forced-aligner">Qwen3-ForcedAligner 0.6B</option>
               <option value="crisperwhisper">CrisperWhisper Align</option>
@@ -1388,7 +1388,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               value={formData.speech.forced_aligner_language || ''}
               onChange={(e) => updateSetting('speech', 'forced_aligner_language', e.target.value)}
               placeholder="auto / English / Polish / Chinese"
-              className="form-input text-xs w-full sm:w-64"
+              className="form-input text-xs w-full sm:w-72"
             />
           }
         />
@@ -1400,7 +1400,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.crisper_whisper_mode || 'verbatim'}
               onChange={(e) => updateSetting('speech', 'crisper_whisper_mode', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="verbatim">Verbatim (CrisperWhisper)</option>
               <option value="clean">Clean (punctuation/no disfluencies)</option>
@@ -1415,7 +1415,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.whisper_compute_type || 'auto'}
               onChange={(e) => updateSetting('speech', 'whisper_compute_type', e.target.value)}
-              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="auto">auto</option>
               <option value="float16">float16</option>
@@ -1457,7 +1457,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               value={formData.speech.whisper_initial_prompt || ''}
               onChange={(e) => updateSetting('speech', 'whisper_initial_prompt', e.target.value)}
               placeholder={t('settings.speechInitialPromptPlaceholder')}
-              className="form-input text-xs w-full sm:w-64"
+              className="form-input text-xs w-full sm:w-72"
             />
           }
         />
