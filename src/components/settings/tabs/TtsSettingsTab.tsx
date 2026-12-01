@@ -1333,7 +1333,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                   <select
                     value={formData.tts.audiocpp_backend || 'cuda'}
                     onChange={(e) => updateSetting('tts', 'audiocpp_backend', e.target.value)}
-                    className="form-input text-xs w-full cursor-pointer"
+                    className="form-input text-xs w-full h-[34px] !py-0 cursor-pointer"
                   >
                     <option value="cuda">CUDA</option>
                     <option value="vulkan">Vulkan</option>
@@ -1353,7 +1353,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                       updateSetting('tts', 'cpu_expert_layers', Number(e.target.value) || 0)
                     }
                     title={t('settings.ttsCpuExpertLayersTitle')}
-                    className="form-input text-xs w-full font-mono"
+                    className="form-input text-xs w-full h-[34px] font-mono"
                   />
                 </label>
               </div>
