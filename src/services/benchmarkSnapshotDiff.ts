@@ -182,17 +182,26 @@ export function serializeEnhancedSnapshotJson(
   return JSON.stringify(payload, null, 2);
 }
 
-function isValidRow(item: unknown): item is EnhancedSnapshotEngineRow {
+export function isValidSnapshotRow(
+  item: unknown,
+  options: { requireTestedBoolean?: boolean } = {}
+): item is EnhancedSnapshotEngineRow {
   if (!item || typeof item !== 'object') return false;
   const r = item as Record<string, unknown>;
-  return (
-    typeof r.id === 'string' &&
-    r.id.length > 0 &&
-    typeof r.name === 'string' &&
-    (r.kind === 'ocr' || r.kind === 'translator') &&
-    typeof r.overallScore === 'number' &&
-    Number.isFinite(r.overallScore)
-  );
+  if (
+    typeof r.id !== 'string' ||
+    r.id.length === 0 ||
+    typeof r.name !== 'string' ||
+    (r.kind !== 'ocr' && r.kind !== 'translator') ||
+    typeof r.overallScore !== 'number' ||
+    !Number.isFinite(r.overallScore)
+  ) {
+    return false;
+  }
+  if (options.requireTestedBoolean && typeof r.tested !== 'boolean') {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -213,7 +222,7 @@ export function parseSnapshotJsonToEnhancedRows(
     if (parsed.format === 'visiglot-benchmark-snapshot-v1' && Array.isArray(parsed.rows)) {
       const validRows: EnhancedSnapshotEngineRow[] = [];
       for (const item of parsed.rows) {
-        if (!isValidRow(item)) continue;
+        if (!isValidSnapshotRow(item)) continue;
         const cost = estimateEngineCost({
           engineId: item.id,
           kind: item.kind,

@@ -25,12 +25,9 @@ impl DynamicExtensionStore {
         store
     }
 
+    #[cfg(test)]
     pub fn category(&self) -> &'static str {
         self.category
-    }
-
-    pub fn extensions_dir(&self) -> &PathBuf {
-        &self.extensions_dir
     }
 
     pub fn load_all(&self) -> Result<usize, String> {

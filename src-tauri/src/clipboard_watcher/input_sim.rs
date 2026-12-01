@@ -109,11 +109,6 @@ pub async fn simulate_ctrl_c() {
 }
 
 #[cfg(windows)]
-pub async fn simulate_ctrl_v() {
-    simulate_paste_chord("ctrl_v").await;
-}
-
-#[cfg(windows)]
 pub async fn simulate_paste_chord(method: &str) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
@@ -264,9 +259,6 @@ pub async fn simulate_enter_key() {
 
 #[cfg(not(windows))]
 pub async fn simulate_ctrl_c() {}
-
-#[cfg(not(windows))]
-pub async fn simulate_ctrl_v() {}
 
 #[cfg(not(windows))]
 pub async fn simulate_paste_chord(_method: &str) {}
