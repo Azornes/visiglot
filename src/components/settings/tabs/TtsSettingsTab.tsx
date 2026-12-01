@@ -317,7 +317,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               groups={ttsSelectGroups}
               placeholder={t('settings.ttsSelectPlaceholder')}
               searchPlaceholder={t('settings.ttsSearchPlaceholder')}
-              className="w-72 sm:w-80"
+              className="w-72 sm:w-96"
             />
           }
         />
@@ -328,11 +328,11 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             label={t('settings.ttsSystemVoiceLabel')}
             description={t('settings.ttsSystemVoiceDesc')}
             control={
-              <div className="flex items-center gap-2">
+              <div className="flex items-stretch gap-2 w-72 sm:w-96">
                 <select
                   value={formData.tts.voice || 'default'}
                   onChange={(e) => updateSetting('tts', 'voice', e.target.value)}
-                  className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                  className="form-input text-xs flex-1 min-w-0 cursor-pointer"
                 >
                   <option value="default">{t('settings.ttsDefaultSystemVoice')}</option>
                   {systemVoices.map((v) => (
@@ -344,7 +344,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                 <button
                   type="button"
                   onClick={onRefreshSystemVoices}
-                  className="btn-secondary !p-1.5"
+                  className="btn-secondary !py-0 !px-2.5 h-[36px] shrink-0"
                   title={t('settings.ttsRefreshVoicesTooltip')}
                 >
                   <RefreshCw size={13} />
@@ -367,7 +367,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                 step={0.05}
                 value={formData.tts.speed ?? 1.0}
                 onChange={(e) => updateSetting('tts', 'speed', parseFloat(e.target.value))}
-                className="w-32 accent-[var(--accent)] cursor-pointer"
+                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
               />
               <span className="font-mono text-xs w-12 text-right">
                 {(formData.tts.speed ?? 1.0).toFixed(2)}x
@@ -399,7 +399,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                 step={0.05}
                 value={formData.tts.pitch ?? 1.0}
                 onChange={(e) => updateSetting('tts', 'pitch', parseFloat(e.target.value))}
-                className="w-32 accent-[var(--accent)] cursor-pointer"
+                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
               />
               <span className="font-mono text-xs w-12 text-right">
                 {(formData.tts.pitch ?? 1.0).toFixed(2)}
@@ -431,7 +431,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                 step={0.05}
                 value={formData.tts.volume ?? 1.0}
                 onChange={(e) => updateSetting('tts', 'volume', parseFloat(e.target.value))}
-                className="w-32 accent-[var(--accent)] cursor-pointer"
+                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
               />
               <span className="font-mono text-xs w-12 text-right">
                 {Math.round((formData.tts.volume ?? 1.0) * 100)}%
@@ -526,7 +526,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                         value={formData.tts.gemini_api_key || ''}
                         onChange={(val) => updateSetting('tts', 'gemini_api_key', val)}
                         placeholder="Gemini API key"
-                        className="w-64"
+                        className="w-full sm:w-72"
                       />
                     }
                   />
@@ -534,7 +534,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     label={t('settings.ttsGeminiVoiceLabel')}
                     description={t('settings.ttsGeminiLanguageCodeLabel')}
                     control={
-                      <div className="w-full sm:w-64 grid grid-cols-2 gap-2">
+                      <div className="w-full sm:w-72 grid grid-cols-2 gap-2">
                         <label className="flex flex-col gap-0.5">
                           <span className="text-[10px] text-[var(--fg-dim)]">
                             {t('settings.ttsGeminiVoiceLabel')}
@@ -678,7 +678,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                                 updateSetting('tts', 'model', e.target.value);
                               }
                             }}
-                            className="form-input text-xs w-64 cursor-pointer"
+                            className="form-input text-xs w-full sm:w-72 cursor-pointer"
                           >
                             <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
                             {audiocppModels.map((modelPath) => (
@@ -695,7 +695,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                             value={currentModel}
                             onChange={(e) => updateSetting('tts', 'model', e.target.value)}
                             placeholder={mcStatus.descriptor.defaultModelRef}
-                            className="form-input text-xs w-64 font-mono"
+                            className="form-input text-xs w-full sm:w-72 font-mono"
                           />
                         )}
                       </div>
@@ -720,7 +720,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                               type="text"
                               value={formData.tts.fish_api_url ?? 'http://127.0.0.1:8080'}
                               onChange={(e) => updateSetting('tts', 'fish_api_url', e.target.value)}
-                              className="form-input text-xs w-64 font-mono"
+                              className="form-input text-xs w-full sm:w-72 font-mono"
                             />
                           }
                         />
@@ -777,7 +777,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             <button
               type="button"
               onClick={onToggleTtsTest}
-              className={`btn-secondary text-xs !px-4 !py-2 sm:!py-0 shrink-0 flex items-center justify-center gap-1.5 ${
+              className={`btn-secondary text-xs !px-4 !py-2 sm:!py-0 min-h-[34px] shrink-0 flex items-center justify-center gap-1.5 ${
                 isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
               }`}
             >
@@ -1282,7 +1282,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     e.target.value === '' ? null : Number(e.target.value)
                   )
                 }
-                className="form-input text-xs w-full sm:w-64 cursor-pointer"
+                className="form-input text-xs w-full sm:w-72 cursor-pointer"
               >
                 <option value="">{t('settings.runtimeGpuAutoOption')}</option>
                 {cudaGpus
@@ -1325,7 +1325,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             description={t('settings.ttsAudiocppBackendDesc')}
             tooltipText={t('settings.ttsCpuExpertLayersHelp')}
             control={
-              <div className="w-full sm:w-64 grid grid-cols-2 gap-2 items-end">
+              <div className="w-full sm:w-72 grid grid-cols-2 gap-2 items-end">
                 <label className="flex flex-col gap-0.5 min-w-0">
                   <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
                     {t('settings.ttsAudiocppBackendShortLabel')}
