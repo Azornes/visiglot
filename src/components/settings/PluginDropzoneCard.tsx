@@ -39,8 +39,6 @@ export interface PluginHeaderDropzoneProps {
   alertMessage?: string | null;
 }
 
-export type PluginDropzoneCardProps = PluginHeaderDropzoneProps;
-
 export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
   settings,
   onUpdateSettings,
@@ -516,5 +514,3 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
     </div>
   );
 };
-
-export const PluginDropzoneCard = PluginHeaderDropzone;

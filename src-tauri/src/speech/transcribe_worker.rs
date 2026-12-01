@@ -874,16 +874,6 @@ impl TranscribeSupervisor {
         }
     }
 
-    pub fn model_supports_streaming(
-        &self,
-        runtime_dir: Option<&Path>,
-        model_path: &Path,
-        device_pref: &str,
-    ) -> bool {
-        self.model_capabilities(runtime_dir, model_path, device_pref)
-            .is_some_and(|c| c.supports_streaming)
-    }
-
     pub fn stream_begin(
         &self,
         runtime_dir: Option<&Path>,
@@ -1052,30 +1042,6 @@ impl TranscribeSupervisor {
                 &self.active_pid,
             );
         }
-    }
-
-    /// Runs batch transcription (with automatic VAD-guided long-form chunking and GPU->CPU fallback).
-    #[allow(clippy::too_many_arguments)]
-    pub fn transcribe_pcm(
-        &self,
-        runtime_dir: Option<&Path>,
-        silero_path: Option<&Path>,
-        model_path: &Path,
-        pcm: &[f32],
-        lang: &str,
-        device_pref: &str,
-        vocabulary: &[String],
-    ) -> Result<String, String> {
-        self.transcribe_pcm_with_meta(
-            runtime_dir,
-            silero_path,
-            model_path,
-            pcm,
-            lang,
-            device_pref,
-            vocabulary,
-        )
-        .map(|res| res.text)
     }
 
     /// Runs batch transcription and reports whether the model received native vocabulary prompts.
@@ -1333,30 +1299,6 @@ impl TranscribeSupervisor {
             text: join_transcripts(&refs),
             vocabulary_prompted: any_vocab_prompted,
         })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn transcribe_chunk_with_mark(
-        &self,
-        dll_path: &Path,
-        model_path: &Path,
-        pcm: &[f32],
-        lang: &str,
-        force_cpu: bool,
-        vocabulary: &[String],
-        mark: u64,
-    ) -> Result<BatchTranscribeResult, String> {
-        self.transcribe_chunk_with_device_and_mark(
-            dll_path,
-            model_path,
-            pcm,
-            lang,
-            force_cpu,
-            None,
-            vocabulary,
-            "",
-            mark,
-        )
     }
 
     #[allow(clippy::too_many_arguments)]

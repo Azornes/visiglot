@@ -24,6 +24,9 @@ pub fn save_settings(
     if let Some(audio_mgr) = app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>() {
         audio_mgr.sync_from_settings(&app, &settings.speech);
     }
+    if !settings.speech.local_asr_device.eq_ignore_ascii_case("cpu") {
+        crate::speech::transcribe_worker::get_transcribe_supervisor().retry_gpu();
+    }
     Ok(())
 }
 

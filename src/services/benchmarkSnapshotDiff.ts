@@ -93,7 +93,7 @@ export interface DetailedSnapshotDiffReport {
   deltas: DetailedSnapshotEngineDelta[];
 }
 
-function round1(value: number): number {
+export function round1(value: number): number {
   return Number(value.toFixed(1));
 }
 

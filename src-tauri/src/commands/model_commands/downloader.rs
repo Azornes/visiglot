@@ -81,14 +81,7 @@ pub(super) fn format_error_chain(err: &(dyn std::error::Error + 'static)) -> Str
     parts.join(" -> ")
 }
 
-pub(super) fn parse_content_range_total(header_val: &str) -> Option<u64> {
-    let slash_pos = header_val.rfind('/')?;
-    let total_str = header_val[slash_pos + 1..].trim();
-    if total_str == "*" || total_str.is_empty() {
-        return None;
-    }
-    total_str.parse::<u64>().ok().filter(|&n| n > 0)
-}
+use super::integrity::parse_content_range_total;
 
 pub(super) fn parse_retry_after_secs(header_val: &str) -> Option<u64> {
     header_val

@@ -89,13 +89,6 @@ export const DOTS_LANGUAGE_CHOICES = [
   { value: 'VI', label: 'Vietnamese (VI)' },
 ] as const;
 
-export const QWEN_ASR_DIALECT_CHOICES = [
-  { value: 'Cantonese', label: 'Cantonese (Chinese dialect)' },
-  { value: 'Sichuanese', label: 'Sichuanese (Chinese dialect)' },
-  { value: 'Wu', label: 'Wu / Shanghainese (Chinese dialect)' },
-  { value: 'Minnan', label: 'Hokkien / Minnan (Chinese dialect)' },
-] as const;
-
 export const FORCED_ALIGNER_LANGUAGES = [
   'Chinese',
   'English',

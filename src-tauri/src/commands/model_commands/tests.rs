@@ -1,7 +1,8 @@
 use super::downloader::{
-    format_error_chain, parse_content_range_total, parse_retry_after_secs, part_file_path,
-    ppocrv6_asset_urls, validate_file_magic,
+    format_error_chain, parse_retry_after_secs, part_file_path, ppocrv6_asset_urls,
+    validate_file_magic,
 };
+use super::parse_content_range_total;
 use super::*;
 use std::path::Path;
 

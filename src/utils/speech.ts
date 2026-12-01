@@ -50,16 +50,6 @@ export function getWebSpeechVoices(): SpeechSynthesisVoice[] {
   }
 }
 
-export function isSpeaking(): boolean {
-  if (activeAudio && !activeAudio.paused && !activeAudio.ended) {
-    return true;
-  }
-  if (isSpeechSynthesisAvailable() && window.speechSynthesis.speaking) {
-    return true;
-  }
-  return false;
-}
-
 export function cancelSpeech(): void {
   if (activeAudio) {
     try {

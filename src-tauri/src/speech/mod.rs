@@ -55,10 +55,6 @@ pub const VOXLINGUA_LANGID_SPEC: RuntimeAssetSpec = RuntimeAssetSpec {
     sha256: "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a",
 };
 
-pub fn apply_speech_post_processing(text: &str, lang: &str, speech: &SpeechSettings) -> String {
-    apply_speech_post_processing_with_prompted(text, lang, speech, false)
-}
-
 pub fn apply_speech_post_processing_with_prompted(
     text: &str,
     lang: &str,

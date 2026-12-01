@@ -38,14 +38,6 @@ impl ChunkManager {
         out
     }
 
-    pub fn prepare_separator(&self, chunk: &[SubtitleEntry], sep: &str) -> String {
-        chunk
-            .iter()
-            .map(|e| e.original_text.replace('\n', " ").trim().to_string())
-            .collect::<Vec<String>>()
-            .join(sep)
-    }
-
     pub fn sanitize_response(&self, response: &str) -> String {
         response
             .lines()

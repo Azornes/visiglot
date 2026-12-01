@@ -393,15 +393,6 @@ export const WebView2Icon: IconComponent = ({ size = 16, className = '' }) => (
   </svg>
 );
 
-export const MicrosoftIcon: IconComponent = ({ size = 16, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="none">
-    <rect x="2" y="2" width="9.5" height="9.5" fill="#F25022" rx="1" />
-    <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00" rx="1" />
-    <rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF" rx="1" />
-    <rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900" rx="1" />
-  </svg>
-);
-
 export const WindowsIcon: IconComponent = ({ size = 16, className = '' }) => (
   <svg width={size} height={size} viewBox="0 0 256 256" className={className} fill="none">
     <path

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n';
-import { inpaintGlyphStrokesRgba } from '../../layoutSolver';
+import { inpaintGlyphStrokesRgba, parseHexRgba } from '../../layoutSolver';
 import { drawEmptyFrameProceduralChrome } from '../../services/sceneCanvasRenderer';
 import {
   aggregateFrameWcagReadability,
@@ -15,20 +15,6 @@ import {
   type WcagBlockReadability,
   type WcagFrameReadabilitySummary,
 } from '../../services/benchmarkEngine';
-
-function parseHexRgba(hex: string): [number, number, number, number] {
-  const clean = (hex || '#000000').replace('#', '').trim();
-  if (clean.length === 3) {
-    const r = parseInt(clean[0] + clean[0], 16) || 0;
-    const g = parseInt(clean[1] + clean[1], 16) || 0;
-    const b = parseInt(clean[2] + clean[2], 16) || 0;
-    return [r, g, b, 255];
-  }
-  const r = parseInt(clean.slice(0, 2), 16) || 0;
-  const g = parseInt(clean.slice(2, 4), 16) || 0;
-  const b = parseInt(clean.slice(4, 6), 16) || 0;
-  return [r, g, b, 255];
-}
 
 export type InspectorLayerMode =
   | 'final_overlay'
@@ -547,8 +533,8 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             imgData.data,
             pw,
             ph,
-            parseHexRgba(gt.textColor),
-            parseHexRgba(gt.bgColor)
+            parseHexRgba(gt.textColor, [0, 0, 0, 255]),
+            parseHexRgba(gt.bgColor, [0, 0, 0, 255])
           );
 
           if (layerMode === 'final_overlay') {

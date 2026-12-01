@@ -166,14 +166,6 @@ impl TranslationManager {
         Self::build_provider(None, settings, system_prompt)
     }
 
-    pub fn get_provider_for_app(
-        app_settings: &AppSettings,
-        trans_settings: &TranslationSettings,
-        system_prompt: Option<String>,
-    ) -> Box<dyn TranslationProvider> {
-        Self::build_provider(Some(app_settings), trans_settings, system_prompt)
-    }
-
     fn build_provider(
         app_settings: Option<&AppSettings>,
         settings: &TranslationSettings,

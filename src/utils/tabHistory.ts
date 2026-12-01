@@ -1,6 +1,5 @@
 import {
   MAX_HISTORY_ENTRIES,
-  LONG_PRESS_MS,
   pushGenericHistory,
   canGoBackHistory,
   canGoForwardHistory,
@@ -9,7 +8,6 @@ import {
   jumpGenericHistoryIndex,
   getBackGenericEntries,
   getForwardGenericEntries,
-  isEditableTarget,
 } from '../shared-ui/utils/tabHistory.ts';
 
 export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'benchmarks' | 'history' | 'settings';
@@ -55,7 +53,6 @@ export interface TabHistoryItem {
 }
 
 export const MAX_TAB_HISTORY = MAX_HISTORY_ENTRIES;
-export { LONG_PRESS_MS, isEditableTarget };
 
 export const VALID_APP_TABS: AppTab[] = ['ocr', 'subtitles', 'chat', 'benchmarks', 'history', 'settings'];
 

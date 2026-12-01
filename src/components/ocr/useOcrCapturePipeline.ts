@@ -39,10 +39,6 @@ import {
   type TranslationMemoryHit,
   type TranslationMemoryStats,
 } from '../../utils/translationMemory';
-import {
-  RoiStabilityTracker,
-  type RoiChangeEvaluation,
-} from '../../utils/roiChangeDetector';
 import type {
   AppSettings,
   ClipboardCapturedPayload,
@@ -186,20 +182,17 @@ export function useOcrCapturePipeline({
 
   // Stable ROI Change Detection Watch Mode
   const [isWatchingRoi, setIsWatchingRoi] = useState(false);
-  const [watchStatus, setWatchStatus] = useState<RoiChangeEvaluation['status']>('initial');
-  const roiTrackerRef = useRef<RoiStabilityTracker>(new RoiStabilityTracker());
+  const [watchStatus, setWatchStatus] = useState<'initial' | 'unchanged' | 'changing' | 'triggered'>('initial');
   const watchInFlightRef = useRef(false);
 
   const stopWatchRoi = useCallback(() => {
     setIsWatchingRoi(false);
-    roiTrackerRef.current.reset();
     api.resetRoiWatchState().catch(() => {});
   }, []);
 
   const toggleWatchRoi = useCallback(() => {
     setIsWatchingRoi((prev) => {
       const next = !prev;
-      roiTrackerRef.current.reset();
       api.resetRoiWatchState().catch(() => {});
       if (next) {
         setWatchStatus('initial');

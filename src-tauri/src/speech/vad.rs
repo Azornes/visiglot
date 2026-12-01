@@ -188,20 +188,6 @@ impl SmoothedVad {
         )
     }
 
-    pub fn with_continuous_profile(inner_vad: Box<dyn VoiceActivityDetector>) -> Self {
-        let fs = inner_vad.frame_samples();
-        Self::new(
-            inner_vad,
-            frames_for_duration_ms(VAD_PREFILL_MS, fs),
-            frames_for_duration_ms(VAD_CONTINUOUS_SILENCE_MS, fs),
-            frames_for_duration_ms(VAD_ONSET_MS, fs),
-        )
-    }
-
-    pub fn is_in_speech(&self) -> bool {
-        self.in_speech
-    }
-
     fn mark_last_emitted(&mut self) {
         if let Some(frame) = self.frame_buffer.back_mut() {
             frame.emitted = true;

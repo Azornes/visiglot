@@ -303,14 +303,6 @@ impl NativePluginManager {
         lock.get(plugin_id).map(|p| p.info.has_tts).unwrap_or(false)
     }
 
-    /// Zwraca ID pierwszej dostępnej wtyczki z obsługą TTS
-    pub fn find_first_tts(&self) -> Option<String> {
-        let lock = self.plugins.read().unwrap();
-        lock.values()
-            .find(|p| p.info.has_tts)
-            .map(|p| p.info.id.clone())
-    }
-
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera Text Hookera
     pub fn has_text_hook(&self, plugin_id: &str) -> bool {
         let lock = self.plugins.read().unwrap();

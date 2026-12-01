@@ -410,14 +410,6 @@ impl OcrEngineManager {
         futures_util::future::join_all(tasks).await
     }
 
-    pub async fn run_ocr(
-        settings: &OcrSettings,
-        image_bytes: &[u8],
-        lang: &str,
-    ) -> Result<String, String> {
-        Self::run_ocr_for_app(None, settings, image_bytes, lang).await
-    }
-
     pub async fn run_ocr_for_app(
         app_settings: Option<&crate::config::AppSettings>,
         settings: &OcrSettings,

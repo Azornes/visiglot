@@ -28,6 +28,7 @@ import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../sh
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
+import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
@@ -1383,13 +1384,21 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           label={t('settings.speechAlignerLanguageLabel')}
           description={t('settings.speechAlignerLanguageDesc')}
           control={
-            <input
-              type="text"
-              value={formData.speech.forced_aligner_language || ''}
-              onChange={(e) => updateSetting('speech', 'forced_aligner_language', e.target.value)}
-              placeholder="auto / English / Polish / Chinese"
-              className="form-input text-xs w-full sm:w-72"
-            />
+            <>
+              <input
+                type="text"
+                list="forced-aligner-languages"
+                value={formData.speech.forced_aligner_language || ''}
+                onChange={(e) => updateSetting('speech', 'forced_aligner_language', e.target.value)}
+                placeholder="auto / English / Polish / Chinese"
+                className="form-input text-xs w-full sm:w-72"
+              />
+              <datalist id="forced-aligner-languages">
+                {FORCED_ALIGNER_LANGUAGES.map((lang) => (
+                  <option key={lang} value={lang} />
+                ))}
+              </datalist>
+            </>
           }
         />
 
