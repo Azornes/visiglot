@@ -6,6 +6,7 @@ import {
   computeHighCpsExtensionEndMs,
   computeSubtitleCps,
   getMaxVisualLineLength,
+  isIntentionalSubtitleOverlap,
   smartWrapSubtitleLine,
   shiftSubtitleTimings,
   discoverGlossaryCandidates,
@@ -25,9 +26,10 @@ function makeEntry(overrides: Partial<SubtitleEntry> & { index: number }): Subti
     translated_text: overrides.translated_text ?? 'Witaj wędrowcze.',
     is_translated: overrides.is_translated ?? true,
     is_edited: overrides.is_edited ?? false,
-    open_style: '',
-    close_style: '',
-    style_name: 'Default',
+    open_style: overrides.open_style ?? '',
+    close_style: overrides.close_style ?? '',
+    style_name: overrides.style_name ?? 'Default',
+    ...overrides,
   };
 }
 
@@ -150,10 +152,10 @@ test('applySubtitleQaAutoFix strips batch prefix, restores leading ASS tags, sma
     }),
     makeEntry({
       index: 2,
-      start_ms: 3100, // overlaps cue #1 by 400ms
+      start_ms: 3100, // overlaps cue #1 by 400ms (same {\an8} top alignment -> real overlap)
       end_ms: 5200,
-      original_text: 'Run now!',
-      translated_text: 'Uciekaj teraz!',
+      original_text: '{\\an8}Run now!',
+      translated_text: '{\\an8}Uciekaj teraz!',
     }),
   ];
 
@@ -177,6 +179,72 @@ test('applySubtitleQaAutoFix strips batch prefix, restores leading ASS tags, sma
   assert.equal(afterReport.countsByKind.tag_mismatch, 0);
   assert.equal(afterReport.countsByKind.long_line, 0);
   assert.equal(afterReport.countsByKind.timing_overlap, 0);
+});
+
+test('isIntentionalSubtitleOverlap preserves ASS signs, different alignments, and dual-speaker overlaps', () => {
+  const dialog = makeEntry({
+    index: 1,
+    start_ms: 1000,
+    end_ms: 4000,
+    style_name: 'Default',
+    speaker: 'Hero',
+    original_text: 'Let us move forward.',
+    translated_text: 'Ruszajmy naprzód.',
+  });
+  const signByStyle = makeEntry({
+    index: 2,
+    start_ms: 1500,
+    end_ms: 3500,
+    style_name: 'Sign',
+    original_text: 'Ancient Temple',
+    translated_text: 'Starożytna Świątynia',
+  });
+  const signByPos = makeEntry({
+    index: 3,
+    start_ms: 2000,
+    end_ms: 3800,
+    style_name: 'Default',
+    open_style: '{\\pos(640,120)}',
+    original_text: 'Gate Entrance',
+    translated_text: 'Wejście do bramy',
+  });
+  const topAlign = makeEntry({
+    index: 4,
+    start_ms: 2200,
+    end_ms: 3900,
+    style_name: 'Default',
+    translated_text: '{\\an8}Napis na górze ekranu',
+  });
+  const otherSpeaker = makeEntry({
+    index: 5,
+    start_ms: 2400,
+    end_ms: 3900,
+    style_name: 'Default',
+    speaker: 'Mentor',
+    translated_text: 'Uważaj na pułapkę!',
+  });
+
+  assert.equal(isIntentionalSubtitleOverlap(dialog, signByStyle), true);
+  assert.equal(isIntentionalSubtitleOverlap(dialog, signByPos), true);
+  assert.equal(isIntentionalSubtitleOverlap(dialog, topAlign), true);
+  assert.equal(isIntentionalSubtitleOverlap(dialog, otherSpeaker), true);
+  assert.equal(isIntentionalSubtitleOverlap(dialog, dialog), false);
+
+  const report = analyzeSubtitleQa([dialog, signByStyle, signByPos, topAlign, otherSpeaker], {
+    isAssFormat: true,
+  });
+  assert.equal(report.countsByKind.timing_overlap, 0);
+
+  const { updatedEntries, fixedCount } = applySubtitleQaAutoFix(
+    [dialog, signByStyle, signByPos, topAlign, otherSpeaker],
+    report.issues,
+    { isAssFormat: true }
+  );
+  assert.equal(fixedCount, 0);
+  assert.equal(updatedEntries[1].start_ms, 1500);
+  assert.equal(updatedEntries[2].start_ms, 2000);
+  assert.equal(updatedEntries[3].start_ms, 2200);
+  assert.equal(updatedEntries[4].start_ms, 2400);
 });
 
 test('smartWrapSubtitleLine balances SRT and ASS lines cleanly without breaking words', () => {
