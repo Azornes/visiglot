@@ -150,7 +150,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           label={t('settings.llmProviderPresetLabel')}
           description={t('settings.llmProviderPresetDesc')}
           control={
-            <div className="flex items-center gap-2">
+            <div className="flex items-stretch gap-2 w-full sm:w-[26rem]">
               <SearchableSelect
                 id="llm-provider-preset"
                 value={formData.llm?.provider_preset || 'openai'}
@@ -160,7 +160,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 groups={llmPresetSelectGroups}
                 placeholder={t('settings.llmSelectPlaceholder')}
                 searchPlaceholder={t('settings.llmSearchPlaceholder')}
-                className="w-72 sm:w-80"
+                className="flex-1 min-w-0"
               />
               <button
                 type="button"
@@ -169,7 +169,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                   onResetLlmProvider(current);
                 }}
                 title={t('settings.llmResetDefaultsTooltip')}
-                className="btn-secondary !py-1.5 !px-2.5 text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)] flex items-center gap-1.5"
+                className="btn-secondary !py-0 !px-3 h-[36px] text-xs whitespace-nowrap cursor-pointer hover:border-[var(--accent)] flex items-center gap-1.5 shrink-0"
               >
                 <RotateCcw size={12} />
                 <span>{t('settings.llmResetDefaultsBtn')}</span>
@@ -253,7 +253,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.api_url || ''}
               onChange={(e) => updateSetting('llm', 'api_url', e.target.value)}
               placeholder="https://api.openai.com/v1"
-              className="form-input text-xs w-full max-w-md font-mono"
+              className="form-input text-xs w-full sm:w-[26rem] h-[34px] font-mono"
             />
           }
         />
@@ -262,13 +262,13 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           label={t('settings.llmApiKeyLabel')}
           description={t('settings.llmApiKeyDesc')}
           control={
-            <div className="relative w-full max-w-md">
+            <div className="relative w-full sm:w-[26rem]">
               <input
                 type={showApiKey ? 'text' : 'password'}
                 value={formData.llm?.api_key || ''}
                 onChange={(e) => updateSetting('llm', 'api_key', e.target.value)}
                 placeholder={t('settings.llmApiKeyPlaceholder')}
-                className="form-input text-xs w-full font-mono pr-8"
+                className="form-input text-xs w-full h-[34px] font-mono !pr-9"
               />
               <button
                 type="button"
@@ -292,7 +292,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 type="button"
                 onClick={onFetchLlmModels}
                 disabled={fetchingModels}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+                className="btn-secondary h-[32px] !py-0 !px-3 text-xs flex items-center gap-1.5"
               >
                 <RefreshCw size={12} className={fetchingModels ? 'animate-spin' : ''} />
                 <span>{fetchingModels ? t('settings.llmFetchingModels') : t('settings.llmFetchModelsBtn')}</span>
@@ -301,7 +301,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 type="button"
                 onClick={onTestLlmConnection}
                 disabled={llmTesting}
-                className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5"
+                className="btn-primary h-[32px] !py-0 !px-3 text-xs flex items-center gap-1.5"
               >
                 <Activity size={12} className={llmTesting ? 'animate-spin' : ''} />
                 <span>{llmTesting ? t('settings.llmTestingBtn') : t('settings.llmTestConnectionBtn')}</span>
@@ -381,7 +381,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.model || ''}
               onChange={(e) => updateSetting('llm', 'model', e.target.value)}
               placeholder="gpt-4o-mini"
-              className="form-input text-xs w-64 font-mono"
+              className="form-input text-xs w-full sm:w-80 font-mono"
             />
           }
         />
@@ -395,7 +395,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.translation_model || ''}
               onChange={(e) => updateSetting('llm', 'translation_model', e.target.value)}
               placeholder="gpt-4o-mini / llama3.1"
-              className="form-input text-xs w-64 font-mono"
+              className="form-input text-xs w-full sm:w-80 font-mono"
             />
           }
         />
@@ -409,7 +409,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.vision_model || ''}
               onChange={(e) => updateSetting('llm', 'vision_model', e.target.value)}
               placeholder="gpt-4o / llava:latest"
-              className="form-input text-xs w-64 font-mono"
+              className="form-input text-xs w-full sm:w-80 font-mono"
             />
           }
         />
@@ -423,7 +423,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.audio_model || ''}
               onChange={(e) => updateSetting('llm', 'audio_model', e.target.value)}
               placeholder="whisper-1 / whisper-large-v3-turbo"
-              className="form-input text-xs w-64 font-mono"
+              className="form-input text-xs w-full sm:w-80 font-mono"
             />
           }
         />
@@ -437,7 +437,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.tts_model || ''}
               onChange={(e) => updateSetting('llm', 'tts_model', e.target.value)}
               placeholder="tts-1 / kokoro"
-              className="form-input text-xs w-64 font-mono"
+              className="form-input text-xs w-full sm:w-80 font-mono"
             />
           }
         />
@@ -451,7 +451,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.chat_model || ''}
               onChange={(e) => updateSetting('llm', 'chat_model', e.target.value)}
               placeholder="gpt-4o / claude-3-5-sonnet"
-              className="form-input text-xs w-64 font-mono"
+              className="form-input text-xs w-full sm:w-80 font-mono"
             />
           }
         />
@@ -465,7 +465,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
             value: (formData.llm?.temperature ?? 0.3).toFixed(2),
           })}
           control={
-            <div className="flex items-center gap-3 w-64">
+            <div className="flex items-center gap-3 w-full sm:w-80">
               <input
                 type="range"
                 min="0"
@@ -507,7 +507,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
               value={formData.llm?.system_prompt || ''}
               onChange={(e) => updateSetting('llm', 'system_prompt', e.target.value)}
               placeholder={t('settings.llmSystemPromptPlaceholder')}
-              className="form-input text-xs w-full max-w-md font-mono resize-y"
+              className="form-input text-xs w-full sm:w-80 font-mono resize-y"
             />
           }
         />
@@ -519,52 +519,59 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         <CollapsibleCard
           title={t('tooltips.grokWebTitle')}
           icon={<Sparkles size={14} className="text-[var(--accent)] shrink-0" />}
+          badge={
+            grokWebStatus ? (
+              <span
+                className={`text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
+                  grokWebStatus.is_running && grokWebStatus.is_logged_in
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : grokWebStatus.is_running
+                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                      : 'bg-red-500/15 text-red-400 border-red-500/30'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    grokWebStatus.is_running && grokWebStatus.is_logged_in
+                      ? 'bg-emerald-400 animate-pulse'
+                      : grokWebStatus.is_running
+                        ? 'bg-amber-400'
+                        : 'bg-red-400'
+                  }`}
+                />
+                <span>
+                  {grokWebStatus.is_running && grokWebStatus.is_logged_in
+                    ? t('tooltips.grokStatusConnected')
+                    : grokWebStatus.is_running
+                      ? t('tooltips.grokStatusLoginRequired')
+                      : t('tooltips.grokStatusDisconnected')}
+                </span>
+              </span>
+            ) : undefined
+          }
           isCollapsed={!isGrokOpen}
           onToggleCollapse={() => setGrokManualOpen(!isGrokOpen)}
           bodyClassName="!p-0"
         >
-        <div className="p-4 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
-            <div className="flex items-center gap-2">
-              <div className="font-semibold text-xs text-[var(--fg-heading)] flex items-center gap-1.5">
-                <Sparkles size={14} className="text-[var(--accent)]" />
-                <span>{t('tooltips.grokWebTitle')}</span>
-              </div>
-              {grokWebStatus && (
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
-                    grokWebStatus.is_running && grokWebStatus.is_logged_in
-                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                      : grokWebStatus.is_running
-                        ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                        : 'bg-red-500/15 text-red-400 border-red-500/30'
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      grokWebStatus.is_running && grokWebStatus.is_logged_in
-                        ? 'bg-emerald-400 animate-pulse'
-                        : grokWebStatus.is_running
-                          ? 'bg-amber-400'
-                          : 'bg-red-400'
-                    }`}
-                  />
-                  <span>
-                    {grokWebStatus.is_running && grokWebStatus.is_logged_in
-                      ? t('tooltips.grokStatusConnected')
-                      : grokWebStatus.is_running
-                        ? t('tooltips.grokStatusLoginRequired')
-                        : t('tooltips.grokStatusDisconnected')}
-                  </span>
-                </span>
+          <div className="px-4 py-2.5 bg-[var(--control-bg)]/20 border-b border-[var(--border)]/35 flex items-center justify-between flex-wrap gap-2">
+            <div className="text-[11px] text-[var(--fg-dim)] flex items-center gap-1.5 flex-wrap min-w-0">
+              {grokWebStatus?.profile_dir ? (
+                <>
+                  <span className="font-semibold text-[var(--fg)]">{t('tooltips.grokActiveProfile')}:</span>
+                  <code className="font-mono text-[10px] bg-[var(--bg)] px-2 py-0.5 rounded border border-[var(--border)] break-all">
+                    {grokWebStatus.profile_dir}
+                  </code>
+                </>
+              ) : (
+                <span>{t('tooltips.grokBrowserDesc')}</span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
               <button
                 type="button"
                 onClick={onLaunchGrokWeb}
                 disabled={grokWebLoading}
-                className="btn-secondary !py-1 !px-2.5 text-xs"
+                className="btn-secondary h-[30px] !py-0 !px-2.5 text-xs"
               >
                 {grokWebLoading ? t('tooltips.grokLaunching') : t('tooltips.grokLaunchSession')}
               </button>
@@ -572,7 +579,7 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 type="button"
                 onClick={onCheckGrokWebStatus}
                 disabled={grokWebLoading}
-                className="btn-secondary !py-1 !px-2.5 text-xs"
+                className="btn-secondary h-[30px] !py-0 !px-2.5 text-xs"
               >
                 {grokWebLoading ? t('tooltips.grokChecking') : t('tooltips.grokCheckStatus')}
               </button>
@@ -580,24 +587,15 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
                 type="button"
                 onClick={onTestGrokWeb}
                 disabled={grokTestLoading}
-                className="btn-secondary !py-1 !px-2.5 text-xs"
+                className="btn-secondary h-[30px] !py-0 !px-2.5 text-xs"
               >
                 {grokTestLoading ? t('tooltips.grokTesting') : t('tooltips.grokTestTranslation')}
               </button>
             </div>
           </div>
 
-          {grokWebStatus?.profile_dir && (
-            <div className="text-[11px] text-[var(--fg-dim)] flex items-center gap-1.5 flex-wrap">
-              <span className="font-semibold text-[var(--fg)]">{t('tooltips.grokActiveProfile')}:</span>
-              <code className="font-mono text-[10px] bg-[var(--bg)] px-2 py-0.5 rounded border border-[var(--border)] break-all">
-                {grokWebStatus.profile_dir}
-              </code>
-            </div>
-          )}
-
           {autoDetectedGrokProfile && formData.translation.grok_profile_dir !== autoDetectedGrokProfile && (
-            <div className="p-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-xs space-y-2">
+            <div className="m-4 mb-0 p-3 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 text-xs space-y-2">
               <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
                 <FolderOpen size={14} className="text-[var(--accent)] shrink-0" />
                 <span>{t('tooltips.grokDetectedPythonProfile')}</span>
@@ -625,114 +623,113 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
             </div>
           )}
 
-          <div className="space-y-3 pt-2">
-            <SettingRow
-              label={t('tooltips.grokProfileDirLabel')}
-              description={t('tooltips.grokProfileDirDesc')}
-              control={
-                <PathInput
-                  value={formData.translation.grok_profile_dir || ''}
-                  onChange={(val) => updateSetting('translation', 'grok_profile_dir', val)}
-                  placeholder={t('tooltips.grokProfileDirPlaceholder')}
-                  mode="directory"
-                  dialogTitle={t('tooltips.grokProfileDirLabel')}
-                  className="w-full max-w-md"
-                />
-              }
-            />
+          <SettingRow
+            label={t('tooltips.grokProfileDirLabel')}
+            description={t('tooltips.grokProfileDirDesc')}
+            control={
+              <PathInput
+                value={formData.translation.grok_profile_dir || ''}
+                onChange={(val) => updateSetting('translation', 'grok_profile_dir', val)}
+                placeholder={t('tooltips.grokProfileDirPlaceholder')}
+                mode="directory"
+                dialogTitle={t('tooltips.grokProfileDirLabel')}
+                className="w-full sm:w-[26rem]"
+                inputClassName="!bg-[var(--bg)] h-[34px]"
+              />
+            }
+          />
 
-            <SettingRow
-              label={t('tooltips.grokBrowserLabel')}
-              description={t('tooltips.grokBrowserDesc')}
-              control={
-                <select
-                  value={formData.translation.grok_browser_type || 'auto'}
-                  onChange={(e) =>
-                    updateSetting(
-                      'translation',
-                      'grok_browser_type',
-                      e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'custom'
-                    )
-                  }
-                  className="form-input text-xs w-full max-w-md"
-                >
-                  <option value="auto">Auto (Google Chrome / Edge / Brave)</option>
-                  <option value="chrome">Google Chrome</option>
-                  <option value="edge">Microsoft Edge</option>
-                  <option value="brave">Brave Browser</option>
-                  <option value="custom">{t('settings.grokCustomBrowserOption')}</option>
-                </select>
-              }
-            />
+          <SettingRow
+            label={t('tooltips.grokBrowserLabel')}
+            description={t('tooltips.grokBrowserDesc')}
+            control={
+              <select
+                value={formData.translation.grok_browser_type || 'auto'}
+                onChange={(e) =>
+                  updateSetting(
+                    'translation',
+                    'grok_browser_type',
+                    e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'custom'
+                  )
+                }
+                className="form-input text-xs w-full sm:w-[26rem] h-[34px] !py-0 cursor-pointer"
+              >
+                <option value="auto">Auto (Google Chrome / Edge / Brave)</option>
+                <option value="chrome">Google Chrome</option>
+                <option value="edge">Microsoft Edge</option>
+                <option value="brave">Brave Browser</option>
+                <option value="custom">{t('settings.grokCustomBrowserOption')}</option>
+              </select>
+            }
+          />
 
-            <SettingRow
-              label={t('tooltips.grokBrowserPathLabel')}
-              description={t('tooltips.grokBrowserPathDesc')}
-              control={
-                <PathInput
-                  value={formData.translation.grok_chrome_path || ''}
-                  onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
-                  placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
-                  mode="file"
-                  filters={[{ name: t('settings.grokBrowserFilterName'), extensions: ['exe'] }]}
-                  dialogTitle={t('tooltips.grokBrowserPathLabel')}
-                  className="w-full max-w-md"
-                />
-              }
-            />
+          <SettingRow
+            label={t('tooltips.grokBrowserPathLabel')}
+            description={t('tooltips.grokBrowserPathDesc')}
+            control={
+              <PathInput
+                value={formData.translation.grok_chrome_path || ''}
+                onChange={(val) => updateSetting('translation', 'grok_chrome_path', val)}
+                placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"
+                mode="file"
+                filters={[{ name: t('settings.grokBrowserFilterName'), extensions: ['exe'] }]}
+                dialogTitle={t('tooltips.grokBrowserPathLabel')}
+                className="w-full sm:w-[26rem]"
+                inputClassName="!bg-[var(--bg)] h-[34px]"
+              />
+            }
+          />
 
-            <SettingRow
-              label={t('tooltips.grokPlatformUrlLabel')}
-              description={t('tooltips.grokPlatformUrlDesc')}
-              control={
-                <div className="flex items-center gap-2 w-full max-w-md">
-                  <input
-                    type="text"
-                    value={formData.translation.grok_web_url || 'https://grok.com'}
-                    onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
-                    placeholder="https://grok.com"
-                    className="form-input text-xs flex-1"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.com')}
-                    className="btn-secondary !py-1 !px-2 text-[10px]"
-                  >
-                    grok.com
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.x.ai')}
-                    className="btn-secondary !py-1 !px-2 text-[10px]"
-                  >
-                    grok.x.ai
-                  </button>
-                </div>
-              }
-            />
-
-            <SettingRow
-              label={t('tooltips.grokPortLabel')}
-              description={t('tooltips.grokPortDesc')}
-              control={
+          <SettingRow
+            label={t('tooltips.grokPlatformUrlLabel')}
+            description={t('tooltips.grokPlatformUrlDesc')}
+            control={
+              <div className="flex items-stretch gap-1.5 w-full sm:w-[26rem]">
                 <input
-                  type="number"
-                  value={formData.translation.grok_port ?? 9222}
-                  onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
-                  min={1024}
-                  max={65535}
-                  className="form-input text-xs w-28"
+                  type="text"
+                  value={formData.translation.grok_web_url || 'https://grok.com'}
+                  onChange={(e) => updateSetting('translation', 'grok_web_url', e.target.value)}
+                  placeholder="https://grok.com"
+                  className="form-input text-xs flex-1 min-w-0 h-[34px] font-mono"
                 />
-              }
-            />
-          </div>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.com')}
+                  className="btn-secondary h-[34px] !py-0 !px-2.5 text-[11px] shrink-0"
+                >
+                  grok.com
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSetting('translation', 'grok_web_url', 'https://grok.x.ai')}
+                  className="btn-secondary h-[34px] !py-0 !px-2.5 text-[11px] shrink-0"
+                >
+                  grok.x.ai
+                </button>
+              </div>
+            }
+          />
+
+          <SettingRow
+            label={t('tooltips.grokPortLabel')}
+            description={t('tooltips.grokPortDesc')}
+            control={
+              <input
+                type="number"
+                value={formData.translation.grok_port ?? 9222}
+                onChange={(e) => updateSetting('translation', 'grok_port', parseInt(e.target.value, 10) || 9222)}
+                min={1024}
+                max={65535}
+                className="form-input text-xs w-28 h-[34px] text-center font-mono"
+              />
+            }
+          />
 
           {grokTestResult && (
-            <div className="text-xs font-mono p-2.5 rounded bg-[var(--bg)] border border-[var(--border)] mt-2">
+            <div className="mx-4 mb-4 text-xs font-mono p-2.5 rounded bg-[var(--bg)] border border-[var(--border)]">
               {grokTestResult}
             </div>
           )}
-        </div>
         </CollapsibleCard>
       )}
     </div>
