@@ -268,16 +268,6 @@ impl TranslationManager {
         }
     }
 
-    #[cfg(test)]
-    pub async fn translate(
-        settings: &TranslationSettings,
-        text: &str,
-        from_lang: &str,
-        to_lang: &str,
-    ) -> Result<String, String> {
-        Self::translate_internal(None, settings, text, from_lang, to_lang, None).await
-    }
-
     pub async fn translate_for_app(
         app_settings: &AppSettings,
         trans_settings: &TranslationSettings,
@@ -335,9 +325,16 @@ mod tests {
         settings.active_provider = "Disabled".to_string();
 
         let original = "Hello Visiglot Subtitles";
-        let res = TranslationManager::translate(&settings, original, "en", "pl")
-            .await
-            .expect("Disabled translation should return Ok");
+        let res = TranslationManager::translate_for_app(
+            &AppSettings::default(),
+            &settings,
+            original,
+            "en",
+            "pl",
+            None,
+        )
+        .await
+        .expect("Disabled translation should return Ok");
         assert_eq!(res, original);
 
         let res_prompt = TranslationManager::translate_for_app(
@@ -473,14 +470,30 @@ mod tests {
         assert!(!provider.is_available());
         assert_eq!(provider.name(), "nonexistent_engine_xyz");
 
-        let res = TranslationManager::translate(&settings, "Hello", "en", "pl").await;
+        let res = TranslationManager::translate_for_app(
+            &AppSettings::default(),
+            &settings,
+            "Hello",
+            "en",
+            "pl",
+            None,
+        )
+        .await;
         assert!(res.is_err());
 
         settings.active_provider = "opus_mt".to_string();
         let opus_provider = TranslationManager::get_provider(&settings);
         if !crate::plugins::get_native_plugin_manager().has_translator("opus_mt_translator") {
             assert!(!opus_provider.is_available());
-            let opus_res = TranslationManager::translate(&settings, "Hello", "en", "pl").await;
+            let opus_res = TranslationManager::translate_for_app(
+                &AppSettings::default(),
+                &settings,
+                "Hello",
+                "en",
+                "pl",
+                None,
+            )
+            .await;
             assert!(opus_res.is_err());
         }
     }

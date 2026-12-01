@@ -449,23 +449,7 @@ mod tests {
         }
 
         // 16kHz mono 16-bit PCM (1 second of silence)
-        let sample_rate = 16000u32;
-        let num_samples = 16000;
-        let mut wav_data = Vec::with_capacity(44 + num_samples * 2);
-        wav_data.extend_from_slice(b"RIFF");
-        let chunk_size = (36 + num_samples * 2) as u32;
-        wav_data.extend_from_slice(&chunk_size.to_le_bytes());
-        wav_data.extend_from_slice(b"WAVEfmt ");
-        wav_data.extend_from_slice(&16u32.to_le_bytes()); // subchunk 1 size
-        wav_data.extend_from_slice(&1u16.to_le_bytes());  // PCM
-        wav_data.extend_from_slice(&1u16.to_le_bytes());  // mono
-        wav_data.extend_from_slice(&sample_rate.to_le_bytes());
-        wav_data.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // byte rate
-        wav_data.extend_from_slice(&2u16.to_le_bytes());  // block align
-        wav_data.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
-        wav_data.extend_from_slice(b"data");
-        wav_data.extend_from_slice(&(num_samples as u32 * 2).to_le_bytes());
-        wav_data.resize(44 + num_samples * 2, 0);
+        let wav_data = create_wav_pcm16_mono(&vec![0i16; 16000], 16000);
 
         let res = plugin.transcribe(RSlice::from_slice(&wav_data), RStr::from("wav"), RStr::from("pl"));
         assert!(res.is_ok(), "Whistle transcribe failed: {:?}", res.err());

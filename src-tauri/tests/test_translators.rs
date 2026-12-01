@@ -1,13 +1,22 @@
-use app_lib::config::TranslationSettings;
+use app_lib::config::{AppSettings, TranslationSettings};
 use app_lib::translation::{NativePluginTranslator, TranslationManager, TranslationProvider};
 
 #[tokio::test]
 async fn test_google_free_translator() {
     let mut settings = TranslationSettings::default();
     settings.active_provider = "GoogleFree".to_string();
+    let app_settings = AppSettings::default();
 
     println!("Testing Google Free Translator via Plugin...");
-    let result = TranslationManager::translate(&settings, "Hello world, this is a test.", "en", "pl").await;
+    let result = TranslationManager::translate_for_app(
+        &app_settings,
+        &settings,
+        "Hello world, this is a test.",
+        "en",
+        "pl",
+        None,
+    )
+    .await;
     match result {
         Ok(trans) => {
             println!("  [SUCCESS] Google Free: '{}'", trans);
@@ -63,6 +72,7 @@ async fn test_dynamic_translators() {
         "alibaba",
     ];
 
+    let app_settings = AppSettings::default();
     for prov in test_providers {
         println!("Testing dynamic translator '{}'...", prov);
         let mut settings = TranslationSettings::default();
@@ -70,7 +80,15 @@ async fn test_dynamic_translators() {
         settings.source_language = "en".to_string();
         settings.target_language = "pl".to_string();
 
-        let result = TranslationManager::translate(&settings, "Hello world", "en", "pl").await;
+        let result = TranslationManager::translate_for_app(
+            &app_settings,
+            &settings,
+            "Hello world",
+            "en",
+            "pl",
+            None,
+        )
+        .await;
         match result {
             Ok(trans) => {
                 println!("  [SUCCESS] {}: '{}'", prov, trans);

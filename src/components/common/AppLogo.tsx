@@ -40,5 +40,3 @@ export const AppLogo: React.FC<AppLogoProps> = ({
     </svg>
   );
 };
-
-export default AppLogo;

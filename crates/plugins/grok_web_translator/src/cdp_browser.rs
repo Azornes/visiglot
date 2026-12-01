@@ -51,11 +51,6 @@ impl CdpBrowserManager {
         cdp::resolve_profile_dir("grok")
     }
 
-    /// Pobiera domyślny katalog profilu dla Grok Web
-    pub fn get_profile_dir() -> PathBuf {
-        Self::resolve_effective_profile_dir("")
-    }
-
     /// Sprawdza czy port debugowania Chrome nasłuchuje
     pub async fn is_port_open(port: u16) -> bool {
         cdp::is_port_open(port, 700).await
@@ -584,7 +579,7 @@ mod tests {
         assert_eq!(detected, Some(tmp.clone()));
         let _ = std::fs::remove_file(&tmp);
 
-        let profile_dir = CdpBrowserManager::get_profile_dir();
+        let profile_dir = CdpBrowserManager::resolve_effective_profile_dir("");
         let normalized = profile_dir.to_string_lossy().replace('\\', "/");
         assert!(
             normalized.ends_with("visiglot/browser_profiles/grok")
