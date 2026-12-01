@@ -273,6 +273,10 @@ export function useSettingsAudioTts({
     if (!sttRecorderRef.current) return;
     const recorder = sttRecorderRef.current;
     sttRecorderRef.current = null;
+    if (!recorder.isRecording()) {
+      recorder.cancel();
+      return;
+    }
 
     setSttFeedback({
       type: 'info',

@@ -249,6 +249,10 @@ export function useOcrVoiceCapture({
     if (!recorderRef.current) return;
     const recorder = recorderRef.current;
     recorderRef.current = null;
+    if (!recorder.isRecording()) {
+      recorder.cancel();
+      return;
+    }
     void api.notifyDictationProcessingState(true).catch(() => {});
     void api.showDictationOverlay('transcribing').catch(() => {});
 

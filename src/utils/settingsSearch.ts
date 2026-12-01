@@ -1,5 +1,3 @@
-import { rankQuickSearchItems, type QuickSearchItem } from '../shared-ui/utils/quickSearch.ts';
-
 export type SearchableSettingsTabId =
   | 'general'
   | 'appearance'
@@ -23,11 +21,6 @@ export interface SettingsSearchEntry {
   descriptionKey: string;
   /** Cross-locale fallback keywords (EN/PL/DE/technical IDs) for forgiving search */
   keywords: string[];
-}
-
-export interface SettingsSearchMatch {
-  entry: SettingsSearchEntry;
-  score: number;
 }
 
 export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
@@ -242,31 +235,3 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     keywords: ['about', 'version', 'license', 'author', 'github', 'shared-ui', 'o programie', 'wersja', 'licencja', 'autor', 'über', 'lizenz', 'حول'],
   },
 ];
-
-interface IndexedSettingsQuickSearchItem extends QuickSearchItem<SearchableSettingsTabId> {
-  entry: SettingsSearchEntry;
-}
-
-/**
- * Searches all Settings sections using both translated labels/descriptions and
- * multilingual fallback keywords, returning results ranked by relevance.
- */
-export function searchSettingsIndex(
-  query: string,
-  translate: (key: string) => string,
-  entries: readonly SettingsSearchEntry[] = SETTINGS_SEARCH_INDEX
-): SettingsSearchMatch[] {
-  const items: IndexedSettingsQuickSearchItem[] = entries.map((entry) => ({
-    id: entry.id,
-    targetId: entry.tab,
-    title: translate(entry.titleKey),
-    description: translate(entry.descriptionKey),
-    keywords: entry.keywords,
-    entry,
-  }));
-
-  return rankQuickSearchItems(query, items).map(({ item, score }) => ({
-    entry: item.entry,
-    score,
-  }));
-}

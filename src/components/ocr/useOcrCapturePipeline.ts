@@ -178,7 +178,26 @@ export function useOcrCapturePipeline({
     const clean = Array.from(new Set(providers.map((p) => p.trim()).filter(Boolean)));
     setFallbackProviders(clean);
     saveFallbackProviders(clean);
+    providerFailoverChain.reset();
   }, []);
+
+  const failoverConfigKey = JSON.stringify([
+    settings.translation.active_provider,
+    settings.translation.openai_api_url,
+    settings.translation.openai_api_key,
+    settings.translation.deepl_api_key,
+    settings.llm.provider_preset,
+    settings.llm.api_url,
+    settings.llm.api_key,
+    settings.plugin_configs,
+  ]);
+  const prevFailoverConfigKeyRef = useRef<string>(failoverConfigKey);
+  useEffect(() => {
+    if (prevFailoverConfigKeyRef.current !== failoverConfigKey) {
+      prevFailoverConfigKeyRef.current = failoverConfigKey;
+      providerFailoverChain.reset();
+    }
+  }, [failoverConfigKey]);
 
   // Stable ROI Change Detection Watch Mode
   const [isWatchingRoi, setIsWatchingRoi] = useState(false);

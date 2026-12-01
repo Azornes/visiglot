@@ -649,6 +649,10 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     if (!sttRecorderRef.current) return;
     const recorder = sttRecorderRef.current;
     sttRecorderRef.current = null;
+    if (!recorder.isRecording()) {
+      recorder.cancel();
+      return;
+    }
     setIsRunning(true);
     setFeedback({
       type: 'info',

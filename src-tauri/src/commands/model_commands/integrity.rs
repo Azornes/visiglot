@@ -152,6 +152,7 @@ impl Sha256Hasher {
     }
 }
 
+#[cfg(test)]
 pub fn sha256_bytes(data: &[u8]) -> String {
     let mut h = Sha256Hasher::new();
     h.update(data);

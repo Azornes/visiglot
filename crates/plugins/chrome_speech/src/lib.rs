@@ -96,10 +96,6 @@ impl ChromeSpeechCore {
         self.chrome_path.is_some()
     }
 
-    pub fn is_listening(&self) -> bool {
-        self.is_running.load(Ordering::SeqCst)
-    }
-
     pub fn detect_chrome_path(custom_path: Option<&str>) -> Option<PathBuf> {
         if let Some(cp) = custom_path {
             let p = PathBuf::from(cp.trim());
