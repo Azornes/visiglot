@@ -38,14 +38,6 @@ export function computeCer(recognized: string, reference: string): number {
   return Math.min(100, Number(((dist / refChars.length) * 100).toFixed(2)));
 }
 
-export function computeWer(recognized: string, reference: string): number {
-  const recWords = recognized.trim().split(/\s+/).filter(Boolean);
-  const refWords = reference.trim().split(/\s+/).filter(Boolean);
-  if (refWords.length === 0) return recWords.length === 0 ? 0 : 100;
-  const dist = levenshteinDistance(recWords, refWords);
-  return Math.min(100, Number(((dist / refWords.length) * 100).toFixed(2)));
-}
-
 export function computeBoundingBoxIoU(a: Rect, b: Rect): number {
   const x1 = Math.max(a.x, b.x);
   const y1 = Math.max(a.y, b.y);

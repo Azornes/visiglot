@@ -5,7 +5,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   computeCer,
-  computeWer,
   computeBoundingBoxIoU,
   computeRectOverflowPct,
   computeChrfScore,
@@ -87,9 +86,6 @@ test('benchmarkEngine mathematical metrics (CER, WER, IoU, Overflow, chrF)', () 
   assert.equal(computeCer('CHRONICLES OF AETHERIA', 'CHRONICLES OF AETHERIA'), 0);
   const cerWithErrors = computeCer('CHR0N1CLES OF AETHERIA', 'CHRONICLES OF AETHERIA');
   assert.ok(cerWithErrors > 0 && cerWithErrors < 20);
-
-  assert.equal(computeWer('Continue Campaign', 'Continue Campaign'), 0);
-  assert.equal(computeWer('Continue Game', 'Continue Campaign'), 50);
 
   const boxA = { x: 100, y: 100, w: 200, h: 40 };
   assert.equal(computeBoundingBoxIoU(boxA, boxA), 100);

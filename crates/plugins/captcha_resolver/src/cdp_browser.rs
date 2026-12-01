@@ -12,11 +12,6 @@ impl CdpBrowserManager {
         cdp::detect_browser_path("auto", custom_path.unwrap_or_default())
     }
 
-    /// Pobiera dedykowany katalog profilu dla Captcha Resolver
-    pub fn get_profile_dir() -> PathBuf {
-        cdp::resolve_profile_dir("captcha_resolver")
-    }
-
     /// Znajduje wolny port TCP dla CDP
     pub async fn find_free_port() -> u16 {
         cdp::find_free_port(9444).await

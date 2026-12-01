@@ -40,7 +40,6 @@ import {
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   evaluateOverlayAndGhosting,
-  resolveBlockTranslationWithProvenance,
   getTopEnginesForUseCase,
   ensureMeasuredBenchmarkDataLoaded,
 } from './benchmarkEngine.ts';
@@ -426,18 +425,18 @@ test('Plain-text OCR engines set hasGeometryData=false with Real-World vs Synthe
   }
 });
 
-test('resolveBlockTranslationWithProvenance distinguishes direct/live translations from GoogleFree fallback', () => {
+test('evaluateOverlayAndGhosting distinguishes direct/live translations from GoogleFree fallback', () => {
   const scene = VISUAL_BENCHMARK_SCENES[0];
   const blk = scene.blocks[0];
-  const directRes = resolveBlockTranslationWithProvenance(blk, 'GoogleFree', scene.id);
-  assert.equal(directRes.isFallbackReference, false);
-  assert.equal(directRes.sourceEngineId, 'GoogleFree');
-  assert.ok(directRes.text.length > 0);
+  const directEval = evaluateOverlayAndGhosting(scene, 'windows_ocr', 'GoogleFree');
+  assert.equal(directEval.blocks[0].isTranslationFallback, false);
+  assert.equal(directEval.blocks[0].translationSourceEngineId, 'GoogleFree');
+  assert.ok(directEval.blocks[0].translatedText.length > 0);
 
-  const missingEngineRes = resolveBlockTranslationWithProvenance(blk, 'non_existent_translator_xyz', scene.id);
+  const missingEval = evaluateOverlayAndGhosting(scene, 'windows_ocr', 'non_existent_translator_xyz');
   if (blk.translations.GoogleFree) {
-    assert.equal(missingEngineRes.sourceEngineId, 'GoogleFree');
-    assert.equal(missingEngineRes.isFallbackReference, true);
+    assert.equal(missingEval.blocks[0].translationSourceEngineId, 'GoogleFree');
+    assert.equal(missingEval.blocks[0].isTranslationFallback, true);
   }
 });
 

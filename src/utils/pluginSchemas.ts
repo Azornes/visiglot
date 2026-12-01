@@ -1090,7 +1090,7 @@ export function getPluginDisplayMeta(
   const direct = displayMeta[cleanId] || displayMeta[cleanId.toLowerCase()];
   if (direct) return direct;
 
-  const req = buildPluginDescriptors()[cleanId]?.capabilities?.modelRequirement;
+  const req = getAllPluginDescriptors()[cleanId]?.capabilities?.modelRequirement;
   const headerTitle = fallbackName || req?.title || cleanId;
   return {
     headerTitle,
@@ -1108,7 +1108,7 @@ export function getPluginDescriptor(
 ): PluginDescriptor {
   const cleanId = normalizePluginId(pluginId);
   const meta = buildPluginDisplayMeta()[cleanId];
-  const descriptors = buildPluginDescriptors();
+  const descriptors = getAllPluginDescriptors();
   if (dynamicSchema && dynamicSchema.length > 0) {
     return {
       title: meta?.title,

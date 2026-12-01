@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   levenshteinDistance,
   computeCer,
-  computeWer,
   computeBoundingBoxIoU,
   computeRectOverflowPct,
   computeChrfScore,
@@ -31,13 +30,6 @@ test('computeCer normalizes whitespace, handles empties, and counts Unicode code
   assert.equal(computeCer('🔥b', '🔥a'), 50);
   // Clamps to 100 even when recognized string is much longer than reference
   assert.equal(computeCer('abcdefghij', 'a'), 100);
-});
-
-test('computeWer handles empty strings, identical words, and word edits', () => {
-  assert.equal(computeWer('', ''), 0);
-  assert.equal(computeWer('extra', ''), 100);
-  assert.equal(computeWer('Continue   Campaign', 'Continue Campaign'), 0);
-  assert.equal(computeWer('Continue Game', 'Continue Campaign'), 50);
 });
 
 test('computeBoundingBoxIoU handles identical, disjoint, partial, and zero-area rects', () => {

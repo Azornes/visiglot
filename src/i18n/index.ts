@@ -37,7 +37,7 @@ export const resources = buildMergedLocaleResources(sharedLocales, initialAppLoc
  */
 export async function ensureAppLocaleLoaded(locale: string): Promise<void> {
   const norm = normalizeLocale(locale);
-  if (loadedAppLocales.has(norm) || norm === 'en') {
+  if (isAppLocaleLoaded(norm) || norm === 'en') {
     return;
   }
 
@@ -81,7 +81,7 @@ createSharedI18n({
 i18n.on('languageChanged', (lng: string) => {
   const norm = normalizeLocale(lng);
   applyHtmlAttributes(norm);
-  if (!loadedAppLocales.has(norm)) {
+  if (!isAppLocaleLoaded(norm)) {
     void ensureAppLocaleLoaded(norm);
   }
 });

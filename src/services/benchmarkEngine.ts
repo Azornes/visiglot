@@ -223,7 +223,6 @@ import {
 import {
   levenshteinDistance,
   computeCer,
-  computeWer,
   computeBoundingBoxIoU,
   computeRectOverflowPct,
   computeChrfScore,
@@ -289,9 +288,7 @@ import {
   buildHeadToHeadDiffReportWithContext,
 } from './benchmark/benchmarkAnalytics.ts';
 import {
-  resolveBlockTranslationWithProvenanceWithContext,
   evaluateOverlayAndGhostingWithContext,
-  type ResolvedBlockTranslation,
 } from './benchmark/overlayEvaluator.ts';
 import {
   loadMeasuredBenchmarkData,
@@ -353,7 +350,6 @@ export {
 export {
   levenshteinDistance,
   computeCer,
-  computeWer,
   computeBoundingBoxIoU,
   computeRectOverflowPct,
   computeChrfScore,
@@ -1396,8 +1392,6 @@ export function getTranslatorBenchmarkById(id: string): TranslatorEngineBenchmar
   );
 }
 
-export type { ResolvedBlockTranslation };
-
 function getOverlayEvaluatorContext() {
   return {
     translatorBenchmarks: TRANSLATOR_ENGINE_BENCHMARKS,
@@ -1406,19 +1400,6 @@ function getOverlayEvaluatorContext() {
     getTranslatorBenchmarkById,
     findBestPlainTextMatch,
   };
-}
-
-export function resolveBlockTranslationWithProvenance(
-  block: GroundTruthBlock,
-  translatorId: string,
-  sceneId?: string
-): ResolvedBlockTranslation {
-  return resolveBlockTranslationWithProvenanceWithContext(
-    getOverlayEvaluatorContext(),
-    block,
-    translatorId,
-    sceneId
-  );
 }
 
 export function evaluateOverlayAndGhosting(

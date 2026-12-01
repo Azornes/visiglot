@@ -2,7 +2,7 @@ use super::loader::{
     load_single_extension, project_extensions_dir, save_extension_manifest,
     LoadedDynamicExtension,
 };
-use super::manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
+use super::manifest::DynamicExtensionInfo;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -146,64 +146,6 @@ impl DynamicExtensionStore {
         }
     }
 
-    pub fn install(
-        &self,
-        manifest_json: &str,
-        script_code: &str,
-    ) -> Result<DynamicExtensionInfo, String> {
-        let manifest: DynamicExtensionManifest = serde_json::from_str(manifest_json)
-            .map_err(|e| format!("Nieprawidłowy format manifest.json: {e}"))?;
-
-        if manifest.id.trim().is_empty()
-            || !manifest
-                .id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return Err(
-                "Identyfikator wtyczki musi zawierać tylko znaki alfanumeryczne, myślnik lub podkreślnik"
-                    .to_string(),
-            );
-        }
-
-        let provider_dir = self.extensions_dir.join(&manifest.id);
-        fs::create_dir_all(&provider_dir)
-            .map_err(|e| format!("Nie można utworzyć katalogu wtyczki: {e}"))?;
-
-        let manifest_path = provider_dir.join("manifest.json");
-        let script_path = provider_dir.join("provider.js");
-
-        fs::write(&manifest_path, manifest_json)
-            .map_err(|e| format!("Błąd zapisu manifest.json: {e}"))?;
-        fs::write(&script_path, script_code)
-            .map_err(|e| format!("Błąd zapisu provider.js: {e}"))?;
-
-        let loaded = LoadedDynamicExtension {
-            manifest: manifest.clone(),
-            script_code: script_code.to_string(),
-            dir_path: provider_dir.clone(),
-        };
-
-        let mut lock = self.providers.write().unwrap();
-        lock.insert(manifest.id.to_lowercase(), loaded);
-
-        Ok(DynamicExtensionInfo::from_manifest(&manifest, &provider_dir))
-    }
-
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        let clean_id = id.trim().to_lowercase();
-        let mut lock = self.providers.write().unwrap();
-        if let Some(loaded) = lock.remove(&clean_id) {
-            let _ = fs::remove_dir_all(&loaded.dir_path);
-            Ok(())
-        } else {
-            Err(format!(
-                "Wtyczka o ID '{id}' nie istnieje w kategorii '{}'",
-                self.category
-            ))
-        }
-    }
-
     pub fn reload(&self) -> Result<usize, String> {
         self.load_all()
     }
@@ -221,13 +163,6 @@ mod tests {
             .as_nanos();
         let temp_dir = std::env::temp_dir().join(format!("test_ext_store_{nonce}"));
 
-        let store = DynamicExtensionStore::new("translators", temp_dir.clone());
-        assert_eq!(store.category(), "translators");
-
-        // Bundled extensions (e.g., bing) should be discovered from project
-        assert!(store.get("bing").is_some());
-
-        // Test install
         let manifest_json = r#"{
             "id": "mock_custom",
             "name": "Mock Custom",
@@ -238,19 +173,22 @@ mod tests {
             "priority": 99
         }"#;
         let script_code = "export default { translate(t) { return t; } };";
+        let custom_dir = temp_dir.join("mock_custom");
+        fs::create_dir_all(&custom_dir).expect("should create temp extension dir");
+        fs::write(custom_dir.join("manifest.json"), manifest_json).expect("should write manifest");
+        fs::write(custom_dir.join("provider.js"), script_code).expect("should write script");
 
-        let installed = store.install(manifest_json, script_code).expect("should install");
-        assert_eq!(installed.id, "mock_custom");
+        let store = DynamicExtensionStore::new("translators", temp_dir.clone());
+        assert_eq!(store.category(), "translators");
+
+        // Bundled extensions (e.g., bing) should be discovered from project
+        assert!(store.get("bing").is_some());
         assert_eq!(store.get("mock_custom").unwrap().manifest.name, "Mock Custom");
 
         // Test toggle
         let toggled = store.toggle_enabled("mock_custom", false).expect("should toggle");
         assert!(!toggled);
         assert!(!store.get("mock_custom").unwrap().manifest.enabled);
-
-        // Test delete
-        store.delete("mock_custom").expect("should delete");
-        assert!(store.get("mock_custom").is_none());
 
         let _ = fs::remove_dir_all(temp_dir);
     }
