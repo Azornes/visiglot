@@ -122,12 +122,13 @@ mod tests {
         "#;
 
         let result = engine
-            .execute_translate(
+            .execute_translate_with_config(
                 script.to_string(),
                 "Witaj".to_string(),
                 "pl".to_string(),
                 "en".to_string(),
                 client,
+                None,
             )
             .await;
 
@@ -150,12 +151,13 @@ mod tests {
         "#;
 
         let result = engine
-            .execute_translate(
+            .execute_translate_with_config(
                 script.to_string(),
                 "Test".to_string(),
                 "auto".to_string(),
                 "pl".to_string(),
                 client,
+                None,
             )
             .await;
 
@@ -179,12 +181,13 @@ mod tests {
         "#;
 
         let result = engine
-            .execute_translate(
+            .execute_translate_with_config(
                 script.to_string(),
                 "hello".to_string(),
                 "en".to_string(),
                 "pl".to_string(),
                 client,
+                None,
             )
             .await;
 
@@ -212,12 +215,13 @@ mod tests {
         "#;
 
         let result = engine
-            .execute_translate(
+            .execute_translate_with_config(
                 script.to_string(),
                 "test".to_string(),
                 "en".to_string(),
                 "pl".to_string(),
                 client,
+                None,
             )
             .await;
 

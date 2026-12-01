@@ -12,18 +12,6 @@ impl DynamicScriptEngine {
         Self
     }
 
-    pub async fn execute_translate(
-        &self,
-        script_code: String,
-        text: String,
-        from_lang: String,
-        to_lang: String,
-        client: reqwest::Client,
-    ) -> Result<String, String> {
-        self.execute_translate_with_config(script_code, text, from_lang, to_lang, client, None)
-            .await
-    }
-
     pub async fn execute_translate_with_config(
         &self,
         script_code: String,

@@ -22,7 +22,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import type { GlossaryEntry, HistoryItem } from '../../types';
-import { useTranslation, normalizeLocale } from '../../i18n';
+import { useTranslation, normalizeLocale, parseFlexibleDate } from '../../i18n';
 import { lazyWithRetry, useClipboard, writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
@@ -49,7 +49,6 @@ import {
   formatTimestamp,
   highlightMatch,
   isToday,
-  parseCustomDate,
 } from './historyHelpers';
 import { HistoryBatchToolbar } from './HistoryBatchToolbar';
 import { HistoryFiltersBar } from './HistoryFiltersBar';
@@ -150,7 +149,8 @@ export const HistoryView = React.memo(({
   const timestampMsById = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of history) {
-      map.set(item.id, parseCustomDate(item.timestamp)?.getTime() || 0);
+      const ms = item.timestamp ? parseFlexibleDate(item.timestamp).getTime() : 0;
+      map.set(item.id, Number.isNaN(ms) ? 0 : ms);
     }
     return map;
   }, [history]);

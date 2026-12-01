@@ -545,8 +545,6 @@ export function installTauriBrowserPolyfill(): void {
         case 'get_native_plugins':
         case 'reload_native_plugins':
           return DEFAULT_NATIVE_PLUGINS;
-        case 'get_plugin_descriptors':
-          return {};
         case 'check_ocr_engines_availability':
           return {
             google_free: true,
@@ -574,8 +572,6 @@ export function installTauriBrowserPolyfill(): void {
           };
           return status;
         }
-        case 'get_all_models_status':
-          return [];
         case 'get_system_fonts':
           return DEFAULT_SYSTEM_FONT_FAMILIES.map((f) => f.name);
         case 'get_system_font_families':
@@ -612,11 +608,7 @@ export function installTauriBrowserPolyfill(): void {
         case 'open_logs_folder':
           return '/virtual/logs/visiglot.log';
         case 'get_recent_backend_logs':
-        case 'get_backend_logs':
           return [...browserBackendLogs];
-        case 'clear_backend_logs':
-          browserBackendLogs.length = 0;
-          return null;
         case 'log_client_message': {
           const level = String(args.level || 'INFO').toUpperCase();
           const source = String(args.source || 'Client');
@@ -625,7 +617,6 @@ export function installTauriBrowserPolyfill(): void {
           return null;
         }
         case 'get_text_hook_status':
-        case 'get_hook_status':
           return { is_attached: false, pid: null, process_name: null };
         case 'get_hookable_processes':
           return [];
@@ -687,8 +678,7 @@ export function installTauriBrowserPolyfill(): void {
         }
         case 'export_subtitles':
           return null;
-        case 'translate_text_multi':
-        case 'translate_multi': {
+        case 'translate_text_multi': {
           const text = String(args.text || '');
           const sourceLang = String(args.fromLang || args.sourceLang || 'auto');
           const targetLang = String(args.toLang || args.targetLang || 'Polish');

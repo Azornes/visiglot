@@ -12,16 +12,6 @@ impl DynamicOcrScriptEngine {
         Self
     }
 
-    pub async fn execute_recognize(
-        &self,
-        script_code: String,
-        image_base64: String,
-        lang: String,
-        client: reqwest::Client,
-    ) -> Result<String, String> {
-        self.execute_recognize_with_config(script_code, image_base64, lang, client, None).await
-    }
-
     pub async fn execute_recognize_with_config(
         &self,
         script_code: String,
@@ -91,11 +81,12 @@ mod tests {
         "#;
 
         let res = engine
-            .execute_recognize(
+            .execute_recognize_with_config(
                 script.to_string(),
                 "b64data".to_string(),
                 "pl".to_string(),
                 client,
+                None,
             )
             .await;
         assert!(res.is_ok());
