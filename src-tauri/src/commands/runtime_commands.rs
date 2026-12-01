@@ -10,7 +10,8 @@ use crate::config::SettingsManager;
 use crate::runtime_models::native_inventory::{
     native_backend_list, native_backend_manifest, native_delete_hf_cache_model,
     native_model_cache_summary, native_model_catalog, native_model_inventory,
-    native_prune_hf_cache, native_runtime_status, resolve_hf_hub_cache_root, resolve_hf_repo_id,
+    native_prune_hf_cache, native_runtime_status, resolve_gguf_download_spec,
+    resolve_hf_hub_cache_root, resolve_hf_repo_id,
 };
 use crate::runtime_models::{
     self, AsrBackend, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest,
@@ -294,6 +295,20 @@ pub(crate) async fn start_runtime_model_download(
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
 ) -> Result<PythonBackendJobStart, String> {
+    if let Some(gguf_spec) = resolve_gguf_download_spec(&request.backend, &request.model_path) {
+        let resolved = resolve_settings_paths(settings_manager.inner());
+        let models_root = if gguf_spec.target_dir_name.eq_ignore_ascii_case("transcribe") {
+            resolve_engine_models_dir("transcribe", settings_manager.inner())
+        } else {
+            let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            resolve_writable_models_dir(
+                Some(&resolved.app_data_dir),
+                resolved.custom_models.as_deref(),
+                &project_root,
+            )
+        };
+        return hf_downloader.start_gguf_download(request, gguf_spec, models_root);
+    }
     if resolve_hf_repo_id(&request.backend, &request.model_path).is_some() {
         let resolved = resolve_settings_paths(settings_manager.inner());
         return hf_downloader.start_download(
@@ -303,7 +318,7 @@ pub(crate) async fn start_runtime_model_download(
         );
     }
     Err(format!(
-        "Model '{}' for backend '{}' is not a Hugging Face repository ID; download GGUF models via Speech Settings or the audio.cpp card.",
+        "Model '{}' for backend '{}' is not configured with a downloadable GGUF or Hugging Face repository.",
         request.model_path, request.backend
     ))
 }

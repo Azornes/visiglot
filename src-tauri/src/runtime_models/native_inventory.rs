@@ -31,6 +31,12 @@ struct CatalogModelEntry {
     #[serde(default)]
     model_id: Option<String>,
     #[serde(default)]
+    gguf_repo: Option<String>,
+    #[serde(default)]
+    gguf_file: Option<String>,
+    #[serde(default)]
+    gguf_target_dir: Option<String>,
+    #[serde(default)]
     label: Option<String>,
     #[serde(default)]
     group: Option<String>,
@@ -46,6 +52,14 @@ struct CatalogModelEntry {
     estimated_vram_gb: Option<f32>,
     #[serde(default)]
     cuda_recommended: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GgufDownloadSpec {
+    pub repo_id: String,
+    pub repo_file_path: String,
+    pub target_dir_name: String,
+    pub local_filename: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -182,6 +196,81 @@ pub fn resolve_hf_repo_id(backend: &str, reference: &str) -> Option<String> {
     let catalog = load_catalog();
     let resolved = resolve_alias(&catalog, backend.trim(), reference.trim());
     is_valid_hf_repo_id(&resolved).then_some(resolved)
+}
+
+/// Resolves an official single-file GGUF download specification from `catalog.json`
+/// (`audio-cpp/audio.cpp-gguf`, `handy-computer/*-gguf`, etc.) when defined for `(backend, reference)`.
+pub fn resolve_gguf_download_spec(backend: &str, reference: &str) -> Option<GgufDownloadSpec> {
+    let catalog = load_catalog();
+    let backend_trimmed = backend.trim();
+    let ref_trimmed = reference.trim();
+    if backend_trimmed.is_empty() || ref_trimmed.is_empty() {
+        return None;
+    }
+    let entries = catalog.models.get(backend_trimmed)?;
+    let entry = entries
+        .iter()
+        .find(|item| item.value.eq_ignore_ascii_case(ref_trimmed))?;
+    let repo_id = entry.gguf_repo.as_deref()?.trim();
+    let repo_file_path = entry.gguf_file.as_deref()?.trim();
+    let target_dir_name = entry.gguf_target_dir.as_deref()?.trim();
+    if repo_id.is_empty() || repo_file_path.is_empty() || target_dir_name.is_empty() {
+        return None;
+    }
+    let local_filename = repo_file_path
+        .rsplit('/')
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    Some(GgufDownloadSpec {
+        repo_id: repo_id.to_string(),
+        repo_file_path: repo_file_path.to_string(),
+        target_dir_name: target_dir_name.to_string(),
+        local_filename,
+    })
+}
+
+fn find_gguf_spec_on_disk(
+    spec: &GgufDownloadSpec,
+    search_dirs: &[PathBuf],
+    allow_any_gguf_in_target_dir: bool,
+) -> Option<PathBuf> {
+    for dir in search_dirs {
+        let mut candidate_dirs = vec![dir.join(&spec.target_dir_name)];
+        if dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case(&spec.target_dir_name))
+        {
+            candidate_dirs.push(dir.clone());
+        }
+        for folder in candidate_dirs {
+            let exact = folder.join(&spec.local_filename);
+            if exact.is_file() {
+                return Some(PathBuf::from(clean_path_string(&exact)));
+            }
+            if allow_any_gguf_in_target_dir && folder.is_dir() {
+                if let Ok(entries) = fs::read_dir(&folder) {
+                    let mut matches: Vec<PathBuf> = entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| {
+                            p.is_file()
+                                && p.extension()
+                                    .and_then(|e| e.to_str())
+                                    .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                        })
+                        .collect();
+                    matches.sort();
+                    if let Some(first) = matches.into_iter().next() {
+                        return Some(PathBuf::from(clean_path_string(&first)));
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 fn dir_size_bytes(path: &Path) -> u64 {
@@ -502,6 +591,14 @@ fn find_transcribe_gguf_for_ref(
     reference: &str,
     search_dirs: &[PathBuf],
 ) -> Option<PathBuf> {
+    if let Some(spec) = resolve_gguf_download_spec(backend, reference) {
+        if spec.target_dir_name.eq_ignore_ascii_case("transcribe") {
+            if let Some(path) = find_gguf_spec_on_disk(&spec, search_dirs, false) {
+                return Some(path);
+            }
+        }
+    }
+
     let trimmed = reference.trim();
     if trimmed.is_empty() {
         return None;
@@ -611,14 +708,19 @@ pub fn native_model_inventory(
             }
 
             let resolved_reference = resolve_alias(&catalog, &backend, &reference);
+            let gguf_spec = resolve_gguf_download_spec(&backend, &reference);
             let repo_id = is_valid_hf_repo_id(&resolved_reference)
                 .then(|| resolved_reference.clone());
             let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
                 find_catalog_requirements(&catalog, &backend, &reference, &resolved_reference);
 
-            let local_match =
-                find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs)
-                    .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
+            let gguf_match = gguf_spec.as_ref().and_then(|spec| {
+                let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
+                find_gguf_spec_on_disk(spec, search_dirs, allow_any)
+            });
+            let local_match = gguf_match
+                .or_else(|| find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs))
+                .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
             let hf_match = repo_id
                 .as_deref()
                 .and_then(|id| hf_by_repo.get(&id.to_lowercase()).copied());
@@ -626,11 +728,11 @@ pub fn native_model_inventory(
             let (downloaded, location, size_bytes, model_revision, can_delete) =
                 if let Some(local_path) = local_match {
                     let size = dir_size_bytes(&local_path);
-                    let rev = if local_path
+                    let is_gguf = local_path
                         .extension()
                         .and_then(|e| e.to_str())
-                        .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
-                    {
+                        .is_some_and(|e| e.eq_ignore_ascii_case("gguf"));
+                    let rev = if is_gguf {
                         "gguf".to_string()
                     } else {
                         "local".to_string()
@@ -640,7 +742,7 @@ pub fn native_model_inventory(
                         Some(clean_path_string(&local_path)),
                         Some(size),
                         Some(rev),
-                        false,
+                        is_gguf,
                     )
                 } else if let Some(hf) = hf_match {
                     let rev = hf
@@ -682,6 +784,7 @@ pub fn native_model_inventory(
                 "runtime-missing"
             };
 
+            let can_dl = (gguf_spec.is_some() || repo_id.is_some()) && !downloaded;
             PythonModelInventoryItem {
                 backend,
                 display_name: req.display_name.clone(),
@@ -693,19 +796,24 @@ pub fn native_model_inventory(
                 estimated_vram_gb,
                 cuda_recommended,
                 configured_reference: reference,
-                resolved_reference: Some(resolved_reference),
+                resolved_reference: gguf_spec
+                    .as_ref()
+                    .map(|s| format!("{}/{}", s.repo_id, s.repo_file_path))
+                    .or(Some(resolved_reference)),
                 model_revision,
                 downloaded,
                 location,
                 size_bytes,
                 loaded,
                 loaded_count: usize::from(loaded),
-                can_download: repo_id.is_some() && !downloaded,
+                can_download: can_dl,
                 can_delete,
                 free_disk_bytes: None,
                 download_warning: None,
                 status: status.to_string(),
-                message: if !downloaded && repo_id.is_some() {
+                message: if can_dl && gguf_spec.is_some() {
+                    Some("Ready to download official GGUF via native Rust.".to_string())
+                } else if can_dl {
                     Some("Ready to download directly from Hugging Face via native Rust.".to_string())
                 } else {
                     None
@@ -931,6 +1039,27 @@ pub fn native_delete_hf_cache_model(
     search_dirs: &[PathBuf],
     hf_hub_root: Option<&Path>,
 ) -> Result<PythonModelOperationResult, String> {
+    if let Some(spec) = resolve_gguf_download_spec(backend, model_path) {
+        let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
+        if let Some(gguf_path) = find_gguf_spec_on_disk(&spec, search_dirs, allow_any) {
+            if gguf_path.is_file() && !gguf_path.is_symlink() {
+                fs::remove_file(&gguf_path)
+                    .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
+                return Ok(PythonModelOperationResult {
+                    backend: backend.to_string(),
+                    configured_reference: model_path.to_string(),
+                    resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
+                    downloaded: false,
+                    already_present: false,
+                    deleted: true,
+                    location: None,
+                    size_bytes: None,
+                    message: "Local GGUF model removed".to_string(),
+                });
+            }
+        }
+    }
+
     let catalog = load_catalog();
     let resolved = resolve_alias(&catalog, backend.trim(), model_path.trim());
     if !is_valid_hf_repo_id(&resolved) {
@@ -1095,5 +1224,83 @@ mod tests {
         assert_eq!(cache_summary.entries.len(), 1);
         assert_eq!(cache_summary.entries[0].repo_id, "fishaudio/s2-pro");
         assert!(cache_summary.entries[0].protected);
+    }
+
+    #[test]
+    fn resolves_official_gguf_catalog_specs_detects_on_disk_and_deletes() {
+        let vox = resolve_gguf_download_spec("voxcpm", "openbmb/VoxCPM2").expect("voxcpm spec");
+        assert_eq!(vox.repo_id, "audio-cpp/audio.cpp-gguf");
+        assert_eq!(vox.repo_file_path, "VoxCPM2-GGUF/voxcpm2-q8_0.gguf");
+        assert_eq!(vox.target_dir_name, "VoxCPM2-GGUF");
+        assert_eq!(vox.local_filename, "voxcpm2-q8_0.gguf");
+
+        let fish =
+            resolve_gguf_download_spec("fish-speech", "fishaudio/s2-pro").expect("fish spec");
+        assert_eq!(fish.repo_id, "audio-cpp/audio.cpp-gguf");
+        assert_eq!(
+            fish.repo_file_path,
+            "Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf"
+        );
+
+        let dots = resolve_gguf_download_spec("dots-tts", "dots-studio/dots.tts-mf")
+            .expect("dots.tts spec");
+        assert_eq!(dots.repo_id, "audio-cpp/audio.cpp-gguf");
+        assert_eq!(dots.repo_file_path, "DotTTS-MF-GGUF/dots-tts-mf-q8_0.gguf");
+
+        let whisper_med = resolve_gguf_download_spec("whisper", "medium").expect("whisper medium");
+        assert_eq!(whisper_med.repo_id, "handy-computer/whisper-medium-gguf");
+        assert_eq!(whisper_med.repo_file_path, "whisper-medium-Q8_0.gguf");
+        assert_eq!(whisper_med.target_dir_name, "transcribe");
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let models_root = temp.path().join("models");
+        let vox_dir = models_root.join(&vox.target_dir_name);
+        fs::create_dir_all(&vox_dir).expect("mkdir vox");
+        let vox_gguf = vox_dir.join(&vox.local_filename);
+        fs::write(&vox_gguf, b"GGUF").expect("write vox gguf");
+
+        let transcribe_dir = models_root.join("transcribe");
+        fs::create_dir_all(&transcribe_dir).expect("mkdir transcribe");
+        let whisper_gguf = transcribe_dir.join(&whisper_med.local_filename);
+        fs::write(&whisper_gguf, b"GGUF").expect("write whisper gguf");
+
+        let requests = vec![
+            ModelInventoryRequest {
+                backend: "voxcpm".to_string(),
+                display_name: "VoxCPM 2".to_string(),
+                model_path: "openbmb/VoxCPM2".to_string(),
+            },
+            ModelInventoryRequest {
+                backend: "whisper".to_string(),
+                display_name: "Whisper medium".to_string(),
+                model_path: "medium".to_string(),
+            },
+        ];
+
+        let items = native_model_inventory(
+            &requests,
+            &[models_root.clone()],
+            None,
+            true,
+            true,
+            true,
+            None,
+        );
+        assert!(items[0].downloaded);
+        assert_eq!(items[0].model_revision.as_deref(), Some("gguf"));
+        assert!(items[0].can_delete);
+        assert!(items[1].downloaded);
+        assert_eq!(items[1].model_revision.as_deref(), Some("gguf"));
+        assert!(items[1].can_delete);
+
+        let del_res = native_delete_hf_cache_model(
+            "voxcpm",
+            "openbmb/VoxCPM2",
+            &[models_root.clone()],
+            None,
+        )
+        .expect("delete local gguf");
+        assert!(del_res.deleted);
+        assert!(!vox_gguf.exists());
     }
 }

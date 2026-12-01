@@ -9,8 +9,10 @@ use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
 use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
 
+use std::future::Future;
+
 use super::native_inventory::{
-    clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id,
+    clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id, GgufDownloadSpec,
 };
 use super::protocol_types::{
     ModelManagementRequest, PythonBackendJobStart, PythonBackendJobStatus,
@@ -87,6 +89,65 @@ impl NativeHfDownloadManager {
             )
         })?;
         let hub_root = default_writable_hf_hub_cache_root(hf_cache_dir.as_deref(), &app_data_dir);
+        let repo_display = repo_id.clone();
+        let backend_clone = request.backend.clone();
+        let ref_clone = request.model_path.clone();
+
+        self.spawn_download_task(request, repo_id.clone(), move |job_id, cancel, jobs_map| async move {
+            run_hf_snapshot_download(
+                &job_id,
+                &backend_clone,
+                &ref_clone,
+                &repo_id,
+                &hub_root,
+                &cancel,
+                &jobs_map,
+            )
+            .await
+            .map(|res| (repo_display, res))
+        })
+    }
+
+    pub fn start_gguf_download(
+        &self,
+        request: ModelManagementRequest,
+        spec: GgufDownloadSpec,
+        models_root: PathBuf,
+    ) -> Result<PythonBackendJobStart, String> {
+        let repo_display = format!("{}/{}", spec.repo_id, spec.repo_file_path);
+        let repo_display_task = repo_display.clone();
+        let backend_clone = request.backend.clone();
+        let ref_clone = request.model_path.clone();
+
+        self.spawn_download_task(request, repo_display, move |job_id, cancel, jobs_map| async move {
+            run_gguf_file_download(
+                &job_id,
+                &backend_clone,
+                &ref_clone,
+                &spec,
+                &models_root,
+                &cancel,
+                &jobs_map,
+            )
+            .await
+            .map(|res| (repo_display_task, res))
+        })
+    }
+
+    fn spawn_download_task<F, Fut>(
+        &self,
+        request: ModelManagementRequest,
+        repo_display: String,
+        task_fn: F,
+    ) -> Result<PythonBackendJobStart, String>
+    where
+        F: FnOnce(String, Arc<AtomicBool>, Arc<Mutex<HashMap<String, NativeHfJobRecord>>>) -> Fut
+            + Send
+            + 'static,
+        Fut: Future<Output = Result<(String, PythonModelOperationResult), DownloadFailure>>
+            + Send
+            + 'static,
+    {
         let job_num = self.next_id.fetch_add(1, Ordering::Relaxed);
         let job_id = format!("rust-hf-{job_num}");
         let cancel = Arc::new(AtomicBool::new(false));
@@ -94,7 +155,7 @@ impl NativeHfDownloadManager {
         let initial_progress = PythonModelDownloadProgress {
             backend: request.backend.clone(),
             configured_reference: request.model_path.clone(),
-            repo_id: Some(repo_id.clone()),
+            repo_id: Some(repo_display),
             status: "queued".to_string(),
             downloaded_bytes: 0,
             total_bytes: None,
@@ -131,25 +192,17 @@ impl NativeHfDownloadManager {
 
         let jobs_map = self.jobs.clone();
         let job_id_clone = job_id.clone();
-        let backend_clone = request.backend.clone();
-        let ref_clone = request.model_path.clone();
+        let backend_clone = request.backend;
+        let ref_clone = request.model_path;
+        let cancel_clone = cancel.clone();
 
         tauri::async_runtime::spawn(async move {
-            let outcome = run_hf_snapshot_download(
-                &job_id_clone,
-                &backend_clone,
-                &ref_clone,
-                &repo_id,
-                &hub_root,
-                &cancel,
-                &jobs_map,
-            )
-            .await;
+            let outcome = task_fn(job_id_clone.clone(), cancel_clone, jobs_map.clone()).await;
 
             if let Ok(mut guard) = jobs_map.lock() {
                 if let Some(record) = guard.get_mut(&job_id_clone) {
                     match outcome {
-                        Ok(op_result) => {
+                        Ok((resolved_repo, op_result)) => {
                             let final_bytes = op_result.size_bytes.unwrap_or(0);
                             record.status.status = "completed".to_string();
                             record.status.progress = 1.0;
@@ -157,7 +210,7 @@ impl NativeHfDownloadManager {
                             record.status.progress_payload = Some(PythonModelDownloadProgress {
                                 backend: backend_clone,
                                 configured_reference: ref_clone,
-                                repo_id: Some(repo_id),
+                                repo_id: Some(resolved_repo),
                                 status: "completed".to_string(),
                                 downloaded_bytes: final_bytes,
                                 total_bytes: Some(final_bytes),
@@ -466,6 +519,193 @@ async fn fetch_repo_revision_and_files(
     Ok((revision, files))
 }
 
+struct StreamDownloadContext<'a> {
+    job_id: &'a str,
+    backend: &'a str,
+    configured_reference: &'a str,
+    repo_id: &'a str,
+    label: &'a str,
+    started_at: Instant,
+    base_offset: u64,
+    total_bytes_override: Option<u64>,
+    cancel: &'a AtomicBool,
+    jobs_map: &'a Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
+}
+
+async fn stream_http_file_with_progress(
+    client: &reqwest::Client,
+    url: &str,
+    final_path: &Path,
+    ctx: &StreamDownloadContext<'_>,
+) -> Result<u64, DownloadFailure> {
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Download failed for {}: {e}", ctx.label)))?;
+    if !resp.status().is_success() {
+        return Err(DownloadFailure::Error(format_hf_http_error(
+            ctx.repo_id,
+            resp.status(),
+        )));
+    }
+
+    let known_total = ctx.total_bytes_override.or_else(|| resp.content_length());
+    let part_path = PathBuf::from(format!("{}.part", final_path.display()));
+    let mut out_file = tokio::fs::File::create(&part_path).await.map_err(|e| {
+        DownloadFailure::Error(format!("Could not create {}: {e}", part_path.display()))
+    })?;
+    let mut stream = resp.bytes_stream();
+    let mut file_bytes = 0u64;
+    let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+    while let Some(chunk_res) = stream.next().await {
+        if ctx.cancel.load(Ordering::Relaxed) {
+            drop(out_file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err(DownloadFailure::Cancelled);
+        }
+        let chunk = match chunk_res {
+            Ok(c) => c,
+            Err(e) => {
+                drop(out_file);
+                let _ = tokio::fs::remove_file(&part_path).await;
+                return Err(DownloadFailure::Error(format!(
+                    "Stream error while downloading {}: {e}",
+                    ctx.label
+                )));
+            }
+        };
+        if let Err(e) = out_file.write_all(&chunk).await {
+            drop(out_file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err(DownloadFailure::Error(format!(
+                "Disk write error for {}: {e}",
+                ctx.label
+            )));
+        }
+        file_bytes = file_bytes.saturating_add(chunk.len() as u64);
+        if last_emit.elapsed() >= Duration::from_millis(120) {
+            last_emit = Instant::now();
+            update_job_progress(
+                ctx.jobs_map,
+                ctx.job_id,
+                ctx.backend,
+                ctx.configured_reference,
+                ctx.repo_id,
+                ctx.base_offset.saturating_add(file_bytes),
+                known_total,
+                ctx.started_at,
+                Some(ctx.label),
+            );
+        }
+    }
+
+    out_file.flush().await.map_err(|e| {
+        DownloadFailure::Error(format!("Failed to flush {}: {e}", part_path.display()))
+    })?;
+    drop(out_file);
+
+    if final_path.exists() {
+        let _ = tokio::fs::remove_file(final_path).await;
+    }
+    tokio::fs::rename(&part_path, final_path).await.map_err(|e| {
+        DownloadFailure::Error(format!("Failed to finalize {}: {e}", final_path.display()))
+    })?;
+
+    Ok(file_bytes)
+}
+
+async fn run_gguf_file_download(
+    job_id: &str,
+    backend: &str,
+    configured_reference: &str,
+    spec: &GgufDownloadSpec,
+    models_root: &Path,
+    cancel: &AtomicBool,
+    jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
+) -> Result<PythonModelOperationResult, DownloadFailure> {
+    let client = build_hf_client().map_err(DownloadFailure::Error)?;
+    let started_at = Instant::now();
+
+    let target_dir = if spec.target_dir_name.eq_ignore_ascii_case("transcribe")
+        && models_root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case("transcribe"))
+    {
+        models_root.to_path_buf()
+    } else {
+        models_root.join(&spec.target_dir_name)
+    };
+    tokio::fs::create_dir_all(&target_dir)
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("Failed to create model folder: {e}")))?;
+
+    let final_path = target_dir.join(&spec.local_filename);
+    if final_path.is_file() {
+        let existing = tokio::fs::metadata(&final_path)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(0);
+        if existing > 0 {
+            return Ok(PythonModelOperationResult {
+                backend: backend.to_string(),
+                configured_reference: configured_reference.to_string(),
+                resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
+                downloaded: true,
+                already_present: true,
+                deleted: false,
+                location: Some(clean_path_string(&final_path)),
+                size_bytes: Some(existing),
+                message: format!("GGUF {} already downloaded", spec.local_filename),
+            });
+        }
+    }
+
+    let url = format!(
+        "https://huggingface.co/{}/resolve/main/{}",
+        spec.repo_id, spec.repo_file_path
+    );
+    update_job_progress(
+        jobs_map,
+        job_id,
+        backend,
+        configured_reference,
+        &spec.repo_id,
+        0,
+        None,
+        started_at,
+        Some(&spec.local_filename),
+    );
+
+    let ctx = StreamDownloadContext {
+        job_id,
+        backend,
+        configured_reference,
+        repo_id: &spec.repo_id,
+        label: &spec.local_filename,
+        started_at,
+        base_offset: 0,
+        total_bytes_override: None,
+        cancel,
+        jobs_map,
+    };
+    let size_bytes = stream_http_file_with_progress(&client, &url, &final_path, &ctx).await?;
+
+    Ok(PythonModelOperationResult {
+        backend: backend.to_string(),
+        configured_reference: configured_reference.to_string(),
+        resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
+        downloaded: true,
+        already_present: false,
+        deleted: false,
+        location: Some(clean_path_string(&final_path)),
+        size_bytes: Some(size_bytes),
+        message: format!("Downloaded {} cleanly in Rust", spec.local_filename),
+    })
+}
+
 async fn run_hf_snapshot_download(
     job_id: &str,
     backend: &str,
@@ -506,7 +746,6 @@ async fn run_hf_snapshot_download(
         .map_err(|e| DownloadFailure::Error(format!("Failed to create HF refs folder: {e}")))?;
 
     let mut downloaded_total = 0u64;
-    let mut last_emit = Instant::now() - Duration::from_secs(1);
 
     for file in &files {
         if cancel.load(Ordering::Relaxed) {
@@ -545,82 +784,24 @@ async fn run_hf_snapshot_download(
             }
         }
 
-        let part_path = PathBuf::from(format!("{}.part", final_path.display()));
         let url = format!(
             "https://huggingface.co/{repo_id}/resolve/{revision}/{}",
             file.rel_path
         );
-
-        let resp = client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| DownloadFailure::Error(format!("Download failed for {}: {e}", file.rel_path)))?;
-        if !resp.status().is_success() {
-            return Err(DownloadFailure::Error(format_hf_http_error(
-                repo_id,
-                resp.status(),
-            )));
-        }
-
-        let mut out_file = tokio::fs::File::create(&part_path).await.map_err(|e| {
-            DownloadFailure::Error(format!("Could not create {}: {e}", part_path.display()))
-        })?;
-        let mut stream = resp.bytes_stream();
-
-        while let Some(chunk_res) = stream.next().await {
-            if cancel.load(Ordering::Relaxed) {
-                drop(out_file);
-                let _ = tokio::fs::remove_file(&part_path).await;
-                return Err(DownloadFailure::Cancelled);
-            }
-            let chunk = match chunk_res {
-                Ok(c) => c,
-                Err(e) => {
-                    drop(out_file);
-                    let _ = tokio::fs::remove_file(&part_path).await;
-                    return Err(DownloadFailure::Error(format!(
-                        "Stream error while downloading {}: {e}",
-                        file.rel_path
-                    )));
-                }
-            };
-            if let Err(e) = out_file.write_all(&chunk).await {
-                drop(out_file);
-                let _ = tokio::fs::remove_file(&part_path).await;
-                return Err(DownloadFailure::Error(format!(
-                    "Disk write error for {}: {e}",
-                    file.rel_path
-                )));
-            }
-            downloaded_total = downloaded_total.saturating_add(chunk.len() as u64);
-            if last_emit.elapsed() >= Duration::from_millis(120) {
-                last_emit = Instant::now();
-                update_job_progress(
-                    jobs_map,
-                    job_id,
-                    backend,
-                    configured_reference,
-                    repo_id,
-                    downloaded_total,
-                    total_bytes,
-                    started_at,
-                    Some(&file.rel_path),
-                );
-            }
-        }
-
-        out_file.flush().await.map_err(|e| {
-            DownloadFailure::Error(format!("Failed to flush {}: {e}", part_path.display()))
-        })?;
-        drop(out_file);
-
-        if final_path.exists() {
-            let _ = tokio::fs::remove_file(&final_path).await;
-        }
-        tokio::fs::rename(&part_path, &final_path).await.map_err(|e| {
-            DownloadFailure::Error(format!("Failed to finalize {}: {e}", final_path.display()))
-        })?;
+        let ctx = StreamDownloadContext {
+            job_id,
+            backend,
+            configured_reference,
+            repo_id,
+            label: &file.rel_path,
+            started_at,
+            base_offset: downloaded_total,
+            total_bytes_override: total_bytes,
+            cancel,
+            jobs_map,
+        };
+        let written = stream_http_file_with_progress(&client, &url, &final_path, &ctx).await?;
+        downloaded_total = downloaded_total.saturating_add(written);
     }
 
     tokio::fs::write(refs_dir.join("main"), format!("{revision}\n"))
