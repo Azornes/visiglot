@@ -163,10 +163,16 @@ test('buildTranslationSelectGroups builds default groups with standard engines',
   assert.ok(apiOptions.includes('DeepL'));
   assert.ok(apiOptions.includes('Grok'));
 
+  const grokApiOpt = groups[2].options.find((o) => o.value === 'Grok');
+  assert.equal(grokApiOpt?.iconId, 'grok');
+
   const llmOptions = groups[3].options.map((o) => o.value);
   assert.ok(llmOptions.includes('GrokWeb'));
   assert.ok(llmOptions.includes('CustomLLM'));
   assert.ok(llmOptions.includes('Multi'));
+
+  const grokWebOpt = groups[3].options.find((o) => o.value === 'GrokWeb');
+  assert.equal(grokWebOpt?.iconId, 'grok');
 });
 
 test('buildTranslationSelectGroups handles disabled option flag and external plugins', () => {
@@ -202,11 +208,12 @@ test('buildTranslationSelectGroups handles disabled option flag and external plu
   const googleOption = webGroup?.options.find((o) => o.value === 'GoogleFree');
   assert.equal(googleOption?.badge, '.DLL');
 
-  // External plugin should add a 5th group
+  // External plugin should add a 5th group and preserve plugin:<id> iconId for brand matching
   const externalGroup = withPlugins.find((g) => g.label === 'External C-ABI Plugins (.dll)');
   assert.ok(externalGroup);
   assert.equal(externalGroup?.options[0].value, 'plugin:community_deepseek');
   assert.equal(externalGroup?.options[0].label, 'DeepSeek');
+  assert.equal(externalGroup?.options[0].iconId, 'plugin:community_deepseek');
 });
 
 test('buildTranslationSelectGroups filters unready providers when hideUnready is true', () => {
@@ -667,6 +674,15 @@ test('buildTtsSelectGroups builds standard offline and cloud TTS engine groups',
   const webSpeechOpt = groups[0].options.find((o) => o.value === 'web_speech');
   assert.equal(webSpeechOpt?.iconId, 'web_speech_tts');
   assert.equal(webSpeechOpt?.badge, 'BUILT-IN');
+
+  const fishOpt = groups[0].options.find((o) => o.value === 'fish-speech');
+  assert.equal(fishOpt?.iconId, 'fish-speech');
+
+  const speechGroups = buildSpeechSelectGroups();
+  const qwenAsrOpt = speechGroups
+    .flatMap((g) => g.options)
+    .find((o) => o.value === 'qwen3-asr');
+  assert.equal(qwenAsrOpt?.iconId, 'qwen3-asr');
 
   const cloudVals = groups[1].options.map((o) => o.value);
   assert.ok(cloudVals.includes('openai'));
