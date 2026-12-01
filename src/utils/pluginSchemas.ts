@@ -66,6 +66,16 @@ export function normalizePluginId(
     case 'local_asr':
     case 'transcribe_cpp':
       return 'local_gguf';
+    case 'groqwhisper':
+      return 'groq_whisper';
+    case 'openaiwhisper':
+      return 'openai_whisper';
+    case 'customwhisper':
+      return 'custom_whisper';
+    case 'chromewebspeech':
+    case 'chromespeech':
+    case 'webspeech':
+      return 'chrome_speech';
     default:
       return base;
   }
