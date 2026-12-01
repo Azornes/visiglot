@@ -177,10 +177,10 @@ export const TranslationMemoryManagerSection: React.FC = () => {
 
         <div className="px-4 py-3 border-t border-[var(--border)]/35 space-y-3 bg-[var(--control-bg)]/20">
           <div className="flex flex-wrap items-center gap-2 justify-between">
-            <div className="relative flex-1 min-w-[180px] max-w-sm">
+            <div className="relative flex-1 min-w-[200px] max-w-md">
               <Search
                 size={13}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
+                className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
               />
               <input
                 type="text"
@@ -188,13 +188,13 @@ export const TranslationMemoryManagerSection: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('settings.tmSearchPlaceholder')}
-                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                className="form-input w-full h-[34px] !ps-8 !pe-7 text-xs"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+                  className="absolute end-2 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
                   aria-label={t('common.clear')}
                 >
                   <X size={12} />
@@ -207,7 +207,7 @@ export const TranslationMemoryManagerSection: React.FC = () => {
                 type="button"
                 data-testid="tm-import-btn"
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
+                className="btn-secondary h-[34px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Upload size={12} />
                 <span>{t('settings.tmImportBtn')}</span>
@@ -217,7 +217,7 @@ export const TranslationMemoryManagerSection: React.FC = () => {
                 data-testid="tm-export-tmx-btn"
                 onClick={handleExportTmx}
                 disabled={entries.length === 0}
-                className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="btn-secondary h-[34px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <Download size={12} />
                 <span>{t('settings.tmExportTmxBtn')}</span>
@@ -227,7 +227,7 @@ export const TranslationMemoryManagerSection: React.FC = () => {
                 data-testid="tm-export-json-btn"
                 onClick={handleExportJson}
                 disabled={entries.length === 0}
-                className="btn-secondary !py-1.5 !px-2.5 text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="btn-secondary h-[34px] !py-0 !px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <Download size={12} />
                 <span>JSON</span>
@@ -236,7 +236,7 @@ export const TranslationMemoryManagerSection: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setConfirmClear(true)}
-                  className="px-2.5 py-1.5 text-xs rounded-md border border-rose-500/35 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 flex items-center gap-1 cursor-pointer transition-colors"
+                  className="h-[34px] px-3 text-xs rounded-md border border-rose-500/35 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <Trash2 size={12} />
                   <span>{t('settings.tmClearAllBtn')}</span>
@@ -381,7 +381,7 @@ export const TranslationMemoryManagerSection: React.FC = () => {
                               setEditDraft('');
                             }
                           }}
-                          className="w-full px-2 py-1 text-xs rounded bg-[var(--control-bg)] border border-[var(--accent)] text-[var(--fg)] focus:outline-none"
+                          className="form-input w-full h-[30px] text-xs !border-[var(--accent)]"
                           autoFocus
                         />
                       ) : (

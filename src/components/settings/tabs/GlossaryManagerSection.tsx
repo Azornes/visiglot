@@ -205,8 +205,8 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
 
       <div className="px-4 py-3 space-y-3 border-t border-[var(--border)]">
         {/* Add new glossary entry form */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-          <div className="md:col-span-4 space-y-1 min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto] gap-2 items-end">
+          <div className="space-y-1 min-w-0">
             <label className="text-[11px] font-medium text-[var(--fg-dim)] block truncate">
               {t('settings.glossarySourceLabel')}
             </label>
@@ -217,10 +217,10 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
               onChange={(e) => setNewSource(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
               placeholder={t('settings.glossarySourcePlaceholder')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] focus:border-[var(--accent)] outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)]"
+              className="form-input text-xs w-full h-[34px] min-w-0"
             />
           </div>
-          <div className="md:col-span-4 space-y-1 min-w-0">
+          <div className="space-y-1 min-w-0">
             <label className="text-[11px] font-medium text-[var(--fg-dim)] block truncate">
               {t('settings.glossaryTargetLabel')}
             </label>
@@ -231,10 +231,10 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
               onChange={(e) => setNewTarget(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
               placeholder={t('settings.glossaryTargetPlaceholder')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] focus:border-[var(--accent)] outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)]"
+              className="form-input text-xs w-full h-[34px] min-w-0"
             />
           </div>
-          <div className="md:col-span-2 space-y-1 min-w-0">
+          <div className="space-y-1 min-w-0">
             <label className="text-[11px] font-medium text-[var(--fg-dim)] block truncate">
               {t('settings.glossaryNotesLabel')}
             </label>
@@ -242,17 +242,18 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
               type="text"
               value={newNotes}
               onChange={(e) => setNewNotes(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
               placeholder={t('settings.glossaryNotesPlaceholder')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] focus:border-[var(--accent)] outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)]"
+              className="form-input text-xs w-full h-[34px] min-w-0"
             />
           </div>
-          <div className="md:col-span-2 min-w-0">
+          <div className="min-w-0">
             <button
               type="button"
               data-testid="glossary-add-btn"
               onClick={handleAdd}
               disabled={!newSource.trim() || !newTarget.trim()}
-              className="btn-primary w-full justify-center !py-1.5 !px-3 text-xs whitespace-nowrap"
+              className="btn-primary w-full md:w-auto justify-center h-[34px] !py-0 !px-3.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5"
             >
               <Plus size={13} className="shrink-0" />
               <span>{t('settings.glossaryAddBtn')}</span>
@@ -382,11 +383,11 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
                 </div>
                 <label className="inline-flex items-center gap-1.5 text-[var(--fg-dim)]">
                   <span>{t('settings.glossaryImportMergeLabel')}</span>
-                  <select
+                    <select
                     data-testid="glossary-import-merge-mode"
                     value={mergeMode}
                     onChange={(e) => setMergeMode(e.target.value as GlossaryMergeMode)}
-                    className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[11px] text-[var(--fg)] outline-none"
+                    className="form-input !py-0.5 !px-2 text-[11px]"
                   >
                     <option value="overwrite">{t('settings.glossaryMergeOverwrite')}</option>
                     <option value="skip">{t('settings.glossaryMergeSkip')}</option>
@@ -430,7 +431,7 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
                   value={filterQuery}
                   onChange={(e) => setFilterQuery(e.target.value)}
                   placeholder={t('settings.glossaryFilterPlaceholder')}
-                  className="w-full ps-7 pe-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] focus:border-[var(--accent)] outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)]"
+                  className="form-input w-full h-[34px] !ps-7 !pe-2.5 text-xs"
                 />
               </div>
             )}
@@ -504,7 +505,7 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
               value={testSample}
               onChange={(e) => setTestSample(e.target.value)}
               placeholder={t('settings.glossaryPreviewPlaceholder')}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] focus:border-[var(--accent)] outline-none text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)]"
+              className="form-input w-full h-[34px] text-xs"
             />
             {previewResult && (
               <div className="text-xs px-2.5 py-1.5 rounded bg-[var(--control-bg)] border border-[var(--border)] flex items-center justify-between gap-2">

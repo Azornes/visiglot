@@ -193,20 +193,20 @@ export const TextCleanupRulesSection: React.FC<TextCleanupRulesSectionProps> = (
 
         {/* Add Custom Rule Form */}
         <form onSubmit={handleAddRule} className="px-4 py-3 space-y-2.5">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 md:grid-cols-[88px_minmax(0,1.25fr)_minmax(0,1fr)_auto] gap-2 items-stretch">
+            <div>
               <select
                 data-testid="cleanup-rule-stage-select"
                 aria-label={t('settings.cleanupStagePre')}
                 value={stage}
                 onChange={(e) => setStage(e.target.value === 'post' ? 'post' : 'pre')}
-                className="w-full px-2 py-1.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-xs text-[var(--fg)] focus:border-[var(--accent)] outline-none"
+                className="form-input text-xs w-full h-[34px] !py-0 cursor-pointer"
               >
                 <option value="pre">{t('settings.cleanupStagePre')}</option>
                 <option value="post">{t('settings.cleanupStagePost')}</option>
               </select>
             </div>
-            <div className="md:col-span-4">
+            <div className="min-w-0">
               <input
                 type="text"
                 data-testid="cleanup-rule-pattern-input"
@@ -216,27 +216,27 @@ export const TextCleanupRulesSection: React.FC<TextCleanupRulesSectionProps> = (
                   if (formError) setFormError(null);
                 }}
                 placeholder={t('settings.cleanupPatternPlaceholder')}
-                className="w-full px-2.5 py-1.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-xs font-mono text-[var(--fg)] focus:border-[var(--accent)] outline-none"
+                className="form-input text-xs font-mono w-full h-[34px] min-w-0"
               />
             </div>
-            <div className="md:col-span-4">
+            <div className="min-w-0">
               <input
                 type="text"
                 data-testid="cleanup-rule-replacement-input"
                 value={replacement}
                 onChange={(e) => setReplacement(e.target.value)}
                 placeholder={t('settings.cleanupReplacementPlaceholder')}
-                className="w-full px-2.5 py-1.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-xs font-mono text-[var(--fg)] focus:border-[var(--accent)] outline-none"
+                className="form-input text-xs font-mono w-full h-[34px] min-w-0"
               />
             </div>
-            <div className="md:col-span-2 flex justify-end">
+            <div className="flex justify-end">
               <button
                 type="submit"
                 data-testid="cleanup-rule-add-btn"
                 disabled={!pattern || !liveValidation.valid}
-                className="btn-primary !py-1.5 !px-3 text-xs w-full flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                className="btn-primary !py-0 !px-3.5 h-[34px] text-xs w-full md:w-auto whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
-                <Plus size={12} />
+                <Plus size={12} className="shrink-0" />
                 <span>{t('settings.cleanupAddRuleBtn')}</span>
               </button>
             </div>
@@ -365,7 +365,7 @@ export const TextCleanupRulesSection: React.FC<TextCleanupRulesSectionProps> = (
             value={sandboxInput}
             onChange={(e) => setSandboxInput(e.target.value)}
             placeholder={t('settings.cleanupSandboxPlaceholder')}
-            className="w-full px-2.5 py-1.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-xs font-mono text-[var(--fg)] focus:border-[var(--accent)] outline-none"
+            className="form-input w-full h-[34px] text-xs font-mono"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
