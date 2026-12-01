@@ -24,6 +24,10 @@ import {
 import { writeTextToClipboard } from '../../shared-ui';
 import { describeSubtitleQaIssue, type SubtitleQaIssue } from '../../services/subtitleQa';
 import type { CleanupCandidate } from '../../services/subtitleCleanup';
+import {
+  resolveSubtitleDisplayText,
+  resolveSubtitleTableLayout,
+} from './subtitleTableLayout';
 
 interface SubtitleTableViewProps {
   entries: SubtitleEntry[];
@@ -41,6 +45,7 @@ interface SubtitleTableViewProps {
   onManualInputSelected?: (indices: number[]) => void;
   onBulkPasteFromIndex?: (index: number) => void;
   onClearAllTranslations?: () => void;
+  showOriginalColumn?: boolean;
   showDubbingColumns?: boolean;
   playingDubRowIndex?: number | null;
   scrollToRowRequest?: { index: number; seq: number } | null;
@@ -62,6 +67,7 @@ interface SubtitleTableRowProps {
   isSelected: boolean;
   isTranslating: boolean;
   isPlayingThis: boolean;
+  showOriginalCol: boolean;
   showDubCols: boolean;
   gridColsClass: string;
   editingField: 'original' | 'translated' | null;
@@ -71,6 +77,7 @@ interface SubtitleTableRowProps {
   qaTitle?: string;
   cleanupTitle?: string;
   noTranslationLabel: string;
+  fallbackOriginalTooltip: string;
   dubStopTooltip: string;
   dubPlayTooltip: string;
   dubRetryTooltip: string;
@@ -82,7 +89,12 @@ interface SubtitleTableRowProps {
     field: 'original' | 'translated' | undefined,
     e: React.MouseEvent
   ) => void;
-  onStartEditing: (index: number, field: 'original' | 'translated', initialText: string) => void;
+  onStartEditing: (
+    index: number,
+    field: 'original' | 'translated',
+    initialText: string,
+    wasFallbackOriginal?: boolean
+  ) => void;
   onEditValueChange: (val: string) => void;
   onCommitEdit: () => void;
   onCancelEdit: () => void;
@@ -98,6 +110,7 @@ const SubtitleTableRow = memo(
     isSelected,
     isTranslating,
     isPlayingThis,
+    showOriginalCol,
     showDubCols,
     gridColsClass,
     editingField,
@@ -107,6 +120,7 @@ const SubtitleTableRow = memo(
     qaTitle,
     cleanupTitle,
     noTranslationLabel,
+    fallbackOriginalTooltip,
     dubStopTooltip,
     dubPlayTooltip,
     dubRetryTooltip,
@@ -143,6 +157,13 @@ const SubtitleTableRow = memo(
       entry.verification_score !== undefined && entry.verification_score !== null
         ? Math.round(entry.verification_score * 100)
         : null;
+    const displayText = resolveSubtitleDisplayText(entry, showOriginalCol);
+    const translatedTitleBase = displayText.isFallbackOriginal
+      ? `${displayText.text}\n\n${fallbackOriginalTooltip}`
+      : entry.translated_text;
+    const translatedTitle = entry.transcribed_text
+      ? `${translatedTitleBase}\n\nASR: ${entry.transcribed_text}`
+      : translatedTitleBase;
 
     return (
       <div
@@ -195,40 +216,45 @@ const SubtitleTableRow = memo(
         </div>
 
         {/* Original Text */}
-        <div
-          onDoubleClick={() => onStartEditing(entry.index, 'original', entry.original_text)}
-          onContextMenu={(e) => onRowContextMenu(entry.index, 'original', e)}
-          className="pr-2 text-[var(--fg)] truncate select-text content-font"
-          title={entry.original_text}
-        >
-          {editingField === 'original' ? (
-            <input
-              ref={editInputRef}
-              type="text"
-              value={editValue}
-              onChange={(e) => onEditValueChange(e.target.value)}
-              onBlur={onCommitEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') onCommitEdit();
-                if (e.key === 'Escape') onCancelEdit();
-              }}
-              className="form-input w-full py-0.5 px-1.5 text-xs content-font"
-            />
-          ) : (
-            <span>{entry.original_text.replace('\n', ' ')}</span>
-          )}
-        </div>
+        {showOriginalCol && (
+          <div
+            onDoubleClick={() => onStartEditing(entry.index, 'original', entry.original_text)}
+            onContextMenu={(e) => onRowContextMenu(entry.index, 'original', e)}
+            className="pr-2 text-[var(--fg)] truncate select-text content-font"
+            title={entry.original_text}
+          >
+            {editingField === 'original' ? (
+              <input
+                ref={editInputRef}
+                type="text"
+                value={editValue}
+                onChange={(e) => onEditValueChange(e.target.value)}
+                onBlur={onCommitEdit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onCommitEdit();
+                  if (e.key === 'Escape') onCancelEdit();
+                }}
+                className="form-input w-full py-0.5 px-1.5 text-xs content-font"
+              />
+            ) : (
+              <span>{entry.original_text.replace('\n', ' ')}</span>
+            )}
+          </div>
+        )}
 
         {/* Translated Text */}
         <div
-          onDoubleClick={() => onStartEditing(entry.index, 'translated', entry.translated_text)}
+          onDoubleClick={() =>
+            onStartEditing(
+              entry.index,
+              'translated',
+              displayText.isFallbackOriginal ? entry.original_text : entry.translated_text,
+              displayText.isFallbackOriginal
+            )
+          }
           onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
           className="pr-1 truncate select-text content-font"
-          title={
-            entry.transcribed_text
-              ? `${entry.translated_text}\n\nASR: ${entry.transcribed_text}`
-              : entry.translated_text
-          }
+          title={translatedTitle}
         >
           {editingField === 'translated' ? (
             <input
@@ -246,10 +272,14 @@ const SubtitleTableRow = memo(
           ) : (
             <span
               className={
-                entry.is_translated ? 'text-[var(--fg-heading)]' : 'text-[var(--fg-dim)] opacity-50 italic'
+                entry.is_translated
+                  ? 'text-[var(--fg-heading)]'
+                  : displayText.isFallbackOriginal
+                    ? 'text-[var(--fg-dim)] italic'
+                    : 'text-[var(--fg-dim)] opacity-50 italic'
               }
             >
-              {entry.is_translated ? entry.translated_text.replace('\n', ' ') : noTranslationLabel}
+              {displayText.isEmpty ? noTranslationLabel : displayText.text.replace('\n', ' ')}
             </span>
           )}
         </div>
@@ -396,6 +426,7 @@ export const SubtitleTableView = memo(({
   onManualInputSelected,
   onBulkPasteFromIndex,
   onClearAllTranslations,
+  showOriginalColumn = true,
   showDubbingColumns = false,
   playingDubRowIndex = null,
   scrollToRowRequest = null,
@@ -412,6 +443,7 @@ export const SubtitleTableView = memo(({
   const [editingCell, setEditingCell] = useState<{
     index: number;
     field: 'original' | 'translated';
+    wasFallbackOriginal?: boolean;
   } | null>(null);
   const [editValue, setEditValue] = useState('');
 
@@ -532,6 +564,7 @@ export const SubtitleTableView = memo(({
 
   const editingCellRef = useRef(editingCell);
   const editValueRef = useRef(editValue);
+  const initialEditValueRef = useRef('');
   const selectedSetRef = useRef(selectedSet);
   useEffect(() => {
     editingCellRef.current = editingCell;
@@ -548,8 +581,14 @@ export const SubtitleTableView = memo(({
   );
 
   const startEditing = useCallback(
-    (index: number, field: 'original' | 'translated', initialText: string) => {
-      setEditingCell({ index, field });
+    (
+      index: number,
+      field: 'original' | 'translated',
+      initialText: string,
+      wasFallbackOriginal = false
+    ) => {
+      initialEditValueRef.current = initialText;
+      setEditingCell({ index, field, wasFallbackOriginal });
       setEditValue(initialText);
     },
     []
@@ -558,6 +597,10 @@ export const SubtitleTableView = memo(({
   const commitEdit = useCallback(() => {
     const current = editingCellRef.current;
     if (current) {
+      if (current.wasFallbackOriginal && editValueRef.current === initialEditValueRef.current) {
+        setEditingCell(null);
+        return;
+      }
       onEditCell(current.index, current.field, editValueRef.current);
       setEditingCell(null);
     }
@@ -731,7 +774,13 @@ export const SubtitleTableView = memo(({
         const idx = selectedIndices[0];
         const entry = entries.find((en) => en.index === idx);
         if (entry) {
-          startEditing(idx, 'translated', entry.translated_text);
+          const display = resolveSubtitleDisplayText(entry, showOriginalCol);
+          startEditing(
+            idx,
+            'translated',
+            display.isFallbackOriginal ? entry.original_text : entry.translated_text,
+            display.isFallbackOriginal
+          );
         }
       }
       return;
@@ -785,10 +834,22 @@ export const SubtitleTableView = memo(({
     [entries]
   );
 
-  const showDubCols = Boolean(showDubbingColumns || manualDubColumns || hasAnyDubData);
-  const gridColsClass = showDubCols
-    ? 'grid-cols-[54px_155px_minmax(0,1fr)_minmax(0,1fr)_135px_130px_140px]'
-    : 'grid-cols-[54px_180px_1fr_1fr]';
+  const { showOriginalCol, showDubCols, gridColsClass } = useMemo(
+    () =>
+      resolveSubtitleTableLayout({
+        showOriginalColumn,
+        showDubbingColumns,
+        manualDubColumns,
+        hasAnyDubData,
+      }),
+    [showOriginalColumn, showDubbingColumns, manualDubColumns, hasAnyDubData]
+  );
+
+  useEffect(() => {
+    if (!showOriginalCol && editingCell?.field === 'original') {
+      setEditingCell(null);
+    }
+  }, [showOriginalCol, editingCell]);
 
   return (
     <div
@@ -833,7 +894,11 @@ export const SubtitleTableView = memo(({
           </button>
         </div>
         <div>{t('subtitles.colStart', { defaultValue: 'Time (Start → End)' })}</div>
-        <div>{t('subtitles.colOriginal', { defaultValue: 'Original Text' })}</div>
+        {showOriginalCol && (
+          <div data-testid="subtitles-col-original">
+            {t('subtitles.colOriginal', { defaultValue: 'Original Text' })}
+          </div>
+        )}
         <div className="flex items-center justify-between gap-1 pe-1">
           <span className="truncate">{t('subtitles.colTranslation', { defaultValue: 'Translated Text' })}</span>
           <button
@@ -927,6 +992,7 @@ export const SubtitleTableView = memo(({
                     isSelected={selectedSet.has(entry.index)}
                     isTranslating={activeTranslatingSet.has(entry.index)}
                     isPlayingThis={playingDubRowIndex === entry.index}
+                    showOriginalCol={showOriginalCol}
                     showDubCols={showDubCols}
                     gridColsClass={gridColsClass}
                     editingField={isEditingRow ? editingCell.field : null}
@@ -938,6 +1004,7 @@ export const SubtitleTableView = memo(({
                     noTranslationLabel={t('subtitles.noTranslationPlaceholder', {
                       defaultValue: '(no translation)',
                     })}
+                    fallbackOriginalTooltip={t('subtitles.dubbingFallbackOriginalTooltip')}
                     dubStopTooltip={t('subtitles.dubStopRowTooltip')}
                     dubPlayTooltip={t('subtitles.dubPlayRowTooltip')}
                     dubRetryTooltip={t('subtitles.dubRetryRowTooltip')}

@@ -486,6 +486,22 @@ async function main() {
       );
       steps.push('PASS: Subtitles SRT workflow verified (load, bulk paste, FindDialog search, ShiftLinesDialog shift)');
 
+      // Translation & Dubbing mode toggles (independent + dubbing-only column hiding)
+      await page.locator('[data-testid="subtitles-translation-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-col-original"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-dubbing-toggle-btn"]').click();
+      await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-translation-toggle-btn"]').click();
+      await page.locator('[data-testid="subtitles-translation-panel"]').waitFor({ state: 'hidden', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-col-original"]').waitFor({ state: 'hidden', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-translation-toggle-btn"]').click();
+      await page.locator('[data-testid="subtitles-translation-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-col-original"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="subtitles-dubbing-toggle-btn"]').click();
+      await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'hidden', timeout: 5000 });
+      steps.push('PASS: Subtitles Translation/Dubbing independent toggles & dubbing-only column hiding verified');
+
       // Step 4: History view (search, provider filter, pin/unpin entries)
       const historyNav = page.locator('aside button').filter({ hasText: /History|Historia/i }).first();
       await historyNav.click();
