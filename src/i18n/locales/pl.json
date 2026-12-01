@@ -609,6 +609,9 @@
     "cleanupTagLearned": "Wcześniej usuwane ({{count}})",
     "smartCleanupSelectBtn": "Zaznacz ({{count}})",
     "smartCleanupApplyBtn": "Oczyść napisy ({{count}})",
+    "smartCleanupDisableBtn": "Wyłącz",
+    "smartCleanupDisableTooltip": "Wyłącz automatyczne wyszukiwanie zbędnych napisów (możesz włączyć ponownie w Ustawienia → Napisy)",
+    "smartCleanupDisabledMsg": "Wyłączono automatyczne wyszukiwanie zbędnych napisów (Ustawienia → Napisy)",
     "ignoreCleanupPattern": "Nie sugeruj usunięcia dla tego wzorca",
     "cleanupReason": {
       "learned_text": "Wcześniej usuwane w podobnej serii lub u tego autora: {{detail}}",

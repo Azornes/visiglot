@@ -609,6 +609,9 @@
     "cleanupTagLearned": "Zuvor entfernt ({{count}})",
     "smartCleanupSelectBtn": "Auswählen ({{count}})",
     "smartCleanupApplyBtn": "Untertitel bereinigen ({{count}})",
+    "smartCleanupDisableBtn": "Deaktivieren",
+    "smartCleanupDisableTooltip": "Automatische Erkennung unnötiger Untertitel deaktivieren (wieder aktivierbar unter Einstellungen → Untertitel)",
+    "smartCleanupDisabledMsg": "Automatische Erkennung unnötiger Untertitel deaktiviert (Einstellungen → Untertitel)",
     "ignoreCleanupPattern": "Dieses Muster nicht mehr vorschlagen",
     "cleanupReason": {
       "learned_text": "Zuvor in ähnlicher Serie/Autor entfernt: {{detail}}",

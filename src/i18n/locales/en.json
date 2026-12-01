@@ -609,6 +609,9 @@
     "cleanupTagLearned": "Previously removed ({{count}})",
     "smartCleanupSelectBtn": "Select ({{count}})",
     "smartCleanupApplyBtn": "Clean subtitles ({{count}})",
+    "smartCleanupDisableBtn": "Disable",
+    "smartCleanupDisableTooltip": "Turn off automatic detection of unnecessary subtitles (you can re-enable it in Settings → Subtitles)",
+    "smartCleanupDisabledMsg": "Automatic detection of unnecessary subtitles disabled (Settings → Subtitles)",
     "ignoreCleanupPattern": "Don't suggest removing this pattern",
     "cleanupReason": {
       "learned_text": "Previously removed in similar series/author: {{detail}}",

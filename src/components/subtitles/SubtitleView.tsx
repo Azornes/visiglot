@@ -1914,6 +1914,24 @@ export const SubtitleView = memo(({
               </button>
               <button
                 type="button"
+                data-testid="subtitles-smart-cleanup-disable-btn"
+                onClick={() => {
+                  onUpdateSettings({
+                    ...settings,
+                    subtitles: {
+                      ...settings.subtitles,
+                      smart_cleanup_enabled: false,
+                    },
+                  });
+                  setStatusMessage(t('subtitles.smartCleanupDisabledMsg'));
+                }}
+                className="btn-secondary !py-1 !px-2 text-[11px] h-6"
+                title={t('subtitles.smartCleanupDisableTooltip')}
+              >
+                {t('subtitles.smartCleanupDisableBtn')}
+              </button>
+              <button
+                type="button"
                 onClick={() => setCleanupDismissedFile(project.source_file)}
                 className="icon-btn icon-btn-sm"
                 title={t('common.close', { defaultValue: 'Close' })}
