@@ -19,6 +19,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { logger } from '../../services/logger';
 import { SubtitleTableView } from './SubtitleTableView';
 import { SubtitleHeaderToolbar } from './SubtitleHeaderToolbar';
+import { shouldShowOriginalSubtitleColumn } from './subtitleTableLayout';
 import { useSubtitleTranslation } from './useSubtitleTranslation';
 import { useSubtitleDubbing } from './useSubtitleDubbing';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
@@ -206,6 +207,7 @@ export const SubtitleView = memo(({
   // QA Panel, Timing/Glossary Tools & Undo/Redo history
   const [showQaPanel, setShowQaPanel] = useState(false);
   const [showToolsDrawer, setShowToolsDrawer] = useState(false);
+  const [showTranslationPanel, setShowTranslationPanel] = useState(true);
   const [showDubbingPanel, setShowDubbingPanel] = useState(false);
   const [scrollToRowRequest, setScrollToRowRequest] = useState<{ index: number; seq: number } | null>(null);
   const scrollSeqRef = useRef(0);
@@ -1686,6 +1688,7 @@ export const SubtitleView = memo(({
         showToolsDrawer={showToolsDrawer}
         showQaPanel={showQaPanel}
         showQueuePanel={showQueuePanel}
+        showTranslationPanel={showTranslationPanel}
         showDubbingPanel={showDubbingPanel}
         dubbedCount={dubbedCount}
         qaIssuesCount={qaSummary.issues.length}
@@ -1703,6 +1706,7 @@ export const SubtitleView = memo(({
         onToggleToolsDrawer={() => setShowToolsDrawer((prev) => !prev)}
         onToggleQaPanel={() => setShowQaPanel((prev) => !prev)}
         onToggleQueuePanel={() => setShowQueuePanel((prev) => !prev)}
+        onToggleTranslationPanel={() => setShowTranslationPanel((prev) => !prev)}
         onToggleDubbingPanel={() => setShowDubbingPanel((prev) => !prev)}
         onTranslateSelected={handleTranslateSelected}
         onTranslateAll={() => handleTranslateAll(false)}
@@ -1961,6 +1965,10 @@ export const SubtitleView = memo(({
           onManualInputSelected={handleManualInputSelected}
           onBulkPasteFromIndex={handleBulkPasteFromIndex}
           onClearAllTranslations={handleClearAllTranslations}
+          showOriginalColumn={shouldShowOriginalSubtitleColumn(
+            showTranslationPanel,
+            showDubbingPanel
+          )}
           showDubbingColumns={showDubbingPanel}
           playingDubRowIndex={dubbing.playingRowIndex}
           scrollToRowRequest={scrollToRowRequest}

@@ -37,6 +37,7 @@ export interface SubtitleHeaderToolbarProps {
   showToolsDrawer: boolean;
   showQaPanel: boolean;
   showQueuePanel: boolean;
+  showTranslationPanel?: boolean;
   showDubbingPanel?: boolean;
   dubbedCount?: number;
   qaIssuesCount: number;
@@ -54,6 +55,7 @@ export interface SubtitleHeaderToolbarProps {
   onToggleToolsDrawer: () => void;
   onToggleQaPanel: () => void;
   onToggleQueuePanel: () => void;
+  onToggleTranslationPanel?: () => void;
   onToggleDubbingPanel?: () => void;
   onTranslateSelected: () => void;
   onTranslateAll: () => void;
@@ -78,6 +80,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
   showToolsDrawer,
   showQaPanel,
   showQueuePanel,
+  showTranslationPanel = true,
   showDubbingPanel = false,
   dubbedCount = 0,
   qaIssuesCount,
@@ -95,6 +98,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
   onToggleToolsDrawer,
   onToggleQaPanel,
   onToggleQueuePanel,
+  onToggleTranslationPanel,
   onToggleDubbingPanel,
   onTranslateSelected,
   onTranslateAll,
@@ -212,12 +216,32 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
               <span>{t('subtitles.queueBtn', { count: queueLength, defaultValue: `Queue (${queueLength})` })}</span>
             </button>
 
+            {onToggleTranslationPanel && (
+              <button
+                type="button"
+                data-testid="subtitles-translation-toggle-btn"
+                disabled={!project}
+                onClick={onToggleTranslationPanel}
+                aria-pressed={showTranslationPanel}
+                className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
+                  showTranslationPanel
+                    ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+                title={t('subtitles.translationToggleTooltip')}
+              >
+                <Languages size={13} className={showTranslationPanel ? 'text-[var(--accent)]' : ''} />
+                <span>{t('subtitles.translationToggleBtn')}</span>
+              </button>
+            )}
+
             {onToggleDubbingPanel && (
               <button
                 type="button"
                 data-testid="subtitles-dubbing-toggle-btn"
                 disabled={!project}
                 onClick={onToggleDubbingPanel}
+                aria-pressed={showDubbingPanel}
                 className={`px-2.5 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 font-medium ${
                   showDubbingPanel
                     ? 'bg-[var(--accent)] text-[var(--accent-fg,white)] shadow-xs'
@@ -248,8 +272,11 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
       </div>
 
       {/* Row 2: Translate Actions + Grouped Edit Tools + Language/Batch Config */}
-      {project && (
-        <div className="px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--panel)]/60 flex flex-wrap items-center justify-between gap-2">
+      {project && showTranslationPanel && (
+        <div
+          data-testid="subtitles-translation-panel"
+          className="px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--panel)]/60 flex flex-wrap items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2 flex-wrap">
             {/* Group A: Primary Translation Actions */}
             <div className="flex items-center gap-1.5">
@@ -482,6 +509,19 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
                 {t('subtitles.linesUnit', { defaultValue: 'lines' })}
               </span>
             </div>
+
+            {onToggleTranslationPanel && (
+              <button
+                type="button"
+                data-testid="subtitles-translation-close-btn"
+                onClick={onToggleTranslationPanel}
+                className="icon-btn icon-btn-sm shrink-0"
+                title={t('common.close', { defaultValue: 'Close' })}
+                aria-label={t('common.close', { defaultValue: 'Close' })}
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
       )}
