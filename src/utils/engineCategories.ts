@@ -1023,7 +1023,6 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
   const cleanId = id.trim().toLowerCase();
 
   if (
-    cleanId.includes('local_gguf') ||
     cleanId.includes('transcribe') ||
     cleanId.includes('parakeet') ||
     cleanId.includes('cohere') ||
@@ -1036,7 +1035,7 @@ export function getSpeechMeta(id: string): EngineCategoryMeta {
       categoryLabel: t('engineMeta.options.parakeetLabel'),
       badgeLabel: t('engineMeta.badges.offline100'),
       badgeClass: 'new',
-      description: t('engineMeta.options.localGgufDesc'),
+      description: t('engineMeta.options.parakeetDesc'),
     };
   }
 

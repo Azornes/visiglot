@@ -316,7 +316,7 @@ mod tests {
                     "wav",
                     None,
                     1200,
-                    "local_gguf",
+                    "cohere-transcribe",
                     "cohere-transcribe-03-2026",
                     "pl",
                     &format!("Wpis #{i}"),

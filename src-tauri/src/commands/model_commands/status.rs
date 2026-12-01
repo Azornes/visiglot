@@ -369,12 +369,10 @@ pub(super) fn check_model_status_impl(
         }
         "transcribe" => {
             let requested = if model_id.trim().is_empty() {
-                settings_manager.get().speech.local_asr_model
+                settings_manager.get().speech.runtime_model
             } else {
                 model_id.trim().to_string()
             };
-            let model_fname = crate::speech::resolve_local_gguf_filename(&requested);
-            let f_model = check_file_info(&dir.join(model_fname));
             let f_vad = check_file_info(&dir.join(crate::speech::SILERO_VAD_SPEC.filename));
             let f_langid = check_file_info(&dir.join(crate::speech::VOXLINGUA_LANGID_SPEC.filename));
             let dll_path = crate::speech::transcribe_ffi::find_runtime_dll(Some(&dir));
@@ -383,18 +381,17 @@ pub(super) fn check_model_status_impl(
                 .map(check_file_info)
                 .unwrap_or_else(|| check_file_info(&dir.join("runtime").join("transcribe.dll")));
 
-            let total_size = f_model.size_bytes.unwrap_or(0)
-                + f_vad.size_bytes.unwrap_or(0)
+            let total_size = f_vad.size_bytes.unwrap_or(0)
                 + f_langid.size_bytes.unwrap_or(0)
                 + f_dll.size_bytes.unwrap_or(0);
-            let installed = f_model.exists && dll_path.is_some();
+            let installed = dll_path.is_some();
 
             Ok(ModelStatus {
                 engine,
                 model_id: requested,
                 installed,
                 destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f_model, f_vad, f_langid, f_dll],
+                files: vec![f_vad, f_langid, f_dll],
                 total_size_bytes: total_size,
                 has_binary: dll_path.is_some(),
                 binary_name: Some("transcribe.dll".to_string()),

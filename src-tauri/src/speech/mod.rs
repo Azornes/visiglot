@@ -32,139 +32,28 @@ pub struct SpeechManager {
     audiocpp_backend: Option<AudioCppState>,
 }
 
-/// Metadata for a curated GGUF ASR or VAD model asset.
+/// Metadata for an auxiliary native GGUF runtime asset (Silero VAD / VoxLingua LangID).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LocalGgufModelSpec {
+pub struct RuntimeAssetSpec {
     pub id: &'static str,
     pub filename: &'static str,
     pub url: &'static str,
     pub sha256: &'static str,
 }
 
-pub const SILERO_VAD_SPEC: LocalGgufModelSpec = LocalGgufModelSpec {
+pub const SILERO_VAD_SPEC: RuntimeAssetSpec = RuntimeAssetSpec {
     id: "silero-vad-v6.2",
     filename: "silero-vad-v6.2-F32.gguf",
     url: "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf",
     sha256: "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
 };
 
-pub const VOXLINGUA_LANGID_SPEC: LocalGgufModelSpec = LocalGgufModelSpec {
+pub const VOXLINGUA_LANGID_SPEC: RuntimeAssetSpec = RuntimeAssetSpec {
     id: "lang-id-voxlingua107-ecapa",
     filename: "lang-id-voxlingua107-ecapa-Q8_0.gguf",
     url: "https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf/resolve/main/lang-id-voxlingua107-ecapa-Q8_0.gguf",
     sha256: "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a",
 };
-
-pub const CURATED_LOCAL_GGUF_MODELS: &[LocalGgufModelSpec] = &[
-    LocalGgufModelSpec {
-        id: "cohere-transcribe-03-2026",
-        filename: "cohere-transcribe-03-2026-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/cohere-transcribe-03-2026-Q8_0.gguf",
-        sha256: "931916663432fd895423a4291a8400221802b288967ca2d435fc5e3141c9e71e",
-    },
-    LocalGgufModelSpec {
-        id: "parakeet-ultra",
-        filename: "parakeet-ultra-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/main/parakeet-ultra-Q8_0.gguf",
-        sha256: "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59",
-    },
-    LocalGgufModelSpec {
-        id: "nemotron-3.5-asr-streaming-0.6b",
-        filename: "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/main/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
-        sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c",
-    },
-    LocalGgufModelSpec {
-        id: "parakeet-tdt-0.6b-v3",
-        filename: "parakeet-tdt-0.6b-v3-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/parakeet-tdt-0.6b-v3-Q8_0.gguf",
-        sha256: "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
-    },
-    LocalGgufModelSpec {
-        id: "canary-1b-v2",
-        filename: "canary-1b-v2-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/canary-1b-v2-gguf/resolve/main/canary-1b-v2-Q8_0.gguf",
-        sha256: "224f83d1bc487b3303b495a7d6874912fdece93de19d1a04b550829c30a5d289",
-    },
-    LocalGgufModelSpec {
-        id: "Voxtral-Mini-4B-Realtime-2602",
-        filename: "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf/resolve/main/Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
-        sha256: "6fb22249463c1e7a600d920ad732e2dd0a231510e9db59fb8061d3d1d48d0c67",
-    },
-    LocalGgufModelSpec {
-        id: "Qwen3-ASR-0.6B",
-        filename: "Qwen3-ASR-0.6B-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf/resolve/main/Qwen3-ASR-0.6B-Q8_0.gguf",
-        sha256: "f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8",
-    },
-    LocalGgufModelSpec {
-        id: "Qwen3-ASR-1.7B",
-        filename: "Qwen3-ASR-1.7B-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/main/Qwen3-ASR-1.7B-Q8_0.gguf",
-        sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7",
-    },
-    LocalGgufModelSpec {
-        id: "whisper-large-v3-turbo",
-        filename: "whisper-large-v3-turbo-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/main/whisper-large-v3-turbo-Q8_0.gguf",
-        sha256: "b2e30cc286bc9f3aba4db9099fc7403543497c05ce7100d0d83091ddfd25a183",
-    },
-    LocalGgufModelSpec {
-        id: "whisper-small",
-        filename: "whisper-small-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/whisper-small-gguf/resolve/main/whisper-small-Q8_0.gguf",
-        sha256: "9b9c8811bbcc82a7766f0fb0925614bdacb0923b2cc630daeac17108b655b860",
-    },
-];
-
-/// Resolves curated model metadata (filename, URL, SHA-256) for a logical local ASR model id.
-pub fn resolve_local_gguf_spec(model_id: &str) -> &'static LocalGgufModelSpec {
-    let norm = model_id.trim().to_ascii_lowercase();
-    match norm.as_str() {
-        "parakeet-ultra" | "parakeet_ultra" => &CURATED_LOCAL_GGUF_MODELS[1],
-        "nemotron-3.5-asr-streaming-0.6b" | "nemotron" => &CURATED_LOCAL_GGUF_MODELS[2],
-        "parakeet-tdt-0.6b-v3" | "parakeet" => &CURATED_LOCAL_GGUF_MODELS[3],
-        "canary-1b-v2" | "canary" => &CURATED_LOCAL_GGUF_MODELS[4],
-        "voxtral-mini-4b-realtime-2602" | "voxtral-mini-4b-realtime" | "voxtral" => {
-            &CURATED_LOCAL_GGUF_MODELS[5]
-        }
-        "qwen3-asr-0.6b" | "qwen3-asr-0.6b-gguf" => &CURATED_LOCAL_GGUF_MODELS[6],
-        "qwen3-asr-1.7b" | "qwen3-asr-1.7b-gguf" => &CURATED_LOCAL_GGUF_MODELS[7],
-        "whisper-large-v3-turbo" | "large-v3-turbo" => &CURATED_LOCAL_GGUF_MODELS[8],
-        "whisper-small" | "small" => &CURATED_LOCAL_GGUF_MODELS[9],
-        _ => &CURATED_LOCAL_GGUF_MODELS[0],
-    }
-}
-
-/// Curated GGUF model filename for a logical local ASR model id.
-pub fn resolve_local_gguf_filename(model_id: &str) -> &'static str {
-    resolve_local_gguf_spec(model_id).filename
-}
-
-pub fn resolve_local_gguf_model_path(
-    settings_manager: &SettingsManager,
-    speech: &SpeechSettings,
-) -> Option<PathBuf> {
-    let dir = resolve_engine_models_dir("transcribe", settings_manager);
-    let fname = resolve_local_gguf_filename(&speech.local_asr_model);
-    let mut candidates = vec![dir.join(fname)];
-    if !speech.local_asr_models_dir.trim().is_empty() {
-        let custom = PathBuf::from(speech.local_asr_models_dir.trim());
-        candidates.push(custom.join(fname));
-    }
-    candidates.push(PathBuf::from("models/transcribe").join(fname));
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(
-            local_data
-                .join("visiglot")
-                .join("models")
-                .join("transcribe")
-                .join(fname),
-        );
-    }
-    candidates.into_iter().find(|p| p.is_file())
-}
 
 pub fn apply_speech_post_processing(text: &str, lang: &str, speech: &SpeechSettings) -> String {
     apply_speech_post_processing_with_prompted(text, lang, speech, false)
@@ -241,34 +130,20 @@ impl SpeechManager {
         settings_manager: &SettingsManager,
         speech: &SpeechSettings,
     ) -> Option<PathBuf> {
-        if let Some(asr_backend) = Self::runtime_asr_backend(&speech.active_provider)
-            && asr_backend.is_transcribe_cpp()
-        {
-            let preferred_ref = if !speech.runtime_model.trim().is_empty() {
-                speech.runtime_model.trim()
-            } else if asr_backend == AsrBackend::Whisper {
-                speech.whisper_model_tier.trim()
-            } else {
-                asr_backend.default_model_ref()
-            };
-            if let Ok((_, path)) =
-                Self::resolve_runtime_gguf_for_asr(settings_manager, asr_backend, preferred_ref)
-            {
-                return Some(path);
-            }
+        let asr_backend = Self::runtime_asr_backend(&speech.active_provider)?;
+        if !asr_backend.is_transcribe_cpp() {
+            return None;
         }
-        if Self::is_local_gguf_provider(&speech.active_provider) {
-            return resolve_local_gguf_model_path(settings_manager, speech);
-        }
-        None
-    }
-
-    pub fn is_local_gguf_provider(provider_name: &str) -> bool {
-        let lower = provider_name.trim().to_ascii_lowercase();
-        matches!(
-            lower.as_str(),
-            "local_gguf" | "localgguf" | "transcribe_cpp" | "transcribecpp" | "plugin:local_gguf"
-        )
+        let preferred_ref = if !speech.runtime_model.trim().is_empty() {
+            speech.runtime_model.trim()
+        } else if asr_backend == AsrBackend::Whisper {
+            speech.whisper_model_tier.trim()
+        } else {
+            asr_backend.default_model_ref()
+        };
+        Self::resolve_runtime_gguf_for_asr(settings_manager, asr_backend, preferred_ref)
+            .ok()
+            .map(|(_, path)| path)
     }
 
     fn build_plugin_config_json(&self, plugin_id: &str) -> String {
@@ -377,61 +252,9 @@ impl SpeechManager {
             .map(|s| s.to_string())
             .unwrap_or_else(|| speech_settings.active_provider.clone());
 
-        let mut custom_words_already_prompted = false;
         let raw_text = if let Some(asr_backend) = Self::runtime_asr_backend(&provider_name) {
             self.transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
                 .await?
-        } else if Self::is_local_gguf_provider(&provider_name) {
-            let model_path = resolve_local_gguf_model_path(&self.settings, &speech_settings)
-                .ok_or_else(|| {
-                    format!(
-                        "Model lokalny GGUF '{}' nie został jeszcze pobrany. Pobierz go w Ustawieniach -> Mowa.",
-                        speech_settings.local_asr_model
-                    )
-                })?;
-            let runtime_dir: Option<PathBuf> = {
-                let d = resolve_engine_models_dir("transcribe", &self.settings);
-                if d.exists() {
-                    Some(d)
-                } else if !speech_settings.local_asr_models_dir.trim().is_empty() {
-                    Some(PathBuf::from(speech_settings.local_asr_models_dir.trim()))
-                } else {
-                    None
-                }
-            };
-
-            let pcm = audio_decode::decode_audio_bytes_to_16khz_mono(audio_bytes, format)?;
-            let supervisor = Arc::clone(get_transcribe_supervisor());
-            let lang_clone = lang.to_string();
-            let device = speech_settings.local_asr_device.clone();
-            let device_index = speech_settings.local_asr_device_index;
-            let custom_words = speech_settings.custom_words.clone();
-            let preferred_languages = speech_settings.preferred_languages.clone();
-            let prompt = speech_settings.whisper_initial_prompt.clone();
-            let silero_path = if speech_settings.vad_backend.eq_ignore_ascii_case("earshot") {
-                None
-            } else {
-                find_silero_vad_model(runtime_dir.as_deref())
-            };
-
-            let res = tokio::task::spawn_blocking(move || {
-                supervisor.transcribe_pcm_with_options(
-                    runtime_dir.as_deref().map(Path::new),
-                    silero_path.as_deref(),
-                    &model_path,
-                    &pcm,
-                    &lang_clone,
-                    &device,
-                    device_index,
-                    &custom_words,
-                    &preferred_languages,
-                    &prompt,
-                )
-            })
-            .await
-            .map_err(|e| format!("Błąd wątku lokalnej transkrypcji: {e}"))??;
-            custom_words_already_prompted = res.vocabulary_prompted;
-            res.text
         } else {
             let provider = self.get_provider(&provider_name)?;
             provider.transcribe(audio_bytes, format, lang).await?
@@ -441,7 +264,7 @@ impl SpeechManager {
             &raw_text,
             lang,
             &speech_settings,
-            custom_words_already_prompted,
+            false,
         );
         if speech_settings.llm_post_process_enabled {
             let llm_settings = self.settings.get().llm;
@@ -475,54 +298,35 @@ impl SpeechManager {
         let runtime_dir = Self::resolve_transcribe_runtime_dir(settings_manager);
         let speech = settings_manager.get().speech;
 
-        let mut candidates_ids: Vec<&str> = Vec::new();
+        if !asr_backend.is_transcribe_cpp() {
+            return Err(format!(
+                "{} wymaga zainstalowanego runtime audio.cpp oraz pobranego modelu.",
+                asr_backend.model_name()
+            ));
+        }
+
         let norm = model_ref.trim().to_ascii_lowercase();
+        let mut fallback_refs: Vec<&str> = Vec::new();
         match asr_backend {
             AsrBackend::Whisper => {
                 if norm.contains("turbo") || norm.contains("large") {
-                    candidates_ids.push("whisper-large-v3-turbo");
-                    candidates_ids.push("whisper-small");
+                    fallback_refs.extend(["large-v3-turbo", "large-v3", "large-v2", "small", "base", "medium", "tiny"]);
                 } else {
-                    candidates_ids.push("whisper-small");
-                    candidates_ids.push("whisper-large-v3-turbo");
+                    fallback_refs.extend(["base", "small", "medium", "large-v3-turbo", "large-v3", "large-v2", "tiny", "base.en", "small.en", "medium.en", "tiny.en"]);
                 }
             }
-            AsrBackend::CohereTranscribe => {
-                candidates_ids.push("cohere-transcribe-03-2026");
-            }
+            AsrBackend::CohereTranscribe => fallback_refs.push("cohere-transcribe-03-2026"),
             AsrBackend::Parakeet => {
                 if norm.contains("tdt") || norm.contains("0.6b") {
-                    candidates_ids.push("parakeet-tdt-0.6b-v3");
-                    candidates_ids.push("parakeet-ultra");
+                    fallback_refs.extend(["parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
                 } else {
-                    candidates_ids.push("parakeet-ultra");
-                    candidates_ids.push("parakeet-tdt-0.6b-v3");
+                    fallback_refs.extend(["parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
                 }
             }
-            AsrBackend::Canary => {
-                candidates_ids.push("canary-1b-v2");
-            }
-            AsrBackend::NemotronAsr => {
-                candidates_ids.push("nemotron-3.5-asr-streaming-0.6b");
-            }
-            AsrBackend::Voxtral => {
-                candidates_ids.push("Voxtral-Mini-4B-Realtime-2602");
-            }
-            AsrBackend::Qwen3Asr => {
-                if norm.contains("1.7b") {
-                    candidates_ids.push("Qwen3-ASR-1.7B");
-                    candidates_ids.push("Qwen3-ASR-0.6B");
-                } else {
-                    candidates_ids.push("Qwen3-ASR-0.6B");
-                    candidates_ids.push("Qwen3-ASR-1.7B");
-                }
-            }
-            AsrBackend::CrisperWhisper => {
-                return Err(
-                    "CrisperWhisper wymaga runtime audio.cpp oraz pobranego modelu CrisperWhisper."
-                        .to_string(),
-                );
-            }
+            AsrBackend::Canary => fallback_refs.push("canary-1b-v2"),
+            AsrBackend::NemotronAsr => fallback_refs.push("nemotron-3.5-asr-streaming-0.6b"),
+            AsrBackend::Voxtral => fallback_refs.push("Voxtral-Mini-4B-Realtime-2602"),
+            AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper => unreachable!(),
         }
 
         let mut search_dirs: Vec<PathBuf> = Vec::new();
@@ -542,49 +346,13 @@ impl SpeechManager {
         ) {
             candidate_filenames.push(spec.local_filename);
         }
-        if asr_backend == AsrBackend::Whisper {
-            let speech_ref = speech.local_asr_model.trim();
-            if !speech_ref.is_empty() {
-                if let Some(spec) =
-                    crate::runtime_models::native_inventory::resolve_gguf_download_spec(
-                        "whisper",
-                        speech_ref,
-                    )
-                {
-                    if !candidate_filenames.contains(&spec.local_filename) {
-                        candidate_filenames.push(spec.local_filename);
-                    }
-                }
-            }
-            for fallback in [
-                "base",
-                "small",
-                "medium",
-                "large-v3-turbo",
-                "large-v3",
-                "large-v2",
-                "tiny",
-                "base.en",
-                "small.en",
-                "medium.en",
-                "tiny.en",
-            ] {
-                if let Some(spec) =
-                    crate::runtime_models::native_inventory::resolve_gguf_download_spec(
-                        "whisper",
-                        fallback,
-                    )
-                {
-                    if !candidate_filenames.contains(&spec.local_filename) {
-                        candidate_filenames.push(spec.local_filename);
-                    }
-                }
-            }
-        }
-        for id in &candidates_ids {
-            let fname = resolve_local_gguf_filename(id).to_string();
-            if !candidate_filenames.contains(&fname) {
-                candidate_filenames.push(fname);
+        for ref_id in &fallback_refs {
+            if let Some(spec) = crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+                asr_backend.model_name(),
+                ref_id,
+            ) && !candidate_filenames.contains(&spec.local_filename)
+            {
+                candidate_filenames.push(spec.local_filename);
             }
         }
 
@@ -597,15 +365,12 @@ impl SpeechManager {
             }
         }
 
-        if asr_backend == AsrBackend::Whisper
-            && let Some(path) = resolve_local_gguf_model_path(settings_manager, &speech)
-        {
-            return Ok((runtime_dir, path));
-        }
-
-        let expected = resolve_local_gguf_filename(candidates_ids[0]);
+        let expected = candidate_filenames
+            .first()
+            .map(String::as_str)
+            .unwrap_or_else(|| asr_backend.default_model_ref());
         Err(format!(
-            "Brak modelu GGUF '{expected}' dla transcribe.cpp. Pobierz go w Ustawieniach -> Mowa lub w Centrum Modeli."
+            "Brak modelu GGUF '{expected}' dla transcribe.cpp. Pobierz go w Centrum Modeli."
         ))
     }
 
@@ -857,42 +622,6 @@ mod tests {
             "cohere-transcribe"
         );
         assert_eq!(SpeechManager::runtime_asr_backend("local_gguf"), None);
-    }
-
-    #[test]
-    fn resolves_curated_gguf_models_with_valid_sha256() {
-        for id in [
-            "cohere-transcribe-03-2026",
-            "parakeet-ultra",
-            "nemotron-3.5-asr-streaming-0.6b",
-            "parakeet-tdt-0.6b-v3",
-            "canary-1b-v2",
-            "Voxtral-Mini-4B-Realtime-2602",
-            "Qwen3-ASR-0.6B",
-            "Qwen3-ASR-1.7B",
-            "whisper-large-v3-turbo",
-            "whisper-small",
-        ] {
-            let spec = resolve_local_gguf_spec(id);
-            assert_eq!(spec.sha256.len(), 64, "invalid sha256 len for {id}");
-            assert!(
-                spec.sha256.chars().all(|c| c.is_ascii_hexdigit()),
-                "non-hex sha256 for {id}"
-            );
-            assert!(spec.filename.ends_with(".gguf"));
-        }
-        assert_eq!(
-            resolve_local_gguf_filename("parakeet-ultra"),
-            "parakeet-ultra-Q8_0.gguf"
-        );
-        assert_eq!(
-            resolve_local_gguf_filename("Voxtral-Mini-4B-Realtime-2602"),
-            "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf"
-        );
-        assert_eq!(
-            resolve_local_gguf_filename("Qwen3-ASR-1.7B"),
-            "Qwen3-ASR-1.7B-Q8_0.gguf"
-        );
     }
 
     #[test]

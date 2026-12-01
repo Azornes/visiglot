@@ -4016,7 +4016,6 @@
       "needsVoiceModel": "Wymaga pobrania modelu głosu",
       "needsKyutaiWeights": "Wymaga pobrania wag Kyutai",
       "httpServerRequired": "Wymaga działającego serwera HTTP",
-      "localGgufReady": "Lokalny silnik GGUF + Silero VAD",
       "modelCenterRuntime": "Zarządzany w Centrum Modeli (Python / audio.cpp)",
       "geminiConfigured": "Skonfigurowano klucz API Gemini TTS",
       "geminiKeyRequired": "Wymaga klucza API Gemini"
@@ -4128,9 +4127,7 @@
       "llmOllamaDesc": "Prywatna, lokalna sztuczna inteligencja (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (Lokalny serwer :1234)",
       "llmLmStudioDesc": "Lokalny serwer z akceleracją GPU dla dowolnych modeli w formacie GGUF",
-      "llmCustomDesc": "Ręcznie skonfigurowany serwer OpenAI-compatible (vLLM, LocalAI, Jan, LiteLLM, proxy)",
-      "localGgufLabel": "Lokalny GGUF AI (Cohere / Parakeet / Nemotron / Whisper)",
-      "localGgufDesc": "Neuronowy STT offline przez transcribe.dll (Vulkan GPU / CPU) + Silero VAD + Live Streaming"
+      "llmCustomDesc": "Ręcznie skonfigurowany serwer OpenAI-compatible (vLLM, LocalAI, Jan, LiteLLM, proxy)"
     },
     "categories": {
       "disabled": "Wyłączone",
@@ -4381,23 +4378,7 @@
       "httpTtsUrlLabel": "Adres URL serwera Kokoro / HTTP TTS",
       "httpTtsUrlHint": "Kompatybilne z lokalnymi serwerami Kokoro TTS, Ollama, ElevenLabs-compatible.",
       "httpTtsModelLabel": "Model TTS",
-      "httpTtsModelHint": "Identyfikator modelu na docelowym serwerze HTTP TTS.",
-      "localGgufModelLabel": "Model mowy GGUF",
-      "localGgufCohereHint": "Cohere Transcribe Q8_0 (~1.6 GB) — najwyższa jakość dla polskiego, angielskiego i innych języków",
-      "localGgufParakeetUltraHint": "NVIDIA Parakeet Ultra Q8_0 (~740 MB) — najwyższa dokładność dla 25 języków europejskich w tym polskiego",
-      "localGgufNemotronHint": "NVIDIA Nemotron 3.5 Streaming 0.6B — podgląd transkrypcji na żywo podczas mówienia",
-      "localGgufParakeetHint": "NVIDIA Parakeet TDT v3 0.6B — bardzo szybki ASR dla 25 języków europejskich",
-      "localGgufCanaryHint": "NVIDIA Canary 1B v2 — precyzyjny wielojęzyczny model ASR",
-      "localGgufVoxtralHint": "Voxtral Mini 4B Realtime Q8_0 (~4.7 GB) — streaming na żywo, zalecane GPU",
-      "localGgufQwen06Hint": "Qwen3-ASR 0.6B Q8_0 (~850 MB) — szybki wielojęzyczny model ASR (azjatyckie/europejskie)",
-      "localGgufQwen17Hint": "Qwen3-ASR 1.7B Q8_0 (~2.2 GB) — wysoka dokładność wielojęzyczna, najlepiej na GPU",
-      "localGgufWhisperTurboHint": "OpenAI Whisper Large v3 Turbo Q8_0 (~870 MB) — 99 języków",
-      "localGgufWhisperSmallHint": "OpenAI Whisper Small Q8_0 (~270 MB) — lekki i szybki model offline",
-      "localGgufAutoHint": "Najpierw próbuje Vulkan GPU, w razie problemu automatycznie przełącza na CPU",
-      "localGgufGpuHint": "Preferuj akcelerację Vulkan GPU przez ggml-vulkan.dll",
-      "localGgufCpuHint": "Wymuś obliczenia wyłącznie na CPU (SIMD / OpenMP)",
-      "localGgufDirLabel": "Katalog modeli lokalnych GGUF (opcjonalnie)",
-      "localGgufReqDesc": "Pobiera runtime transcribe.dll (Vulkan + CPU), Silero VAD v6.2 oraz wagi wybranego modelu GGUF."
+      "httpTtsModelHint": "Identyfikator modelu na docelowym serwerze HTTP TTS."
     },
     "displayMeta": {
       "deeplDesc": "Profesjonalny tłumacz neuronowy wspierający darmowe konta Free (:fx) oraz plany DeepL Pro.",
@@ -4443,8 +4424,7 @@
       "pocketDesc": "Ultralekki neuronowy generator mowy offline o minimalnym zużyciu zasobów pamięciowych.",
       "openaiTtsDesc": "Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd).",
       "httpTtsTitle": "Własny serwer HTTP TTS (Kokoro / Coqui / OpenAI)",
-      "httpTtsDesc": "Synteza mowy przez lokalny lub zdalny serwer HTTP kompatybilny ze standardem OpenAI Audio.",
-      "localGgufDesc": "Izolowana inferencja GGUF z obsługą Vulkan GPU, Silero VAD v6.2 i streamingiem na żywo."
+      "httpTtsDesc": "Synteza mowy przez lokalny lub zdalny serwer HTTP kompatybilny ze standardem OpenAI Audio."
     }
   },
   "selectionBar": {

@@ -9,8 +9,9 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::{AppSettings, SettingsManager};
+use crate::runtime_models::native_inventory::list_transcribe_cpp_catalog_entries;
 use crate::speech::recordings_history::SpeechRecordingsManager;
-use crate::speech::{CURATED_LOCAL_GGUF_MODELS, SpeechManager};
+use crate::speech::SpeechManager;
 
 const TRAY_ID: &str = "visiglot-tray";
 
@@ -186,40 +187,32 @@ fn build_menu(app: &AppHandle, phase: TrayPhase) -> Result<Menu<tauri::Wry>, Str
         .try_state::<Arc<SettingsManager>>()
         .map(|sm| resolve_engine_models_dir("transcribe", &sm));
     let mut added_models = 0usize;
-    for spec in CURATED_LOCAL_GGUF_MODELS {
-        // Qwen3-ASR is exposed through the audio.cpp catalog entry; skip legacy duplicate here.
-        if spec.id.to_ascii_lowercase().starts_with("qwen3-asr") {
-            continue;
-        }
+    for (backend, model_value, filename) in list_transcribe_cpp_catalog_entries() {
         let installed = models_dir
             .as_ref()
-            .is_some_and(|d| d.join(spec.filename).is_file());
-        let canonical_provider = SpeechManager::canonical_provider_for_gguf_model(spec.id);
+            .is_some_and(|d| d.join(&filename).is_file());
         let active_matches_provider = settings
             .speech
             .active_provider
-            .eq_ignore_ascii_case(canonical_provider)
+            .eq_ignore_ascii_case(&backend)
             && (settings
                 .speech
                 .runtime_model
-                .eq_ignore_ascii_case(spec.id)
+                .eq_ignore_ascii_case(&model_value)
                 || (settings.speech.runtime_model.trim().is_empty()
-                    && (spec.id.eq_ignore_ascii_case(
-                        SpeechManager::runtime_asr_backend(canonical_provider)
+                    && (model_value.eq_ignore_ascii_case(
+                        SpeechManager::runtime_asr_backend(&backend)
                             .map(|b| b.default_model_ref())
                             .unwrap_or(""),
-                    ) || (canonical_provider == "whisper"
-                        && spec.id.contains(&settings.speech.whisper_model_tier)))));
-        let legacy_checked = settings.speech.local_asr_model.eq_ignore_ascii_case(spec.id)
-            && SpeechManager::is_local_gguf_provider(&settings.speech.active_provider);
-        if installed || active_matches_provider || legacy_checked {
-            let checked = active_matches_provider || legacy_checked;
+                    ) || (backend == "whisper"
+                        && model_value.eq_ignore_ascii_case(&settings.speech.whisper_model_tier)))));
+        if installed || active_matches_provider {
             let item = CheckMenuItem::with_id(
                 app,
-                format!("tray_model:{}", spec.id),
-                spec.id,
+                format!("tray_model:{model_value}"),
+                &model_value,
                 true,
-                checked,
+                active_matches_provider,
                 None::<&str>,
             )
             .map_err(|e| e.to_string())?;
@@ -329,7 +322,6 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
             next.speech.active_provider =
                 SpeechManager::canonical_provider_for_gguf_model(model_id).to_string();
             next.speech.runtime_model = model_id.to_string();
-            next.speech.local_asr_model = model_id.to_string();
             let _ = sm.save(next.clone());
             let _ = app.emit("settings-updated-from-backend", next);
             refresh_tray(app);

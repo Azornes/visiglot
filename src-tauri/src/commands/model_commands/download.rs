@@ -503,56 +503,23 @@ pub(super) async fn download_model_impl(
             status.resolved_binary_path = Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
             ("tesseract".to_string(), status)
         }
-        "transcribe" | "local_gguf" | "localgguf" | "local_asr" | "transcribe_cpp" => {
+        "transcribe" | "transcribe_cpp" => {
             let abs_dir = to_clean_abs_path(&dir);
-            let resolved_model_id = if model_id.trim().is_empty() {
-                settings_manager.get().speech.local_asr_model
-            } else {
-                model_id.trim().to_string()
-            };
-
             ensure_transcribe_runtime_assets(
                 client,
                 &abs_dir,
                 &engine,
-                &resolved_model_id,
+                "__runtime__",
                 &app_handle,
             )
             .await?;
 
-            // 3. Download the chosen GGUF ASR model weights + verify SHA-256 (unless only runtime was requested)
-            if resolved_model_id != "__runtime__" {
-                let model_spec = crate::speech::resolve_local_gguf_spec(&resolved_model_id);
-                let target_model = abs_dir.join(model_spec.filename);
-                if !target_model.is_file() {
-                    download_file_with_progress(
-                        client,
-                        model_spec.url,
-                        &target_model,
-                        &engine,
-                        &resolved_model_id,
-                        &app_handle,
-                    )
-                    .await?;
-                    let meta = DownloadMeta {
-                        app_handle: &app_handle,
-                        engine: &engine,
-                        model_id: &resolved_model_id,
-                    };
-                    emit_progress(&meta, model_spec.filename, 0, 0, 99.5, "verifying", None);
-                    if let Err(err) = verify_file_sha256(&target_model, Some(model_spec.sha256)) {
-                        let _ = std::fs::remove_file(&target_model);
-                        return Err(err);
-                    }
-                }
-            }
-
             let status = check_model_status_impl(
                 engine.clone(),
-                resolved_model_id.clone(),
+                "__runtime__".to_string(),
                 settings_manager,
             )?;
-            (resolved_model_id, status)
+            ("__runtime__".to_string(), status)
         }
         "capture2text" | "capture2text_ocr" => {
             let abs_dir = to_clean_abs_path(&dir);
