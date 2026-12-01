@@ -25,12 +25,13 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { Modal } from '../../shared-ui';
+import { Modal, usePathDropTarget } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { solveBlockLayout } from '../../layoutSolver';
 import { downloadTextFile } from '../../utils/download';
+import { loadImageFilesFromPaths } from '../../utils/imageClipboard';
 import {
   prepareTextForTranslation,
   finalizeTranslatedText,
@@ -251,6 +252,23 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
       setSelectedId((prev) => prev || loaded[0].id);
     }
   }, []);
+
+  const { dropRef: nativeDropRef, isDragOver: isNativeDragOver } = usePathDropTarget({
+    disabled: !isOpen || isRunning,
+    priority: 30,
+    onDropPaths: (paths) => {
+      void (async () => {
+        try {
+          const files = await loadImageFilesFromPaths(paths);
+          if (files.length > 0) {
+            await handleAddFiles(files);
+          }
+        } catch (err) {
+          logger.error('BatchOCR', 'Failed to read dropped image paths', err);
+        }
+      })();
+    },
+  });
 
   const lastConsumedFilesRef = useRef<File[] | undefined>(undefined);
 
@@ -547,7 +565,13 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
       icon={<Layers size={16} className="text-[var(--accent)]" />}
       maxWidth="1040px"
     >
-      <div data-testid="batch-ocr-modal" className="flex flex-col gap-3 min-h-[460px] max-h-[74vh]">
+      <div
+        ref={nativeDropRef}
+        data-testid="batch-ocr-modal"
+        className={`flex flex-col gap-3 min-h-[460px] max-h-[74vh] rounded-lg transition-colors ${
+          isNativeDragOver ? 'ring-2 ring-[var(--accent)]/45' : ''
+        }`}
+      >
         {/* Top Action Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
           <div className="flex flex-wrap items-center gap-2">
@@ -717,7 +741,7 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
             }}
             onClick={() => fileInputRef.current?.click()}
             className={`flex-1 min-h-[300px] border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-3 p-6 text-center cursor-pointer transition-colors ${
-              isDragOver
+              isDragOver || isNativeDragOver
                 ? 'border-[var(--accent)] bg-[var(--accent)]/10'
                 : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)]/60'
             }`}

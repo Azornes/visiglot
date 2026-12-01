@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   extractImageFilesFromTransfer,
   isSupportedImageFile,
+  isSupportedImagePath,
   stripDataUrlPrefix,
 } from './imageClipboard.ts';
 
@@ -40,4 +41,11 @@ test('stripDataUrlPrefix removes data URI prefix cleanly', () => {
   assert.equal(stripDataUrlPrefix('data:image/png;base64,AAAA=='), 'AAAA==');
   assert.equal(stripDataUrlPrefix('RAWBASE64'), 'RAWBASE64');
   assert.equal(stripDataUrlPrefix(''), '');
+});
+
+test('isSupportedImagePath checks supported image file extensions case-insensitively', () => {
+  assert.equal(isSupportedImagePath('C:\\Users\\test\\shot.PNG'), true);
+  assert.equal(isSupportedImagePath('/tmp/comic/page01.webp'), true);
+  assert.equal(isSupportedImagePath('C:\\audio\\clip.mp3'), false);
+  assert.equal(isSupportedImagePath('  '), false);
 });

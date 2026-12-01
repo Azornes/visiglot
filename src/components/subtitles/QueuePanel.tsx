@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Play, Square, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { markDropEventHandled, usePathDropTarget } from '../../shared-ui';
 import type { QueueItem } from '../../types';
 import { isSupportedSubtitleOrVideoPath, isDragEventWithFiles } from '../../services/subtitleOperations';
 
@@ -28,6 +29,16 @@ export const QueuePanel = ({
   const { t } = useTranslation();
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
+  const { dropRef, isDragOver: isNativeDragOver } = usePathDropTarget({
+    priority: 20,
+    onDropPaths: (paths) => {
+      const supported = paths.filter((p) => isSupportedSubtitleOrVideoPath(p));
+      if (supported.length > 0) {
+        onAddFiles(supported);
+      }
+    },
+  });
+
   const handleDragOver = (e: React.DragEvent) => {
     if (!isDragEventWithFiles(e.dataTransfer?.types, e.dataTransfer?.items)) return;
     e.preventDefault();
@@ -42,6 +53,7 @@ export const QueuePanel = ({
   const handleDrop = (e: React.DragEvent) => {
     if (!isDragEventWithFiles(e.dataTransfer?.types, e.dataTransfer?.items)) return;
     e.preventDefault();
+    e.stopPropagation();
     setIsDraggingOver(false);
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
@@ -54,18 +66,22 @@ export const QueuePanel = ({
         }
       }
       if (paths.length > 0) {
+        markDropEventHandled(e.nativeEvent);
         onAddFiles(paths);
       }
     }
   };
 
+  const isQueueDragActive = isDraggingOver || isNativeDragOver;
+
   return (
     <div
+      ref={dropRef}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={`bg-[var(--bg-card)] border-b transition ${
-        isDraggingOver ? 'border-[var(--accent)] shadow-lg' : 'border-[var(--border)]'
+        isQueueDragActive ? 'border-[var(--accent)] shadow-lg ring-1 ring-[var(--accent)]/35' : 'border-[var(--border)]'
       }`}
       style={{ padding: '0', overflow: 'hidden' }}
     >

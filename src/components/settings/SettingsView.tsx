@@ -230,15 +230,20 @@ export const SettingsView = memo(({
   const activeTab = activeTabProp ?? localActiveTab;
   const pluginSubTab = pluginSubTabProp ?? localPluginSubTab;
   const selectedPluginKey = selectedPluginKeyProp !== undefined ? selectedPluginKeyProp : localSelectedPluginKey;
-  const { visitedTabs: visitedSettingsTabs, prefetchTab: prefetchSettingsTab } =
-    useLazyTabCache<SettingsTabId>({
-      activeTab,
-      loaders: SETTINGS_TAB_PREFETCH_LOADERS,
-      idleOrder: SETTINGS_IDLE_PREFETCH_ORDER,
-      idleStartDelayMs: 300,
-      fallbackStepDelayMs: 150,
-      prefetchedCache: prefetchedSettingsTabs,
-    });
+  const {
+    visitedTabs: visitedSettingsTabs,
+    prefetchTab: prefetchSettingsTab,
+    renderedTab: renderedSettingsTab,
+    isTabPending: isSettingsTabPending,
+  } = useLazyTabCache<SettingsTabId>({
+    activeTab,
+    loaders: SETTINGS_TAB_PREFETCH_LOADERS,
+    idleOrder: SETTINGS_IDLE_PREFETCH_ORDER,
+    idleStartDelayMs: 300,
+    fallbackStepDelayMs: 150,
+    prefetchedCache: prefetchedSettingsTabs,
+    mountDelayMs: 65,
+  });
 
   const navigateSettingsView = useCallback(
     (next: {
@@ -325,7 +330,7 @@ export const SettingsView = memo(({
   const loadedSystemFontsRef = useRef(false);
 
   useEffect(() => {
-    if (activeTab !== 'appearance' || loadedSystemFontsRef.current) return;
+    if (renderedSettingsTab !== 'appearance' || loadedSystemFontsRef.current) return;
     loadedSystemFontsRef.current = true;
     let cancelled = false;
     api
@@ -352,7 +357,7 @@ export const SettingsView = memo(({
     return () => {
       cancelled = true;
     };
-  }, [activeTab]);
+  }, [renderedSettingsTab]);
 
   const [isPluginLogViewerOpen, setIsPluginLogViewerOpen] = useState(false);
   const [pluginLogsFilter, setPluginLogsFilter] = useState('');
@@ -768,7 +773,7 @@ export const SettingsView = memo(({
   const loadedGrokProfileRef = useRef(false);
 
   useEffect(() => {
-    if ((activeTab !== 'translation' && activeTab !== 'llm') || loadedGrokProfileRef.current) {
+    if ((renderedSettingsTab !== 'translation' && renderedSettingsTab !== 'llm') || loadedGrokProfileRef.current) {
       return;
     }
     loadedGrokProfileRef.current = true;
@@ -784,7 +789,7 @@ export const SettingsView = memo(({
     return () => {
       cancelled = true;
     };
-  }, [activeTab]);
+  }, [renderedSettingsTab]);
 
   const handleCopyGrokProfile = async () => {
     if (!autoDetectedGrokProfile) return;
@@ -865,7 +870,6 @@ export const SettingsView = memo(({
   } | null>(null);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [showApiKey, setShowApiKey] = useState(false);
 
   const handleTestLlmConnection = async () => {
     setLlmTesting(true);
@@ -1395,7 +1399,9 @@ export const SettingsView = memo(({
 
   return (
     <>
-      <SettingsLayout<SettingsTabId>
+      <div className="relative flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+        {isSettingsTabPending && <div className="tab-transition-indicator" aria-hidden="true" />}
+        <SettingsLayout<SettingsTabId>
         title={t('settings.pageTitle', { defaultValue: 'Settings' })}
         navGroups={navGroups}
         activeTab={activeTab}
@@ -1453,7 +1459,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('general')}
-          active={activeTab === 'general'}
+          active={renderedSettingsTab === 'general'}
           fallback={tabFallback}
         >
           <GeneralSettingsTab
@@ -1469,7 +1475,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('appearance')}
-          active={activeTab === 'appearance'}
+          active={renderedSettingsTab === 'appearance'}
           useSuspense={false}
         >
             <AppearanceSettingsSection
@@ -1546,7 +1552,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('hotkeys')}
-          active={activeTab === 'hotkeys'}
+          active={renderedSettingsTab === 'hotkeys'}
           useSuspense={false}
         >
             <HotkeysSettingsSection
@@ -1613,7 +1619,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('ocr')}
-          active={activeTab === 'ocr'}
+          active={renderedSettingsTab === 'ocr'}
           fallback={tabFallback}
         >
           <OcrSettingsTab
@@ -1636,7 +1642,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('translation')}
-          active={activeTab === 'translation'}
+          active={renderedSettingsTab === 'translation'}
           fallback={tabFallback}
         >
           <TranslationSettingsTab
@@ -1669,14 +1675,12 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('llm')}
-          active={activeTab === 'llm'}
+          active={renderedSettingsTab === 'llm'}
           fallback={tabFallback}
         >
           <LlmSettingsTab
             formData={formData}
             llmPresetSelectGroups={llmPresetSelectGroups}
-            showApiKey={showApiKey}
-            onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
             fetchingModels={fetchingModels}
             llmTesting={llmTesting}
             llmTestResult={llmTestResult}
@@ -1705,7 +1709,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('speech')}
-          active={activeTab === 'speech'}
+          active={renderedSettingsTab === 'speech'}
           fallback={tabFallback}
         >
           <SpeechSettingsTab
@@ -1738,7 +1742,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('tts')}
-          active={activeTab === 'tts'}
+          active={renderedSettingsTab === 'tts'}
           fallback={tabFallback}
         >
           <TtsSettingsTab
@@ -1765,7 +1769,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('models')}
-          active={activeTab === 'models'}
+          active={renderedSettingsTab === 'models'}
           fallback={tabFallback}
         >
           <ModelCenterTab
@@ -1785,7 +1789,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('subtitles')}
-          active={activeTab === 'subtitles'}
+          active={renderedSettingsTab === 'subtitles'}
           fallback={tabFallback}
         >
           <SubtitlesSettingsTab
@@ -1798,7 +1802,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('plugins')}
-          active={activeTab === 'plugins'}
+          active={renderedSettingsTab === 'plugins'}
           fallback={tabFallback}
         >
           <PluginsSettingsTab
@@ -1858,7 +1862,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('diagnostics')}
-          active={activeTab === 'diagnostics'}
+          active={renderedSettingsTab === 'diagnostics'}
           useSuspense={false}
         >
           <DiagnosticsSettingsSection
@@ -1874,7 +1878,7 @@ export const SettingsView = memo(({
 
         <KeepAliveTabPanel
           mounted={visitedSettingsTabs.has('about')}
-          active={activeTab === 'about'}
+          active={renderedSettingsTab === 'about'}
           useSuspense={false}
         >
           <AboutSettingsSection
@@ -1923,6 +1927,7 @@ export const SettingsView = memo(({
           />
         </KeepAliveTabPanel>
       </SettingsLayout>
+      </div>
 
       {showLanguagePresetsModal && (
         <Suspense fallback={null}>

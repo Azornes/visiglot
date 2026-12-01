@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { memo, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Check,
   AlertCircle,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useClipboard, useVirtualList, soundEffects } from '../../shared-ui';
+import { useLazyTooltip } from '../../hooks/useLazyTooltip';
 import type { SubtitleEntry } from '../../types';
 import {
   cleanSubtitleResponseText,
@@ -49,6 +50,70 @@ function countNewlineRows(text: string): number {
   }
   return count;
 }
+
+interface ManualInputLeftRowProps {
+  entry: SubtitleEntry;
+  idx: number;
+  isEven: boolean;
+  isProbableDrift: boolean;
+  shortStartTime: string;
+  flatOrig: string;
+  probableGapTooltip: string;
+  probableGapBadge: string;
+  onRowClick: (idx: number) => void;
+}
+
+const ManualInputLeftRow = memo(
+  ({
+    entry,
+    idx,
+    isEven,
+    isProbableDrift,
+    shortStartTime,
+    flatOrig,
+    probableGapTooltip,
+    probableGapBadge,
+    onRowClick,
+  }: ManualInputLeftRowProps) => {
+    const rowTooltipRef = useLazyTooltip<HTMLDivElement>(true, () => {
+      return `#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}${
+        isProbableDrift ? `\n⚠️ ${probableGapTooltip}` : ''
+      }`;
+    });
+
+    return (
+      <div
+        ref={rowTooltipRef}
+        data-tooltip-lazy="1"
+        data-row-idx={idx}
+        onClick={() => onRowClick(idx)}
+        style={{ contain: 'layout style' }}
+        className={`h-6 flex items-center px-2 whitespace-pre cursor-pointer ${
+          isProbableDrift
+            ? 'bg-amber-500/15 border-l-2 border-amber-500'
+            : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
+        }`}
+      >
+        <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
+          {idx + 1}.
+        </span>
+        <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
+          {shortStartTime}
+        </span>
+        {isProbableDrift && (
+          <span
+            className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 mr-1.5 select-none shrink-0"
+            title={probableGapTooltip}
+          >
+            <AlertTriangle size={10} />
+            <span>{probableGapBadge}</span>
+          </span>
+        )}
+        <span className="text-[var(--fg)] pr-4">{flatOrig}</span>
+      </div>
+    );
+  }
+);
 
 export const ManualInputDialog = ({
   chunk,
@@ -494,37 +559,18 @@ export const ManualInputDialog = ({
       const flatOrig = flattenedOriginals[idx];
 
       return (
-        <div
+        <ManualInputLeftRow
           key={entry.index}
-          data-row-idx={idx}
-          onClick={() => handleLeftLineClick(idx)}
-          style={{ contain: 'layout style' }}
-          className={`h-6 flex items-center px-2 whitespace-pre cursor-pointer ${
-            isProbableDrift
-              ? 'bg-amber-500/15 border-l-2 border-amber-500'
-              : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
-          }`}
-          title={`#${idx + 1} (${entry.start_time} - ${entry.end_time})\n${entry.original_text}${
-            isProbableDrift ? `\n⚠️ ${probableGapTooltip}` : ''
-          }`}
-        >
-          <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
-            {idx + 1}.
-          </span>
-          <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
-            {shortStartTime}
-          </span>
-          {isProbableDrift && (
-            <span
-              className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 mr-1.5 select-none shrink-0"
-              title={probableGapTooltip}
-            >
-              <AlertTriangle size={10} />
-              <span>{probableGapBadge}</span>
-            </span>
-          )}
-          <span className="text-[var(--fg)] pr-4">{flatOrig}</span>
-        </div>
+          entry={entry}
+          idx={idx}
+          isEven={isEven}
+          isProbableDrift={isProbableDrift}
+          shortStartTime={shortStartTime}
+          flatOrig={flatOrig}
+          probableGapTooltip={probableGapTooltip}
+          probableGapBadge={probableGapBadge}
+          onRowClick={handleLeftLineClick}
+        />
       );
     });
   }, [

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff, AlertCircle, RotateCcw, FolderOpen } from 'lucide-react';
+import React from 'react';
+import { AlertCircle, RotateCcw, FolderOpen } from 'lucide-react';
 import type { AppSettings, PluginDescriptor, ModelStatus, ModelDownloadProgress } from '../../types';
-import { PathInput } from '../../shared-ui';
+import { PathInput, SecretInput } from '../../shared-ui';
 import { ModelStatusCard } from './ModelStatusCard';
 import { EngineStatusBanner } from './ActiveEngineConfigCard';
 import {
@@ -51,11 +51,6 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
   footer,
 }) => {
   const { t } = useTranslation();
-  const [showSecretMap, setShowSecretMap] = useState<Record<string, boolean>>({});
-
-  const toggleShowSecret = (fieldId: string) => {
-    setShowSecretMap((prev) => ({ ...prev, [fieldId]: !prev[fieldId] }));
-  };
 
   const renderValidationError = (errKey: string | null): string | null => {
     if (!errKey) return null;
@@ -219,7 +214,6 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
       {/* 2. Parameter Rows */}
       {remainingFields.map((field) => {
         const val = getPluginFieldValue(pluginId, field.id, formData);
-        const showSecret = showSecretMap[field.id] || false;
         const errorKey = validatePluginField(field, val);
         const errorMsg = renderValidationError(errorKey);
         const hasError = Boolean(errorMsg);
@@ -297,23 +291,12 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
             )}
 
             {field.type === 'secret' && (
-              <div className="relative">
-                <input
-                  type={showSecret ? 'text' : 'password'}
-                  value={String(val || '')}
-                  onChange={(e) => onUpdateField(field.id, e.target.value)}
-                  placeholder={field.placeholder}
-                  className={`form-input text-xs w-full pr-8 font-mono bg-[var(--control-bg)] border ${borderClass} rounded px-2.5 py-1.5`}
-                />
-                <button
-                  type="button"
-                  onClick={() => toggleShowSecret(field.id)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer transition-colors"
-                  title={showSecret ? t('common.hide', { defaultValue: 'Hide' }) : t('common.show', { defaultValue: 'Show' })}
-                >
-                  {showSecret ? <EyeOff size={13} /> : <Eye size={13} />}
-                </button>
-              </div>
+              <SecretInput
+                value={String(val || '')}
+                onChange={(newSecret) => onUpdateField(field.id, newSecret)}
+                placeholder={field.placeholder}
+                ariaLabel={field.label}
+              />
             )}
 
             {field.type === 'file_path' && (

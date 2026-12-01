@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { FolderOpen, FolderPlus, Plus, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { PathInput, SettingRow } from '../../shared-ui';
+import { PathInput, SettingRow, usePathDropTarget } from '../../shared-ui';
 import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 
@@ -45,6 +45,17 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
 }) => {
   const { t } = useTranslation();
   const [manualDirInput, setManualDirInput] = useState('');
+
+  const {
+    dropRef: extraDirsDropRef,
+    isDragOver: isExtraDirsDragOver,
+    dragProps: extraDirsDragProps,
+  } = usePathDropTarget({
+    priority: 10,
+    onDropPaths: (paths) => {
+      onExtraModelsDirsChange(mergeUniqueFolders(extraModelsDirs, paths));
+    },
+  });
 
   const handleAddManualDirs = () => {
     const parts = manualDirInput
@@ -116,7 +127,12 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
         label={t('settings.extraModelsDirs')}
         description={t('settings.extraModelsDirsDesc')}
         control={
-          <div className="w-full sm:w-96 space-y-1.5">
+          <div
+            ref={extraDirsDropRef}
+            {...extraDirsDragProps}
+            data-drag-over={isExtraDirsDragOver ? 'true' : undefined}
+            className="w-full sm:w-96 space-y-1.5"
+          >
             <input
               type="text"
               value={manualDirInput}
@@ -128,7 +144,11 @@ export const ModelFoldersControl: React.FC<ModelFoldersControlProps> = ({
                 }
               }}
               placeholder={t('settings.extraModelsDirsPlaceholder')}
-              className="form-input text-xs w-full h-[32px] font-mono"
+              className={`form-input text-xs w-full h-[32px] font-mono transition-colors ${
+                isExtraDirsDragOver
+                  ? '!border-[var(--accent)] !ring-2 !ring-[var(--accent)]/35 !bg-[var(--accent)]/10'
+                  : ''
+              }`.trim()}
             />
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button
