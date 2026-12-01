@@ -1493,9 +1493,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                     onClick={() => handleCancelModelDownload(itemKey, activeJob.jobId)}
                                     title={t('modelCenter.cancel')}
                                     aria-label={t('modelCenter.cancel')}
-                                    className="btn-secondary inline-flex items-center justify-center w-7 h-7 p-0 text-[var(--c-errored)]"
+                                    className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0 text-[var(--c-errored)]"
                                   >
-                                    <X size={13} />
+                                    <X size={14} className="shrink-0" />
                                   </button>
                                 ) : isDramaRow ? (
                                   !item.downloaded && (
@@ -1511,12 +1511,12 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                       aria-label={t('modelCenter.downloadDrama3')}
                                       className={`${
                                         item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-                                      } inline-flex items-center justify-center w-7 h-7 p-0`}
+                                      } inline-flex items-center justify-center w-7 h-7 !p-0`}
                                     >
                                       {isDownloadingDrama ? (
-                                        <Loader2 size={13} className="animate-spin" />
+                                        <Loader2 size={14} className="shrink-0 animate-spin" />
                                       ) : (
-                                        <Download size={13} />
+                                        <Download size={14} className="shrink-0" />
                                       )}
                                     </button>
                                   )
@@ -1535,12 +1535,12 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         aria-label={t('modelCenter.downloadAction')}
                                         className={`${
                                           item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-                                        } inline-flex items-center justify-center w-7 h-7 p-0`}
+                                        } inline-flex items-center justify-center w-7 h-7 !p-0`}
                                       >
                                         {actionBusyKey === `dl-${itemKey}` ? (
-                                          <Loader2 size={13} className="animate-spin" />
+                                          <Loader2 size={14} className="shrink-0 animate-spin" />
                                         ) : (
-                                          <Download size={13} />
+                                          <Download size={14} className="shrink-0" />
                                         )}
                                       </button>
                                     )}
@@ -1551,14 +1551,14 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         disabled={actionBusyKey === `vram-${itemKey}`}
                                         title={item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
                                         aria-label={item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
-                                        className="btn-secondary inline-flex items-center justify-center w-7 h-7 p-0"
+                                        className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0"
                                       >
                                         {actionBusyKey === `vram-${itemKey}` ? (
-                                          <Loader2 size={13} className="animate-spin" />
+                                          <Loader2 size={14} className="shrink-0 animate-spin" />
                                         ) : item.loaded ? (
-                                          <Square size={12} />
+                                          <Square size={12} className="shrink-0" />
                                         ) : (
-                                          <Play size={13} />
+                                          <Play size={14} className="shrink-0" />
                                         )}
                                       </button>
                                     )}
@@ -1569,9 +1569,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         disabled={actionBusyKey === `del-${itemKey}`}
                                         title={t('modelCenter.deleteAction')}
                                         aria-label={t('modelCenter.deleteAction')}
-                                        className="btn-secondary inline-flex items-center justify-center w-7 h-7 p-0 text-[var(--c-errored)]"
+                                        className="btn-secondary inline-flex items-center justify-center w-7 h-7 !p-0 text-[var(--c-errored)]"
                                       >
-                                        <Trash2 size={13} />
+                                        <Trash2 size={14} className="shrink-0" />
                                       </button>
                                     )}
                                   </>
