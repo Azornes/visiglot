@@ -1,5 +1,6 @@
 import React from 'react';
-import { formatDate, formatRelativeTime } from '../../i18n';
+import { formatDate, formatRelativeTime, parseFlexibleDate } from '../../i18n';
+import { escapeRegExp } from '../../utils/textFormat';
 
 export function getTextStats(text: string): { words: number; chars: number } {
   const trimmed = text.trim();
@@ -9,30 +10,10 @@ export function getTextStats(text: string): { words: number; chars: number } {
   return { words, chars };
 }
 
-export function parseCustomDate(raw: string): Date | null {
-  if (!raw) return null;
-  const dmyMatch = raw.match(
-    /^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[,\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/
-  );
-  if (dmyMatch) {
-    const [, d, m, y, h, min, s] = dmyMatch;
-    const date = new Date(
-      Number(y),
-      Number(m) - 1,
-      Number(d),
-      Number(h || 0),
-      Number(min || 0),
-      Number(s || 0)
-    );
-    if (!isNaN(date.getTime())) return date;
-  }
-  const fallback = new Date(raw);
-  return isNaN(fallback.getTime()) ? null : fallback;
-}
-
 export function isToday(raw: string): boolean {
-  const d = parseCustomDate(raw);
-  if (!d) return false;
+  if (!raw) return false;
+  const d = parseFlexibleDate(raw);
+  if (isNaN(d.getTime())) return false;
   const now = new Date();
   return (
     d.getDate() === now.getDate() &&
@@ -42,8 +23,8 @@ export function isToday(raw: string): boolean {
 }
 
 export function formatTimestamp(raw: string, locale: string): { formatted: string; relative: string } {
-  const d = parseCustomDate(raw);
-  if (!d) {
+  const d = raw ? parseFlexibleDate(raw) : new Date(NaN);
+  if (isNaN(d.getTime())) {
     return { formatted: raw, relative: '' };
   }
 
@@ -67,7 +48,7 @@ export function formatTimestamp(raw: string, locale: string): { formatted: strin
 export function highlightMatch(text: string, query: string): React.ReactNode {
   if (!query || !query.trim()) return text;
   const trimmed = query.trim();
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = escapeRegExp(trimmed);
   const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
 
   return parts.map((part, i) =>

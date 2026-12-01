@@ -145,11 +145,12 @@ mod tests {
         "#;
 
         let res = engine
-            .execute_recognize(
+            .execute_recognize_with_config(
                 script.to_string(),
                 "b64data".to_string(),
                 "pl".to_string(),
                 client,
+                None,
             )
             .await;
         assert!(res.is_ok());

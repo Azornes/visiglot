@@ -1,4 +1,5 @@
 import type { Rect } from '../types/index.ts';
+import { escapeRegExp } from '../utils/textFormat.ts';
 
 export interface OcrLineLike {
   text: string;
@@ -1396,7 +1397,7 @@ export function matchesTermBoundary(
 
   for (const rawAlt of alts) {
     const alt = rawAlt.toLowerCase();
-    const escaped = alt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegExp(alt);
     const startsWithWord = /^[\p{L}\p{N}]/u.test(alt);
     const endsWithWord = /[\p{L}\p{N}]$/u.test(alt);
     const isSinglePureLetterStem = !exactWord && alt.length >= 4 && /^\p{L}+$/u.test(alt);

@@ -292,103 +292,6 @@ impl PpOcrV6Plugin {
             _ => ("ppocrv6_small_det.onnx", "ppocrv6_small_rec.onnx"),
         }
     }
-
-    /// Dekodowanie CTC (Connectionist Temporal Classification) z logitów na tekst
-    pub fn ctc_decode(indices: &[usize], dictionary: &[String]) -> String {
-        let mut result = String::new();
-        let mut last_idx: Option<usize> = None;
-
-        for &idx in indices {
-            // Indeks 0 jest tokenem blank (pustym) w PaddleOCR
-            if idx == 0 {
-                last_idx = None;
-                continue;
-            }
-
-            // Pomijamy powtórzenia tego samego znaku bez blanka pomiędzy
-            if Some(idx) != last_idx {
-                // Słownik indeksowany jest od 1 (bo 0 to blank)
-                if idx > 0 && idx - 1 < dictionary.len() {
-                    result.push_str(&dictionary[idx - 1]);
-                }
-                last_idx = Some(idx);
-            }
-        }
-
-        result
-    }
-
-    /// Pomocnicze wbudowane klucze znaków dla fallbacku (podstawowe litery łacińskie, cyfry i interpunkcja)
-    pub fn get_default_dictionary() -> Vec<String> {
-        let chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZąćęłńóśźżĄĆĘŁŃÓŚŹŻ.,!?:;\"'()[]{}<>-+=*/\\_$%&@#~`^ \n";
-        chars.chars().map(|c| c.to_string()).collect()
-    }
-
-    /// Sortowanie i łączenie ramek detekcji w wiersze
-    pub fn cluster_boxes_into_lines(mut boxes: Vec<(i32, i32, u32, u32, String)>) -> Vec<DetectedLine> {
-        if boxes.is_empty() {
-            return Vec::new();
-        }
-
-        // Sortujemy najpierw po pozycji pionowej Y
-        boxes.sort_by_key(|b| b.1);
-
-        let mut lines: Vec<DetectedLine> = Vec::new();
-
-        for b in boxes {
-            let (bx, by, bw, bh, text) = b;
-            let word = DetectedWord {
-                text: text.clone(),
-                x: bx,
-                y: by,
-                width: bw,
-                height: bh,
-            };
-
-            // Sprawdzamy czy pasuje do istniejącej linii (bliskość pionowa Y z tolerancją połowy wysokości wiersza)
-            let mut matched = false;
-            for line in &mut lines {
-                let vertical_diff = (line.y - by).abs();
-                let avg_height = ((line.height + bh) / 2).max(1) as i32;
-
-                if vertical_diff <= avg_height / 2 {
-                    // Ten sam wiersz
-                    line.words.push(word.clone());
-                    line.words.sort_by_key(|w| w.x);
-
-                    // Aktualizacja granic wiersza
-                    let min_x = line.words.iter().map(|w| w.x).min().unwrap_or(line.x);
-                    let max_x = line.words.iter().map(|w| w.x + w.width as i32).max().unwrap_or(line.x + line.width as i32);
-                    let min_y = line.words.iter().map(|w| w.y).min().unwrap_or(line.y);
-                    let max_y = line.words.iter().map(|w| w.y + w.height as i32).max().unwrap_or(line.y + line.height as i32);
-
-                    line.x = min_x;
-                    line.y = min_y;
-                    line.width = (max_x - min_x).max(1) as u32;
-                    line.height = (max_y - min_y).max(1) as u32;
-                    line.text = line.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
-
-                    matched = true;
-                    break;
-                }
-            }
-
-            if !matched {
-                lines.push(DetectedLine {
-                    text: text.clone(),
-                    x: bx,
-                    y: by,
-                    width: bw,
-                    height: bh,
-                    words: vec![word],
-                });
-            }
-        }
-
-        // Sortujemy wiersze ostatecznie z góry na dół
-        lines.sort_by_key(|l| l.y);
-        lines
-    }
 }
 
 impl OcrEngine for PpOcrV6Plugin {
@@ -515,30 +418,6 @@ pub fn get_library() -> PluginModule_Ref {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_ctc_decode_skips_blanks_and_duplicates() {
-        let dict = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        // 0 = blank, 1 = 'a', 2 = 'b', 3 = 'c'
-        let indices = vec![0, 1, 1, 0, 2, 2, 3, 0];
-        let decoded = PpOcrV6Plugin::ctc_decode(&indices, &dict);
-        assert_eq!(decoded, "abc");
-    }
-
-    #[test]
-    fn test_cluster_boxes_into_lines() {
-        let boxes = vec![
-            (10, 20, 50, 15, "Witaj".to_string()),
-            (70, 22, 60, 15, "świecie".to_string()),
-            (15, 60, 100, 15, "Kolejna linia".to_string()),
-        ];
-
-        let lines = PpOcrV6Plugin::cluster_boxes_into_lines(boxes);
-        assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0].text, "Witaj świecie");
-        assert_eq!(lines[0].words.len(), 2);
-        assert_eq!(lines[1].text, "Kolejna linia");
-    }
 
     #[test]
     fn test_plugin_init_and_tier_selection() {

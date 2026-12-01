@@ -102,7 +102,7 @@ export async function createCompressedThumbnailDataUrl(
   });
 }
 
-function hasIndexedDb(): boolean {
+export function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined' && indexedDB !== null;
 }
 

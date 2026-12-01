@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../types/index.ts';
-import { generateStableId } from './persistentStore.ts';
+import { generateStableId, hasIndexedDb } from './persistentStore.ts';
 
 export interface ChatThread {
   id: string;
@@ -27,10 +27,6 @@ const CHAT_IDB_KEY = 'all_threads';
 export const MAX_PERSISTENT_CHAT_THREADS = 120;
 
 const memoryChatFallback = new Map<string, ChatThread[]>();
-
-function hasIndexedDb(): boolean {
-  return typeof indexedDB !== 'undefined' && indexedDB !== null;
-}
 
 function openChatDb(): Promise<IDBDatabase | null> {
   if (!hasIndexedDb()) return Promise.resolve(null);

@@ -12,7 +12,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { useTranslation } from '../../i18n';
+import { formatDate, useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import {
   ConfirmModal,
@@ -38,14 +38,6 @@ function formatDurationMs(ms: number): string {
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
   return mins > 0 ? `${mins}m ${secs}s` : `${(ms / 1000).toFixed(1)}s`;
-}
-
-function formatTimestamp(ms: number, locale: string): string {
-  try {
-    return new Date(ms).toLocaleString(locale);
-  } catch {
-    return new Date(ms).toLocaleString();
-  }
 }
 
 export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
@@ -312,7 +304,18 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fg-dim)]">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-[var(--fg-heading)]">
-                          {formatTimestamp(entry.timestamp_ms, i18n.language)}
+                          {formatDate(
+                            entry.timestamp_ms,
+                            {
+                              year: 'numeric',
+                              month: '2-digit',
+                              day: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            },
+                            i18n.language
+                          )}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)]">
                           {entry.provider}
