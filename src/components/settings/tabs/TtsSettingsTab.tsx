@@ -728,83 +728,88 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
       </SettingSection>
 
       <SettingSection title={t('settings.ttsTestSection')}>
-        <SettingRow
-          label={t('settings.ttsSampleTextLabel')}
-          description={t('settings.ttsSampleTextDesc')}
-          control={
+        <div className="p-4 space-y-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch gap-2">
             <input
               type="text"
               value={ttsTestText}
               onChange={(e) => onTtsTestTextChange(e.target.value)}
               placeholder={t('settings.ttsSampleTextPlaceholder')}
-              className="form-input text-xs w-64 sm:w-72"
+              aria-label={t('settings.ttsSampleTextLabel')}
+              className="form-input text-xs flex-1 min-w-0"
             />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsLivePreviewLabel')}
-          description={t('settings.ttsLivePreviewDesc')}
-          control={
             <button
               type="button"
               onClick={onToggleTtsTest}
-              className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+              className={`btn-secondary text-xs !px-4 !py-2 sm:!py-0 shrink-0 flex items-center justify-center gap-1.5 ${
                 isTestingTts ? 'border-teal-400 text-teal-400 animate-pulse' : ''
               }`}
             >
               {isTestingTts ? <Square size={13} /> : <Play size={13} />}
               <span>{isTestingTts ? t('settings.ttsStopPreviewBtn') : t('settings.ttsStartPreviewBtn')}</span>
             </button>
-          }
-        />
+          </div>
+          <p className="text-[11px] text-[var(--fg-dim)]">
+            {t('settings.ttsLivePreviewDesc')}
+          </p>
 
-        {ttsFeedback && (
-          <div
-            className={`p-3 rounded-md border text-xs mt-2 ${
-              ttsFeedback.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
-          >
-            <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
-            <div>{ttsFeedback.message}</div>
-            {ttsFeedback.action ? (
-              <button
-                type="button"
-                onClick={ttsFeedback.action.onClick}
-                className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-              >
-                {ttsFeedback.action.label}
-              </button>
-            ) : (
-              ttsFeedback.type === 'error' &&
-              onOpenModelCenter &&
-              mcStatus.descriptor && (
+          {ttsFeedback && (
+            <div
+              className={`p-3 rounded-md border text-xs ${
+                ttsFeedback.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-red-500/10 border-red-500/30 text-red-300'
+              }`}
+            >
+              <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
+              <div>{ttsFeedback.message}</div>
+              {ttsFeedback.action ? (
                 <button
                   type="button"
-                  onClick={onOpenModelCenter}
-                  className="btn-secondary !py-1 !px-2 mt-2 text-xs inline-flex items-center gap-1.5"
+                  onClick={ttsFeedback.action.onClick}
+                  className="btn-secondary !py-1 !px-2 mt-2 text-xs"
                 >
-                  <HardDrive size={12} />
-                  <span>{t('settings.openModelCenterBtn')}</span>
+                  {ttsFeedback.action.label}
                 </button>
-              )
-            )}
-          </div>
-        )}
+              ) : (
+                ttsFeedback.type === 'error' &&
+                onOpenModelCenter &&
+                mcStatus.descriptor && (
+                  <button
+                    type="button"
+                    onClick={onOpenModelCenter}
+                    className="btn-secondary !py-1 !px-2 mt-2 text-xs inline-flex items-center gap-1.5"
+                  >
+                    <HardDrive size={12} />
+                    <span>{t('settings.openModelCenterBtn')}</span>
+                  </button>
+                )
+              )}
+            </div>
+          )}
+        </div>
       </SettingSection>
 
       {/* Voice Cloning & Speech Style (Contextual Collapsible) */}
       <CollapsibleCard
-        title={t('settings.ttsCloningSectionTitle')}
-        tooltipText={`${t('settings.ttsCloningHintTitle')}: ${t('settings.ttsCloningHintDesc')}`}
+        title={
+          supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())
+            ? t('settings.ttsCloningSectionTitle')
+            : t('settings.ttsStyleSectionTitle')
+        }
+        tooltipText={
+          supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())
+            ? `${t('settings.ttsCloningHintTitle')}: ${t('settings.ttsCloningHintDesc')}`
+            : undefined
+        }
         icon={<Sparkles size={15} className="text-[var(--accent)] shrink-0" />}
         badge={
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-medium">
             {formData.tts.reference_audio_path?.trim()
               ? formData.tts.reference_audio_path.split(/[/\\]/).pop()
-              : t('settings.ttsCloningSectionBadge')}
+              : supportsVoiceCloning
+                ? t('settings.ttsCloningSectionBadge')
+                : t('settings.ttsStyleSectionBadge')}
           </span>
         }
         isCollapsed={!isCloningExpanded}
@@ -977,80 +982,79 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
       </CollapsibleCard>
 
       {/* Saved Speaker Voice Profiles */}
-      <SettingSection
-        title={t('settings.ttsVoiceProfilesTitle')}
-        description={t('settings.ttsVoiceProfilesDesc')}
-      >
-        <div className="p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-stretch gap-2 flex-1 min-w-[200px]">
+      <SettingSection title={t('settings.ttsVoiceProfilesTitle')}>
+        <SettingRow
+          label={t('settings.ttsVoiceProfilesTitle')}
+          description={t('settings.ttsVoiceProfilesDesc')}
+          control={
+            <div className="w-full sm:w-80 flex items-stretch gap-1.5">
               <input
                 type="text"
                 value={newProfileName}
                 onChange={(e) => setNewProfileName(e.target.value)}
                 placeholder={t('settings.ttsVoiceProfileNamePlaceholder')}
-                className="form-input text-xs flex-1 max-w-xs"
+                className="form-input text-xs flex-1 min-w-0"
               />
               <button
                 type="button"
                 onClick={handleAddVoiceProfile}
                 disabled={!newProfileName.trim()}
-                className="btn-secondary inline-flex items-center gap-1 text-xs !px-3 !py-0 disabled:opacity-50"
+                className="btn-secondary inline-flex items-center gap-1 text-xs !px-3 !py-0 shrink-0 disabled:opacity-50"
               >
                 <Plus size={12} />
                 <span>{t('settings.ttsAddVoiceProfile')}</span>
               </button>
             </div>
-          </div>
-          {voiceProfiles.length > 0 && (
-            <div className="space-y-1.5 pt-1">
-              {voiceProfiles.map((profile) => (
-                <div
-                  key={profile.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--panel)] text-xs"
-                >
-                  <div className="min-w-0 truncate">
-                    <span className="font-semibold text-[var(--fg-heading)]">{profile.name}</span>
-                    <span className="text-[var(--fg-dim)] ms-2 font-mono">
-                      [{profile.provider}]
+          }
+        />
+        {voiceProfiles.length > 0 && (
+          <div className="px-4 pb-3 pt-1 space-y-1.5 border-t border-[var(--border)]/35">
+            {voiceProfiles.map((profile) => (
+              <div
+                key={profile.id}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--panel)] text-xs"
+              >
+                <div className="min-w-0 truncate">
+                  <span className="font-semibold text-[var(--fg-heading)]">{profile.name}</span>
+                  <span className="text-[var(--fg-dim)] ms-2 font-mono">
+                    [{profile.provider}]
+                  </span>
+                  {profile.reference_audio_path && (
+                    <span className="text-[var(--fg-dim)] ms-2 truncate">
+                      {profile.reference_audio_path}
                     </span>
-                    {profile.reference_audio_path && (
-                      <span className="text-[var(--fg-dim)] ms-2 truncate">
-                        {profile.reference_audio_path}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleApplyVoiceProfile(profile)}
-                      className="btn-secondary !py-0.5 !px-2 text-[11px] inline-flex items-center gap-1"
-                    >
-                      <Check size={11} className="text-[var(--c-working)]" />
-                      <span>{t('common.apply')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingProfile(profile)}
-                      aria-label={t('common.edit')}
-                      className="p-1 rounded text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer"
-                    >
-                      <Edit3 size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveVoiceProfile(profile.id)}
-                      aria-label={t('settings.ttsRemoveVoiceProfile')}
-                      className="p-1 rounded text-[var(--c-errored)] hover:bg-[var(--panel-hover)] cursor-pointer"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleApplyVoiceProfile(profile)}
+                    className="btn-secondary !py-0.5 !px-2 text-[11px] inline-flex items-center gap-1"
+                  >
+                    <Check size={11} className="text-[var(--c-working)]" />
+                    <span>{t('common.apply')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(profile)}
+                    aria-label={t('common.edit')}
+                    className="p-1 rounded text-[var(--accent)] hover:bg-[var(--panel-hover)] cursor-pointer"
+                  >
+                    <Edit3 size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveVoiceProfile(profile.id)}
+                    aria-label={t('settings.ttsRemoveVoiceProfile')}
+                    className="p-1 rounded text-[var(--c-errored)] hover:bg-[var(--panel-hover)] cursor-pointer"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </SettingSection>
 
       <SettingSection title={t('settings.ttsAutomationSection')}>
@@ -1132,7 +1136,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     e.target.value === '' ? null : Number(e.target.value)
                   )
                 }
-                className="form-input text-xs w-56 cursor-pointer"
+                className="form-input text-xs w-full sm:w-64 cursor-pointer"
               >
                 <option value="">{t('settings.runtimeGpuAutoOption')}</option>
                 {cudaGpus
@@ -1175,9 +1179,9 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             description={t('settings.ttsAudiocppBackendDesc')}
             tooltipText={t('settings.ttsCpuExpertLayersHelp')}
             control={
-              <div className="w-full sm:w-56 grid grid-cols-2 gap-2">
+              <div className="w-full sm:w-64 grid grid-cols-2 gap-2 items-end">
                 <label className="flex flex-col gap-0.5 min-w-0">
-                  <span className="text-[10px] text-[var(--fg-dim)]">
+                  <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
                     {t('settings.ttsAudiocppBackendShortLabel')}
                   </span>
                   <select
@@ -1191,7 +1195,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                   </select>
                 </label>
                 <label className="flex flex-col gap-0.5 min-w-0">
-                  <span className="text-[10px] text-[var(--fg-dim)]">
+                  <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
                     {t('settings.ttsCpuExpertLayersShortLabel')}
                   </span>
                   <input
