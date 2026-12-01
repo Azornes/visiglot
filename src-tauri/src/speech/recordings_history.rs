@@ -5,7 +5,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -34,13 +33,6 @@ pub struct SpeechRecordingsManager {
     audio_dir: PathBuf,
     index_path: PathBuf,
     state: Mutex<RecordingsIndex>,
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
 }
 
 impl SpeechRecordingsManager {
@@ -86,7 +78,7 @@ impl SpeechRecordingsManager {
 
     fn apply_retention_locked(&self, idx: &mut RecordingsIndex, retention: &str) {
         let rule = retention.trim().to_ascii_lowercase();
-        let now = now_ms();
+        let now = crate::runtime_utils::unix_timestamp_ms();
         let cutoff_ms: Option<u64> = match rule.as_str() {
             "3d" => Some(now.saturating_sub(3 * 24 * 3600 * 1000)),
             "14d" => Some(now.saturating_sub(14 * 24 * 3600 * 1000)),
@@ -141,7 +133,7 @@ impl SpeechRecordingsManager {
         }
 
         let id = Uuid::new_v4().to_string();
-        let ts = now_ms();
+        let ts = crate::runtime_utils::unix_timestamp_ms();
         let ext = audio_ext.trim().trim_start_matches('.');
         let safe_ext = if ext.is_empty() { "wav" } else { ext };
 

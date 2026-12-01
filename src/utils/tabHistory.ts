@@ -1,7 +1,4 @@
-import {
-  MAX_HISTORY_ENTRIES,
-  pushGenericHistory,
-} from '../shared-ui/utils/tabHistory.ts';
+import { MAX_HISTORY_ENTRIES } from '../shared-ui/utils/tabHistory.ts';
 
 export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'benchmarks' | 'history' | 'settings';
 
@@ -34,11 +31,6 @@ export interface NavLocation {
 }
 
 export type NavTarget = AppTab | NavLocation;
-
-export interface TabHistoryState {
-  history: NavLocation[];
-  index: number;
-}
 
 export const MAX_TAB_HISTORY = MAX_HISTORY_ENTRIES;
 
@@ -133,26 +125,4 @@ export function areNavLocationsEqual(a: NavLocation, b: NavLocation): boolean {
     (na.selectedPluginKey ?? null) === (nb.selectedPluginKey ?? null) &&
     (na.subtitlesSubView ?? 'table') === (nb.subtitlesSubView ?? 'table')
   );
-}
-
-export function getCurrentLocation(state: TabHistoryState): NavLocation {
-  return state.history[state.index] ?? { tab: 'ocr' };
-}
-
-export function createInitialTabHistory(initialTarget: NavTarget = 'ocr'): TabHistoryState {
-  return {
-    history: [normalizeNavLocation(initialTarget)],
-    index: 0,
-  };
-}
-
-export function pushTabHistory(state: TabHistoryState, nextTarget: NavTarget): TabHistoryState {
-  if (typeof nextTarget === 'string') {
-    if (!isValidAppTab(nextTarget)) return state;
-  } else if (!nextTarget || !isValidAppTab(nextTarget.tab)) {
-    return state;
-  }
-
-  const nextLoc = normalizeNavLocation(nextTarget);
-  return pushGenericHistory(state, nextLoc, areNavLocationsEqual, MAX_TAB_HISTORY);
 }

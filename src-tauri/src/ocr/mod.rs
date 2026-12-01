@@ -244,6 +244,7 @@ impl OcrEngineManager {
         }
     }
 
+    #[cfg(test)]
     pub fn build_provider(
         engine_id: &str,
         settings: &OcrSettings,
@@ -343,15 +344,6 @@ impl OcrEngineManager {
                 None
             }
         }
-    }
-
-    pub async fn run_ocr_multi(
-        engines: &[String],
-        settings: &OcrSettings,
-        image_bytes: &[u8],
-        lang: &str,
-    ) -> Vec<MultiOcrResult> {
-        Self::run_ocr_multi_for_app(None, engines, settings, image_bytes, lang).await
     }
 
     pub async fn run_ocr_multi_for_app(
