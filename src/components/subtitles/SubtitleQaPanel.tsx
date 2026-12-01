@@ -10,7 +10,12 @@ import {
   Scissors,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import type { SubtitleQaIssue, SubtitleQaKind, SubtitleQaSummary } from '../../services/subtitleQa';
+import {
+  describeSubtitleQaIssue,
+  type SubtitleQaIssue,
+  type SubtitleQaKind,
+  type SubtitleQaSummary,
+} from '../../services/subtitleQa';
 
 export interface SubtitleQaPanelProps {
   summary: SubtitleQaSummary;
@@ -73,44 +78,7 @@ export const SubtitleQaPanel: React.FC<SubtitleQaPanelProps> = ({
     }
   };
 
-  const describeIssue = (issue: SubtitleQaIssue): string => {
-    switch (issue.kind) {
-      case 'batch_artifact':
-        return t('subtitles.qaDescBatch', { prefix: issue.detail || '1.' });
-      case 'tag_mismatch':
-        return issue.detail
-          ? t('subtitles.qaDescTagMissing', { tag: issue.detail })
-          : t('subtitles.qaDescTagMismatch');
-      case 'high_cps':
-        return t('subtitles.qaDescHighCps', {
-          cps: issue.metricValue ?? 0,
-          limit: issue.limitValue ?? 22,
-        });
-      case 'long_line':
-        return t('subtitles.qaDescLongLine', {
-          len: issue.metricValue ?? 0,
-          limit: issue.limitValue ?? 42,
-        });
-      case 'untranslated':
-        return t('subtitles.qaDescUntranslated');
-      case 'timing_overlap':
-        return t('subtitles.qaDescTimingOverlap', { ms: issue.metricValue ?? 0 });
-      case 'timing_duration':
-        return issue.detail === 'short'
-          ? t('subtitles.qaDescDurationShort', {
-              ms: issue.metricValue ?? 0,
-              limit: issue.limitValue ?? 700,
-            })
-          : t('subtitles.qaDescDurationLong', {
-              ms: issue.metricValue ?? 0,
-              limit: issue.limitValue ?? 7000,
-            });
-      case 'glossary_mismatch':
-        return t('subtitles.qaDescGlossaryMismatch', {
-          pair: issue.detail || '',
-        });
-    }
-  };
+  const describeIssue = (issue: SubtitleQaIssue): string => describeSubtitleQaIssue(issue, t);
 
   return (
     <div

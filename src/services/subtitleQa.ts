@@ -1,6 +1,7 @@
 import type { GlossaryEntry, SubtitleEntry } from '../types/index.ts';
 import { findGlossaryViolations } from '../utils/glossary.ts';
 import type { TranslationMemoryCache } from '../utils/translationMemory.ts';
+import { formatSubtitleTimestampMs } from './dubbingQualityReview.ts';
 
 export type SubtitleQaKind =
   | 'untranslated'
@@ -80,6 +81,84 @@ export function computeSubtitleCps(entry: SubtitleEntry): number {
   const plain = stripSubtitleFormatting(entry.translated_text).replace(/\s+/g, ' ').trim();
   if (!plain) return 0;
   return Number((plain.length / (durationMs / 1000)).toFixed(1));
+}
+
+/**
+ * Computes a safe extended `end_ms` into the forward gap before `nextEntry` to reduce CPS
+ * without overlapping the next cue or exceeding `maxDurationMs`. Returns `null` if no >=50ms extension fits.
+ */
+export function computeHighCpsExtensionEndMs(
+  entry: Pick<SubtitleEntry, 'start_ms' | 'end_ms'>,
+  text: string,
+  nextEntry: Pick<SubtitleEntry, 'start_ms'> | null,
+  options: { maxCps?: number; maxDurationMs?: number; minGapMs?: number } = {}
+): number | null {
+  const maxCps = options.maxCps && options.maxCps > 0 ? options.maxCps : 22;
+  const maxDurationMs = options.maxDurationMs && options.maxDurationMs > 0 ? options.maxDurationMs : 7000;
+  const minGapMs = options.minGapMs !== undefined && options.minGapMs >= 0 ? options.minGapMs : 80;
+
+  const plain = stripSubtitleFormatting(text).replace(/\s+/g, ' ').trim();
+  if (!plain) return null;
+
+  const currentDurationMs = entry.end_ms - entry.start_ms;
+  if (currentDurationMs <= 0) return null;
+
+  const neededDurationMs = Math.ceil((plain.length / maxCps) * 1000);
+  if (neededDurationMs <= currentDurationMs) return null;
+
+  const desiredEndMs = entry.start_ms + neededDurationMs;
+  const maxByDuration = entry.start_ms + maxDurationMs;
+  const maxByNext = nextEntry ? nextEntry.start_ms - minGapMs : maxByDuration;
+  const maxSafeEndMs = Math.min(maxByDuration, maxByNext);
+  const candidateEndMs = Math.min(desiredEndMs, maxSafeEndMs);
+
+  if (candidateEndMs - entry.end_ms < 50) return null;
+  return candidateEndMs;
+}
+
+/**
+ * Formats a localized human-readable QA description shared between QA panel and table tooltips.
+ */
+export function describeSubtitleQaIssue(
+  issue: SubtitleQaIssue,
+  t: (key: string, opts?: Record<string, string | number>) => string
+): string {
+  switch (issue.kind) {
+    case 'batch_artifact':
+      return t('subtitles.qaDescBatch', { prefix: issue.detail || '1.' });
+    case 'tag_mismatch':
+      return issue.detail
+        ? t('subtitles.qaDescTagMissing', { tag: issue.detail })
+        : t('subtitles.qaDescTagMismatch');
+    case 'high_cps':
+      return t('subtitles.qaDescHighCps', {
+        cps: issue.metricValue ?? 0,
+        limit: issue.limitValue ?? 22,
+      });
+    case 'long_line':
+      return t('subtitles.qaDescLongLine', {
+        len: issue.metricValue ?? 0,
+        limit: issue.limitValue ?? 42,
+      });
+    case 'untranslated':
+      return t('subtitles.qaDescUntranslated');
+    case 'timing_overlap':
+      return t('subtitles.qaDescTimingOverlap', { ms: issue.metricValue ?? 0 });
+    case 'timing_duration':
+      return issue.detail === 'short'
+        ? t('subtitles.qaDescDurationShort', {
+            ms: issue.metricValue ?? 0,
+            limit: issue.limitValue ?? 700,
+          })
+        : t('subtitles.qaDescDurationLong', {
+            ms: issue.metricValue ?? 0,
+            limit: issue.limitValue ?? 7000,
+          });
+    case 'glossary_mismatch':
+      return t('subtitles.qaDescGlossaryMismatch', {
+        pair: issue.detail || '',
+      });
+  }
 }
 
 export function getMaxVisualLineLength(text: string): number {
@@ -267,8 +346,14 @@ export function analyzeSubtitleQa(
     }
 
     // 3. Reading speed (CPS)
+    const nextEntry = i + 1 < entries.length ? entries[i + 1] : null;
     const cps = computeSubtitleCps(entry);
     if (cps > maxCps) {
+      const canExtendForward =
+        computeHighCpsExtensionEndMs(entry, trans, nextEntry, {
+          maxCps,
+          maxDurationMs,
+        }) !== null;
       pushIssue({
         id: `${entry.index}:high_cps`,
         entryIndex: entry.index,
@@ -276,7 +361,7 @@ export function analyzeSubtitleQa(
         severity: cps > maxCps * 1.35 ? 'error' : 'warning',
         metricValue: cps,
         limitValue: maxCps,
-        fixable: false,
+        fixable: canExtendForward,
       });
     }
 
@@ -339,15 +424,26 @@ export function analyzeSubtitleQa(
  * - removes stray LLM batch numbering prefixes (e.g. "1. ", "[2] ")
  * - restores missing leading ASS override blocks (e.g. "{\an8}") from original text
  * - Smart Line Wrap for overlong lines (`long_line`) preserving ASS/SRT formatting
+ * - extends cue `end_ms` into forward gap (`high_cps`) without overlapping the next cue
  * - resolves timestamp overlaps (`timing_overlap`) cleanly
  */
 export function applySubtitleQaAutoFix(
   entries: readonly SubtitleEntry[],
   issues: readonly SubtitleQaIssue[],
-  options: { maxLineChars?: number; isAssFormat?: boolean } = {}
+  options: {
+    maxLineChars?: number;
+    isAssFormat?: boolean;
+    maxCps?: number;
+    maxDurationMs?: number;
+    minGapMs?: number;
+  } = {}
 ): { updatedEntries: SubtitleEntry[]; fixedCount: number } {
   const maxLineChars = options.maxLineChars && options.maxLineChars > 0 ? options.maxLineChars : 42;
   const isAss = Boolean(options.isAssFormat);
+  const maxCps = options.maxCps && options.maxCps > 0 ? options.maxCps : 22;
+  const maxDurationMs =
+    options.maxDurationMs && options.maxDurationMs > 0 ? options.maxDurationMs : 7000;
+  const minGapMs = options.minGapMs !== undefined && options.minGapMs >= 0 ? options.minGapMs : 80;
 
   const fixableByEntry = new Map<number, Set<SubtitleQaKind>>();
   for (const issue of issues) {
@@ -370,6 +466,7 @@ export function applySubtitleQaAutoFix(
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const prev = i > 0 ? updatedEntries[i - 1] : null;
+    const next = i + 1 < entries.length ? entries[i + 1] : null;
     const kinds = fixableByEntry.get(entry.index);
     if (!kinds) {
       updatedEntries.push(entry);
@@ -378,6 +475,9 @@ export function applySubtitleQaAutoFix(
 
     let nextText = entry.translated_text;
     let nextStart = entry.start_ms;
+    let nextEnd = entry.end_ms;
+    let nextStartTime = entry.start_time;
+    let nextEndTime = entry.end_time;
     let changed = false;
 
     if (kinds.has('batch_artifact') && BATCH_PREFIX_RE.test(nextText) && !BATCH_PREFIX_RE.test(entry.original_text)) {
@@ -404,10 +504,26 @@ export function applySubtitleQaAutoFix(
       }
     }
 
-    if (kinds.has('timing_overlap') && prev && nextStart < prev.end_ms && prev.end_ms < entry.end_ms) {
+    if (kinds.has('timing_overlap') && prev && nextStart < prev.end_ms && prev.end_ms < nextEnd) {
       nextStart = prev.end_ms;
+      nextStartTime = formatSubtitleTimestampMs(nextStart, entry.start_time);
       changed = true;
       fixedCount += 1;
+    }
+
+    if (kinds.has('high_cps')) {
+      const extendedEnd = computeHighCpsExtensionEndMs(
+        { start_ms: nextStart, end_ms: nextEnd },
+        nextText,
+        next,
+        { maxCps, maxDurationMs, minGapMs }
+      );
+      if (extendedEnd !== null && extendedEnd > nextEnd) {
+        nextEnd = extendedEnd;
+        nextEndTime = formatSubtitleTimestampMs(nextEnd, entry.end_time);
+        changed = true;
+        fixedCount += 1;
+      }
     }
 
     if (!changed) {
@@ -416,6 +532,9 @@ export function applySubtitleQaAutoFix(
       updatedEntries.push({
         ...entry,
         start_ms: nextStart,
+        end_ms: nextEnd,
+        start_time: nextStartTime,
+        end_time: nextEndTime,
         translated_text: nextText,
         is_edited: true,
       });
