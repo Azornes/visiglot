@@ -1,7 +1,7 @@
 import { useCallback, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { api } from '../../api/tauri';
 import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
-import { soundEffects } from '../../shared-ui';
+import { normalizeSearchText, soundEffects } from '../../shared-ui';
 import { logger } from '../../services/logger';
 import type { AppSettings } from '../../types';
 import {
@@ -74,16 +74,8 @@ export interface UseBenchmarkRunnerOptions {
   t: (key: string, options?: Record<string, unknown>) => string;
 }
 
-const foldPolishDiacritics = (value: string): string =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\u0142/g, 'l')
-    .replace(/\u0141/g, 'L')
-    .toLowerCase();
-
 const isFatalOcrError = (msg: string): boolean => {
-  const folded = foldPolishDiacritics(msg);
+  const folded = normalizeSearchText(msg);
   return (
     folded.includes('nie zostal znaleziony') ||
     folded.includes('nie zostala znaleziona') ||

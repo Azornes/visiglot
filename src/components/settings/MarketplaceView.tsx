@@ -18,11 +18,10 @@ import {
   Bot,
 } from 'lucide-react';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../shared-ui';
+import { Modal, normalizeSearchText, soundEffects } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { MarketplacePluginItem, MarketplaceIndexResponse } from '../../types';
 import { EngineIcon } from '../common/EngineIcons';
-import { Modal } from '../../shared-ui';
 
 export const DEFAULT_MARKETPLACE_REPO = 'https://raw.githubusercontent.com/visiglot/community-plugins/main/marketplace.json';
 
@@ -32,10 +31,7 @@ export interface MarketplaceViewProps {
 }
 
 function getPluginLanguageTag(plugin: MarketplacePluginItem): string | null {
-  const text = `${plugin.id} ${plugin.name} ${plugin.description}`
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+  const text = normalizeSearchText(`${plugin.id} ${plugin.name} ${plugin.description}`);
   if (text.includes('english') || text.includes('en-us') || text.includes('en_us')) return 'English';
   if (text.includes('polish') || text.includes('polski')) return 'Polski';
   if (text.includes('japanese') || text.includes('japonski') || text.includes('jp')) return 'Japanese';

@@ -1,3 +1,5 @@
+import { stripDataUrlPrefix } from '../../utils/imageClipboard';
+
 /**
  * Measures asynchronous execution latency in rounded milliseconds.
  */
@@ -44,6 +46,6 @@ export function renderOcrTestImageBase64(text: string): { base64: string; dataUr
   });
 
   const dataUrl = canvas.toDataURL('image/png');
-  const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+  const base64 = stripDataUrlPrefix(dataUrl);
   return { base64, dataUrl };
 }

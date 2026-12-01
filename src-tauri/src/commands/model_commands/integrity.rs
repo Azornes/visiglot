@@ -15,7 +15,6 @@ fn format_digest_hex(digest: &[u8]) -> String {
     out
 }
 
-#[cfg(test)]
 pub fn sha256_bytes(data: &[u8]) -> String {
     format_digest_hex(&Sha256::digest(data))
 }

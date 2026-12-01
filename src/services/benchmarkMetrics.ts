@@ -1,5 +1,6 @@
 import type { Rect } from '../types/index.ts';
 import { escapeRegExp } from '../utils/textFormat.ts';
+import { levenshteinDistance } from './benchmark/pureMetrics.ts';
 
 export interface OcrLineLike {
   text: string;
@@ -1239,24 +1240,11 @@ export function evaluateHybridCropMetrics(params: {
     if (normRec === normRef) {
       accSum += 100;
     } else {
-      // Levenshtein character accuracy %
       const a = Array.from(normRec);
       const b = Array.from(normRef);
       if (b.length === 0) continue;
-      let prev = new Int32Array(b.length + 1);
-      let curr = new Int32Array(b.length + 1);
-      for (let j = 0; j <= b.length; j++) prev[j] = j;
-      for (let i = 1; i <= a.length; i++) {
-        curr[0] = i;
-        for (let j = 1; j <= b.length; j++) {
-          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-          curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-        }
-        const t = prev;
-        prev = curr;
-        curr = t;
-      }
-      const cerPct = Math.min(100, (prev[b.length] / b.length) * 100);
+      const dist = levenshteinDistance(a, b);
+      const cerPct = Math.min(100, (dist / b.length) * 100);
       accSum += Math.max(0, 100 - cerPct);
     }
   }

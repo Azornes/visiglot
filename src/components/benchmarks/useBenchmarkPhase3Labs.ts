@@ -3,6 +3,7 @@ import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { downloadTextFile, soundEffects, writeTextToClipboard } from '../../shared-ui';
 import { inpaintGlyphStrokesRgba, parseHexRgba } from '../../layoutSolver';
+import { stripDataUrlPrefix } from '../../utils/imageClipboard';
 import {
   renderSceneSourceToBase64Png,
   renderSceneSourceToCanvasAsync,
@@ -1234,7 +1235,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
       try {
         const sceneCanvas = document.createElement('canvas');
         await renderSceneSourceToCanvasAsync(sceneCanvas, scene, { realismLevel });
-        const fullPng = sceneCanvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+        const fullPng = stripDataUrlPrefix(sceneCanvas.toDataURL('image/png'));
 
         const tDet0 = performance.now();
         let detectorMs = 0;

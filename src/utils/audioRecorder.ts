@@ -5,7 +5,7 @@
 import i18n from '../i18n';
 import { toBcp47LanguageTag } from './languages.ts';
 
-export function writeString(view: DataView, offset: number, string: string): void {
+function writeString(view: DataView, offset: number, string: string): void {
   for (let i = 0; i < string.length; i++) {
     view.setUint8(offset + i, string.charCodeAt(i));
   }
@@ -512,23 +512,9 @@ export const EDGE_SUPPORTED_LANGUAGES = [
   { code: 'ko-KR', name: '한국어 (KR)' },
 ] as const;
 
-export function normalizeEdgeLanguage(lang: string): string {
-  if (!lang) return 'en-US';
-  const clean = lang.trim();
-  const lower = clean.toLowerCase();
-  if (lower === 'auto') return 'auto';
-  if (lower === 'en' || lower === 'en-us') return 'en-US';
-  if (lower === 'de' || lower === 'de-de') return 'de-DE';
-  if (lower === 'es' || lower === 'es-es') return 'es-ES';
-  if (lower === 'it' || lower === 'it-it') return 'it-IT';
-  if (lower === 'pt' || lower === 'pt-pt') return 'pt-PT';
-  if (lower === 'ko' || lower === 'ko-kr') return 'ko-KR';
-  return clean;
-}
-
 export function isEdgeLanguageSupported(lang: string): boolean {
   if (!lang || lang === 'auto') return false;
-  const target = normalizeEdgeLanguage(lang).toLowerCase();
+  const target = toBcp47LanguageTag(lang, 'auto').toLowerCase();
   return EDGE_SUPPORTED_LANGUAGES.some((item) => item.code.toLowerCase() === target);
 }
 
@@ -541,7 +527,7 @@ export async function checkEdgeModelStatus(
   const caps = getEdgeSpeechCapabilities();
   if (!caps.supported) return 'unsupported';
 
-  const targetLang = normalizeEdgeLanguage(lang);
+  const targetLang = lang.trim() ? toBcp47LanguageTag(lang, 'auto') : 'en-US';
   if (!isEdgeLanguageSupported(targetLang)) {
     return 'unavailable';
   }
@@ -602,7 +588,7 @@ export async function installEdgeSpeechModel(
     };
   }
 
-  const targetLang = normalizeEdgeLanguage(lang);
+  const targetLang = lang.trim() ? toBcp47LanguageTag(lang, 'auto') : 'en-US';
   if (!isEdgeLanguageSupported(targetLang)) {
     return {
       success: false,
@@ -664,7 +650,7 @@ export function startWebSpeechRecognition(
 
   let cleanLang = lang;
   if (options?.processLocally) {
-    cleanLang = normalizeEdgeLanguage(lang);
+    cleanLang = lang.trim() ? toBcp47LanguageTag(lang, 'auto') : 'en-US';
     if (!isEdgeLanguageSupported(cleanLang)) {
       onError(i18n.t('audioRecorder.edgeLocalUnsupported', { lang }));
       return () => {};
