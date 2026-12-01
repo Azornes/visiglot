@@ -1399,7 +1399,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                         <span className="w-16 text-end">{t('modelCenter.colDisk')}</span>
                         <span className="w-16 text-end">{t('modelCenter.colVram')}</span>
                       </div>
-                      <span className="w-52 text-end shrink-0">{t('modelCenter.colActions')}</span>
+                      <span className="w-40 text-end shrink-0">{t('modelCenter.colActions')}</span>
                     </div>
 
                     <div className="divide-y divide-[var(--border)]/60">
@@ -1470,7 +1470,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                 </span>
                               </div>
 
-                              <div className="flex items-center justify-end gap-1.5 shrink-0 sm:w-52">
+                              <div className="flex items-center justify-end gap-1.5 shrink-0 sm:w-40">
                                 <span
                                   className={`text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${
                                     item.loaded
@@ -1491,10 +1491,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleCancelModelDownload(itemKey, activeJob.jobId)}
-                                    className="btn-secondary inline-flex items-center gap-1 text-xs px-2 py-1 text-[var(--c-errored)]"
+                                    title={t('modelCenter.cancel')}
+                                    aria-label={t('modelCenter.cancel')}
+                                    className="btn-secondary inline-flex items-center justify-center w-7 h-7 p-0 text-[var(--c-errored)]"
                                   >
-                                    <X size={12} />
-                                    {t('modelCenter.cancel')}
+                                    <X size={13} />
                                   </button>
                                 ) : isDramaRow ? (
                                   !item.downloaded && (
@@ -1504,19 +1505,19 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                       disabled={isDownloadingDrama}
                                       title={
                                         !item.runtimeAvailable
-                                          ? missingRuntimeHint
-                                          : t('modelCenter.dramaDownloadNote')
+                                          ? `${t('modelCenter.downloadDrama3')} — ${missingRuntimeHint}`
+                                          : t('modelCenter.downloadDrama3')
                                       }
+                                      aria-label={t('modelCenter.downloadDrama3')}
                                       className={`${
                                         item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-                                      } inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap`}
+                                      } inline-flex items-center justify-center w-7 h-7 p-0`}
                                     >
                                       {isDownloadingDrama ? (
-                                        <Loader2 size={12} className="animate-spin" />
+                                        <Loader2 size={13} className="animate-spin" />
                                       ) : (
-                                        <Download size={12} />
+                                        <Download size={13} />
                                       )}
-                                      {t('modelCenter.downloadDrama3')}
                                     </button>
                                   )
                                 ) : (
@@ -1526,13 +1527,21 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         type="button"
                                         onClick={() => handleStartModelDownload(item)}
                                         disabled={actionBusyKey === `dl-${itemKey}`}
-                                        title={!item.runtimeAvailable ? missingRuntimeHint : undefined}
+                                        title={
+                                          !item.runtimeAvailable
+                                            ? `${t('modelCenter.downloadAction')} — ${missingRuntimeHint}`
+                                            : t('modelCenter.downloadAction')
+                                        }
+                                        aria-label={t('modelCenter.downloadAction')}
                                         className={`${
                                           item.runtimeAvailable ? 'btn-primary' : 'btn-secondary'
-                                        } inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap`}
+                                        } inline-flex items-center justify-center w-7 h-7 p-0`}
                                       >
-                                        <Download size={12} />
-                                        {t('modelCenter.downloadAction')}
+                                        {actionBusyKey === `dl-${itemKey}` ? (
+                                          <Loader2 size={13} className="animate-spin" />
+                                        ) : (
+                                          <Download size={13} />
+                                        )}
                                       </button>
                                     )}
                                     {item.runtimeAvailable && (item.downloaded || item.loaded) && (
@@ -1540,10 +1549,17 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         type="button"
                                         onClick={() => handleLoadOrUnloadModel(item)}
                                         disabled={actionBusyKey === `vram-${itemKey}`}
-                                        className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap"
+                                        title={item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
+                                        aria-label={item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
+                                        className="btn-secondary inline-flex items-center justify-center w-7 h-7 p-0"
                                       >
-                                        {item.loaded ? <Square size={12} /> : <Play size={12} />}
-                                        {item.loaded ? t('modelCenter.unloadAction') : t('modelCenter.loadAction')}
+                                        {actionBusyKey === `vram-${itemKey}` ? (
+                                          <Loader2 size={13} className="animate-spin" />
+                                        ) : item.loaded ? (
+                                          <Square size={12} />
+                                        ) : (
+                                          <Play size={13} />
+                                        )}
                                       </button>
                                     )}
                                     {item.canDelete && (
@@ -1551,10 +1567,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                         type="button"
                                         onClick={() => setDeleteTarget(item)}
                                         disabled={actionBusyKey === `del-${itemKey}`}
+                                        title={t('modelCenter.deleteAction')}
                                         aria-label={t('modelCenter.deleteAction')}
-                                        className="btn-secondary inline-flex items-center gap-1 text-xs px-2 py-1 text-[var(--c-errored)]"
+                                        className="btn-secondary inline-flex items-center justify-center w-7 h-7 p-0 text-[var(--c-errored)]"
                                       >
-                                        <Trash2 size={12} />
+                                        <Trash2 size={13} />
                                       </button>
                                     )}
                                   </>
