@@ -115,7 +115,7 @@ test('never flags dominant ASS styles (>30%) or any non-empty style/music lines 
   }
   // Even if a stale learned rule or built-in OP/ED style appears in the middle (pos 30..45) or dominates (>30%)
   for (let i = 30; i <= 75; i++) {
-    entries[i] = makeEntry(i + 1, `♪ Insert lyric or story line ${i} ♪`, (i + 1) * 5000, (i + 1) * 5000 + 3000, 'OP');
+    entries[i] = makeEntry(i + 1, `Story or insert line ${i}`, (i + 1) * 5000, (i + 1) * 5000 + 3000, 'OP');
   }
   const project = makeProject('D:/Donghua/FSP - Battle Through The Heavens NF - 200 subs 5 eng.ass', entries);
   const staleRules = [
@@ -214,4 +214,38 @@ test('does NOT flag mid-episode character title/sign overlays or isolated single
   const project = makeProject('D:/Donghua/[Author] BTTH - 135.ass', entries);
   const analysis = analyzeSubtitleCleanup(project, [], true);
   assert.equal(analysis.candidates.length, 0);
+});
+
+test('catches part-1 ending song (♪) + 0:01:13 short sign block inside a 2-part 492-line file without flagging part-2 dialogue', () => {
+  const entries: SubtitleEntry[] = [];
+  // Part 1 dialogue (1..207, 0:00:05 .. 0:19:07)
+  for (let i = 1; i <= 207; i++) {
+    entries.push(makeEntry(i, `Part 1 dialogue ${i}`, i * 5500, i * 5500 + 3000));
+  }
+  // Part 1 ending song (208..228, 0:20:11 .. 0:21:36)
+  for (let i = 208; i <= 228; i++) {
+    entries.push(makeEntry(i, `♪ Ending lyric ${i} ♪`, 1_200_000 + (i - 208) * 4000, 1_203_500 + (i - 208) * 4000));
+  }
+  // Appended empty + 0:01:13 signs (229..239)
+  entries.push(makeEntry(229, '', 73_220, 74_140));
+  entries.push(makeEntry(230, '', 74_140, 77_020));
+  for (let i = 231; i <= 238; i++) {
+    entries.push(makeEntry(i, i % 2 === 0 ? '因' : '果', 73_000 + (i - 231) * 500, 74_500 + (i - 231) * 500));
+  }
+  entries.push(makeEntry(239, '', 78_020, 78_940));
+  // Part 2 dialogue (240..492)
+  for (let i = 240; i <= 492; i++) {
+    entries.push(makeEntry(i, `Part 2 normal dialogue line ${i}`, (i - 239) * 4500, (i - 239) * 4500 + 3000));
+  }
+
+  const project = makeProject('D:/Donghua/[FSP] Battle Through The Heavens NF - 200 [4K].ass', entries);
+  const analysis = analyzeSubtitleCleanup(project, [], true);
+
+  const flaggedIndices = analysis.candidates.map((c) => c.entryIndex);
+  // All 208..239 must be flagged
+  for (let i = 208; i <= 239; i++) {
+    assert.ok(flaggedIndices.includes(i), `Expected line ${i} to be flagged`);
+  }
+  // None of Part 1 (1..207) or Part 2 (240..492) dialogue may be flagged
+  assert.equal(flaggedIndices.filter((idx) => idx <= 207 || idx >= 240).length, 0);
 });
