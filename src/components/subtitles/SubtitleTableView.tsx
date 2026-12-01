@@ -22,7 +22,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { writeTextToClipboard } from '../../shared-ui';
-import type { SubtitleQaIssue } from '../../services/subtitleQa';
+import { describeSubtitleQaIssue, type SubtitleQaIssue } from '../../services/subtitleQa';
 import type { CleanupCandidate } from '../../services/subtitleCleanup';
 
 interface SubtitleTableViewProps {
@@ -68,6 +68,7 @@ interface SubtitleTableRowProps {
   editValue: string;
   editInputRef: React.RefObject<HTMLInputElement | null>;
   rowIssues?: SubtitleQaIssue[];
+  qaTitle?: string;
   cleanupTitle?: string;
   noTranslationLabel: string;
   dubStopTooltip: string;
@@ -103,6 +104,7 @@ const SubtitleTableRow = memo(
     editValue,
     editInputRef,
     rowIssues,
+    qaTitle,
     cleanupTitle,
     noTranslationLabel,
     dubStopTooltip,
@@ -177,7 +179,7 @@ const SubtitleTableRow = memo(
             </span>
           )}
           {rowIssues && rowIssues.length > 0 && (
-            <span title={rowIssues.map((i) => i.kind).join(', ')} className="inline-flex items-center">
+            <span title={qaTitle} className="inline-flex items-center">
               {hasQaError ? (
                 <AlertCircle size={11} className="text-rose-400" />
               ) : (
@@ -911,6 +913,11 @@ export const SubtitleTableView = memo(({
                       detail: cleanupCandidate.detail || cleanupCandidate.pattern,
                     })
                   : undefined;
+                const rowQaIssues = qaIssuesByRow?.get(entry.index);
+                const qaTitle =
+                  rowQaIssues && rowQaIssues.length > 0
+                    ? rowQaIssues.map((issue) => describeSubtitleQaIssue(issue, t)).join('\n')
+                    : undefined;
                 const isEditingRow = editingCell?.index === entry.index;
 
                 return (
@@ -925,7 +932,8 @@ export const SubtitleTableView = memo(({
                     editingField={isEditingRow ? editingCell.field : null}
                     editValue={isEditingRow ? editValue : ''}
                     editInputRef={editInputRef}
-                    rowIssues={qaIssuesByRow?.get(entry.index)}
+                    rowIssues={rowQaIssues}
+                    qaTitle={qaTitle}
                     cleanupTitle={cleanupTitle}
                     noTranslationLabel={t('subtitles.noTranslationPlaceholder', {
                       defaultValue: '(no translation)',

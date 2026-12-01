@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   analyzeSubtitleQa,
   applySubtitleQaAutoFix,
+  computeHighCpsExtensionEndMs,
   computeSubtitleCps,
   getMaxVisualLineLength,
   smartWrapSubtitleLine,
@@ -76,9 +77,66 @@ test('analyzeSubtitleQa detects untranslated, high CPS, long line, missing ASS t
   assert.equal(report.countsByKind.high_cps, 1);
   assert.equal(report.countsByKind.long_line, 1);
   assert.equal(report.countsByKind.untranslated, 1);
-  // batch_artifact + tag_mismatch + long_line (Smart Line Wrap) are all fixable
-  assert.equal(report.fixableCount, 3);
+  // batch_artifact + tag_mismatch + long_line + high_cps (forward gap available) are fixable
+  assert.equal(report.fixableCount, 4);
   assert.deepEqual([...report.affectedIndices].sort((a, b) => a - b), [1, 2]);
+});
+
+test('applySubtitleQaAutoFix extends high_cps cue into forward gap safely and updates end_time', () => {
+  const entries: SubtitleEntry[] = [
+    makeEntry({
+      index: 1,
+      start_time: '00:00:01,000',
+      end_time: '00:00:02,000',
+      start_ms: 1000,
+      end_ms: 2000,
+      // 44 chars -> needs 2000ms at 22 CPS (end_ms = 3000), plenty of gap before #2 (5000ms)
+      translated_text: 'Ten napis ma dokladnie czterdziesci cztery!!',
+    }),
+    makeEntry({
+      index: 2,
+      start_time: '00:00:05,000',
+      end_time: '00:00:06,000',
+      start_ms: 5000,
+      end_ms: 6000,
+      // 44 chars -> needs 2000ms, but #3 starts at 6050ms -> cannot extend >=50ms keeping 80ms gap
+      translated_text: 'Drugi napis bez miejsca z przodu na zmiane!',
+    }),
+    makeEntry({
+      index: 3,
+      start_time: '00:00:06,050',
+      end_time: '00:00:07,050',
+      start_ms: 6050,
+      end_ms: 7050,
+      // Last cue (>154 chars -> would need >7s, must cap cleanly at start_ms + 7000ms = 13050ms)
+      translated_text:
+        'Ostatni napis ma bardzo dużo tekstu i mnóstwo miejsca po końcu, więc mimo braku kolejnego napisu nie może przekroczyć maksymalnego limitu siedmiu sekund wyświetlania.',
+    }),
+  ];
+
+  const report = analyzeSubtitleQa(entries, { maxCps: 22, maxLineChars: 200 });
+  const cpsIssues = report.issues.filter((i) => i.kind === 'high_cps');
+  assert.equal(cpsIssues.length, 3);
+  assert.equal(cpsIssues[0].fixable, true);
+  assert.equal(cpsIssues[1].fixable, false);
+  assert.equal(cpsIssues[2].fixable, true);
+
+  assert.equal(
+    computeHighCpsExtensionEndMs(entries[1], entries[1].translated_text, entries[2], { maxCps: 22 }),
+    null
+  );
+
+  const { updatedEntries, fixedCount } = applySubtitleQaAutoFix(entries, report.issues, {
+    maxCps: 22,
+    maxLineChars: 200,
+  });
+  assert.equal(fixedCount, 2);
+  assert.equal(updatedEntries[0].end_ms, 3000);
+  assert.equal(updatedEntries[0].end_time, '00:00:03,000');
+  assert.ok(computeSubtitleCps(updatedEntries[0]) <= 22);
+  assert.equal(updatedEntries[1].end_ms, 6000);
+  assert.equal(updatedEntries[2].end_ms, 13050); // capped at start_ms (6050) + maxDurationMs (7000)
+  assert.equal(updatedEntries[2].end_time, '00:00:13,050');
 });
 
 test('applySubtitleQaAutoFix strips batch prefix, restores leading ASS tags, smart-wraps long lines, and fixes timing overlaps', () => {
