@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Cpu,
   Edit3,
   FolderOpen,
   HardDrive,
@@ -12,17 +13,31 @@ import {
   RefreshCw,
   RotateCcw,
   Settings,
+  Sparkles,
   Square,
   Trash2,
   Volume2,
 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
-import type { AppSettings, ModelStatus, VoiceProfile } from '../../../types';
+import type { AppSettings, CudaGpuInfo, ModelStatus, VoiceProfile } from '../../../types';
+import { api } from '../../../api/tauri';
+import { logger } from '../../../services/logger';
 import { useTranslation } from '../../../i18n';
-import { SecretInput, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import {
+  CollapsibleCard,
+  SecretInput,
+  SettingRow,
+  SettingSection,
+  Switch,
+} from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
-import { ACCENT_PRESETS, PACE_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
+import {
+  ACCENT_PRESETS,
+  AUDIOCPP_VOICE_PRESETS,
+  PACE_PRESETS,
+  STYLE_PRESETS,
+} from '../../../utils/dubbingSettings';
 import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
@@ -30,6 +45,8 @@ import type { EngineTestFeedback } from './SpeechSettingsTab';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
+
+const GEMINI_VOICE_SUGGESTIONS = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const;
 
 export interface TtsSettingsTabProps {
   formData: AppSettings;
@@ -76,6 +93,13 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
   const [isTranscribingSample, setIsTranscribingSample] = useState(false);
+  const [isPlayingRef, setIsPlayingRef] = useState(false);
+  const [cloningManualOpen, setCloningManualOpen] = useState<boolean | null>(null);
+  const [hardwareManualOpen, setHardwareManualOpen] = useState<boolean | null>(null);
+  const [customModelInputVisible, setCustomModelInputVisible] = useState(false);
+  const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+  const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
+  const refAudioPlayerRef = useRef<HTMLAudioElement | null>(null);
 
   const mcStatus = useModelCenterEngineStatus(
     formData.tts.active_provider || '',
@@ -83,6 +107,69 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   );
 
   const voiceProfiles = formData.tts.voice_profiles ?? [];
+  const activeProviderLower = (formData.tts.active_provider || 'web_speech').toLowerCase();
+  const isGeminiTts = activeProviderLower === 'gemini-tts';
+  const isAudiocpp = activeProviderLower === 'audiocpp';
+  const isFishSpeech = activeProviderLower === 'fish-speech';
+  const isLocalAiRuntime =
+    isAudiocpp ||
+    isFishSpeech ||
+    activeProviderLower === 'dots-tts' ||
+    activeProviderLower === 'voxcpm';
+  const supportsVoiceCloning = isLocalAiRuntime;
+  const supportsStyleProsody = isLocalAiRuntime || isGeminiTts;
+  const isCloningExpanded = cloningManualOpen ?? supportsStyleProsody;
+  const isHardwareExpanded = hardwareManualOpen ?? isLocalAiRuntime;
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .listCudaGpus()
+      .then((gpus) => {
+        if (active && Array.isArray(gpus)) setCudaGpus(gpus);
+      })
+      .catch(() => {});
+    void api
+      .listAudioCppModels()
+      .then((models) => {
+        if (active && Array.isArray(models)) setAudiocppModels(models);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const stopRefPreview = () => {
+    if (refAudioPlayerRef.current) {
+      refAudioPlayerRef.current.pause();
+      refAudioPlayerRef.current = null;
+    }
+    setIsPlayingRef(false);
+  };
+
+  useEffect(() => () => stopRefPreview(), []);
+
+  const handleTogglePlayRef = async () => {
+    if (isPlayingRef) {
+      stopRefPreview();
+      return;
+    }
+    const audioPath = (formData.tts.reference_audio_path || '').trim();
+    if (!audioPath) return;
+    try {
+      const dataUrl = await api.readDubbingAudioDataUrl(audioPath);
+      const audio = new Audio(dataUrl);
+      refAudioPlayerRef.current = audio;
+      setIsPlayingRef(true);
+      audio.onended = () => setIsPlayingRef(false);
+      audio.onerror = () => setIsPlayingRef(false);
+      await audio.play();
+    } catch (err) {
+      logger.warn('TtsSettingsTab', 'Failed playing reference sample', err);
+      setIsPlayingRef(false);
+    }
+  };
 
   const handleTranscribeGlobalSample = async () => {
     const audioPath = formData.tts.reference_audio_path || '';
@@ -392,6 +479,61 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                   </button>
                 ) : undefined,
               },
+              children: (
+                <div>
+                  <SettingRow
+                    label={t('settings.ttsGeminiApiKeyLabel')}
+                    description={t('settings.ttsGeminiConfigDesc')}
+                    tooltipText={t('settings.ttsGeminiApiKeyHelp')}
+                    control={
+                      <SecretInput
+                        value={formData.tts.gemini_api_key || ''}
+                        onChange={(val) => updateSetting('tts', 'gemini_api_key', val)}
+                        placeholder="Gemini API key"
+                        className="w-56"
+                      />
+                    }
+                  />
+                  <SettingRow
+                    label={t('settings.ttsGeminiVoiceLabel')}
+                    description={t('settings.ttsGeminiLanguageCodeLabel')}
+                    control={
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex flex-col gap-0.5">
+                          <span className="text-[10px] text-[var(--fg-dim)]">
+                            {t('settings.ttsGeminiVoiceLabel')}
+                          </span>
+                          <input
+                            type="text"
+                            list="tts-gemini-voice-suggestions"
+                            value={formData.tts.gemini_voice || 'Kore'}
+                            onChange={(e) => updateSetting('tts', 'gemini_voice', e.target.value)}
+                            placeholder="Kore"
+                            className="form-input text-xs w-28"
+                          />
+                          <datalist id="tts-gemini-voice-suggestions">
+                            {GEMINI_VOICE_SUGGESTIONS.map((voiceName) => (
+                              <option key={voiceName} value={voiceName} />
+                            ))}
+                          </datalist>
+                        </label>
+                        <label className="flex flex-col gap-0.5">
+                          <span className="text-[10px] text-[var(--fg-dim)]">BCP-47</span>
+                          <input
+                            type="text"
+                            value={formData.tts.gemini_language_code ?? ''}
+                            onChange={(e) =>
+                              updateSetting('tts', 'gemini_language_code', e.target.value)
+                            }
+                            placeholder="pl-PL / en-US"
+                            className="form-input text-xs w-28 font-mono"
+                          />
+                        </label>
+                      </div>
+                    }
+                  />
+                </div>
+              ),
             });
           }
 
@@ -435,6 +577,14 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               }
             }
 
+            const currentModel = formData.tts.model || '';
+            const isDetectedGguf = isAudiocpp && audiocppModels.includes(currentModel);
+            const showCustomModelInput =
+              !isAudiocpp ||
+              audiocppModels.length === 0 ||
+              customModelInputVisible ||
+              (Boolean(currentModel.trim()) && !isDetectedGguf);
+
             return renderActiveEngineCard({
               cleanId: mcStatus.descriptor.backend,
               titleName: mcStatus.descriptor.displayName,
@@ -469,6 +619,80 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                   </div>
                 ),
               },
+              children: (
+                <div>
+                  <SettingRow
+                    label={t('settings.ttsModelOverrideLabel')}
+                    description={t('settings.ttsModelOverrideDesc')}
+                    control={
+                      <div className="flex flex-col items-end gap-1.5">
+                        {isAudiocpp && audiocppModels.length > 0 && (
+                          <select
+                            value={
+                              customModelInputVisible ||
+                              (Boolean(currentModel.trim()) && !isDetectedGguf)
+                                ? '__custom__'
+                                : currentModel
+                            }
+                            onChange={(e) => {
+                              if (e.target.value === '__custom__') {
+                                setCustomModelInputVisible(true);
+                              } else {
+                                setCustomModelInputVisible(false);
+                                updateSetting('tts', 'model', e.target.value);
+                              }
+                            }}
+                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-64"
+                          >
+                            <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
+                            {audiocppModels.map((modelPath) => (
+                              <option key={modelPath} value={modelPath}>
+                                {modelPath.split(/[/\\]/).pop() || modelPath}
+                              </option>
+                            ))}
+                            <option value="__custom__">{t('settings.ttsCustomModelOption')}</option>
+                          </select>
+                        )}
+                        {showCustomModelInput && (
+                          <input
+                            type="text"
+                            value={currentModel}
+                            onChange={(e) => updateSetting('tts', 'model', e.target.value)}
+                            placeholder={mcStatus.descriptor.defaultModelRef}
+                            className="form-input text-xs w-64 font-mono"
+                          />
+                        )}
+                      </div>
+                    }
+                  />
+                  {isFishSpeech && (
+                    <>
+                      <SettingRow
+                        label={t('settings.ttsFishUseLocalLabel')}
+                        control={
+                          <Switch
+                            checked={formData.tts.fish_use_local ?? true}
+                            onChange={(val) => updateSetting('tts', 'fish_use_local', val)}
+                          />
+                        }
+                      />
+                      {!(formData.tts.fish_use_local ?? true) && (
+                        <SettingRow
+                          label="Fish Server API URL"
+                          control={
+                            <input
+                              type="text"
+                              value={formData.tts.fish_api_url ?? 'http://127.0.0.1:8080'}
+                              onChange={(e) => updateSetting('tts', 'fish_api_url', e.target.value)}
+                              className="form-input text-xs w-64 font-mono"
+                            />
+                          }
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              ),
             });
           }
 
@@ -571,187 +795,96 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         )}
       </SettingSection>
 
-      <SettingSection title={t('settings.ttsAutomationSection')}>
-        <SettingRow
-          label={t('settings.ttsAutoReadTranslationLabel')}
-          description={t('settings.ttsAutoReadTranslationDesc')}
-          control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={Boolean(formData.tts.auto_read_translation)}
-                onChange={(e) => updateSetting('tts', 'auto_read_translation', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsAutoReadOcrLabel')}
-          description={t('settings.ttsAutoReadOcrDesc')}
-          control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={Boolean(formData.tts.auto_read_ocr)}
-                onChange={(e) => updateSetting('tts', 'auto_read_ocr', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsAutoReadClipboardLabel')}
-          description={t('settings.ttsAutoReadClipboardDesc')}
-          control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={Boolean(formData.tts.auto_read_clipboard)}
-                onChange={(e) => updateSetting('tts', 'auto_read_clipboard', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
-          }
-        />
-      </SettingSection>
-
-      <SettingSection
-        title={t('settings.ttsRuntimeSectionTitle')}
-        description={t('settings.ttsRuntimeSectionDesc')}
+      {/* Voice Cloning & Speech Style (Contextual Collapsible) */}
+      <CollapsibleCard
+        title={t('settings.ttsCloningSectionTitle')}
+        icon={<Sparkles size={15} className="text-[var(--accent)] shrink-0" />}
+        badge={
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-medium">
+            {formData.tts.reference_audio_path?.trim()
+              ? formData.tts.reference_audio_path.split(/[/\\]/).pop()
+              : t('settings.ttsCloningSectionBadge')}
+          </span>
+        }
+        isCollapsed={!isCloningExpanded}
+        onToggleCollapse={() => setCloningManualOpen(!isCloningExpanded)}
+        bodyClassName="!p-0"
       >
-        <SettingRow
-          label={t('settings.ttsModelOverrideLabel')}
-          description={t('settings.ttsModelOverrideDesc')}
-          control={
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={formData.tts.model || ''}
-                onChange={(e) => updateSetting('tts', 'model', e.target.value)}
-                placeholder="fishaudio/s2-pro / drama-3"
-                className="form-input text-xs w-56"
-              />
-              {onOpenModelCenter && (
-                <button
-                  type="button"
-                  onClick={onOpenModelCenter}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
-                >
-                  <HardDrive size={12} />
-                  {t('nav.settingsTabs.models')}
-                </button>
-              )}
+        {(supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())) && (
+          <>
+            <div className="px-4 py-2.5 bg-[var(--control-bg)]/35 border-b border-[var(--border)]/35 text-[11px] text-[var(--fg-dim)] leading-relaxed">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('settings.ttsCloningHintTitle')}:{' '}
+              </span>
+              {t('settings.ttsCloningHintDesc')}
             </div>
-          }
-        />
 
-        <SettingRow
-          label={t('settings.runtimeUseGpuLabel')}
-          description={t('settings.runtimeUseGpuDesc')}
-          control={
-            <Switch
-              checked={formData.tts.use_gpu ?? true}
-              onChange={(checked) => updateSetting('tts', 'use_gpu', checked)}
+            <SettingRow
+              label={t('settings.ttsReferenceAudioLabel')}
+              description={t('settings.ttsReferenceAudioDesc')}
+              control={
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={formData.tts.reference_audio_path || ''}
+                    onChange={(e) => updateSetting('tts', 'reference_audio_path', e.target.value)}
+                    placeholder="voices/sample.wav"
+                    className="form-input text-xs w-52 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleBrowseReferenceAudio}
+                    className="btn-secondary !py-1.5 !px-2 text-xs"
+                    title={t('subtitles.browse')}
+                  >
+                    <FolderOpen size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!(formData.tts.reference_audio_path || '').trim()}
+                    onClick={handleTogglePlayRef}
+                    className={`btn-secondary !py-1.5 !px-2 text-xs disabled:opacity-45 ${
+                      isPlayingRef ? 'text-[var(--accent)] border-[var(--accent)]' : ''
+                    }`}
+                    title={t('settings.ttsPlayReferenceSample')}
+                  >
+                    {isPlayingRef ? <Square size={12} /> : <Play size={12} />}
+                  </button>
+                </div>
+              }
             />
-          }
-        />
 
-        <SettingRow
-          label={t('settings.runtimeAutoReleaseLabel')}
-          description={t('settings.runtimeAutoReleaseDesc')}
-          control={
-            <Switch
-              checked={formData.tts.auto_release_models ?? true}
-              onChange={(checked) => updateSetting('tts', 'auto_release_models', checked)}
+            <SettingRow
+              label={t('settings.ttsReferenceTextLabel')}
+              description={t('settings.ttsReferenceTextDesc')}
+              control={
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={formData.tts.reference_text || ''}
+                    onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
+                    placeholder={t('settings.ttsReferenceTextPlaceholder')}
+                    className="form-input text-xs w-52"
+                  />
+                  <button
+                    type="button"
+                    disabled={!(formData.tts.reference_audio_path || '').trim() || isTranscribingSample}
+                    onClick={handleTranscribeGlobalSample}
+                    className="btn-secondary !py-1.5 !px-2.5 text-xs disabled:opacity-45 shrink-0 inline-flex items-center gap-1"
+                    title={t('settings.ttsTranscribeReferenceBtn')}
+                  >
+                    {isTranscribingSample ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Mic size={13} className="text-[var(--accent)]" />
+                    )}
+                    <span className="hidden sm:inline text-[11px]">ASR</span>
+                  </button>
+                </div>
+              }
             />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsAudiocppBackendLabel')}
-          description={t('settings.ttsAudiocppBackendDesc')}
-          control={
-            <div className="flex items-center gap-2">
-              <select
-                value={formData.tts.audiocpp_backend || 'cuda'}
-                onChange={(e) => updateSetting('tts', 'audiocpp_backend', e.target.value)}
-                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
-              >
-                <option value="cuda">CUDA</option>
-                <option value="vulkan">Vulkan</option>
-                <option value="cpu">CPU</option>
-              </select>
-              <input
-                type="number"
-                min={0}
-                max={40}
-                value={formData.tts.cpu_expert_layers ?? 0}
-                onChange={(e) => updateSetting('tts', 'cpu_expert_layers', Number(e.target.value) || 0)}
-                title={t('settings.ttsCpuExpertLayersTitle')}
-                className="form-input text-xs w-20"
-              />
-            </div>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsReferenceAudioLabel')}
-          description={t('settings.ttsReferenceAudioDesc')}
-          control={
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={formData.tts.reference_audio_path || ''}
-                onChange={(e) => updateSetting('tts', 'reference_audio_path', e.target.value)}
-                placeholder="voices/sample.wav"
-                className="form-input text-xs w-56 font-mono"
-              />
-              <button
-                type="button"
-                onClick={handleBrowseReferenceAudio}
-                className="btn-secondary !py-1.5 !px-2 text-xs"
-                title={t('subtitles.browse')}
-              >
-                <FolderOpen size={13} />
-              </button>
-            </div>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsReferenceTextLabel')}
-          description={t('settings.ttsReferenceTextDesc')}
-          control={
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={formData.tts.reference_text || ''}
-                onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
-                placeholder={t('settings.ttsReferenceTextPlaceholder')}
-                className="form-input text-xs w-56"
-              />
-              <button
-                type="button"
-                disabled={!(formData.tts.reference_audio_path || '').trim() || isTranscribingSample}
-                onClick={handleTranscribeGlobalSample}
-                className="btn-secondary !py-1.5 !px-2 text-xs disabled:opacity-45 shrink-0"
-                title={t('settings.ttsTranscribeReferenceBtn')}
-              >
-                {isTranscribingSample ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Mic size={13} className="text-[var(--accent)]" />
-                )}
-              </button>
-            </div>
-          }
-        />
+          </>
+        )}
 
         <SettingRow
           label={t('settings.ttsStylePromptLabel')}
@@ -767,107 +900,120 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           }
         />
 
+        <div className="px-4 py-2.5 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/20 space-y-1.5">
+          <div className="text-[11px] text-[var(--fg-dim)]">
+            {t('settings.ttsAudiocppQuickPresetsLabel')}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {AUDIOCPP_VOICE_PRESETS.map((preset) => (
+              <button
+                key={preset.prompt}
+                type="button"
+                onClick={() => updateSetting('tts', 'style_prompt', preset.prompt)}
+                className={`px-2 py-1 rounded text-[11px] border cursor-pointer transition-colors ${
+                  (formData.tts.style_prompt || '').trim() === preset.prompt
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-medium'
+                    : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t(preset.labelKey, { defaultValue: preset.defaultLabel })}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <SettingRow
           label={t('settings.ttsStylePaceAccentLabel')}
           description={t('settings.ttsStylePaceAccentDesc')}
           control={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input
-                type="text"
-                list="tts-global-style-presets"
-                value={formData.tts.style || ''}
-                onChange={(e) => updateSetting('tts', 'style', e.target.value)}
-                placeholder="Style"
-                className="form-input text-xs w-28"
-              />
-              <datalist id="tts-global-style-presets">
-                {STYLE_PRESETS.map((s) => (
-                  <option key={s.value} value={s.value} />
-                ))}
-              </datalist>
-              <input
-                type="text"
-                list="tts-global-pace-presets"
-                value={formData.tts.pace || ''}
-                onChange={(e) => updateSetting('tts', 'pace', e.target.value)}
-                placeholder="Pace"
-                className="form-input text-xs w-28"
-              />
-              <datalist id="tts-global-pace-presets">
-                {PACE_PRESETS.map((p) => (
-                  <option key={p.value} value={p.value} />
-                ))}
-              </datalist>
-              <input
-                type="text"
-                list="tts-global-accent-presets"
-                value={formData.tts.accent || ''}
-                onChange={(e) => updateSetting('tts', 'accent', e.target.value)}
-                placeholder="Accent"
-                className="form-input text-xs w-28"
-              />
-              <datalist id="tts-global-accent-presets">
-                {ACCENT_PRESETS.map((a) => (
-                  <option key={a.value} value={a.value} />
-                ))}
-              </datalist>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-[var(--fg-dim)]">
+                  {t('settings.ttsProsodyStyleLabel')}
+                </span>
+                <input
+                  type="text"
+                  list="tts-global-style-presets"
+                  value={formData.tts.style || ''}
+                  onChange={(e) => updateSetting('tts', 'style', e.target.value)}
+                  placeholder={t('settings.ttsProsodyStyleLabel')}
+                  className="form-input text-xs w-28"
+                />
+                <datalist id="tts-global-style-presets">
+                  {STYLE_PRESETS.map((s) => (
+                    <option key={s.value} value={s.value} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-[var(--fg-dim)]">
+                  {t('settings.ttsProsodyPaceLabel')}
+                </span>
+                <input
+                  type="text"
+                  list="tts-global-pace-presets"
+                  value={formData.tts.pace || ''}
+                  onChange={(e) => updateSetting('tts', 'pace', e.target.value)}
+                  placeholder={t('settings.ttsProsodyPaceLabel')}
+                  className="form-input text-xs w-28"
+                />
+                <datalist id="tts-global-pace-presets">
+                  {PACE_PRESETS.map((p) => (
+                    <option key={p.value} value={p.value} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-[var(--fg-dim)]">
+                  {t('settings.ttsProsodyAccentLabel')}
+                </span>
+                <input
+                  type="text"
+                  list="tts-global-accent-presets"
+                  value={formData.tts.accent || ''}
+                  onChange={(e) => updateSetting('tts', 'accent', e.target.value)}
+                  placeholder={t('settings.ttsProsodyAccentLabel')}
+                  className="form-input text-xs w-28"
+                />
+                <datalist id="tts-global-accent-presets">
+                  {ACCENT_PRESETS.map((a) => (
+                    <option key={a.value} value={a.value} />
+                  ))}
+                </datalist>
+              </label>
             </div>
           }
         />
+      </CollapsibleCard>
 
-        <SettingRow
-          label={t('settings.ttsGeminiConfigLabel')}
-          description={t('settings.ttsGeminiConfigDesc')}
-          control={
-            <div className="flex flex-wrap items-center gap-2">
-              <SecretInput
-                value={formData.tts.gemini_api_key || ''}
-                onChange={(val) => updateSetting('tts', 'gemini_api_key', val)}
-                placeholder="Gemini API key"
-                className="w-44"
-              />
-              <input
-                type="text"
-                value={formData.tts.gemini_voice || 'Kore'}
-                onChange={(e) => updateSetting('tts', 'gemini_voice', e.target.value)}
-                placeholder="Kore"
-                className="form-input text-xs w-24"
-              />
-            </div>
-          }
-        />
-
-        <div className="p-4 border-t border-[var(--border)]/40 space-y-2.5">
+      {/* Saved Speaker Voice Profiles */}
+      <SettingSection
+        title={t('settings.ttsVoiceProfilesTitle')}
+        description={t('settings.ttsVoiceProfilesDesc')}
+      >
+        <div className="p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold text-[var(--fg-heading)]">
-                {t('settings.ttsVoiceProfilesTitle')}
-              </div>
-              <div className="text-[11px] text-[var(--fg-dim)]">
-                {t('settings.ttsVoiceProfilesDesc')}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2 flex-1 min-w-[200px]">
               <input
                 type="text"
                 value={newProfileName}
                 onChange={(e) => setNewProfileName(e.target.value)}
                 placeholder={t('settings.ttsVoiceProfileNamePlaceholder')}
-                className="form-input text-xs w-40"
+                className="form-input text-xs flex-1 max-w-xs"
               />
               <button
                 type="button"
                 onClick={handleAddVoiceProfile}
                 disabled={!newProfileName.trim()}
-                className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 disabled:opacity-50"
+                className="btn-secondary inline-flex items-center gap-1 text-xs px-3 py-1.5 disabled:opacity-50"
               >
                 <Plus size={12} />
-                {t('settings.ttsAddVoiceProfile')}
+                <span>{t('settings.ttsAddVoiceProfile')}</span>
               </button>
             </div>
           </div>
           {voiceProfiles.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 pt-1">
               {voiceProfiles.map((profile) => (
                 <div
                   key={profile.id}
@@ -916,6 +1062,165 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           )}
         </div>
       </SettingSection>
+
+      <SettingSection title={t('settings.ttsAutomationSection')}>
+        <SettingRow
+          label={t('settings.ttsAutoReadTranslationLabel')}
+          description={t('settings.ttsAutoReadTranslationDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.tts.auto_read_translation)}
+              onChange={(checked) => updateSetting('tts', 'auto_read_translation', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsAutoReadOcrLabel')}
+          description={t('settings.ttsAutoReadOcrDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.tts.auto_read_ocr)}
+              onChange={(checked) => updateSetting('tts', 'auto_read_ocr', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsAutoReadClipboardLabel')}
+          description={t('settings.ttsAutoReadClipboardDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.tts.auto_read_clipboard)}
+              onChange={(checked) => updateSetting('tts', 'auto_read_clipboard', checked)}
+            />
+          }
+        />
+      </SettingSection>
+
+      {/* Local Hardware, GPU & VRAM Management (Collapsible) */}
+      <CollapsibleCard
+        title={t('settings.ttsHardwareSectionTitle')}
+        icon={<Cpu size={15} className="text-[var(--accent)] shrink-0" />}
+        badge={
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+            {(formData.tts.use_gpu ?? true)
+              ? `GPU · ${(formData.tts.audiocpp_backend || 'cuda').toUpperCase()}`
+              : 'CPU'}
+          </span>
+        }
+        isCollapsed={!isHardwareExpanded}
+        onToggleCollapse={() => setHardwareManualOpen(!isHardwareExpanded)}
+        bodyClassName="!p-0"
+      >
+        <SettingRow
+          label={t('settings.runtimeUseGpuLabel')}
+          description={t('settings.runtimeUseGpuDesc')}
+          control={
+            <Switch
+              checked={formData.tts.use_gpu ?? true}
+              onChange={(checked) => updateSetting('tts', 'use_gpu', checked)}
+            />
+          }
+        />
+
+        {(formData.tts.use_gpu ?? true) && (
+          <SettingRow
+            label={t('settings.runtimeGpuDeviceLabel')}
+            description={t('settings.runtimeGpuDeviceDesc')}
+            control={
+              <select
+                value={
+                  formData.tts.gpu_device === null || formData.tts.gpu_device === undefined
+                    ? ''
+                    : String(formData.tts.gpu_device)
+                }
+                onChange={(e) =>
+                  updateSetting(
+                    'tts',
+                    'gpu_device',
+                    e.target.value === '' ? null : Number(e.target.value)
+                  )
+                }
+                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              >
+                <option value="">{t('settings.runtimeGpuAutoOption')}</option>
+                {cudaGpus
+                  .filter((g) => g.selectable && g.cudaIndex != null)
+                  .map((gpu) => (
+                    <option key={String(gpu.cudaIndex)} value={String(gpu.cudaIndex)}>
+                      GPU #{gpu.cudaIndex}: {gpu.name}
+                    </option>
+                  ))}
+              </select>
+            }
+          />
+        )}
+
+        <SettingRow
+          label={t('settings.runtimeAutoReleaseLabel')}
+          description={t('settings.runtimeAutoReleaseDesc')}
+          control={
+            <Switch
+              checked={formData.tts.auto_release_models ?? true}
+              onChange={(checked) => updateSetting('tts', 'auto_release_models', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsPreferAudiocppLabel')}
+          description={t('settings.ttsPreferAudiocppDesc')}
+          control={
+            <Switch
+              checked={formData.tts.prefer_audiocpp ?? true}
+              onChange={(checked) => updateSetting('tts', 'prefer_audiocpp', checked)}
+            />
+          }
+        />
+
+        {(formData.tts.prefer_audiocpp ?? true) || isAudiocpp ? (
+          <SettingRow
+            label={t('settings.ttsAudiocppBackendLabel')}
+            description={t('settings.ttsAudiocppBackendDesc')}
+            tooltipText={t('settings.ttsCpuExpertLayersHelp')}
+            control={
+              <div className="flex items-center gap-2.5">
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] text-[var(--fg-dim)]">
+                    {t('settings.ttsAudiocppBackendShortLabel')}
+                  </span>
+                  <select
+                    value={formData.tts.audiocpp_backend || 'cuda'}
+                    onChange={(e) => updateSetting('tts', 'audiocpp_backend', e.target.value)}
+                    className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+                  >
+                    <option value="cuda">CUDA</option>
+                    <option value="vulkan">Vulkan</option>
+                    <option value="cpu">CPU</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] text-[var(--fg-dim)]">
+                    {t('settings.ttsCpuExpertLayersShortLabel')}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={40}
+                    value={formData.tts.cpu_expert_layers ?? 0}
+                    onChange={(e) =>
+                      updateSetting('tts', 'cpu_expert_layers', Number(e.target.value) || 0)
+                    }
+                    title={t('settings.ttsCpuExpertLayersTitle')}
+                    className="form-input text-xs w-24 font-mono"
+                  />
+                </label>
+              </div>
+            }
+          />
+        ) : null}
+      </CollapsibleCard>
 
       <TtsAdvancedRuntimeSection
         tts={formData.tts}

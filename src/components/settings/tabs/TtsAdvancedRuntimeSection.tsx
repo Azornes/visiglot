@@ -1,14 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { BookmarkPlus, Check, Cpu, FolderOpen, Plus, RotateCcw, Sliders, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookmarkPlus, Check, FolderOpen, Plus, RotateCcw, Sliders, Trash2 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../../i18n';
-import { api } from '../../../api/tauri';
 import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import {
   applyModelProfileToTtsSettings,
   applyQualityPresetToTtsSettings,
   applyTtsEnginePresetToTtsSettings,
-  AUDIOCPP_VOICE_PRESETS,
   createModelProfileFromTts,
   DOTS_LANGUAGE_CHOICES,
   resetActiveTtsBackendSettings,
@@ -16,7 +14,7 @@ import {
   type DubbingQualityPreset,
   type TtsEnginePresetId,
 } from '../../../utils/dubbingSettings';
-import type { CudaGpuInfo, ModelProfile, TtsSettings } from '../../../types';
+import type { ModelProfile, TtsSettings } from '../../../types';
 
 interface TtsAdvancedRuntimeSectionProps {
   tts: TtsSettings;
@@ -32,32 +30,21 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
   const { t } = useTranslation();
   const [newModelProfileName, setNewModelProfileName] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [showAllEngines, setShowAllEngines] = useState(false);
   const [selectedEnginePreset, setSelectedEnginePreset] = useState<TtsEnginePresetId>('audiocpp-native');
-  const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
-  const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    void api
-      .listCudaGpus()
-      .then((gpus) => {
-        if (active && Array.isArray(gpus)) setCudaGpus(gpus);
-      })
-      .catch(() => {});
-    void api
-      .listAudioCppModels()
-      .then((models) => {
-        if (active && Array.isArray(models)) setAudiocppModels(models);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const modelProfiles: ModelProfile[] = tts.model_profiles ?? [];
   const extraRefs = tts.fish_extra_references ?? [];
-  const activeProvider = (tts.active_provider || '').toLowerCase();
+  const activeProvider = (tts.active_provider || 'web_speech').toLowerCase();
+  const isDotsTts = activeProvider === 'dots-tts';
+  const isFishSpeech = activeProvider === 'fish-speech';
+  const isAudiocpp = activeProvider === 'audiocpp';
+  const isVoxcpm = activeProvider === 'voxcpm';
+  const isGeminiTts = activeProvider === 'gemini-tts';
+  const hasSamplingSupport =
+    isDotsTts || isFishSpeech || isAudiocpp || isVoxcpm || isGeminiTts;
+  const hasAnyActiveParams =
+    hasSamplingSupport || isDotsTts || isFishSpeech || isAudiocpp || isVoxcpm;
 
   const handleSaveModelProfile = () => {
     const trimmed = newModelProfileName.trim();
@@ -194,42 +181,6 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
       />
 
       <SettingRow
-        label={t('settings.ttsPreferAudiocppLabel')}
-        description={t('settings.ttsPreferAudiocppDesc')}
-        control={
-          <Switch
-            checked={tts.prefer_audiocpp ?? true}
-            onChange={(val) => updateField('prefer_audiocpp', val)}
-          />
-        }
-      />
-
-      {(tts.use_gpu ?? true) && (
-        <SettingRow
-          label={t('settings.runtimeGpuDeviceLabel')}
-          description={t('settings.runtimeGpuDeviceDesc')}
-          control={
-            <select
-              value={tts.gpu_device === null || tts.gpu_device === undefined ? '' : String(tts.gpu_device)}
-              onChange={(e) =>
-                updateField('gpu_device', e.target.value === '' ? null : Number(e.target.value))
-              }
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
-            >
-              <option value="">{t('settings.runtimeGpuAutoOption')}</option>
-              {cudaGpus
-                .filter((g) => g.selectable && g.cudaIndex != null)
-                .map((gpu) => (
-                  <option key={String(gpu.cudaIndex)} value={String(gpu.cudaIndex)}>
-                    GPU #{gpu.cudaIndex}: {gpu.name}
-                  </option>
-                ))}
-            </select>
-          }
-        />
-      )}
-
-      <SettingRow
         label={t('settings.ttsRemoteConcurrencyLabel')}
         description={t('settings.ttsRemoteConcurrencyDesc')}
         control={
@@ -322,481 +273,431 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
         )}
       </div>
 
-      {/* Contextual Per-Engine Detailed Controls */}
+      {/* Contextual Per-Engine Expert Parameters */}
       <div className="p-4 border-t border-[var(--border)]/40">
         <CollapsibleCard
-          title={t('settings.ttsPerEngineParamsTitle')}
+          title={t('settings.ttsPerEngineParamsTitleShort')}
           icon={<Sliders size={14} className="text-[var(--accent)]" />}
           isCollapsed={!advancedOpen}
           onToggleCollapse={() => setAdvancedOpen((prev) => !prev)}
         >
-          <p className="text-[11px] text-[var(--fg-dim)] pt-1">
-            {t('settings.ttsPerEngineParamsDesc')}
-          </p>
-          <div className="space-y-4 text-xs pt-2">
-            {/* Shared Sampling Controls */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[var(--fg-dim)]">Temperature</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={2}
-                  step={0.05}
-                  value={tts.temperature ?? 0.8}
-                  onChange={(e) => updateField('temperature', Number(e.target.value) || 0.8)}
-                  className="form-input text-xs w-full font-mono"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[var(--fg-dim)]">Top-P</span>
-                <input
-                  type="number"
-                  min={0.1}
-                  max={1}
-                  step={0.05}
-                  value={tts.top_p ?? 0.8}
-                  onChange={(e) => updateField('top_p', Number(e.target.value) || 0.8)}
-                  className="form-input text-xs w-full font-mono"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[var(--fg-dim)]">Top-K (audio.cpp)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={tts.top_k ?? 30}
-                  onChange={(e) => updateField('top_k', Number(e.target.value) || 30)}
-                  className="form-input text-xs w-full font-mono"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[var(--fg-dim)]">Seed</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={tts.seed ?? ''}
-                  onChange={(e) =>
-                    updateField('seed', e.target.value.trim() ? Number(e.target.value) : null)
-                  }
-                  placeholder="auto"
-                  className="form-input text-xs w-full font-mono"
-                />
-              </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-2">
+            <p className="text-[11px] text-[var(--fg-dim)]">
+              {t('settings.ttsPerEngineParamsDesc')}
+            </p>
+            <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setShowAllEngines(false)}
+                className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                  !showAllEngines
+                    ? 'bg-[var(--accent)] text-white font-medium'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t('settings.ttsFilterActiveEngineOnly')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAllEngines(true)}
+                className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                  showAllEngines
+                    ? 'bg-[var(--accent)] text-white font-medium'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {t('settings.ttsFilterAllEngines')}
+              </button>
             </div>
+          </div>
 
-            {/* Gemini languageCode override */}
-            {(activeProvider.includes('gemini') || activeProvider === '') && (
-              <label className="block space-y-1 max-w-xs">
-                <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
-                  Gemini TTS Language Code (BCP-47)
-                </span>
-                <input
-                  type="text"
-                  value={tts.gemini_language_code ?? ''}
-                  onChange={(e) => updateField('gemini_language_code', e.target.value)}
-                  placeholder="pl-PL / en-US"
-                  className="form-input text-xs w-full font-mono"
-                />
-              </label>
-            )}
-
-            {/* dots.tts Parameters */}
-            <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
-              <div className="font-semibold text-[var(--fg-heading)]">dots.tts</div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Language</span>
-                  <select
-                    value={tts.dots_language ?? ''}
-                    onChange={(e) => updateField('dots_language', e.target.value)}
-                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-                  >
-                    {DOTS_LANGUAGE_CHOICES.map((ch) => (
-                      <option key={ch.value || 'auto'} value={ch.value}>
-                        {ch.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Steps</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={tts.dots_num_steps ?? 4}
-                    onChange={(e) =>
-                      applyPatch({
-                        quality_preset: 'custom',
-                        dots_num_steps: Math.max(1, Number(e.target.value) || 4),
-                      })
-                    }
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Guidance Scale</span>
-                  <input
-                    type="number"
-                    min={0.1}
-                    max={5}
-                    step={0.1}
-                    value={tts.dots_guidance_scale ?? 1.2}
-                    onChange={(e) =>
-                      applyPatch({
-                        quality_preset: 'custom',
-                        dots_guidance_scale: Number(e.target.value) || 1.2,
-                      })
-                    }
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Speaker Scale</span>
-                  <input
-                    type="number"
-                    min={0.1}
-                    max={3}
-                    step={0.1}
-                    value={tts.dots_speaker_scale ?? 1.0}
-                    onChange={(e) => updateField('dots_speaker_scale', Number(e.target.value) || 1.0)}
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">ODE Method</span>
-                  <select
-                    value={tts.dots_ode_method ?? 'euler'}
-                    onChange={(e) => updateField('dots_ode_method', e.target.value)}
-                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-                  >
-                    <option value="euler">euler</option>
-                    <option value="midpoint">midpoint</option>
-                    <option value="rk4">rk4</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Template Name</span>
-                  <input
-                    type="text"
-                    value={tts.dots_template_name ?? 'tts'}
-                    onChange={(e) => updateField('dots_template_name', e.target.value)}
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-              </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
-                <Switch
-                  checked={tts.dots_normalize_text ?? true}
-                  onChange={(v) => updateField('dots_normalize_text', v)}
-                />
-                <span>{t('settings.ttsNormalizeTextToggle')}</span>
-              </label>
+          {!showAllEngines && !hasAnyActiveParams ? (
+            <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] text-[11px] text-[var(--fg-dim)]">
+              {t('settings.ttsNoEngineSpecificParams', { engine: tts.active_provider || 'web_speech' })}
             </div>
-
-            {/* Fish Speech S2 Pro Parameters */}
-            <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="font-semibold text-[var(--fg-heading)]">Fish Speech S2 Pro</div>
-                <label className="inline-flex items-center gap-2 text-[11px] cursor-pointer">
-                  <span>{t('settings.ttsFishUseLocalLabel')}</span>
-                  <Switch
-                    checked={tts.fish_use_local ?? true}
-                    onChange={(v) => updateField('fish_use_local', v)}
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {!(tts.fish_use_local ?? true) && (
-                  <label className="block space-y-1 sm:col-span-2">
-                    <span className="text-[11px] text-[var(--fg-dim)]">Fish Server API URL</span>
+          ) : (
+            <div className="space-y-4 text-xs pt-1">
+              {/* Shared Sampling Controls */}
+              {(showAllEngines || hasSamplingSupport) && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-[var(--fg-dim)]">Temperature</span>
                     <input
-                      type="text"
-                      value={tts.fish_api_url ?? 'http://127.0.0.1:8080'}
-                      onChange={(e) => updateField('fish_api_url', e.target.value)}
+                      type="number"
+                      min={0}
+                      max={2}
+                      step={0.05}
+                      value={tts.temperature ?? 0.8}
+                      onChange={(e) => updateField('temperature', Number(e.target.value) || 0.8)}
                       className="form-input text-xs w-full font-mono"
                     />
                   </label>
-                )}
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Reference ID</span>
-                  <input
-                    type="text"
-                    value={tts.fish_reference_id ?? ''}
-                    onChange={(e) => updateField('fish_reference_id', e.target.value)}
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Latency</span>
-                  <select
-                    value={tts.fish_latency ?? 'normal'}
-                    onChange={(e) => updateField('fish_latency', e.target.value)}
-                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-                  >
-                    <option value="normal">normal</option>
-                    <option value="balanced">balanced</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Chunk Length</span>
-                  <input
-                    type="number"
-                    min={50}
-                    max={1000}
-                    value={tts.fish_chunk_length ?? 300}
-                    onChange={(e) => updateField('fish_chunk_length', Number(e.target.value) || 300)}
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Max New Tokens</span>
-                  <input
-                    type="number"
-                    min={128}
-                    max={4096}
-                    value={tts.fish_max_new_tokens ?? 1024}
-                    onChange={(e) => updateField('fish_max_new_tokens', Number(e.target.value) || 1024)}
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Repetition Penalty</span>
-                  <input
-                    type="number"
-                    min={0.8}
-                    max={2.0}
-                    step={0.05}
-                    value={tts.fish_repetition_penalty ?? 1.1}
-                    onChange={(e) =>
-                      updateField('fish_repetition_penalty', Number(e.target.value) || 1.1)
-                    }
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-              </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
-                <Switch
-                  checked={tts.fish_use_memory_cache ?? false}
-                  onChange={(v) => updateField('fish_use_memory_cache', v)}
-                />
-                <span>{t('settings.ttsFishMemoryCacheLabel')}</span>
-              </label>
-
-              {/* Extra multi-reference samples */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    {t('settings.ttsExtraReferencesLabel')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddExtraReference}
-                    className="btn-secondary !py-0.5 !px-2 text-[11px] inline-flex items-center gap-1"
-                  >
-                    <Plus size={11} />
-                    <span>{t('common.add')}</span>
-                  </button>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-[var(--fg-dim)]">Top-P</span>
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={tts.top_p ?? 0.8}
+                      onChange={(e) => updateField('top_p', Number(e.target.value) || 0.8)}
+                      className="form-input text-xs w-full font-mono"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-[var(--fg-dim)]">Top-K (audio.cpp)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={tts.top_k ?? 30}
+                      onChange={(e) => updateField('top_k', Number(e.target.value) || 30)}
+                      className="form-input text-xs w-full font-mono"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-[var(--fg-dim)]">Seed</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={tts.seed ?? ''}
+                      onChange={(e) =>
+                        updateField('seed', e.target.value.trim() ? Number(e.target.value) : null)
+                      }
+                      placeholder="auto"
+                      className="form-input text-xs w-full font-mono"
+                    />
+                  </label>
                 </div>
-                {extraRefs.map((ref, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={ref.audio_path}
-                      onChange={(e) =>
-                        updateField(
-                          'fish_extra_references',
-                          extraRefs.map((item, i) =>
-                            i === idx ? { ...item, audio_path: e.target.value } : item
-                          )
-                        )
-                      }
-                      placeholder="audio.wav"
-                      className="form-input text-[11px] flex-1 font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleBrowseExtraRef(idx)}
-                      className="btn-secondary !py-1 !px-1.5"
-                    >
-                      <FolderOpen size={12} />
-                    </button>
-                    <input
-                      type="text"
-                      value={ref.prompt_text}
-                      onChange={(e) =>
-                        updateField(
-                          'fish_extra_references',
-                          extraRefs.map((item, i) =>
-                            i === idx ? { ...item, prompt_text: e.target.value } : item
-                          )
-                        )
-                      }
-                      placeholder={t('settings.ttsReferenceTextPlaceholder')}
-                      className="form-input text-[11px] flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateField(
-                          'fish_extra_references',
-                          extraRefs.filter((_, i) => i !== idx)
-                        )
-                      }
-                      className="p-1 text-[var(--c-errored)] hover:bg-[var(--panel-hover)] rounded cursor-pointer"
-                    >
-                      <Trash2 size={12} />
-                    </button>
+              )}
+
+              {/* dots.tts Parameters */}
+              {(showAllEngines || isDotsTts) && (
+                <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
+                  <div className="font-semibold text-[var(--fg-heading)]">dots.tts</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Language</span>
+                      <select
+                        value={tts.dots_language ?? ''}
+                        onChange={(e) => updateField('dots_language', e.target.value)}
+                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                      >
+                        {DOTS_LANGUAGE_CHOICES.map((ch) => (
+                          <option key={ch.value || 'auto'} value={ch.value}>
+                            {ch.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Steps</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={tts.dots_num_steps ?? 4}
+                        onChange={(e) =>
+                          applyPatch({
+                            quality_preset: 'custom',
+                            dots_num_steps: Math.max(1, Number(e.target.value) || 4),
+                          })
+                        }
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Guidance Scale</span>
+                      <input
+                        type="number"
+                        min={0.1}
+                        max={5}
+                        step={0.1}
+                        value={tts.dots_guidance_scale ?? 1.2}
+                        onChange={(e) =>
+                          applyPatch({
+                            quality_preset: 'custom',
+                            dots_guidance_scale: Number(e.target.value) || 1.2,
+                          })
+                        }
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Speaker Scale</span>
+                      <input
+                        type="number"
+                        min={0.1}
+                        max={3}
+                        step={0.1}
+                        value={tts.dots_speaker_scale ?? 1.0}
+                        onChange={(e) => updateField('dots_speaker_scale', Number(e.target.value) || 1.0)}
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">ODE Method</span>
+                      <select
+                        value={tts.dots_ode_method ?? 'euler'}
+                        onChange={(e) => updateField('dots_ode_method', e.target.value)}
+                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                      >
+                        <option value="euler">euler</option>
+                        <option value="midpoint">midpoint</option>
+                        <option value="rk4">rk4</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Template Name</span>
+                      <input
+                        type="text"
+                        value={tts.dots_template_name ?? 'tts'}
+                        onChange={(e) => updateField('dots_template_name', e.target.value)}
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <Switch
+                      checked={tts.dots_normalize_text ?? true}
+                      onChange={(v) => updateField('dots_normalize_text', v)}
+                    />
+                    <span>{t('settings.ttsNormalizeTextToggle')}</span>
+                  </label>
+                </div>
+              )}
 
-            {/* VoxCPM 2 Parameters */}
-            <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
-              <div className="font-semibold text-[var(--fg-heading)]">VoxCPM 2</div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Cloning Mode</span>
-                  <select
-                    value={tts.voxcpm_cloning_mode ?? 'continuation'}
-                    onChange={(e) => updateField('voxcpm_cloning_mode', e.target.value)}
-                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-                  >
-                    <option value="continuation">continuation</option>
-                    <option value="design">design</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">CFG Value</span>
-                  <input
-                    type="number"
-                    min={0.5}
-                    max={5}
-                    step={0.1}
-                    value={tts.voxcpm_cfg_value ?? 2.0}
-                    onChange={(e) => updateField('voxcpm_cfg_value', Number(e.target.value) || 2.0)}
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Timesteps</span>
-                  <input
-                    type="number"
-                    min={2}
-                    max={50}
-                    value={tts.voxcpm_inference_timesteps ?? 10}
-                    onChange={(e) =>
-                      updateField('voxcpm_inference_timesteps', Number(e.target.value) || 10)
-                    }
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-              </div>
-              <div className="flex flex-wrap gap-4">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <Switch
-                    checked={tts.voxcpm_denoise ?? false}
-                    onChange={(v) => updateField('voxcpm_denoise', v)}
-                  />
-                  <span>Denoise</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <Switch
-                    checked={tts.voxcpm_retry_badcase ?? true}
-                    onChange={(v) => updateField('voxcpm_retry_badcase', v)}
-                  />
-                  <span>Retry Badcase</span>
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <Switch
-                    checked={tts.voxcpm_normalize_text ?? true}
-                    onChange={(v) => updateField('voxcpm_normalize_text', v)}
-                  />
-                  <span>{t('settings.ttsNormalizeTextToggle')}</span>
-                </label>
-              </div>
-            </div>
+              {/* Fish Speech S2 Pro Parameters */}
+              {(showAllEngines || isFishSpeech || isAudiocpp) && (
+                <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="font-semibold text-[var(--fg-heading)]">Fish Speech S2 Pro</div>
+                    {showAllEngines && (
+                      <label className="inline-flex items-center gap-2 text-[11px] cursor-pointer">
+                        <span>{t('settings.ttsFishUseLocalLabel')}</span>
+                        <Switch
+                          checked={tts.fish_use_local ?? true}
+                          onChange={(v) => updateField('fish_use_local', v)}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {showAllEngines && !(tts.fish_use_local ?? true) && (
+                      <label className="block space-y-1 sm:col-span-2">
+                        <span className="text-[11px] text-[var(--fg-dim)]">Fish Server API URL</span>
+                        <input
+                          type="text"
+                          value={tts.fish_api_url ?? 'http://127.0.0.1:8080'}
+                          onChange={(e) => updateField('fish_api_url', e.target.value)}
+                          className="form-input text-xs w-full font-mono"
+                        />
+                      </label>
+                    )}
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Reference ID</span>
+                      <input
+                        type="text"
+                        value={tts.fish_reference_id ?? ''}
+                        onChange={(e) => updateField('fish_reference_id', e.target.value)}
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Latency</span>
+                      <select
+                        value={tts.fish_latency ?? 'normal'}
+                        onChange={(e) => updateField('fish_latency', e.target.value)}
+                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                      >
+                        <option value="normal">normal</option>
+                        <option value="balanced">balanced</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Chunk Length</span>
+                      <input
+                        type="number"
+                        min={50}
+                        max={1000}
+                        value={tts.fish_chunk_length ?? 300}
+                        onChange={(e) => updateField('fish_chunk_length', Number(e.target.value) || 300)}
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Max New Tokens</span>
+                      <input
+                        type="number"
+                        min={128}
+                        max={4096}
+                        value={tts.fish_max_new_tokens ?? 1024}
+                        onChange={(e) => updateField('fish_max_new_tokens', Number(e.target.value) || 1024)}
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Repetition Penalty</span>
+                      <input
+                        type="number"
+                        min={0.8}
+                        max={2.0}
+                        step={0.05}
+                        value={tts.fish_repetition_penalty ?? 1.1}
+                        onChange={(e) =>
+                          updateField('fish_repetition_penalty', Number(e.target.value) || 1.1)
+                        }
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <Switch
+                      checked={tts.fish_use_memory_cache ?? false}
+                      onChange={(v) => updateField('fish_use_memory_cache', v)}
+                    />
+                    <span>{t('settings.ttsFishMemoryCacheLabel')}</span>
+                  </label>
 
-            {/* audio.cpp (Drama 3 / GGUF) Parameters & Voice Description Presets */}
-            <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
-              <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)]">
-                <Cpu size={13} className="text-[var(--accent)]" />
-                <span>audio.cpp (Drama 3 GGUF)</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    {t('settings.ttsAudiocppGgufModelLabel')}
-                  </span>
-                  <select
-                    value={audiocppModels.includes(tts.model || '') ? tts.model || '' : ''}
-                    onChange={(e) => {
-                      if (e.target.value) updateField('model', e.target.value);
-                    }}
-                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-                  >
-                    <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
-                    {audiocppModels.map((modelPath) => (
-                      <option key={modelPath} value={modelPath}>
-                        {modelPath.split(/[/\\]/).pop() || modelPath}
-                      </option>
+                  {/* Extra multi-reference samples */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] text-[var(--fg-dim)]">
+                        {t('settings.ttsExtraReferencesLabel')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAddExtraReference}
+                        className="btn-secondary !py-0.5 !px-2 text-[11px] inline-flex items-center gap-1"
+                      >
+                        <Plus size={11} />
+                        <span>{t('common.add')}</span>
+                      </button>
+                    </div>
+                    {extraRefs.map((ref, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={ref.audio_path}
+                          onChange={(e) =>
+                            updateField(
+                              'fish_extra_references',
+                              extraRefs.map((item, i) =>
+                                i === idx ? { ...item, audio_path: e.target.value } : item
+                              )
+                            )
+                          }
+                          placeholder="audio.wav"
+                          className="form-input text-[11px] flex-1 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleBrowseExtraRef(idx)}
+                          className="btn-secondary !py-1 !px-1.5"
+                        >
+                          <FolderOpen size={12} />
+                        </button>
+                        <input
+                          type="text"
+                          value={ref.prompt_text}
+                          onChange={(e) =>
+                            updateField(
+                              'fish_extra_references',
+                              extraRefs.map((item, i) =>
+                                i === idx ? { ...item, prompt_text: e.target.value } : item
+                              )
+                            )
+                          }
+                          placeholder={t('settings.ttsReferenceTextPlaceholder')}
+                          className="form-input text-[11px] flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateField(
+                              'fish_extra_references',
+                              extraRefs.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="p-1 text-[var(--c-errored)] hover:bg-[var(--panel-hover)] rounded cursor-pointer"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     ))}
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">Backend</span>
-                  <select
-                    value={tts.audiocpp_backend ?? 'cuda'}
-                    onChange={(e) => updateField('audiocpp_backend', e.target.value)}
-                    className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
-                  >
-                    <option value="cuda">CUDA</option>
-                    <option value="vulkan">Vulkan</option>
-                    <option value="cpu">CPU</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    {t('settings.ttsCpuExpertLayersTitle')}
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={40}
-                    value={tts.cpu_expert_layers ?? 0}
-                    onChange={(e) =>
-                      updateField('cpu_expert_layers', Math.max(0, Number(e.target.value) || 0))
-                    }
-                    className="form-input text-xs w-full font-mono"
-                  />
-                </label>
-              </div>
-              <div className="space-y-1">
-                <div className="text-[11px] text-[var(--fg-dim)]">
-                  {t('settings.ttsAudiocppQuickPresetsLabel')}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {AUDIOCPP_VOICE_PRESETS.map((preset) => (
-                    <button
-                      key={preset.prompt}
-                      type="button"
-                      onClick={() => updateField('style_prompt', preset.prompt)}
-                      className={`px-2 py-1 rounded text-[11px] border cursor-pointer transition-colors ${
-                        (tts.style_prompt || '').trim() === preset.prompt
-                          ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-medium'
-                          : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      {t(preset.labelKey, { defaultValue: preset.defaultLabel })}
-                    </button>
-                  ))}
+              )}
+
+              {/* VoxCPM 2 Parameters */}
+              {(showAllEngines || isVoxcpm) && (
+                <div className="p-3 rounded-lg bg-[var(--panel)] border border-[var(--border)] space-y-2.5">
+                  <div className="font-semibold text-[var(--fg-heading)]">VoxCPM 2</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Cloning Mode</span>
+                      <select
+                        value={tts.voxcpm_cloning_mode ?? 'continuation'}
+                        onChange={(e) => updateField('voxcpm_cloning_mode', e.target.value)}
+                        className="form-select text-xs w-full bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                      >
+                        <option value="continuation">continuation</option>
+                        <option value="design">design</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">CFG Value</span>
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={5}
+                        step={0.1}
+                        value={tts.voxcpm_cfg_value ?? 2.0}
+                        onChange={(e) => updateField('voxcpm_cfg_value', Number(e.target.value) || 2.0)}
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-[var(--fg-dim)]">Timesteps</span>
+                      <input
+                        type="number"
+                        min={2}
+                        max={50}
+                        value={tts.voxcpm_inference_timesteps ?? 10}
+                        onChange={(e) =>
+                          updateField('voxcpm_inference_timesteps', Number(e.target.value) || 10)
+                        }
+                        className="form-input text-xs w-full font-mono"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap gap-4">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <Switch
+                        checked={tts.voxcpm_denoise ?? false}
+                        onChange={(v) => updateField('voxcpm_denoise', v)}
+                      />
+                      <span>Denoise</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <Switch
+                        checked={tts.voxcpm_retry_badcase ?? true}
+                        onChange={(v) => updateField('voxcpm_retry_badcase', v)}
+                      />
+                      <span>Retry Badcase</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <Switch
+                        checked={tts.voxcpm_normalize_text ?? true}
+                        onChange={(v) => updateField('voxcpm_normalize_text', v)}
+                      />
+                      <span>{t('settings.ttsNormalizeTextToggle')}</span>
+                    </label>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
-          </div>
+          )}
         </CollapsibleCard>
       </div>
     </SettingSection>
