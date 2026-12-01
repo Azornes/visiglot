@@ -6,6 +6,7 @@ import type {
 import type { GroundTruthBlock, VisualBenchmarkScene } from './benchmarkEngine.ts';
 import type { HybridCropEvaluation } from './benchmarkMetrics.ts';
 import { levenshteinDistance } from './benchmark/pureMetrics.ts';
+import { parseHexRgba } from '../layoutSolver.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Real Process RAM & CPU Telemetry (Point 1)
@@ -130,40 +131,15 @@ export function parseColorToRgb(
   colorStr: string | undefined | null,
   fallback: RgbTuple = { r: 248, g: 250, b: 252 }
 ): RgbTuple {
-  if (!colorStr) return fallback;
-  const s = colorStr.trim();
-
-  // #RRGGBB or #RGB
-  if (s.startsWith('#')) {
-    const hex = s.slice(1);
-    if (hex.length === 3) {
-      const r = parseInt(hex[0] + hex[0], 16);
-      const g = parseInt(hex[1] + hex[1], 16);
-      const b = parseInt(hex[2] + hex[2], 16);
-      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
-        return { r, g, b };
-      }
-    } else if (hex.length >= 6) {
-      const r = parseInt(hex.slice(0, 2), 16);
-      const g = parseInt(hex.slice(2, 4), 16);
-      const b = parseInt(hex.slice(4, 6), 16);
-      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
-        return { r, g, b };
-      }
-    }
-  }
-
-  // rgb(...) or rgba(...)
-  const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-  if (m) {
-    return {
-      r: Math.max(0, Math.min(255, Number(m[1]))),
-      g: Math.max(0, Math.min(255, Number(m[2]))),
-      b: Math.max(0, Math.min(255, Number(m[3]))),
-    };
-  }
-
-  return fallback;
+  const trimmed = colorStr?.trim();
+  const normalizedHex =
+    trimmed && trimmed.startsWith('#') && trimmed.length > 7 ? trimmed.slice(0, 7) : trimmed;
+  const [r, g, b] = parseHexRgba(normalizedHex, [fallback.r, fallback.g, fallback.b, 255]);
+  return {
+    r: Math.max(0, Math.min(255, r)),
+    g: Math.max(0, Math.min(255, g)),
+    b: Math.max(0, Math.min(255, b)),
+  };
 }
 
 export function computeRelativeLuminance(rgb: RgbTuple): number {

@@ -14,7 +14,6 @@ import type { AppSettings } from '../../types';
 export interface TextSelectionToolbarProps {
   containerRef: React.RefObject<HTMLElement | null>;
   sourceLang?: string;
-  targetLang?: string;
   ttsSettings?: AppSettings['tts'];
   onQuickAddGlossary?: (selectedText: string) => void;
   onAskAiExplain?: (selectedText: string) => void;

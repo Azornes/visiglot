@@ -21,6 +21,7 @@ export interface MiddleCardVoiceProps {
   onUpdateSettings: (settings: AppSettings) => void;
   nativePlugins: NativePluginInfo[];
   isRecording: boolean;
+  isContinuousVadActive?: boolean;
   recordingSeconds: number;
   audioVolume: number;
   setStatusMessage: (msg: string) => void;
@@ -34,6 +35,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   onUpdateSettings,
   nativePlugins,
   isRecording,
+  isContinuousVadActive = false,
   recordingSeconds,
   audioVolume,
   setStatusMessage,
@@ -158,7 +160,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
     }
   };
 
-  const displayVolume = isTestingMic ? testVolume : isRecording ? audioVolume : 0;
+  const displayVolume = isTestingMic ? testVolume : (isRecording || isContinuousVadActive) ? audioVolume : 0;
 
   // Handler for testing microphone for 4 seconds
   const handleTestMic = async () => {
@@ -285,6 +287,11 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   defaultValue: `Recording (${recordingSeconds}s)`,
                 })}
               </span>
+            </span>
+          ) : isContinuousVadActive ? (
+            <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium border bg-emerald-500/15 text-emerald-400 border-emerald-500/35 flex items-center gap-1 animate-pulse">
+              <Mic size={10} />
+              <span>{t('ocr.middleCard.vadListeningBadge')}</span>
             </span>
           ) : isTestingMic ? (
             <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium border bg-cyan-500/15 text-cyan-400 border-cyan-500/35 flex items-center gap-1 animate-pulse">

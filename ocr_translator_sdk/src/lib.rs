@@ -131,20 +131,28 @@ pub struct TtsRequestMetadata {
     pub extra_json: Option<String>,
 }
 
-/// Additive per-request metadata for ASR verification providers.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct SpeechVerifyMetadata {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_text: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub use_gpu: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gpu_device: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transcription_mode: Option<String>,
+/// Resolves Visiglot's per-provider browser profile directory under `%LOCALAPPDATA%/visiglot/browser_profiles/<subfolder>`.
+pub fn resolve_browser_profile_dir(subfolder: &str) -> std::path::PathBuf {
+    let base = if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        std::path::PathBuf::from(local_app_data).join("visiglot")
+    } else {
+        std::env::temp_dir().join("visiglot")
+    };
+    base.join("browser_profiles").join(subfolder)
+}
+
+/// Detects a legacy logged-in `ocrTranslator3` Grok Chrome profile on disk, if present.
+pub fn detect_legacy_grok_profile() -> Option<std::path::PathBuf> {
+    let candidates = [
+        r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
+        r"..\ocrTranslator3\grok_chrome_profile",
+        r"..\HelpApps\ocrTranslator3\grok_chrome_profile",
+        r"..\..\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
+    ];
+    candidates
+        .iter()
+        .map(std::path::PathBuf::from)
+        .find(|p| p.exists() && (p.join("Local State").exists() || p.join("Default").exists()))
 }
 
 /// Word-level forced alignment span returned by aligners and ASR backends.

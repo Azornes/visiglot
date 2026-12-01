@@ -36,7 +36,6 @@ export function useOcrVoiceCapture({
 
   const [audioVolume, setAudioVolume] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [liveStreamText, setLiveStreamText] = useState('');
   const [isContinuousVadActive, setIsContinuousVadActive] = useState(false);
   const lastVolumeUpdateTsRef = useRef(0);
   const lastVolumeValueRef = useRef(0);
@@ -210,7 +209,6 @@ export function useOcrVoiceCapture({
         }
 
         playDictationSuccessCue(settings);
-        setLiveStreamText('');
         setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
         setStatusMessage(
           t('ocr.voiceStatusRecognized', {
@@ -437,7 +435,6 @@ export function useOcrVoiceCapture({
       return;
     }
 
-    setLiveStreamText('');
     const useNative =
       !isBrowserPolyfillRuntime() && (settings.speech?.native_capture_enabled ?? true);
 
@@ -457,7 +454,6 @@ export function useOcrVoiceCapture({
         });
         const unStream = await api.onNativeStreamText((ev) => {
           if (ev.text) {
-            setLiveStreamText(ev.text);
             setStatusMessage(t('ocr.voiceStatusLiveRecognition', { text: ev.text }));
           }
         });
@@ -563,7 +559,6 @@ export function useOcrVoiceCapture({
     setAudioVolume(0);
     lastVolumeValueRef.current = 0;
     lastVolumeUpdateTsRef.current = 0;
-    setLiveStreamText('');
     isDictationHotKeyTriggered.current = false;
     clearNativeListeners();
 
@@ -705,7 +700,6 @@ export function useOcrVoiceCapture({
   return {
     isRecording,
     isContinuousVadActive,
-    liveStreamText,
     audioVolume,
     recordingSeconds,
     startVoiceRecording,

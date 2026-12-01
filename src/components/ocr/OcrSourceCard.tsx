@@ -23,6 +23,7 @@ export interface OcrSourceCardProps {
   onPrefetchInputMode?: (mode: OcrInputMode) => void;
   hookStatus: HookStatus;
   isRecording: boolean;
+  isContinuousVadActive?: boolean;
   recordingSeconds: number;
   isCurrentInPlaceSupported: boolean;
   headerSlot?: React.ReactNode;
@@ -36,6 +37,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
   onPrefetchInputMode,
   hookStatus,
   isRecording,
+  isContinuousVadActive = false,
   recordingSeconds,
   isCurrentInPlaceSupported,
   headerSlot,
@@ -75,8 +77,21 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
       label: t('ocr.inputModeVoice'),
       desc: isRecording
         ? t('ocr.inputModeVoiceRecording', { seconds: recordingSeconds })
+        : isContinuousVadActive
+        ? t('ocr.inputModeVoiceVad')
         : t('ocr.inputModeVoiceDesc'),
-      icon: <Mic size={13} color={isRecording ? '#ef4444' : undefined} />,
+      icon: (
+        <Mic
+          size={13}
+          color={
+            isRecording
+              ? 'var(--c-errored)'
+              : isContinuousVadActive
+              ? 'var(--c-working)'
+              : undefined
+          }
+        />
+      ),
       title: t('ocr.inputModeVoiceTooltip'),
     },
     {
@@ -106,7 +121,7 @@ export const OcrSourceCard: React.FC<OcrSourceCardProps> = React.memo(({
         <div className="grid grid-cols-2 gap-1.5 text-xs">
           {modes.map((mode) => {
             const isSelected = inputMode === mode.id;
-            const isVoiceActive = mode.id === 'voice' && isRecording;
+            const isVoiceActive = mode.id === 'voice' && (isRecording || isContinuousVadActive);
 
             return (
               <div

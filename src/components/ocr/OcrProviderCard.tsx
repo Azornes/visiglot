@@ -29,6 +29,7 @@ export interface OcrProviderCardProps {
   isLoading: boolean;
   hasOcrText: boolean;
   isRecording: boolean;
+  isContinuousVadActive?: boolean;
   recordingSeconds: number;
   audioVolume: number;
   hookStatus: HookStatus;
@@ -57,6 +58,7 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
   isLoading,
   hasOcrText,
   isRecording,
+  isContinuousVadActive = false,
   recordingSeconds,
   audioVolume,
   hookStatus,
@@ -358,7 +360,7 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
             onClick={onToggleVoiceRecording}
             disabled={isLoading}
             className={`h-[28px] px-3 text-[11.5px] font-semibold rounded-md flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
-              isRecording
+              isRecording || isContinuousVadActive
                 ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
                 : 'btn-primary hover:brightness-110 active:scale-95'
             }`}
@@ -373,6 +375,11 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
                     volume: audioVolume > 0 ? `, ${audioVolume}%` : '',
                   })}
                 </span>
+              </>
+            ) : isContinuousVadActive ? (
+              <>
+                <MicOff size={11} />
+                <span>{t('ocr.actionStopVad')}</span>
               </>
             ) : (
               <>

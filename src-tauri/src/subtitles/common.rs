@@ -21,23 +21,12 @@ pub fn decode_subtitle_bytes(bytes: &[u8]) -> String {
 /// Parses a subtitle timestamp string into milliseconds.
 /// Supports both SRT format (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) and ASS format (`H:MM:SS.cc` centiseconds or `HH:MM:SS.mmm`).
 pub fn parse_timestamp_to_ms(time_str: &str) -> u64 {
-    let clean = time_str.replace([',', '.'], ":");
-    let parts: Vec<&str> = clean.split(':').collect();
-    if parts.len() == 4 {
-        let h: u64 = parts[0].trim().parse().unwrap_or(0);
-        let m: u64 = parts[1].trim().parse().unwrap_or(0);
-        let s: u64 = parts[2].trim().parse().unwrap_or(0);
-        let sub_str = parts[3].trim();
-        let sub: u64 = sub_str.parse().unwrap_or(0);
-        let ms = match sub_str.len() {
-            1 => sub * 100,
-            2 => sub * 10,
-            _ => sub,
-        };
-        (h * 3600 + m * 60 + s) * 1000 + ms
-    } else {
-        0
+    let timestamp = crate::time_utils::split_timestamp_parts(time_str);
+    if timestamp.components.len() != 3 || timestamp.fraction.is_none() {
+        return 0;
     }
+    let (h, m, s, ms) = crate::time_utils::parse_export_time(time_str);
+    ((h as u64) * 3600 + (m as u64) * 60 + (s as u64)) * 1000 + (ms as u64)
 }
 
 #[cfg(test)]

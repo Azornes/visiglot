@@ -82,8 +82,6 @@ export function useOcrTaskQueue() {
   return {
     activeTask: queueState.active,
     pendingCount: queueState.pending.length,
-    taskHistory: queueState.history,
-    isQueueBusy: queueState.active !== null || queueState.pending.length > 0,
     enqueueTask,
     clearPendingTasks,
   };

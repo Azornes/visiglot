@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import {
+  canGoBackHistory as canGoBack,
+  canGoForwardHistory as canGoForward,
+  goBackGenericHistory as goBack,
+  goForwardGenericHistory as goForward,
+  jumpGenericHistoryIndex as jumpToHistoryIndex,
+  getBackGenericEntries as getBackHistoryEntries,
+  getForwardGenericEntries as getForwardHistoryEntries,
+} from '../shared-ui/utils/tabHistory.ts';
+import {
   createInitialTabHistory,
   pushTabHistory,
-  canGoBack,
-  canGoForward,
-  goBack,
-  goForward,
-  jumpToHistoryIndex,
-  getBackHistoryEntries,
-  getForwardHistoryEntries,
   getCurrentLocation,
   normalizeNavLocation,
   areNavLocationsEqual,

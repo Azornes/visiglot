@@ -27,6 +27,7 @@ import {
   Bot,
   Images,
   Upload,
+  X,
 } from 'lucide-react';
 import { LocaleFlagIcon, lazyWithRetry, usePathDropTarget } from '../../shared-ui';
 import { logger } from '../../services/logger';
@@ -86,6 +87,7 @@ import {
 } from '../../utils/gameProfiles';
 import { isOcrStatusError } from './ocrTaskQueue';
 import { useOcrTaskQueue } from './useOcrTaskQueue';
+import { getTextStats } from '../history/historyHelpers';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 import {
   extractImageFilesFromTransfer,
@@ -224,7 +226,7 @@ export const OcrView = memo(({
   }, [initialOcrText, onClearInitialOcrText]);
 
   const [isLoading, setIsLoading] = useState(false);
-  const { pendingCount, enqueueTask } = useOcrTaskQueue();
+  const { activeTask, pendingCount, enqueueTask, clearPendingTasks } = useOcrTaskQueue();
   const [statusMessage, setStatusMessageState] = useState(() => t('ocr.statusReady'));
 
   const setStatusMessage = useCallback(
@@ -1243,6 +1245,7 @@ export const OcrView = memo(({
 
   const {
     isRecording,
+    isContinuousVadActive,
     audioVolume,
     recordingSeconds,
     transcribeAudioFile,
@@ -1298,7 +1301,6 @@ export const OcrView = memo(({
   const gameProfilesHeaderSlot = useMemo(
     () => (
       <GameProfilesBar
-        variant="header"
         settings={settings}
         profiles={gameProfiles}
         activeProfileId={activeGameProfileId}
@@ -1322,11 +1324,6 @@ export const OcrView = memo(({
       detectedWindowLabel,
     ]
   );
-
-  const countWords = (text: string) => {
-    const trimmed = text.trim();
-    return trimmed ? trimmed.split(/\s+/).length : 0;
-  };
 
   const swapLanguages = useCallback(() => {
     const from = settings.translation.source_language;
@@ -1527,6 +1524,7 @@ export const OcrView = memo(({
           onPrefetchInputMode={prefetchMiddleCard}
           hookStatus={hookStatus}
           isRecording={isRecording}
+          isContinuousVadActive={isContinuousVadActive}
           recordingSeconds={recordingSeconds}
           isCurrentInPlaceSupported={isCurrentInPlaceSupported}
           headerSlot={gameProfilesHeaderSlot}
@@ -1563,6 +1561,7 @@ export const OcrView = memo(({
                 onUpdateSettings={onUpdateSettings}
                 nativePlugins={nativePlugins}
                 isRecording={isRecording}
+                isContinuousVadActive={isContinuousVadActive}
                 recordingSeconds={recordingSeconds}
                 audioVolume={audioVolume}
                 setStatusMessage={setStatusMessage}
@@ -1627,6 +1626,7 @@ export const OcrView = memo(({
           isLoading={isLoading}
           hasOcrText={hasOcrText}
           isRecording={isRecording}
+          isContinuousVadActive={isContinuousVadActive}
           recordingSeconds={recordingSeconds}
           audioVolume={audioVolume}
           hookStatus={hookStatus}
@@ -1663,7 +1663,7 @@ export const OcrView = memo(({
               <Layers size={14} color="var(--accent)" className="shrink-0" />
               <h3 className="text-xs font-semibold whitespace-nowrap">{t('ocr.recognizedTextTitle')}</h3>
               <span className="text-[11px] text-[var(--fg-dim)] font-mono whitespace-nowrap">
-                {t('ocr.wordCharStats', { words: countWords(ocrText), chars: ocrText.length })}
+                {t('ocr.wordCharStats', { words: getTextStats(ocrText).words, chars: ocrText.length })}
               </span>
             </div>
 
@@ -1728,10 +1728,20 @@ export const OcrView = memo(({
               <button
                 type="button"
                 onClick={toggleVoiceRecording}
-                className={`icon-btn icon-btn-sm ${isRecording ? 'icon-btn-danger active animate-pulse' : 'icon-btn-danger'}`}
-                title={isRecording ? t('tooltips.stopRecording') : t('tooltips.startRecording')}
+                className={`icon-btn icon-btn-sm ${isRecording || isContinuousVadActive ? 'icon-btn-danger active animate-pulse' : 'icon-btn-danger'}`}
+                title={
+                  isRecording
+                    ? t('tooltips.stopRecording')
+                    : isContinuousVadActive
+                    ? t('ocr.actionStopVad')
+                    : t('tooltips.startRecording')
+                }
               >
-                {isRecording ? <MicOff size={12} color="var(--c-errored)" /> : <Mic size={12} />}
+                {isRecording || isContinuousVadActive ? (
+                  <MicOff size={12} color="var(--c-errored)" />
+                ) : (
+                  <Mic size={12} />
+                )}
               </button>
 
               <button
@@ -1907,28 +1917,42 @@ export const OcrView = memo(({
                 </span>
               </button>
             ) : (
-              <span
-                className="text-[11px] text-[var(--fg-dim)] truncate max-w-[280px]"
-                title={statusMessage || undefined}
-              >
-                {isMultiOcr ? (
-                  <>
-                    {t('ocr.footerOcrEnginesLabel')}{' '}
-                    <strong className="text-[var(--fg-heading)]">
-                      {selectedMultiOcrEngines.length}
-                    </strong>
-                  </>
-                ) : (
-                  <>
-                    {t('ocr.footerOcrEngineLabel')}{' '}
-                    <strong className="text-[var(--fg-heading)]">
-                      {getOcrDisplayName(activeSingleOcrEngine)}
-                    </strong>
-                  </>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className="text-[11px] text-[var(--fg-dim)] truncate max-w-[260px]"
+                  title={statusMessage || undefined}
+                >
+                  {isMultiOcr ? (
+                    <>
+                      {t('ocr.footerOcrEnginesLabel')}{' '}
+                      <strong className="text-[var(--fg-heading)]">
+                        {selectedMultiOcrEngines.length}
+                      </strong>
+                    </>
+                  ) : (
+                    <>
+                      {t('ocr.footerOcrEngineLabel')}{' '}
+                      <strong className="text-[var(--fg-heading)]">
+                        {getOcrDisplayName(activeSingleOcrEngine)}
+                      </strong>
+                    </>
+                  )}
+                  {perfMetrics?.ocrMs ? ` (${perfMetrics.ocrMs}ms)` : ''}
+                  {activeTask ? ` · ${activeTask.label}` : ''}
+                </span>
+                {pendingCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="ocr-clear-queue-btn"
+                    onClick={clearPendingTasks}
+                    className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-400 hover:bg-amber-500/25 text-[10px] font-medium transition-colors cursor-pointer"
+                    title={t('ocr.queueClearPendingTooltip', { count: pendingCount })}
+                  >
+                    <span>{t('ocr.queuePendingBadge', { count: pendingCount })}</span>
+                    <X size={10} />
+                  </button>
                 )}
-                {perfMetrics?.ocrMs ? ` (${perfMetrics.ocrMs}ms)` : ''}
-                {pendingCount > 0 ? ` · ${t('ocr.queuePendingBadge', { count: pendingCount })}` : ''}
-              </span>
+              </div>
             )}
             <div className="flex items-center gap-1.5">
               {inputMode === 'screen' && (
@@ -2003,7 +2027,7 @@ export const OcrView = memo(({
               <h3 className="text-xs font-semibold whitespace-nowrap">{t('ocr.translatedTextTitle')}</h3>
               <span className="text-[11px] text-[var(--fg-dim)] font-mono whitespace-nowrap">
                 {t('ocr.wordCharStats', {
-                  words: countWords(translatedText),
+                  words: getTextStats(translatedText).words,
                   chars: translatedText.length,
                 })}
               </span>
@@ -2347,7 +2371,6 @@ export const OcrView = memo(({
 
               {/* Compact Rolling Dialogue Context & Failover Controls */}
               <OcrSessionControlsBar
-                variant="footer"
                 activeProvider={settings.translation.active_provider}
                 rollingContextEnabled={rollingContextEnabled}
                 rollingContextCount={rollingContextCount}
@@ -2485,7 +2508,6 @@ export const OcrView = memo(({
       <TextSelectionToolbar
         containerRef={editorsContainerRef}
         sourceLang={settings.translation.source_language}
-        targetLang={settings.translation.target_language}
         ttsSettings={settings.tts}
         onQuickAddGlossary={
           onQuickAddGlossary

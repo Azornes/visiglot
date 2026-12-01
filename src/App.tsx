@@ -43,10 +43,10 @@ import {
   useAppTheme,
   useGlobalShortcuts,
   useLazyTabCache,
+  useTabHistory,
   useToast,
   type SidebarNavItem,
   type TopNavigationBreadcrumb,
-  type TopNavigationHistoryEntry,
 } from './shared-ui';
 import type { OcrItemHistory } from './components/ocr/OcrView';
 import {
@@ -55,18 +55,10 @@ import {
   type SettingsTabId,
   type PluginSubTabId,
   DEFAULT_SETTINGS_TAB,
+  MAX_TAB_HISTORY,
   isValidAppTab,
-  createInitialTabHistory,
-  pushTabHistory,
-  getCurrentLocation,
-  goBack as goBackHistory,
-  goForward as goForwardHistory,
-  jumpToHistoryIndex,
-  getBackHistoryEntries,
-  getForwardHistoryEntries,
-  canGoBack as canGoBackHistory,
-  canGoForward as canGoForwardHistory,
-  type TabHistoryState,
+  normalizeNavLocation,
+  areNavLocationsEqual,
 } from './utils/tabHistory';
 import { useTranslation, normalizeLocale } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
@@ -151,18 +143,140 @@ const BenchmarkView = lazyWithRetry(loadBenchmarkView, {
 });
 
 export function App() {
-  const [tabHistoryState, setTabHistoryState] = useState<TabHistoryState>(() => {
-    let initialTab: AppTab = 'ocr';
-    try {
-      const saved = localStorage.getItem('ocr_active_tab');
-      if (saved && isValidAppTab(saved)) {
-        initialTab = saved;
+  const { t, i18n } = useTranslation();
+  const { toast, showToast, dismissToast } = useToast();
+
+  const getTabLabel = useCallback(
+    (tab: AppTab): string => {
+      switch (tab) {
+        case 'ocr':
+          return t('nav.ocr');
+        case 'subtitles':
+          return t('nav.subtitles');
+        case 'chat':
+          return t('nav.chat');
+        case 'benchmarks':
+          return t('nav.benchmarks');
+        case 'history':
+          return t('nav.history');
+        case 'settings':
+          return t('nav.settings');
       }
-    } catch {}
-    return createInitialTabHistory(initialTab);
+    },
+    [t]
+  );
+
+  const getTabIcon = useCallback((tab: AppTab, size = 15) => {
+    switch (tab) {
+      case 'ocr':
+        return <Camera size={size} />;
+      case 'subtitles':
+        return <Subtitles size={size} />;
+      case 'chat':
+        return <Bot size={size} />;
+      case 'benchmarks':
+        return <BarChart3 size={size} />;
+      case 'history':
+        return <HistoryIcon size={size} />;
+      case 'settings':
+        return <SettingsIcon size={size} />;
+    }
+  }, []);
+
+  const getSettingsTabIcon = useCallback((tab: SettingsTabId, size = 14) => {
+    switch (tab) {
+      case 'general':
+        return <SettingsIcon size={size} />;
+      case 'appearance':
+        return <Sun size={size} />;
+      case 'hotkeys':
+        return <Keyboard size={size} />;
+      case 'ocr':
+        return <Camera size={size} />;
+      case 'translation':
+        return <Languages size={size} />;
+      case 'llm':
+        return <Bot size={size} />;
+      case 'speech':
+        return <Mic size={size} />;
+      case 'tts':
+        return <Volume2 size={size} />;
+      case 'subtitles':
+        return <Subtitles size={size} />;
+      case 'plugins':
+        return <Cpu size={size} />;
+      case 'diagnostics':
+        return <Activity size={size} />;
+      case 'about':
+        return <Info size={size} />;
+    }
+  }, []);
+
+  const getLocationIcon = useCallback(
+    (loc: NavLocation, size = 14) => {
+      if (loc.tab !== 'settings') {
+        return getTabIcon(loc.tab, size);
+      }
+      const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
+      if (sTab === 'plugins' && loc.pluginSubTab === 'marketplace') {
+        return <ShoppingBag size={size} />;
+      }
+      return getSettingsTabIcon(sTab, size);
+    },
+    [getSettingsTabIcon, getTabIcon]
+  );
+
+  const getHistoryEntryIcon = useCallback(
+    (loc: NavLocation) => getLocationIcon(loc, 14),
+    [getLocationIcon]
+  );
+
+  const formatLocationLabel = useCallback(
+    (loc: NavLocation): string => {
+      if (loc.tab === 'subtitles') {
+        if (loc.subtitlesSubView === 'manual-input') {
+          return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', { defaultValue: 'Correction' })}`;
+        }
+        if (loc.subtitlesSubView === 'video-extract') {
+          return `${getTabLabel('subtitles')} › ${t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' })}`;
+        }
+      }
+      if (loc.tab !== 'settings') {
+        return getTabLabel(loc.tab);
+      }
+      const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
+      const base = `${t('nav.settings')} › ${t(`nav.settingsTabs.${sTab}`)}`;
+      if (sTab !== 'plugins') {
+        return base;
+      }
+      if (loc.pluginSubTab === 'marketplace') {
+        return `${base} › ${t('plugin.tabMarketplace')}`;
+      }
+      if (loc.selectedPluginName || loc.selectedPluginKey) {
+        return `${base} › ${loc.selectedPluginName || loc.selectedPluginKey}`;
+      }
+      return base;
+    },
+    [getTabLabel, t]
+  );
+
+  const { currentLocation, pushLocation, topNavProps } = useTabHistory<NavLocation>({
+    initialLocation: () => {
+      let initialTab: AppTab = 'ocr';
+      try {
+        const saved = localStorage.getItem('ocr_active_tab');
+        if (saved && isValidAppTab(saved)) {
+          initialTab = saved;
+        }
+      } catch {}
+      return normalizeNavLocation(initialTab);
+    },
+    isEqual: areNavLocationsEqual,
+    maxEntries: MAX_TAB_HISTORY,
+    formatLabel: formatLocationLabel,
+    getIcon: getHistoryEntryIcon,
   });
 
-  const currentLocation = getCurrentLocation(tabHistoryState);
   const activeTab: AppTab = currentLocation.tab;
   const { visitedTabs, prefetchTab, renderedTab, isTabPending } = useLazyTabCache<AppTab>({
     activeTab,
@@ -188,33 +302,31 @@ export function App() {
   const handleSelectTab = useCallback(
     (tab: AppTab) => {
       void prefetchTab(tab);
-      setTabHistoryState((prev) => {
-        const current = getCurrentLocation(prev);
-        if (current.tab === tab) {
-          if (tab === 'subtitles' && current.subtitlesSubView && current.subtitlesSubView !== 'table') {
-            return pushTabHistory(prev, { tab: 'subtitles' });
-          }
-          return prev;
+      if (currentLocation.tab === tab) {
+        if (tab === 'subtitles' && currentLocation.subtitlesSubView && currentLocation.subtitlesSubView !== 'table') {
+          pushLocation(normalizeNavLocation({ tab: 'subtitles' }));
         }
-        if (tab === 'settings') {
-          return pushTabHistory(prev, lastSettingsLocationRef.current);
-        }
-        return pushTabHistory(prev, { tab });
-      });
+        return;
+      }
+      if (tab === 'settings') {
+        pushLocation(normalizeNavLocation(lastSettingsLocationRef.current));
+        return;
+      }
+      pushLocation(normalizeNavLocation({ tab }));
     },
-    [prefetchTab]
+    [currentLocation.subtitlesSubView, currentLocation.tab, prefetchTab, pushLocation]
   );
 
   const handleNavigateSubtitles = useCallback(
     (subView: 'table' | 'manual-input' | 'video-extract') => {
-      setTabHistoryState((prev) =>
-        pushTabHistory(prev, {
+      pushLocation(
+        normalizeNavLocation({
           tab: 'subtitles',
           subtitlesSubView: subView,
         })
       );
     },
-    []
+    [pushLocation]
   );
 
   const handleNavigateSettings = useCallback(
@@ -224,8 +336,8 @@ export function App() {
       selectedPluginKey?: string | null;
       selectedPluginName?: string | null;
     }) => {
-      setTabHistoryState((prev) =>
-        pushTabHistory(prev, {
+      pushLocation(
+        normalizeNavLocation({
           tab: 'settings',
           settingsTab: next.settingsTab,
           pluginSubTab: next.pluginSubTab,
@@ -234,28 +346,8 @@ export function App() {
         })
       );
     },
-    []
+    [pushLocation]
   );
-
-  const handleGoBack = useCallback(() => {
-    setTabHistoryState((prev) => goBackHistory(prev));
-  }, []);
-
-  const handleGoForward = useCallback(() => {
-    setTabHistoryState((prev) => goForwardHistory(prev));
-  }, []);
-
-  const handleJumpToHistoryIndex = useCallback((index: number) => {
-    setTabHistoryState((prev) => jumpToHistoryIndex(prev, index));
-  }, []);
-
-  const canGoBack = canGoBackHistory(tabHistoryState);
-  const canGoForward = canGoForwardHistory(tabHistoryState);
-  const backEntriesRaw = useMemo(() => getBackHistoryEntries(tabHistoryState), [tabHistoryState]);
-  const forwardEntriesRaw = useMemo(() => getForwardHistoryEntries(tabHistoryState), [tabHistoryState]);
-
-  const { t, i18n } = useTranslation();
-  const { toast, showToast, dismissToast } = useToast();
 
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isLogViewerOpen, setIsLogViewerOpen] = useState(false);
@@ -782,115 +874,6 @@ export function App() {
     setPendingExplainRequest(null);
   }, []);
 
-  const getTabLabel = useCallback(
-    (tab: AppTab): string => {
-      switch (tab) {
-        case 'ocr':
-          return t('nav.ocr');
-        case 'subtitles':
-          return t('nav.subtitles');
-        case 'chat':
-          return t('nav.chat');
-        case 'benchmarks':
-          return t('nav.benchmarks');
-        case 'history':
-          return t('nav.history');
-        case 'settings':
-          return t('nav.settings');
-      }
-    },
-    [t]
-  );
-
-  const getTabIcon = useCallback((tab: AppTab, size = 15) => {
-    switch (tab) {
-      case 'ocr':
-        return <Camera size={size} />;
-      case 'subtitles':
-        return <Subtitles size={size} />;
-      case 'chat':
-        return <Bot size={size} />;
-      case 'benchmarks':
-        return <BarChart3 size={size} />;
-      case 'history':
-        return <HistoryIcon size={size} />;
-      case 'settings':
-        return <SettingsIcon size={size} />;
-    }
-  }, []);
-
-  const getSettingsTabIcon = useCallback((tab: SettingsTabId, size = 14) => {
-    switch (tab) {
-      case 'general':
-        return <SettingsIcon size={size} />;
-      case 'appearance':
-        return <Sun size={size} />;
-      case 'hotkeys':
-        return <Keyboard size={size} />;
-      case 'ocr':
-        return <Camera size={size} />;
-      case 'translation':
-        return <Languages size={size} />;
-      case 'llm':
-        return <Bot size={size} />;
-      case 'speech':
-        return <Mic size={size} />;
-      case 'tts':
-        return <Volume2 size={size} />;
-      case 'subtitles':
-        return <Subtitles size={size} />;
-      case 'plugins':
-        return <Cpu size={size} />;
-      case 'diagnostics':
-        return <Activity size={size} />;
-      case 'about':
-        return <Info size={size} />;
-    }
-  }, []);
-
-  const getLocationIcon = useCallback(
-    (loc: NavLocation, size = 14) => {
-      if (loc.tab !== 'settings') {
-        return getTabIcon(loc.tab, size);
-      }
-      const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
-      if (sTab === 'plugins' && loc.pluginSubTab === 'marketplace') {
-        return <ShoppingBag size={size} />;
-      }
-      return getSettingsTabIcon(sTab, size);
-    },
-    [getSettingsTabIcon, getTabIcon]
-  );
-
-  const formatLocationLabel = useCallback(
-    (loc: NavLocation): string => {
-      if (loc.tab === 'subtitles') {
-        if (loc.subtitlesSubView === 'manual-input') {
-          return `${getTabLabel('subtitles')} › ${t('subtitles.manualCorrectionBreadcrumb', { defaultValue: 'Correction' })}`;
-        }
-        if (loc.subtitlesSubView === 'video-extract') {
-          return `${getTabLabel('subtitles')} › ${t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' })}`;
-        }
-      }
-      if (loc.tab !== 'settings') {
-        return getTabLabel(loc.tab);
-      }
-      const sTab = loc.settingsTab ?? DEFAULT_SETTINGS_TAB;
-      const base = `${t('nav.settings')} › ${t(`nav.settingsTabs.${sTab}`)}`;
-      if (sTab !== 'plugins') {
-        return base;
-      }
-      if (loc.pluginSubTab === 'marketplace') {
-        return `${base} › ${t('plugin.tabMarketplace')}`;
-      }
-      if (loc.selectedPluginName || loc.selectedPluginKey) {
-        return `${base} › ${loc.selectedPluginName || loc.selectedPluginKey}`;
-      }
-      return base;
-    },
-    [getTabLabel, t]
-  );
-
   const topBreadcrumbs = useMemo<TopNavigationBreadcrumb[]>(() => {
     if (
       activeTab === 'subtitles' &&
@@ -966,26 +949,6 @@ export function App() {
     t,
   ]);
 
-  const backEntries = useMemo<TopNavigationHistoryEntry[]>(
-    () =>
-      backEntriesRaw.map((item) => ({
-        index: item.index,
-        label: formatLocationLabel(item.location),
-        icon: getLocationIcon(item.location, 14),
-      })),
-    [backEntriesRaw, formatLocationLabel, getLocationIcon]
-  );
-
-  const forwardEntries = useMemo<TopNavigationHistoryEntry[]>(
-    () =>
-      forwardEntriesRaw.map((item) => ({
-        index: item.index,
-        label: formatLocationLabel(item.location),
-        icon: getLocationIcon(item.location, 14),
-      })),
-    [formatLocationLabel, forwardEntriesRaw, getLocationIcon]
-  );
-
   const sidebarNavItems = useMemo<SidebarNavItem<AppTab>[]>(
     () => [
       { id: 'ocr', label: t('nav.ocr'), icon: <Camera size={18} />, testId: 'sidebar-nav-ocr' },
@@ -1031,13 +994,7 @@ export function App() {
           onBrandClick={() => handleSelectTab('ocr')}
           activeIcon={getTabIcon(activeTab, 15)}
           breadcrumbs={topBreadcrumbs}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          onGoBack={handleGoBack}
-          onGoForward={handleGoForward}
-          onJumpToHistoryIndex={handleJumpToHistoryIndex}
-          backEntries={backEntries}
-          forwardEntries={forwardEntries}
+          {...topNavProps}
           rightActions={
             <button
               type="button"
@@ -1169,7 +1126,7 @@ export function App() {
               isActive={renderedTab === 'subtitles'}
               subtitlesSubView={currentLocation.subtitlesSubView}
               onNavigateSubView={handleNavigateSubtitles}
-              onGoBack={handleGoBack}
+              onGoBack={topNavProps.onGoBack}
               onAskAiExplain={handleAskAiExplain}
             />
           </KeepAliveTabPanel>
