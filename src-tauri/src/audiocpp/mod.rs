@@ -8,6 +8,7 @@ use serde_json::json;
 
 pub mod client;
 pub mod process;
+pub mod pth_converter;
 pub mod text_matching;
 
 use crate::runtime_models::{
@@ -16,7 +17,7 @@ use crate::runtime_models::{
 use client::{AudioCppClient, AudioCppSpeechOptions};
 use process::{
     collect_models_search_dirs, find_audiocpp_binary_with_app_data, find_free_port,
-    find_models_dir_with_context, is_audiocpp_installed, spawn_audiocpp_server_with_dirs,
+    find_models_dir_with_context, is_audiocpp_installed, spawn_audiocpp_server_with_dirs_and_hf,
     wait_for_server_healthy, ActiveAudioCppProcess,
 };
 
@@ -36,6 +37,7 @@ pub struct AudioCppServer {
     app_data_dir: Option<PathBuf>,
     custom_models_dir: Option<PathBuf>,
     extra_models_dirs: Vec<PathBuf>,
+    hf_cache_dir: Option<PathBuf>,
     active_process: Option<ActiveAudioCppProcess>,
     backend_type: Option<String>,
     cpu_expert_layers: Option<u32>,
@@ -54,6 +56,16 @@ impl AudioCppServer {
             .into_iter()
             .filter(|p| !p.as_os_str().is_empty())
             .collect();
+    }
+
+    pub fn set_hf_cache_dir(&mut self, hf_cache_dir: Option<PathBuf>) {
+        self.hf_cache_dir = hf_cache_dir.filter(|p| !p.as_os_str().is_empty());
+    }
+
+    pub fn effective_hf_hub_root(&self) -> Option<PathBuf> {
+        crate::runtime_models::native_inventory::resolve_hf_hub_cache_root(
+            self.hf_cache_dir.as_deref(),
+        )
     }
 
     pub fn effective_search_dirs(&self) -> Vec<PathBuf> {
@@ -138,16 +150,18 @@ impl AudioCppServer {
         let binary_path = find_audiocpp_binary_with_app_data(self.app_data_dir.as_deref())?;
         let port = find_free_port()?;
         let search_dirs = self.effective_search_dirs();
+        let hf_hub_root = self.effective_hf_hub_root();
         let effective_drama_model = requested_drama_model
             .as_deref()
             .or(self.drama_model.as_deref());
         let effective_device = requested_device.or(self.device_id);
 
-        let process = spawn_audiocpp_server_with_dirs(
+        let process = spawn_audiocpp_server_with_dirs_and_hf(
             &binary_path,
             port,
             requested_backend,
             &search_dirs,
+            hf_hub_root.as_deref(),
             requested_expert_layers.or(self.cpu_expert_layers),
             effective_drama_model,
             effective_device,
