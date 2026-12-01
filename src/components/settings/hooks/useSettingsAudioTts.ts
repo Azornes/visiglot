@@ -16,7 +16,7 @@ import {
   type EdgeModelStatus,
   isEdgeLanguageSupported,
 } from '../../../utils/audioRecorder';
-import { soundEffects } from '../../../shared-ui';
+import { normalizeSearchText, soundEffects } from '../../../shared-ui';
 import {
   getPluginFieldValue,
   setPluginFieldValue,
@@ -767,11 +767,7 @@ export function useSettingsAudioTts({
 
         if (!res.audio_base64) {
           setIsTestingTts(false);
-          const normalizedMsg = (res.message || '')
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .replace(/[\u0142\u0141]/g, 'l')
-            .toLowerCase();
+          const normalizedMsg = normalizeSearchText(res.message || '');
           const isModelMissing =
             normalizedMsg.includes('nie zostal odnaleziony') ||
             normalizedMsg.includes('not found') ||

@@ -31,18 +31,13 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { EngineIcon } from './EngineIcons';
-import { LocaleFlagIcon } from '../../shared-ui';
+import { LocaleFlagIcon, normalizeSearchText } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { TranslatorEngineInfo } from '../../utils/translatorDetails';
 import type { TranslatorEngineBenchmarkProfile } from '../../services/benchmarkEngine';
 
 const getSpecializationIcon = (badge: string): React.ReactNode => {
-  const b = badge
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\u0142/g, 'l')
-    .replace(/\u0141/g, 'l')
-    .toLowerCase();
+  const b = normalizeSearchText(badge);
   if (b.includes('szybki') || b.includes('fast') || b.includes('ultra')) return <Zap size={10} className="shrink-0" />;
   if (b.includes('jakosc') || b.includes('quality') || b.includes('wierne')) return <Target size={10} className="shrink-0" />;
   if (b.includes('llm') || b.includes('adaptacyjny') || b.includes('inteligenc') || b.includes('adaptive')) return <Brain size={10} className="shrink-0" />;

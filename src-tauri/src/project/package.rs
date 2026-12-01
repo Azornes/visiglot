@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use crate::commands::model_commands::integrity::sha256_bytes;
 use crate::project::persistence::{
     redact_secret_fields, validate_dubbing_project, PROJECT_ASSET_SETTING_KEYS,
 };
@@ -60,15 +61,6 @@ fn sanitize_package_reference(reference: &str) -> String {
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 fn read_embedded_package_file(
     source_path: &str,
     item_index: Option<usize>,
@@ -111,7 +103,7 @@ fn read_embedded_package_file(
             path: relative_path,
             reference,
             size_bytes: bytes.len() as u64,
-            sha256: sha256_hex(&bytes),
+            sha256: sha256_bytes(&bytes),
         },
         bytes,
     })
@@ -715,7 +707,7 @@ pub(crate) fn import_dubbing_package_from_path(
         if file.size_bytes != 0 && file.size_bytes != bytes.len() as u64 {
             return Err(format!("Project package size mismatch: {}", file.path));
         }
-        if !file.sha256.is_empty() && file.sha256 != sha256_hex(&bytes) {
+        if !file.sha256.is_empty() && file.sha256 != sha256_bytes(&bytes) {
             return Err(format!("Project package checksum mismatch: {}", file.path));
         }
         total_bytes = total_bytes
