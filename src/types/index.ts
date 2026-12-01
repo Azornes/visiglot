@@ -269,7 +269,6 @@ export interface SpeechSettings {
   word_correction_threshold?: number;
   filler_word_removal_enabled?: boolean;
   collapse_stutters_enabled?: boolean;
-  local_asr_model?: string;
   local_asr_device?: 'auto' | 'gpu' | 'cpu' | string;
   local_asr_models_dir?: string;
   hold_threshold_ms?: number;

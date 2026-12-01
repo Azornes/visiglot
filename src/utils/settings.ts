@@ -233,7 +233,6 @@ export function createDefaultAppSettings(
       word_correction_threshold: 0.18,
       filler_word_removal_enabled: true,
       collapse_stutters_enabled: true,
-      local_asr_model: 'cohere-transcribe-03-2026',
       local_asr_device: 'auto',
       local_asr_models_dir: '',
       hold_threshold_ms: 350,

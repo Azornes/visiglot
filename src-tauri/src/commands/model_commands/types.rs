@@ -45,7 +45,7 @@ fn match_canonical_engine(clean: &str) -> Option<&'static str> {
         "pp_doclayout" | "doclayout" => Some("pp_doclayout"),
         "mirage" | "mirage_ocr" => Some("mirage"),
         "whistle" | "whistle_stt" | "whistle_speech" => Some("whistle"),
-        "transcribe" | "local_gguf" | "localgguf" | "local_asr" | "transcribe_cpp" => Some("transcribe"),
+        "transcribe" | "transcribe_cpp" => Some("transcribe"),
         "opus_mt" | "opus_mt_translator" | "opus" => Some("opus_mt"),
         "tesseract" | "tesseract_ocr" => Some("tesseract"),
         "capture2text" | "capture2text_ocr" => Some("capture2text"),

@@ -4016,7 +4016,6 @@
       "needsVoiceModel": "Erfordert Download eines Sprachmodells",
       "needsKyutaiWeights": "Erfordert Download der Kyutai-Gewichte",
       "httpServerRequired": "Erfordert laufenden HTTP-Server",
-      "localGgufReady": "Lokales GGUF-ASR + Silero VAD",
       "modelCenterRuntime": "Verwaltet über Modellzentrum (Python / audio.cpp)",
       "geminiConfigured": "Gemini TTS API-Schlüssel konfiguriert",
       "geminiKeyRequired": "Erfordert Gemini API-Schlüssel"
@@ -4128,9 +4127,7 @@
       "llmOllamaDesc": "Private lokale KI (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (Lokaler Server :1234)",
       "llmLmStudioDesc": "Lokaler GPU-beschleunigter Server für beliebige GGUF-Modelle",
-      "llmCustomDesc": "Manuell konfigurierter OpenAI-kompatibler Server (vLLM, LocalAI, Jan, LiteLLM, Proxy)",
-      "localGgufLabel": "Lokales GGUF AI (Cohere / Parakeet / Nemotron / Whisper)",
-      "localGgufDesc": "Offline-KI-STT über transcribe.dll (Vulkan GPU / CPU) + Silero VAD + Live-Streaming"
+      "llmCustomDesc": "Manuell konfigurierter OpenAI-kompatibler Server (vLLM, LocalAI, Jan, LiteLLM, Proxy)"
     },
     "categories": {
       "disabled": "Deaktiviert",
@@ -4381,23 +4378,7 @@
       "httpTtsUrlLabel": "Kokoro- / HTTP-TTS-Server-URL",
       "httpTtsUrlHint": "Kompatibel mit lokalen Kokoro-TTS-, Ollama- und ElevenLabs-kompatiblen Servern.",
       "httpTtsModelLabel": "TTS-Modell",
-      "httpTtsModelHint": "Modellkennung auf dem Ziel-HTTP-TTS-Server.",
-      "localGgufModelLabel": "GGUF-Sprachmodell",
-      "localGgufCohereHint": "Cohere Transcribe Q8_0 (~1,6 GB) — höchste Mehrsprachen-Genauigkeit",
-      "localGgufParakeetUltraHint": "NVIDIA Parakeet Ultra Q8_0 (~740 MB) — höchste Genauigkeit in 25 europäischen Sprachen inkl. Polnisch",
-      "localGgufNemotronHint": "NVIDIA Nemotron 3.5 Streaming 0.6B — Echtzeit-Vorschau beim Sprechen",
-      "localGgufParakeetHint": "NVIDIA Parakeet TDT v3 0.6B — extrem schnelles Offline-ASR für 25 Sprachen",
-      "localGgufCanaryHint": "NVIDIA Canary 1B v2 — hochpräzises mehrsprachiges ASR",
-      "localGgufVoxtralHint": "Voxtral Mini 4B Realtime Q8_0 (~4,7 GB) — Live-Streaming, ideal mit dedizierter GPU",
-      "localGgufQwen06Hint": "Qwen3-ASR 0.6B Q8_0 (~850 MB) — schnelles mehrsprachiges ASR-Modell",
-      "localGgufQwen17Hint": "Qwen3-ASR 1.7B Q8_0 (~2,2 GB) — hohe Genauigkeit, ideal mit GPU",
-      "localGgufWhisperTurboHint": "OpenAI Whisper Large v3 Turbo Q8_0 (~870 MB) — 99 Sprachen",
-      "localGgufWhisperSmallHint": "OpenAI Whisper Small Q8_0 (~270 MB) — leichtes & schnelles Offline-Modell",
-      "localGgufAutoHint": "Versucht zuerst Vulkan GPU und fällt bei Bedarf auf CPU zurück",
-      "localGgufGpuHint": "Vulkan-GPU-Beschleunigung über ggml-vulkan.dll bevorzugen",
-      "localGgufCpuHint": "Ausführung ausschließlich auf CPU (SIMD / OpenMP) erzwingen",
-      "localGgufDirLabel": "Verzeichnis für lokale GGUF-Modelle (optional)",
-      "localGgufReqDesc": "Lädt transcribe.dll (Vulkan + CPU), Silero VAD v6.2 und das gewählte GGUF-Modell herunter."
+      "httpTtsModelHint": "Modellkennung auf dem Ziel-HTTP-TTS-Server."
     },
     "displayMeta": {
       "deeplDesc": "Professioneller neuronaler Übersetzer für kostenlose (:fx) Konten und DeepL Pro.",
@@ -4443,8 +4424,7 @@
       "pocketDesc": "Ultraleichter neuronaler Offline-Sprachgenerator mit minimalem Speicherbedarf.",
       "openaiTtsDesc": "Generative Sprachsynthese in der OpenAI-Cloud (tts-1 und tts-1-hd).",
       "httpTtsTitle": "Eigener HTTP-TTS-Server (Kokoro / Coqui / OpenAI)",
-      "httpTtsDesc": "Sprachsynthese über einen lokalen oder entfernten OpenAI-Audio-kompatiblen HTTP-Server.",
-      "localGgufDesc": "Isolierte lokale GGUF-Inferenz mit Vulkan GPU, Silero VAD v6.2 und Live-Streaming."
+      "httpTtsDesc": "Sprachsynthese über einen lokalen oder entfernten OpenAI-Audio-kompatiblen HTTP-Server."
     }
   },
   "selectionBar": {

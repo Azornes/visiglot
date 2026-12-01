@@ -824,7 +824,7 @@ export function installTauriBrowserPolyfill(): void {
             wav_filename: null,
             source_file: null,
             duration_ms: 1200,
-            provider: 'local_gguf',
+            provider: 'cohere-transcribe',
             model: 'cohere-transcribe-03-2026',
             language: 'auto',
             text: 'Re-transcribed preview sample.',

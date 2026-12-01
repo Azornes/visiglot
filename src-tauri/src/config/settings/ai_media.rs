@@ -245,10 +245,6 @@ fn default_vad_backend() -> String {
     "auto".to_string()
 }
 
-fn default_local_asr_model() -> String {
-    "cohere-transcribe-03-2026".to_string()
-}
-
 fn default_local_asr_device() -> String {
     "auto".to_string()
 }
@@ -271,7 +267,7 @@ fn default_transcription_mode() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeechSettings {
-    pub active_provider: String, // "ChromeWebSpeech", "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech", "local_gguf"
+    pub active_provider: String, // "ChromeWebSpeech", "GroqWhisper", "EdgeSpeech", "OpenAIWhisper", "CustomWhisper", "WebSpeech", "whisper", "parakeet", "cohere-transcribe", "canary", "nemotron-asr", "voxtral", "qwen3-asr", "crisperwhisper"
     pub language: String,        // "auto", "pl", "en", "zh", etc.
     pub groq_api_key: String,
     pub openai_api_key: String,
@@ -320,8 +316,6 @@ pub struct SpeechSettings {
     pub filler_word_removal_enabled: bool,
     #[serde(default = "default_true")]
     pub collapse_stutters_enabled: bool,
-    #[serde(default = "default_local_asr_model")]
-    pub local_asr_model: String,
     #[serde(default = "default_local_asr_device")]
     pub local_asr_device: String, // "auto", "gpu", "cpu"
     #[serde(default)]
@@ -427,7 +421,6 @@ impl Default for SpeechSettings {
             word_correction_threshold: default_word_correction_threshold(),
             filler_word_removal_enabled: true,
             collapse_stutters_enabled: true,
-            local_asr_model: default_local_asr_model(),
             local_asr_device: default_local_asr_device(),
             local_asr_models_dir: String::new(),
             hold_threshold_ms: default_hold_threshold_ms(),

@@ -771,23 +771,10 @@ pub(crate) fn runtime_asr_status(
                     &search_dirs,
                     hf_hub_root.as_deref(),
                 );
-            if ac_ready {
-                return AsrStatusResponse {
-                    available: true,
-                    backend: format!("audio.cpp ({})", backend.model_name()),
-                };
-            }
-            let gguf_ready = transcribe_installed
-                && SpeechManager::resolve_runtime_gguf_for_asr(
-                    settings_manager.inner(),
-                    AsrBackend::Qwen3Asr,
-                    "",
-                )
-                .is_ok();
             AsrStatusResponse {
-                available: gguf_ready,
-                backend: if gguf_ready {
-                    "transcribe.cpp (qwen3-asr)".to_string()
+                available: ac_ready,
+                backend: if ac_ready {
+                    format!("audio.cpp ({})", backend.model_name())
                 } else {
                     "qwen3-asr backend unavailable".to_string()
                 },

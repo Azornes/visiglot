@@ -147,22 +147,15 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     };
   }, []);
 
-  const activeProviderLower = (formData.speech.active_provider || '').toLowerCase();
-  const isLocalGgufProvider =
-    activeProviderLower === 'local_gguf' ||
-    activeProviderLower === 'localgguf' ||
-    activeProviderLower === 'transcribe_cpp' ||
-    activeProviderLower === 'plugin:local_gguf' ||
-    mcStatus.descriptor?.runtimeLabel === 'transcribe.cpp';
+  const isTranscribeProvider = mcStatus.descriptor?.runtimeLabel === 'transcribe.cpp';
 
   const ggufInspectRef =
     (formData.speech.runtime_model || '').trim() ||
     mcStatus.descriptor?.defaultModelRef ||
-    (formData.speech.local_asr_model || '').trim() ||
     undefined;
 
   useEffect(() => {
-    if (!isLocalGgufProvider) {
+    if (!isTranscribeProvider) {
       return;
     }
     let active = true;
@@ -177,9 +170,9 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     return () => {
       active = false;
     };
-  }, [isLocalGgufProvider, ggufInspectRef]);
+  }, [isTranscribeProvider, ggufInspectRef]);
 
-  const effectiveGgufMeta = isLocalGgufProvider ? ggufMeta : null;
+  const effectiveGgufMeta = isTranscribeProvider ? ggufMeta : null;
 
   return (
     <div className="space-y-6">

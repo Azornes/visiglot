@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
-use crate::speech::resolve_local_gguf_filename;
 use super::{
     ModelInventoryRequest, PythonBackendManifestItem, PythonBackendRuntimeStatus,
     PythonLoadedModelInfo, PythonModelBackendInfo, PythonModelCacheEntry,
@@ -589,6 +588,29 @@ fn default_package_for_backend(catalog: &CatalogFile, backend: &str) -> String {
     }
 }
 
+/// Returns all unique `(backend, value, local_filename)` entries configured in `catalog.json`
+/// for `transcribe_cpp` models (skipping Whisper alias duplicates like `large`/`turbo`).
+pub fn list_transcribe_cpp_catalog_entries() -> Vec<(String, String, String)> {
+    let catalog = load_catalog();
+    let mut out = Vec::new();
+    let mut seen_filenames = HashSet::new();
+    for (backend, entries) in &catalog.models {
+        if !is_transcribe_cpp_catalog_backend(&catalog, backend) {
+            continue;
+        }
+        for entry in entries {
+            if let Some(repo_file) = entry.gguf_file.as_deref()
+                && let Some(fname) = repo_file.rsplit('/').next().map(str::trim).filter(|s| !s.is_empty())
+                && seen_filenames.insert(fname.to_ascii_lowercase())
+            {
+                out.push((backend.clone(), entry.value.clone(), fname.to_string()));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    out
+}
+
 pub fn is_backend_runtime_available(
     backend: &str,
     audiocpp_installed: bool,
@@ -600,7 +622,6 @@ pub fn is_backend_runtime_available(
     }
     match backend {
         "gemini-api" => true,
-        "qwen3-asr" => audiocpp_installed || transcribe_installed,
         _ => audiocpp_installed,
     }
 }
@@ -610,60 +631,11 @@ fn find_transcribe_gguf_for_ref(
     reference: &str,
     search_dirs: &[PathBuf],
 ) -> Option<PathBuf> {
-    if let Some(spec) = resolve_gguf_download_spec(backend, reference) {
-        if spec.target_dir_name.eq_ignore_ascii_case("transcribe") {
-            if let Some(path) = find_gguf_spec_on_disk(&spec, search_dirs, false) {
-                return Some(path);
-            }
-        }
-    }
-
-    let trimmed = reference.trim();
-    if trimmed.is_empty() {
+    let spec = resolve_gguf_download_spec(backend, reference)?;
+    if !spec.target_dir_name.eq_ignore_ascii_case("transcribe") {
         return None;
     }
-    let norm = trimmed.to_ascii_lowercase();
-    let candidate_filename = match backend {
-        "whisper" => {
-            if norm.contains("turbo") {
-                resolve_local_gguf_filename("whisper-large-v3-turbo")
-            } else if norm == "small" || norm.ends_with("-small") || norm.contains("whisper-small") {
-                resolve_local_gguf_filename("whisper-small")
-            } else {
-                return None;
-            }
-        }
-        "cohere-transcribe" => resolve_local_gguf_filename("cohere-transcribe-03-2026"),
-        "parakeet" => {
-            if norm.contains("tdt") || norm.contains("0.6b") {
-                resolve_local_gguf_filename("parakeet-tdt-0.6b-v3")
-            } else {
-                resolve_local_gguf_filename("parakeet-ultra")
-            }
-        }
-        "canary" => resolve_local_gguf_filename("canary-1b-v2"),
-        "nemotron-asr" => resolve_local_gguf_filename("nemotron-3.5-asr-streaming-0.6b"),
-        "voxtral" => resolve_local_gguf_filename("Voxtral-Mini-4B-Realtime-2602"),
-        "qwen3-asr" => {
-            if norm.contains("1.7b") {
-                resolve_local_gguf_filename("Qwen3-ASR-1.7B")
-            } else if norm.contains("0.6b") || norm == "qwen3-asr" {
-                resolve_local_gguf_filename("Qwen3-ASR-0.6B")
-            } else {
-                return None;
-            }
-        }
-        _ => return None,
-    };
-
-    for dir in search_dirs {
-        for sub in [dir.join(candidate_filename), dir.join("transcribe").join(candidate_filename)] {
-            if sub.is_file() {
-                return Some(PathBuf::from(clean_path_string(&sub)));
-            }
-        }
-    }
-    None
+    find_gguf_spec_on_disk(&spec, search_dirs, false)
 }
 
 /// Inspect configured model references directly in Rust across `search_dirs` and Hugging Face cache.

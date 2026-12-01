@@ -11,9 +11,7 @@ use crate::speech::post_process::run_llm_speech_post_process;
 use crate::speech::recordings_history::{SpeechRecordingEntry, SpeechRecordingsManager};
 use crate::speech::transcribe_ffi::TranscribeDeviceInfo;
 use crate::speech::transcribe_worker::get_transcribe_supervisor;
-use crate::speech::{
-    apply_speech_post_processing_with_prompted, resolve_local_gguf_model_path, SpeechManager,
-};
+use crate::speech::{apply_speech_post_processing_with_prompted, SpeechManager};
 use base64::Engine;
 use std::path::PathBuf;
 use abi_stable::std_types::{RResult, RSlice, RStr};
@@ -140,9 +138,6 @@ fn resolve_used_speech_model_label(
             return speech.whisper_model_tier.clone();
         }
         return asr.default_model_ref().to_string();
-    }
-    if SpeechManager::is_local_gguf_provider(used_provider) {
-        return speech.local_asr_model.clone();
     }
     speech.whisper_model_tier.clone()
 }
@@ -309,13 +304,14 @@ pub async fn stop_native_recording(
             let wav_bytes = base64::engine::general_purpose::STANDARD
                 .decode(&result.wav_base64)
                 .ok();
+            let used_model = resolve_used_speech_model_label(speech, &speech.active_provider);
             let _ = rec_mgr.record_entry(
                 wav_bytes.as_deref(),
                 "wav",
                 None,
                 result.duration_ms,
                 &speech.active_provider,
-                &speech.local_asr_model,
+                &used_model,
                 &lang_code,
                 &final_text,
                 speech.save_recordings_history,
@@ -427,18 +423,10 @@ pub fn inspect_local_gguf_model(
     let explicit_id = model_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(id) = explicit_id {
         speech.runtime_model = id.to_string();
-        speech.local_asr_model = id.to_string();
     }
     let path = SpeechManager::resolve_streaming_gguf_model_path(&settings_manager, &speech)
-        .or_else(|| resolve_local_gguf_model_path(&settings_manager, &speech))
         .ok_or_else(|| {
-            let label = explicit_id.unwrap_or_else(|| {
-                if !speech.runtime_model.trim().is_empty() {
-                    speech.runtime_model.as_str()
-                } else {
-                    speech.local_asr_model.as_str()
-                }
-            });
+            let label = explicit_id.unwrap_or_else(|| speech.runtime_model.as_str());
             format!("Model GGUF '{}' nie jest zainstalowany.", label)
         })?;
     inspect_gguf_file(&path)
@@ -655,7 +643,7 @@ pub async fn retranscribe_speech_recording(
     if let Some(ref m) = model_override
         && !m.trim().is_empty()
     {
-        override_settings.speech.local_asr_model = m.trim().to_string();
+        override_settings.speech.runtime_model = m.trim().to_string();
     }
     let effective_lang = lang_override
         .filter(|s| !s.trim().is_empty())
@@ -685,7 +673,7 @@ pub async fn retranscribe_speech_recording(
     let text = res?;
     let used_model = model_override
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| override_settings.speech.local_asr_model.clone());
+        .unwrap_or_else(|| resolve_used_speech_model_label(&override_settings.speech, &effective_provider));
     let updated = rec_mgr.update_entry_text(
         &id,
         &text,

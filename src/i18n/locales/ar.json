@@ -4016,7 +4016,6 @@
       "needsVoiceModel": "يتطلب تنزيل نموذج صوتي",
       "needsKyutaiWeights": "يتطلب تنزيل أوزان Kyutai",
       "httpServerRequired": "يتطلب خادم HTTP قيد التشغيل",
-      "localGgufReady": "محرك GGUF محلي + Silero VAD",
       "modelCenterRuntime": "يُدار عبر مركز النماذج (Python / audio.cpp)",
       "geminiConfigured": "تم إعداد مفتاح Gemini TTS API",
       "geminiKeyRequired": "يتطلب مفتاح Gemini API"
@@ -4128,9 +4127,7 @@
       "llmOllamaDesc": "ذكاء اصطناعي محلي خاص (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (خادم محلي :1234)",
       "llmLmStudioDesc": "خادم محلي بتسريع GPU لأي نموذج بصيغة GGUF",
-      "llmCustomDesc": "خادم متوافق مع OpenAI مُعد يدوياً (vLLM, LocalAI, Jan, LiteLLM, proxy)",
-      "localGgufLabel": "GGUF محلي AI (Cohere / Parakeet / Nemotron / Whisper)",
-      "localGgufDesc": "تحويل كلام محلي دون إنترنت عبر transcribe.dll (Vulkan GPU / CPU) + Silero VAD + بث مباشر"
+      "llmCustomDesc": "خادم متوافق مع OpenAI مُعد يدوياً (vLLM, LocalAI, Jan, LiteLLM, proxy)"
     },
     "categories": {
       "disabled": "معطّل",
@@ -4381,23 +4378,7 @@
       "httpTtsUrlLabel": "عنوان URL لخادم Kokoro / HTTP TTS",
       "httpTtsUrlHint": "متوافق مع خوادم Kokoro TTS وOllama والخوادم المتوافقة مع ElevenLabs.",
       "httpTtsModelLabel": "نموذج TTS",
-      "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف.",
-      "localGgufModelLabel": "نموذج الكلام GGUF",
-      "localGgufCohereHint": "Cohere Transcribe Q8_0 (~1.6 GB) — أعلى دقة متعددة اللغات",
-      "localGgufParakeetUltraHint": "NVIDIA Parakeet Ultra Q8_0 (~740 MB) — أعلى دقة عبر 25 لغة أوروبية بما فيها البولندية",
-      "localGgufNemotronHint": "NVIDIA Nemotron 3.5 Streaming 0.6B — معاينة نصية مباشرة أثناء التحدث",
-      "localGgufParakeetHint": "NVIDIA Parakeet TDT v3 0.6B — تعرف فائق السرعة لـ 25 لغة",
-      "localGgufCanaryHint": "NVIDIA Canary 1B v2 — نموذج متعدد اللغات عالي الدقة",
-      "localGgufVoxtralHint": "Voxtral Mini 4B Realtime Q8_0 (~4.7 GB) — بث مباشر، الأفضل مع GPU",
-      "localGgufQwen06Hint": "Qwen3-ASR 0.6B Q8_0 (~850 MB) — نموذج متعدد اللغات سريع",
-      "localGgufQwen17Hint": "Qwen3-ASR 1.7B Q8_0 (~2.2 GB) — دقة عالية متعددة اللغات، الأفضل مع GPU",
-      "localGgufWhisperTurboHint": "OpenAI Whisper Large v3 Turbo Q8_0 (~870 MB) — 99 لغة",
-      "localGgufWhisperSmallHint": "OpenAI Whisper Small Q8_0 (~270 MB) — نموذج خفيف وسريع دون اتصال",
-      "localGgufAutoHint": "يجرب Vulkan GPU أولاً ويعود تلقائياً إلى CPU عند الحاجة",
-      "localGgufGpuHint": "تفضيل تسريع Vulkan GPU عبر ggml-vulkan.dll",
-      "localGgufCpuHint": "فرض التشغيل على المعالج CPU فقط (SIMD / OpenMP)",
-      "localGgufDirLabel": "مجلد نماذج GGUF المحلية (اختياري)",
-      "localGgufReqDesc": "يحمل مكتبة transcribe.dll (Vulkan + CPU) و Silero VAD v6.2 وأوزان النموذج المحدد."
+      "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف."
     },
     "displayMeta": {
       "deeplDesc": "مترجم عصبي احترافي يدعم الحسابات المجانية (:fx) وخطط DeepL Pro.",
@@ -4443,8 +4424,7 @@
       "pocketDesc": "مولّد كلام عصبي محلي فائق الخفة بأقل استهلاك للذاكرة.",
       "openaiTtsDesc": "تركيب صوتي توليدي في سحابة OpenAI (نماذج tts-1 وtts-1-hd).",
       "httpTtsTitle": "خادم HTTP TTS مخصص (Kokoro / Coqui / OpenAI)",
-      "httpTtsDesc": "تركيب كلام عبر خادم HTTP محلي أو بعيد متوافق مع معيار OpenAI Audio.",
-      "localGgufDesc": "استدلال GGUF محلي معزول يدعم Vulkan GPU و Silero VAD v6.2 والبث المباشر."
+      "httpTtsDesc": "تركيب كلام عبر خادم HTTP محلي أو بعيد متوافق مع معيار OpenAI Audio."
     }
   },
   "selectionBar": {
