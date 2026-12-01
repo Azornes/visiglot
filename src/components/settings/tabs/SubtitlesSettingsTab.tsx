@@ -99,6 +99,44 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
       </SettingSection>
 
       <SettingSection
+        title={t('settings.smartCleanupSection')}
+      >
+        <SettingRow
+          label={t('settings.smartCleanupEnabled')}
+          description={t('settings.smartCleanupEnabledDesc')}
+          control={
+            <label className="switch">
+              <input
+                type="checkbox"
+                data-testid="settings-smart-cleanup-toggle"
+                className="switch-input"
+                checked={subtitles.smart_cleanup_enabled !== false}
+                onChange={(e) => onUpdateSubtitleSetting('smart_cleanup_enabled', e.target.checked)}
+              />
+              <span className="switch-track" />
+            </label>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.smartCleanupLearnedRules')}
+          description={t('settings.smartCleanupLearnedRulesDesc', {
+            count: (subtitles.learned_cleanup_rules || []).length,
+          })}
+          control={
+            <button
+              type="button"
+              disabled={(subtitles.learned_cleanup_rules || []).length === 0}
+              onClick={() => onUpdateSubtitleSetting('learned_cleanup_rules', [])}
+              className="btn-secondary !py-1 !px-3 text-xs disabled:opacity-40"
+            >
+              {t('settings.smartCleanupResetRulesBtn')}
+            </button>
+          }
+        />
+      </SettingSection>
+
+      <SettingSection
         title={t('settings.promptProfilesSection', {
           defaultValue: 'Translation Prompt Profiles',
         })}
@@ -161,43 +199,6 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
         targetLanguage={translation.target_language || 'Polish'}
         dynamicTranslators={dynamicTranslators}
       />
-
-      <SettingSection
-        title={t('settings.smartCleanupSection')}
-      >
-        <SettingRow
-          label={t('settings.smartCleanupEnabled')}
-          description={t('settings.smartCleanupEnabledDesc')}
-          control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={subtitles.smart_cleanup_enabled !== false}
-                onChange={(e) => onUpdateSubtitleSetting('smart_cleanup_enabled', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.smartCleanupLearnedRules')}
-          description={t('settings.smartCleanupLearnedRulesDesc', {
-            count: (subtitles.learned_cleanup_rules || []).length,
-          })}
-          control={
-            <button
-              type="button"
-              disabled={(subtitles.learned_cleanup_rules || []).length === 0}
-              onClick={() => onUpdateSubtitleSetting('learned_cleanup_rules', [])}
-              className="btn-secondary !py-1 !px-3 text-xs disabled:opacity-40"
-            >
-              {t('settings.smartCleanupResetRulesBtn')}
-            </button>
-          }
-        />
-      </SettingSection>
 
       <SettingSection
         title={t('settings.dualSubsSection', {

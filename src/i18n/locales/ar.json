@@ -609,6 +609,9 @@
     "cleanupTagLearned": "محذوفة سابقاً ({{count}})",
     "smartCleanupSelectBtn": "تحديد ({{count}})",
     "smartCleanupApplyBtn": "تنظيف الترجمات ({{count}})",
+    "smartCleanupDisableBtn": "تعطيل",
+    "smartCleanupDisableTooltip": "إيقاف الكشف التلقائي عن الترجمات غير الضرورية (يمكنك إعادة تفعيله من الإعدادات ← الترجمات)",
+    "smartCleanupDisabledMsg": "تم إيقاف الكشف التلقائي عن الترجمات غير الضرورية (الإعدادات ← الترجمات)",
     "ignoreCleanupPattern": "عدم اقتراح حذف هذا النمط مجدداً",
     "cleanupReason": {
       "learned_text": "تم حذفه سابقاً في سلسلة أو مؤلف مشابه: {{detail}}",
