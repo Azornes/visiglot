@@ -146,6 +146,7 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                 hideUnready: true,
               })}
               placeholder={t('settings.translationSelectPlaceholder')}
+              className="w-72 sm:w-80"
             />
           }
         />
@@ -154,22 +155,23 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
           label={t('settings.translationDefaultPairLabel')}
           description={t('settings.translationDefaultPairDesc')}
           control={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-stretch gap-2">
               <LanguageSelect
                 value={formData.translation.source_language}
                 onChange={(lang) => updateSetting('translation', 'source_language', lang)}
-                className="w-28"
+                includeAuto={true}
+                className="w-36"
               />
-              <ArrowRight size={13} className="text-[var(--fg-dim)] shrink-0" />
+              <ArrowRight size={13} className="text-[var(--fg-dim)] shrink-0 self-center" />
               <LanguageSelect
                 value={formData.translation.target_language}
                 onChange={(lang) => updateSetting('translation', 'target_language', lang)}
-                className="w-28"
+                className="w-36"
               />
               <button
                 type="button"
                 onClick={onOpenLanguagePresets}
-                className="btn-secondary !py-1 !px-2 text-xs"
+                className="btn-secondary !py-0 !px-3 h-[36px] text-xs"
                 title={t('settings.translationPresetsTooltip')}
               >
                 {t('settings.translationPresetsBtn')}
