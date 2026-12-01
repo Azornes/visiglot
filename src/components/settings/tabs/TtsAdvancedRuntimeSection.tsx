@@ -81,11 +81,11 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
         label={t('settings.ttsEnginePresetLabel')}
         description={t('settings.ttsEnginePresetDesc')}
         control={
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-stretch gap-1.5">
             <select
               value={selectedEnginePreset}
               onChange={(e) => setSelectedEnginePreset(e.target.value as TtsEnginePresetId)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              className="form-input text-xs w-56 h-[34px] !py-0 cursor-pointer"
             >
               {TTS_ENGINE_PRESETS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -96,14 +96,14 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
             <button
               type="button"
               onClick={() => applyPatch(applyTtsEnginePresetToTtsSettings(selectedEnginePreset))}
-              className="btn-secondary !py-1.5 !px-2.5 text-xs"
+              className="btn-secondary h-[34px] !py-0 !px-2.5 text-xs"
             >
               {t('common.apply')}
             </button>
             <button
               type="button"
               onClick={() => applyPatch(resetActiveTtsBackendSettings(tts))}
-              className="btn-secondary !py-1.5 !px-2 text-xs inline-flex items-center gap-1"
+              className="btn-secondary h-[34px] !py-0 !px-2.5 text-xs inline-flex items-center gap-1"
               title={t('settings.ttsResetEngineTooltip')}
             >
               <RotateCcw size={12} />
@@ -125,7 +125,7 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
               const updated = applyQualityPresetToTtsSettings(preset, tts);
               applyPatch(updated);
             }}
-            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
+            className="form-input text-xs w-full sm:w-56 h-[34px] !py-0 cursor-pointer"
           >
             <option value="fast">{t('settings.ttsQualityFast')}</option>
             <option value="balanced">{t('settings.ttsQualityBalanced')}</option>
@@ -211,19 +211,19 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
               {t('settings.ttsModelProfilesDesc')}
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-stretch gap-1.5">
             <input
               type="text"
               value={newModelProfileName}
               onChange={(e) => setNewModelProfileName(e.target.value)}
               placeholder={t('settings.ttsModelProfilePlaceholder')}
-              className="form-input text-xs w-44"
+              className="form-input text-xs w-44 h-[34px]"
             />
             <button
               type="button"
               onClick={handleSaveModelProfile}
               disabled={!newModelProfileName.trim()}
-              className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 disabled:opacity-50"
+              className="btn-secondary inline-flex items-center gap-1 text-xs !px-3 !py-0 h-[34px] disabled:opacity-50"
             >
               <BookmarkPlus size={12} />
               <span>{t('settings.ttsSaveModelProfileBtn')}</span>
