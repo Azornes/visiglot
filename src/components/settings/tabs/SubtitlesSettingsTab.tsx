@@ -151,7 +151,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
             <select
               value={subtitles.prompt_profile}
               onChange={(e) => onUpdateSubtitleSetting('prompt_profile', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="general">
                 {t('settings.promptProfileGeneral', { defaultValue: 'General' })}
@@ -234,7 +234,7 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
             <select
               value={subtitles.secondary_on_top ? 'top' : 'bottom'}
               onChange={(e) => onUpdateSubtitleSetting('secondary_on_top', e.target.value === 'top')}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-3 py-1.5 text-xs text-[var(--fg)] outline-none cursor-pointer"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="top">
                 {t('settings.secondaryPosTop', { defaultValue: 'Top (original above translation)' })}

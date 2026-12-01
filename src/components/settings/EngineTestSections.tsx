@@ -120,12 +120,10 @@ interface TestCardLayoutProps {
 function TestCardLayout({
   title,
   sampleLabel,
-  sampleDesc,
   sampleValue,
   samplePlaceholder,
   onSampleChange,
   onSampleSubmit,
-  runLabel,
   runDesc,
   runControls,
   notice,
@@ -139,16 +137,8 @@ function TestCardLayout({
         </h3>
       </div>
       <div className="chatgpt-card">
-        <div className="chatgpt-setting-row">
-          <div className="flex-1 min-w-0 pe-4">
-            <div className="text-[13.5px] font-medium text-[var(--fg-heading)] flex items-center gap-2">
-              <span>{sampleLabel}</span>
-            </div>
-            <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed">
-              {sampleDesc}
-            </div>
-          </div>
-          <div className="shrink-0 flex items-center gap-2">
+        <div className="p-4 space-y-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch gap-2">
             <input
               type="text"
               value={sampleValue}
@@ -160,23 +150,16 @@ function TestCardLayout({
                 }
               }}
               placeholder={samplePlaceholder}
-              className="form-input text-xs w-64 sm:w-72"
+              aria-label={sampleLabel}
+              className="form-input text-xs flex-1 min-w-0"
             />
-          </div>
-        </div>
-
-        <div className="chatgpt-setting-row">
-          <div className="flex-1 min-w-0 pe-4">
-            <div className="text-[13.5px] font-medium text-[var(--fg-heading)] flex items-center gap-2">
-              <span>{runLabel}</span>
-            </div>
-            <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed">
-              {runDesc}
+            <div className="shrink-0 flex items-stretch gap-2 flex-wrap">
+              {runControls}
             </div>
           </div>
-          <div className="shrink-0 flex items-center gap-2 flex-wrap justify-end">
-            {runControls}
-          </div>
+          <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
+            {runDesc}
+          </p>
         </div>
 
         {notice}
@@ -401,7 +384,7 @@ export function OcrTestSection({
             onClick={handleRunOcrSnipTest}
             disabled={isTestingOcr || isModelMissing}
             title={disabledTooltip}
-            className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+            className={`btn-secondary text-xs !py-2 sm:!py-0 min-h-[34px] !px-3 flex items-center gap-1.5 ${
               isModelMissing ? 'opacity-50 cursor-not-allowed' : ''
             }`}
           >
@@ -421,7 +404,7 @@ export function OcrTestSection({
             onClick={handleRunOcrSampleTest}
             disabled={isTestingOcr || isModelMissing}
             title={disabledTooltip}
-            className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+            className={`btn-secondary text-xs !py-2 sm:!py-0 min-h-[34px] !px-3 flex items-center gap-1.5 ${
               isModelMissing ? 'opacity-50 cursor-not-allowed' : ''
             }`}
           >
@@ -652,7 +635,7 @@ export function TranslationTestSection({
           onClick={handleRunTranslationTest}
           disabled={isTestingTranslation || isModelMissing}
           title={disabledTooltip}
-          className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+          className={`btn-secondary text-xs !py-2 sm:!py-0 min-h-[34px] !px-3.5 flex items-center gap-1.5 ${
             isModelMissing ? 'opacity-50 cursor-not-allowed' : ''
           }`}
         >
@@ -816,7 +799,7 @@ export function SubtitlesTestSection({
           type="button"
           onClick={handleRunSubtitlesTest}
           disabled={isTestingSubtitles}
-          className="btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5"
+          className="btn-secondary text-xs !py-2 sm:!py-0 min-h-[34px] !px-3.5 flex items-center gap-1.5"
         >
           {isTestingSubtitles ? (
             <Loader2 size={13} className="animate-spin" />
