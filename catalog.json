@@ -725,9 +725,9 @@
   },
   "backends": {
     "audiocpp": {
-      "displayName": "audio.cpp (native)",
+      "displayName": "Drama 3",
       "runtime": "audiocpp",
-      "capabilities": ["synthesize", "transcribe", "align"],
+      "capabilities": ["synthesize"],
       "usesReferenceVoice": true
     },
     "gemini-api": {
