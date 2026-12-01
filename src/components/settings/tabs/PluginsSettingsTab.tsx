@@ -1324,7 +1324,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
           </div>
 
           {/* Plugin List Card */}
-          <div className="chatgpt-card divide-y divide-[var(--border)]/35">
+          <div className="chatgpt-card divide-y divide-[var(--border)]/35 @container">
             {filteredPluginItems.length === 0 ? (
               <div className="p-10 text-center text-xs text-[var(--fg-dim)] flex flex-col items-center justify-center gap-2">
                 <Puzzle size={28} className="opacity-30 text-[var(--fg-dim)]" />
@@ -1340,188 +1340,208 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                 )}
               </div>
             ) : (
-              filteredPluginItems.map((plugin) => (
-                <div
-                  key={plugin.uniqueKey}
-                  className={`p-3.5 px-4.5 flex items-center justify-between gap-4 transition-colors group cursor-pointer ${
-                    plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
-                  }`}
-                  onClick={() =>
-                    onNavigateSettingsView({
-                      settingsTab: 'plugins',
-                      pluginSubTab: 'installed',
-                      selectedPluginKey: plugin.uniqueKey,
-                      selectedPluginName: plugin.name,
-                    })
-                  }
-                >
-                  {/* Left: Avatar + Title & Description */}
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div
-                      className={`w-9.5 h-9.5 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
-                        plugin.isActiveMain
-                          ? 'bg-[var(--accent)]/15 border-[var(--accent)]/35 text-[var(--accent)] shadow-xs'
-                          : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] group-hover:text-[var(--fg)]'
-                      }`}
-                    >
-                      {plugin.icon}
-                    </div>
+              filteredPluginItems.map((plugin) => {
+                const readiness = getPluginReadiness(
+                  plugin.id,
+                  plugin.category,
+                  plugin.enabled,
+                  plugin.configSchema
+                );
+                const updateInfo = pluginUpdates.find((u) => u.id === plugin.id);
+                const testRes = pluginTestResults[plugin.id];
+                const shortCategory = plugin.categoryBadge ? plugin.categoryBadge.split(' (')[0] : '';
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[13.5px] font-semibold text-[var(--fg-heading)]">
-                          {plugin.name}
-                        </span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                          {plugin.originBadge}
-                        </span>
-                        {plugin.categoryBadge && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 text-[var(--fg-dim)]">
-                            {plugin.categoryBadge}
-                          </span>
-                        )}
-                        {(() => {
-                          const readiness = getPluginReadiness(
-                            plugin.id,
-                            plugin.category,
-                            plugin.enabled,
-                            plugin.configSchema
-                          );
-                          return (
+                return (
+                  <div
+                    key={plugin.uniqueKey}
+                    className={`px-4 py-3 flex items-center justify-between gap-3.5 transition-colors group cursor-pointer ${
+                      plugin.isActiveMain ? 'bg-[var(--accent)]/5 hover:bg-[var(--accent)]/10' : 'hover:bg-[var(--panel-hover)]/30'
+                    }`}
+                    onClick={() =>
+                      onNavigateSettingsView({
+                        settingsTab: 'plugins',
+                        pluginSubTab: 'installed',
+                        selectedPluginKey: plugin.uniqueKey,
+                        selectedPluginName: plugin.name,
+                      })
+                    }
+                  >
+                    {/* Left: Avatar + Aligned Two-Line Metadata */}
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-all ${
+                          plugin.isActiveMain
+                            ? 'bg-[var(--accent)]/15 border-[var(--accent)]/35 text-[var(--accent)] shadow-xs'
+                            : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)] group-hover:text-[var(--fg)]'
+                        }`}
+                      >
+                        {plugin.icon}
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {/* Line 1: Name + Status Badges Aligned Vertically */}
+                        <div className="flex flex-wrap @[640px]:grid @[640px]:grid-cols-[minmax(0,1fr)_98px_84px_140px] @[640px]:items-center gap-x-2 gap-y-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                              className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs ${readiness.badgeClass}`}
+                              className="text-[13.5px] font-semibold text-[var(--fg-heading)] truncate"
+                              title={plugin.name}
+                            >
+                              {plugin.name}
+                            </span>
+                            {plugin.isActiveMain && (
+                              <span
+                                className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 inline-flex items-center gap-1 shadow-2xs shrink-0 whitespace-nowrap"
+                                title={t('plugin.selectedInCategory', { category: shortCategory || plugin.categoryBadge })}
+                              >
+                                <Check size={10} />
+                                <span>{t('plugin.isActive')}</span>
+                              </span>
+                            )}
+                            {updateInfo && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onUpdateSinglePlugin(updateInfo.manifestUri, updateInfo.id);
+                                }}
+                                disabled={updatingPluginId === updateInfo.id}
+                                className="pill text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/40 hover:bg-amber-500/25 inline-flex items-center gap-1 cursor-pointer animate-pulse shrink-0 whitespace-nowrap"
+                                title={t('plugin.updateAvailableTooltip', {
+                                  newVersion: updateInfo.newVersion,
+                                  currentVersion: updateInfo.currentVersion,
+                                })}
+                              >
+                                {updatingPluginId === updateInfo.id ? (
+                                  <Loader2 size={10} className="animate-spin" />
+                                ) : (
+                                  <RefreshCw size={10} />
+                                )}
+                                <span>{t('plugin.updateToVersionBtn', { version: updateInfo.newVersion })}</span>
+                              </button>
+                            )}
+                            {testRes && (
+                              <span
+                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full border inline-flex items-center gap-1 shadow-2xs font-mono shrink-0 whitespace-nowrap ${
+                                  testRes.ok
+                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                    : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                }`}
+                                title={testRes.message}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${testRes.ok ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                                <span>{testRes.ok ? `${testRes.duration_ms} ms` : t('plugin.errorBadge')}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center min-w-0">
+                            <span
+                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] whitespace-nowrap truncate max-w-full"
+                              title={plugin.originBadge}
+                            >
+                              {plugin.originBadge}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center min-w-0">
+                            {shortCategory && (
+                              <span
+                                className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--control-bg)]/60 border border-[var(--border)]/50 text-[var(--fg-dim)] whitespace-nowrap truncate max-w-full"
+                                title={plugin.categoryBadge}
+                              >
+                                {shortCategory}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center @[640px]:justify-end">
+                            <span
+                              className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap ${readiness.badgeClass}`}
                               title={readiness.hint || readiness.label}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${readiness.dotColor}`} />
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${readiness.dotColor}`} />
                               <span>{readiness.label}</span>
                             </span>
-                          );
-                        })()}
-                        {(() => {
-                          const updateInfo = pluginUpdates.find((u) => u.id === plugin.id);
-                          if (!updateInfo) return null;
-                          return (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onUpdateSinglePlugin(updateInfo.manifestUri, updateInfo.id);
-                              }}
-                              disabled={updatingPluginId === updateInfo.id}
-                              className="pill text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/40 hover:bg-amber-500/25 flex items-center gap-1 cursor-pointer animate-pulse"
-                              title={t('plugin.updateAvailableTooltip', {
-                                newVersion: updateInfo.newVersion,
-                                currentVersion: updateInfo.currentVersion,
-                              })}
-                            >
-                              {updatingPluginId === updateInfo.id ? (
-                                <Loader2 size={10} className="animate-spin" />
-                              ) : (
-                                <RefreshCw size={10} />
-                              )}
-                              <span>{t('plugin.updateToVersionBtn', { version: updateInfo.newVersion })}</span>
-                            </button>
-                          );
-                        })()}
-                        {pluginTestResults[plugin.id] && (
-                          <span
-                            className={`text-[10px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shadow-2xs font-mono ${
-                              pluginTestResults[plugin.id].ok
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                            }`}
-                            title={pluginTestResults[plugin.id].message}
-                          >
-                            {pluginTestResults[plugin.id].ok ? (
-                              <>
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                <span>{pluginTestResults[plugin.id].duration_ms} ms</span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                                <span>{t('plugin.errorBadge')}</span>
-                              </>
-                            )}
-                          </span>
-                        )}
-                        {plugin.badges && plugin.badges.length > 0 ? (
-                          plugin.badges.map((b, idx) => (
-                            <span
-                              key={idx}
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${getMethodBadgeClass(b.type)}`}
-                              title={b.title || plugin.methodBadge.tooltip}
-                            >
-                              {getMethodIcon(b.type)}
-                              <span>{b.text}</span>
-                            </span>
-                          ))
-                        ) : plugin.methodBadge ? (
-                          <span
-                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded border flex items-center gap-1 shadow-2xs ${plugin.methodBadge.badgeClass}`}
-                            title={plugin.methodBadge.tooltip}
-                          >
-                            {plugin.methodBadge.icon}
-                            <span>{plugin.methodBadge.label}</span>
-                          </span>
-                        ) : null}
-                        {plugin.isActiveMain && (
-                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-2xs">
-                            <Check size={11} /> {t('plugin.selectedInCategory', { category: plugin.categoryBadge })}
-                          </span>
-                        )}
-                      </div>
+                          </div>
+                        </div>
 
-                      <div className="text-xs text-[var(--fg-dim)] mt-0.5 leading-relaxed truncate" title={plugin.description}>
-                        {plugin.description}
+                        {/* Line 2: Description + Right-Aligned Method Badges */}
+                        <div className="flex flex-wrap @[640px]:grid @[640px]:grid-cols-[minmax(0,1fr)_auto] @[640px]:items-center gap-x-3 gap-y-1">
+                          <div className="text-xs text-[var(--fg-dim)] leading-relaxed truncate" title={plugin.description}>
+                            {plugin.description}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0 flex-wrap @[640px]:justify-end">
+                            {plugin.badges && plugin.badges.length > 0 ? (
+                              plugin.badges.map((b, idx) => (
+                                <span
+                                  key={idx}
+                                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${getMethodBadgeClass(b.type)}`}
+                                  title={b.title || plugin.methodBadge.tooltip}
+                                >
+                                  {getMethodIcon(b.type)}
+                                  <span>{b.text}</span>
+                                </span>
+                              ))
+                            ) : plugin.methodBadge ? (
+                              <span
+                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${plugin.methodBadge.badgeClass}`}
+                                title={plugin.methodBadge.tooltip}
+                              >
+                                {plugin.methodBadge.icon}
+                                <span>{plugin.methodBadge.label}</span>
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Right: Actions */}
-                  <div
-                    className="flex items-center gap-3 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <label
-                      className="switch"
-                      title={
-                        plugin.enabled
-                          ? t('plugin.switchEnabledTooltip')
-                          : t('plugin.switchDisabledTooltip')
-                      }
+                    {/* Right: Actions */}
+                    <div
+                      className="flex items-center gap-3 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={plugin.enabled}
-                        onChange={(e) => {
-                          if (plugin.onToggle) {
-                            plugin.onToggle(e.target.checked);
-                          }
-                        }}
-                      />
-                      <span className="switch-track" />
-                    </label>
+                      <label
+                        className="switch"
+                        title={
+                          plugin.enabled
+                            ? t('plugin.switchEnabledTooltip')
+                            : t('plugin.switchDisabledTooltip')
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          className="switch-input"
+                          checked={plugin.enabled}
+                          onChange={(e) => {
+                            if (plugin.onToggle) {
+                              plugin.onToggle(e.target.checked);
+                            }
+                          }}
+                        />
+                        <span className="switch-track" />
+                      </label>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigateSettingsView({
-                          settingsTab: 'plugins',
-                          pluginSubTab: 'installed',
-                          selectedPluginKey: plugin.uniqueKey,
-                          selectedPluginName: plugin.name,
-                        })
-                      }
-                      className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 cursor-pointer"
-                      title={t('plugin.showDetailsTooltip')}
-                    >
-                      <ChevronRight size={16} />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigateSettingsView({
+                            settingsTab: 'plugins',
+                            pluginSubTab: 'installed',
+                            selectedPluginKey: plugin.uniqueKey,
+                            selectedPluginName: plugin.name,
+                          })
+                        }
+                        className="p-1 text-[var(--fg-dim)]/40 group-hover:text-[var(--fg)] transition-all group-hover:translate-x-0.5 cursor-pointer"
+                        title={t('plugin.showDetailsTooltip')}
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
