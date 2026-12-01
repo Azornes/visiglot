@@ -33,6 +33,60 @@ fn create_test_image_png() -> Vec<u8> {
     cursor.into_inner()
 }
 
+fn test_text_hook_plugin_health(clean_id: &str, start: Instant) -> PluginTestResult {
+    let native_mgr = get_native_plugin_manager();
+    if !native_mgr.has_text_hook(clean_id) {
+        let duration_ms = start.elapsed().as_millis() as u64;
+        return PluginTestResult {
+            ok: false,
+            duration_ms,
+            message: format!("Moduł Text Hooker {} nie jest załadowany", clean_id),
+            details: Some(
+                "Sprawdź czy plik wtyczki text_hooker.dll znajduje się w folderze plugins/"
+                    .to_string(),
+            ),
+        };
+    }
+
+    match native_mgr.create_text_hook(clean_id) {
+        Some(engine) => match engine.list_processes().into_result() {
+            Ok(json) => {
+                let proc_count = serde_json::from_str::<Vec<serde_json::Value>>(json.as_str())
+                    .map(|list| list.len())
+                    .unwrap_or(0);
+                let duration_ms = start.elapsed().as_millis() as u64;
+                PluginTestResult {
+                    ok: true,
+                    duration_ms,
+                    message: format!(
+                        "Wtyczka Text Hooker ({}) jest załadowana i gotowa",
+                        clean_id
+                    ),
+                    details: Some(format!("Wykryto {} procesów możliwych do podłączenia", proc_count)),
+                }
+            }
+            Err(err) => {
+                let duration_ms = start.elapsed().as_millis() as u64;
+                PluginTestResult {
+                    ok: false,
+                    duration_ms,
+                    message: format!("Błąd inicjalizacji Text Hookera ({}): {:?}", clean_id, err),
+                    details: Some(format!("{:?}", err)),
+                }
+            }
+        },
+        None => {
+            let duration_ms = start.elapsed().as_millis() as u64;
+            PluginTestResult {
+                ok: false,
+                duration_ms,
+                message: format!("Nie udało się utworzyć instancji Text Hookera: {}", clean_id),
+                details: None,
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn test_plugin_health(
     kind: String,
@@ -94,6 +148,10 @@ pub async fn test_plugin_health(
             }
         }
         "ocr" => {
+            let clean_id = norm_id.strip_prefix("plugin:").unwrap_or(norm_id);
+            if get_native_plugin_manager().has_text_hook(clean_id) {
+                return Ok(test_text_hook_plugin_health(clean_id, start));
+            }
             let app_settings = settings_state.get();
             let ocr_settings = OcrEngineManager::effective_ocr_settings(&app_settings);
             let provider_opt =
@@ -224,6 +282,23 @@ pub async fn test_plugin_health(
                 })
             }
         }
+        "text_hook" | "text_hooker" | "hooker" => {
+            let clean_id = norm_id.strip_prefix("plugin:").unwrap_or(norm_id);
+            Ok(test_text_hook_plugin_health(clean_id, start))
+        }
         _ => Err(format!("Nieznany rodzaj wtyczki: {}", kind)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_text_hook_plugin_health;
+    use std::time::Instant;
+
+    #[test]
+    fn test_text_hook_health_reports_missing_plugin_cleanly() {
+        let res = test_text_hook_plugin_health("nonexistent_hook_plugin_xyz", Instant::now());
+        assert!(!res.ok);
+        assert!(res.message.contains("nonexistent_hook_plugin_xyz"));
     }
 }

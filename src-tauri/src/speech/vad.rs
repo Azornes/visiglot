@@ -32,24 +32,11 @@ impl<'a> VadFrame<'a> {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct VadTailReport {
-    pub withheld_frames: usize,
-    pub withheld_voiced_frames: usize,
-    pub in_speech: bool,
-    pub onset_counter: usize,
-    pub hangover_counter: usize,
-}
-
 pub trait VoiceActivityDetector: Send + Sync {
     fn push_frame<'a>(&'a mut self, frame: &'a [f32]) -> Result<VadFrame<'a>, String>;
     fn frame_samples(&self) -> usize;
     fn is_voice(&mut self, frame: &[f32]) -> Result<bool, String> {
         Ok(self.push_frame(frame)?.is_speech())
-    }
-    fn set_hangover_frames(&mut self, _frames: usize) {}
-    fn tail_report(&self) -> Option<VadTailReport> {
-        None
     }
     fn reset(&mut self) {}
     fn backend_name(&self) -> &'static str;
@@ -243,33 +230,6 @@ impl VoiceActivityDetector for SmoothedVad {
 
     fn frame_samples(&self) -> usize {
         self.inner_vad.frame_samples()
-    }
-
-    fn set_hangover_frames(&mut self, frames: usize) {
-        self.hangover_frames = frames;
-    }
-
-    fn tail_report(&self) -> Option<VadTailReport> {
-        let mut withheld_frames = 0;
-        let mut withheld_voiced_frames = 0;
-        for frame in self
-            .frame_buffer
-            .iter()
-            .rev()
-            .take_while(|f| !f.emitted)
-        {
-            withheld_frames += 1;
-            if frame.voiced {
-                withheld_voiced_frames += 1;
-            }
-        }
-        Some(VadTailReport {
-            withheld_frames,
-            withheld_voiced_frames,
-            in_speech: self.in_speech,
-            onset_counter: self.onset_counter,
-            hangover_counter: self.hangover_counter,
-        })
     }
 
     fn reset(&mut self) {

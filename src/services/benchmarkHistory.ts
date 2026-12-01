@@ -1,4 +1,5 @@
 import {
+  isValidSnapshotRow,
   round1,
   type EnhancedSnapshotEngineRow,
   type SnapshotEngineKind,
@@ -340,18 +341,6 @@ export function serializeBenchmarkHistoryJson(
   return JSON.stringify(payload, null, 2);
 }
 
-function isValidRow(value: unknown): value is EnhancedSnapshotEngineRow {
-  if (!value || typeof value !== 'object') return false;
-  const r = value as Record<string, unknown>;
-  return (
-    typeof r.id === 'string' &&
-    typeof r.name === 'string' &&
-    (r.kind === 'ocr' || r.kind === 'translator') &&
-    typeof r.tested === 'boolean' &&
-    typeof r.overallScore === 'number'
-  );
-}
-
 function isValidEntry(value: unknown): value is BenchmarkHistoryEntry {
   if (!value || typeof value !== 'object') return false;
   const e = value as Record<string, unknown>;
@@ -360,7 +349,7 @@ function isValidEntry(value: unknown): value is BenchmarkHistoryEntry {
     typeof e.label === 'string' &&
     typeof e.timestampIso === 'string' &&
     Array.isArray(e.rows) &&
-    e.rows.every(isValidRow)
+    e.rows.every((row) => isValidSnapshotRow(row, { requireTestedBoolean: true }))
   );
 }
 

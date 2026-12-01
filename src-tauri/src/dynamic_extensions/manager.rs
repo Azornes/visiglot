@@ -63,10 +63,6 @@ impl<E: Default> DynamicExtensionManager<E> {
         self.store.delete(id)
     }
 
-    pub fn store(&self) -> &DynamicExtensionStore {
-        &self.store
-    }
-
     pub fn engine(&self) -> &E {
         &self.engine
     }
