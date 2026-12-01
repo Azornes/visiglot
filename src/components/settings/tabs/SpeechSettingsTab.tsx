@@ -1,5 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Cpu, Download, FolderOpen, HardDrive, Mic, Play, RefreshCw, Settings, Square, Volume2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Cpu,
+  Download,
+  FolderOpen,
+  HardDrive,
+  Mic,
+  Play,
+  RefreshCw,
+  Settings,
+  Sliders,
+  Sparkles,
+  Square,
+  Volume2,
+} from 'lucide-react';
 import type { AppSettings, CudaGpuInfo, GgufInspectResult, SoundTheme, TranscribeDeviceInfo } from '../../../types';
 import { api } from '../../../api/tauri';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
@@ -9,7 +23,7 @@ import {
   playDictationStopCue,
 } from '../../../utils/speechSoundCues';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
@@ -88,6 +102,9 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   const [localAsrDevices, setLocalAsrDevices] = useState<TranscribeDeviceInfo[]>([]);
   const [ggufMeta, setGgufMeta] = useState<GgufInspectResult | null>(null);
   const [preferredLangsDraft, setPreferredLangsDraft] = useState<string | null>(null);
+  const [audioVadOpen, setAudioVadOpen] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [runtimeManualOpen, setRuntimeManualOpen] = useState<boolean | null>(null);
 
   const mcStatus = useModelCenterEngineStatus(
     formData.speech.active_provider || '',
@@ -122,6 +139,14 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     activeProviderLower === 'localgguf' ||
     activeProviderLower === 'transcribe_cpp' ||
     activeProviderLower === 'plugin:local_gguf';
+  const isLocalRuntimeAsr =
+    isLocalGgufProvider ||
+    activeProviderLower === 'whisper' ||
+    activeProviderLower === 'qwen3-asr' ||
+    activeProviderLower === 'crisperwhisper' ||
+    activeProviderLower === 'faster_whisper' ||
+    activeProviderLower === 'plugin:faster_whisper';
+  const isRuntimeExpanded = runtimeManualOpen ?? isLocalRuntimeAsr;
 
   useEffect(() => {
     if (!isLocalGgufProvider) {
@@ -176,11 +201,11 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           label={t('settings.speechMicrophoneLabel')}
           description={t('settings.speechMicrophoneDesc')}
           control={
-            <div className="flex items-center gap-2">
+            <div className="flex items-stretch gap-2">
               <select
                 value={formData.speech.microphone_device_id || 'default'}
                 onChange={(e) => updateSetting('speech', 'microphone_device_id', e.target.value)}
-                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] max-w-xs"
+                className="form-input text-xs max-w-xs cursor-pointer"
               >
                 <option value="default">{t('settings.speechDefaultDevice')}</option>
                 {audioDevices.map((dev) => (
@@ -192,7 +217,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               <button
                 type="button"
                 onClick={onRefreshAudioDevices}
-                className="btn-secondary !p-1.5"
+                className="btn-secondary !py-0 !px-2.5"
                 title={t('settings.speechRefreshMicsTooltip')}
               >
                 <RefreshCw size={13} className={isLoadingDevices ? 'animate-spin' : ''} />
@@ -219,7 +244,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   e.target.value === '' ? null : Number(e.target.value)
                 )
               }
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="">{t('settings.speechMicChannelAuto')}</option>
               {[0, 1, 2, 3].map((ch) => (
@@ -456,7 +481,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         })()}
       </SettingSection>
 
-      <SettingSection title={t('settings.speechDictationPipelineSection')}>
+      <SettingSection title={t('settings.speechDictationBehaviorSection')}>
         <SettingRow
           label={t('settings.speechTriggerModeLabel')}
           description={t('settings.speechTriggerModeDesc')}
@@ -464,7 +489,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.speech_trigger_mode || 'push_to_talk'}
               onChange={(e) => updateSetting('speech', 'speech_trigger_mode', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="push_to_talk">{t('settings.speechModePushToTalk')}</option>
               <option value="hold_or_toggle">{t('settings.speechModeHoldOrToggle')}</option>
@@ -500,110 +525,13 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         )}
 
         <SettingRow
-          label={t('settings.speechNativeCaptureLabel')}
-          description={t('settings.speechNativeCaptureDesc')}
-          control={
-            <Switch
-              checked={formData.speech.native_capture_enabled ?? true}
-              onChange={(val) => updateSetting('speech', 'native_capture_enabled', val)}
-            />
-          }
-        />
-
-        {(formData.speech.native_capture_enabled ?? true) && (
-          <>
-            <SettingRow
-              label={t('settings.speechAlwaysOnMicLabel')}
-              description={t('settings.speechAlwaysOnMicDesc')}
-              control={
-                <Switch
-                  checked={Boolean(formData.speech.always_on_microphone)}
-                  onChange={(val) => updateSetting('speech', 'always_on_microphone', val)}
-                />
-              }
-            />
-
-            {!formData.speech.always_on_microphone && (
-              <SettingRow
-                label={t('settings.speechLazyStreamCloseLabel')}
-                description={t('settings.speechLazyStreamCloseDesc')}
-                control={
-                  <Switch
-                    checked={formData.speech.lazy_stream_close ?? true}
-                    onChange={(val) => updateSetting('speech', 'lazy_stream_close', val)}
-                  />
-                }
-              />
-            )}
-          </>
-        )}
-
-        <SettingRow
-          label={t('settings.speechVadBackendLabel')}
-          description={t('settings.speechVadBackendDesc')}
-          control={
-            <select
-              value={formData.speech.vad_backend || 'auto'}
-              onChange={(e) => updateSetting('speech', 'vad_backend', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
-            >
-              <option value="auto">{t('settings.speechVadAuto')}</option>
-              <option value="silero">Silero VAD v6.2 (GGUF)</option>
-              <option value="earshot">Earshot VAD (Pure Rust)</option>
-            </select>
-          }
-        />
-
-        {(localAsrDevices.length > 0 || effectiveGgufMeta) && (
-          <SettingRow
-            label={t('settings.speechLocalAsrDeviceIndexLabel')}
-            description={t('settings.speechLocalAsrDeviceIndexDesc')}
-            badge={
-              effectiveGgufMeta?.architecture ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
-                  {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
-                  {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
-                  {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
-                </span>
-              ) : undefined
-            }
-            control={
-              <select
-                value={
-                  formData.speech.local_asr_device_index === null ||
-                  formData.speech.local_asr_device_index === undefined
-                    ? ''
-                    : String(formData.speech.local_asr_device_index)
-                }
-                onChange={(e) =>
-                  updateSetting(
-                    'speech',
-                    'local_asr_device_index',
-                    e.target.value === '' ? null : Number(e.target.value)
-                  )
-                }
-                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-60"
-              >
-                <option value="">{t('settings.speechLocalAsrDeviceIndexAuto')}</option>
-                {localAsrDevices.map((dev) => (
-                  <option key={dev.index} value={String(dev.index)}>
-                    #{dev.index}: {dev.name}
-                    {dev.memory_total_mb > 0 ? ` (${Math.round(dev.memory_total_mb / 1024)} GB)` : ''}
-                  </option>
-                ))}
-              </select>
-            }
-          />
-        )}
-
-        <SettingRow
           label={t('settings.speechPasteMethodLabel')}
           description={t('settings.speechPasteMethodDesc')}
           control={
             <select
               value={formData.speech.paste_method || 'ctrl_v'}
               onChange={(e) => updateSetting('speech', 'paste_method', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-56"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="ctrl_v">Ctrl+V ({t('settings.speechPasteClipboard')})</option>
               <option value="ctrl_shift_v">Ctrl+Shift+V ({t('settings.speechPasteTerminal')})</option>
@@ -652,7 +580,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   onChange={(e) =>
                     updateSetting('speech', 'dictation_overlay_position', e.target.value)
                   }
-                  className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2 py-1 text-xs text-[var(--fg)] w-32"
+                  className="form-input text-xs w-36 cursor-pointer"
                 >
                   <option value="bottom">{t('settings.speechOverlayBottom')}</option>
                   <option value="top">{t('settings.speechOverlayTop')}</option>
@@ -676,23 +604,73 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             />
           }
         />
+      </SettingSection>
+
+      {/* Audio Capture, VAD & Sound Cues (Collapsible) */}
+      <CollapsibleCard
+        title={t('settings.speechAudioVadSoundsSection')}
+        icon={<Sliders size={15} className="text-[var(--accent)] shrink-0" />}
+        badge={
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+            {(formData.speech.native_capture_enabled ?? true) ? 'WASAPI' : 'Web'} · VAD{' '}
+            {(formData.speech.vad_backend || 'auto').toUpperCase()}
+          </span>
+        }
+        isCollapsed={!audioVadOpen}
+        onToggleCollapse={() => setAudioVadOpen((prev) => !prev)}
+        bodyClassName="!p-0"
+      >
+        <SettingRow
+          label={t('settings.speechNativeCaptureLabel')}
+          description={t('settings.speechNativeCaptureDesc')}
+          control={
+            <Switch
+              checked={formData.speech.native_capture_enabled ?? true}
+              onChange={(val) => updateSetting('speech', 'native_capture_enabled', val)}
+            />
+          }
+        />
+
+        {(formData.speech.native_capture_enabled ?? true) && (
+          <>
+            <SettingRow
+              label={t('settings.speechAlwaysOnMicLabel')}
+              description={t('settings.speechAlwaysOnMicDesc')}
+              control={
+                <Switch
+                  checked={Boolean(formData.speech.always_on_microphone)}
+                  onChange={(val) => updateSetting('speech', 'always_on_microphone', val)}
+                />
+              }
+            />
+
+            {!formData.speech.always_on_microphone && (
+              <SettingRow
+                label={t('settings.speechLazyStreamCloseLabel')}
+                description={t('settings.speechLazyStreamCloseDesc')}
+                control={
+                  <Switch
+                    checked={formData.speech.lazy_stream_close ?? true}
+                    onChange={(val) => updateSetting('speech', 'lazy_stream_close', val)}
+                  />
+                }
+              />
+            )}
+          </>
+        )}
 
         <SettingRow
-          label={t('settings.speechModelUnloadTimeoutLabel')}
-          description={t('settings.speechModelUnloadTimeoutDesc')}
+          label={t('settings.speechVadBackendLabel')}
+          description={t('settings.speechVadBackendDesc')}
           control={
             <select
-              value={String(formData.speech.model_unload_timeout_secs ?? 300)}
-              onChange={(e) =>
-                updateSetting('speech', 'model_unload_timeout_secs', Number(e.target.value))
-              }
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
+              value={formData.speech.vad_backend || 'auto'}
+              onChange={(e) => updateSetting('speech', 'vad_backend', e.target.value)}
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
-              <option value="15">{t('settings.speechUnloadImmediately')}</option>
-              <option value="120">2 min</option>
-              <option value="300">5 min</option>
-              <option value="600">10 min</option>
-              <option value="0">{t('settings.speechUnloadNever')}</option>
+              <option value="auto">{t('settings.speechVadAuto')}</option>
+              <option value="silero">Silero VAD v6.2 (GGUF)</option>
+              <option value="earshot">Earshot VAD (Pure Rust)</option>
             </select>
           }
         />
@@ -708,6 +686,149 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
+        <SettingRow
+          label={t('settings.speechSoundThemeLabel')}
+          description={t('settings.speechSoundThemeDesc')}
+          control={
+            <div className="flex items-stretch gap-1.5">
+              <select
+                value={formData.speech.sound_theme || 'builtin'}
+                onChange={(e) =>
+                  updateSetting('speech', 'sound_theme', e.target.value as SoundTheme)
+                }
+                className="form-input text-xs w-36 cursor-pointer"
+              >
+                <option value="builtin">{t('settings.speechSoundThemeBuiltin')}</option>
+                <option value="soft">{t('settings.speechSoundThemeSoft')}</option>
+                <option value="mechanical">{t('settings.speechSoundThemeMechanical')}</option>
+                <option value="custom">{t('settings.speechSoundThemeCustom')}</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => void playDictationStartCue(formData)}
+                className="btn-secondary text-xs !py-0 !px-2.5 flex items-center gap-1"
+                title={t('settings.audioCueDictationStart')}
+              >
+                <Play size={11} />
+                <span>{t('settings.speechTestSoundStart')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void playDictationStopCue(formData)}
+                className="btn-secondary text-xs !py-0 !px-2.5 flex items-center gap-1"
+                title={t('settings.audioCueDictationStop')}
+              >
+                <Square size={11} />
+                <span>{t('settings.speechTestSoundStop')}</span>
+              </button>
+            </div>
+          }
+        />
+
+        {(formData.speech.sound_theme || 'builtin') === 'custom' && (
+          <>
+            <SettingRow
+              label={t('settings.speechSoundCustomStartLabel')}
+              description={t('settings.speechSoundCustomStartDesc')}
+              control={
+                <div className="flex items-stretch gap-1.5 w-full sm:w-72">
+                  <input
+                    type="text"
+                    value={formData.speech.sound_custom_start_path || ''}
+                    onChange={(e) => {
+                      invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
+                      updateSetting('speech', 'sound_custom_start_path', e.target.value);
+                    }}
+                    placeholder="C:\\sounds\\start.wav"
+                    className="form-input flex-1 min-w-0 text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { open } = await import('@tauri-apps/plugin-dialog');
+                        const selected = await open({
+                          multiple: false,
+                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
+                        });
+                        if (typeof selected === 'string' && selected.trim()) {
+                          invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
+                          updateSetting('speech', 'sound_custom_start_path', selected);
+                        }
+                      } catch {
+                        // Ignore in browser preview
+                      }
+                    }}
+                    className="btn-secondary text-xs !py-0 !px-2.5 flex items-center gap-1 shrink-0"
+                    title={t('settings.speechSoundCustomBrowse')}
+                  >
+                    <FolderOpen size={12} />
+                  </button>
+                </div>
+              }
+            />
+
+            <SettingRow
+              label={t('settings.speechSoundCustomStopLabel')}
+              description={t('settings.speechSoundCustomStopDesc')}
+              control={
+                <div className="flex items-stretch gap-1.5 w-full sm:w-72">
+                  <input
+                    type="text"
+                    value={formData.speech.sound_custom_stop_path || ''}
+                    onChange={(e) => {
+                      invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
+                      updateSetting('speech', 'sound_custom_stop_path', e.target.value);
+                    }}
+                    placeholder="C:\\sounds\\stop.wav"
+                    className="form-input flex-1 min-w-0 text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { open } = await import('@tauri-apps/plugin-dialog');
+                        const selected = await open({
+                          multiple: false,
+                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
+                        });
+                        if (typeof selected === 'string' && selected.trim()) {
+                          invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
+                          updateSetting('speech', 'sound_custom_stop_path', selected);
+                        }
+                      } catch {
+                        // Ignore in browser preview
+                      }
+                    }}
+                    className="btn-secondary text-xs !py-0 !px-2.5 flex items-center gap-1 shrink-0"
+                    title={t('settings.speechSoundCustomBrowse')}
+                  >
+                    <FolderOpen size={12} />
+                  </button>
+                </div>
+              }
+            />
+          </>
+        )}
+      </CollapsibleCard>
+
+      {/* Text Cleanup & Post-Processing (Collapsible) */}
+      <CollapsibleCard
+        title={t('settings.speechTextCleanupSection')}
+        icon={<Sparkles size={15} className="text-[var(--accent)] shrink-0" />}
+        badge={
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-medium">
+            {formData.speech.llm_post_process_enabled
+              ? 'LLM'
+              : (formData.speech.custom_words || []).length > 0
+                ? `${(formData.speech.custom_words || []).length}`
+                : 'Auto'}
+          </span>
+        }
+        isCollapsed={!cleanupOpen}
+        onToggleCollapse={() => setCleanupOpen((prev) => !prev)}
+        bodyClassName="!p-0"
+      >
         <SettingRow
           label={t('settings.speechRemoveFillersLabel')}
           description={t('settings.speechRemoveFillersDesc')}
@@ -734,7 +855,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           label={t('settings.speechCustomWordsLabel')}
           description={t('settings.speechCustomWordsDesc')}
           control={
-            <div className="flex flex-col gap-1.5 w-72">
+            <div className="flex flex-col gap-1.5 w-full sm:w-72">
               <input
                 type="text"
                 value={(formData.speech.custom_words || []).join(', ')}
@@ -746,7 +867,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   updateSetting('speech', 'custom_words', list);
                 }}
                 placeholder="Visiglot, Tauri, GGUF, Kurogane..."
-                className="form-input bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+                className="form-input text-xs w-full"
               />
               <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
                 <span>{t('settings.speechWordThresholdLabel')}</span>
@@ -796,45 +917,8 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 value={formData.speech.llm_post_process_prompt || ''}
                 onChange={(e) => updateSetting('speech', 'llm_post_process_prompt', e.target.value)}
                 placeholder={t('settings.speechLlmPostProcessPromptPlaceholder')}
-                className="form-input bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-72 resize-y"
+                className="form-input text-xs w-full sm:w-72 resize-y"
               />
-            }
-          />
-        )}
-
-        <SettingRow
-          label={t('settings.speechSaveRecordingsHistoryLabel')}
-          description={t('settings.speechSaveRecordingsHistoryDesc')}
-          control={
-            <Switch
-              checked={formData.speech.save_recordings_history ?? true}
-              onChange={(val) => updateSetting('speech', 'save_recordings_history', val)}
-            />
-          }
-        />
-
-        {(formData.speech.save_recordings_history ?? true) && (
-          <SettingRow
-            label={t('settings.speechRecordingRetentionLabel')}
-            description={t('settings.speechRecordingRetentionDesc')}
-            control={
-              <select
-                value={formData.speech.recording_retention || '30d'}
-                onChange={(e) =>
-                  updateSetting(
-                    'speech',
-                    'recording_retention',
-                    e.target.value as AppSettings['speech']['recording_retention']
-                  )
-                }
-                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
-              >
-                <option value="3d">{t('settings.speechRetention3d')}</option>
-                <option value="14d">{t('settings.speechRetention14d')}</option>
-                <option value="30d">{t('settings.speechRetention30d')}</option>
-                <option value="max_20">{t('settings.speechRetentionMax20')}</option>
-                <option value="never">{t('settings.speechRetentionNever')}</option>
-              </select>
             }
           />
         )}
@@ -852,7 +936,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   e.target.value as AppSettings['speech']['chinese_script_mode']
                 )
               }
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-48"
+              className="form-input text-xs w-full sm:w-72 cursor-pointer"
             >
               <option value="auto">{t('settings.speechChineseScriptAuto')}</option>
               <option value="simplified">{t('settings.speechChineseScriptSimplified')}</option>
@@ -860,134 +944,9 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             </select>
           }
         />
+      </CollapsibleCard>
 
-        <SettingRow
-          label={t('settings.speechSoundThemeLabel')}
-          description={t('settings.speechSoundThemeDesc')}
-          control={
-            <div className="flex items-center gap-2">
-              <select
-                value={formData.speech.sound_theme || 'builtin'}
-                onChange={(e) =>
-                  updateSetting('speech', 'sound_theme', e.target.value as SoundTheme)
-                }
-                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-40"
-              >
-                <option value="builtin">{t('settings.speechSoundThemeBuiltin')}</option>
-                <option value="soft">{t('settings.speechSoundThemeSoft')}</option>
-                <option value="mechanical">{t('settings.speechSoundThemeMechanical')}</option>
-                <option value="custom">{t('settings.speechSoundThemeCustom')}</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => void playDictationStartCue(formData)}
-                className="btn-secondary text-xs !py-1 !px-2 flex items-center gap-1"
-                title={t('settings.audioCueDictationStart')}
-              >
-                <Play size={11} />
-                <span>{t('settings.speechTestSoundStart')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void playDictationStopCue(formData)}
-                className="btn-secondary text-xs !py-1 !px-2 flex items-center gap-1"
-                title={t('settings.audioCueDictationStop')}
-              >
-                <Square size={11} />
-                <span>{t('settings.speechTestSoundStop')}</span>
-              </button>
-            </div>
-          }
-        />
-
-        {(formData.speech.sound_theme || 'builtin') === 'custom' && (
-          <>
-            <SettingRow
-              label={t('settings.speechSoundCustomStartLabel')}
-              description={t('settings.speechSoundCustomStartDesc')}
-              control={
-                <div className="flex items-center gap-1.5 w-72">
-                  <input
-                    type="text"
-                    value={formData.speech.sound_custom_start_path || ''}
-                    onChange={(e) => {
-                      invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
-                      updateSetting('speech', 'sound_custom_start_path', e.target.value);
-                    }}
-                    placeholder="C:\\sounds\\start.wav"
-                    className="form-input flex-1 bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const { open } = await import('@tauri-apps/plugin-dialog');
-                        const selected = await open({
-                          multiple: false,
-                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
-                        });
-                        if (typeof selected === 'string' && selected.trim()) {
-                          invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
-                          updateSetting('speech', 'sound_custom_start_path', selected);
-                        }
-                      } catch {
-                        // Ignore in browser preview
-                      }
-                    }}
-                    className="btn-secondary text-xs !py-1.5 !px-2 flex items-center gap-1 shrink-0"
-                    title={t('settings.speechSoundCustomBrowse')}
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                </div>
-              }
-            />
-
-            <SettingRow
-              label={t('settings.speechSoundCustomStopLabel')}
-              description={t('settings.speechSoundCustomStopDesc')}
-              control={
-                <div className="flex items-center gap-1.5 w-72">
-                  <input
-                    type="text"
-                    value={formData.speech.sound_custom_stop_path || ''}
-                    onChange={(e) => {
-                      invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
-                      updateSetting('speech', 'sound_custom_stop_path', e.target.value);
-                    }}
-                    placeholder="C:\\sounds\\stop.wav"
-                    className="form-input flex-1 bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const { open } = await import('@tauri-apps/plugin-dialog');
-                        const selected = await open({
-                          multiple: false,
-                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
-                        });
-                        if (typeof selected === 'string' && selected.trim()) {
-                          invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
-                          updateSetting('speech', 'sound_custom_stop_path', selected);
-                        }
-                      } catch {
-                        // Ignore in browser preview
-                      }
-                    }}
-                    className="btn-secondary text-xs !py-1.5 !px-2 flex items-center gap-1 shrink-0"
-                    title={t('settings.speechSoundCustomBrowse')}
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                </div>
-              }
-            />
-          </>
-        )}
-      </SettingSection>
-
-      <SettingSection title={t('settings.speechDiagnosticsSection')}>
+      <SettingSection title={t('settings.speechDiagnosticsAndHistorySection')}>
         <SettingRow
           label={t('settings.speechMicLevelLabel')}
           description={t('settings.speechMicLevelDesc')}
@@ -1004,7 +963,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               <button
                 type="button"
                 onClick={onToggleMicTest}
-                className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
+                className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
                   isTestingMic ? 'border-amber-400 text-amber-400' : ''
                 }`}
               >
@@ -1022,7 +981,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <button
               type="button"
               onClick={onToggleSttTest}
-              className={`btn-secondary text-xs !py-1 !px-2.5 flex items-center gap-1.5 ${
+              className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
                 isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
               }`}
             >
@@ -1056,6 +1015,43 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               </button>
             )}
           </div>
+        )}
+
+        <SettingRow
+          label={t('settings.speechSaveRecordingsHistoryLabel')}
+          description={t('settings.speechSaveRecordingsHistoryDesc')}
+          control={
+            <Switch
+              checked={formData.speech.save_recordings_history ?? true}
+              onChange={(val) => updateSetting('speech', 'save_recordings_history', val)}
+            />
+          }
+        />
+
+        {(formData.speech.save_recordings_history ?? true) && (
+          <SettingRow
+            label={t('settings.speechRecordingRetentionLabel')}
+            description={t('settings.speechRecordingRetentionDesc')}
+            control={
+              <select
+                value={formData.speech.recording_retention || '30d'}
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'recording_retention',
+                    e.target.value as AppSettings['speech']['recording_retention']
+                  )
+                }
+                className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              >
+                <option value="3d">{t('settings.speechRetention3d')}</option>
+                <option value="14d">{t('settings.speechRetention14d')}</option>
+                <option value="30d">{t('settings.speechRetention30d')}</option>
+                <option value="max_20">{t('settings.speechRetentionMax20')}</option>
+                <option value="never">{t('settings.speechRetentionNever')}</option>
+              </select>
+            }
+          />
         )}
       </SettingSection>
 
@@ -1178,48 +1174,42 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         </div>
       </SettingSection>
 
-      <SettingSection
-        title={t('settings.speechRuntimeSectionTitle')}
-        description={t('settings.speechRuntimeSectionDesc')}
+      <CollapsibleCard
+        title={t('settings.speechRuntimeTitleShort')}
+        tooltipText={t('settings.speechRuntimeSectionDesc')}
+        icon={<Cpu size={15} className="text-[var(--accent)] shrink-0" />}
+        badge={
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+            {(formData.speech.use_gpu ?? true) ? 'GPU' : 'CPU'}
+          </span>
+        }
+        isCollapsed={!isRuntimeExpanded}
+        onToggleCollapse={() => setRuntimeManualOpen(!isRuntimeExpanded)}
+        bodyClassName="!p-0"
       >
         <SettingRow
           label={t('settings.speechRuntimeModelLabel')}
           description={t('settings.speechRuntimeModelDesc')}
           control={
-            <div className="flex items-center gap-2">
+            <div className="flex items-stretch gap-1.5 w-full sm:w-72">
               <input
                 type="text"
                 value={formData.speech.runtime_model || ''}
                 onChange={(e) => updateSetting('speech', 'runtime_model', e.target.value)}
                 placeholder="base / Qwen/Qwen3-ASR-0.6B"
-                className="form-input text-xs w-52"
+                className="form-input text-xs flex-1 min-w-0"
               />
               {onOpenModelCenter && (
                 <button
                   type="button"
                   onClick={onOpenModelCenter}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs px-2.5 py-1"
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs !px-2.5 !py-0 shrink-0"
                 >
                   <HardDrive size={12} />
                   {t('nav.settingsTabs.models')}
                 </button>
               )}
             </div>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.speechAlignerBackendLabel')}
-          description={t('settings.speechAlignerBackendDesc')}
-          control={
-            <select
-              value={formData.speech.aligner_backend || 'qwen3-forced-aligner'}
-              onChange={(e) => updateSetting('speech', 'aligner_backend', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
-            >
-              <option value="qwen3-forced-aligner">Qwen3-ForcedAligner 0.6B</option>
-              <option value="crisperwhisper">CrisperWhisper Align</option>
-            </select>
           }
         />
 
@@ -1248,7 +1238,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                     e.target.value === '' ? null : Number(e.target.value)
                   )
                 }
-                className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+                className="form-input text-xs w-full sm:w-64 cursor-pointer"
               >
                 <option value="">{t('settings.runtimeGpuAutoOption')}</option>
                 {cudaGpus
@@ -1258,6 +1248,48 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                       GPU #{gpu.cudaIndex}: {gpu.name}
                     </option>
                   ))}
+              </select>
+            }
+          />
+        )}
+
+        {(localAsrDevices.length > 0 || effectiveGgufMeta) && (
+          <SettingRow
+            label={t('settings.speechLocalAsrDeviceIndexLabel')}
+            description={t('settings.speechLocalAsrDeviceIndexDesc')}
+            badge={
+              effectiveGgufMeta?.architecture ? (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+                  {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
+                  {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
+                  {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
+                </span>
+              ) : undefined
+            }
+            control={
+              <select
+                value={
+                  formData.speech.local_asr_device_index === null ||
+                  formData.speech.local_asr_device_index === undefined
+                    ? ''
+                    : String(formData.speech.local_asr_device_index)
+                }
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'local_asr_device_index',
+                    e.target.value === '' ? null : Number(e.target.value)
+                  )
+                }
+                className="form-input text-xs w-full sm:w-64 cursor-pointer"
+              >
+                <option value="">{t('settings.speechLocalAsrDeviceIndexAuto')}</option>
+                {localAsrDevices.map((dev) => (
+                  <option key={dev.index} value={String(dev.index)}>
+                    #{dev.index}: {dev.name}
+                    {dev.memory_total_mb > 0 ? ` (${Math.round(dev.memory_total_mb / 1024)} GB)` : ''}
+                  </option>
+                ))}
               </select>
             }
           />
@@ -1275,6 +1307,41 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         />
 
         <SettingRow
+          label={t('settings.speechModelUnloadTimeoutLabel')}
+          description={t('settings.speechModelUnloadTimeoutDesc')}
+          control={
+            <select
+              value={String(formData.speech.model_unload_timeout_secs ?? 300)}
+              onChange={(e) =>
+                updateSetting('speech', 'model_unload_timeout_secs', Number(e.target.value))
+              }
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+            >
+              <option value="15">{t('settings.speechUnloadImmediately')}</option>
+              <option value="120">2 min</option>
+              <option value="300">5 min</option>
+              <option value="600">10 min</option>
+              <option value="0">{t('settings.speechUnloadNever')}</option>
+            </select>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechAlignerBackendLabel')}
+          description={t('settings.speechAlignerBackendDesc')}
+          control={
+            <select
+              value={formData.speech.aligner_backend || 'qwen3-forced-aligner'}
+              onChange={(e) => updateSetting('speech', 'aligner_backend', e.target.value)}
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
+            >
+              <option value="qwen3-forced-aligner">Qwen3-ForcedAligner 0.6B</option>
+              <option value="crisperwhisper">CrisperWhisper Align</option>
+            </select>
+          }
+        />
+
+        <SettingRow
           label={t('settings.speechAlignerLanguageLabel')}
           description={t('settings.speechAlignerLanguageDesc')}
           control={
@@ -1283,7 +1350,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               value={formData.speech.forced_aligner_language || ''}
               onChange={(e) => updateSetting('speech', 'forced_aligner_language', e.target.value)}
               placeholder="auto / English / Polish / Chinese"
-              className="form-input text-xs w-52"
+              className="form-input text-xs w-full sm:w-64"
             />
           }
         />
@@ -1295,7 +1362,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.crisper_whisper_mode || 'verbatim'}
               onChange={(e) => updateSetting('speech', 'crisper_whisper_mode', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="verbatim">Verbatim (CrisperWhisper)</option>
               <option value="clean">Clean (punctuation/no disfluencies)</option>
@@ -1310,7 +1377,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             <select
               value={formData.speech.whisper_compute_type || 'auto'}
               onChange={(e) => updateSetting('speech', 'whisper_compute_type', e.target.value)}
-              className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-52"
+              className="form-input text-xs w-full sm:w-64 cursor-pointer"
             >
               <option value="auto">auto</option>
               <option value="float16">float16</option>
@@ -1352,11 +1419,11 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               value={formData.speech.whisper_initial_prompt || ''}
               onChange={(e) => updateSetting('speech', 'whisper_initial_prompt', e.target.value)}
               placeholder={t('settings.speechInitialPromptPlaceholder')}
-              className="form-input text-xs w-64"
+              className="form-input text-xs w-full sm:w-64"
             />
           }
         />
-      </SettingSection>
+      </CollapsibleCard>
     </div>
   );
 };
