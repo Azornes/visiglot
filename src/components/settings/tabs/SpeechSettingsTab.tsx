@@ -14,6 +14,7 @@ import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
+import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 
 export interface EngineTestFeedback {
   type: 'success' | 'error' | 'info';
@@ -87,6 +88,11 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   const [localAsrDevices, setLocalAsrDevices] = useState<TranscribeDeviceInfo[]>([]);
   const [ggufMeta, setGgufMeta] = useState<GgufInspectResult | null>(null);
   const [preferredLangsDraft, setPreferredLangsDraft] = useState<string | null>(null);
+
+  const mcStatus = useModelCenterEngineStatus(
+    formData.speech.active_provider || '',
+    formData.speech.runtime_model
+  );
 
   const preferredLangsValue =
     preferredLangsDraft ?? (formData.speech.preferred_languages || []).join(', ');
@@ -363,6 +369,74 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   {t('settings.speechSwitchToChromeBtn')}
                 </button>
               ) : undefined,
+            });
+          }
+
+          if (mcStatus.descriptor) {
+            const isReady = mcStatus.runtimeInstalled && mcStatus.modelDownloaded;
+            let statusTitle = t('settings.runtimeCheckingStatus');
+            let statusDesc = t('settings.runtimeModelCenterMissingDesc', {
+              runtime: mcStatus.descriptor.runtimeLabel,
+              model: mcStatus.modelRef,
+            });
+            let tone: 'ready' | 'warning' | 'neutral' = 'neutral';
+
+            if (!mcStatus.isLoading) {
+              if (isReady) {
+                tone = 'ready';
+                statusTitle = t('settings.runtimeModelCenterReadyTitle', {
+                  runtime: mcStatus.descriptor.runtimeLabel,
+                });
+                statusDesc = t('settings.runtimeModelCenterReadyDesc', {
+                  runtime: mcStatus.descriptor.runtimeLabel,
+                  model: mcStatus.modelRef,
+                });
+              } else {
+                tone = 'warning';
+                statusTitle = !mcStatus.runtimeInstalled
+                  ? t('settings.runtimeBinaryMissingTitle', {
+                      runtime: mcStatus.descriptor.runtimeLabel,
+                    })
+                  : t('settings.runtimeWeightsMissingTitle', {
+                      model: mcStatus.modelRef,
+                    });
+              }
+            }
+
+            return renderActiveEngineCard({
+              cleanId: mcStatus.descriptor.backend,
+              titleName: mcStatus.descriptor.displayName,
+              icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
+              openCardId: null,
+              statusSummary: {
+                sectionTitle: mcStatus.descriptor.displayName,
+                sectionDescription: statusDesc,
+                title: statusTitle,
+                tone,
+                actions: (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {onOpenModelCenter && (
+                      <button
+                        type="button"
+                        onClick={onOpenModelCenter}
+                        className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <HardDrive size={12} />
+                        <span>{t('settings.openModelCenterBtn')}</span>
+                      </button>
+                    )}
+                    {!isReady && !mcStatus.isLoading && (
+                      <button
+                        type="button"
+                        onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
+                        className="btn-secondary !py-1.5 !px-3 text-xs"
+                      >
+                        {t('settings.speechSwitchToChromeBtn')}
+                      </button>
+                    )}
+                  </div>
+                ),
+              },
             });
           }
 
