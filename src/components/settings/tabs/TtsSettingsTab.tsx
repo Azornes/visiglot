@@ -642,7 +642,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                                 updateSetting('tts', 'model', e.target.value);
                               }
                             }}
-                            className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)] w-64"
+                            className="form-input text-xs w-64 cursor-pointer"
                           >
                             <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
                             {audiocppModels.map((modelPath) => (
@@ -1193,7 +1193,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                   <select
                     value={formData.tts.audiocpp_backend || 'cuda'}
                     onChange={(e) => updateSetting('tts', 'audiocpp_backend', e.target.value)}
-                    className="form-select bg-[var(--control-bg)] border border-[var(--border)] rounded-md px-2.5 py-1.5 text-xs text-[var(--fg)]"
+                    className="form-input text-xs min-w-[96px] cursor-pointer"
                   >
                     <option value="cuda">CUDA</option>
                     <option value="vulkan">Vulkan</option>
