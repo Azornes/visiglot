@@ -227,27 +227,15 @@ impl OcrEngine for MirageOcrPlugin {
         }
 
         // Konwersja bufora RGBA na upakowane RGB8 z kompozycją na białym tle
-        let slice = rgba_ptr.as_slice();
-        let pixel_count = (width * height) as usize;
-        let mut rgb = Vec::with_capacity(pixel_count * 3);
-
-        for chunk in slice.chunks_exact(4) {
-            let r = chunk[0];
-            let g = chunk[1];
-            let b = chunk[2];
-            let a = chunk[3];
-            if a == 255 {
-                rgb.push(r);
-                rgb.push(g);
-                rgb.push(b);
-            } else {
-                let alpha = a as u32;
-                let inv_alpha = 255 - alpha;
-                rgb.push(((r as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-                rgb.push(((g as u32 * alpha + 255 * inv_alpha) / 255) as u8);
-                rgb.push(((b as u32 * alpha + 255 * inv_alpha) / 255) as u8);
+        let rgb = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
+            Ok(v) => v,
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    e,
+                )));
             }
-        }
+        };
 
         let options_json = CString::new("{}").unwrap();
         let lang_c = if !self.config.language.trim().is_empty() {
