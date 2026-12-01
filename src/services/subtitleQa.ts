@@ -50,6 +50,89 @@ const ASS_TAG_RE = /\{\\[^}]*\}/g;
 const HTML_TAG_RE = /<\/?(?:i|b|u|s|font(?:\s+[^>]*)?)>/gi;
 const BATCH_PREFIX_RE = /^\s*(?:\d{1,4}\.\s+|\[\d{1,4}\]\s+)/;
 const LEADING_ASS_TAGS_RE = /^((?:\{\\[^}]*\})+)/;
+const ASS_EXPLICIT_POS_TAG_RE = /\\(?:pos|move|org)\([^)]*\)/gi;
+const ASS_ALIGN_TAG_RE = /\\(an[1-9]|a\d{1,2})\b/gi;
+
+function extractAssLayoutSignature(entry: Pick<SubtitleEntry, 'open_style' | 'original_text' | 'translated_text'>): {
+  explicitPosTags: string[];
+  alignment: string | null;
+} {
+  const combined = `${entry.open_style || ''}\n${entry.translated_text || ''}\n${entry.original_text || ''}`;
+  const blocks = combined.match(ASS_TAG_RE) ?? [];
+  const explicitPosTags: string[] = [];
+  let alignment: string | null = null;
+
+  for (const block of blocks) {
+    const posMatches = block.match(ASS_EXPLICIT_POS_TAG_RE);
+    if (posMatches) {
+      for (const m of posMatches) explicitPosTags.push(m.toLowerCase());
+    }
+    const alignMatches = block.match(ASS_ALIGN_TAG_RE);
+    if (alignMatches && alignMatches.length > 0) {
+      alignment = alignMatches[alignMatches.length - 1].toLowerCase();
+    }
+  }
+
+  return { explicitPosTags, alignment };
+}
+
+/**
+ * Returns `true` when an overlap between `prevEntry` and `entry` looks intentional
+ * (different ASS screen positioning/tags, different ASS style such as Sign vs Default,
+ * or two distinct named speakers talking simultaneously).
+ */
+export function isIntentionalSubtitleOverlap(
+  prevEntry: Pick<SubtitleEntry, 'style_name' | 'speaker' | 'open_style' | 'original_text' | 'translated_text'>,
+  entry: Pick<SubtitleEntry, 'style_name' | 'speaker' | 'open_style' | 'original_text' | 'translated_text'>
+): boolean {
+  const prevStyle = (prevEntry.style_name || '').trim().toLowerCase();
+  const currStyle = (entry.style_name || '').trim().toLowerCase();
+  if (prevStyle && currStyle && prevStyle !== currStyle) {
+    return true;
+  }
+
+  const prevSpeaker = (prevEntry.speaker || '').trim().toLowerCase();
+  const currSpeaker = (entry.speaker || '').trim().toLowerCase();
+  if (prevSpeaker && currSpeaker && prevSpeaker !== currSpeaker) {
+    return true;
+  }
+
+  const prevLayout = extractAssLayoutSignature(prevEntry);
+  const currLayout = extractAssLayoutSignature(entry);
+
+  if (prevLayout.explicitPosTags.length > 0 || currLayout.explicitPosTags.length > 0) {
+    if (prevLayout.explicitPosTags.join('|') !== currLayout.explicitPosTags.join('|')) {
+      return true;
+    }
+    // Even if both have explicit coordinates, same position only collides if identical;
+    // any differing/paired positioned sign is treated as intentional layout.
+    if (prevLayout.explicitPosTags.length > 0 && currLayout.explicitPosTags.length > 0) {
+      return prevLayout.explicitPosTags[0] !== currLayout.explicitPosTags[0];
+    }
+  }
+
+  if (prevLayout.alignment !== currLayout.alignment) {
+    return true;
+  }
+
+  return false;
+}
+
+function findNextCueForCpsGap(
+  entries: readonly SubtitleEntry[],
+  currentIndex: number
+): SubtitleEntry | null {
+  const current = entries[currentIndex];
+  let idx = currentIndex + 1;
+  while (
+    idx < entries.length &&
+    entries[idx].start_ms < current.end_ms &&
+    isIntentionalSubtitleOverlap(current, entries[idx])
+  ) {
+    idx += 1;
+  }
+  return idx < entries.length ? entries[idx] : null;
+}
 
 export function stripSubtitleFormatting(text: string): string {
   return text
@@ -266,8 +349,8 @@ export function analyzeSubtitleQa(
     const origTrim = orig.trim();
     const transTrim = trans.trim();
 
-    // 0a. Timing overlap with previous entry
-    if (prevEntry && entry.start_ms < prevEntry.end_ms) {
+    // 0a. Timing overlap with previous entry (skip intentional ASS positioning/style or multi-speaker overlays)
+    if (prevEntry && entry.start_ms < prevEntry.end_ms && !isIntentionalSubtitleOverlap(prevEntry, entry)) {
       const overlapMs = prevEntry.end_ms - entry.start_ms;
       pushIssue({
         id: `${entry.index}:timing_overlap`,
@@ -346,7 +429,7 @@ export function analyzeSubtitleQa(
     }
 
     // 3. Reading speed (CPS)
-    const nextEntry = i + 1 < entries.length ? entries[i + 1] : null;
+    const nextEntry = findNextCueForCpsGap(entries, i);
     const cps = computeSubtitleCps(entry);
     if (cps > maxCps) {
       const canExtendForward =
@@ -466,7 +549,7 @@ export function applySubtitleQaAutoFix(
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const prev = i > 0 ? updatedEntries[i - 1] : null;
-    const next = i + 1 < entries.length ? entries[i + 1] : null;
+    const next = findNextCueForCpsGap(entries, i);
     const kinds = fixableByEntry.get(entry.index);
     if (!kinds) {
       updatedEntries.push(entry);
@@ -504,7 +587,13 @@ export function applySubtitleQaAutoFix(
       }
     }
 
-    if (kinds.has('timing_overlap') && prev && nextStart < prev.end_ms && prev.end_ms < nextEnd) {
+    if (
+      kinds.has('timing_overlap') &&
+      prev &&
+      nextStart < prev.end_ms &&
+      prev.end_ms < nextEnd &&
+      !isIntentionalSubtitleOverlap(prev, entry)
+    ) {
       nextStart = prev.end_ms;
       nextStartTime = formatSubtitleTimestampMs(nextStart, entry.start_time);
       changed = true;
