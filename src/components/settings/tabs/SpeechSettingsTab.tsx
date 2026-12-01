@@ -7,6 +7,7 @@ import {
   HardDrive,
   Mic,
   Play,
+  Puzzle,
   RefreshCw,
   Settings,
   Sliders,
@@ -27,8 +28,11 @@ import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../sh
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
+import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
+
+export type SpeechSettingsSubTab = 'engine' | 'behavior' | 'runtime';
 
 export interface EngineTestFeedback {
   type: 'success' | 'error' | 'info';
@@ -71,6 +75,8 @@ export interface SpeechSettingsTabProps {
   renderActiveEngineCard: (args: RenderActiveEngineCardArgs) => React.ReactNode;
   onNavigateToPluginSettings: (pluginId: string) => void;
   onOpenModelCenter?: () => void;
+  activeSubTab?: SpeechSettingsSubTab;
+  onSubTabChange?: (subTab: SpeechSettingsSubTab) => void;
 }
 
 export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
@@ -96,6 +102,8 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   renderActiveEngineCard,
   onNavigateToPluginSettings,
   onOpenModelCenter,
+  activeSubTab: activeSubTabProp,
+  onSubTabChange,
 }) => {
   const { t } = useTranslation();
   const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
@@ -104,7 +112,13 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   const [preferredLangsDraft, setPreferredLangsDraft] = useState<string | null>(null);
   const [audioVadOpen, setAudioVadOpen] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
-  const [runtimeManualOpen, setRuntimeManualOpen] = useState<boolean | null>(null);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const [localSubTab, setLocalSubTab] = useState<SpeechSettingsSubTab>('engine');
+  const subTab = activeSubTabProp ?? localSubTab;
+  const setSubTab = (next: SpeechSettingsSubTab) => {
+    if (onSubTabChange) onSubTabChange(next);
+    else setLocalSubTab(next);
+  };
 
   const mcStatus = useModelCenterEngineStatus(
     formData.speech.active_provider || '',
@@ -139,14 +153,6 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
     activeProviderLower === 'localgguf' ||
     activeProviderLower === 'transcribe_cpp' ||
     activeProviderLower === 'plugin:local_gguf';
-  const isLocalRuntimeAsr =
-    isLocalGgufProvider ||
-    activeProviderLower === 'whisper' ||
-    activeProviderLower === 'qwen3-asr' ||
-    activeProviderLower === 'crisperwhisper' ||
-    activeProviderLower === 'faster_whisper' ||
-    activeProviderLower === 'plugin:faster_whisper';
-  const isRuntimeExpanded = runtimeManualOpen ?? isLocalRuntimeAsr;
 
   useEffect(() => {
     if (!isLocalGgufProvider) {
@@ -170,16 +176,42 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-          {t('settings.speechTabTitle')}
-        </h2>
-        <p className="text-xs text-[var(--fg-dim)] mt-1">
-          {t('settings.speechTabDesc')}
-        </p>
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+            {t('settings.speechTabTitle')}
+          </h2>
+          <p className="text-xs text-[var(--fg-dim)] mt-1">
+            {t('settings.speechTabDesc')}
+          </p>
+        </div>
+
+        <SettingsSubTabBar<SpeechSettingsSubTab>
+          activeId={subTab}
+          onChange={setSubTab}
+          items={[
+            {
+              id: 'engine',
+              label: t('settings.speechSubTabEngineAndMic'),
+              icon: <Mic size={13} />,
+            },
+            {
+              id: 'behavior',
+              label: t('settings.speechSubTabDictationAndText'),
+              icon: <Sliders size={13} />,
+            },
+            {
+              id: 'runtime',
+              label: t('settings.speechSubTabRuntimeAndGpu'),
+              icon: <Cpu size={13} />,
+            },
+          ]}
+        />
       </div>
 
-      <SettingSection title={t('settings.speechPrimarySection')}>
+      {subTab === 'engine' && (
+        <>
+          <SettingSection title={t('settings.speechPrimarySection')}>
         <SettingRow
           label={t('settings.speechActiveEngineLabel')}
           description={t('settings.speechActiveEngineDesc')}
@@ -481,7 +513,208 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         })()}
       </SettingSection>
 
-      <SettingSection title={t('settings.speechDictationBehaviorSection')}>
+      <SettingSection title={t('settings.speechDiagnosticsSection')}>
+        <SettingRow
+          label={t('settings.speechMicLevelLabel')}
+          description={t('settings.speechMicLevelDesc')}
+          control={
+            <div className="flex items-center gap-3">
+              {isTestingMic && (
+                <div className="w-28 bg-[var(--bg)] h-3 rounded-full overflow-hidden border border-[var(--border)]">
+                  <div
+                    className="bg-emerald-500 h-full transition-all duration-75"
+                    style={{ width: `${Math.min(100, micVolume)}%` }}
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onToggleMicTest}
+                className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+                  isTestingMic ? 'border-amber-400 text-amber-400' : ''
+                }`}
+              >
+                <Volume2 size={13} />
+                <span>{isTestingMic ? t('settings.speechStopMicTest') : t('settings.speechStartMicTest')}</span>
+              </button>
+            </div>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechSampleTestLabel')}
+          description={t('settings.speechSampleTestDesc')}
+          control={
+            <button
+              type="button"
+              onClick={onToggleSttTest}
+              className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
+                isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
+              }`}
+            >
+              {isTestingStt ? <Square size={13} /> : <Play size={13} />}
+              <span>
+                {isTestingStt
+                  ? t('settings.speechRecordingStop', { seconds: sttTestSeconds })
+                  : t('settings.speechRecordAndTest')}
+              </span>
+            </button>
+          }
+        />
+
+        {sttFeedback && (
+          <div
+            className={`p-3 rounded-md border text-xs mt-2 ${
+              sttFeedback.type === 'success'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-red-500/10 border-red-500/30 text-red-300'
+            }`}
+          >
+            <div className="font-semibold mb-0.5">{sttFeedback.title}</div>
+            <div>{sttFeedback.message}</div>
+            {sttFeedback.action && (
+              <button
+                type="button"
+                onClick={sttFeedback.action.onClick}
+                className="btn-secondary !py-1 !px-2 mt-2 text-xs"
+              >
+                {sttFeedback.action.label}
+              </button>
+            )}
+          </div>
+        )}
+      </SettingSection>
+
+      <CollapsibleCard
+        title={t('settings.speechDedicatedPluginsSection')}
+        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
+        isCollapsed={!pluginsOpen}
+        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
+        bodyClassName="!p-0"
+      >
+        <SettingRow
+          label="OpenAI Whisper Cloud"
+          description={t('settings.speechPluginOpenaiDesc')}
+          badge={
+            formData.speech.openai_api_key || formData.llm?.api_key ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                {t('settings.badgeConfigured')}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                {t('settings.badgeRequiresApiKey')}
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('openai_whisper')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'OpenAI Whisper' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+
+        <SettingRow
+          label="Groq Whisper Cloud"
+          description={t('settings.speechPluginGroqDesc')}
+          badge={
+            formData.speech.groq_api_key ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                {t('settings.badgeConfigured')}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/30">
+                {t('settings.badgeRequiresApiKey')}
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('groq_whisper')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'Groq Whisper' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechPluginCustomLabel')}
+          description={t('settings.speechPluginCustomDesc')}
+          badge={
+            formData.speech.custom_endpoint ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono max-w-[120px] truncate">
+                {t('settings.badgeConfigured')}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                {t('settings.badgeRequiresServer')}
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('custom_whisper')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'Custom Whisper' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+
+        <div className="p-4 border-t border-[var(--border)]/35 space-y-2">
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-[11px] text-[var(--fg-dim)]">
+              {t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' })}:
+            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onCheckEdgeModel}
+                disabled={isCheckingEdgeModel}
+                className="btn-secondary !py-0.5 !px-2 text-[11px]"
+              >
+                {isCheckingEdgeModel ? t('settings.speechEdgeChecking') : t('settings.speechEdgeCheckBtn')}
+              </button>
+              {edgeModelStatus === 'downloadable' && (
+                <button
+                  type="button"
+                  onClick={onInstallEdgeModel}
+                  disabled={isInstallingEdgeModel}
+                  className="btn-primary !py-0.5 !px-2 text-[11px]"
+                >
+                  {isInstallingEdgeModel ? t('settings.speechEdgeInstalling') : t('settings.speechEdgeDownloadBtn')}
+                </button>
+              )}
+            </div>
+          </div>
+          {edgeModelFeedback && (
+            <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
+              {edgeModelFeedback}
+            </div>
+          )}
+        </div>
+      </CollapsibleCard>
+      </>
+      )}
+
+      {subTab === 'behavior' && (
+        <>
+          <SettingSection title={t('settings.speechDictationBehaviorSection')}>
         <SettingRow
           label={t('settings.speechTriggerModeLabel')}
           description={t('settings.speechTriggerModeDesc')}
@@ -946,77 +1179,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         />
       </CollapsibleCard>
 
-      <SettingSection title={t('settings.speechDiagnosticsAndHistorySection')}>
-        <SettingRow
-          label={t('settings.speechMicLevelLabel')}
-          description={t('settings.speechMicLevelDesc')}
-          control={
-            <div className="flex items-center gap-3">
-              {isTestingMic && (
-                <div className="w-28 bg-[var(--bg)] h-3 rounded-full overflow-hidden border border-[var(--border)]">
-                  <div
-                    className="bg-emerald-500 h-full transition-all duration-75"
-                    style={{ width: `${Math.min(100, micVolume)}%` }}
-                  />
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={onToggleMicTest}
-                className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
-                  isTestingMic ? 'border-amber-400 text-amber-400' : ''
-                }`}
-              >
-                <Volume2 size={13} />
-                <span>{isTestingMic ? t('settings.speechStopMicTest') : t('settings.speechStartMicTest')}</span>
-              </button>
-            </div>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.speechSampleTestLabel')}
-          description={t('settings.speechSampleTestDesc')}
-          control={
-            <button
-              type="button"
-              onClick={onToggleSttTest}
-              className={`btn-secondary text-xs !py-1.5 !px-3 flex items-center gap-1.5 ${
-                isTestingStt ? 'border-red-400 text-red-400 animate-pulse' : ''
-              }`}
-            >
-              {isTestingStt ? <Square size={13} /> : <Play size={13} />}
-              <span>
-                {isTestingStt
-                  ? t('settings.speechRecordingStop', { seconds: sttTestSeconds })
-                  : t('settings.speechRecordAndTest')}
-              </span>
-            </button>
-          }
-        />
-
-        {sttFeedback && (
-          <div
-            className={`p-3 rounded-md border text-xs mt-2 ${
-              sttFeedback.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
-          >
-            <div className="font-semibold mb-0.5">{sttFeedback.title}</div>
-            <div>{sttFeedback.message}</div>
-            {sttFeedback.action && (
-              <button
-                type="button"
-                onClick={sttFeedback.action.onClick}
-                className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-              >
-                {sttFeedback.action.label}
-              </button>
-            )}
-          </div>
-        )}
-
+      <SettingSection title={t('settings.speechRecordingHistorySection')}>
         <SettingRow
           label={t('settings.speechSaveRecordingsHistoryLabel')}
           description={t('settings.speechSaveRecordingsHistoryDesc')}
@@ -1054,139 +1217,14 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           />
         )}
       </SettingSection>
+        </>
+      )}
 
-      <SettingSection title={t('settings.speechDedicatedPluginsSection')}>
-        <SettingRow
-          label="OpenAI Whisper Cloud"
-          description={t('settings.speechPluginOpenaiDesc')}
-          badge={
-            formData.speech.openai_api_key || formData.llm?.api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('openai_whisper')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'OpenAI Whisper' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-
-        <SettingRow
-          label="Groq Whisper Cloud"
-          description={t('settings.speechPluginGroqDesc')}
-          badge={
-            formData.speech.groq_api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('groq_whisper')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Groq Whisper' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.speechPluginCustomLabel')}
-          description={t('settings.speechPluginCustomDesc')}
-          badge={
-            formData.speech.custom_endpoint ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono max-w-[120px] truncate">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresServer')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('custom_whisper')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Custom Whisper' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-
-        <div className="p-4 border-t border-[var(--border)]/35 space-y-2">
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-[11px] text-[var(--fg-dim)]">
-              {t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' })}:
-            </label>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onCheckEdgeModel}
-                disabled={isCheckingEdgeModel}
-                className="btn-secondary !py-0.5 !px-2 text-[11px]"
-              >
-                {isCheckingEdgeModel ? t('settings.speechEdgeChecking') : t('settings.speechEdgeCheckBtn')}
-              </button>
-              {edgeModelStatus === 'downloadable' && (
-                <button
-                  type="button"
-                  onClick={onInstallEdgeModel}
-                  disabled={isInstallingEdgeModel}
-                  className="btn-primary !py-0.5 !px-2 text-[11px]"
-                >
-                  {isInstallingEdgeModel ? t('settings.speechEdgeInstalling') : t('settings.speechEdgeDownloadBtn')}
-                </button>
-              )}
-            </div>
-          </div>
-          {edgeModelFeedback && (
-            <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
-              {edgeModelFeedback}
-            </div>
-          )}
-        </div>
-      </SettingSection>
-
-      <CollapsibleCard
-        title={t('settings.speechRuntimeTitleShort')}
-        tooltipText={t('settings.speechRuntimeSectionDesc')}
-        icon={<Cpu size={15} className="text-[var(--accent)] shrink-0" />}
-        badge={
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
-            {(formData.speech.use_gpu ?? true) ? 'GPU' : 'CPU'}
-          </span>
-        }
-        isCollapsed={!isRuntimeExpanded}
-        onToggleCollapse={() => setRuntimeManualOpen(!isRuntimeExpanded)}
-        bodyClassName="!p-0"
-      >
+      {subTab === 'runtime' && (
+        <SettingSection
+          title={t('settings.speechRuntimeTitleShort')}
+          description={t('settings.speechRuntimeSectionDesc')}
+        >
         <SettingRow
           label={t('settings.speechRuntimeModelLabel')}
           description={t('settings.speechRuntimeModelDesc')}
@@ -1423,7 +1461,8 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             />
           }
         />
-      </CollapsibleCard>
+      </SettingSection>
+      )}
     </div>
   );
 };

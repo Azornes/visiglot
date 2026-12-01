@@ -10,6 +10,7 @@ import {
   Mic,
   Play,
   Plus,
+  Puzzle,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -40,6 +41,7 @@ import {
 } from '../../../utils/dubbingSettings';
 import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
+import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import type { EngineTestFeedback } from './SpeechSettingsTab';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
@@ -47,6 +49,8 @@ import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 
 const GEMINI_VOICE_SUGGESTIONS = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const;
+
+export type TtsSettingsSubTab = 'engine' | 'voice' | 'runtime';
 
 export interface TtsSettingsTabProps {
   formData: AppSettings;
@@ -69,6 +73,8 @@ export interface TtsSettingsTabProps {
   onNavigateToPluginSettings: (pluginId: string) => void;
   onOpenModelCenter?: () => void;
   onUpdateTtsSection?: (patch: Partial<AppSettings['tts']>) => void;
+  activeSubTab?: TtsSettingsSubTab;
+  onSubTabChange?: (subTab: TtsSettingsSubTab) => void;
 }
 
 export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
@@ -88,14 +94,21 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   onNavigateToPluginSettings,
   onOpenModelCenter,
   onUpdateTtsSection,
+  activeSubTab: activeSubTabProp,
+  onSubTabChange,
 }) => {
   const { t } = useTranslation();
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
   const [isTranscribingSample, setIsTranscribingSample] = useState(false);
   const [isPlayingRef, setIsPlayingRef] = useState(false);
-  const [cloningManualOpen, setCloningManualOpen] = useState<boolean | null>(null);
-  const [hardwareManualOpen, setHardwareManualOpen] = useState<boolean | null>(null);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const [localSubTab, setLocalSubTab] = useState<TtsSettingsSubTab>('engine');
+  const subTab = activeSubTabProp ?? localSubTab;
+  const setSubTab = (next: TtsSettingsSubTab) => {
+    if (onSubTabChange) onSubTabChange(next);
+    else setLocalSubTab(next);
+  };
   const [customModelInputVisible, setCustomModelInputVisible] = useState(false);
   const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
   const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
@@ -108,7 +121,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
 
   const voiceProfiles = formData.tts.voice_profiles ?? [];
   const activeProviderLower = (formData.tts.active_provider || 'web_speech').toLowerCase();
-  const isGeminiTts = activeProviderLower === 'gemini-tts';
   const isAudiocpp = activeProviderLower === 'audiocpp';
   const isFishSpeech = activeProviderLower === 'fish-speech';
   const isLocalAiRuntime =
@@ -117,9 +129,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     activeProviderLower === 'dots-tts' ||
     activeProviderLower === 'voxcpm';
   const supportsVoiceCloning = isLocalAiRuntime;
-  const supportsStyleProsody = isLocalAiRuntime || isGeminiTts;
-  const isCloningExpanded = cloningManualOpen ?? supportsStyleProsody;
-  const isHardwareExpanded = hardwareManualOpen ?? isLocalAiRuntime;
 
   useEffect(() => {
     let active = true;
@@ -260,16 +269,43 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-          {t('settings.ttsTabTitle')}
-        </h2>
-        <p className="text-xs text-[var(--fg-dim)] mt-1">
-          {t('settings.ttsTabDesc')}
-        </p>
+      <div className="space-y-3">
+        <div>
+          <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+            {t('settings.ttsTabTitle')}
+          </h2>
+          <p className="text-xs text-[var(--fg-dim)] mt-1">
+            {t('settings.ttsTabDesc')}
+          </p>
+        </div>
+
+        <SettingsSubTabBar<TtsSettingsSubTab>
+          activeId={subTab}
+          onChange={setSubTab}
+          items={[
+            {
+              id: 'engine',
+              label: t('settings.ttsSubTabEngineAndPreview'),
+              icon: <Volume2 size={13} />,
+            },
+            {
+              id: 'voice',
+              label: t('settings.ttsSubTabVoiceAndStyle'),
+              icon: <Sparkles size={13} />,
+              badge: voiceProfiles.length > 0 ? voiceProfiles.length : null,
+            },
+            {
+              id: 'runtime',
+              label: t('settings.ttsSubTabDubbingAndGpu'),
+              icon: <Cpu size={13} />,
+            },
+          ]}
+        />
       </div>
 
-      <SettingSection title={t('settings.ttsPrimarySection')}>
+      {subTab === 'engine' && (
+        <>
+          <SettingSection title={t('settings.ttsPrimarySection')}>
         <SettingRow
           label={t('settings.ttsActiveEngineLabel')}
           description={t('settings.ttsActiveEngineDesc')}
@@ -790,32 +826,177 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         </div>
       </SettingSection>
 
-      {/* Voice Cloning & Speech Style (Contextual Collapsible) */}
+      <SettingSection title={t('settings.ttsAutomationSection')}>
+        <SettingRow
+          label={t('settings.ttsAutoReadTranslationLabel')}
+          description={t('settings.ttsAutoReadTranslationDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.tts.auto_read_translation)}
+              onChange={(checked) => updateSetting('tts', 'auto_read_translation', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsAutoReadOcrLabel')}
+          description={t('settings.ttsAutoReadOcrDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.tts.auto_read_ocr)}
+              onChange={(checked) => updateSetting('tts', 'auto_read_ocr', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsAutoReadClipboardLabel')}
+          description={t('settings.ttsAutoReadClipboardDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.tts.auto_read_clipboard)}
+              onChange={(checked) => updateSetting('tts', 'auto_read_clipboard', checked)}
+            />
+          }
+        />
+      </SettingSection>
+
       <CollapsibleCard
-        title={
-          supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())
-            ? t('settings.ttsCloningSectionTitle')
-            : t('settings.ttsStyleSectionTitle')
-        }
-        tooltipText={
-          supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())
-            ? `${t('settings.ttsCloningHintTitle')}: ${t('settings.ttsCloningHintDesc')}`
-            : undefined
-        }
-        icon={<Sparkles size={15} className="text-[var(--accent)] shrink-0" />}
-        badge={
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-medium">
-            {formData.tts.reference_audio_path?.trim()
-              ? formData.tts.reference_audio_path.split(/[/\\]/).pop()
-              : supportsVoiceCloning
-                ? t('settings.ttsCloningSectionBadge')
-                : t('settings.ttsStyleSectionBadge')}
-          </span>
-        }
-        isCollapsed={!isCloningExpanded}
-        onToggleCollapse={() => setCloningManualOpen(!isCloningExpanded)}
+        title={t('settings.ttsDedicatedPluginsSection')}
+        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
+        isCollapsed={!pluginsOpen}
+        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
         bodyClassName="!p-0"
       >
+        <SettingRow
+          label="Piper Neural TTS"
+          description={t('settings.ttsPluginPiperDesc')}
+          badge={
+            modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]?.installed ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                {t('settings.badgeInstalled')}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                {t('settings.badgeRequiresModel')}
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('piper_tts')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'Piper TTS' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+
+        <SettingRow
+          label="Pocket TTS"
+          description={t('settings.ttsPluginPocketDesc')}
+          badge={
+            modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                {t('settings.badgeInstalled')}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                {t('settings.badgeRequiresWeights')}
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('pocket_tts')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'Pocket TTS' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+
+        <SettingRow
+          label={t('settings.ttsPluginCustomHttpLabel')}
+          description={t('settings.ttsPluginCustomHttpDesc')}
+          badge={
+            formData.tts.custom_endpoint ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono max-w-[120px] truncate">
+                {formData.tts.custom_endpoint}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
+                Port 8880
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('custom_http_tts')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'Kokoro / HTTP TTS' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+
+        <SettingRow
+          label="OpenAI Cloud TTS"
+          description={t('settings.ttsPluginOpenaiDesc')}
+          badge={
+            formData.tts.openai_api_key || formData.llm?.api_key ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
+                {t('settings.badgeConfigured')}
+              </span>
+            ) : (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
+                {t('settings.badgeRequiresApiKey')}
+              </span>
+            )
+          }
+          control={
+            <button
+              type="button"
+              onClick={() => onNavigateToPluginSettings('openai_tts')}
+              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
+              title={t('settings.configurePluginTooltip', { name: 'OpenAI TTS' })}
+            >
+              <Settings size={12} />
+              <span>{t('settings.configurePluginBtn')}</span>
+              <ArrowRight size={11} />
+            </button>
+          }
+        />
+      </CollapsibleCard>
+      </>
+      )}
+
+      {subTab === 'voice' && (
+        <>
+          <SettingSection
+            title={
+              supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())
+                ? t('settings.ttsCloningSectionTitle')
+                : t('settings.ttsStyleSectionTitle')
+            }
+            description={
+              supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())
+                ? t('settings.ttsCloningHintDesc')
+                : undefined
+            }
+          >
         {(supportsVoiceCloning || Boolean(formData.tts.reference_audio_path?.trim())) && (
           <>
             <SettingRow
@@ -979,7 +1160,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             </div>
           }
         />
-      </CollapsibleCard>
+      </SettingSection>
 
       {/* Saved Speaker Voice Profiles */}
       <SettingSection title={t('settings.ttsVoiceProfilesTitle')}>
@@ -1056,57 +1237,22 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           </div>
         )}
       </SettingSection>
+      </>
+      )}
 
-      <SettingSection title={t('settings.ttsAutomationSection')}>
-        <SettingRow
-          label={t('settings.ttsAutoReadTranslationLabel')}
-          description={t('settings.ttsAutoReadTranslationDesc')}
-          control={
-            <Switch
-              checked={Boolean(formData.tts.auto_read_translation)}
-              onChange={(checked) => updateSetting('tts', 'auto_read_translation', checked)}
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsAutoReadOcrLabel')}
-          description={t('settings.ttsAutoReadOcrDesc')}
-          control={
-            <Switch
-              checked={Boolean(formData.tts.auto_read_ocr)}
-              onChange={(checked) => updateSetting('tts', 'auto_read_ocr', checked)}
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsAutoReadClipboardLabel')}
-          description={t('settings.ttsAutoReadClipboardDesc')}
-          control={
-            <Switch
-              checked={Boolean(formData.tts.auto_read_clipboard)}
-              onChange={(checked) => updateSetting('tts', 'auto_read_clipboard', checked)}
-            />
-          }
-        />
-      </SettingSection>
-
-      {/* Local Hardware, GPU & VRAM Management (Collapsible) */}
-      <CollapsibleCard
-        title={t('settings.ttsHardwareSectionTitle')}
-        icon={<Cpu size={15} className="text-[var(--accent)] shrink-0" />}
-        badge={
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
-            {(formData.tts.use_gpu ?? true)
-              ? `GPU · ${(formData.tts.audiocpp_backend || 'cuda').toUpperCase()}`
-              : 'CPU'}
-          </span>
-        }
-        isCollapsed={!isHardwareExpanded}
-        onToggleCollapse={() => setHardwareManualOpen(!isHardwareExpanded)}
-        bodyClassName="!p-0"
-      >
+      {subTab === 'runtime' && (
+        <>
+          {/* Local Hardware, GPU & VRAM Management */}
+          <SettingSection
+            title={t('settings.ttsHardwareSectionTitle')}
+            action={
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+                {(formData.tts.use_gpu ?? true)
+                  ? `GPU · ${(formData.tts.audiocpp_backend || 'cuda').toUpperCase()}`
+                  : 'CPU'}
+              </span>
+            }
+          >
         <SettingRow
           label={t('settings.runtimeUseGpuLabel')}
           description={t('settings.runtimeUseGpuDesc')}
@@ -1214,13 +1360,15 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             }
           />
         ) : null}
-      </CollapsibleCard>
+      </SettingSection>
 
       <TtsAdvancedRuntimeSection
         tts={formData.tts}
         updateField={(field, value) => updateSetting('tts', field, value)}
         applyPatch={applyTtsPatch}
       />
+      </>
+      )}
 
       {editingProfile && (
         <VoiceProfileEditorModal
@@ -1231,120 +1379,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           onClose={() => setEditingProfile(null)}
         />
       )}
-
-      <SettingSection title={t('settings.ttsDedicatedPluginsSection')}>
-        <SettingRow
-          label="Piper Neural TTS"
-          description={t('settings.ttsPluginPiperDesc')}
-          badge={
-            modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]?.installed ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeInstalled')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresModel')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('piper_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Piper TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-
-        <SettingRow
-          label="Pocket TTS"
-          description={t('settings.ttsPluginPocketDesc')}
-          badge={
-            modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeInstalled')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresWeights')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('pocket_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Pocket TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.ttsPluginCustomHttpLabel')}
-          description={t('settings.ttsPluginCustomHttpDesc')}
-          badge={
-            formData.tts.custom_endpoint ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono max-w-[120px] truncate">
-                {formData.tts.custom_endpoint}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
-                Port 8880
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('custom_http_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Kokoro / HTTP TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-
-        <SettingRow
-          label="OpenAI Cloud TTS"
-          description={t('settings.ttsPluginOpenaiDesc')}
-          badge={
-            formData.tts.openai_api_key || formData.llm?.api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('openai_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'OpenAI TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
-      </SettingSection>
     </div>
   );
 };

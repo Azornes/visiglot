@@ -224,6 +224,7 @@ export const SettingsView = memo(({
   const [localActiveTab, setLocalActiveTab] = useState<SettingsTabId>('appearance');
   const [localPluginSubTab, setLocalPluginSubTab] = useState<PluginSubTabId>('installed');
   const [localSelectedPluginKey, setLocalSelectedPluginKey] = useState<string | null>(null);
+  const [tabSubTabs, setTabSubTabs] = useState<Partial<Record<SettingsTabId, string>>>({});
   const [settingsErrorBanner, setSettingsErrorBanner] = useState<string | null>(null);
 
   const activeTab = activeTabProp ?? localActiveTab;
@@ -1255,14 +1256,14 @@ export const SettingsView = memo(({
   const navGroups = useMemo<SettingsNavGroup<SettingsTabId>[]>(
     () => [
       {
-        group: t('settings.groupPersonal', { defaultValue: 'Personal' }),
+        group: t('settings.groupApp', { defaultValue: 'Application' }),
         items: [
           {
             id: 'general' as const,
             label: t('nav.settingsTabs.general', { defaultValue: 'General' }),
             icon: Settings,
             badge: null,
-            keywords: ['general', 'language', 'start', 'autostart', 'tray', 'models', 'backup', 'export', 'import'],
+            keywords: ['general', 'language', 'start', 'autostart', 'tray', 'backup', 'export', 'import'],
           },
           {
             id: 'appearance' as const,
@@ -1281,7 +1282,7 @@ export const SettingsView = memo(({
         ],
       },
       {
-        group: t('settings.groupEngines', { defaultValue: 'Engines & Processing' }),
+        group: t('settings.groupWorkflow', { defaultValue: 'Features & Workflow' }),
         items: [
           {
             id: 'ocr' as const,
@@ -1298,13 +1299,6 @@ export const SettingsView = memo(({
             keywords: ['translate', 'translation', 'deepl', 'google', 'clipboard', 'language', 'presets', 'glossary'],
           },
           {
-            id: 'llm' as const,
-            label: t('nav.settingsTabs.llm', { defaultValue: 'LLM & AI Models' }),
-            icon: Bot,
-            badge: (formData.llm?.provider_preset || 'AI').toUpperCase(),
-            keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'prompt'],
-          },
-          {
             id: 'speech' as const,
             label: t('nav.settingsTabs.speech', { defaultValue: 'Speech (STT)' }),
             icon: Mic,
@@ -1319,13 +1313,6 @@ export const SettingsView = memo(({
             keywords: ['tts', 'synthesis', 'voice', 'audio', 'sound', 'piper', 'pocket', 'web speech', 'openai'],
           },
           {
-            id: 'models' as const,
-            label: t('nav.settingsTabs.models', { defaultValue: 'Model Center' }),
-            icon: HardDrive,
-            badge: null,
-            keywords: ['models', 'model center', 'vram', 'cuda', 'ffmpeg', 'transcribe.cpp', 'audiocpp', 'drama3', 'whisper', 'qwen', 'cache'],
-          },
-          {
             id: 'subtitles' as const,
             label: t('nav.settingsTabs.subtitles', { defaultValue: 'Subtitles' }),
             icon: Subtitles,
@@ -1335,8 +1322,22 @@ export const SettingsView = memo(({
         ],
       },
       {
-        group: t('settings.groupIntegrations', { defaultValue: 'Integrations & System' }),
+        group: t('settings.groupAiAndModels', { defaultValue: 'AI Models, Hardware & Plugins' }),
         items: [
+          {
+            id: 'llm' as const,
+            label: t('nav.settingsTabs.llm', { defaultValue: 'LLM & AI Models' }),
+            icon: Bot,
+            badge: (formData.llm?.provider_preset || 'AI').toUpperCase(),
+            keywords: ['llm', 'ai', 'openai', 'ollama', 'groq', 'vision', 'audio', 'tts', 'lm studio', 'prompt'],
+          },
+          {
+            id: 'models' as const,
+            label: t('nav.settingsTabs.models', { defaultValue: 'Model Center' }),
+            icon: HardDrive,
+            badge: null,
+            keywords: ['models', 'model center', 'vram', 'cuda', 'ffmpeg', 'transcribe.cpp', 'audiocpp', 'drama3', 'whisper', 'qwen', 'cache'],
+          },
           {
             id: 'plugins' as const,
             label: t('nav.settingsTabs.plugins', { defaultValue: 'Plugins & Extensions' }),
@@ -1348,6 +1349,11 @@ export const SettingsView = memo(({
                 nativeTtsPlugins.length || null,
             keywords: ['plugins', 'dll', 'extensions', 'scripts', 'quickjs', 'marketplace'],
           },
+        ],
+      },
+      {
+        group: t('settings.groupSystem', { defaultValue: 'System' }),
+        items: [
           {
             id: 'diagnostics' as const,
             label: t('nav.settingsTabs.diagnostics', { defaultValue: 'Diagnostics & Logs' }),
@@ -1412,14 +1418,17 @@ export const SettingsView = memo(({
         contentHeaderSlot={
           <div className="mb-3 -mx-3">
             <SettingsQuickSearch
-              onSelectTab={(tabId) =>
+              onSelectTab={(tabId, subTab) => {
+                if (subTab) {
+                  setTabSubTabs((prev) => ({ ...prev, [tabId]: subTab }));
+                }
                 navigateSettingsView({
                   settingsTab: tabId,
                   pluginSubTab: 'installed',
                   selectedPluginKey: null,
                   selectedPluginName: null,
-                })
-              }
+                });
+              }}
             />
           </div>
         }
@@ -1450,26 +1459,9 @@ export const SettingsView = memo(({
           <GeneralSettingsTab
             selectedLang={selectedLang}
             onLanguageChange={handleLanguageChange}
-            globalModelsDir={formData.global_models_dir || ''}
-            onGlobalModelsDirChange={(val) => {
-              const next = { ...formData, global_models_dir: val };
-              setFormData(next);
-              onUpdateSettings(next);
-            }}
-            extraModelsDirs={formData.extra_models_dirs || []}
-            onExtraModelsDirsChange={(dirs) => {
-              const next = { ...formData, extra_models_dirs: dirs };
-              setFormData(next);
-              onUpdateSettings(next);
-            }}
-            huggingfaceCacheDir={formData.huggingface_cache_dir || ''}
-            onHuggingfaceCacheDirChange={(val) => {
-              const next = { ...formData, huggingface_cache_dir: val };
-              setFormData(next);
-              onUpdateSettings(next);
-            }}
             uiSettings={formData.ui}
             onUpdateUiSetting={(field, val) => updateSetting('ui', field, val)}
+            onOpenModelCenter={() => navigateSettingsView({ settingsTab: 'models' })}
             onExportProfile={handleExportProfile}
             onImportProfileJson={handleImportProfileJson}
           />
@@ -1637,6 +1629,8 @@ export const SettingsView = memo(({
             renderActiveEngineCard={renderActiveEngineCard}
             onNavigateToPluginSettings={navigateToPluginSettings}
             onDownloadModel={handleDownloadModel}
+            activeSubTab={tabSubTabs.ocr as 'engine' | 'behavior' | undefined}
+            onSubTabChange={(sub) => setTabSubTabs((prev) => ({ ...prev, ocr: sub }))}
           />
         </KeepAliveTabPanel>
 
@@ -1668,6 +1662,8 @@ export const SettingsView = memo(({
               })
             }
             onDownloadModel={handleDownloadModel}
+            activeSubTab={tabSubTabs.translation as 'engine' | 'behavior' | undefined}
+            onSubTabChange={(sub) => setTabSubTabs((prev) => ({ ...prev, translation: sub }))}
           />
         </KeepAliveTabPanel>
 
@@ -1702,6 +1698,8 @@ export const SettingsView = memo(({
             onTestGrokWeb={handleTestGrokWeb}
             onUseDetectedGrokProfile={handleUseDetectedGrokProfile}
             onCopyGrokProfile={handleCopyGrokProfile}
+            activeSubTab={tabSubTabs.llm as 'provider' | 'roles' | undefined}
+            onSubTabChange={(sub) => setTabSubTabs((prev) => ({ ...prev, llm: sub }))}
           />
         </KeepAliveTabPanel>
 
@@ -1733,6 +1731,8 @@ export const SettingsView = memo(({
             renderActiveEngineCard={renderActiveEngineCard}
             onNavigateToPluginSettings={navigateToPluginSettings}
             onOpenModelCenter={() => navigateSettingsView({ settingsTab: 'models' })}
+            activeSubTab={tabSubTabs.speech as 'engine' | 'behavior' | 'runtime' | undefined}
+            onSubTabChange={(sub) => setTabSubTabs((prev) => ({ ...prev, speech: sub }))}
           />
         </KeepAliveTabPanel>
 
@@ -1758,6 +1758,8 @@ export const SettingsView = memo(({
             onNavigateToPluginSettings={navigateToPluginSettings}
             onOpenModelCenter={() => navigateSettingsView({ settingsTab: 'models' })}
             onUpdateTtsSection={(patch) => updateSection('tts', patch)}
+            activeSubTab={tabSubTabs.tts as 'engine' | 'voice' | 'runtime' | undefined}
+            onSubTabChange={(sub) => setTabSubTabs((prev) => ({ ...prev, tts: sub }))}
           />
         </KeepAliveTabPanel>
 

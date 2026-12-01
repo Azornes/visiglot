@@ -10,11 +10,16 @@ import {
 } from '../../utils/settingsSearch';
 
 export interface SettingsQuickSearchProps {
-  onSelectTab: (tab: SearchableSettingsTabId) => void;
+  onSelectTab: (tab: SearchableSettingsTabId, subTab?: string) => void;
 }
 
 export const SettingsQuickSearch: React.FC<SettingsQuickSearchProps> = ({ onSelectTab }) => {
   const { t } = useTranslation();
+
+  const subTabById = useMemo(
+    () => new Map(SETTINGS_SEARCH_INDEX.map((entry) => [entry.id, entry.subTab])),
+    []
+  );
 
   const items = useMemo<QuickSearchItem<SearchableSettingsTabId>[]>(
     () =>
@@ -31,7 +36,7 @@ export const SettingsQuickSearch: React.FC<SettingsQuickSearchProps> = ({ onSele
   return (
     <SharedSettingsQuickSearch<SearchableSettingsTabId>
       items={items}
-      onSelect={(tab) => onSelectTab(tab)}
+      onSelect={(tab, item) => onSelectTab(tab, subTabById.get(item.id))}
       placeholder={t('settings.quickSearchPlaceholder')}
       ariaLabel={t('settings.quickSearchAria')}
       noResultsLabel={t('settings.quickSearchNoResults')}

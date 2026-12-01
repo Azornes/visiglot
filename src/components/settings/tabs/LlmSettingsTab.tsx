@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
+  Bot,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -9,14 +10,18 @@ import {
   RefreshCw,
   RotateCcw,
   Server,
+  Sliders,
   Sparkles,
   XCircle,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { PathInput, SettingRow, SettingSection } from '../../../shared-ui';
+import { CollapsibleCard, PathInput, SettingRow, SettingSection } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { EngineStatusBanner, type ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
+import { SettingsSubTabBar } from '../SettingsSubTabBar';
+
+export type LlmSettingsSubTab = 'provider' | 'roles';
 
 export interface LlmConnectionTestResult {
   success: boolean;
@@ -58,6 +63,8 @@ export interface LlmSettingsTabProps {
   onTestGrokWeb: () => void;
   onUseDetectedGrokProfile: () => void;
   onCopyGrokProfile: () => void;
+  activeSubTab?: LlmSettingsSubTab;
+  onSubTabChange?: (subTab: LlmSettingsSubTab) => void;
 }
 
 export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
@@ -86,27 +93,59 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
   onTestGrokWeb,
   onUseDetectedGrokProfile,
   onCopyGrokProfile,
+  activeSubTab: activeSubTabProp,
+  onSubTabChange,
 }) => {
   const { t } = useTranslation();
+  const [localSubTab, setLocalSubTab] = useState<LlmSettingsSubTab>('provider');
+  const [grokManualOpen, setGrokManualOpen] = useState<boolean | null>(null);
+  const subTab = activeSubTabProp ?? localSubTab;
+  const setSubTab = (next: LlmSettingsSubTab) => {
+    if (onSubTabChange) onSubTabChange(next);
+    else setLocalSubTab(next);
+  };
+  const isGrokPreset = (formData.llm?.provider_preset || '').toLowerCase() === 'grok_web';
+  const isGrokOpen = grokManualOpen ?? isGrokPreset;
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
-            {t('settings.llmTabTitle')}
-          </h2>
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
-            Multimodal AI
-          </span>
+      <div className="space-y-3">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <h2 className="text-2xl font-bold text-[var(--fg-heading)] tracking-tight">
+              {t('settings.llmTabTitle')}
+            </h2>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] font-semibold border border-[var(--accent)]/30">
+              Multimodal AI
+            </span>
+          </div>
+          <p className="text-xs text-[var(--fg-dim)]">
+            {t('settings.llmTabDesc')}
+          </p>
         </div>
-        <p className="text-xs text-[var(--fg-dim)]">
-          {t('settings.llmTabDesc')}
-        </p>
+
+        <SettingsSubTabBar<LlmSettingsSubTab>
+          activeId={subTab}
+          onChange={setSubTab}
+          items={[
+            {
+              id: 'provider',
+              label: t('settings.llmSubTabProvider'),
+              icon: <Bot size={13} />,
+            },
+            {
+              id: 'roles',
+              label: t('settings.llmSubTabRolesAndParams'),
+              icon: <Sliders size={13} />,
+            },
+          ]}
+        />
       </div>
 
-      {/* Section: Provider & Connection */}
-      <SettingSection title={t('settings.llmProviderSection')}>
+      {subTab === 'provider' && (
+        <>
+          {/* Section: Provider & Connection */}
+          <SettingSection title={t('settings.llmProviderSection')}>
         <SettingRow
           label={t('settings.llmProviderPresetLabel')}
           description={t('settings.llmProviderPresetDesc')}
@@ -326,9 +365,13 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           )}
         </div>
       </SettingSection>
+      </>
+      )}
 
-      {/* Section: Role-based Model Assignment */}
-      <SettingSection title={t('settings.llmRolesSection')}>
+      {subTab === 'roles' && (
+        <>
+          {/* Section: Role-based Model Assignment */}
+          <SettingSection title={t('settings.llmRolesSection')}>
         <SettingRow
           label={t('settings.llmBaseModelLabel')}
           description={t('settings.llmBaseModelDesc')}
@@ -469,9 +512,17 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           }
         />
       </SettingSection>
+        </>
+      )}
 
-      {/* Section: Grok Web */}
-      <SettingSection title={t('tooltips.grokWebTitle')}>
+      {subTab === 'provider' && (
+        <CollapsibleCard
+          title={t('tooltips.grokWebTitle')}
+          icon={<Sparkles size={14} className="text-[var(--accent)] shrink-0" />}
+          isCollapsed={!isGrokOpen}
+          onToggleCollapse={() => setGrokManualOpen(!isGrokOpen)}
+          bodyClassName="!p-0"
+        >
         <div className="p-4 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
             <div className="flex items-center gap-2">
@@ -682,7 +733,8 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
             </div>
           )}
         </div>
-      </SettingSection>
+        </CollapsibleCard>
+      )}
     </div>
   );
 };
