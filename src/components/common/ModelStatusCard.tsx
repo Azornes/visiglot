@@ -6,8 +6,6 @@ import { ProgressBar } from '../../shared-ui';
 import { EngineStatusBanner } from './ActiveEngineConfigCard';
 
 interface ModelStatusCardProps {
-  engine: string;
-  modelId: string;
   title: string;
   description?: string;
   status?: ModelStatus | null;
@@ -24,8 +22,6 @@ interface ModelStatusCardProps {
 }
 
 export const ModelStatusCard: React.FC<ModelStatusCardProps> = ({
-  engine: _engine,
-  modelId: _modelId,
   title,
   description,
   status,

@@ -5,12 +5,7 @@ pub(crate) struct TimestampParts {
 }
 
 pub(crate) fn split_timestamp_parts(value: &str) -> TimestampParts {
-    split_timestamp_parts_with_trim(value, true)
-}
-
-fn split_timestamp_parts_with_trim(value: &str, trim: bool) -> TimestampParts {
-    let source = if trim { value.trim() } else { value };
-    let normalized = source.replace(',', ".");
+    let normalized = value.trim().replace(',', ".");
     let (whole, fraction) = normalized
         .split_once('.')
         .map(|(whole, fraction)| (whole, Some(fraction)))

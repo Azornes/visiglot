@@ -11,4 +11,4 @@ logger.configure({
 });
 
 export { logger };
-export type { LogLevel, LogEntry, LoggerStats, LoggerConfigureOptions } from '../shared-ui/services/logger.ts';
+export type { LogLevel } from '../shared-ui/services/logger.ts';

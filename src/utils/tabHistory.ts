@@ -1,13 +1,6 @@
 import {
   MAX_HISTORY_ENTRIES,
   pushGenericHistory,
-  canGoBackHistory,
-  canGoForwardHistory,
-  goBackGenericHistory,
-  goForwardGenericHistory,
-  jumpGenericHistoryIndex,
-  getBackGenericEntries,
-  getForwardGenericEntries,
 } from '../shared-ui/utils/tabHistory.ts';
 
 export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'benchmarks' | 'history' | 'settings';
@@ -45,11 +38,6 @@ export type NavTarget = AppTab | NavLocation;
 export interface TabHistoryState {
   history: NavLocation[];
   index: number;
-}
-
-export interface TabHistoryItem {
-  index: number;
-  location: NavLocation;
 }
 
 export const MAX_TAB_HISTORY = MAX_HISTORY_ENTRIES;
@@ -167,32 +155,4 @@ export function pushTabHistory(state: TabHistoryState, nextTarget: NavTarget): T
 
   const nextLoc = normalizeNavLocation(nextTarget);
   return pushGenericHistory(state, nextLoc, areNavLocationsEqual, MAX_TAB_HISTORY);
-}
-
-export function canGoBack(state: TabHistoryState): boolean {
-  return canGoBackHistory(state);
-}
-
-export function canGoForward(state: TabHistoryState): boolean {
-  return canGoForwardHistory(state);
-}
-
-export function goBack(state: TabHistoryState): TabHistoryState {
-  return goBackGenericHistory(state);
-}
-
-export function goForward(state: TabHistoryState): TabHistoryState {
-  return goForwardGenericHistory(state);
-}
-
-export function jumpToHistoryIndex(state: TabHistoryState, targetIndex: number): TabHistoryState {
-  return jumpGenericHistoryIndex(state, targetIndex);
-}
-
-export function getBackHistoryEntries(state: TabHistoryState): TabHistoryItem[] {
-  return getBackGenericEntries(state);
-}
-
-export function getForwardHistoryEntries(state: TabHistoryState): TabHistoryItem[] {
-  return getForwardGenericEntries(state);
 }

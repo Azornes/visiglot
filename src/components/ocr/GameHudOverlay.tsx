@@ -25,10 +25,6 @@ interface GameHudPayload {
 
 export interface GameHudOverlayProps {
   text?: string;
-  initialX?: number;
-  initialY?: number;
-  width?: number;
-  height?: number;
   onClose?: () => void;
 }
 

@@ -9,7 +9,7 @@ use ocr_translator_sdk::*;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::TensorRef;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -26,15 +26,6 @@ struct OpusMtConfig {
     beam_size: Option<usize>,
     #[serde(default, alias = "opus_device", alias = "execution_device")]
     device: String,
-}
-
-#[derive(Serialize, Deserialize, Debug)]
-pub struct OpusTranslationResult {
-    pub translated_text: String,
-    pub source_lang: String,
-    pub target_lang: String,
-    #[serde(default)]
-    pub message: Option<String>,
 }
 
 struct CachedOpusEngine {

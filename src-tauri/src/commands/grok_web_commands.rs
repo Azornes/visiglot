@@ -1,6 +1,7 @@
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
 use abi_stable::std_types::{RResult, RStr};
+use ocr_translator_sdk::{detect_legacy_grok_profile, resolve_browser_profile_dir};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,33 +18,6 @@ pub struct GrokWebStatus {
     pub profile_dir: String,
     pub port: u16,
     pub error: Option<String>,
-}
-
-/// Zwraca domyślny katalog profilu Groka dla Visiglot
-pub fn resolve_visiglot_grok_profile() -> PathBuf {
-    let base = if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-        PathBuf::from(local_app_data).join("visiglot")
-    } else {
-        std::env::temp_dir().join("visiglot")
-    };
-    base.join("browser_profiles").join("grok")
-}
-
-/// Sprawdza czy na dysku istnieje profil sesji Groka z oryginalnego ocrTranslator3
-pub fn detect_python_grok_profile() -> Option<PathBuf> {
-    let candidates = [
-        r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
-        r"..\ocrTranslator3\grok_chrome_profile",
-        r"..\HelpApps\ocrTranslator3\grok_chrome_profile",
-        r"..\..\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
-    ];
-    for cand in &candidates {
-        let p = PathBuf::from(cand);
-        if p.exists() && (p.join("Local State").exists() || p.join("Default").exists()) {
-            return Some(p);
-        }
-    }
-    None
 }
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -68,7 +42,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 #[tauri::command]
 pub async fn auto_detect_grok_profile() -> Result<Option<String>, String> {
-    Ok(detect_python_grok_profile().map(|p| p.to_string_lossy().to_string()))
+    Ok(detect_legacy_grok_profile().map(|p| p.to_string_lossy().to_string()))
 }
 
 #[tauri::command]
@@ -77,7 +51,7 @@ pub async fn copy_grok_profile_from_source(
 ) -> Result<String, String> {
     let src = if let Some(sp) = source_path.filter(|s| !s.trim().is_empty()) {
         PathBuf::from(sp)
-    } else if let Some(detected) = detect_python_grok_profile() {
+    } else if let Some(detected) = detect_legacy_grok_profile() {
         detected
     } else {
         return Err("Nie odnaleziono profilu źródłowego z ocrTranslator3".to_string());
@@ -87,7 +61,7 @@ pub async fn copy_grok_profile_from_source(
         return Err(format!("Katalog źródłowy nie istnieje: {}", src.display()));
     }
 
-    let dst = resolve_visiglot_grok_profile();
+    let dst = resolve_browser_profile_dir("grok");
     tokio::task::spawn_blocking(move || {
         copy_dir_recursive(&src, &dst)
             .map_err(|e| format!("Błąd kopiowania profilu: {}", e))?;
@@ -143,9 +117,9 @@ pub async fn get_grok_web_status(
                 let fallback_dir = if !settings.translation.grok_profile_dir.is_empty() {
                     settings.translation.grok_profile_dir.clone()
                 } else {
-                    detect_python_grok_profile()
+                    detect_legacy_grok_profile()
                         .map(|p| p.to_string_lossy().to_string())
-                        .unwrap_or_else(|| resolve_visiglot_grok_profile().to_string_lossy().to_string())
+                        .unwrap_or_else(|| resolve_browser_profile_dir("grok").to_string_lossy().to_string())
                 };
 
                 return Ok(GrokWebStatus {

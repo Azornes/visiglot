@@ -234,12 +234,7 @@ impl<'a> Default for BrowserLaunchOptions<'a> {
 
 /// Rozwiązuje dedykowaną ścieżkę do profilu przeglądarki Chromium w LOCALAPPDATA lub TEMP.
 pub fn resolve_profile_dir(subfolder: &str) -> PathBuf {
-    let base = if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-        PathBuf::from(local_app_data).join("visiglot")
-    } else {
-        std::env::temp_dir().join("visiglot")
-    };
-    let dir = base.join("browser_profiles").join(subfolder);
+    let dir = crate::resolve_browser_profile_dir(subfolder);
     let _ = std::fs::create_dir_all(&dir);
     dir
 }

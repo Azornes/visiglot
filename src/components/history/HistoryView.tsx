@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import type { GlossaryEntry, HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale, parseFlexibleDate } from '../../i18n';
-import { lazyWithRetry, useClipboard, writeTextToClipboard } from '../../shared-ui';
+import { lazyWithRetry, useClipboard, useVirtualList, writeTextToClipboard } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 
@@ -44,7 +44,6 @@ import {
   searchHistoryEntries,
   type PersistentHistoryItem,
 } from '../../utils/persistentStore';
-import { useVirtualList } from '../../hooks/useVirtualList';
 import {
   formatTimestamp,
   highlightMatch,

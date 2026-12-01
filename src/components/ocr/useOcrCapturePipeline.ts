@@ -201,11 +201,6 @@ export function useOcrCapturePipeline({
   const [watchStatus, setWatchStatus] = useState<'initial' | 'unchanged' | 'changing' | 'triggered'>('initial');
   const watchInFlightRef = useRef(false);
 
-  const stopWatchRoi = useCallback(() => {
-    setIsWatchingRoi(false);
-    api.resetRoiWatchState().catch(() => {});
-  }, []);
-
   const toggleWatchRoi = useCallback(() => {
     setIsWatchingRoi((prev) => {
       const next = !prev;
@@ -1038,9 +1033,7 @@ export function useOcrCapturePipeline({
 
   return {
     handleStart,
-    handleOcrResult,
     handleReRunOcr,
-    executeTranslation,
     runTranslation,
     handleTranslateClipboardNow,
     tmEnabled,
@@ -1051,7 +1044,6 @@ export function useOcrCapturePipeline({
     isWatchingRoi,
     watchStatus,
     toggleWatchRoi,
-    stopWatchRoi,
     rollingContextEnabled,
     rollingContextCount,
     setRollingContextEnabled,

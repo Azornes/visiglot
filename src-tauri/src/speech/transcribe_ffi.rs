@@ -16,12 +16,9 @@ use crate::speech::vad::{SpeechScorer, VadFrame, VoiceActivityDetector, SAMPLE_R
 
 pub const TRANSCRIBE_OK: u32 = 0;
 pub const TRANSCRIBE_TASK_TRANSCRIBE: u32 = 0;
-pub const TRANSCRIBE_TASK_TRANSLATE: u32 = 1;
 pub const TRANSCRIBE_TIMESTAMPS_NONE: u32 = 0;
-pub const TRANSCRIBE_KV_TYPE_AUTO: u32 = 0;
 pub const TRANSCRIBE_BACKEND_AUTO: u32 = 0;
 pub const TRANSCRIBE_BACKEND_CPU: u32 = 1;
-pub const TRANSCRIBE_BACKEND_VULKAN: u32 = 3;
 pub const TRANSCRIBE_BACKEND_MASK_CPU: u32 = 0x0000_0001;
 pub const TRANSCRIBE_BACKEND_MASK_ALL: u32 = 0xFFFF_FFFF;
 pub const TRANSCRIBE_FEATURE_LONG_FORM: u32 = 2;

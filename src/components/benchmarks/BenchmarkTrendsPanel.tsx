@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { downloadTextFile, EmptyState, soundEffects } from '../../shared-ui';
+import { formatSignedDelta } from './benchmarkPresentation';
 import {
   appendHistoryEntry,
   buildEngineTrendSeries,
@@ -165,12 +166,6 @@ const SparklineSvg: React.FC<SparklineChartProps> = ({
     </svg>
   );
 };
-
-function formatDelta(value: number | null, unit: string): string {
-  if (value === null) return '—';
-  const sign = value > 0 ? '+' : '';
-  return `${sign}${value}${unit}`;
-}
 
 export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
   currentLiveRows,
@@ -483,7 +478,7 @@ export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
                               : 'text-[var(--fg-dim)]'
                         }`}
                       >
-                        {formatDelta(delta, card.unit)}
+                        {formatSignedDelta(delta, card.unit)}
                       </span>
                     )}
                   </div>
@@ -540,7 +535,7 @@ export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
                         {selectedEngineSeries.latestScore ?? '—'}
                       </span>
                       <span className="font-mono text-[10.5px] text-[var(--fg-dim)]">
-                        ({formatDelta(selectedEngineSeries.scoreDeltaFromFirst, '')})
+                        ({formatSignedDelta(selectedEngineSeries.scoreDeltaFromFirst, '')})
                       </span>
                     </div>
                   </div>
@@ -567,7 +562,7 @@ export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
                           : '—'}
                       </span>
                       <span className="font-mono text-[10.5px] text-[var(--fg-dim)]">
-                        ({formatDelta(selectedEngineSeries.latencyDeltaFromFirstMs, ' ms')})
+                        ({formatSignedDelta(selectedEngineSeries.latencyDeltaFromFirstMs, ' ms')})
                       </span>
                     </div>
                   </div>

@@ -33,6 +33,8 @@ import {
   startWebSpeechRecognition,
 } from '../../utils/audioRecorder';
 import { logger } from '../../services/logger';
+import { formatModelBytes } from '../../utils/modelCenter';
+import { readImageFileAsDataUrl, stripDataUrlPrefix } from '../../utils/imageClipboard';
 import { renderOcrTestImageBase64, timed } from './engineTestHelpers';
 import type { UnifiedPluginItem } from './settingsPluginMetadata';
 import type { PluginReadinessInfo } from './tabs/PluginsSettingsTab';
@@ -56,29 +58,6 @@ export interface PluginInteractiveTestSectionProps {
   onDownloadModel?: (engine: string, modelId: string) => void;
   isDownloadingModel?: boolean;
   modelReq?: { engine: string; modelId: string; isBinaryTool?: boolean };
-}
-
-function formatByteSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function readFileAsBase64(file: File): Promise<{ base64: string; dataUrl: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = dataUrl.indexOf(',');
-      if (commaIdx === -1) {
-        reject(new Error('Invalid file payload'));
-        return;
-      }
-      resolve({ base64: dataUrl.slice(commaIdx + 1), dataUrl });
-    };
-    reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
 }
 
 function extractAudioExtension(fileName: string): string {
@@ -397,7 +376,8 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     e.target.value = '';
     if (!file || isRunning) return;
     try {
-      const { base64, dataUrl } = await readFileAsBase64(file);
+      const dataUrl = await readImageFileAsDataUrl(file);
+      const base64 = stripDataUrlPrefix(dataUrl);
       await runOcrWithBase64(base64, dataUrl, 'file');
     } catch (err) {
       soundEffects.playErrorTone();
@@ -501,7 +481,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
       const mime = res.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
       const dataUrl = `data:${mime};base64,${res.audio_base64}`;
       const approxBytes = Math.floor((res.audio_base64.length * 3) / 4);
-      const audioMeta = `${res.format.toUpperCase()} • ${res.sample_rate} Hz • ${formatByteSize(approxBytes)}`;
+      const audioMeta = `${res.format.toUpperCase()} • ${res.sample_rate} Hz • ${formatModelBytes(approxBytes)}`;
 
       const audio = new Audio(dataUrl);
       audio.volume = Math.max(0, Math.min(1, formData.tts?.volume ?? 1.0));
@@ -878,7 +858,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
 
     try {
       await syncSettingsToBackend();
-      const { base64 } = await readFileAsBase64(file);
+      const base64 = stripDataUrlPrefix(await readImageFileAsDataUrl(file));
       const { value: transcript, elapsedMs } = await timed(() =>
         api.transcribeAudio(base64, ext, sttLang, plugin.id)
       );
@@ -891,7 +871,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
           message: t('settings.sttNoTextDesc'),
           durationMs: elapsedMs,
           audioUrl: objectUrl,
-          audioMeta: `${file.name} • ${formatByteSize(file.size)}`,
+          audioMeta: `${file.name} • ${formatModelBytes(file.size)}`,
         });
       } else {
         soundEffects.playSuccessChime();
@@ -902,7 +882,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
           durationMs: elapsedMs,
           copyText: trimmed,
           audioUrl: objectUrl,
-          audioMeta: `${file.name} • ${formatByteSize(file.size)}`,
+          audioMeta: `${file.name} • ${formatModelBytes(file.size)}`,
         });
       }
     } catch (err) {

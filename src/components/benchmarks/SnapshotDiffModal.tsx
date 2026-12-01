@@ -35,6 +35,7 @@ import {
 } from '../../services/benchmarkSnapshotDiff';
 
 import { BenchmarkTrendsPanel } from './BenchmarkTrendsPanel';
+import { formatSignedDelta } from './benchmarkPresentation';
 
 export type SnapshotModalTab = 'diff' | 'markdown' | 'trends';
 
@@ -64,11 +65,6 @@ export interface SnapshotDiffModalProps {
     dubbing?: { engineId: string; asrEngineId: string; dubbingScore: number; slotFitPct: number; avgAsrFidelityPct: number; avgLufs: number } | null;
   } | null;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
-}
-
-function formatSignedNumber(value: number, suffix = ''): string {
-  if (value > 0) return `+${value}${suffix}`;
-  return `${value}${suffix}`;
 }
 
 export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
@@ -688,7 +684,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                             : 'text-[var(--fg-heading)]'
                       }`}
                     >
-                      {formatSignedNumber(diffReport.avgScoreDelta)}
+                      {formatSignedDelta(diffReport.avgScoreDelta)}
                     </div>
                   </div>
                   <div className="bg-[var(--control-bg)]/60 border border-[var(--border)] rounded-xl p-3">
@@ -706,7 +702,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                             : 'text-[var(--fg-heading)]'
                       }`}
                     >
-                      {formatSignedNumber(diffReport.avgP50DeltaMs, ' ms')}
+                      {formatSignedDelta(diffReport.avgP50DeltaMs, ' ms')}
                     </div>
                   </div>
                 </div>
@@ -840,7 +836,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                       : 'text-[var(--fg-dim)]'
                                 }`}
                               >
-                                ({formatSignedNumber(row.deltaScore)})
+                                ({formatSignedDelta(row.deltaScore)})
                               </span>
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">
@@ -856,7 +852,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                       : 'text-[var(--fg-dim)]'
                                 }`}
                               >
-                                ({formatSignedNumber(row.deltaWarmP50Ms, ' ms')})
+                                ({formatSignedDelta(row.deltaWarmP50Ms, ' ms')})
                               </span>
                             </td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">
@@ -870,7 +866,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                         : 'text-[var(--fg-dim)]'
                                   }`}
                                 >
-                                  {formatSignedNumber(row.deltaGhostingPct, '%')}
+                                  {formatSignedDelta(row.deltaGhostingPct, '%')}
                                 </span>
                               ) : (
                                 <span className="text-[var(--fg-dim)]">—</span>
@@ -884,7 +880,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                     row.deltaValueScore > 0 ? 'text-emerald-400' : 'text-rose-400'
                                   }`}
                                 >
-                                  ({formatSignedNumber(row.deltaValueScore)})
+                                  ({formatSignedDelta(row.deltaValueScore)})
                                 </span>
                               )}
                             </td>

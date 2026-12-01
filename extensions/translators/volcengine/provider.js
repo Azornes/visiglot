@@ -4,7 +4,6 @@ export default {
             return "";
         }
 
-        const _rawFrom = (!fromLang || fromLang === "auto") ? "auto" : fromLang.toLowerCase();
         const rawTo = (!toLang) ? "zh" : toLang.toLowerCase();
 
         const cfg = (context && context.config) || {};

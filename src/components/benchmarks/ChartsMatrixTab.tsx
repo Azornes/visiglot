@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
-import { HelpTip, Switch } from '../../shared-ui';
+import { HelpTip, Switch, useVirtualList } from '../../shared-ui';
 import {
   buildLanguageDomainHeatmap,
   classifyBenchmarkError,
@@ -40,7 +40,6 @@ import {
   splitEnginesByTested,
 } from './benchmarkPresentation';
 import { BenchmarkTestButton } from './BenchmarkTestButton';
-import { useVirtualList } from '../../hooks/useVirtualList';
 
 export type MatrixDomainMode = 'ocr' | 'translator';
 export type MatrixStatusFilter =
@@ -144,6 +143,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   onChangeStatusFilter,
   searchQuery,
   onChangeSearchQuery,
+  sortColumn,
   onSort,
   testedOcrCount,
   testedTranslatorCount,
@@ -175,6 +175,12 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
   const [tableViewMode, setTableViewMode] = useState<'simple' | 'expert'>('simple');
   const [ocrDeviceFilter, setOcrDeviceFilter] = useState<'all' | OcrDeviceBucket>('all');
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
+  const sortThClass = (col: string) =>
+    `py-2 px-2 cursor-pointer transition-colors ${
+      sortColumn === col
+        ? 'text-[var(--accent)] font-extrabold'
+        : 'hover:text-[var(--fg)]'
+    }`;
 
   // Compute real counts per status for the active domain so 0-count chips never clutter UI
   const statusCounts = useMemo(() => {
@@ -573,7 +579,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   {t('benchmarks.ocrLabel', { defaultValue: 'OCR Engine' })}
                 </th>
                 <th
-                  className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                  className={sortThClass('overallScore')}
                   onClick={() => onSort('overallScore')}
                 >
                   <span className="inline-flex items-center gap-1">
@@ -587,19 +593,19 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 {tableViewMode === 'simple' ? (
                   <>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('textAccuracy')}
                       onClick={() => onSort('textAccuracy')}
                     >
                       {t('benchmarks.metricRecognition', { defaultValue: 'Recognition' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('warmP50Ms')}
                       onClick={() => onSort('warmP50Ms')}
                     >
                       {t('benchmarks.metricSpeed', { defaultValue: 'Speed' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('ghostingFree')}
                       onClick={() => onSort('ghostingFree')}
                     >
                       {t('benchmarks.metricBgClean', { defaultValue: 'Background' })}
@@ -611,7 +617,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 ) : (
                   <>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('textAccuracy')}
                       onClick={() => onSort('textAccuracy')}
                     >
                       <span className="inline-flex items-center gap-1">
@@ -620,7 +626,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       </span>
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('boundsIoU')}
                       onClick={() => onSort('boundsIoU')}
                     >
                       <span className="inline-flex items-center gap-1">
@@ -628,32 +634,32 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       </span>
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('ghostingFree')}
                       onClick={() => onSort('ghostingFree')}
                     >
                       {t('benchmarks.radarAxisGhosting', { defaultValue: 'No Ghosting' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('layoutFit')}
                       onClick={() => onSort('layoutFit')}
                     >
                       {t('benchmarks.inspectorLayoutKpi', { defaultValue: 'Layout' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('cjkSupport')}
                       onClick={() => onSort('cjkSupport')}
                     >
                       CJK
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('separationScore')}
                       onClick={() => onSort('separationScore')}
                     >
                       Sep.
                     </th>
                     <th className="py-2 px-2">FP Empty</th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('warmP50Ms')}
                       onClick={() => onSort('warmP50Ms')}
                     >
                       Warm P50 / P99
@@ -1015,7 +1021,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   {t('benchmarks.translatorLabel', { defaultValue: 'Translator' })}
                 </th>
                 <th
-                  className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                  className={sortThClass('overallScore')}
                   onClick={() => onSort('overallScore')}
                 >
                   <span className="inline-flex items-center gap-1">
@@ -1029,7 +1035,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 {tableViewMode === 'simple' ? (
                   <>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('supportedQualityScore')}
                       onClick={() => onSort('supportedQualityScore')}
                     >
                       {t('benchmarks.metricTranslationQuality', {
@@ -1037,13 +1043,13 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('warmP50Ms')}
                       onClick={() => onSort('warmP50Ms')}
                     >
                       {t('benchmarks.metricSpeed', { defaultValue: 'Speed' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('hudLengthFit')}
                       onClick={() => onSort('hudLengthFit')}
                     >
                       {t('benchmarks.metricHudFit', { defaultValue: 'HUD fit' })}
@@ -1055,50 +1061,50 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 ) : (
                   <>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('supportedQualityScore')}
                       onClick={() => onSort('supportedQualityScore')}
                     >
                       {t('benchmarks.metricTranslationQuality', { defaultValue: 'Pair quality' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('reliabilityScore')}
                       onClick={() => onSort('reliabilityScore')}
                     >
                       {t('benchmarks.coverageShort', { defaultValue: 'Coverage' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('contextualQuality')}
                       onClick={() => onSort('contextualQuality')}
                     >
                       chrF++
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('domainTerminology')}
                       onClick={() => onSort('domainTerminology')}
                     >
                       {t('benchmarks.radarAxisTerms', { defaultValue: 'Terminology' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('hudLengthFit')}
                       onClick={() => onSort('hudLengthFit')}
                     >
                       {t('benchmarks.metricHudFit', { defaultValue: 'HUD fit' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('formattingPreservation')}
                       onClick={() => onSort('formattingPreservation')}
                     >
                       {t('benchmarks.radarAxisAss', { defaultValue: 'ASS/SRT' })}
                     </th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('asianLanguages')}
                       onClick={() => onSort('asianLanguages')}
                     >
                       JA / ZH / KO
                     </th>
                     <th className="py-2 px-2">Contrast.</th>
                     <th
-                      className="py-2 px-2 cursor-pointer hover:text-[var(--fg)]"
+                      className={sortThClass('warmP50Ms')}
                       onClick={() => onSort('warmP50Ms')}
                     >
                       Warm P50 / P99

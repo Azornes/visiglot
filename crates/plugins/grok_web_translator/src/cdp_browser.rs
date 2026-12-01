@@ -27,19 +27,7 @@ impl CdpBrowserManager {
 
     /// Wykrywa czy istnieje aktywny profil sesji Groka z oryginalnego programu Python ocrTranslator3
     pub fn detect_python_grok_profile() -> Option<PathBuf> {
-        let candidates = [
-            r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
-            r"..\ocrTranslator3\grok_chrome_profile",
-            r"..\HelpApps\ocrTranslator3\grok_chrome_profile",
-            r"..\..\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
-        ];
-        for cand in &candidates {
-            let p = PathBuf::from(cand);
-            if p.exists() && (p.join("Local State").exists() || p.join("Default").exists()) {
-                return Some(p);
-            }
-        }
-        None
+        ocr_translator_sdk::detect_legacy_grok_profile()
     }
 
     /// Rozwiązuje efektywną ścieżkę do profilu przeglądarki:

@@ -159,8 +159,6 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
       {req ? (
         <div>
           <ModelStatusCard
-            engine={req.engine}
-            modelId={resolvedModelId}
             title={req.title}
             description={req.description}
             canDownload={req.canDownload ?? true}
