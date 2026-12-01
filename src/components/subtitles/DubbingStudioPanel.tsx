@@ -56,6 +56,7 @@ import { computeWordDiff } from '../../utils/wordDiff';
 import { DubbingTimingAssistantModal } from './DubbingTimingAssistantModal';
 import { DubbingQualityReviewModal } from './DubbingQualityReviewModal';
 import { DubbingAssetsModal } from './DubbingAssetsModal';
+import { DubbingTimeline } from './DubbingTimeline';
 
 export interface DubbingStudioPanelProps {
   project: SubtitleProject;
@@ -778,70 +779,21 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
 
       {/* Expandable Focused Drawer (only 1 shown when chosen) */}
       {activeSubTab && (
-        <div className="max-h-[36vh] overflow-y-auto pt-1">
+        <div className="max-h-[44vh] overflow-y-auto pt-1">
           {activeSubTab === 'timeline' && timeline.blocks.length > 0 && (
-            <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2 flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
-                  <Gauge size={13} className="text-[var(--accent)]" />
-                  <span>{t('subtitles.dubbingTimelineTitle')}</span>
-                </span>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--fg-dim)]">
-                  <span>
-                    {t('subtitles.dubbingTimelineDuration', {
-                      sec: timeline.totalDurationSec.toFixed(1),
-                    })}
-                  </span>
-                  {audioQa.avgLufs !== null && (
-                    <span>
-                      LUFS: <strong className="text-[var(--fg)]">{audioQa.avgLufs}</strong>
-                    </span>
-                  )}
-                  {audioQa.avgVerificationPct !== null && (
-                    <span>
-                      ASR: <strong className="text-[var(--c-working)]">{audioQa.avgVerificationPct}%</strong>
-                    </span>
-                  )}
-                  {timeline.overrunCount > 0 && (
-                    <span className="text-[var(--c-awaiting_permission)]">
-                      {t('subtitles.dubbingOverrunsCount', { count: timeline.overrunCount })}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div
-                data-testid="subtitles-dubbing-timeline"
-                className="relative h-7 rounded bg-[var(--control-bg)] border border-[var(--border)] overflow-hidden"
-              >
-                {timeline.blocks.slice(0, 120).map((block) => {
-                  const total = Math.max(0.1, timeline.totalDurationSec);
-                  const leftPct = (block.startSec / total) * 100;
-                  const widthPct = Math.max(0.8, ((block.endSec - block.startSec) / total) * 100);
-                  const colorVar = !block.hasAudio
-                    ? 'var(--border-strong)'
-                    : block.timingQuality === 'too-long' || block.audioQuality === 'critical'
-                      ? 'var(--c-errored)'
-                      : block.timingQuality === 'needs-speedup' || block.hasOverlap
-                        ? 'var(--c-awaiting_permission)'
-                        : 'var(--c-working)';
-                  return (
-                    <button
-                      key={block.rowKey}
-                      type="button"
-                      onClick={() => onJumpToRow(block.index)}
-                      title={`#${block.index} (${block.speaker}) ${block.slotSec.toFixed(2)}s${block.audioSec ? ` / ${block.audioSec.toFixed(2)}s` : ''}`}
-                      style={{
-                        left: `${leftPct}%`,
-                        width: `${widthPct}%`,
-                        backgroundColor: colorVar,
-                      }}
-                      className="absolute top-1 bottom-1 rounded-sm opacity-85 hover:opacity-100 transition cursor-pointer"
-                    />
-                  );
-                })}
-              </div>
-            </div>
+            <DubbingTimeline
+              entries={project.entries}
+              timeline={timeline}
+              audioQa={audioQa}
+              qaIssuesByRow={qaIssuesByRow}
+              selectedIndices={selectedIndices}
+              playingRowIndex={playingRowIndex}
+              onJumpToRow={onJumpToRow}
+              onSelectRows={onSelectRows}
+              onPlayRowAudio={onPlayRowAudio}
+              onStopPlayback={onStopPlayback}
+              onUpdateRowTiming={onUpdateRowTiming}
+            />
           )}
 
           {activeSubTab === 'speakers' && (
