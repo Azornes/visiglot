@@ -1022,10 +1022,18 @@ export function buildOcrSelectGroups(
 export function getSpeechMeta(id: string): EngineCategoryMeta {
   const cleanId = id.trim().toLowerCase();
 
-  if (cleanId.includes('local_gguf') || cleanId.includes('transcribe')) {
+  if (
+    cleanId.includes('local_gguf') ||
+    cleanId.includes('transcribe') ||
+    cleanId.includes('parakeet') ||
+    cleanId.includes('cohere') ||
+    cleanId.includes('canary') ||
+    cleanId.includes('nemotron') ||
+    cleanId.includes('voxtral')
+  ) {
     return {
       category: 'offline',
-      categoryLabel: t('engineMeta.options.localGgufLabel'),
+      categoryLabel: t('engineMeta.options.parakeetLabel'),
       badgeLabel: t('engineMeta.badges.offline100'),
       badgeClass: 'new',
       description: t('engineMeta.options.localGgufDesc'),

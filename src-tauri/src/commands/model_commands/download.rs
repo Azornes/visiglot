@@ -14,9 +14,91 @@ use super::types::{
     find_piper_exe, normalize_ppocr_tier, parse_piper_voice_id, resolve_engine_models_dir,
     resolve_opus_pair, sync_ocr_exe_path_in_settings, ModelStatus,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::AppHandle;
+
+/// Ensures `transcribe.dll` + GGML Vulkan runtime, Silero VAD, and VoxLingua LangID are present in `abs_dir`.
+pub(crate) async fn ensure_transcribe_runtime_assets(
+    clients: &super::downloader::DownloadClients,
+    abs_dir: &Path,
+    engine: &str,
+    model_id: &str,
+    app_handle: &AppHandle,
+) -> Result<(), String> {
+    let _ = std::fs::create_dir_all(abs_dir);
+    let runtime_dir = abs_dir.join("runtime");
+    let _ = std::fs::create_dir_all(&runtime_dir);
+
+    if crate::speech::transcribe_ffi::find_runtime_dll(Some(abs_dir)).is_none() {
+        let archive_name = "transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
+        let runtime_url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.1/transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
+        let target_archive = abs_dir.join(archive_name);
+
+        download_file_with_progress(
+            clients,
+            runtime_url,
+            &target_archive,
+            engine,
+            model_id,
+            app_handle,
+        )
+        .await?;
+        let meta = DownloadMeta {
+            app_handle,
+            engine,
+            model_id,
+        };
+        emit_progress(&meta, archive_name, 0, 0, 100.0, "extracting", None);
+
+        let extract_res = extract_zip_native(&target_archive, &runtime_dir);
+        let _ = std::fs::remove_file(&target_archive);
+        extract_res?;
+
+        let mut stack = vec![runtime_dir.clone()];
+        while let Some(cur) = stack.pop() {
+            if let Ok(entries) = std::fs::read_dir(&cur) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_dir() {
+                        stack.push(p);
+                    } else if p
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("dll"))
+                        && cur != runtime_dir
+                    {
+                        let dest = runtime_dir.join(entry.file_name());
+                        if !dest.exists() {
+                            let _ = std::fs::rename(&p, &dest);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for spec in [crate::speech::SILERO_VAD_SPEC, crate::speech::VOXLINGUA_LANGID_SPEC] {
+        let target = abs_dir.join(spec.filename);
+        if target.is_file() {
+            continue;
+        }
+        download_file_with_progress(clients, spec.url, &target, engine, model_id, app_handle)
+            .await?;
+        let meta = DownloadMeta {
+            app_handle,
+            engine,
+            model_id,
+        };
+        emit_progress(&meta, spec.filename, 0, 0, 99.5, "verifying", None);
+        if let Err(err) = verify_file_sha256(&target, Some(spec.sha256)) {
+            let _ = std::fs::remove_file(&target);
+            return Err(err);
+        }
+    }
+
+    Ok(())
+}
 
 pub(super) async fn download_model_impl(
     engine: String,
@@ -423,135 +505,45 @@ pub(super) async fn download_model_impl(
         }
         "transcribe" | "local_gguf" | "localgguf" | "local_asr" | "transcribe_cpp" => {
             let abs_dir = to_clean_abs_path(&dir);
-            let _ = std::fs::create_dir_all(&abs_dir);
-            let runtime_dir = abs_dir.join("runtime");
-            let _ = std::fs::create_dir_all(&runtime_dir);
-
             let resolved_model_id = if model_id.trim().is_empty() {
                 settings_manager.get().speech.local_asr_model
             } else {
                 model_id.trim().to_string()
             };
 
-            // 1. Download & extract prebuilt transcribe.dll + ggml*.dll (CPU + Vulkan GPU) if absent
-            if crate::speech::transcribe_ffi::find_runtime_dll(Some(&abs_dir)).is_none() {
-                let archive_name = "transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
-                let runtime_url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.1/transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
-                let target_archive = abs_dir.join(archive_name);
+            ensure_transcribe_runtime_assets(
+                client,
+                &abs_dir,
+                &engine,
+                &resolved_model_id,
+                &app_handle,
+            )
+            .await?;
 
-                download_file_with_progress(
-                    client,
-                    runtime_url,
-                    &target_archive,
-                    &engine,
-                    &resolved_model_id,
-                    &app_handle,
-                )
-                .await?;
-
-                let meta = DownloadMeta {
-                    app_handle: &app_handle,
-                    engine: &engine,
-                    model_id: &resolved_model_id,
-                };
-                emit_progress(&meta, archive_name, 0, 0, 100.0, "extracting", None);
-                let extract_res = extract_zip_native(&target_archive, &runtime_dir);
-                let _ = std::fs::remove_file(&target_archive);
-                extract_res?;
-
-                // Flatten any nested DLLs inside runtime/ subdirectories into runtime/ root
-                let mut stack = vec![runtime_dir.clone()];
-                while let Some(cur) = stack.pop() {
-                    if let Ok(entries) = std::fs::read_dir(&cur) {
-                        for entry in entries.flatten() {
-                            let p = entry.path();
-                            if p.is_dir() {
-                                stack.push(p);
-                            } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("dll"))
-                                && cur != runtime_dir
-                            {
-                                let dest = runtime_dir.join(entry.file_name());
-                                if !dest.exists() {
-                                    let _ = std::fs::rename(&p, &dest);
-                                }
-                            }
-                        }
+            // 3. Download the chosen GGUF ASR model weights + verify SHA-256 (unless only runtime was requested)
+            if resolved_model_id != "__runtime__" {
+                let model_spec = crate::speech::resolve_local_gguf_spec(&resolved_model_id);
+                let target_model = abs_dir.join(model_spec.filename);
+                if !target_model.is_file() {
+                    download_file_with_progress(
+                        client,
+                        model_spec.url,
+                        &target_model,
+                        &engine,
+                        &resolved_model_id,
+                        &app_handle,
+                    )
+                    .await?;
+                    let meta = DownloadMeta {
+                        app_handle: &app_handle,
+                        engine: &engine,
+                        model_id: &resolved_model_id,
+                    };
+                    emit_progress(&meta, model_spec.filename, 0, 0, 99.5, "verifying", None);
+                    if let Err(err) = verify_file_sha256(&target_model, Some(model_spec.sha256)) {
+                        let _ = std::fs::remove_file(&target_model);
+                        return Err(err);
                     }
-                }
-            }
-
-            // 2. Download Silero VAD v6.2 neural GGUF if missing + verify SHA-256
-            let vad_spec = crate::speech::SILERO_VAD_SPEC;
-            let target_vad = abs_dir.join(vad_spec.filename);
-            if !target_vad.is_file() {
-                download_file_with_progress(
-                    client,
-                    vad_spec.url,
-                    &target_vad,
-                    &engine,
-                    &resolved_model_id,
-                    &app_handle,
-                )
-                .await?;
-                let meta = DownloadMeta {
-                    app_handle: &app_handle,
-                    engine: &engine,
-                    model_id: &resolved_model_id,
-                };
-                emit_progress(&meta, vad_spec.filename, 0, 0, 99.5, "verifying", None);
-                if let Err(err) = verify_file_sha256(&target_vad, Some(vad_spec.sha256)) {
-                    let _ = std::fs::remove_file(&target_vad);
-                    return Err(err);
-                }
-            }
-
-            // 2b. Download VoxLingua107 ECAPA local spoken language ID model + verify SHA-256
-            let langid_spec = crate::speech::VOXLINGUA_LANGID_SPEC;
-            let target_langid = abs_dir.join(langid_spec.filename);
-            if !target_langid.is_file() {
-                download_file_with_progress(
-                    client,
-                    langid_spec.url,
-                    &target_langid,
-                    &engine,
-                    &resolved_model_id,
-                    &app_handle,
-                )
-                .await?;
-                let meta = DownloadMeta {
-                    app_handle: &app_handle,
-                    engine: &engine,
-                    model_id: &resolved_model_id,
-                };
-                emit_progress(&meta, langid_spec.filename, 0, 0, 99.5, "verifying", None);
-                if let Err(err) = verify_file_sha256(&target_langid, Some(langid_spec.sha256)) {
-                    let _ = std::fs::remove_file(&target_langid);
-                    return Err(err);
-                }
-            }
-
-            // 3. Download the chosen GGUF ASR model weights + verify SHA-256
-            let model_spec = crate::speech::resolve_local_gguf_spec(&resolved_model_id);
-            let target_model = abs_dir.join(model_spec.filename);
-            if !target_model.is_file() {
-                download_file_with_progress(
-                    client,
-                    model_spec.url,
-                    &target_model,
-                    &engine,
-                    &resolved_model_id,
-                    &app_handle,
-                )
-                .await?;
-                let meta = DownloadMeta {
-                    app_handle: &app_handle,
-                    engine: &engine,
-                    model_id: &resolved_model_id,
-                };
-                emit_progress(&meta, model_spec.filename, 0, 0, 99.5, "verifying", None);
-                if let Err(err) = verify_file_sha256(&target_model, Some(model_spec.sha256)) {
-                    let _ = std::fs::remove_file(&target_model);
-                    return Err(err);
                 }
             }
 

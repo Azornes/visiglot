@@ -721,6 +721,106 @@
         "estimatedVramGb": 16.0,
         "cudaRecommended": true
       }
+    ],
+    "parakeet": [
+      {
+        "value": "parakeet-ultra",
+        "modelId": "handy-computer/parakeet-ultra-gguf",
+        "ggufRepo": "handy-computer/parakeet-ultra-gguf",
+        "ggufFile": "parakeet-ultra-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet Ultra — 25 EU languages, top PL (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "High-accuracy NVIDIA Parakeet Ultra GGUF checkpoint for transcribe.cpp.",
+        "recommended": true,
+        "license": null,
+        "estimatedSizeBytes": 740363168,
+        "estimatedVramGb": 1.5,
+        "cudaRecommended": true
+      },
+      {
+        "value": "parakeet-tdt-0.6b-v3",
+        "modelId": "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+        "ggufRepo": "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+        "ggufFile": "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet TDT 0.6B v3 — ultra-fast 25 langs (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Ultra-fast NVIDIA Parakeet TDT v3 GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": null,
+        "estimatedSizeBytes": 739508576,
+        "estimatedVramGb": 1.5,
+        "cudaRecommended": true
+      }
+    ],
+    "cohere-transcribe": [
+      {
+        "value": "cohere-transcribe-03-2026",
+        "modelId": "handy-computer/cohere-transcribe-03-2026-gguf",
+        "ggufRepo": "handy-computer/cohere-transcribe-03-2026-gguf",
+        "ggufFile": "cohere-transcribe-03-2026-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Cohere Transcribe 03-2026 — multilingual (Q8_0 GGUF)",
+        "group": "Cohere Transcribe",
+        "description": "Cohere Transcribe 03-2026 GGUF checkpoint for transcribe.cpp with strong EN/PL/multilingual quality.",
+        "recommended": true,
+        "license": null,
+        "estimatedSizeBytes": 2410655232,
+        "estimatedVramGb": 4.0,
+        "cudaRecommended": true
+      }
+    ],
+    "canary": [
+      {
+        "value": "canary-1b-v2",
+        "modelId": "handy-computer/canary-1b-v2-gguf",
+        "ggufRepo": "handy-computer/canary-1b-v2-gguf",
+        "ggufFile": "canary-1b-v2-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Canary 1B v2 — multilingual ASR (Q8_0 GGUF)",
+        "group": "NVIDIA Canary",
+        "description": "Accurate NVIDIA Canary 1B v2 multilingual GGUF checkpoint for transcribe.cpp.",
+        "recommended": true,
+        "license": null,
+        "estimatedSizeBytes": 1144290016,
+        "estimatedVramGb": 2.5,
+        "cudaRecommended": true
+      }
+    ],
+    "nemotron-asr": [
+      {
+        "value": "nemotron-3.5-asr-streaming-0.6b",
+        "modelId": "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf",
+        "ggufRepo": "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf",
+        "ggufFile": "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Nemotron 3.5 Streaming 0.6B — live ASR (Q8_0 GGUF)",
+        "group": "NVIDIA Nemotron ASR",
+        "description": "Streaming-capable NVIDIA Nemotron 3.5 0.6B GGUF checkpoint for transcribe.cpp.",
+        "recommended": true,
+        "license": null,
+        "estimatedSizeBytes": 751094240,
+        "estimatedVramGb": 1.5,
+        "cudaRecommended": true
+      }
+    ],
+    "voxtral": [
+      {
+        "value": "Voxtral-Mini-4B-Realtime-2602",
+        "modelId": "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+        "ggufRepo": "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+        "ggufFile": "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Voxtral Mini 4B Realtime (Q8_0 GGUF)",
+        "group": "Voxtral Mini",
+        "description": "High-accuracy Voxtral Mini 4B Realtime GGUF checkpoint for transcribe.cpp (GPU recommended).",
+        "recommended": true,
+        "license": null,
+        "estimatedSizeBytes": 4731791648,
+        "estimatedVramGb": 6.0,
+        "cudaRecommended": true
+      }
     ]
   },
   "backends": {
@@ -756,6 +856,36 @@
     },
     "whisper": {
       "displayName": "Whisper",
+      "runtime": "transcribe_cpp",
+      "capabilities": ["transcribe"],
+      "usesReferenceVoice": false
+    },
+    "parakeet": {
+      "displayName": "NVIDIA Parakeet",
+      "runtime": "transcribe_cpp",
+      "capabilities": ["transcribe"],
+      "usesReferenceVoice": false
+    },
+    "cohere-transcribe": {
+      "displayName": "Cohere Transcribe",
+      "runtime": "transcribe_cpp",
+      "capabilities": ["transcribe"],
+      "usesReferenceVoice": false
+    },
+    "canary": {
+      "displayName": "NVIDIA Canary",
+      "runtime": "transcribe_cpp",
+      "capabilities": ["transcribe"],
+      "usesReferenceVoice": false
+    },
+    "nemotron-asr": {
+      "displayName": "NVIDIA Nemotron ASR",
+      "runtime": "transcribe_cpp",
+      "capabilities": ["transcribe"],
+      "usesReferenceVoice": false
+    },
+    "voxtral": {
+      "displayName": "Voxtral Mini",
       "runtime": "transcribe_cpp",
       "capabilities": ["transcribe"],
       "usesReferenceVoice": false

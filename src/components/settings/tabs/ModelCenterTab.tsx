@@ -379,6 +379,21 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
   };
 
+  const handleInstallTranscribeRuntime = async () => {
+    setActionBusyKey('rt-install');
+    setFeedback(null);
+    try {
+      await api.installTranscribeRuntime();
+      soundEffects.playSuccessChime();
+      await refreshAll();
+    } catch (err) {
+      soundEffects.playErrorTone();
+      setFeedback({ type: 'error', message: String(err) });
+    } finally {
+      setActionBusyKey(null);
+    }
+  };
+
   const handleStopAudiocpp = async () => {
     setActionBusyKey('ac-stop');
     try {
@@ -993,6 +1008,25 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {!runtimeStatus?.adapters.some(
+                  (a) => (a.package === 'transcribe.cpp' || a.backend === 'whisper') && a.available
+                ) && (
+                  <button
+                    type="button"
+                    onClick={handleInstallTranscribeRuntime}
+                    disabled={actionBusyKey === 'rt-install'}
+                    className="btn-primary inline-flex items-center gap-1.5 text-xs h-[32px] !py-0 !px-3"
+                  >
+                    {actionBusyKey === 'rt-install' ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Download size={12} />
+                    )}
+                    {actionBusyKey === 'rt-install'
+                      ? t('modelCenter.setupRunning')
+                      : t('modelCenter.installTranscribe')}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleRestartNativeBackend}

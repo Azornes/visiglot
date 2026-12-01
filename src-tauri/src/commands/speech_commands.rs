@@ -128,6 +128,25 @@ pub async fn is_chrome_speech_available() -> Result<bool, String> {
     Ok(false)
 }
 
+fn resolve_used_speech_model_label(
+    speech: &crate::config::settings::SpeechSettings,
+    used_provider: &str,
+) -> String {
+    if let Some(asr) = SpeechManager::runtime_asr_backend(used_provider) {
+        if !speech.runtime_model.trim().is_empty() {
+            return speech.runtime_model.clone();
+        }
+        if asr == crate::runtime_models::AsrBackend::Whisper {
+            return speech.whisper_model_tier.clone();
+        }
+        return asr.default_model_ref().to_string();
+    }
+    if SpeechManager::is_local_gguf_provider(used_provider) {
+        return speech.local_asr_model.clone();
+    }
+    speech.whisper_model_tier.clone()
+}
+
 #[tauri::command]
 pub async fn transcribe_audio(
     audio_base64: String,
@@ -161,11 +180,7 @@ pub async fn transcribe_audio(
     {
         let speech = settings_manager.get().speech;
         let used_provider = provider.unwrap_or_else(|| speech.active_provider.clone());
-        let used_model = if SpeechManager::is_local_gguf_provider(&used_provider) {
-            speech.local_asr_model.clone()
-        } else {
-            speech.whisper_model_tier.clone()
-        };
+        let used_model = resolve_used_speech_model_label(&speech, &used_provider);
         let duration_ms = wav_duration_ms(&audio_bytes);
         let _ = rec_mgr.record_entry(
             Some(&audio_bytes),
@@ -226,13 +241,12 @@ pub fn start_native_recording(
     audio_mgr: State<'_, Arc<NativeAudioManager>>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<String, String> {
-    let speech = settings_manager.get().speech;
-    let active = provider.unwrap_or_else(|| speech.active_provider.clone());
-    let streaming_model_path = if SpeechManager::is_local_gguf_provider(&active) {
-        resolve_local_gguf_model_path(&settings_manager, &speech)
-    } else {
-        None
-    };
+    let mut speech = settings_manager.get().speech;
+    if let Some(p) = provider.filter(|s| !s.trim().is_empty()) {
+        speech.active_provider = p;
+    }
+    let streaming_model_path =
+        SpeechManager::resolve_streaming_gguf_model_path(&settings_manager, &speech);
 
     let vad_backend = audio_mgr.start_session(
         &app_handle,
@@ -410,17 +424,23 @@ pub fn inspect_local_gguf_model(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<GgufInspectResult, String> {
     let mut speech = settings_manager.get().speech;
-    if let Some(id) = model_id
-        && !id.trim().is_empty()
-    {
-        speech.local_asr_model = id.trim().to_string();
+    let explicit_id = model_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(id) = explicit_id {
+        speech.runtime_model = id.to_string();
+        speech.local_asr_model = id.to_string();
     }
-    let path = resolve_local_gguf_model_path(&settings_manager, &speech).ok_or_else(|| {
-        format!(
-            "Model GGUF '{}' nie jest zainstalowany.",
-            speech.local_asr_model
-        )
-    })?;
+    let path = SpeechManager::resolve_streaming_gguf_model_path(&settings_manager, &speech)
+        .or_else(|| resolve_local_gguf_model_path(&settings_manager, &speech))
+        .ok_or_else(|| {
+            let label = explicit_id.unwrap_or_else(|| {
+                if !speech.runtime_model.trim().is_empty() {
+                    speech.runtime_model.as_str()
+                } else {
+                    speech.local_asr_model.as_str()
+                }
+            });
+            format!("Model GGUF '{}' nie jest zainstalowany.", label)
+        })?;
     inspect_gguf_file(&path)
 }
 
@@ -483,11 +503,7 @@ pub async fn transcribe_audio_file(
     {
         let speech = settings_manager.get().speech;
         let used_provider = provider.unwrap_or_else(|| speech.active_provider.clone());
-        let used_model = if SpeechManager::is_local_gguf_provider(&used_provider) {
-            speech.local_asr_model.clone()
-        } else {
-            speech.whisper_model_tier.clone()
-        };
+        let used_model = resolve_used_speech_model_label(&speech, &used_provider);
         let duration_ms = wav_duration_ms(&audio_bytes);
         let _ = rec_mgr.record_entry(
             None,

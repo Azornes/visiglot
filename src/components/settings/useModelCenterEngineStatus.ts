@@ -51,6 +51,36 @@ const MODEL_CENTER_BACKENDS: Record<string, ModelCenterRuntimeDescriptor> = {
     defaultModelRef: 'base',
     runtimeLabel: 'transcribe.cpp',
   },
+  parakeet: {
+    backend: 'parakeet',
+    displayName: 'NVIDIA Parakeet',
+    defaultModelRef: 'parakeet-ultra',
+    runtimeLabel: 'transcribe.cpp',
+  },
+  'cohere-transcribe': {
+    backend: 'cohere-transcribe',
+    displayName: 'Cohere Transcribe',
+    defaultModelRef: 'cohere-transcribe-03-2026',
+    runtimeLabel: 'transcribe.cpp',
+  },
+  canary: {
+    backend: 'canary',
+    displayName: 'NVIDIA Canary',
+    defaultModelRef: 'canary-1b-v2',
+    runtimeLabel: 'transcribe.cpp',
+  },
+  'nemotron-asr': {
+    backend: 'nemotron-asr',
+    displayName: 'NVIDIA Nemotron ASR',
+    defaultModelRef: 'nemotron-3.5-asr-streaming-0.6b',
+    runtimeLabel: 'transcribe.cpp',
+  },
+  voxtral: {
+    backend: 'voxtral',
+    displayName: 'Voxtral Mini',
+    defaultModelRef: 'Voxtral-Mini-4B-Realtime-2602',
+    runtimeLabel: 'transcribe.cpp',
+  },
 };
 
 export function getModelCenterBackendDescriptor(
@@ -109,7 +139,7 @@ export function useModelCenterEngineStatus(
 
         const invItem = inv[0];
         const runtimeInstalled =
-          descriptor.backend === 'whisper'
+          descriptor.runtimeLabel === 'transcribe.cpp'
             ? Boolean(invItem?.runtimeAvailable)
             : Boolean(acStatus?.installed);
         const modelDownloaded =

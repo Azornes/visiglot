@@ -207,8 +207,60 @@ impl SpeechManager {
             "whisper" | "faster-whisper" | "faster_whisper" => Some(AsrBackend::Whisper),
             "qwen3-asr" | "qwen3_asr" | "qwen3" => Some(AsrBackend::Qwen3Asr),
             "crisperwhisper" => Some(AsrBackend::CrisperWhisper),
+            "cohere-transcribe" | "cohere_transcribe" | "cohere" => Some(AsrBackend::CohereTranscribe),
+            "parakeet" | "parakeet-ultra" | "parakeet-tdt-0.6b-v3" => Some(AsrBackend::Parakeet),
+            "canary" | "canary-1b-v2" => Some(AsrBackend::Canary),
+            "nemotron-asr" | "nemotron_asr" | "nemotron" | "nemotron-3.5-asr-streaming-0.6b" => {
+                Some(AsrBackend::NemotronAsr)
+            }
+            "voxtral" | "voxtral-mini-4b-realtime-2602" => Some(AsrBackend::Voxtral),
             _ => None,
         }
+    }
+
+    pub fn canonical_provider_for_gguf_model(model_id: &str) -> &'static str {
+        let norm = model_id.trim().to_ascii_lowercase();
+        if norm.contains("cohere") {
+            "cohere-transcribe"
+        } else if norm.contains("parakeet") {
+            "parakeet"
+        } else if norm.contains("canary") {
+            "canary"
+        } else if norm.contains("nemotron") {
+            "nemotron-asr"
+        } else if norm.contains("voxtral") {
+            "voxtral"
+        } else if norm.contains("qwen3") {
+            "qwen3-asr"
+        } else {
+            "whisper"
+        }
+    }
+
+    pub fn resolve_streaming_gguf_model_path(
+        settings_manager: &SettingsManager,
+        speech: &SpeechSettings,
+    ) -> Option<PathBuf> {
+        if let Some(asr_backend) = Self::runtime_asr_backend(&speech.active_provider)
+            && asr_backend.is_transcribe_cpp()
+        {
+            let preferred_ref = if !speech.runtime_model.trim().is_empty() {
+                speech.runtime_model.trim()
+            } else if asr_backend == AsrBackend::Whisper {
+                speech.whisper_model_tier.trim()
+            } else {
+                asr_backend.default_model_ref()
+            };
+            if let Ok((_, path)) =
+                Self::resolve_runtime_gguf_for_asr(settings_manager, asr_backend, preferred_ref)
+            {
+                return Some(path);
+            }
+        }
+        if Self::is_local_gguf_provider(&speech.active_provider) {
+            return resolve_local_gguf_model_path(settings_manager, speech);
+        }
+        None
     }
 
     pub fn is_local_gguf_provider(provider_name: &str) -> bool {
@@ -435,6 +487,27 @@ impl SpeechManager {
                     candidates_ids.push("whisper-large-v3-turbo");
                 }
             }
+            AsrBackend::CohereTranscribe => {
+                candidates_ids.push("cohere-transcribe-03-2026");
+            }
+            AsrBackend::Parakeet => {
+                if norm.contains("tdt") || norm.contains("0.6b") {
+                    candidates_ids.push("parakeet-tdt-0.6b-v3");
+                    candidates_ids.push("parakeet-ultra");
+                } else {
+                    candidates_ids.push("parakeet-ultra");
+                    candidates_ids.push("parakeet-tdt-0.6b-v3");
+                }
+            }
+            AsrBackend::Canary => {
+                candidates_ids.push("canary-1b-v2");
+            }
+            AsrBackend::NemotronAsr => {
+                candidates_ids.push("nemotron-3.5-asr-streaming-0.6b");
+            }
+            AsrBackend::Voxtral => {
+                candidates_ids.push("Voxtral-Mini-4B-Realtime-2602");
+            }
             AsrBackend::Qwen3Asr => {
                 if norm.contains("1.7b") {
                     candidates_ids.push("Qwen3-ASR-1.7B");
@@ -463,15 +536,13 @@ impl SpeechManager {
         }
 
         let mut candidate_filenames: Vec<String> = Vec::new();
+        if let Some(spec) = crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+            asr_backend.model_name(),
+            model_ref,
+        ) {
+            candidate_filenames.push(spec.local_filename);
+        }
         if asr_backend == AsrBackend::Whisper {
-            if let Some(spec) =
-                crate::runtime_models::native_inventory::resolve_gguf_download_spec(
-                    "whisper",
-                    model_ref,
-                )
-            {
-                candidate_filenames.push(spec.local_filename);
-            }
             let speech_ref = speech.local_asr_model.trim();
             if !speech_ref.is_empty() {
                 if let Some(spec) =
@@ -526,7 +597,9 @@ impl SpeechManager {
             }
         }
 
-        if let Some(path) = resolve_local_gguf_model_path(settings_manager, &speech) {
+        if asr_backend == AsrBackend::Whisper
+            && let Some(path) = resolve_local_gguf_model_path(settings_manager, &speech)
+        {
             return Ok((runtime_dir, path));
         }
 
@@ -702,12 +775,10 @@ impl SpeechManager {
             (!lang.trim().is_empty() && lang != "auto").then(|| lang.trim().to_string());
         let model_path = if !speech.runtime_model.trim().is_empty() {
             speech.runtime_model.trim().to_string()
+        } else if asr_backend == AsrBackend::Whisper {
+            speech.whisper_model_tier.clone()
         } else {
-            match asr_backend {
-                AsrBackend::Whisper => speech.whisper_model_tier.clone(),
-                AsrBackend::Qwen3Asr => "Qwen/Qwen3-ASR-0.6B".to_string(),
-                AsrBackend::CrisperWhisper => "crisperwhisper".to_string(),
-            }
+            asr_backend.default_model_ref().to_string()
         };
 
         let request = WhisperVerifyRequest {
@@ -756,6 +827,34 @@ mod tests {
         assert_eq!(
             SpeechManager::runtime_asr_backend("crisperwhisper"),
             Some(AsrBackend::CrisperWhisper)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("parakeet"),
+            Some(AsrBackend::Parakeet)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("cohere-transcribe"),
+            Some(AsrBackend::CohereTranscribe)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("canary"),
+            Some(AsrBackend::Canary)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("nemotron-asr"),
+            Some(AsrBackend::NemotronAsr)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("voxtral"),
+            Some(AsrBackend::Voxtral)
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("parakeet-ultra"),
+            "parakeet"
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("cohere-transcribe-03-2026"),
+            "cohere-transcribe"
         );
         assert_eq!(SpeechManager::runtime_asr_backend("local_gguf"), None);
     }

@@ -289,8 +289,41 @@ pub(crate) async fn runtime_model_catalog(
     ))
 }
 
+fn is_transcribe_cpp_backend_name(backend: &str) -> bool {
+    let norm = backend.trim().to_ascii_lowercase();
+    matches!(
+        norm.as_str(),
+        "whisper"
+            | "cohere-transcribe"
+            | "parakeet"
+            | "canary"
+            | "nemotron-asr"
+            | "voxtral"
+            | "transcribe_cpp"
+    )
+}
+
+#[tauri::command]
+pub(crate) async fn install_transcribe_runtime(
+    app_handle: tauri::AppHandle,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<bool, String> {
+    let models_dir = resolve_engine_models_dir("transcribe", settings_manager.inner());
+    let client = crate::commands::model_commands::downloader::build_download_clients()?;
+    crate::commands::model_commands::download::ensure_transcribe_runtime_assets(
+        &client,
+        &models_dir,
+        "transcribe",
+        "__runtime__",
+        &app_handle,
+    )
+    .await?;
+    Ok(find_runtime_dll(Some(&models_dir)).is_some())
+}
+
 #[tauri::command]
 pub(crate) async fn start_runtime_model_download(
+    app_handle: tauri::AppHandle,
     hf_downloader: State<'_, NativeHfDownloadState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
@@ -307,6 +340,19 @@ pub(crate) async fn start_runtime_model_download(
                 &project_root,
             )
         };
+        if gguf_spec.target_dir_name.eq_ignore_ascii_case("transcribe")
+            && find_runtime_dll(Some(&models_root)).is_none()
+        {
+            let client = crate::commands::model_commands::downloader::build_download_clients()?;
+            crate::commands::model_commands::download::ensure_transcribe_runtime_assets(
+                &client,
+                &models_root,
+                &request.backend,
+                &request.model_path,
+                &app_handle,
+            )
+            .await?;
+        }
         return hf_downloader.start_gguf_download(request, gguf_spec, models_root);
     }
     if resolve_hf_repo_id(&request.backend, &request.model_path).is_some() {
@@ -359,15 +405,16 @@ pub(crate) async fn unload_runtime_model(
     backend_name: Option<String>,
 ) -> Result<usize, String> {
     let target = backend_name.as_deref().map(str::trim).unwrap_or("");
+    let is_transcribe_target = is_transcribe_cpp_backend_name(target);
     let mut unloaded = 0usize;
-    if target.is_empty() || matches!(target, "whisper" | "transcribe_cpp" | "qwen3-asr") {
+    if target.is_empty() || is_transcribe_target || target.eq_ignore_ascii_case("qwen3-asr") {
         let supervisor = get_transcribe_supervisor();
         if supervisor.loaded_worker_summary().is_some() {
             supervisor.unload();
             unloaded += 1;
         }
     }
-    if target.is_empty() || target != "whisper" {
+    if target.is_empty() || !is_transcribe_target {
         if let Ok(mut server) = audiocpp_state.inner().lock() {
             if server.is_running() && server.stop() {
                 unloaded += 1;
@@ -384,13 +431,15 @@ pub(crate) async fn load_runtime_model(
     request: ModelLoadRequest,
 ) -> Result<PythonBackendStatus, String> {
     let backend_norm = request.backend.trim().to_ascii_lowercase();
-    if backend_norm == "whisper" {
+    if let Some(asr_backend) = SpeechManager::runtime_asr_backend(&backend_norm)
+        && asr_backend.is_transcribe_cpp()
+    {
         if request.use_gpu && request.auto_release_models {
             stop_audiocpp_if_running(audiocpp_state.inner());
         }
         let (runtime_dir, model_path) = SpeechManager::resolve_runtime_gguf_for_asr(
             settings_manager.inner(),
-            AsrBackend::Whisper,
+            asr_backend,
             &request.model_path,
         )?;
         let device_pref = if request.use_gpu { "auto" } else { "cpu" }.to_string();
@@ -408,7 +457,7 @@ pub(crate) async fn load_runtime_model(
         let supervisor = get_transcribe_supervisor();
         return Ok(PythonBackendStatus {
             available: true,
-            backend: "transcribe.cpp (whisper)".to_string(),
+            backend: format!("transcribe.cpp ({})", asr_backend.model_name()),
             loaded_models: usize::from(supervisor.loaded_worker_summary().is_some()),
             pid: supervisor.active_worker_pid(),
             protocol_version: Some(2),
@@ -700,24 +749,21 @@ pub(crate) fn runtime_asr_status(
             )
         });
 
-    match backend {
-        AsrBackend::Whisper => {
-            let ready = transcribe_installed
-                && SpeechManager::resolve_runtime_gguf_for_asr(
-                    settings_manager.inner(),
-                    AsrBackend::Whisper,
-                    "",
-                )
+    if backend.is_transcribe_cpp() {
+        let ready = transcribe_installed
+            && SpeechManager::resolve_runtime_gguf_for_asr(settings_manager.inner(), backend, "")
                 .is_ok();
-            AsrStatusResponse {
-                available: ready,
-                backend: if ready {
-                    "transcribe.cpp (whisper)".to_string()
-                } else {
-                    "transcribe.cpp whisper GGUF missing".to_string()
-                },
-            }
-        }
+        return AsrStatusResponse {
+            available: ready,
+            backend: if ready {
+                format!("transcribe.cpp ({})", backend.model_name())
+            } else {
+                format!("transcribe.cpp {} GGUF missing", backend.model_name())
+            },
+        };
+    }
+
+    match backend {
         AsrBackend::Qwen3Asr => {
             let ac_ready = audiocpp_installed
                 && has_local_asr_model_in_dirs_with_hf(
@@ -763,6 +809,7 @@ pub(crate) fn runtime_asr_status(
                 },
             }
         }
+        _ => unreachable!("transcribe.cpp backends handled above"),
     }
 }
 

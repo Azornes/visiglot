@@ -488,6 +488,13 @@ test('buildSpeechSelectGroups builds default groups with standard engines', () =
 
   const localGroup = groups.find((g) => g.label.includes('Local'));
   assert.ok(localGroup, 'Local group must be present');
+  assert.ok(localGroup.options.some((o) => o.value === 'whisper'));
+  assert.ok(localGroup.options.some((o) => o.value === 'parakeet'));
+  assert.ok(localGroup.options.some((o) => o.value === 'cohere-transcribe'));
+  assert.ok(localGroup.options.some((o) => o.value === 'canary'));
+  assert.ok(localGroup.options.some((o) => o.value === 'nemotron-asr'));
+  assert.ok(localGroup.options.some((o) => o.value === 'voxtral'));
+  assert.ok(!localGroup.options.some((o) => o.value === 'local_gguf'));
   assert.ok(localGroup.options.some((o) => o.value === 'ChromeSpeech'));
   assert.ok(localGroup.options.some((o) => o.value === 'Edge'));
   assert.ok(localGroup.options.some((o) => o.value === 'WebSpeech'));

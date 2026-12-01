@@ -40,12 +40,12 @@ const DOWNLOAD_READ_TIMEOUT_SECS: u64 = 60;
 const MAX_DOWNLOAD_RETRIES: usize = 2;
 const DOWNLOAD_RETRY_DELAY_MS: u64 = 500;
 
-pub(super) struct DownloadClients {
+pub(crate) struct DownloadClients {
     primary: reqwest::Client,
     http1: reqwest::Client,
 }
 
-pub(super) fn build_download_clients() -> Result<DownloadClients, String> {
+pub(crate) fn build_download_clients() -> Result<DownloadClients, String> {
     let primary = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(DOWNLOAD_CONNECT_TIMEOUT_SECS))
         .read_timeout(std::time::Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))

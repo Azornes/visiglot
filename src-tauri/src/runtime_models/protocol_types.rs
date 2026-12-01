@@ -112,6 +112,11 @@ pub enum AsrBackend {
     Qwen3Asr,
     #[serde(rename = "crisperwhisper")]
     CrisperWhisper,
+    CohereTranscribe,
+    Parakeet,
+    Canary,
+    NemotronAsr,
+    Voxtral,
 }
 
 impl AsrBackend {
@@ -120,6 +125,36 @@ impl AsrBackend {
             Self::Whisper => "whisper",
             Self::Qwen3Asr => "qwen3-asr",
             Self::CrisperWhisper => "crisperwhisper",
+            Self::CohereTranscribe => "cohere-transcribe",
+            Self::Parakeet => "parakeet",
+            Self::Canary => "canary",
+            Self::NemotronAsr => "nemotron-asr",
+            Self::Voxtral => "voxtral",
+        }
+    }
+
+    pub(crate) fn is_transcribe_cpp(self) -> bool {
+        matches!(
+            self,
+            Self::Whisper
+                | Self::CohereTranscribe
+                | Self::Parakeet
+                | Self::Canary
+                | Self::NemotronAsr
+                | Self::Voxtral
+        )
+    }
+
+    pub(crate) fn default_model_ref(self) -> &'static str {
+        match self {
+            Self::Whisper => "base",
+            Self::Qwen3Asr => "Qwen/Qwen3-ASR-0.6B",
+            Self::CrisperWhisper => "crisperwhisper",
+            Self::CohereTranscribe => "cohere-transcribe-03-2026",
+            Self::Parakeet => "parakeet-ultra",
+            Self::Canary => "canary-1b-v2",
+            Self::NemotronAsr => "nemotron-3.5-asr-streaming-0.6b",
+            Self::Voxtral => "Voxtral-Mini-4B-Realtime-2602",
         }
     }
 }

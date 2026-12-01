@@ -792,6 +792,9 @@ export function installTauriBrowserPolyfill(): void {
             languages: ['en', 'pl', 'de', 'fr', 'es', 'ja', 'zh', 'ar'],
           };
         }
+        case 'install_transcribe_runtime': {
+          return true;
+        }
         case 'notify_dictation_processing_state': {
           return null;
         }
