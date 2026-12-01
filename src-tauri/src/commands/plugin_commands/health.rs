@@ -148,6 +148,24 @@ pub async fn test_plugin_health(
             match manager.synthesize("Test", "pl", Some(norm_id), None, None).await {
                 Ok(audio) => {
                     let duration_ms = start.elapsed().as_millis() as u64;
+                    if audio.audio_base64.trim().is_empty() && audio.format != "web_speech" {
+                        let err_msg = audio
+                            .message
+                            .clone()
+                            .filter(|m| !m.trim().is_empty())
+                            .unwrap_or_else(|| {
+                                "Synteza mowy TTS nie wygenerowała dźwięku (0 bajtów)".to_string()
+                            });
+                        return Ok(PluginTestResult {
+                            ok: false,
+                            duration_ms,
+                            message: err_msg,
+                            details: Some(format!(
+                                "Format: {}, rozmiar próbki: 0 bajtów",
+                                audio.format
+                            )),
+                        });
+                    }
                     let size_info = format!("{} bajtów", audio.audio_base64.len());
                     Ok(PluginTestResult {
                         ok: true,
@@ -173,12 +191,16 @@ pub async fn test_plugin_health(
         "speech" | "stt" => {
             let native_mgr = get_native_plugin_manager();
             let clean_id = norm_id.strip_prefix("plugin:").unwrap_or(norm_id);
-            if clean_id == "chrome_speech" || clean_id == "web_speech" {
+            let clean_lower = clean_id.to_ascii_lowercase();
+            if matches!(
+                clean_lower.as_str(),
+                "chrome_speech" | "chromespeech" | "chromewebspeech" | "web_speech" | "webspeech" | "edge" | "edgespeech"
+            ) {
                 let duration_ms = start.elapsed().as_millis() as u64;
                 Ok(PluginTestResult {
                     ok: true,
                     duration_ms,
-                    message: "Moduł mowy systemowej/Chrome jest gotowy".to_string(),
+                    message: "Moduł mowy systemowej/przeglądarki jest gotowy".to_string(),
                     details: None,
                 })
             } else if native_mgr.has_speech(clean_id) {

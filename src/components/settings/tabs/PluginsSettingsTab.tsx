@@ -47,6 +47,7 @@ import {
 } from '../../../utils/pluginSchemas';
 import { getMethodBadgeClass, type UnifiedPluginItem } from '../settingsPluginMetadata';
 import { PluginHeaderDropzone } from '../PluginDropzoneCard';
+import { PluginInteractiveTestSection } from '../PluginInteractiveTestSection';
 
 const loadMarketplaceView = () =>
   import('../MarketplaceView').then((m) => ({ default: m.MarketplaceView }));
@@ -314,6 +315,37 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
     setIsMethodMenuOpen(false);
     setIsFormatMenuOpen(false);
   }, []);
+
+  const detailConfigMeta = useMemo(() => {
+    if (!activePluginDetail) return null;
+    const isDynamicDetail = activePluginDetail.type === 'dynamic';
+    const configTargetId = isDynamicDetail
+      ? `dynamic:${activePluginDetail.id}`
+      : activePluginDetail.id;
+    const cleanDetailId = normalizePluginId(
+      configTargetId,
+      activePluginDetail.category === 'translator' ? 'translator' : undefined
+    );
+    const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
+    const req = desc.capabilities?.modelRequirement;
+    const resolvedModelId = resolvePluginModelId(cleanDetailId, desc, formData);
+    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
+    const readiness = getPluginReadiness(
+      activePluginDetail.id,
+      activePluginDetail.category,
+      activePluginDetail.enabled,
+      activePluginDetail.configSchema
+    );
+    return {
+      configTargetId,
+      cleanDetailId,
+      desc,
+      req,
+      resolvedModelId,
+      statusKey,
+      readiness,
+    };
+  }, [activePluginDetail, formData, getPluginReadiness]);
 
   return (
     <div className="space-y-6">
@@ -604,7 +636,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                     ⏱️ {pluginTestResults[activePluginDetail.id].duration_ms} ms
                   </span>
                 </div>
-                <p className="text-xs text-[var(--fg)] leading-relaxed">
+                <p className="text-xs text-[var(--fg)] leading-relaxed whitespace-pre-wrap">
                   {pluginTestResults[activePluginDetail.id].message}
                 </p>
                 {pluginTestResults[activePluginDetail.id].details && (
@@ -622,6 +654,36 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                 <X size={13} />
               </button>
             </div>
+          )}
+
+          {/* Interactive User Test & Sandbox Section */}
+          {detailConfigMeta && (
+            <PluginInteractiveTestSection
+              key={activePluginDetail.uniqueKey}
+              plugin={activePluginDetail}
+              formData={formData}
+              readiness={detailConfigMeta.readiness}
+              onJumpToConfig={() => {
+                document
+                  .getElementById('plugin-config-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              onDownloadModel={onDownloadModel}
+              isDownloadingModel={
+                detailConfigMeta.req
+                  ? Boolean(modelDownloading[detailConfigMeta.statusKey])
+                  : false
+              }
+              modelReq={
+                detailConfigMeta.req
+                  ? {
+                      engine: detailConfigMeta.req.engine,
+                      modelId: detailConfigMeta.resolvedModelId,
+                      isBinaryTool: detailConfigMeta.req.isBinaryTool,
+                    }
+                  : undefined
+              }
+            />
           )}
 
           {/* Section 1: Information */}
@@ -814,7 +876,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
           </div>
 
           {/* Section 3: Configuration & API Keys */}
-          <div className="space-y-2.5">
+          <div id="plugin-config-section" className="space-y-2.5 scroll-mt-4">
             <div className="flex items-center justify-between">
               <div className="text-sm font-semibold text-[var(--fg-heading)] flex items-center gap-2">
                 <KeyRound size={15} className="text-[var(--accent)]" />
@@ -828,65 +890,65 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
             </div>
 
             <div className="chatgpt-card">
-              {(() => {
-                const isDynamicDetail = activePluginDetail.type === 'dynamic';
-                const configTargetId = isDynamicDetail
-                  ? `dynamic:${activePluginDetail.id}`
-                  : activePluginDetail.id;
-                const cleanDetailId = normalizePluginId(
-                  configTargetId,
-                  activePluginDetail.category === 'translator' ? 'translator' : undefined
-                );
-                const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
-                const req = desc.capabilities?.modelRequirement;
-                const resolvedModelId = resolvePluginModelId(cleanDetailId, desc, formData);
-                const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
-
-                return (
-                  <PluginConfigRenderer
-                    pluginId={configTargetId}
-                    descriptor={desc}
-                    formData={formData}
-                    flat
-                    onUpdateField={(fieldId, val) => {
-                      const updated = setPluginFieldValue(configTargetId, fieldId, val, formData);
-                      onUpdateSettingsImmediate(updated);
-                    }}
-                    modelStatus={req ? modelStatuses[statusKey] : undefined}
-                    isDownloading={req ? modelDownloading[statusKey] : undefined}
-                    modelProgress={req ? modelProgresses[statusKey] : undefined}
-                    downloadFeedback={req ? modelDownloadFeedback[statusKey] : undefined}
-                    onDownloadModel={onDownloadModel}
-                    onResetDefaults={() => {
-                      const reset = resetPluginConfig(
-                        configTargetId,
-                        formData,
-                        activePluginDetail.configSchema
-                      );
-                      onUpdateSettingsImmediate(reset);
-                      soundEffects.playSuccessChime();
-                    }}
-                    onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
-                    footer={
-                      cleanDetailId === 'custom_llm_translator' ? (
-                        <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
-                          <span className="text-[11px] text-[var(--fg-dim)]">
-                            {t('plugin.detailAdvancedLlmHint')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onNavigateSettingsView({ settingsTab: 'llm' })}
-                            className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 text-[var(--accent)]"
-                          >
-                            <span>{t('plugin.goToLlmTabBtn')}</span>
-                            <ArrowRight size={12} />
-                          </button>
-                        </div>
-                      ) : undefined
-                    }
-                  />
-                );
-              })()}
+              {detailConfigMeta && (
+                <PluginConfigRenderer
+                  pluginId={detailConfigMeta.configTargetId}
+                  descriptor={detailConfigMeta.desc}
+                  formData={formData}
+                  flat
+                  onUpdateField={(fieldId, val) => {
+                    const updated = setPluginFieldValue(
+                      detailConfigMeta.configTargetId,
+                      fieldId,
+                      val,
+                      formData
+                    );
+                    onUpdateSettingsImmediate(updated);
+                  }}
+                  modelStatus={
+                    detailConfigMeta.req ? modelStatuses[detailConfigMeta.statusKey] : undefined
+                  }
+                  isDownloading={
+                    detailConfigMeta.req ? modelDownloading[detailConfigMeta.statusKey] : undefined
+                  }
+                  modelProgress={
+                    detailConfigMeta.req ? modelProgresses[detailConfigMeta.statusKey] : undefined
+                  }
+                  downloadFeedback={
+                    detailConfigMeta.req
+                      ? modelDownloadFeedback[detailConfigMeta.statusKey]
+                      : undefined
+                  }
+                  onDownloadModel={onDownloadModel}
+                  onResetDefaults={() => {
+                    const reset = resetPluginConfig(
+                      detailConfigMeta.configTargetId,
+                      formData,
+                      activePluginDetail.configSchema
+                    );
+                    onUpdateSettingsImmediate(reset);
+                    soundEffects.playSuccessChime();
+                  }}
+                  onOpenModelsFolder={(engine) => api.openModelsFolder(engine)}
+                  footer={
+                    detailConfigMeta.cleanDetailId === 'custom_llm_translator' ? (
+                      <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
+                        <span className="text-[11px] text-[var(--fg-dim)]">
+                          {t('plugin.detailAdvancedLlmHint')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateSettingsView({ settingsTab: 'llm' })}
+                          className="btn-secondary !py-1.5 !px-3 text-xs flex items-center gap-1.5 text-[var(--accent)]"
+                        >
+                          <span>{t('plugin.goToLlmTabBtn')}</span>
+                          <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    ) : undefined
+                  }
+                />
+              )}
             </div>
           </div>
         </div>
