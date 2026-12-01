@@ -4,30 +4,6 @@ pub use ocr_translator_sdk::languages::{
     to_english_name, to_google_code, to_tesseract_code,
 };
 
-pub fn get_available_languages() -> Vec<(&'static str, &'static str)> {
-    vec![
-        ("auto", "Automatyczne wykrywanie (Auto)"),
-        ("pl", "Polski (Polish)"),
-        ("en", "Angielski (English)"),
-        ("zh", "Chiński (Chinese)"),
-        ("ja", "Japoński (Japanese)"),
-        ("ko", "Koreański (Korean)"),
-        ("de", "Niemiecki (German)"),
-        ("fr", "Francuski (French)"),
-        ("es", "Hiszpański (Spanish)"),
-        ("it", "Włoski (Italian)"),
-        ("ru", "Rosyjski (Russian)"),
-        ("uk", "Ukraiński (Ukrainian)"),
-        ("pt", "Portugalski (Portuguese)"),
-        ("cs", "Czeski (Czech)"),
-        ("nl", "Holenderski (Dutch)"),
-        ("tr", "Turecki (Turkish)"),
-        ("sv", "Szwedzki (Swedish)"),
-        ("ar", "Arabski (Arabic)"),
-        ("hi", "Hindi"),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

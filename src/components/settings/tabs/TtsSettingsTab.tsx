@@ -49,6 +49,10 @@ import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 
 const GEMINI_VOICE_SUGGESTIONS = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const;
+const GEMINI_TTS_MODEL_SUGGESTIONS = [
+  'gemini-2.5-flash-preview-tts',
+  'gemini-2.5-pro-preview-tts',
+] as const;
 
 export type TtsSettingsSubTab = 'engine' | 'voice' | 'runtime';
 
@@ -112,7 +116,34 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const [customModelInputVisible, setCustomModelInputVisible] = useState(false);
   const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
   const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
+  const [geminiTtsModels, setGeminiTtsModels] = useState<string[]>([]);
+  const [isFetchingGeminiModels, setIsFetchingGeminiModels] = useState(false);
   const refAudioPlayerRef = useRef<HTMLAudioElement | null>(null);
+
+  const handleFetchGeminiTtsModels = async () => {
+    const effectiveKey =
+      formData.tts.gemini_api_key?.trim() ||
+      (formData.llm?.provider_preset?.toLowerCase().includes('gemini')
+        ? formData.llm?.api_key?.trim()
+        : undefined);
+    setIsFetchingGeminiModels(true);
+    try {
+      const models = await api.listGeminiTtsModels(
+        formData.tts.gemini_api_url?.trim() || undefined,
+        effectiveKey || undefined
+      );
+      if (Array.isArray(models) && models.length > 0) {
+        setGeminiTtsModels(models);
+        if (!formData.tts.gemini_model?.trim()) {
+          updateSetting('tts', 'gemini_model', models[0]);
+        }
+      }
+    } catch (err) {
+      logger.warn('TtsSettingsTab', 'Failed to fetch Gemini TTS models', err);
+    } finally {
+      setIsFetchingGeminiModels(false);
+    }
+  };
 
   const mcStatus = useModelCenterEngineStatus(
     formData.tts.active_provider || '',
@@ -528,6 +559,43 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                         placeholder="Gemini API key"
                         className="w-full sm:w-72"
                       />
+                    }
+                  />
+                  <SettingRow
+                    label={t('settings.ttsGeminiModelLabel')}
+                    description={t('settings.ttsGeminiModelDesc')}
+                    control={
+                      <div className="w-full sm:w-72 flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          list="tts-gemini-model-suggestions"
+                          value={formData.tts.gemini_model || 'gemini-2.5-flash-preview-tts'}
+                          onChange={(e) => updateSetting('tts', 'gemini_model', e.target.value)}
+                          placeholder="gemini-2.5-flash-preview-tts"
+                          className="form-input text-xs flex-1 min-w-0 font-mono"
+                        />
+                        <datalist id="tts-gemini-model-suggestions">
+                          {Array.from(
+                            new Set([...GEMINI_TTS_MODEL_SUGGESTIONS, ...geminiTtsModels])
+                          ).map((modelName) => (
+                            <option key={modelName} value={modelName} />
+                          ))}
+                        </datalist>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleFetchGeminiTtsModels();
+                          }}
+                          disabled={!hasGeminiKey || isFetchingGeminiModels}
+                          className="btn-secondary !px-2.5 !py-1.5 shrink-0"
+                          title={t('settings.ttsGeminiFetchModelsTitle')}
+                        >
+                          <RefreshCw
+                            size={13}
+                            className={isFetchingGeminiModels ? 'animate-spin' : ''}
+                          />
+                        </button>
+                      </div>
                     }
                   />
                   <SettingRow

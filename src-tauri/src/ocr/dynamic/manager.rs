@@ -48,15 +48,6 @@ impl DynamicOcrManager {
         self.inner.reload()
     }
 
-    pub async fn recognize(
-        &self,
-        id: &str,
-        image_bytes: &[u8],
-        lang: &str,
-    ) -> Result<String, String> {
-        self.recognize_with_config(id, image_bytes, lang, None).await
-    }
-
     pub async fn recognize_with_config(
         &self,
         id: &str,

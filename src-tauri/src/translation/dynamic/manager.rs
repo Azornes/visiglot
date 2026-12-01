@@ -55,17 +55,6 @@ impl DynamicTranslatorManager {
         self.inner.reload()
     }
 
-    pub async fn translate(
-        &self,
-        id: &str,
-        text: &str,
-        from_lang: &str,
-        to_lang: &str,
-    ) -> Result<String, String> {
-        self.translate_with_config(id, text, from_lang, to_lang, None)
-            .await
-    }
-
     pub async fn translate_with_config(
         &self,
         id: &str,
@@ -114,15 +103,6 @@ pub fn reload_dynamic_translators() -> Result<usize, String> {
 
 pub fn toggle_dynamic_translator(id: &str, enabled: bool) -> Result<bool, String> {
     get_manager().toggle_enabled(id, enabled)
-}
-
-pub async fn translate_dynamic(
-    id: &str,
-    text: &str,
-    from_lang: &str,
-    to_lang: &str,
-) -> Result<String, String> {
-    get_manager().translate(id, text, from_lang, to_lang).await
 }
 
 #[cfg(test)]

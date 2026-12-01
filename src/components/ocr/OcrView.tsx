@@ -33,7 +33,6 @@ import { logger } from '../../services/logger';
 import type {
   AppSettings,
   DynamicExtensionInfo,
-  FullScreenCaptureResult,
   GlossaryEntry,
   HookProcessInfo,
   HookStatus,
@@ -143,10 +142,6 @@ const AntiCheatWarningModal = lazyWithRetry(
 const QuickGlossaryModal = lazyWithRetry(
   () => import('../common/QuickGlossaryModal').then((m) => ({ default: m.QuickGlossaryModal })),
   { label: 'QuickGlossaryModal', reloadPath: '/src/components/common/QuickGlossaryModal.tsx' }
-);
-const ScreenSelectorModal = lazyWithRetry(
-  () => import('./ScreenSelectorModal').then((m) => ({ default: m.ScreenSelectorModal })),
-  { label: 'ScreenSelectorModal', reloadPath: '/src/components/ocr/ScreenSelectorModal.tsx' }
 );
 const SpeechRecordingsModal = lazyWithRetry(
   () => import('./SpeechRecordingsModal').then((m) => ({ default: m.SpeechRecordingsModal })),
@@ -755,8 +750,6 @@ export const OcrView = memo(({
   // Performance metrics (OCR ms & Translation ms)
   const [perfMetrics, setPerfMetrics] = useState<{ ocrMs?: number; transMs?: number } | null>(null);
 
-  // Screen selection state
-  const [captureModalData, setCaptureModalData] = useState<FullScreenCaptureResult | null>(null);
   const [dynamicTranslators, setDynamicTranslators] = useState<DynamicExtensionInfo[]>([]);
   const [dynamicOcrEngines, setDynamicOcrEngines] = useState<DynamicExtensionInfo[]>([]);
   const [nativePlugins, setNativePlugins] = useState<NativePluginInfo[]>([]);
@@ -1188,7 +1181,6 @@ export const OcrView = memo(({
 
   const {
     handleStart,
-    handleRegionSelected,
     handleReRunOcr,
     runTranslation,
     handleTranslateClipboardNow,
@@ -1217,7 +1209,6 @@ export const OcrView = memo(({
     setIsLoading,
     setStatusMessage,
     setPerfMetrics,
-    setCaptureModalData,
     isMultiOcr,
     activeSingleOcrEngine,
     selectedMultiOcrEngines,
@@ -1523,17 +1514,6 @@ export const OcrView = memo(({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Interactive Selection Canvas Modal */}
-      {captureModalData && (
-        <Suspense fallback={null}>
-          <ScreenSelectorModal
-            captureData={captureModalData}
-            onSelect={handleRegionSelected}
-            onCancel={() => setCaptureModalData(null)}
-          />
-        </Suspense>
       )}
 
       {/* Top 3 Cards in High-Density Studio Grid */}

@@ -19,26 +19,6 @@ mod win_capture {
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
         HBITMAP, HDC, SRCCOPY,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-        SM_YVIRTUALSCREEN,
-    };
-
-    pub fn get_virtual_screen_bounds() -> ScreenBounds {
-        unsafe {
-            let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
-            let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-            let width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-            let height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
-            ScreenBounds {
-                x,
-                y,
-                width,
-                height,
-            }
-        }
-    }
 
     pub fn capture_screen_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
         let width = bounds.width;
@@ -142,22 +122,6 @@ mod win_capture {
 
             Ok(img_buf)
         }
-    }
-}
-
-pub fn capture_full_screen() -> Result<(ScreenBounds, Vec<u8>), String> {
-    #[cfg(windows)]
-    {
-        let bounds = win_capture::get_virtual_screen_bounds();
-        let img = win_capture::capture_screen_raw(&bounds)?;
-        let mut bytes: Vec<u8> = Vec::new();
-        img.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?;
-        Ok((bounds, bytes))
-    }
-    #[cfg(not(windows))]
-    {
-        Err("Unsupported platform for screen capture".to_string())
     }
 }
 

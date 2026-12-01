@@ -4,17 +4,11 @@ use crate::ocr::dynamic::{
     toggle_dynamic_ocr_engine as toggle_dyn_ocr, DynamicExtensionInfo,
 };
 use crate::ocr::OcrEngineManager;
-use crate::screen::{capture_full_screen as screen_cap_full, capture_region, ScreenBounds};
+use crate::screen::{capture_region, ScreenBounds};
 use base64::Engine;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Emitter, State};
-
-#[derive(Serialize)]
-pub struct FullScreenCaptureResult {
-    pub bounds: ScreenBounds,
-    pub image_base64: String,
-}
 
 #[derive(Serialize)]
 pub struct OcrResultPayload {
@@ -143,16 +137,6 @@ async fn process_captured_region_ocr(
 
     payload.recognized_text = crate::ocr::clean_ocr_text(&payload.recognized_text, &settings.text_clean);
     Ok(payload)
-}
-
-#[tauri::command]
-pub async fn capture_full_screen() -> Result<FullScreenCaptureResult, String> {
-    let (bounds, bytes) = screen_cap_full()?;
-    let image_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(FullScreenCaptureResult {
-        bounds,
-        image_base64,
-    })
 }
 
 #[tauri::command]
@@ -286,28 +270,6 @@ pub async fn start_interactive_snipping(
     .await?;
 
     Ok(Some(payload))
-}
-
-#[tauri::command]
-pub async fn capture_and_ocr(
-    x1: i32,
-    y1: i32,
-    x2: i32,
-    y2: i32,
-    lang: String,
-    engine: Option<String>,
-    multi_engines: Option<Vec<String>>,
-    settings_state: State<'_, Arc<SettingsManager>>,
-) -> Result<OcrResultPayload, String> {
-    capture_process_and_save_bounds(
-        (x1, y1, x2, y2),
-        &lang,
-        engine,
-        multi_engines,
-        &settings_state,
-        true,
-    )
-    .await
 }
 
 #[tauri::command]

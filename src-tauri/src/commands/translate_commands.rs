@@ -3,7 +3,7 @@ use crate::translation::dynamic::{
     get_dynamic_translators as list_dyn, reload_dynamic_translators as reload_dyn,
     toggle_dynamic_translator as toggle_dyn, DynamicExtensionInfo,
 };
-use crate::translation::{get_available_languages, TranslationManager};
+use crate::translation::TranslationManager;
 use std::sync::Arc;
 use tauri::State;
 
@@ -99,11 +99,6 @@ pub async fn translate_text_multi(
 }
 
 #[tauri::command]
-pub fn get_languages() -> Vec<(&'static str, &'static str)> {
-    get_available_languages()
-}
-
-#[tauri::command]
 pub fn get_dynamic_translators() -> Vec<DynamicExtensionInfo> {
     list_dyn()
 }
@@ -117,12 +112,6 @@ pub fn reload_dynamic_translators() -> Result<Vec<DynamicExtensionInfo>, String>
 #[tauri::command]
 pub fn toggle_dynamic_translator(id: String, enabled: bool) -> Result<bool, String> {
     toggle_dyn(&id, enabled)
-}
-
-#[tauri::command]
-pub async fn trigger_selection_translate_now(app_handle: tauri::AppHandle) -> Result<(), String> {
-    crate::clipboard_watcher::trigger_selection_translate(&app_handle).await;
-    Ok(())
 }
 
 #[tauri::command]
@@ -267,15 +256,6 @@ pub fn resize_game_hud(
         if let (Some(px), Some(py)) = (x, y) {
             let _ = hud.set_position(tauri::PhysicalPosition::new(px, py));
         }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn drag_game_hud(app_handle: tauri::AppHandle) -> Result<(), String> {
-    use tauri::Manager;
-    if let Some(hud) = app_handle.get_webview_window("game-hud") {
-        let _ = hud.start_dragging();
     }
     Ok(())
 }

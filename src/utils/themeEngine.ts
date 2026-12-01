@@ -1,14 +1,10 @@
-import { invoke } from '@tauri-apps/api/core';
+import { api } from '../api/tauri.ts';
 import { configureThemeEngine } from '../shared-ui/utils/themeEngine.ts';
 
 configureThemeEngine({
   exportFilePrefix: 'visiglot',
   syncWindowTheme: (bgColor, textColor, isDark) =>
-    invoke('set_window_theme_color', {
-      bgColor,
-      textColor: textColor ?? null,
-      isDark: isDark ?? null,
-    }),
+    api.setWindowThemeColor({ bgColor, textColor, isDark }),
 });
 
 export {

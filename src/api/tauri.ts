@@ -7,7 +7,6 @@ import type {
   DictationHotkeyActionEvent,
   DictationOverlayStateEvent,
   DynamicExtensionInfo,
-  FullScreenCaptureResult,
   GgufInspectResult,
   GrokWebStatus,
   HookProcessInfo,
@@ -64,30 +63,6 @@ export const api = {
     multiEngines?: string[]
   ): Promise<OcrResultPayload | null> {
     return await invoke<OcrResultPayload | null>('start_interactive_snipping', {
-      lang,
-      engine: engine || null,
-      multiEngines: multiEngines && multiEngines.length > 0 ? multiEngines : null,
-    });
-  },
-
-  async captureFullScreen(): Promise<FullScreenCaptureResult> {
-    return await invoke<FullScreenCaptureResult>('capture_full_screen');
-  },
-
-  async captureAndOcr(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    lang: string = 'auto',
-    engine?: string,
-    multiEngines?: string[]
-  ): Promise<OcrResultPayload> {
-    return await invoke<OcrResultPayload>('capture_and_ocr', {
-      x1,
-      y1,
-      x2,
-      y2,
       lang,
       engine: engine || null,
       multiEngines: multiEngines && multiEngines.length > 0 ? multiEngines : null,
@@ -206,10 +181,6 @@ export const api = {
 
   async stopChromeSpeech(): Promise<void> {
     return await invoke<void>('stop_chrome_speech');
-  },
-
-  async isChromeSpeechAvailable(): Promise<boolean> {
-    return await invoke<boolean>('is_chrome_speech_available');
   },
 
   async transcribeAudio(
@@ -367,21 +338,11 @@ export const api = {
     });
   },
 
-  async isTtsPluginAvailable(pluginId: string): Promise<boolean> {
-    return await invoke<boolean>('is_tts_plugin_available', { pluginId });
-  },
-
   async listGeminiTtsModels(apiUrl?: string, apiKey?: string): Promise<string[]> {
     return await invoke<string[]>('list_gemini_tts_models', {
       apiUrl: apiUrl || null,
       apiKey: apiKey || null,
     });
-  },
-
-  async getRuntimeAsrStatus(
-    backend: 'whisper' | 'qwen3-asr' | 'crisperwhisper'
-  ): Promise<import('../types').AsrStatusResponse> {
-    return await invoke('runtime_asr_status', { backend });
   },
 
   async verifyAudioWithWhisper(
@@ -418,24 +379,12 @@ export const api = {
   },
 
   // Stage 1: Model Center, transcribe.cpp & audio.cpp Commands
-  async listRuntimeModelBackends(): Promise<import('../types').PythonModelBackendInfo[]> {
-    return await invoke('list_runtime_model_backends');
-  },
-
-  async getRuntimeBackendManifest(): Promise<import('../types').BackendManifestItem[]> {
-    return await invoke('runtime_backend_manifest');
-  },
-
   async getRuntimeModelBackendStatus(): Promise<import('../types').PythonBackendRuntimeStatus> {
     return await invoke('runtime_model_backend_status');
   },
 
   async stopModelBackend(): Promise<boolean> {
     return await invoke<boolean>('stop_model_backend');
-  },
-
-  async cancelModelJobs(): Promise<number> {
-    return await invoke<number>('cancel_model_jobs');
   },
 
   async restartModelBackend(): Promise<import('../types').PythonBackendRuntimeStatus> {
@@ -578,14 +527,6 @@ export const api = {
     });
   },
 
-  async getLanguages(): Promise<[string, string][]> {
-    return await invoke<[string, string][]>('get_languages');
-  },
-
-  async triggerSelectionTranslateNow(): Promise<void> {
-    return await invoke<void>('trigger_selection_translate_now');
-  },
-
   async hideQuickPopup(): Promise<void> {
     return await invoke<void>('hide_quick_popup');
   },
@@ -618,10 +559,6 @@ export const api = {
 
   async getGameHudState(): Promise<import('../types').GameHudPayload | null> {
     return await invoke<import('../types').GameHudPayload | null>('get_game_hud_state');
-  },
-
-  async dragGameHud(): Promise<void> {
-    return await invoke<void>('drag_game_hud');
   },
 
   async setGameHudPosition(x: number, y: number): Promise<void> {
@@ -1139,10 +1076,6 @@ export const api = {
     return await invoke<string>('open_logs_folder');
   },
 
-  async getLogsPath(): Promise<string> {
-    return await invoke<string>('get_logs_path');
-  },
-
   async getRecentBackendLogs(lines?: number): Promise<string[]> {
     return await invoke<string[]>('get_recent_backend_logs', { lines: lines || null });
   },
@@ -1182,14 +1115,6 @@ export const api = {
 
   async clearSpeechRecordings(): Promise<void> {
     return await invoke<void>('clear_speech_recordings');
-  },
-
-  async getLastTranscript(): Promise<string | null> {
-    return await invoke<string | null>('get_last_transcript');
-  },
-
-  async repasteLastTranscript(): Promise<string> {
-    return await invoke<string>('repaste_last_transcript');
   },
 
   async readAudioCueDataUrl(filePath: string): Promise<string> {

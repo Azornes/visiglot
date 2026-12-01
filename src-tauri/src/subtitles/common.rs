@@ -40,17 +40,6 @@ pub fn parse_timestamp_to_ms(time_str: &str) -> u64 {
     }
 }
 
-/// Formats milliseconds to SRT timestamp format `HH:MM:SS,mmm`.
-pub fn format_ms_to_srt_time(ms: u64) -> String {
-    let hours = ms / 3_600_000;
-    let rem1 = ms % 3_600_000;
-    let mins = rem1 / 60_000;
-    let rem2 = rem1 % 60_000;
-    let secs = rem2 / 1_000;
-    let millis = rem2 % 1_000;
-    format!("{:02}:{:02}:{:02},{:03}", hours, mins, secs, millis)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,11 +79,5 @@ mod tests {
         assert_eq!(parse_timestamp_to_ms("1:02:03.50"), 3723500);
         assert_eq!(parse_timestamp_to_ms("0:01:20.50"), 80500);
         assert_eq!(parse_timestamp_to_ms("0:00:01.05"), 1050);
-    }
-
-    #[test]
-    fn test_format_ms_to_srt_time() {
-        assert_eq!(format_ms_to_srt_time(3723456), "01:02:03,456");
-        assert_eq!(format_ms_to_srt_time(80000), "00:01:20,000");
     }
 }

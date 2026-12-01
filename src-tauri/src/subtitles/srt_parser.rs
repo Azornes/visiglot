@@ -94,7 +94,6 @@ impl SrtParser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::common::format_ms_to_srt_time;
 
     #[test]
     fn test_parse_srt() {
@@ -113,8 +112,7 @@ mod tests {
         let time_str = "01:02:03,456";
         let ms = parse_timestamp_to_ms(time_str);
         assert_eq!(ms, (1 * 3600 + 2 * 60 + 3) * 1000 + 456);
-        let back = format_ms_to_srt_time(ms);
-        assert_eq!(back, "01:02:03,456");
+        assert_eq!(format_srt_export_time("1:02:03.456"), "01:02:03,456");
     }
 
     #[test]

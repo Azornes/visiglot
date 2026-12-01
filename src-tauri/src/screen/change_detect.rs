@@ -36,34 +36,6 @@ pub fn dhash_hamming_distance(a: u64, b: u64) -> u32 {
     (a ^ b).count_ones()
 }
 
-/// Computes normalized mean absolute luminance change in [0.0, 1.0] across an 8x8 sample grid.
-pub fn compute_rgba_luma_delta(
-    rgba_a: &[u8],
-    rgba_b: &[u8],
-    width: u32,
-    height: u32,
-) -> f32 {
-    let expected = width as usize * height as usize * 4;
-    if width == 0 || height == 0 || rgba_a.len() < expected || rgba_b.len() < expected {
-        return 1.0;
-    }
-
-    let mut diff_sum: u32 = 0;
-    let samples = 64u32;
-
-    for gy in 0..8u32 {
-        let py = ((gy * height) / 8).min(height - 1);
-        for gx in 0..8u32 {
-            let px = ((gx * width) / 8).min(width - 1);
-            let la = sample_luma(rgba_a, width, px, py);
-            let lb = sample_luma(rgba_b, width, px, py);
-            diff_sum += la.abs_diff(lb) as u32;
-        }
-    }
-
-    (diff_sum as f32) / ((samples * 255) as f32)
-}
-
 #[inline]
 fn sample_luma(rgba: &[u8], width: u32, x: u32, y: u32) -> u8 {
     let idx = ((y as usize) * (width as usize) + (x as usize)) * 4;
@@ -328,8 +300,9 @@ mod tests {
         }
         let h1 = compute_rgba_dhash(&frame, 16, 16);
         let h2 = compute_rgba_dhash(&frame, 16, 16);
+        let g1 = sample_luma_grid(&frame, 16, 16);
         assert_eq!(dhash_hamming_distance(h1, h2), 0);
-        assert_eq!(compute_rgba_luma_delta(&frame, &frame, 16, 16), 0.0);
+        assert_eq!(grid_luma_delta(&g1, &g1), 0.0);
         assert!(!has_significant_visual_change(h1, h2, 0.0, 4, 0.04));
     }
 
@@ -348,7 +321,9 @@ mod tests {
         }
         let ha = compute_rgba_dhash(&frame_a, 16, 16);
         let hb = compute_rgba_dhash(&frame_b, 16, 16);
-        let delta = compute_rgba_luma_delta(&frame_a, &frame_b, 16, 16);
+        let ga = sample_luma_grid(&frame_a, 16, 16);
+        let gb = sample_luma_grid(&frame_b, 16, 16);
+        let delta = grid_luma_delta(&ga, &gb);
         assert!(dhash_hamming_distance(ha, hb) > 16);
         assert!(delta > 0.3);
         assert!(has_significant_visual_change(ha, hb, delta, 4, 0.04));

@@ -279,21 +279,6 @@ impl NativeHfDownloadManager {
         }
         Ok(true)
     }
-
-    pub fn cancel_all(&self) -> usize {
-        let Ok(mut guard) = self.jobs.lock() else {
-            return 0;
-        };
-        let mut count = 0usize;
-        for record in guard.values_mut() {
-            if matches!(record.status.status.as_str(), "queued" | "running" | "downloading") {
-                record.cancel.store(true, Ordering::Relaxed);
-                record.status.status = "cancelled".to_string();
-                count += 1;
-            }
-        }
-        count
-    }
 }
 
 enum DownloadFailure {

@@ -6,10 +6,9 @@ use serde::Deserialize;
 
 use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
 use super::{
-    ModelInventoryRequest, PythonBackendManifestItem, PythonBackendRuntimeStatus,
-    PythonLoadedModelInfo, PythonModelBackendInfo, PythonModelCacheEntry,
-    PythonModelCacheSummary, PythonModelCatalogItem, PythonModelInventoryItem,
-    PythonModelOperationResult,
+    ModelInventoryRequest, PythonBackendRuntimeStatus, PythonLoadedModelInfo,
+    PythonModelBackendInfo, PythonModelCacheEntry, PythonModelCacheSummary,
+    PythonModelCatalogItem, PythonModelInventoryItem, PythonModelOperationResult,
 };
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../catalog.json");
@@ -64,8 +63,6 @@ pub struct GgufDownloadSpec {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CatalogBackendMeta {
-    #[serde(default)]
-    display_name: Option<String>,
     #[serde(default)]
     capabilities: Vec<String>,
     #[serde(default)]
@@ -844,45 +841,6 @@ pub fn native_backend_list(
                     transcribe_installed,
                 ),
                 cuda: cuda_available,
-                backend,
-            }
-        })
-        .collect()
-}
-
-pub fn native_backend_manifest(
-    audiocpp_installed: bool,
-    transcribe_installed: bool,
-    cuda_available: bool,
-) -> Vec<PythonBackendManifestItem> {
-    let catalog = load_catalog();
-    let mut keys: Vec<String> = catalog.backends.keys().cloned().collect();
-    keys.sort();
-    keys.into_iter()
-        .map(|backend| {
-            let meta = &catalog.backends[&backend];
-            let runtime = meta
-                .runtime
-                .clone()
-                .unwrap_or_else(|| "audiocpp".to_string());
-            let display_name = meta
-                .display_name
-                .clone()
-                .unwrap_or_else(|| backend.clone());
-            let model_count = catalog.models.get(&backend).map(|v| v.len()).unwrap_or(0);
-            PythonBackendManifestItem {
-                display_name,
-                external: runtime == "remote-api",
-                runtime,
-                capabilities: meta.capabilities.clone(),
-                package: default_package_for_backend(&catalog, &backend),
-                available: is_backend_runtime_available(
-                    &backend,
-                    audiocpp_installed,
-                    transcribe_installed,
-                ),
-                cuda: cuda_available,
-                model_count,
                 backend,
             }
         })

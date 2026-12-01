@@ -43,7 +43,6 @@ import type {
   AppSettings,
   ClipboardCapturedPayload,
   DetectedLine,
-  FullScreenCaptureResult,
   GlossaryEntry,
   MultiOcrResult,
   MultiTranslationResult,
@@ -63,7 +62,6 @@ export interface UseOcrCapturePipelineParams {
   setIsLoading: Dispatch<SetStateAction<boolean>>;
   setStatusMessage: (msg: string) => void;
   setPerfMetrics: Dispatch<SetStateAction<{ ocrMs?: number; transMs?: number } | null>>;
-  setCaptureModalData: Dispatch<SetStateAction<FullScreenCaptureResult | null>>;
   isMultiOcr: boolean;
   activeSingleOcrEngine: string;
   selectedMultiOcrEngines: string[];
@@ -90,7 +88,6 @@ export function useOcrCapturePipeline({
   setIsLoading,
   setStatusMessage,
   setPerfMetrics,
-  setCaptureModalData,
   isMultiOcr,
   activeSingleOcrEngine,
   selectedMultiOcrEngines,
@@ -765,58 +762,6 @@ export function useOcrCapturePipeline({
     });
   };
 
-  const handleRegionSelected = async (x1: number, y1: number, x2: number, y2: number) => {
-    setCaptureModalData(null);
-
-    await enqueueTask('ocr_capture', t('ocr.taskLabelRegionOcr'), async () => {
-      setIsLoading(true);
-      setStatusMessage(t('ocr.statusRecognizingOcr'));
-
-      setHudCoords({
-        x: Math.min(x1, x2),
-        y: Math.min(y1, y2),
-        width: Math.abs(x2 - x1),
-        height: Math.abs(y2 - y1),
-      });
-
-      const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
-      const multiEnginesParam = isMultiOcr
-        ? selectedMultiOcrEngines.length > 0
-          ? selectedMultiOcrEngines
-          : ['windows_ocr', 'google_free', 'rapid_ocr']
-        : undefined;
-
-      const t0 = performance.now();
-      try {
-        const res = await api.captureAndOcr(
-          x1,
-          y1,
-          x2,
-          y2,
-          settings.translation.source_language,
-          engineParam,
-          multiEnginesParam
-        );
-        soundEffects.playShutterSound();
-        const ocrMs = Math.round(performance.now() - t0);
-        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-        await handleOcrResult(
-          res.recognized_text,
-          res.image_base64,
-          ocrMs,
-          res.multi_results,
-          res.bounds,
-          res.lines,
-          res.color_profile
-        );
-      } catch (err: unknown) {
-        setStatusMessage(t('ocr.statusOcrError', { error: String(err) }));
-      } finally {
-        setIsLoading(false);
-      }
-    });
-  };
-
   const handleReRunOcr = async () => {
     if (!lastCapturedImage) {
       await handleStart();
@@ -1093,7 +1038,6 @@ export function useOcrCapturePipeline({
 
   return {
     handleStart,
-    handleRegionSelected,
     handleOcrResult,
     handleReRunOcr,
     executeTranslation,

@@ -336,14 +336,6 @@ function scoreLineFeatures(o: SubtitleLineFeatures, t: SubtitleLineFeatures): nu
   return score;
 }
 
-/**
- * Heuristically scores similarity and likelihood that a translation line corresponds
- * to a given original line based on punctuation symmetry, numbers, length correlation, and Latin tokens.
- */
-export function scoreSubtitlePair(orig: string, trans: string): number {
-  return scoreLineFeatures(extractLineFeatures(orig), extractLineFeatures(trans));
-}
-
 const TRACE_DIAG = 0;
 const TRACE_UP = 1;
 const TRACE_LEFT = 2;
@@ -472,17 +464,6 @@ export function alignSubtitleSequences(
     driftPoints,
     hasGapsInserted: driftPoints.length > 0,
   };
-}
-
-/**
- * Detects probable drift points between originals and translations without modifying inputs.
- */
-export function detectSequenceDrift(
-  originals: string[],
-  translations: string[]
-): SequenceDriftPoint[] {
-  const result = alignSubtitleSequences(originals, translations);
-  return result.driftPoints;
 }
 
 /**
