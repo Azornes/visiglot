@@ -664,9 +664,27 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
               formData={formData}
               readiness={detailConfigMeta.readiness}
               onJumpToConfig={() => {
-                document
-                  .getElementById('plugin-config-section')
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                const target = document.getElementById('plugin-config-section');
+                if (!target) return;
+                let parent: HTMLElement | null = target.parentElement;
+                while (parent) {
+                  const style = window.getComputedStyle(parent);
+                  if (
+                    (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+                    parent.scrollHeight > parent.clientHeight
+                  ) {
+                    const parentRect = parent.getBoundingClientRect();
+                    const targetRect = target.getBoundingClientRect();
+                    const nextTop =
+                      parent.scrollTop + (targetRect.top - parentRect.top) - 16;
+                    parent.scrollTo({
+                      top: Math.max(0, nextTop),
+                      behavior: 'smooth',
+                    });
+                    return;
+                  }
+                  parent = parent.parentElement;
+                }
               }}
               onDownloadModel={onDownloadModel}
               isDownloadingModel={
