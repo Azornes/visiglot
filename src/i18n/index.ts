@@ -1,6 +1,5 @@
 import i18n from 'i18next';
 import {
-  buildMergedLocaleResources,
   createSharedI18n,
   deepMergeTranslations,
   sharedLocales,
@@ -28,8 +27,6 @@ const inflightLocaleLoads = new Map<LazyLocale, Promise<void>>();
 const initialAppLocales: Partial<Record<SupportedLocale, TranslationDictionary>> = {
   en: enAppTranslations as TranslationDictionary,
 };
-
-export const resources = buildMergedLocaleResources(sharedLocales, initialAppLocales);
 
 /**
  * Dynamically loads and merges the app-specific dictionary for non-English locales.

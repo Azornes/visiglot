@@ -343,35 +343,6 @@ fn urlencoding_encode(s: &str) -> String {
     out
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DetectedWord {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub confidence: Option<f32>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DetectedLine {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub confidence: Option<f32>,
-    pub words: Vec<DetectedWord>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OcrStructuredResult {
-    pub text: String,
-    pub lines: Vec<DetectedLine>,
-}
-
 fn parse_vision_response(data: &Value) -> OcrStructuredResult {
     let mut full_text = String::new();
     let mut lines = Vec::new();
@@ -404,14 +375,12 @@ fn parse_vision_response(data: &Value) -> OcrStructuredResult {
                             y,
                             width,
                             height,
-                            confidence: None,
                             words: vec![DetectedWord {
                                 text: w.to_string(),
                                 x,
                                 y,
                                 width,
                                 height,
-                                confidence: None,
                             }],
                         });
                     }
