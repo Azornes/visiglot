@@ -1,37 +1,19 @@
-use crate::dynamic_extensions::{
-    default_extensions_dir as resolve_default_dir,
-    DynamicExtensionInfo, DynamicExtensionManager, LoadedDynamicExtension,
-};
+use crate::dynamic_extensions::LoadedDynamicExtension;
 use super::engine::DynamicOcrScriptEngine;
 use base64::Engine;
-use std::ops::Deref;
-use std::path::PathBuf;
-use std::sync::OnceLock;
 
-pub struct DynamicOcrManager {
-    inner: DynamicExtensionManager<DynamicOcrScriptEngine>,
-}
-
-impl Deref for DynamicOcrManager {
-    type Target = DynamicExtensionManager<DynamicOcrScriptEngine>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-static MANAGER: OnceLock<DynamicOcrManager> = OnceLock::new();
-
-pub fn default_extensions_dir() -> PathBuf {
-    resolve_default_dir("ocr")
-}
+crate::define_dynamic_extension_manager!(
+    manager = DynamicOcrManager,
+    engine = DynamicOcrScriptEngine,
+    category = "ocr",
+    timeout_secs = 30,
+    init_err = "Inicjalizacja DynamicOcrManager nie powiodła się",
+    list_fn = get_dynamic_ocr_engines,
+    reload_fn = reload_dynamic_ocr_engines,
+    toggle_fn = toggle_dynamic_ocr_engine,
+);
 
 impl DynamicOcrManager {
-    pub fn init_with_dir(dir: PathBuf) -> Result<Self, String> {
-        let inner = DynamicExtensionManager::init_with_dir("ocr", dir, 30)?;
-        Ok(Self { inner })
-    }
-
     pub async fn recognize_with_config(
         &self,
         id: &str,
@@ -81,28 +63,8 @@ pub fn prepare_image_for_ocr(image_bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(image_bytes)
 }
 
-pub fn get_manager() -> &'static DynamicOcrManager {
-    MANAGER.get_or_init(|| {
-        let dir = default_extensions_dir();
-        DynamicOcrManager::init_with_dir(dir)
-            .expect("Inicjalizacja DynamicOcrManager nie powiodła się")
-    })
-}
-
-pub fn get_dynamic_ocr_engines() -> Vec<DynamicExtensionInfo> {
-    get_manager().list()
-}
-
 pub fn get_dynamic_ocr_providers() -> Vec<LoadedDynamicExtension> {
     get_manager().get_enabled_providers()
-}
-
-pub fn reload_dynamic_ocr_engines() -> Result<usize, String> {
-    get_manager().reload()
-}
-
-pub fn toggle_dynamic_ocr_engine(id: &str, enabled: bool) -> Result<bool, String> {
-    get_manager().toggle_enabled(id, enabled)
 }
 
 #[cfg(test)]

@@ -91,6 +91,70 @@ impl<E: Default> DynamicExtensionManager<E> {
     }
 }
 
+/// Generates the singleton wrapper, `Deref`, `init_with_dir`, `get_manager`, and
+/// standard `list` / `reload` / `toggle` accessors for a dynamic extension category.
+#[macro_export]
+macro_rules! define_dynamic_extension_manager {
+    (
+        manager = $mgr:ident,
+        engine = $eng:ty,
+        category = $cat:literal,
+        timeout_secs = $timeout:expr,
+        init_err = $init_err:literal,
+        list_fn = $list_fn:ident,
+        reload_fn = $reload_fn:ident,
+        toggle_fn = $toggle_fn:ident $(,)?
+    ) => {
+        pub struct $mgr {
+            inner: $crate::dynamic_extensions::DynamicExtensionManager<$eng>,
+        }
+
+        impl ::std::ops::Deref for $mgr {
+            type Target = $crate::dynamic_extensions::DynamicExtensionManager<$eng>;
+
+            fn deref(&self) -> &Self::Target {
+                &self.inner
+            }
+        }
+
+        static MANAGER: ::std::sync::OnceLock<$mgr> = ::std::sync::OnceLock::new();
+
+        pub fn default_extensions_dir() -> ::std::path::PathBuf {
+            $crate::dynamic_extensions::default_extensions_dir($cat)
+        }
+
+        impl $mgr {
+            pub fn init_with_dir(dir: ::std::path::PathBuf) -> Result<Self, String> {
+                let inner = $crate::dynamic_extensions::DynamicExtensionManager::init_with_dir(
+                    $cat,
+                    dir,
+                    $timeout,
+                )?;
+                Ok(Self { inner })
+            }
+        }
+
+        pub fn get_manager() -> &'static $mgr {
+            MANAGER.get_or_init(|| {
+                let dir = default_extensions_dir();
+                $mgr::init_with_dir(dir).expect($init_err)
+            })
+        }
+
+        pub fn $list_fn() -> Vec<$crate::dynamic_extensions::DynamicExtensionInfo> {
+            get_manager().list()
+        }
+
+        pub fn $reload_fn() -> Result<usize, String> {
+            get_manager().reload()
+        }
+
+        pub fn $toggle_fn(id: &str, enabled: bool) -> Result<bool, String> {
+            get_manager().toggle_enabled(id, enabled)
+        }
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
