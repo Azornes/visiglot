@@ -4,17 +4,17 @@ use crate::audiocpp::AudioCppState;
 use crate::commands::runtime_commands::resolve_audiocpp_runtime_env;
 use crate::config::{AppSettings, SettingsManager};
 use crate::gemini_api::GeminiApiClient;
-use crate::plugins::get_native_plugin_manager;
+use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
 use crate::runtime_models::{FishReferenceInput, TtsSynthesisOptions};
 use crate::speech::transcribe_worker::get_transcribe_supervisor;
-use abi_stable::std_types::{RResult, RStr};
+use abi_stable::std_types::RStr;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+pub use ocr_translator_sdk::tts::TtsAudioResponse;
 use ocr_translator_sdk::{
     build_openai_tts_payload, resolve_http_tts_params, run_piper_cli_synthesis,
     HttpTtsEngineConfig, HttpTtsProviderKind, PiperCliSynthesisOutcome,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
@@ -25,34 +25,52 @@ pub(crate) mod postprocess;
 pub(crate) mod prompt;
 pub(crate) mod segments;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TtsAudioResult {
-    pub audio_base64: String,
-    pub format: String,
-    pub sample_rate: u32,
-    pub channels: u16,
-    #[serde(default)]
-    pub message: Option<String>,
-}
-
 pub fn try_synthesize_with_piper_cli(
     text: &str,
     voice: &str,
     piper_dir: &str,
-) -> Option<TtsAudioResult> {
+) -> Option<TtsAudioResponse> {
     let PiperCliSynthesisOutcome::Synthesized(wav_bytes) =
         run_piper_cli_synthesis(text, voice, piper_dir, dirs::data_local_dir().as_deref())
     else {
         return None;
     };
     let b64 = STANDARD.encode(&wav_bytes);
-    Some(TtsAudioResult {
+    Some(TtsAudioResponse {
         audio_base64: b64,
         format: "wav".to_string(),
         sample_rate: 22050,
         channels: 1,
         message: None,
     })
+}
+
+fn parse_native_tts_output(raw: &str) -> TtsAudioResponse {
+    serde_json::from_str::<TtsAudioResponse>(raw).unwrap_or_else(|_| TtsAudioResponse {
+        audio_base64: raw.to_string(),
+        format: "wav".to_string(),
+        sample_rate: 22050,
+        channels: 1,
+        message: None,
+    })
+}
+
+async fn try_piper_cli_fallback(
+    plugin_key: &str,
+    text: &str,
+    voice: &str,
+    piper_dir: &str,
+) -> Option<TtsAudioResponse> {
+    if plugin_key != "piper_tts" {
+        return None;
+    }
+    let text = text.to_string();
+    let voice = voice.to_string();
+    let piper_dir = piper_dir.to_string();
+    tokio::task::spawn_blocking(move || try_synthesize_with_piper_cli(&text, &voice, &piper_dir))
+        .await
+        .ok()
+        .flatten()
 }
 
 pub struct TtsManager {
@@ -87,7 +105,7 @@ impl TtsManager {
         override_provider: Option<&str>,
         override_voice: Option<&str>,
         override_speed: Option<f32>,
-    ) -> Result<TtsAudioResult, String> {
+    ) -> Result<TtsAudioResponse, String> {
         self.synthesize_with_options(
             text,
             lang,
@@ -107,7 +125,7 @@ impl TtsManager {
         override_voice: Option<&str>,
         override_speed: Option<f32>,
         extra_options: Option<TtsSynthesisOptions>,
-    ) -> Result<TtsAudioResult, String> {
+    ) -> Result<TtsAudioResponse, String> {
         let trimmed_text = text.trim();
         if trimmed_text.is_empty() {
             return Err("Tekst do syntezy mowy jest pusty".to_string());
@@ -130,7 +148,7 @@ impl TtsManager {
 
         // 1. Web Speech API (WebView2 / JS execution)
         if provider == "web_speech" {
-            return Ok(TtsAudioResult {
+            return Ok(TtsAudioResponse {
                 audio_base64: String::new(),
                 format: "web_speech".to_string(),
                 sample_rate: 24000,
@@ -238,7 +256,7 @@ impl TtsManager {
         voice: &str,
         app_settings: &AppSettings,
         extra_options: Option<TtsSynthesisOptions>,
-    ) -> Result<TtsAudioResult, String> {
+    ) -> Result<TtsAudioResponse, String> {
         let tts_cfg = &app_settings.tts;
         let mut opts = extra_options.unwrap_or_default();
 
@@ -416,7 +434,7 @@ impl TtsManager {
             )
             .await?;
             let wav_bytes = encode_pcm_s16le_wav_bytes(&pcm_bytes, sample_rate)?;
-            return Ok(TtsAudioResult {
+            return Ok(TtsAudioResponse {
                 audio_base64: STANDARD.encode(&wav_bytes),
                 format: "wav".to_string(),
                 sample_rate,
@@ -576,7 +594,7 @@ impl TtsManager {
         .map_err(|e| format!("audio.cpp task error: {e}"))??;
 
         let wav = encode_pcm_s16le_wav_bytes(&pcm, sample_rate)?;
-        Ok(TtsAudioResult {
+        Ok(TtsAudioResponse {
             audio_base64: STANDARD.encode(&wav),
             format: "wav".to_string(),
             sample_rate,
@@ -591,7 +609,7 @@ impl TtsManager {
         api_url: &str,
         api_key: &str,
         opts: &TtsSynthesisOptions,
-    ) -> Result<TtsAudioResult, String> {
+    ) -> Result<TtsAudioResponse, String> {
         let base_url = if api_url.trim().is_empty() {
             "http://127.0.0.1:8080"
         } else {
@@ -689,7 +707,7 @@ impl TtsManager {
         } else {
             encode_pcm_s16le_wav_bytes(&bytes, sample_rate)?
         };
-        Ok(TtsAudioResult {
+        Ok(TtsAudioResponse {
             audio_base64: STANDARD.encode(&wav),
             format: "wav".to_string(),
             sample_rate,
@@ -747,7 +765,7 @@ impl TtsManager {
         speed: f32,
         app_settings: &AppSettings,
         try_piper_cli_first: bool,
-    ) -> Result<TtsAudioResult, String> {
+    ) -> Result<TtsAudioResponse, String> {
         let tts_cfg = &app_settings.tts;
         let text_owned = trimmed_text.to_string();
         let lang_owned = lang.to_string();
@@ -779,77 +797,76 @@ impl TtsManager {
             .to_string_lossy()
             .to_string()
         };
-        let openai_key = http_cfg.openai_api_key;
-        let openai_model = http_cfg.openai_model;
-        let openai_voice = http_cfg.openai_voice;
-        let custom_endpoint = http_cfg.custom_endpoint;
-        let custom_model = http_cfg.custom_model;
 
-        tokio::task::spawn_blocking(move || {
-            if try_piper_cli_first && plugin_key == "piper_tts" {
-                if let Some(cli_res) = try_synthesize_with_piper_cli(&text_owned, &voice_owned, &piper_dir) {
+        if try_piper_cli_first {
+            if let Some(cli_res) =
+                try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir).await
+            {
+                return Ok(cli_res);
+            }
+        }
+
+        let config_json = serde_json::json!({
+            "voice": voice_owned,
+            "speed": speed,
+            "piper_models_dir": piper_dir,
+            "model_tier": pocket_tier,
+            "pocket_models_dir": pocket_dir,
+            "openai_api_key": http_cfg.openai_api_key,
+            "openai_model": http_cfg.openai_model,
+            "openai_voice": http_cfg.openai_voice,
+            "custom_endpoint": http_cfg.custom_endpoint,
+            "custom_model": http_cfg.custom_model,
+        })
+        .to_string();
+
+        let (t_exec, l_exec, v_exec) = (text_owned.clone(), lang_owned, voice_owned.clone());
+        let not_found_prefix = "Nie znaleziono wtyczki syntezy mowy (TTS)";
+        match run_native_plugin_task(
+            plugin_key.clone(),
+            config_json,
+            not_found_prefix,
+            "Błąd zadania syntezy mowy",
+            |mgr, id| mgr.create_tts(id),
+            |engine, cfg| engine.init(cfg),
+            move |engine| {
+                Ok(engine.synthesize(
+                    RStr::from(t_exec.as_str()),
+                    RStr::from(l_exec.as_str()),
+                    RStr::from(v_exec.as_str()),
+                ))
+            },
+        )
+        .await
+        {
+            Ok(json_str) => {
+                let resp = parse_native_tts_output(&json_str);
+                if resp.audio_base64.trim().is_empty() {
+                    if let Some(cli_res) =
+                        try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir)
+                            .await
+                    {
+                        return Ok(cli_res);
+                    }
+                }
+                Ok(resp)
+            }
+            Err(err) => {
+                if err.starts_with(not_found_prefix) {
+                    return Err(format!(
+                        "Wtyczka syntezy mowy (TTS) '{}' nie została znaleziona w folderze plugins/",
+                        plugin_key
+                    ));
+                }
+                if let Some(cli_res) =
+                    try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir)
+                        .await
+                {
                     return Ok(cli_res);
                 }
+                Err(format!("Błąd syntezy mowy wtyczki '{}': {}", plugin_key, err))
             }
-
-            let mgr = get_native_plugin_manager();
-            let mut engine = mgr.create_tts(&plugin_key).ok_or_else(|| {
-                format!("Wtyczka syntezy mowy (TTS) '{}' nie została znaleziona w folderze plugins/", plugin_key)
-            })?;
-
-            let config_json = serde_json::json!({
-                "voice": voice_owned,
-                "speed": speed,
-                "piper_models_dir": piper_dir,
-                "model_tier": pocket_tier,
-                "pocket_models_dir": pocket_dir,
-                "openai_api_key": openai_key,
-                "openai_model": openai_model,
-                "openai_voice": openai_voice,
-                "custom_endpoint": custom_endpoint,
-                "custom_model": custom_model,
-            })
-            .to_string();
-
-            let _ = engine.init(RStr::from(config_json.as_str()));
-
-            let result = engine.synthesize(
-                RStr::from(text_owned.as_str()),
-                RStr::from(lang_owned.as_str()),
-                RStr::from(voice_owned.as_str()),
-            );
-
-            match result {
-                RResult::ROk(json_str) => {
-                    if let Ok(resp) = serde_json::from_str::<TtsAudioResult>(json_str.as_str()) {
-                        if resp.audio_base64.trim().is_empty() && plugin_key == "piper_tts" {
-                            if let Some(cli_res) = try_synthesize_with_piper_cli(&text_owned, &voice_owned, &piper_dir) {
-                                return Ok(cli_res);
-                            }
-                        }
-                        Ok(resp)
-                    } else {
-                        Ok(TtsAudioResult {
-                            audio_base64: json_str.as_str().to_string(),
-                            format: "wav".to_string(),
-                            sample_rate: 22050,
-                            channels: 1,
-                            message: None,
-                        })
-                    }
-                }
-                RResult::RErr(err) => {
-                    if plugin_key == "piper_tts" {
-                        if let Some(cli_res) = try_synthesize_with_piper_cli(&text_owned, &voice_owned, &piper_dir) {
-                            return Ok(cli_res);
-                        }
-                    }
-                    Err(format!("Błąd syntezy mowy wtyczki '{}': {}", plugin_key, err))
-                }
-            }
-        })
-        .await
-        .map_err(|e| format!("Błąd zadania syntezy mowy: {}", e))?
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -863,7 +880,7 @@ impl TtsManager {
         speed: f32,
         provider_label: &str,
         endpoint_label: Option<&str>,
-    ) -> Result<TtsAudioResult, String> {
+    ) -> Result<TtsAudioResponse, String> {
         let request_payload = build_openai_tts_payload(model, text, voice, speed);
         let mut req = self
             .http_client
@@ -896,7 +913,7 @@ impl TtsManager {
             .await
             .map_err(|e| format!("Błąd odczytu strumienia audio ({}): {}", provider_label, e))?;
 
-        Ok(TtsAudioResult {
+        Ok(TtsAudioResponse {
             audio_base64: STANDARD.encode(&bytes),
             format: "mp3".to_string(),
             sample_rate: 24000,
@@ -1056,6 +1073,24 @@ mod tests {
         );
         assert!(res.is_none());
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn parse_native_tts_output_supports_json_and_raw_base64_fallback() {
+        let json_payload = r#"{"format":"mp3","sample_rate":24000,"channels":1,"audio_base64":"QUJD","message":"ok"}"#;
+        let parsed = super::parse_native_tts_output(json_payload);
+        assert_eq!(parsed.format, "mp3");
+        assert_eq!(parsed.sample_rate, 24000);
+        assert_eq!(parsed.channels, 1);
+        assert_eq!(parsed.audio_base64, "QUJD");
+        assert_eq!(parsed.message.as_deref(), Some("ok"));
+
+        let raw_b64 = super::parse_native_tts_output("UklGRg==");
+        assert_eq!(raw_b64.format, "wav");
+        assert_eq!(raw_b64.sample_rate, 22050);
+        assert_eq!(raw_b64.channels, 1);
+        assert_eq!(raw_b64.audio_base64, "UklGRg==");
+        assert!(raw_b64.message.is_none());
     }
 }
 
