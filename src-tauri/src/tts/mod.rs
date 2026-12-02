@@ -38,7 +38,6 @@ pub fn try_synthesize_with_piper_cli(
     piper_dir: &str,
 ) -> Option<TtsAudioResult> {
     use base64::Engine;
-    use std::io::Write;
     use std::path::PathBuf;
 
     let dir = if !piper_dir.trim().is_empty() {
@@ -63,45 +62,18 @@ pub fn try_synthesize_with_piper_cli(
         return None;
     }
 
-    let piper_exe = crate::commands::find_piper_exe(&dir)?;
-    let temp_wav = std::env::temp_dir().join(format!("visiglot_piper_{}.wav", uuid::Uuid::new_v4()));
-
-    let mut cmd = crate::runtime_utils::background_path_command(&piper_exe);
-    cmd.args([
-        "-m",
-        onnx_path.to_str()?,
-        "-c",
-        json_path.to_str()?,
-        "-f",
-        temp_wav.to_str()?,
-    ]);
-
-    cmd.stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped());
-
-    let mut child = cmd.spawn().ok()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(text.as_bytes());
-    }
-
-    let output = child.wait_with_output().ok()?;
-    if output.status.success() && temp_wav.is_file() {
-        if let Ok(wav_bytes) = std::fs::read(&temp_wav) {
-            let _ = std::fs::remove_file(&temp_wav);
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
-            return Some(TtsAudioResult {
-                audio_base64: b64,
-                format: "wav".to_string(),
-                sample_rate: 22050,
-                channels: 1,
-                message: None,
-            });
-        }
-    }
-
-    let _ = std::fs::remove_file(&temp_wav);
-    None
+    let piper_exe = ocr_translator_sdk::find_piper_exe(&dir, None)?;
+    let wav_bytes =
+        ocr_translator_sdk::synthesize_piper_cli_to_wav_bytes(&piper_exe, &onnx_path, &json_path, text)
+            .ok()?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
+    Some(TtsAudioResult {
+        audio_base64: b64,
+        format: "wav".to_string(),
+        sample_rate: 22050,
+        channels: 1,
+        message: None,
+    })
 }
 
 pub struct TtsManager {
@@ -1137,6 +1109,19 @@ mod tests {
         let minimal = super::build_gemini_tts_payload("Hi", "Puck", Some(" "), Some(f32::NAN));
         assert!(minimal["generationConfig"]["speechConfig"].get("languageCode").is_none());
         assert!(minimal["generationConfig"].get("temperature").is_none());
+    }
+
+    #[test]
+    fn try_synthesize_with_piper_cli_returns_none_when_model_missing() {
+        let tmp_dir = std::env::temp_dir().join(format!("visiglot_piper_cli_miss_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let res = try_synthesize_with_piper_cli(
+            "Hello",
+            "missing_voice",
+            &tmp_dir.to_string_lossy(),
+        );
+        assert!(res.is_none());
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }
 

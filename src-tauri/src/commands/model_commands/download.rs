@@ -11,7 +11,7 @@ use super::downloader::{
 use super::integrity::{read_sidecar_sha256, verify_file_sha256};
 use super::status::check_model_status_impl;
 use super::types::{
-    find_piper_exe, parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir,
+    parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir,
     resolve_opus_pair, sync_ocr_exe_path_in_settings, CactusModelSpec, ModelStatus,
     MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
@@ -238,7 +238,7 @@ pub(super) async fn download_model_impl(
             download_file_with_progress(client, &onnx_url, &target_onnx, &engine, &voice, &app_handle).await?;
 
             // 3. Ensure Piper Windows executable is present
-            if find_piper_exe(&dir).is_none() {
+            if ocr_translator_sdk::find_piper_exe(&dir, None).is_none() {
                 let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: &voice };
                 emit_progress(&meta, "piper_windows_amd64.zip", 0, 0, 0.0, "downloading", None);
 

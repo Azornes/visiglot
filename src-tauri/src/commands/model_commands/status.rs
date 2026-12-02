@@ -3,7 +3,7 @@ use crate::ocr::tool_detection::{
     find_capture2text_exe, find_tesseract_exe, to_clean_abs_path,
 };
 use super::types::{
-    calculate_tool_size, check_file_info, find_piper_exe, resolve_cactus_paths,
+    calculate_tool_size, check_file_info, resolve_cactus_paths,
     resolve_engine_models_dir, resolve_opus_pair, CactusModelSpec, ModelFileInfo, ModelStatus,
     MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
@@ -97,7 +97,7 @@ pub(super) fn check_model_status_impl(
             let f2 = check_file_info(&dir.join(&json_name));
 
             let total_size = f1.size_bytes.unwrap_or(0) + f2.size_bytes.unwrap_or(0);
-            let binary = find_piper_exe(&dir);
+            let binary = ocr_translator_sdk::find_piper_exe(&dir, None);
 
             Ok(ModelStatus {
                 engine,

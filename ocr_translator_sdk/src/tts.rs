@@ -1,4 +1,125 @@
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static PIPER_TEMP_WAV_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn unique_piper_temp_wav_path() -> PathBuf {
+    let seq = PIPER_TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!(
+        "visiglot_piper_{}_{}_{}.wav",
+        std::process::id(),
+        nanos,
+        seq
+    ))
+}
+
+/// Locates `piper.exe` inside `models_dir`, standard subdirectories, optional local app data, or `PATH`.
+pub fn find_piper_exe(models_dir: &Path, local_data_dir: Option<&Path>) -> Option<PathBuf> {
+    let mut candidates = vec![
+        models_dir.join("piper.exe"),
+        models_dir.join("piper").join("piper.exe"),
+        models_dir.join("bin").join("piper.exe"),
+        PathBuf::from("models/piper/piper.exe"),
+        PathBuf::from("models/piper/piper/piper.exe"),
+        PathBuf::from("plugins_bin/piper/piper.exe"),
+        PathBuf::from("plugins_bin/piper.exe"),
+    ];
+
+    if let Some(local_data) = local_data_dir {
+        let visiglot_piper = local_data.join("visiglot").join("models").join("piper");
+        candidates.push(visiglot_piper.join("piper.exe"));
+        candidates.push(visiglot_piper.join("piper").join("piper.exe"));
+    }
+
+    for candidate in &candidates {
+        if candidate.is_file() {
+            return Some(candidate.clone());
+        }
+    }
+
+    crate::ocr_detection::find_exe_in_path("piper.exe")
+}
+
+/// Runs `piper.exe` CLI with an isolated temporary WAV file and returns the generated WAV bytes.
+pub fn synthesize_piper_cli_to_wav_bytes(
+    piper_exe: &Path,
+    onnx_path: &Path,
+    json_path: &Path,
+    text: &str,
+) -> Result<Vec<u8>, std::io::Error> {
+    use std::io::Write;
+
+    let onnx_str = onnx_path.to_str().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Invalid non-UTF8 Piper ONNX model path",
+        )
+    })?;
+    let json_str = json_path.to_str().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Invalid non-UTF8 Piper JSON config path",
+        )
+    })?;
+
+    let temp_wav = unique_piper_temp_wav_path();
+    let _temp_guard = TempFileGuard(temp_wav.clone());
+    let temp_wav_str = temp_wav.to_str().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Invalid non-UTF8 temporary WAV path",
+        )
+    })?;
+
+    let mut cmd = std::process::Command::new(piper_exe);
+    cmd.args(["-m", onnx_str, "-c", json_str, "-f", temp_wav_str]);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+
+    cmd.stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+
+    let mut child = cmd.spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(text.as_bytes());
+    }
+
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(std::io::Error::other(format!(
+            "Piper CLI exited with status {}: {}",
+            output.status,
+            stderr.trim()
+        )));
+    }
+    if !temp_wav.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "Piper CLI succeeded without producing a WAV file",
+        ));
+    }
+
+    std::fs::read(&temp_wav)
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TtsAudioResponse {
@@ -398,5 +519,54 @@ mod tests {
         assert!(custom_engine.init(RStr::from(custom_cfg)).is_ok());
         assert_eq!(custom_engine.config().custom_endpoint, "http://localhost:9000/v1/audio/speech");
         assert_eq!(custom_engine.config().custom_model, "my-kokoro");
+    }
+
+    #[test]
+    fn test_unique_piper_temp_wav_path_never_collides() {
+        let p1 = unique_piper_temp_wav_path();
+        let p2 = unique_piper_temp_wav_path();
+        assert_ne!(p1, p2);
+        assert_eq!(p1.extension().and_then(|s| s.to_str()), Some("wav"));
+    }
+
+    #[test]
+    fn test_find_piper_exe_checks_models_and_local_data() {
+        let root = std::env::temp_dir().join(format!(
+            "visiglot_sdk_piper_find_{}_{}",
+            std::process::id(),
+            PIPER_TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let models_dir = root.join("models");
+        let local_data = root.join("local_data");
+        let local_piper = local_data.join("visiglot").join("models").join("piper");
+        std::fs::create_dir_all(models_dir.join("bin")).unwrap();
+        std::fs::create_dir_all(&local_piper).unwrap();
+
+        let local_exe = local_piper.join("piper.exe");
+        std::fs::write(&local_exe, b"MZ").unwrap();
+        assert_eq!(
+            find_piper_exe(&models_dir, Some(&local_data)).as_deref(),
+            Some(local_exe.as_path())
+        );
+
+        let bin_exe = models_dir.join("bin").join("piper.exe");
+        std::fs::write(&bin_exe, b"MZ").unwrap();
+        assert_eq!(
+            find_piper_exe(&models_dir, Some(&local_data)).as_deref(),
+            Some(bin_exe.as_path())
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_synthesize_piper_cli_to_wav_bytes_errors_on_missing_exe() {
+        let res = synthesize_piper_cli_to_wav_bytes(
+            Path::new("nonexistent_piper_binary_12345.exe"),
+            Path::new("voice.onnx"),
+            Path::new("voice.onnx.json"),
+            "hello",
+        );
+        assert!(res.is_err());
     }
 }

@@ -39,7 +39,10 @@ pub use rapidocr_helper::{
     build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback, is_directml_device,
 };
 pub use protocols::*;
-pub use tts::{build_openai_tts_payload, create_wav_pcm16_mono, TtsAudioResponse};
+pub use tts::{
+    build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe,
+    synthesize_piper_cli_to_wav_bytes, TtsAudioResponse,
+};
 #[cfg(feature = "tts_client")]
 pub use tts::{
     execute_openai_tts, GenericHttpTtsEngine, HttpTtsEngineConfig, HttpTtsProviderKind,
