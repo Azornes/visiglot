@@ -1,6 +1,6 @@
 use crate::commands::model_commands::integrity::{
     compute_resume_offset, parse_content_range_total, read_sidecar_sha256, resolve_part_path,
-    verify_file_sha256,
+    verify_and_commit_part,
 };
 use futures_util::StreamExt;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
@@ -33,6 +33,30 @@ pub(crate) enum DownloadAttemptError {
         message: String,
         http_status: Option<reqwest::StatusCode>,
     },
+}
+
+impl DownloadAttemptError {
+    pub(crate) fn map_error<E>(
+        self,
+        on_cancelled: impl FnOnce() -> E,
+        on_http_status: impl FnOnce(reqwest::StatusCode) -> E,
+        on_message: impl FnOnce(String) -> E,
+    ) -> E {
+        match self {
+            Self::Cancelled => on_cancelled(),
+            Self::Retryable {
+                http_status: Some(status),
+                ..
+            }
+            | Self::FatalForUrl {
+                http_status: Some(status),
+                ..
+            } => on_http_status(status),
+            Self::Retryable { message, .. } | Self::FatalForUrl { message, .. } => {
+                on_message(message)
+            }
+        }
+    }
 }
 
 pub(crate) struct ResilientDownloadClients {
@@ -307,12 +331,16 @@ pub(crate) async fn verify_and_commit_part_async(
 ) -> Result<(), String> {
     if let Some(expected) = expected_sha256 {
         let part_owned = part_path.to_path_buf();
+        let final_owned = final_path.to_path_buf();
         let expected_owned = expected.to_string();
-        tokio::task::spawn_blocking(move || verify_file_sha256(&part_owned, Some(&expected_owned)))
-            .await
-            .map_err(|e| format!("SHA-256 verification task failed: {e}"))??;
+        tokio::task::spawn_blocking(move || {
+            verify_and_commit_part(&part_owned, &final_owned, Some(&expected_owned)).map(|_| ())
+        })
+        .await
+        .map_err(|e| format!("SHA-256 verification task failed: {e}"))?
+    } else {
+        crate::runtime_utils::replace_file_atomically_async(part_path, final_path).await
     }
-    crate::runtime_utils::replace_file_atomically_async(part_path, final_path).await
 }
 
 async fn finalize_part_with_progress<F>(
@@ -771,6 +799,30 @@ mod tests {
         assert!(!part_path.exists());
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new-bytes");
 
+        let sha_part = dir.join("sha.bin.part");
+        let sha_final = dir.join("sha.bin");
+        std::fs::write(&sha_part, b"abc").unwrap();
+        let err = verify_and_commit_part_async(
+            &sha_part,
+            &sha_final,
+            Some("0000000000000000000000000000000000000000000000000000000000000000"),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("SHA-256 checksum mismatch"));
+        assert!(!sha_final.exists());
+
+        std::fs::write(&sha_part, b"abc").unwrap();
+        verify_and_commit_part_async(
+            &sha_part,
+            &sha_final,
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        )
+        .await
+        .unwrap();
+        assert!(!sha_part.exists());
+        assert_eq!(std::fs::read(&sha_final).unwrap(), b"abc");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -915,5 +967,32 @@ mod tests {
         assert_eq!(raw_bytes, b"ggufdata");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn download_attempt_error_maps_cancelled_http_status_and_message() {
+        let map = |err: DownloadAttemptError| {
+            err.map_error(
+                || "cancelled".to_string(),
+                |s| format!("http:{}", s.as_u16()),
+                |m| format!("msg:{m}"),
+            )
+        };
+        assert_eq!(map(DownloadAttemptError::Cancelled), "cancelled");
+        assert_eq!(
+            map(DownloadAttemptError::Retryable {
+                message: "rate limited".to_string(),
+                retry_after_secs: Some(2),
+                http_status: Some(reqwest::StatusCode::TOO_MANY_REQUESTS),
+            }),
+            "http:429"
+        );
+        assert_eq!(
+            map(DownloadAttemptError::FatalForUrl {
+                message: "dns error".to_string(),
+                http_status: None,
+            }),
+            "msg:dns error"
+        );
     }
 }

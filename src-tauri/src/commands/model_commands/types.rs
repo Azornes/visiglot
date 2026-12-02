@@ -210,24 +210,6 @@ pub(super) fn sync_ocr_exe_path_in_settings(
     clean_str
 }
 
-pub(super) fn calculate_dir_size_bounded(dir: &Path, depth: u8) -> u64 {
-    if depth == 0 || !dir.is_dir() {
-        return 0;
-    }
-    let mut total = 0u64;
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_file() {
-                total += p.metadata().map(|m| m.len()).unwrap_or(0);
-            } else if p.is_dir() {
-                total += calculate_dir_size_bounded(&p, depth - 1);
-            }
-        }
-    }
-    total
-}
-
 pub(super) fn calculate_tool_size(exe_path: &Path, marker: &str) -> u64 {
     if let Some(parent) = exe_path.parent() {
         let name_lower = parent
@@ -236,7 +218,7 @@ pub(super) fn calculate_tool_size(exe_path: &Path, marker: &str) -> u64 {
             .to_string_lossy()
             .to_lowercase();
         if name_lower.contains(marker) {
-            let sum = calculate_dir_size_bounded(parent, 3);
+            let sum = crate::runtime_utils::dir_size_bytes_bounded(parent, Some(3));
             if sum > 0 {
                 return sum;
             }

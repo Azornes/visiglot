@@ -9,8 +9,8 @@ use serde::Deserialize;
 use std::future::Future;
 
 use crate::download_stream::{
-    download_url_resilient, existing_non_empty_file_size, DownloadAttemptError,
-    ResilientDownloadClients, ResilientDownloadOptions,
+    download_url_resilient, existing_non_empty_file_size, ResilientDownloadClients,
+    ResilientDownloadOptions,
 };
 
 use super::native_inventory::{
@@ -426,20 +426,12 @@ where
 
     download_url_resilient(clients, req.url, req.final_path, &opts, on_progress)
         .await
-        .map_err(|err| match err {
-            DownloadAttemptError::Cancelled => DownloadFailure::Cancelled,
-            DownloadAttemptError::Retryable {
-                http_status: Some(status),
-                ..
-            }
-            | DownloadAttemptError::FatalForUrl {
-                http_status: Some(status),
-                ..
-            } => DownloadFailure::Error(format_hf_http_error(req.repo_id, status)),
-            DownloadAttemptError::Retryable { message, .. }
-            | DownloadAttemptError::FatalForUrl { message, .. } => {
-                DownloadFailure::Error(format!("Download failed for {}: {message}", req.label))
-            }
+        .map_err(|err| {
+            err.map_error(
+                || DownloadFailure::Cancelled,
+                |status| DownloadFailure::Error(format_hf_http_error(req.repo_id, status)),
+                |message| DownloadFailure::Error(format!("Download failed for {}: {message}", req.label)),
+            )
         })
 }
 
@@ -969,7 +961,7 @@ mod tests {
         )
         .await;
 
-        assert!(matches!(res, Err(DownloadAttemptError::Cancelled)));
+        assert!(matches!(res, Err(crate::download_stream::DownloadAttemptError::Cancelled)));
         assert!(!final_path.exists());
         assert!(!dir.join("cancelled.bin.part").exists());
 

@@ -104,6 +104,30 @@ pub(crate) fn atomic_write_bytes(path: &std::path::Path, bytes: &[u8]) -> Result
     replace_file_atomically(&tmp_path, path)
 }
 
+/// Recursively calculates byte size of a file or directory, optionally bounded by `max_depth`.
+pub(crate) fn dir_size_bytes_bounded(path: &std::path::Path, max_depth: Option<u8>) -> u64 {
+    if path.is_file() {
+        return path.metadata().map(|m| m.len()).unwrap_or(0);
+    }
+    if max_depth == Some(0) || !path.is_dir() {
+        return 0;
+    }
+    let next_depth = max_depth.map(|d| d.saturating_sub(1));
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    let mut total = 0u64;
+    for entry in entries.flatten() {
+        let child = entry.path();
+        if child.is_file() {
+            total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+        } else if child.is_dir() {
+            total = total.saturating_add(dir_size_bytes_bounded(&child, next_depth));
+        }
+    }
+    total
+}
+
 #[cfg(test)]
 mod tests {
     use super::{command_succeeds, strip_verbatim_path_prefix, unix_timestamp};
@@ -166,6 +190,27 @@ mod tests {
         super::replace_file_atomically_async(&src, &dst).await.unwrap();
         assert!(!src.exists());
         assert_eq!(std::fs::read(&dst).unwrap(), b"new");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dir_size_bytes_bounded_respects_depth_limits() {
+        let dir = std::env::temp_dir().join(format!(
+            "visiglot_dir_size_{}",
+            uuid::Uuid::new_v4()
+        ));
+        let nested = dir.join("a").join("b");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(dir.join("root.bin"), b"123").unwrap();
+        std::fs::write(dir.join("a").join("mid.bin"), b"12345").unwrap();
+        std::fs::write(nested.join("deep.bin"), b"1234567").unwrap();
+
+        assert_eq!(super::dir_size_bytes_bounded(&dir, Some(0)), 0);
+        assert_eq!(super::dir_size_bytes_bounded(&dir, Some(1)), 3);
+        assert_eq!(super::dir_size_bytes_bounded(&dir, Some(2)), 8);
+        assert_eq!(super::dir_size_bytes_bounded(&dir, None), 15);
+        assert_eq!(super::dir_size_bytes_bounded(&dir.join("root.bin"), Some(0)), 3);
 
         let _ = std::fs::remove_dir_all(dir);
     }
