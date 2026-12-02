@@ -64,37 +64,22 @@ impl OpusMtTranslatorPlugin {
     }
 
     fn resolve_models_dir(&self) -> PathBuf {
-        if !self.config.opus_models_dir.trim().is_empty() {
-            let p = PathBuf::from(self.config.opus_models_dir.trim());
-            if p.exists() {
-                return p;
-            }
-        }
-
-        let candidates = [
-            PathBuf::from("models/opus_mt"),
-            PathBuf::from("src-tauri/models/opus_mt"),
-            PathBuf::from("models/translations/opus_mt"),
-            PathBuf::from("plugins/opus_mt"),
-            PathBuf::from("../models/opus_mt"),
-            PathBuf::from("../../models/opus_mt"),
-            PathBuf::from("../../../models/opus_mt"),
-        ];
-
-        for c in &candidates {
-            if c.exists() {
-                return c.clone();
-            }
-        }
-
-        if let Some(local_data) = dirs::data_local_dir() {
-            let p = local_data.join("visiglot").join("models").join("opus_mt");
-            if p.exists() {
-                return p;
-            }
-        }
-
-        PathBuf::from("models/opus_mt")
+        let spec = PluginModelDirSpec {
+            configured_dir: &self.config.opus_models_dir,
+            model_subdir: "opus_mt",
+            rel_candidates: &[
+                "models/opus_mt",
+                "src-tauri/models/opus_mt",
+                "models/translations/opus_mt",
+                "plugins/opus_mt",
+                "../models/opus_mt",
+                "../../models/opus_mt",
+                "../../../models/opus_mt",
+            ],
+            ..Default::default()
+        };
+        let local_data = dirs::data_local_dir();
+        resolve_plugin_models_dir(&spec, local_data.as_deref())
     }
 
     /// Normalizuje kody języków za pomocą kanonicznego adaptera SDK (np. "pol", "pl_PL" -> "pl", "eng", "en-US" -> "en")
@@ -201,8 +186,7 @@ impl OpusMtTranslatorPlugin {
         let cache_key = format!("{}:{}:{}", pair_dir.display(), enc_path.display(), dec_path.display());
 
         let mut lock = CACHED_ENGINE.lock().map_err(|e| e.to_string())?;
-        let use_gpu = self.config.device.trim().eq_ignore_ascii_case("gpu")
-            || self.config.device.trim().eq_ignore_ascii_case("directml");
+        let use_gpu = is_directml_device(&self.config.device);
         let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
 
         let needs_reload = match lock.as_ref() {
@@ -221,25 +205,13 @@ impl OpusMtTranslatorPlugin {
                 .map_err(|e| format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e))?;
 
             let build_sess = |path: &Path| -> Result<Session, String> {
-                let mut b = Session::builder().map_err(|e| e.to_string())?;
-                b = b.with_optimization_level(GraphOptimizationLevel::Level3).map_err(|e| e.to_string())?;
-                b = b.with_intra_threads(4).map_err(|e| e.to_string())?;
-                if use_gpu {
-                    match b.with_execution_providers([ort::ep::DirectML::default().build()]) {
-                        Ok(mut gb) => {
-                            match gb.commit_from_file(path) {
-                                Ok(s) => return Ok(s),
-                                Err(err) => eprintln!("[Opus-MT] DirectML GPU load failed ({:?}), falling back to CPU", err),
-                            }
-                        }
-                        Err(err) => eprintln!("[Opus-MT] DirectML GPU EP init failed ({:?}), falling back to CPU", err),
-                    }
-                    let mut cb = Session::builder().map_err(|e| e.to_string())?;
-                    cb = cb.with_optimization_level(GraphOptimizationLevel::Level3).map_err(|e| e.to_string())?;
-                    cb = cb.with_intra_threads(4).map_err(|e| e.to_string())?;
-                    return cb.commit_from_file(path).map_err(|e| e.to_string());
-                }
-                b.commit_from_file(path).map_err(|e| e.to_string())
+                commit_ort_session_with_dml_fallback(
+                    path,
+                    GraphOptimizationLevel::Level3,
+                    Some(4),
+                    use_gpu,
+                    "Opus-MT",
+                )
             };
 
             let encoder = build_sess(&enc_path)
@@ -481,6 +453,16 @@ mod tests {
         let res = plugin.translate(RStr::from(""), RStr::from("pl"), RStr::from("en"));
         assert!(res.is_ok());
         assert_eq!(res.unwrap().as_str(), "");
+    }
+
+    #[test]
+    fn test_resolve_models_dir_prefers_configured_dir() {
+        let tmp = std::env::temp_dir().join(format!("visiglot_opus_dir_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut plugin = OpusMtTranslatorPlugin::new();
+        plugin.config.opus_models_dir = tmp.to_string_lossy().to_string();
+        assert_eq!(plugin.resolve_models_dir(), tmp);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

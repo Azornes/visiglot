@@ -130,30 +130,30 @@ impl PpDocLayoutPlugin {
             }
         }
 
-        let mut candidates = Vec::new();
-
-        if let Some(parent) = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-        {
-            candidates.push(parent.join("models").join("pp_doclayout").join("pp_doclayout_s.onnx"));
-            candidates.push(parent.join("plugins").join("pp_doclayout").join("pp_doclayout_s.onnx"));
+        let spec = PluginModelDirSpec {
+            configured_dir: "",
+            model_subdir: "pp_doclayout",
+            exe_rel_candidates: &["models/pp_doclayout", "plugins/pp_doclayout"],
+            rel_candidates: &[
+                "models/pp_doclayout",
+                "src-tauri/models/pp_doclayout",
+                "../models/pp_doclayout",
+                "plugins/pp_doclayout",
+            ],
+            ..Default::default()
+        };
+        let local_data = dirs::data_local_dir();
+        for dir in plugin_model_candidate_dirs(&spec, local_data.as_deref()) {
+            let candidate = dir.join("pp_doclayout_s.onnx");
+            if candidate.is_file() {
+                return candidate;
+            }
         }
 
-        candidates.push(PathBuf::from("models/pp_doclayout/pp_doclayout_s.onnx"));
-        candidates.push(PathBuf::from("src-tauri/models/pp_doclayout/pp_doclayout_s.onnx"));
-        candidates.push(PathBuf::from("../models/pp_doclayout/pp_doclayout_s.onnx"));
-        candidates.push(PathBuf::from("plugins/pp_doclayout/pp_doclayout_s.onnx"));
-        candidates.push(PathBuf::from("models/pp_doclayout.onnx"));
-        candidates.push(PathBuf::from("models/picodet_lcnet_layout.onnx"));
-
-        if let Some(local_data) = dirs::data_local_dir() {
-            candidates.push(local_data.join("visiglot").join("models").join("pp_doclayout").join("pp_doclayout_s.onnx"));
-        }
-
-        for c in candidates {
-            if c.is_file() {
-                return c;
+        for legacy in ["models/pp_doclayout.onnx", "models/picodet_lcnet_layout.onnx"] {
+            let p = PathBuf::from(legacy);
+            if p.is_file() {
+                return p;
             }
         }
 
@@ -239,8 +239,7 @@ impl OcrEngine for PpDocLayoutPlugin {
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
         };
 
-        let use_gpu = self.config.device.trim().eq_ignore_ascii_case("gpu")
-            || self.config.device.trim().eq_ignore_ascii_case("directml");
+        let use_gpu = is_directml_device(&self.config.device);
         let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
 
         let needs_reload = match lock.as_ref() {
@@ -249,35 +248,13 @@ impl OcrEngine for PpDocLayoutPlugin {
         };
 
         if needs_reload {
-            let session_res = (|| -> Result<Session, String> {
-                let mut builder = Session::builder().map_err(|e| e.to_string())?;
-                builder = builder
-                    .with_optimization_level(GraphOptimizationLevel::Level1)
-                    .map_err(|e| e.to_string())?;
-                if use_gpu {
-                    match builder.with_execution_providers([ort::ep::DirectML::default().build()]) {
-                        Ok(mut b) => {
-                            match b.commit_from_file(&model_path) {
-                                Ok(sess) => return Ok(sess),
-                                Err(e) => {
-                                    eprintln!("[PP-DocLayout] DirectML GPU commit failed ({:?}), falling back to CPU", e);
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("[PP-DocLayout] DirectML GPU EP init failed ({:?}), falling back to CPU", e);
-                        }
-                    }
-                    let mut cpu_builder = Session::builder().map_err(|e| e.to_string())?;
-                    cpu_builder = cpu_builder
-                        .with_optimization_level(GraphOptimizationLevel::Level1)
-                        .map_err(|e| e.to_string())?;
-                    return cpu_builder.commit_from_file(&model_path).map_err(|e| e.to_string());
-                }
-                builder
-                    .commit_from_file(&model_path)
-                    .map_err(|e| e.to_string())
-            })();
+            let session_res = commit_ort_session_with_dml_fallback(
+                &model_path,
+                GraphOptimizationLevel::Level1,
+                None,
+                use_gpu,
+                "PP-DocLayout",
+            );
             let session = match session_res {
                 Ok(s) => s,
                 Err(e) => {
@@ -563,6 +540,18 @@ mod tests {
         let iou = PpDocLayoutPlugin::calculate_iou(&a, &b);
         // Inter: 50 * 100 = 5000, Union: 10000 + 10000 - 5000 = 15000 -> 5000/15000 = 0.3333
         assert!((iou - (1.0 / 3.0)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn test_resolve_model_path_prefers_configured_file() {
+        let tmp = std::env::temp_dir().join(format!("visiglot_doclayout_path_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let model_file = tmp.join("custom_doclayout.onnx");
+        std::fs::write(&model_file, b"onnx").unwrap();
+        let mut plugin = PpDocLayoutPlugin::new();
+        plugin.config.model_path = model_file.to_string_lossy().to_string();
+        assert_eq!(plugin.resolve_model_path(), model_file);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

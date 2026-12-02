@@ -131,48 +131,26 @@ impl PocketTtsPlugin {
         }
     }
 
-    fn candidate_dirs(&self) -> Vec<PathBuf> {
-        let mut candidates = Vec::new();
-        if !self.config.pocket_models_dir.trim().is_empty() {
-            candidates.push(PathBuf::from(self.config.pocket_models_dir.trim()));
-        }
-
-        candidates.extend([
-            PathBuf::from("models/pocket_tts"),
-            PathBuf::from("src-tauri/models/pocket_tts"),
-            PathBuf::from("models/pocket"),
-            PathBuf::from("plugins/pocket_tts"),
-            PathBuf::from("../models/pocket_tts"),
-            PathBuf::from("../../models/pocket_tts"),
-            PathBuf::from("../../../models/pocket_tts"),
-        ]);
-
-        if let Some(local_data) = dirs::data_local_dir() {
-            candidates.push(local_data.join("visiglot").join("models").join("pocket_tts"));
-        }
-
-        candidates
-    }
-
     fn resolve_models_dir(&self) -> PathBuf {
-        let candidates = self.candidate_dirs();
-
-        for c in &candidates {
-            if c.join(WEIGHTS_FILENAME).is_file() {
-                return c.clone();
-            }
-        }
-
-        for c in &candidates {
-            if c.exists() {
-                return c.clone();
-            }
-        }
-
-        candidates
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| PathBuf::from("models/pocket_tts"))
+        let spec = PluginModelDirSpec {
+            configured_dir: &self.config.pocket_models_dir,
+            model_subdir: "pocket_tts",
+            rel_candidates: &[
+                "models/pocket_tts",
+                "src-tauri/models/pocket_tts",
+                "models/pocket",
+                "plugins/pocket_tts",
+                "../models/pocket_tts",
+                "../../models/pocket_tts",
+                "../../../models/pocket_tts",
+            ],
+            fallback_to_configured_dir: true,
+            ..Default::default()
+        };
+        let local_data = dirs::data_local_dir();
+        resolve_plugin_models_dir_with(&spec, local_data.as_deref(), |dir| {
+            usize::from(dir.join(WEIGHTS_FILENAME).is_file())
+        })
     }
 
     fn resolve_tokenizer_path(dir: &Path) -> Option<PathBuf> {
@@ -462,5 +440,16 @@ mod tests {
         let msg = resp.message.expect("diagnostic message present");
         assert!(!msg.contains("pip install"));
         assert!(msg.contains("Rust/Candle"));
+    }
+
+    #[test]
+    fn test_resolve_models_dir_prefers_dir_with_weights() {
+        let tmp = std::env::temp_dir().join(format!("visiglot_pocket_dir_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join(WEIGHTS_FILENAME), b"weights").unwrap();
+        let mut plugin = PocketTtsPlugin::new();
+        plugin.config.pocket_models_dir = tmp.to_string_lossy().to_string();
+        assert_eq!(plugin.resolve_models_dir(), tmp);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
