@@ -729,7 +729,6 @@ dependencies = [
  "ocr_translator_sdk",
  "serde",
  "serde_json",
- "uuid",
 ]
 
 [[package]]
@@ -7409,7 +7408,6 @@ dependencies = [
  "ocr_translator_sdk",
  "serde",
  "serde_json",
- "uuid",
 ]
 
 [[package]]
