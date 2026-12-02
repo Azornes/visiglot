@@ -5,15 +5,16 @@ import type { AppSettings, NativePluginInfo } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
 import { buildSpeechSelectGroups } from '../../../utils/engineCategories';
 import {
-  AudioRecorder,
-  getAudioInputDevices,
   checkEdgeModelStatus,
   installEdgeSpeechModel,
   type AudioInputDevice,
   type EdgeModelStatus,
 } from '../../../utils/audioRecorder';
+import {
+  createAppMicLevelTester,
+  loadAppAudioInputDevices,
+} from '../../../utils/audioCaptureRuntime';
 import { soundEffects } from '../../../shared-ui';
-import { api } from '../../../api/tauri';
 import { isBrowserPolyfillRuntime } from '../../../api/tauriBrowserPolyfill';
 
 export interface MiddleCardVoiceProps {
@@ -49,43 +50,25 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [testVolume, setTestVolume] = useState(0);
-  const testRecorderRef = useRef<AudioRecorder | null>(null);
-  const testNativeUnlistenRef = useRef<(() => void) | null>(null);
-  const testTimeoutRef = useRef<number | null>(null);
+  const micTesterRef = useRef<ReturnType<typeof createAppMicLevelTester> | null>(null);
 
   useEffect(() => {
     const lifecycle = { mounted: true };
-    const load = async () => {
-      if (!isBrowserPolyfillRuntime()) {
-        try {
-          const nativeDevices = await api.listNativeAudioDevices();
-          if (lifecycle.mounted && nativeDevices.length > 0) {
-            setAudioDevices(
-              nativeDevices.map((d) => ({
-                deviceId: d.name || d.id,
-                label: d.is_default ? `${d.name} (Default)` : d.name,
-                groupId: 'native',
-              }))
-            );
-            return;
-          }
-        } catch {
-          // fallback below
-        }
-      }
-      const devices = await getAudioInputDevices();
-      if (lifecycle.mounted) setAudioDevices(devices);
-    };
-    load().catch((err) => console.warn('Could not enumerate audio devices:', err));
+    const micTester = createAppMicLevelTester();
+    micTesterRef.current = micTester;
+
+    loadAppAudioInputDevices()
+      .then((devices) => {
+        if (lifecycle.mounted) setAudioDevices(devices);
+      })
+      .catch((err) => console.warn('Could not enumerate audio devices:', err));
 
     return () => {
       lifecycle.mounted = false;
-      if (testTimeoutRef.current) clearTimeout(testTimeoutRef.current);
-      if (testNativeUnlistenRef.current) {
-        testNativeUnlistenRef.current();
-        api.stopNativeMicTest().catch(() => {});
+      micTester.cancel();
+      if (micTesterRef.current === micTester) {
+        micTesterRef.current = null;
       }
-      if (testRecorderRef.current) testRecorderRef.current.cancel();
     };
   }, []);
 
@@ -164,17 +147,11 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
 
   // Handler for testing microphone for 4 seconds
   const handleTestMic = async () => {
+    const tester = micTesterRef.current ?? createAppMicLevelTester();
+    micTesterRef.current = tester;
+
     if (isTestingMic) {
-      if (testTimeoutRef.current) clearTimeout(testTimeoutRef.current);
-      if (testNativeUnlistenRef.current) {
-        testNativeUnlistenRef.current();
-        testNativeUnlistenRef.current = null;
-        api.stopNativeMicTest().catch(() => {});
-      }
-      if (testRecorderRef.current) {
-        testRecorderRef.current.cancel();
-        testRecorderRef.current = null;
-      }
+      await tester.stop();
       setIsTestingMic(false);
       setTestVolume(0);
       setStatusMessage(t('ocr.middleCard.micTestStopped', { defaultValue: 'Microphone test ended.' }));
@@ -190,66 +167,26 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
         })
       );
 
-      if (!isBrowserPolyfillRuntime() && (settings.speech?.native_capture_enabled ?? true)) {
-        try {
-          const unlisten = await api.onNativeMicLevel((ev) => {
-            setTestVolume(Math.min(100, Math.round(ev.rms * 350)));
-          });
-          testNativeUnlistenRef.current = unlisten;
-          await api.startNativeMicTest();
-          testTimeoutRef.current = window.setTimeout(() => {
-            if (testNativeUnlistenRef.current) {
-              testNativeUnlistenRef.current();
-              testNativeUnlistenRef.current = null;
-            }
-            api.stopNativeMicTest().catch(() => {});
-            setIsTestingMic(false);
-            setTestVolume(0);
-            soundEffects.playSuccessChime();
-            setStatusMessage(
-              t('ocr.middleCard.micTestPassedStatus', {
-                defaultValue: 'Microphone test finished. Device works properly!',
-              })
-            );
-            onShowToast?.(
-              t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
-              'success'
-            );
-          }, 4000);
-          return;
-        } catch {
-          if (testNativeUnlistenRef.current) {
-            testNativeUnlistenRef.current();
-            testNativeUnlistenRef.current = null;
-          }
-        }
-      }
-
-      const recorder = new AudioRecorder();
-      testRecorderRef.current = recorder;
-      await recorder.start(
-        (vol) => setTestVolume(vol),
-        settings.speech?.microphone_device_id
-      );
-
-      testTimeoutRef.current = window.setTimeout(async () => {
-        if (testRecorderRef.current) {
-          await testRecorderRef.current.stop();
-          testRecorderRef.current = null;
-        }
-        setIsTestingMic(false);
-        setTestVolume(0);
-        soundEffects.playSuccessChime();
-        setStatusMessage(
-          t('ocr.middleCard.micTestPassedStatus', {
-            defaultValue: 'Microphone test finished. Device works properly!',
-          })
-        );
-        onShowToast?.(
-          t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
-          'success'
-        );
-      }, 4000);
+      await tester.start({
+        deviceId: settings.speech?.microphone_device_id,
+        preferNative: settings.speech?.native_capture_enabled ?? true,
+        timeoutMs: 4000,
+        onLevel: (vol) => setTestVolume(vol),
+        onTimeout: () => {
+          setIsTestingMic(false);
+          setTestVolume(0);
+          soundEffects.playSuccessChime();
+          setStatusMessage(
+            t('ocr.middleCard.micTestPassedStatus', {
+              defaultValue: 'Microphone test finished. Device works properly!',
+            })
+          );
+          onShowToast?.(
+            t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
+            'success'
+          );
+        },
+      });
     } catch (err: unknown) {
       setIsTestingMic(false);
       setTestVolume(0);
