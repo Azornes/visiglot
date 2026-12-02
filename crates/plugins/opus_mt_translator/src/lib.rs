@@ -5,7 +5,6 @@ use ort::session::Session;
 use ort::value::TensorRef;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
@@ -23,8 +22,6 @@ struct OpusMtConfig {
 }
 
 struct CachedOpusEngine {
-    key: String,
-    device: String,
     tokenizer: tokenizers::Tokenizer,
     encoder: Session,
     decoder: Session,
@@ -32,7 +29,8 @@ struct CachedOpusEngine {
     decoder_start_token_id: i64,
 }
 
-static CACHED_ENGINE: Mutex<Option<CachedOpusEngine>> = Mutex::new(None);
+static OPUS_ENGINE_SLOT: CachedEngineSlot<(String, String), CachedOpusEngine> =
+    CachedEngineSlot::new();
 
 pub struct OpusMtTranslatorPlugin {
     config: OpusMtConfig,
@@ -179,44 +177,41 @@ impl OpusMtTranslatorPlugin {
         let dec_path = dec_path.unwrap();
         let cache_key = format!("{}:{}:{}", pair_dir.display(), enc_path.display(), dec_path.display());
 
-        let mut lock = CACHED_ENGINE.lock().map_err(|e| e.to_string())?;
         let use_gpu = is_directml_device(&self.config.device);
         let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
 
-        let needs_reload = match lock.as_ref() {
-            Some(cached) => cached.key != cache_key || cached.device != device_str,
-            None => true,
-        };
+        OPUS_ENGINE_SLOT.with_or_init(
+            (cache_key, device_str),
+            |_key| {
+                let tok_str = std::fs::read_to_string(&tok_path)
+                    .map_err(|e| format!("Błąd odczytu tokenizera {}: {}", tok_path.display(), e))?;
+                // Naprawa błędu serializacji Hugging Face Transformers.js (Precompiled normalizer z null precompiled_charsmap)
+                let cleaned_tok_str = sanitize_opus_mt_tokenizer_json(&tok_str);
+                let tokenizer = tokenizers::Tokenizer::from_bytes(cleaned_tok_str.as_bytes())
+                    .map_err(|e| format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e))?;
 
-        if needs_reload {
-            let tok_str = std::fs::read_to_string(&tok_path)
-                .map_err(|e| format!("Błąd odczytu tokenizera {}: {}", tok_path.display(), e))?;
-            // Naprawa błędu serializacji Hugging Face Transformers.js (Precompiled normalizer z null precompiled_charsmap)
-            let cleaned_tok_str = sanitize_opus_mt_tokenizer_json(&tok_str);
-            let tokenizer = tokenizers::Tokenizer::from_bytes(cleaned_tok_str.as_bytes())
-                .map_err(|e| format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e))?;
+                let build_sess = |path: &Path| -> Result<Session, String> {
+                    commit_ort_session_with_dml_fallback(
+                        path,
+                        GraphOptimizationLevel::Level3,
+                        Some(4),
+                        use_gpu,
+                        "Opus-MT",
+                    )
+                };
 
-            let build_sess = |path: &Path| -> Result<Session, String> {
-                commit_ort_session_with_dml_fallback(
-                    path,
-                    GraphOptimizationLevel::Level3,
-                    Some(4),
-                    use_gpu,
-                    "Opus-MT",
-                )
-            };
+                let encoder = build_sess(&enc_path)
+                    .map_err(|e| format!("Błąd ładowania enkodera ONNX: {}", e))?;
+                let decoder = build_sess(&dec_path)
+                    .map_err(|e| format!("Błąd ładowania dekodera ONNX: {}", e))?;
 
-            let encoder = build_sess(&enc_path)
-                .map_err(|e| format!("Błąd ładowania enkodera ONNX: {}", e))?;
-            let decoder = build_sess(&dec_path)
-                .map_err(|e| format!("Błąd ładowania dekodera ONNX: {}", e))?;
+                let cfg_path = pair_dir.join("config.json");
+                let mut eos_token_id = 0i64;
+                let mut decoder_start_token_id = 59513i64;
 
-            let cfg_path = pair_dir.join("config.json");
-            let mut eos_token_id = 0i64;
-            let mut decoder_start_token_id = 59513i64;
-
-            if let Ok(cfg_data) = std::fs::read_to_string(&cfg_path) {
-                if let Ok(json_cfg) = serde_json::from_str::<serde_json::Value>(&cfg_data) {
+                if let Ok(cfg_data) = std::fs::read_to_string(&cfg_path)
+                    && let Ok(json_cfg) = serde_json::from_str::<serde_json::Value>(&cfg_data)
+                {
                     if let Some(eos) = json_cfg.get("eos_token_id").and_then(|v| v.as_i64()) {
                         eos_token_id = eos;
                     }
@@ -226,126 +221,121 @@ impl OpusMtTranslatorPlugin {
                         decoder_start_token_id = pad;
                     }
                 }
-            }
 
-            *lock = Some(CachedOpusEngine {
-                key: cache_key,
-                device: device_str,
-                tokenizer,
-                encoder,
-                decoder,
-                eos_token_id,
-                decoder_start_token_id,
-            });
-        }
+                Ok(CachedOpusEngine {
+                    tokenizer,
+                    encoder,
+                    decoder,
+                    eos_token_id,
+                    decoder_start_token_id,
+                })
+            },
+            |cached| {
+                // 1. Tokenizacja wejścia
+                let encoding = cached.tokenizer.encode(text_str, true)
+                    .map_err(|e| format!("Błąd tokenizacji tekstu: {}", e))?;
 
-        let cached = lock.as_mut().unwrap();
+                let in_ids: Vec<i64> = encoding.get_ids().iter().map(|&x| x as i64).collect();
+                let att_mask: Vec<i64> = encoding.get_attention_mask().iter().map(|&x| x as i64).collect();
+                let seq_len = in_ids.len();
 
-        // 1. Tokenizacja wejścia
-        let encoding = cached.tokenizer.encode(text_str, true)
-            .map_err(|e| format!("Błąd tokenizacji tekstu: {}", e))?;
+                let in_ids_tensor = TensorRef::from_array_view(([1, seq_len], &in_ids[..]))
+                    .map_err(|e| e.to_string())?;
+                let att_mask_tensor = TensorRef::from_array_view(([1, seq_len], &att_mask[..]))
+                    .map_err(|e| e.to_string())?;
 
-        let in_ids: Vec<i64> = encoding.get_ids().iter().map(|&x| x as i64).collect();
-        let att_mask: Vec<i64> = encoding.get_attention_mask().iter().map(|&x| x as i64).collect();
-        let seq_len = in_ids.len();
+                // 2. Inferencja Enkodera
+                let enc_inputs = ort::inputs![
+                    "input_ids" => in_ids_tensor,
+                    "attention_mask" => att_mask_tensor,
+                ];
 
-        let in_ids_tensor = TensorRef::from_array_view(([1, seq_len], &in_ids[..]))
-            .map_err(|e| e.to_string())?;
-        let att_mask_tensor = TensorRef::from_array_view(([1, seq_len], &att_mask[..]))
-            .map_err(|e| e.to_string())?;
+                let enc_outputs = cached.encoder.run(enc_inputs)
+                    .map_err(|e| format!("Błąd inferencji enkodera: {}", e))?;
 
-        // 2. Inferencja Enkodera
-        let enc_inputs = ort::inputs![
-            "input_ids" => in_ids_tensor,
-            "attention_mask" => att_mask_tensor,
-        ];
+                let (enc_shape, enc_data) = enc_outputs[0]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| e.to_string())?;
 
-        let enc_outputs = cached.encoder.run(enc_inputs)
-            .map_err(|e| format!("Błąd inferencji enkodera: {}", e))?;
+                // 3. Autoregresyjna generacja Dekodera
+                let mut generated_ids: Vec<u32> = vec![cached.decoder_start_token_id as u32];
+                let max_new_tokens = 256;
 
-        let (enc_shape, enc_data) = enc_outputs[0]
-            .try_extract_tensor::<f32>()
-            .map_err(|e| e.to_string())?;
+                for _ in 0..max_new_tokens {
+                    let cur_len = generated_ids.len();
+                    let dec_in_ids: Vec<i64> = generated_ids.iter().map(|&x| x as i64).collect();
 
-        // 3. Autoregresyjna generacja Dekodera
-        let mut generated_ids: Vec<u32> = vec![cached.decoder_start_token_id as u32];
-        let max_new_tokens = 256;
+                    let dec_in_tensor = TensorRef::from_array_view(([1, cur_len], &dec_in_ids[..]))
+                        .map_err(|e| e.to_string())?;
+                    let enc_tensor = TensorRef::from_array_view((enc_shape.clone(), enc_data))
+                        .map_err(|e| e.to_string())?;
+                    let use_cache_tensor = TensorRef::from_array_view(([1], &[false][..]))
+                        .map_err(|e| e.to_string())?;
 
-        for _ in 0..max_new_tokens {
-            let cur_len = generated_ids.len();
-            let dec_in_ids: Vec<i64> = generated_ids.iter().map(|&x| x as i64).collect();
+                    let has_cache_branch = cached.decoder.inputs().iter().any(|inp| inp.name() == "use_cache_branch");
+                    let has_enc_mask = cached.decoder.inputs().iter().any(|inp| inp.name() == "encoder_attention_mask");
+                    let dec_att_mask_tensor = TensorRef::from_array_view(([1, seq_len], &att_mask[..]))
+                        .map_err(|e| e.to_string())?;
 
-            let dec_in_tensor = TensorRef::from_array_view(([1, cur_len], &dec_in_ids[..]))
-                .map_err(|e| e.to_string())?;
-            let enc_tensor = TensorRef::from_array_view((enc_shape.clone(), enc_data))
-                .map_err(|e| e.to_string())?;
-            let use_cache_tensor = TensorRef::from_array_view(([1], &[false][..]))
-                .map_err(|e| e.to_string())?;
-
-            let has_cache_branch = cached.decoder.inputs().iter().any(|inp| inp.name() == "use_cache_branch");
-            let has_enc_mask = cached.decoder.inputs().iter().any(|inp| inp.name() == "encoder_attention_mask");
-            let dec_att_mask_tensor = TensorRef::from_array_view(([1, seq_len], &att_mask[..]))
-                .map_err(|e| e.to_string())?;
-
-            let dec_outputs = match (has_cache_branch, has_enc_mask) {
-                (true, true) => cached.decoder.run(ort::inputs![
-                    "input_ids" => dec_in_tensor,
-                    "encoder_hidden_states" => enc_tensor,
-                    "encoder_attention_mask" => dec_att_mask_tensor,
-                    "use_cache_branch" => use_cache_tensor,
-                ]),
-                (true, false) => cached.decoder.run(ort::inputs![
-                    "input_ids" => dec_in_tensor,
-                    "encoder_hidden_states" => enc_tensor,
-                    "use_cache_branch" => use_cache_tensor,
-                ]),
-                (false, true) => cached.decoder.run(ort::inputs![
-                    "input_ids" => dec_in_tensor,
-                    "encoder_hidden_states" => enc_tensor,
-                    "encoder_attention_mask" => dec_att_mask_tensor,
-                ]),
-                (false, false) => cached.decoder.run(ort::inputs![
-                    "input_ids" => dec_in_tensor,
-                    "encoder_hidden_states" => enc_tensor,
-                ]),
-            }
-            .map_err(|e| format!("Błąd inferencji dekodera: {}", e))?;
-
-            let (logits_shape, logits_slice) = dec_outputs[0]
-                .try_extract_tensor::<f32>()
-                .map_err(|e| e.to_string())?;
-
-            let vocab_size = logits_shape[logits_shape.len() - 1] as usize;
-
-            // Wycinek dla ostatniego wygenerowanego tokenu
-            let mut best_id = 0;
-            let mut best_val = f32::NEG_INFINITY;
-            let offset = (cur_len - 1) * vocab_size;
-            if offset + vocab_size <= logits_slice.len() {
-                for (idx, &val) in logits_slice[offset..offset + vocab_size].iter().enumerate() {
-                    if val > best_val {
-                        best_val = val;
-                        best_id = idx;
+                    let dec_outputs = match (has_cache_branch, has_enc_mask) {
+                        (true, true) => cached.decoder.run(ort::inputs![
+                            "input_ids" => dec_in_tensor,
+                            "encoder_hidden_states" => enc_tensor,
+                            "encoder_attention_mask" => dec_att_mask_tensor,
+                            "use_cache_branch" => use_cache_tensor,
+                        ]),
+                        (true, false) => cached.decoder.run(ort::inputs![
+                            "input_ids" => dec_in_tensor,
+                            "encoder_hidden_states" => enc_tensor,
+                            "use_cache_branch" => use_cache_tensor,
+                        ]),
+                        (false, true) => cached.decoder.run(ort::inputs![
+                            "input_ids" => dec_in_tensor,
+                            "encoder_hidden_states" => enc_tensor,
+                            "encoder_attention_mask" => dec_att_mask_tensor,
+                        ]),
+                        (false, false) => cached.decoder.run(ort::inputs![
+                            "input_ids" => dec_in_tensor,
+                            "encoder_hidden_states" => enc_tensor,
+                        ]),
                     }
+                    .map_err(|e| format!("Błąd inferencji dekodera: {}", e))?;
+
+                    let (logits_shape, logits_slice) = dec_outputs[0]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| e.to_string())?;
+
+                    let vocab_size = logits_shape[logits_shape.len() - 1] as usize;
+
+                    // Wycinek dla ostatniego wygenerowanego tokenu
+                    let mut best_id = 0;
+                    let mut best_val = f32::NEG_INFINITY;
+                    let offset = (cur_len - 1) * vocab_size;
+                    if offset + vocab_size <= logits_slice.len() {
+                        for (idx, &val) in logits_slice[offset..offset + vocab_size].iter().enumerate() {
+                            if val > best_val {
+                                best_val = val;
+                                best_id = idx;
+                            }
+                        }
+                    }
+
+                    if best_id as i64 == cached.eos_token_id {
+                        break;
+                    }
+                    generated_ids.push(best_id as u32);
                 }
-            }
 
-            if best_id as i64 == cached.eos_token_id {
-                break;
-            }
-            generated_ids.push(best_id as u32);
-        }
+                let tokens_to_decode = if generated_ids.len() > 1 {
+                    &generated_ids[1..]
+                } else {
+                    &generated_ids[..]
+                };
 
-        let tokens_to_decode = if generated_ids.len() > 1 {
-            &generated_ids[1..]
-        } else {
-            &generated_ids[..]
-        };
-
-        let translated = cached.tokenizer.decode(tokens_to_decode, true)
-            .map_err(|e| format!("Błąd dekodowania tokenów: {}", e))?;
-
-        Ok(translated)
+                cached.tokenizer.decode(tokens_to_decode, true)
+                    .map_err(|e| format!("Błąd dekodowania tokenów: {}", e))
+            },
+        )
     }
 }
 

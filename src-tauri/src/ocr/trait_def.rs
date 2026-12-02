@@ -1,3 +1,4 @@
+pub use ocr_translator_sdk::BlockKind;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
@@ -26,15 +27,6 @@ pub struct Rect {
     pub y: f32,
     pub w: f32,
     pub h: f32,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum BlockKind {
-    Paragraph,
-    Header,
-    SingleLineWidget,
-    TableCell,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,5 +123,18 @@ pub trait OcrProvider: Send + Sync {
                 color_profile: None,
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BlockKind;
+
+    #[test]
+    fn block_kind_serializes_snake_case() {
+        assert_eq!(serde_json::to_string(&BlockKind::Paragraph).unwrap(), "\"paragraph\"");
+        assert_eq!(serde_json::to_string(&BlockKind::Header).unwrap(), "\"header\"");
+        assert_eq!(serde_json::to_string(&BlockKind::SingleLineWidget).unwrap(), "\"single_line_widget\"");
+        assert_eq!(serde_json::to_string(&BlockKind::TableCell).unwrap(), "\"table_cell\"");
     }
 }

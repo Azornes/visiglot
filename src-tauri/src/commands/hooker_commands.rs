@@ -1,23 +1,13 @@
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
 use abi_stable::std_types::RStr;
+pub use ocr_translator_sdk::HookProcessInfo;
 use ocr_translator_sdk::TextHookEngineBox;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HookProcessInfo {
-    pub pid: u32,
-    pub name: String,
-    pub title: String,
-    #[serde(default)]
-    pub is_anticheat_protected: bool,
-    #[serde(default)]
-    pub anticheat_name: Option<String>,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HookStatus {
@@ -208,4 +198,20 @@ pub async fn get_text_hook_status(
     service: State<'_, Arc<TextHookerService>>,
 ) -> Result<HookStatus, String> {
     Ok(service.get_status())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HookProcessInfo;
+
+    #[test]
+    fn hook_process_info_roundtrips_with_default_anticheat_fields() {
+        let json = r#"[{"pid":4242,"name":"game.exe","title":"VN"}]"#;
+        let parsed: Vec<HookProcessInfo> = serde_json::from_str(json).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].pid, 4242);
+        assert_eq!(parsed[0].name, "game.exe");
+        assert!(!parsed[0].is_anticheat_protected);
+        assert_eq!(parsed[0].anticheat_name, None);
+    }
 }

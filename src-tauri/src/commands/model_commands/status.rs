@@ -222,13 +222,7 @@ pub(super) fn check_model_status_impl(
             let model_path = if !custom_path.is_empty() {
                 PathBuf::from(custom_path)
             } else {
-                let p1 = dir.join("pp_doclayout_s.onnx");
-                if p1.is_file() {
-                    p1
-                } else {
-                    let p2 = dir.join("pp_doclayout.onnx");
-                    if p2.is_file() { p2 } else { p1 }
-                }
+                ocr_translator_sdk::resolve_pp_doclayout_model_in_dir(&dir)
             };
             let active = check_file_info(&model_path);
             let display_dir = model_path
