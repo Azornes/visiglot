@@ -14,16 +14,221 @@ export interface RenderSceneOptions {
   realismLevel?: 'clean' | 'compressed_hud';
   /** Resolution / DPI scale factor (e.g. 0.75 for 720p tiny HUD, 1.0 native, 1.25 high-DPI) */
   scale?: number;
+  /** Device pixel ratio multiplier for crisp hi-DPI canvas rendering */
+  pixelRatio?: number;
   /** Optional Gaussian blur filter radius in pixels for OCR degradation testing */
   blurPx?: number;
   /** When true, renders the clean HUD/container background WITHOUT drawing text glyphs (true inpainting ground truth) */
   omitTextBlocks?: boolean;
+  /** Preset passed to drawSceneBlockText when omitTextBlocks is false */
+  textPreset?: SceneBlockTextPreset;
+}
+
+function drawSceneProceduralBackdrop(
+  ctx: CanvasRenderingContext2D,
+  scene: VisualBenchmarkScene,
+  w: number,
+  h: number,
+  isCompressedHud: boolean
+): void {
+  // Base linear gradient (uses scene primaryBgHex -> secondaryBgHex everywhere)
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, scene.primaryBgHex);
+  grad.addColorStop(1, scene.secondaryBgHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  if (scene.isEmptyFrame && scene.blocks.length === 0) {
+    drawEmptyFrameProceduralChrome(ctx, scene, w, h);
+    return;
+  }
+
+  if (scene.backgroundKind === '3d_game_banner') {
+    if (scene.sceneOrigin === 'tategaki_sfx') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.16)';
+      ctx.lineWidth = 1.5;
+      const originX = w * 0.5;
+      const originY = h * 0.42;
+      for (let a = 0; a < 16; a++) {
+        const rad = (a * Math.PI) / 8;
+        ctx.beginPath();
+        ctx.moveTo(originX + Math.cos(rad) * 140, originY + Math.sin(rad) * 90);
+        ctx.lineTo(originX + Math.cos(rad) * 390, originY + Math.sin(rad) * 240);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(64, 24, 632, 78);
+    }
+
+    for (const blk of scene.blocks) {
+      if (blk.blockKind === 'single_line_widget') {
+        ctx.fillStyle = isCompressedHud ? 'rgba(15, 23, 42, 0.72)' : blk.bgColor;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h, 8);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  } else if (scene.backgroundKind === 'dark_ui_cards') {
+    for (const blk of scene.blocks) {
+      if (blk.blockKind === 'single_line_widget') {
+        ctx.fillStyle = isCompressedHud ? 'rgba(15, 23, 42, 0.72)' : blk.bgColor;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(blk.safeBounds.x - 24, blk.safeBounds.y, blk.safeBounds.w + 34, blk.safeBounds.h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#d97757';
+        ctx.font = 'bold 12px sans-serif';
+        if (blk.id.includes('search')) {
+          ctx.fillText('🔍', blk.safeBounds.x - 16, blk.safeBounds.y + 23);
+        } else if (blk.id.includes('filter')) {
+          ctx.fillText('▼', blk.safeBounds.x + blk.safeBounds.w - 4, blk.safeBounds.y + 23);
+        }
+      }
+    }
+    ctx.fillStyle = isCompressedHud ? 'rgba(34, 34, 32, 0.86)' : '#222220';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(38, 100, 684, 130, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.roundRect(38, 248, 684, 134, 10);
+    ctx.fill();
+    ctx.stroke();
+  } else if (scene.backgroundKind === 'manga_screentone') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+    for (let y = 8; y < h; y += 10) {
+      for (let x = 8; x < w; x += 10) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    for (const blk of scene.blocks) {
+      const isDarkNarration =
+        blk.bgColor.toLowerCase() === '#18181b' ||
+        blk.id.includes('narration') ||
+        blk.id.includes('narrator');
+      if (blk.id.includes('bubble')) {
+        ctx.fillStyle = isCompressedHud ? '#f7f7f2' : '#ffffff';
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(
+          blk.safeBounds.x + blk.safeBounds.w / 2,
+          blk.safeBounds.y + blk.safeBounds.h / 2,
+          blk.safeBounds.w / 2 + 12,
+          blk.safeBounds.h / 2 + 14,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.stroke();
+      } else if (isDarkNarration) {
+        ctx.fillStyle = blk.bgColor || '#27272a';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.fillRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
+        ctx.strokeRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
+      }
+    }
+  } else if (scene.backgroundKind === 'rpg_tooltip') {
+    ctx.fillStyle = scene.sceneOrigin === 'scale_stress' && isCompressedHud ? 'rgba(19, 26, 41, 0.94)' : '#181f2c';
+    ctx.strokeStyle = scene.sceneOrigin === 'scale_stress' ? '#38bdf8' : '#a855f7';
+    ctx.lineWidth = scene.sceneOrigin === 'scale_stress' ? 1.5 : 2;
+    ctx.beginPath();
+    if (scene.sceneOrigin === 'scale_stress') {
+      ctx.roundRect(228, 66, 286, 146, 8);
+    } else {
+      ctx.roundRect(156, 20, 448, 355, 10);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    if (scene.sceneOrigin !== 'scale_stress') {
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(172, 108);
+      ctx.lineTo(588, 108);
+      ctx.moveTo(172, 252);
+      ctx.lineTo(588, 252);
+      ctx.stroke();
+    }
+  } else if (scene.backgroundKind === 'two_column_doc') {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.fillRect(32, 18, 696, 384);
+    ctx.strokeRect(32, 18, 696, 384);
+
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(380, 90);
+    ctx.lineTo(380, 275);
+    ctx.stroke();
+  } else if (scene.backgroundKind === 'visual_novel_hud') {
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.08)';
+    ctx.beginPath();
+    ctx.arc(380, 140, 110, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isCompressedHud ? 'rgba(31, 25, 48, 0.8)' : 'rgba(31, 25, 48, 0.94)';
+    ctx.strokeStyle = '#f472b6';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(58, 230, 224, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isCompressedHud ? 'rgba(19, 17, 28, 0.78)' : 'rgba(19, 17, 28, 0.92)';
+    ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(52, 278, 656, 112, 10);
+    ctx.fill();
+    ctx.stroke();
+  } else if (scene.backgroundKind === 'code_editor') {
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(0, 0, 56, h);
+    ctx.fillStyle = '#484f58';
+    ctx.font = '13px monospace';
+    const linesY = [72, 104, 136, 168, 200, 232, 288];
+    linesY.forEach((ly, idx) => {
+      ctx.fillText(String(idx + 10), 20, ly);
+    });
+  } else if (scene.backgroundKind === 'low_contrast_noisy') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    for (let i = 0; i < w; i += 24) {
+      ctx.fillRect(i, 0, 12, h);
+    }
+    if (scene.sceneOrigin === 'scale_stress') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(18, 248, 348, 102, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
 }
 
 /**
  * Renders the clean original source scene (without overlays) onto an HTML5 Canvas
- * at exact 1:1 (or scaled DPI) pixel coordinates (`scene.width * scale` x `scene.height * scale`)
- * and returns the base64-encoded PNG payload (without `data:image/png;base64,` prefix).
+ * at exact 1:1 (or scaled DPI) pixel coordinates (`scene.width * scale` x `scene.height * scale`).
  *
  * When `realismLevel === 'compressed_hud'`, adds real-world game capture / screentone
  * grain, 8x8 macroblock luminance variance, translucent HUD scanlines, and slight haloing
@@ -35,11 +240,15 @@ export function renderSceneSourceToCanvas(
   options?: RenderSceneOptions
 ): void {
   const scale = Math.max(0.5, Math.min(2.0, options?.scale ?? 1));
-  const scaledW = Math.max(16, Math.round(scene.width * scale));
-  const scaledH = Math.max(16, Math.round(scene.height * scale));
-  canvas.width = scaledW;
-  canvas.height = scaledH;
-  const ctx = canvas.getContext('2d');
+  const pixelRatio = Math.max(1, options?.pixelRatio ?? 1);
+  const effectiveScale = scale * pixelRatio;
+  const scaledW = Math.max(16, Math.round(scene.width * effectiveScale));
+  const scaledH = Math.max(16, Math.round(scene.height * effectiveScale));
+  if (canvas.width !== scaledW || canvas.height !== scaledH) {
+    canvas.width = scaledW;
+    canvas.height = scaledH;
+  }
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }) || canvas.getContext('2d');
   if (!ctx) return;
 
   const w = scene.width;
@@ -48,8 +257,8 @@ export function renderSceneSourceToCanvas(
   ctx.clearRect(0, 0, scaledW, scaledH);
 
   ctx.save();
-  if (scale !== 1) {
-    ctx.scale(scale, scale);
+  if (effectiveScale !== 1) {
+    ctx.scale(effectiveScale, effectiveScale);
   }
 
   const offsetX = options?.offsetX ?? 0;
@@ -59,66 +268,8 @@ export function renderSceneSourceToCanvas(
     ctx.translate(offsetX, offsetY);
   }
 
-  // 1. Draw scene background
-  if (scene.backgroundKind === 'dark_ui_cards') {
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(1, '#090d16');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-  } else if (scene.backgroundKind === '3d_game_banner') {
-    const grad = ctx.createRadialGradient(w * 0.5, h * 0.38, 20, w * 0.5, h * 0.5, w * 0.65);
-    grad.addColorStop(0, '#422006');
-    grad.addColorStop(0.55, '#1c1917');
-    grad.addColorStop(1, '#09090b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-  } else if (scene.backgroundKind === 'manga_screentone') {
-    ctx.fillStyle = '#f4f4f0';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#d4d4cc';
-    for (let y = 8; y < h; y += 10) {
-      for (let x = 8; x < w; x += 10) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else if (scene.backgroundKind === 'rpg_tooltip') {
-    ctx.fillStyle = '#090b10';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(24, 16, w - 48, h - 32);
-  } else if (scene.backgroundKind === 'two_column_doc') {
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(w / 2, 76);
-    ctx.lineTo(w / 2, h - 24);
-    ctx.stroke();
-  } else if (scene.backgroundKind === 'code_editor') {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, 0, 34, h);
-  } else if (scene.backgroundKind === 'visual_novel_hud') {
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
-    skyGrad.addColorStop(0, '#1e1b4b');
-    skyGrad.addColorStop(0.6, '#311042');
-    skyGrad.addColorStop(1, '#090a0f');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    const lowGrad = ctx.createLinearGradient(0, 0, w, h);
-    lowGrad.addColorStop(0, '#334155');
-    lowGrad.addColorStop(0.5, '#475569');
-    lowGrad.addColorStop(1, '#1e293b');
-    ctx.fillStyle = lowGrad;
-    ctx.fillRect(0, 0, w, h);
-  }
+  // 1. Draw scene background & structural procedural chrome (bars, cards, bubbles, gutters)
+  drawSceneProceduralBackdrop(ctx, scene, w, h, isCompressedHud);
 
   // Optional 3D backdrop light streaks / HUD scanline texture under text in compressed_hud mode
   if (isCompressedHud) {
@@ -150,77 +301,30 @@ export function renderSceneSourceToCanvas(
     ctx.restore();
   }
 
-  // 2. Empty-frame procedural zero-text chrome (bars, radar, icons, empty bubbles — 0 glyphs!)
-  if (scene.isEmptyFrame && scene.blocks.length === 0) {
-    drawEmptyFrameProceduralChrome(ctx, scene, w, h);
-  }
-
-  // Optional frosted translucent HUD panel for scale_stress scenes
-  if (scene.sceneOrigin === 'scale_stress' && scene.backgroundKind === 'rpg_tooltip') {
-    ctx.save();
-    ctx.fillStyle = 'rgba(19, 26, 41, 0.94)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(228, 66, 286, 146, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  } else if (scene.sceneOrigin === 'scale_stress' && scene.backgroundKind === 'low_contrast_noisy') {
-    ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(18, 248, 348, 102, 8);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
   if (options?.blurPx && options.blurPx > 0 && 'filter' in ctx) {
     ctx.filter = `blur(${options.blurPx}px)`;
   }
 
-  // 3. Draw UI containers & original ground-truth text blocks
+  // 2. Draw per-block backing for scale_stress scenes & original ground-truth text glyphs
+  const textPreset = options?.textPreset ?? 'scene_source';
   for (const gt of scene.blocks) {
     ctx.save();
     if (gt.direction && 'direction' in ctx) {
       ctx.direction = gt.direction;
     }
 
-    // Draw container background
-    if (gt.blockKind === 'single_line_widget') {
-      if (scene.sceneOrigin === 'scale_stress') {
-        ctx.fillStyle = scene.backgroundKind === 'low_contrast_noisy'
+    if (
+      gt.blockKind === 'single_line_widget' &&
+      scene.sceneOrigin === 'scale_stress' &&
+      scene.backgroundKind !== '3d_game_banner' &&
+      scene.backgroundKind !== 'dark_ui_cards'
+    ) {
+      ctx.fillStyle =
+        scene.backgroundKind === 'low_contrast_noisy'
           ? 'rgba(25, 35, 52, 0.42)'
           : 'rgba(19, 26, 41, 0.78)';
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-      } else {
-        ctx.fillStyle = isCompressedHud ? 'rgba(15, 23, 42, 0.72)' : gt.bgColor;
-        ctx.strokeStyle = '#475569';
-      }
-      ctx.lineWidth = scene.sceneOrigin === 'scale_stress' ? 1 : 1.5;
-      ctx.beginPath();
-      ctx.roundRect(gt.safeBounds.x, gt.safeBounds.y, gt.safeBounds.w, gt.safeBounds.h, 6);
-      ctx.fill();
-      ctx.stroke();
-    } else if (scene.backgroundKind === 'manga_screentone') {
-      const isDarkNarration =
-        gt.bgColor.toLowerCase() === '#18181b' ||
-        gt.id.includes('narration') ||
-        gt.id.includes('narrator');
-      ctx.fillStyle = isDarkNarration ? gt.bgColor : isCompressedHud ? '#f7f7f2' : '#ffffff';
-      ctx.strokeStyle = isDarkNarration ? '#fbbf24' : '#18181b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(gt.safeBounds.x, gt.safeBounds.y, gt.safeBounds.w, gt.safeBounds.h, isDarkNarration ? 6 : 16);
-      ctx.fill();
-      ctx.stroke();
-    } else if (scene.backgroundKind === 'visual_novel_hud') {
-      ctx.fillStyle = isCompressedHud ? 'rgba(9, 13, 22, 0.74)' : 'rgba(9, 13, 22, 0.88)';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(gt.safeBounds.x, gt.safeBounds.y, gt.safeBounds.w, gt.safeBounds.h, 6);
       ctx.fill();
@@ -229,8 +333,9 @@ export function renderSceneSourceToCanvas(
 
     if (!options?.omitTextBlocks) {
       drawSceneBlockText(ctx, gt, {
-        preset: 'scene_source',
+        preset: textPreset,
         isCompressedHud,
+        alpha: textPreset === 'inspector' ? 1.0 : undefined,
       });
     }
 
@@ -386,10 +491,16 @@ export function drawEmptyFrameProceduralChrome(
 
 const loadedSceneImageCache = new Map<string, HTMLImageElement>();
 
-async function loadSceneAssetImage(url: string): Promise<HTMLImageElement | null> {
-  if (typeof Image === 'undefined') return null;
+export function getCachedSceneAssetImage(url?: string): HTMLImageElement | undefined {
+  if (!url) return undefined;
   const cached = loadedSceneImageCache.get(url);
-  if (cached && cached.complete && cached.naturalWidth > 0) return cached;
+  return cached && cached.complete && cached.naturalWidth > 0 ? cached : undefined;
+}
+
+export async function loadSceneAssetImage(url: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return null;
+  const cached = getCachedSceneAssetImage(url);
+  if (cached) return cached;
 
   return await new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();

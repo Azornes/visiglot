@@ -2,8 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n';
 import {
   applyAndAuditBlockPixelInpaint,
-  drawEmptyFrameProceduralChrome,
   drawSceneBlockText,
+  getCachedSceneAssetImage,
+  loadSceneAssetImage,
+  renderSceneCleanBackgroundToCanvas,
+  renderSceneSourceToCanvas,
 } from '../../services/sceneCanvasRenderer';
 import {
   aggregateFrameWcagReadability,
@@ -68,7 +71,6 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const onPixelQualityComputedRef = useRef(onPixelQualityComputed);
   const onWcagContrastComputedRef = useRef(onWcagContrastComputed);
   const [loadedAssetRev, setLoadedAssetRev] = useState(0);
@@ -82,21 +84,18 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
 
   useEffect(() => {
     const urlsToLoad = [scene.assetUrl, scene.cleanAssetUrl].filter(
-      (u): u is string => Boolean(u && !imageCacheRef.current[u])
+      (u): u is string => Boolean(u && !getCachedSceneAssetImage(u))
     );
     if (urlsToLoad.length === 0 || typeof Image === 'undefined') {
       return;
     }
     const token = { aborted: false };
     for (const url of urlsToLoad) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        if (token.aborted) return;
-        imageCacheRef.current[url] = img;
-        setLoadedAssetRev((r) => r + 1);
-      };
-      img.src = url;
+      void loadSceneAssetImage(url).then((img) => {
+        if (!token.aborted && img) {
+          setLoadedAssetRev((r) => r + 1);
+        }
+      });
     }
     return () => {
       token.aborted = true;
@@ -113,229 +112,22 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
     const w = scene.width;
     const h = scene.height;
 
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-    }
-
-    ctx.save();
-    ctx.scale(dpr, dpr);
-
-    const loadedAssetImg = scene.assetUrl ? imageCacheRef.current[scene.assetUrl] : undefined;
-    const loadedCleanAssetImg = scene.cleanAssetUrl
-      ? imageCacheRef.current[scene.cleanAssetUrl]
-      : undefined;
+    const loadedAssetImg = getCachedSceneAssetImage(scene.assetUrl);
+    const loadedCleanAssetImg = getCachedSceneAssetImage(scene.cleanAssetUrl);
 
     if (loadedAssetImg) {
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      ctx.save();
+      ctx.scale(dpr, dpr);
       ctx.drawImage(loadedAssetImg, 0, 0, w, h);
     } else {
-      // 1. Draw Scene Background (I_clean)
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, scene.primaryBgHex);
-      grad.addColorStop(1, scene.secondaryBgHex);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      if (scene.isEmptyFrame && scene.blocks.length === 0) {
-        drawEmptyFrameProceduralChrome(ctx, scene, w, h);
-      }
-
-      // Draw scene-specific structural decorations (buttons, cards, screentone, code gutter, etc.)
-      if (!scene.isEmptyFrame && scene.backgroundKind === '3d_game_banner') {
-        if (scene.sceneOrigin === 'tategaki_sfx') {
-          // Subtle radial speed/impact rays for angled SFX action scenes (no slicing box)
-          ctx.save();
-          ctx.strokeStyle = 'rgba(249, 115, 22, 0.16)';
-          ctx.lineWidth = 1.5;
-          const originX = w * 0.5;
-          const originY = h * 0.42;
-          for (let a = 0; a < 16; a++) {
-            const rad = (a * Math.PI) / 8;
-            ctx.beginPath();
-            ctx.moveTo(originX + Math.cos(rad) * 140, originY + Math.sin(rad) * 90);
-            ctx.lineTo(originX + Math.cos(rad) * 390, originY + Math.sin(rad) * 240);
-            ctx.stroke();
-          }
-          ctx.restore();
-        } else {
-          // Decorative fantasy banner border (RPG main menu)
-          ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(64, 24, 632, 78);
-        }
-
-        for (const blk of scene.blocks) {
-          if (blk.blockKind === 'single_line_widget') {
-            ctx.fillStyle = blk.bgColor;
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.roundRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h, 8);
-            ctx.fill();
-            ctx.stroke();
-          }
-        }
-    } else if (scene.backgroundKind === 'dark_ui_cards') {
-      // Top toolbar pills with icons & 2 dark mode cards
-      for (const blk of scene.blocks) {
-        if (blk.blockKind === 'single_line_widget') {
-          ctx.fillStyle = blk.bgColor;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(blk.safeBounds.x - 24, blk.safeBounds.y, blk.safeBounds.w + 34, blk.safeBounds.h, 8);
-          ctx.fill();
-          ctx.stroke();
-
-          // Draw UI icon inside pill (magnifying glass or chevron) to verify icon protection!
-          ctx.fillStyle = '#d97757';
-          ctx.font = 'bold 12px sans-serif';
-          if (blk.id.includes('search')) {
-            ctx.fillText('🔍', blk.safeBounds.x - 16, blk.safeBounds.y + 23);
-          } else if (blk.id.includes('filter')) {
-            ctx.fillText('▼', blk.safeBounds.x + blk.safeBounds.w - 4, blk.safeBounds.y + 23);
-          }
-        }
-      }
-      // Card 1 & Card 2 containers
-      ctx.fillStyle = '#222220';
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(38, 100, 684, 130, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.roundRect(38, 248, 684, 134, 10);
-      ctx.fill();
-      ctx.stroke();
-    } else if (scene.backgroundKind === 'manga_screentone') {
-      // Draw comic screentone dot pattern on background
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-      for (let y = 8; y < h; y += 10) {
-        for (let x = 8; x < w; x += 10) {
-          ctx.beginPath();
-          ctx.arc(x, y, 1.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      // Draw speech bubbles around bubble blocks
-      for (const blk of scene.blocks) {
-        const isDarkNarration =
-          blk.bgColor.toLowerCase() === '#18181b' ||
-          blk.id.includes('narration') ||
-          blk.id.includes('narrator');
-        if (blk.id.includes('bubble')) {
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = '#18181b';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.ellipse(
-            blk.safeBounds.x + blk.safeBounds.w / 2,
-            blk.safeBounds.y + blk.safeBounds.h / 2,
-            blk.safeBounds.w / 2 + 12,
-            blk.safeBounds.h / 2 + 14,
-            0,
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
-          ctx.stroke();
-        } else if (isDarkNarration) {
-          ctx.fillStyle = blk.bgColor || '#27272a';
-          ctx.strokeStyle = '#fbbf24';
-          ctx.lineWidth = 2;
-          ctx.fillRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
-          ctx.strokeRect(blk.safeBounds.x, blk.safeBounds.y, blk.safeBounds.w, blk.safeBounds.h);
-        }
-      }
-    } else if (scene.backgroundKind === 'rpg_tooltip') {
-      ctx.fillStyle = '#181f2c';
-      ctx.strokeStyle = scene.sceneOrigin === 'scale_stress' ? '#38bdf8' : '#a855f7';
-      ctx.lineWidth = scene.sceneOrigin === 'scale_stress' ? 1.5 : 2;
-      ctx.beginPath();
-      if (scene.sceneOrigin === 'scale_stress') {
-        ctx.roundRect(228, 66, 286, 146, 8);
-      } else {
-        ctx.roundRect(156, 20, 448, 355, 10);
-      }
-      ctx.fill();
-      ctx.stroke();
-
-      if (scene.sceneOrigin !== 'scale_stress') {
-        // Horizontal dividers inside tooltip
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.28)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(172, 108);
-        ctx.lineTo(588, 108);
-        ctx.moveTo(172, 252);
-        ctx.lineTo(588, 252);
-        ctx.stroke();
-      }
-    } else if (scene.backgroundKind === 'two_column_doc') {
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1;
-      ctx.fillRect(32, 18, 696, 384);
-      ctx.strokeRect(32, 18, 696, 384);
-
-      // Column divider line
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.moveTo(380, 90);
-      ctx.lineTo(380, 275);
-      ctx.stroke();
-    } else if (scene.backgroundKind === 'visual_novel_hud') {
-      // Atmospheric background rays
-      ctx.fillStyle = 'rgba(236, 72, 153, 0.08)';
-      ctx.beginPath();
-      ctx.arc(380, 140, 110, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Nameplate & Dialogue box
-      ctx.fillStyle = 'rgba(31, 25, 48, 0.94)';
-      ctx.strokeStyle = '#f472b6';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(58, 230, 224, 44, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(19, 17, 28, 0.92)';
-      ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
-      ctx.beginPath();
-      ctx.roundRect(52, 278, 656, 112, 10);
-      ctx.fill();
-      ctx.stroke();
-    } else if (scene.backgroundKind === 'code_editor') {
-      // Line numbers gutter (must never merge with code!)
-      ctx.fillStyle = '#161b22';
-      ctx.fillRect(0, 0, 56, h);
-      ctx.fillStyle = '#484f58';
-      ctx.font = '13px monospace';
-      const linesY = [72, 104, 136, 168, 200, 232, 288];
-      linesY.forEach((ly, idx) => {
-        ctx.fillText(String(idx + 10), 20, ly);
-      });
-    } else if (!scene.isEmptyFrame && scene.backgroundKind === 'low_contrast_noisy') {
-      // Subtle diagonal noise bands
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
-      for (let i = 0; i < w; i += 24) {
-        ctx.fillRect(i, 0, 12, h);
-      }
-      if (scene.sceneOrigin === 'scale_stress') {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(18, 248, 348, 102, 8);
-        ctx.fill();
-        ctx.stroke();
-      }
+      renderSceneCleanBackgroundToCanvas(canvas, scene, { pixelRatio: dpr });
+      ctx.save();
+      ctx.scale(dpr, dpr);
     }
-    } // end procedural fallback when !loadedAssetImg
 
     if (scene.isEmptyFrame && scene.blocks.length === 0) {
       ctx.save();
@@ -638,11 +430,14 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       origCanvas.height = canvas.height;
       const octx = origCanvas.getContext('2d');
       if (octx) {
-        octx.save();
-        octx.scale(dpr, dpr);
         if (loadedAssetImg) {
+          octx.save();
+          octx.scale(dpr, dpr);
           octx.drawImage(loadedAssetImg, 0, 0, w, h);
+          octx.restore();
         } else if (cleanFrameSnapshot) {
+          octx.save();
+          octx.scale(dpr, dpr);
           const tempClean = document.createElement('canvas');
           tempClean.width = canvas.width;
           tempClean.height = canvas.height;
@@ -651,21 +446,16 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
             tcCtx.putImageData(cleanFrameSnapshot, 0, 0);
             octx.drawImage(tempClean, 0, 0, canvas.width, canvas.height, 0, 0, w, h);
           }
-        } else {
-          const grad = octx.createLinearGradient(0, 0, w, h);
-          grad.addColorStop(0, scene.primaryBgHex);
-          grad.addColorStop(1, scene.secondaryBgHex);
-          octx.fillStyle = grad;
-          octx.fillRect(0, 0, w, h);
-        }
-
-        // Draw original source text on origCanvas if procedural scene
-        if (!loadedAssetImg) {
           for (let i = 0; i < scene.blocks.length; i++) {
             drawSceneBlockText(octx, scene.blocks[i], { preset: 'inspector', alpha: 1.0 });
           }
+          octx.restore();
+        } else {
+          renderSceneSourceToCanvas(origCanvas, scene, {
+            pixelRatio: dpr,
+            textPreset: 'inspector',
+          });
         }
-        octx.restore();
 
         const splitW = Math.round((w * clampedSplit) / 100);
         const splitSrcW = Math.round((canvas.width * clampedSplit) / 100);
