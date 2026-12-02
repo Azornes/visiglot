@@ -1,4 +1,4 @@
-use super::common::{decode_subtitle_bytes, parse_timestamp_to_ms};
+use super::common::{load_subtitle_file, normalize_subtitle_newlines, parse_timestamp_to_ms};
 use super::models::SubtitleEntry;
 use crate::time_utils::format_vtt_export_time;
 use regex::Regex;
@@ -9,16 +9,12 @@ pub struct VttParser;
 
 impl VttParser {
     pub fn parse_file<P: AsRef<Path>>(path: P) -> Result<Vec<SubtitleEntry>, String> {
-        let raw_bytes = fs::read(path).map_err(|e| format!("Cannot read file: {e}"))?;
-        let content = decode_subtitle_bytes(&raw_bytes);
+        let content = load_subtitle_file(path)?;
         Self::parse_str(&content)
     }
 
     pub fn parse_str(content: &str) -> Result<Vec<SubtitleEntry>, String> {
-        let normalized = content
-            .trim_start_matches('\u{feff}')
-            .replace("\r\n", "\n")
-            .replace('\r', "\n");
+        let normalized = normalize_subtitle_newlines(content);
         let first_line = normalized.lines().next().unwrap_or_default().trim();
         if !first_line.starts_with("WEBVTT") {
             return Err("WebVTT file must start with WEBVTT".to_string());
@@ -102,35 +98,8 @@ impl VttParser {
 }
 
 fn normalize_vtt_timestamp(value: &str) -> Option<String> {
-    let value = value.trim();
-    let parts = value.split(':').collect::<Vec<_>>();
-    if !(2..=3).contains(&parts.len()) {
-        return None;
-    }
-
-    let (hours, minutes, seconds_part) = if parts.len() == 3 {
-        (
-            parts[0].parse::<u32>().ok()?,
-            parts[1].parse::<u32>().ok()?,
-            parts[2],
-        )
-    } else {
-        (0, parts[0].parse::<u32>().ok()?, parts[1])
-    };
-    let (seconds, fraction) = seconds_part.split_once('.')?;
-    let seconds = seconds.parse::<u32>().ok()?;
-    if minutes >= 60
-        || seconds >= 60
-        || fraction.is_empty()
-        || !fraction.chars().all(|c| c.is_ascii_digit())
-    {
-        return None;
-    }
-    let millis = format!("{fraction:0<3}");
-    Some(format!(
-        "{hours:02}:{minutes:02}:{seconds:02}.{}",
-        &millis[..3.min(millis.len())]
-    ))
+    let (hours, minutes, seconds, millis) = crate::time_utils::parse_validated_hms_ms(value)?;
+    Some(format!("{hours:02}:{minutes:02}:{seconds:02}.{millis:03}"))
 }
 
 fn clean_vtt_text(value: &str) -> (Option<String>, String) {

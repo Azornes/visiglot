@@ -391,9 +391,7 @@ pub(super) async fn download_model_impl(
 
             // Automatyczna naprawa błędu serializacji Transformers.js ("precompiled_charsmap": null)
             if let Ok(tok_str) = std::fs::read_to_string(&tok_target) {
-                let cleaned = tok_str
-                    .replace(r#""normalizer":{"precompiled_charsmap":null,"type":"Precompiled"}"#, r#""normalizer":null"#)
-                    .replace(r#""normalizer":{"type":"Precompiled","precompiled_charsmap":null}"#, r#""normalizer":null"#);
+                let cleaned = ocr_translator_sdk::sanitize_opus_mt_tokenizer_json(&tok_str);
                 let _ = std::fs::write(&tok_target, cleaned);
             }
 

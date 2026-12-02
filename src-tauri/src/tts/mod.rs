@@ -1,4 +1,4 @@
-use crate::audio::{encode_pcm_s16le_wav_bytes, read_pcm_s16le_wav};
+use crate::audio::{encode_pcm_s16le_wav_bytes, inspect_wav_info, read_pcm_s16le_wav};
 use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::audiocpp::AudioCppState;
 use crate::commands::runtime_commands::sync_audiocpp_paths;
@@ -748,8 +748,10 @@ impl TtsManager {
             .bytes()
             .await
             .map_err(|e| format!("Failed reading Fish Speech response bytes: {e}"))?;
-        let sample_rate = if bytes.len() >= 28 && bytes.starts_with(b"RIFF") {
-            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]).max(8_000)
+        let sample_rate = if bytes.starts_with(b"RIFF") {
+            inspect_wav_info(&bytes)
+                .map(|info| info.sample_rate.max(8_000))
+                .unwrap_or(44_100)
         } else {
             44_100
         };

@@ -1,4 +1,19 @@
+use std::path::Path;
 use std::str;
+
+/// Reads a subtitle file from disk and decodes UTF-8/BOM or legacy encodings to UTF-8.
+pub fn load_subtitle_file<P: AsRef<Path>>(path: P) -> Result<String, String> {
+    let raw_bytes = std::fs::read(path).map_err(|e| format!("Cannot read file: {e}"))?;
+    Ok(decode_subtitle_bytes(&raw_bytes))
+}
+
+/// Strips any UTF-8 BOM and normalizes CRLF/CR line endings to `\n`.
+pub fn normalize_subtitle_newlines(content: &str) -> String {
+    content
+        .trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
 
 /// Decodes subtitle file raw bytes to UTF-8 String, detecting BOM and common fallbacks (Windows-1250, Windows-1252).
 pub fn decode_subtitle_bytes(bytes: &[u8]) -> String {

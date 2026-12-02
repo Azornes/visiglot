@@ -1373,18 +1373,22 @@ impl TranscribeSupervisor {
     }
 }
 
-/// Resamples mono f32 PCM from `sample_rate` to 16 kHz using `rubato` FFT.
-pub fn resample_mono_to_16khz(mono: &[f32], sample_rate: u32) -> Result<Vec<f32>, String> {
-    if sample_rate as usize == SAMPLE_RATE || mono.is_empty() {
+/// Resamples mono f32 PCM from `sample_rate` to `target_sample_rate` Hz using `rubato` FFT.
+pub fn resample_mono_to_rate(
+    mono: &[f32],
+    sample_rate: u32,
+    target_sample_rate: u32,
+) -> Result<Vec<f32>, String> {
+    if sample_rate == target_sample_rate || mono.is_empty() {
         return Ok(mono.to_vec());
     }
-    if sample_rate == 0 {
+    if sample_rate == 0 || target_sample_rate == 0 {
         return Err("Nieprawidłowa częstotliwość próbkowania WAV: 0 Hz".to_string());
     }
 
     let mut resampler = Fft::<f32>::new(
         sample_rate as usize,
-        SAMPLE_RATE,
+        target_sample_rate as usize,
         RESAMPLER_CHUNK_FRAMES,
         1,
         FixedSync::Input,
@@ -1467,8 +1471,11 @@ pub fn resample_mono_to_16khz(mono: &[f32], sample_rate: u32) -> Result<Vec<f32>
     Ok(output)
 }
 
-/// Decodes a PCM/float WAV buffer into mono 16 kHz f32 samples using `hound` and `rubato`.
-pub fn decode_wav_to_16khz_mono(wav_bytes: &[u8]) -> Result<Vec<f32>, String> {
+/// Decodes a PCM/float WAV buffer into mono `target_sample_rate` Hz f32 samples using `hound` and `rubato`.
+pub fn decode_wav_to_mono_at_rate(
+    wav_bytes: &[u8],
+    target_sample_rate: u32,
+) -> Result<Vec<f32>, String> {
     let cursor = std::io::Cursor::new(wav_bytes);
     let mut reader =
         hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
@@ -1499,7 +1506,7 @@ pub fn decode_wav_to_16khz_mono(wav_bytes: &[u8]) -> Result<Vec<f32>, String> {
             .collect()
     };
 
-    resample_mono_to_16khz(&mono, spec.sample_rate)
+    resample_mono_to_rate(&mono, spec.sample_rate, target_sample_rate)
 }
 
 /// Encodes mono 16 kHz f32 PCM samples into a 16-bit WAV byte buffer.
@@ -1542,7 +1549,7 @@ mod tests {
     fn wav_roundtrip_preserves_sample_count() {
         let input: Vec<f32> = (0..1600).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
         let wav = encode_16khz_mono_wav(&input).unwrap();
-        let decoded = decode_wav_to_16khz_mono(&wav).unwrap();
+        let decoded = decode_wav_to_mono_at_rate(&wav, 16_000).unwrap();
         assert_eq!(decoded.len(), input.len());
     }
 
@@ -1568,7 +1575,7 @@ mod tests {
             writer.finalize().unwrap();
         }
 
-        let resampled = decode_wav_to_16khz_mono(buf.get_ref()).unwrap();
+        let resampled = decode_wav_to_mono_at_rate(buf.get_ref(), 16_000).unwrap();
         assert_eq!(resampled.len(), 16_000);
         let peak = resampled.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!((0.4..0.6).contains(&peak), "unexpected peak: {peak}");

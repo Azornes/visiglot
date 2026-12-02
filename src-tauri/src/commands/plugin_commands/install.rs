@@ -138,13 +138,14 @@ export default {{
         )
     };
 
+    let script_file = crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE;
     let manifest_path = plugin_dir.join("manifest.json");
-    let script_path = plugin_dir.join("index.js");
+    let script_path = plugin_dir.join(script_file);
 
     std::fs::write(&manifest_path, manifest_content)
         .map_err(|e| format!("Błąd zapisu manifest.json: {}", e))?;
     std::fs::write(&script_path, script_content)
-        .map_err(|e| format!("Błąd zapisu index.js: {}", e))?;
+        .map_err(|e| format!("Błąd zapisu {script_file}: {}", e))?;
 
     let _ = crate::commands::reveal_path_in_explorer(&plugin_dir);
 
@@ -299,15 +300,13 @@ pub async fn install_plugin_file(
                     std::fs::create_dir_all(&plugin_dir)
                         .map_err(|e| format!("Błąd tworzenia folderu rozszerzenia: {}", e))?;
 
-                    // 1. Zapisz kod do index.js
+                    // 1. Zapisz kod do głównego pliku skryptu wtyczki (`provider.js`)
+                    let script_file = crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE;
                     if let Some(code) = val.get("payload").and_then(|v| v.as_str()) {
-                        std::fs::write(plugin_dir.join("index.js"), code)
-                            .map_err(|e| format!("Błąd zapisu index.js: {}", e))?;
+                        std::fs::write(plugin_dir.join(script_file), code)
+                            .map_err(|e| format!("Błąd zapisu {script_file}: {}", e))?;
                     } else if let Some(uri) = payload_uri {
-                        let client = reqwest::Client::builder()
-                            .user_agent("Visiglot/1.0")
-                            .build()
-                            .map_err(|e| e.to_string())?;
+                        let client = super::build_plugin_http_client("Visiglot/1.0", None)?;
                         let code = client
                             .get(uri)
                             .send()
@@ -316,8 +315,8 @@ pub async fn install_plugin_file(
                             .text()
                             .await
                             .map_err(|e| format!("Błąd odczytu payloadURI: {}", e))?;
-                        std::fs::write(plugin_dir.join("index.js"), code)
-                            .map_err(|e| format!("Błąd zapisu pobranego index.js: {}", e))?;
+                        std::fs::write(plugin_dir.join(script_file), code)
+                            .map_err(|e| format!("Błąd zapisu pobranego {script_file}: {}", e))?;
                     } else {
                         return Err(
                             "Pakiet wtyczki JSON musi zawierać pole 'payload' z kodem lub 'payloadURI'"
@@ -374,10 +373,7 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
         raw_url.to_string()
     };
 
-    let client = reqwest::Client::builder()
-        .user_agent("Visiglot-Plugin-Manager/1.0")
-        .build()
-        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+    let client = super::build_plugin_http_client("Visiglot-Plugin-Manager/1.0", None)?;
 
     let response = client
         .get(&final_url)

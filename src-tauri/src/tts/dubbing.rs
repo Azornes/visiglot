@@ -665,6 +665,18 @@ fn decode_tts_audio_result(res: crate::tts::TtsAudioResult) -> Result<AudioData,
 }
 
 fn decode_compressed_audio_to_pcm(bytes: &[u8], ext: &str) -> Result<AudioData, Box<dyn Error>> {
+    if let Ok(samples) = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(bytes, ext, 24_000) {
+        let mut pcm_bytes = Vec::with_capacity(samples.len() * 2);
+        for sample in samples {
+            let quantized = (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
+            pcm_bytes.extend_from_slice(&quantized.to_le_bytes());
+        }
+        return Ok(AudioData {
+            bytes: pcm_bytes,
+            sample_rate: 24_000,
+        });
+    }
+
     let temp = tempfile::tempdir()?;
     let safe_ext = if ext.chars().all(|c| c.is_ascii_alphanumeric()) && !ext.is_empty() {
         ext

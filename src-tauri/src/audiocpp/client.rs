@@ -7,7 +7,7 @@ use serde_json::json;
 use crate::{
     audio::read_pcm_s16le_wav,
     runtime_models::{ForcedAlignItem, ForcedAlignResult},
-    speech::transcribe_worker::{decode_wav_to_16khz_mono, encode_16khz_mono_wav},
+    speech::transcribe_worker::{decode_wav_to_mono_at_rate, encode_16khz_mono_wav},
 };
 
 /// Normalizes WAV uploads to 16 kHz mono PCM16 so `audio.cpp` ASR/align models (notably
@@ -26,7 +26,7 @@ pub(crate) fn normalize_wav_to_16khz_mono_pcm16(raw_bytes: Vec<u8>) -> Vec<u8> {
         return raw_bytes;
     }
 
-    match decode_wav_to_16khz_mono(&raw_bytes).and_then(|pcm| encode_16khz_mono_wav(&pcm)) {
+    match decode_wav_to_mono_at_rate(&raw_bytes, 16_000).and_then(|pcm| encode_16khz_mono_wav(&pcm)) {
         Ok(normalized) => normalized,
         Err(err) => {
             log::warn!("Could not resample WAV to 16 kHz mono for audio.cpp: {err}");

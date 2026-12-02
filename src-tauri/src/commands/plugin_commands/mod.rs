@@ -6,6 +6,19 @@ pub use health::*;
 pub use install::*;
 pub use marketplace::*;
 
+pub(super) fn build_plugin_http_client(
+    user_agent: &str,
+    timeout_secs: Option<u64>,
+) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder().user_agent(user_agent);
+    if let Some(secs) = timeout_secs {
+        builder = builder.timeout(std::time::Duration::from_secs(secs));
+    }
+    builder
+        .build()
+        .map_err(|e| format!("Błąd klienta HTTP: {}", e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

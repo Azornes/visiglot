@@ -183,7 +183,7 @@ fn record_transcription_if_nonempty(
     let speech = settings_manager.get().speech;
     let used_provider = input.provider.unwrap_or_else(|| speech.active_provider.clone());
     let used_model = resolve_used_speech_model_label(&speech, &used_provider);
-    let duration_ms = wav_duration_ms(input.source_bytes);
+    let duration_ms = crate::audio::wav_duration_ms(input.source_bytes);
     let _ = rec_mgr.record_entry(
         input.stored_bytes,
         input.format,
@@ -249,17 +249,6 @@ pub async fn transcribe_audio(
     }
 
     res
-}
-
-fn wav_duration_ms(bytes: &[u8]) -> u64 {
-    if bytes.len() >= 44 && bytes.starts_with(b"RIFF") {
-        let byte_rate = u32::from_le_bytes([bytes[28], bytes[29], bytes[30], bytes[31]]);
-        if byte_rate > 0 {
-            let data_len = bytes.len().saturating_sub(44) as u64;
-            return (data_len * 1000) / byte_rate as u64;
-        }
-    }
-    0
 }
 
 #[tauri::command]
@@ -804,5 +793,13 @@ mod tests {
             let url = read_audio_cue_data_url(p.to_string_lossy().to_string()).unwrap();
             assert_eq!(url, format!("data:{expected_mime};base64,QUI="));
         }
+    }
+
+    #[test]
+    fn wav_duration_ms_computes_duration_and_rejects_invalid_headers() {
+        assert_eq!(crate::audio::wav_duration_ms(b"short"), 0);
+        let pcm = vec![0u8; 32_000]; // 16kHz * 16-bit mono = 32,000 bytes/sec => 1000ms
+        let wav = crate::audio::encode_pcm_s16le_wav_bytes(&pcm, 16_000).unwrap();
+        assert_eq!(crate::audio::wav_duration_ms(&wav), 1000);
     }
 }

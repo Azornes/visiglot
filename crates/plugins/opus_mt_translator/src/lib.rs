@@ -198,9 +198,7 @@ impl OpusMtTranslatorPlugin {
             let tok_str = std::fs::read_to_string(&tok_path)
                 .map_err(|e| format!("Błąd odczytu tokenizera {}: {}", tok_path.display(), e))?;
             // Naprawa błędu serializacji Hugging Face Transformers.js (Precompiled normalizer z null precompiled_charsmap)
-            let cleaned_tok_str = tok_str
-                .replace(r#""normalizer":{"precompiled_charsmap":null,"type":"Precompiled"}"#, r#""normalizer":null"#)
-                .replace(r#""normalizer":{"type":"Precompiled","precompiled_charsmap":null}"#, r#""normalizer":null"#);
+            let cleaned_tok_str = sanitize_opus_mt_tokenizer_json(&tok_str);
             let tokenizer = tokenizers::Tokenizer::from_bytes(cleaned_tok_str.as_bytes())
                 .map_err(|e| format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e))?;
 

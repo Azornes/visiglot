@@ -274,6 +274,19 @@ pub fn resolve_grok_profile_dir(custom_path: &str, require_existing: bool) -> st
     resolve_browser_profile_dir("grok")
 }
 
+/// Repairs Transformers.js `tokenizer.json` serialization bug where a `Precompiled` normalizer
+/// carries `"precompiled_charsmap":null`, which `tokenizers` fails to parse unless replaced with `null`.
+pub fn sanitize_opus_mt_tokenizer_json(raw: &str) -> String {
+    raw.replace(
+        r#""normalizer":{"precompiled_charsmap":null,"type":"Precompiled"}"#,
+        r#""normalizer":null"#,
+    )
+    .replace(
+        r#""normalizer":{"type":"Precompiled","precompiled_charsmap":null}"#,
+        r#""normalizer":null"#,
+    )
+}
+
 /// Shared status payload returned by `grok_web_translator` over the C-ABI bridge and Tauri IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GrokWebStatus {
@@ -424,5 +437,16 @@ mod tests {
         let json = serde_json::to_string(&status).unwrap();
         let roundtrip: GrokWebStatus = serde_json::from_str(&json).unwrap();
         assert_eq!(status, roundtrip);
+
+        let buggy_a = r#"{"normalizer":{"precompiled_charsmap":null,"type":"Precompiled"}}"#;
+        let buggy_b = r#"{"normalizer":{"type":"Precompiled","precompiled_charsmap":null}}"#;
+        assert_eq!(
+            sanitize_opus_mt_tokenizer_json(buggy_a),
+            r#"{"normalizer":null}"#
+        );
+        assert_eq!(
+            sanitize_opus_mt_tokenizer_json(buggy_b),
+            r#"{"normalizer":null}"#
+        );
     }
 }

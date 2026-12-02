@@ -1,4 +1,4 @@
-use super::common::{decode_subtitle_bytes, parse_timestamp_to_ms};
+use super::common::{load_subtitle_file, normalize_subtitle_newlines, parse_timestamp_to_ms};
 use super::models::SubtitleEntry;
 use regex::Regex;
 use std::fs;
@@ -10,13 +10,12 @@ impl AssParser {
     pub fn parse_file<P: AsRef<Path>>(
         path: P,
     ) -> Result<(Vec<String>, Vec<SubtitleEntry>), String> {
-        let raw_bytes = fs::read(path).map_err(|e| format!("Cannot read file: {}", e))?;
-        let content = decode_subtitle_bytes(&raw_bytes);
+        let content = load_subtitle_file(path)?;
         Self::parse_str(&content)
     }
 
     pub fn parse_str(content: &str) -> Result<(Vec<String>, Vec<SubtitleEntry>), String> {
-        let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
+        let normalized = normalize_subtitle_newlines(content);
         let mut headers = Vec::new();
         let mut entries = Vec::new();
         let mut in_events = false;
