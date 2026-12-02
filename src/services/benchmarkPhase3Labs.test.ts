@@ -212,8 +212,24 @@ describe('benchmarkPhase3Labs — Point 6: Custom Scenes & Scraper Pre-Flight Ch
     });
     assert.equal(cfItem.status, 'captcha_blocked');
 
-    const report = summarizeScraperPreflightReport([okItem, rlItem, cfItem]);
-    assert.equal(report.totalChecked, 3);
+    const cfgItem = evaluateScraperPreflightItem({
+      target: { id: 'DeepLApi', name: 'DeepL API', kind: 'translator' },
+      success: false,
+      latencyMs: 110,
+      errorMessage: 'HTTP 401 Unauthorized: brak klucza API',
+    });
+    assert.equal(cfgItem.status, 'config_required');
+
+    const brokenItem = evaluateScraperPreflightItem({
+      target: { id: 'BrokenScraper', name: 'Broken', kind: 'translator' },
+      success: false,
+      latencyMs: 500,
+      errorMessage: 'HTTP 404 Not Found',
+    });
+    assert.equal(brokenItem.status, 'broken_endpoint');
+
+    const report = summarizeScraperPreflightReport([okItem, rlItem, cfItem, cfgItem, brokenItem]);
+    assert.equal(report.totalChecked, 5);
     assert.equal(report.aliveCount, 1);
     assert.equal(report.recommendedFallbackTranslatorId, 'GoogleFree');
   });

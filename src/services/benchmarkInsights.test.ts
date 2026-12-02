@@ -161,6 +161,27 @@ test('classifyPendingActionBucket and groupPendingEnginesByAction sort pending e
     }),
     'upstream_blocked'
   );
+  assert.equal(
+    classifyPendingActionBucket({
+      id: 'BingFree',
+      pendingReason: 'HTTP 429 Too Many Requests',
+    }),
+    'upstream_blocked'
+  );
+  assert.equal(
+    classifyPendingActionBucket({
+      id: 'TurnstileSite',
+      pendingReason: 'Turnstile challenge detected',
+    }),
+    'upstream_blocked'
+  );
+  assert.equal(
+    classifyPendingActionBucket({
+      id: 'CustomApi',
+      pendingReason: 'HTTP 401 Unauthorized',
+    }),
+    'needs_user_config'
+  );
 
   const grouped = groupPendingEnginesByAction([
     { id: 'GrokWeb', pendingReason: 'Zaloguj w WebView' },

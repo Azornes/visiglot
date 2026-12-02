@@ -1,4 +1,5 @@
 import { computeChrfScore, findPairwiseTextOverlaps } from './benchmark/pureMetrics.ts';
+import { classifyBenchmarkError } from './benchmark/benchmarkErrorClassifier.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Score Attribution & Tail Latency Stability (P95 / P50)
@@ -479,12 +480,16 @@ export function classifyPendingActionBucket(params: {
     return 'needs_web_session';
   }
 
+  const classified = classifyBenchmarkError(params.pendingReason, true);
+
   // Upstream provider blocks, WAF/CAPTCHA, discontinued free endpoints
   if (
     params.errorCategory === 'waf_blocked' ||
     params.errorCategory === 'cloudflare_captcha' ||
     params.errorCategory === 'rate_limit' ||
-    /zablokowa[łl]|cloudflare|captcha|wszystkie instancje.*niedostępne|wyłączy[łl]|wygas[łl]o|rate.?limit|http\s*403|http\s*429|timeout|błąd wykonania skryptu.*(?:nie znalaz[łl]o|nie udało się pobrać|zwróci[łl]o|błędem)/i.test(
+    classified.category === 'cloudflare_captcha' ||
+    classified.category === 'rate_limit' ||
+    /zablokowa[łl]|wszystkie instancje.*niedostępne|wyłączy[łl]|wygas[łl]o|timeout|błąd wykonania skryptu.*(?:nie znalaz[łl]o|nie udało się pobrać|zwróci[łl]o|błędem)/i.test(
       reason
     )
   ) {
@@ -497,9 +502,8 @@ export function classifyPendingActionBucket(params: {
     params.category === 'api_key' ||
     params.category === 'llm' ||
     params.category === 'offline' ||
-    /brak.*klucz|brak.*token|api.?key|unauthorized|401|wyłączon|nie znaleziono|ścieżk|serwer|model/i.test(
-      reason
-    )
+    classified.category === 'missing_config' ||
+    /ścieżk|serwer|model/i.test(reason)
   ) {
     return 'needs_user_config';
   }

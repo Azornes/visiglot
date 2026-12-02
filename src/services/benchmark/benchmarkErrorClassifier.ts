@@ -75,7 +75,7 @@ export function classifyBenchmarkError(
   }
 
   const isRateLimit =
-    /\b429\b|too many requests|rate limit|quota exceeded|przekroczono limit|zbyt wiele zapytań/i.test(
+    /\b429\b|too many requests|rate limit|\bquota\b|przekroczono limit|zbyt wiele zapytań/i.test(
       text
     );
 
