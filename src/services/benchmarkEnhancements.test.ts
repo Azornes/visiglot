@@ -77,6 +77,24 @@ test('classifyEngineAvailabilityStatus separates needs_api_key from blocked_upst
     classifyEngineAvailabilityStatus({
       tested: false,
       failedOnUserPc: true,
+      pendingReason: 'Missing access_key or token in config',
+      category: 'api_key',
+    }),
+    'needs_api_key'
+  );
+  assert.equal(
+    classifyEngineAvailabilityStatus({
+      tested: false,
+      failedOnUserPc: true,
+      pendingReason: 'reCAPTCHA token missing from proxy response',
+      category: 'web_free',
+    }),
+    'blocked_upstream'
+  );
+  assert.equal(
+    classifyEngineAvailabilityStatus({
+      tested: false,
+      failedOnUserPc: true,
       pendingReason: 'Reverso API zwróciło status HTTP 403: Just a moment... Cloudflare',
       category: 'web_free',
     }),
