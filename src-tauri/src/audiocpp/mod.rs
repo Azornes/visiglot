@@ -24,6 +24,14 @@ use process::{
 pub type AudioCppState = Arc<Mutex<AudioCppServer>>;
 pub type AudioCppSetupState = Arc<Mutex<process::AudioCppSetupProcess>>;
 
+fn block_on_current_thread<F: std::future::Future>(fut: F) -> Result<F::Output, String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
+    Ok(rt.block_on(fut))
+}
+
 pub fn new_state() -> AudioCppState {
     Arc::new(Mutex::new(AudioCppServer::default()))
 }
@@ -158,12 +166,7 @@ impl AudioCppServer {
             effective_device,
         )?;
 
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
-
-        rt.block_on(wait_for_server_healthy(port, Duration::from_secs(10)))?;
+        block_on_current_thread(wait_for_server_healthy(port, Duration::from_secs(10)))??;
 
         self.active_process = Some(process);
         self.backend_type = Some(requested_backend.to_string());
@@ -198,12 +201,7 @@ impl AudioCppServer {
         )?;
         let client = AudioCppClient::new(port);
 
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
-
-        rt.block_on(client.synthesize(model_id, text, speech_options))
+        block_on_current_thread(client.synthesize(model_id, text, speech_options))?
     }
 
     pub fn transcribe(
@@ -218,12 +216,7 @@ impl AudioCppServer {
         let port = self.ensure_started_full(backend_override, None, None, device_id)?;
         let client = AudioCppClient::new(port);
 
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
-
-        rt.block_on(client.transcribe(audio_path, model_id, language, transcription_mode))
+        block_on_current_thread(client.transcribe(audio_path, model_id, language, transcription_mode))?
     }
 
     pub fn verify(&mut self, request: WhisperVerifyRequest) -> Result<WhisperVerifyResult, String> {
@@ -295,16 +288,20 @@ impl AudioCppServer {
         let port = self.ensure_started(Some(backend), None)?;
         let client = AudioCppClient::new(port);
 
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("Failed to create tokio runtime: {e}"))?;
-
-        rt.block_on(client.align(
+        block_on_current_thread(client.align(
             audio_path,
             &request.text,
             model_id,
             request.language.as_deref(),
-        ))
+        ))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn block_on_current_thread_executes_async_future() {
+        let val = super::block_on_current_thread(async { 40 + 2 }).expect("runtime should build");
+        assert_eq!(val, 42);
     }
 }

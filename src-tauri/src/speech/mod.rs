@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use crate::audiocpp::AudioCppState;
 use crate::commands::model_commands::types::resolve_engine_models_dir;
-use crate::commands::runtime_commands::{stop_audiocpp_if_running, sync_audiocpp_paths};
+use crate::commands::runtime_commands::{resolve_audiocpp_runtime_env, stop_audiocpp_if_running};
 use crate::config::settings::SpeechSettings;
 use crate::config::SettingsManager;
 use crate::runtime_models::{AsrBackend, WhisperVerifyRequest, WhisperVerifyResult};
@@ -380,28 +380,12 @@ impl SpeechManager {
 
         if try_audiocpp {
             if let Some(audiocpp) = audiocpp_backend {
-                let (is_installed, search_dirs, hf_hub_root) = audiocpp
-                    .lock()
-                    .map(|mut s| {
-                        sync_audiocpp_paths(&mut s, settings_manager);
-                        (
-                            s.is_installed(),
-                            s.effective_search_dirs(),
-                            s.effective_hf_hub_root(),
-                        )
-                    })
-                    .unwrap_or_else(|_| {
-                        (
-                            false,
-                            vec![settings_manager.app_data_dir().join("models")],
-                            crate::runtime_models::native_inventory::resolve_hf_hub_cache_root(None),
-                        )
-                    });
-                if is_installed
+                let env = resolve_audiocpp_runtime_env(audiocpp, settings_manager);
+                if env.is_installed
                     && crate::audiocpp::process::has_local_asr_model_in_dirs_with_hf(
                         request.asr_backend.model_name(),
-                        &search_dirs,
-                        hf_hub_root.as_deref(),
+                        &env.search_dirs,
+                        env.hf_hub_root.as_deref(),
                     )
                 {
                     if request.use_gpu && request.auto_release_models {

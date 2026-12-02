@@ -187,31 +187,6 @@ pub fn format_config_path(path: &Path) -> String {
     s.replace('\\', "/")
 }
 
-fn snapshot_dir_has_real_files(dir: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if snapshot_dir_has_real_files(&path) {
-                return true;
-            }
-            continue;
-        }
-        if path.is_file() {
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| e.to_ascii_lowercase());
-            if !matches!(ext.as_deref(), Some("part" | "tmp")) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 fn resolve_hf_snapshot_in_cache(
     repo_id: &str,
     search_dirs: &[PathBuf],
@@ -234,7 +209,9 @@ fn resolve_hf_snapshot_in_cache(
 
     if let Some(rev) = entry.revision.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let preferred = snapshots_root.join(rev);
-        if preferred.is_dir() && snapshot_dir_has_real_files(&preferred) {
+        if preferred.is_dir()
+            && crate::runtime_models::native_inventory::snapshot_has_files(&preferred)
+        {
             return Some(preferred);
         }
     }
@@ -243,7 +220,7 @@ fn resolve_hf_snapshot_in_cache(
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_dir() && snapshot_dir_has_real_files(p))
+        .filter(|p| p.is_dir() && crate::runtime_models::native_inventory::snapshot_has_files(p))
         .collect();
     candidates.sort();
     candidates.pop()
@@ -307,7 +284,9 @@ fn resolve_audiocpp_tts_path_with_hf(
         {
             return Some(candidate.to_path_buf());
         }
-        if candidate.is_dir() && snapshot_dir_has_real_files(candidate) {
+        if candidate.is_dir()
+            && crate::runtime_models::native_inventory::snapshot_has_files(candidate)
+        {
             return Some(candidate.to_path_buf());
         }
     }

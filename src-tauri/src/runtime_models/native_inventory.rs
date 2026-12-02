@@ -291,7 +291,7 @@ fn dir_size_bytes(path: &Path) -> u64 {
     total
 }
 
-fn snapshot_has_files(snapshot: &Path) -> bool {
+pub(crate) fn snapshot_has_files(snapshot: &Path) -> bool {
     let Ok(entries) = fs::read_dir(snapshot) else {
         return false;
     };
@@ -1272,5 +1272,21 @@ mod tests {
         .expect("delete local gguf");
         assert!(del_res.deleted);
         assert!(!vox_gguf.exists());
+    }
+
+    #[test]
+    fn snapshot_has_files_ignores_partial_transfers_and_empty_dirs() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        assert!(!snapshot_has_files(&temp.path().join("missing")));
+        assert!(!snapshot_has_files(temp.path()));
+
+        let nested = temp.path().join("weights");
+        fs::create_dir_all(&nested).expect("mkdir nested");
+        fs::write(nested.join("model.safetensors.part"), b"partial").expect("write part");
+        fs::write(nested.join("temp.tmp"), b"tmp").expect("write tmp");
+        assert!(!snapshot_has_files(temp.path()));
+
+        fs::write(nested.join("model.safetensors"), b"ready").expect("write model");
+        assert!(snapshot_has_files(temp.path()));
     }
 }
