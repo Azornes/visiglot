@@ -8,6 +8,10 @@ import { logger } from '../../services/logger';
 import { solveBlockLayout, buildGlyphStrokeTextShadow } from '../../layoutSolver';
 import type { ColorSpan, DetectedLine, TextColorProfile } from '../../types';
 import { writeTextToClipboard } from '../../shared-ui';
+import {
+  resolveLineTranslation,
+  splitNonEmptyLines,
+} from '../../utils/translationTextPipeline';
 
 interface GameHudPayload {
   text: string;
@@ -428,7 +432,7 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
 
   // RENDER: In-Place Text Replacement Mode
   if (hudMode === 'inplace') {
-    const transLines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const transLines = splitNonEmptyLines(text);
 
     return (
       <div
@@ -451,12 +455,16 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
         <div data-tauri-drag-region className="w-full h-full relative pointer-events-none">
           {lines && lines.length > 0 ? (
             lines.map((line, idx) => {
-              const lineText = line.translated_text || (lines.length === 1 ? text : (transLines[idx] || line.text));
+              const lineText = resolveLineTranslation(line, idx, lines.length, text, transLines, {
+                singleLineUsesFullText: true,
+              });
               if (!lineText) return null;
 
               const isUnchanged = lineText.trim().toLowerCase() === line.text.trim().toLowerCase();
               const hasAnyTranslatedLine = lines.some((l, i) => {
-                const lt = l.translated_text || (lines.length === 1 ? text : (transLines[i] || l.text));
+                const lt = resolveLineTranslation(l, i, lines.length, text, transLines, {
+                  singleLineUsesFullText: true,
+                });
                 return lt && lt.trim().toLowerCase() !== l.text.trim().toLowerCase();
               });
               if (isUnchanged && hasAnyTranslatedLine) {
