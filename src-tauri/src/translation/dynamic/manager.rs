@@ -471,4 +471,186 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
+
+    async fn run_provider_with_mock_fetch(
+        script_code: &str,
+        mock_fetch_js: &str,
+        text: &str,
+        from_lang: &str,
+        to_lang: &str,
+    ) -> Result<String, String> {
+        use crate::dynamic_extensions::{
+            call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
+            extract_text_or_fields,
+        };
+        use rquickjs::Value;
+
+        let script = script_code.to_string();
+        let mock_js = mock_fetch_js.to_string();
+        let text_owned = text.to_string();
+        let from_owned = from_lang.to_string();
+        let to_owned = to_lang.to_string();
+
+        execute_quickjs_task(
+            reqwest::Client::new(),
+            "MockExtTest",
+            "tłumacza",
+            vec![
+                ("fromLang", from_owned.clone()),
+                ("toLang", to_owned.clone()),
+                ("lang", to_owned.clone()),
+            ],
+            None,
+            move |ctx| {
+                ctx.eval::<(), _>(mock_js.as_str())?;
+                let val = evaluate_module_or_script(ctx, &script, "translate")?;
+                let context_obj: Value<'_> = ctx.globals().get("context")?;
+                let res = call_exported_entrypoint(
+                    ctx,
+                    val,
+                    &["translate"],
+                    (
+                        text_owned.as_str(),
+                        from_owned.as_str(),
+                        to_owned.as_str(),
+                        context_obj,
+                    ),
+                )?;
+                extract_text_or_fields(
+                    ctx,
+                    res,
+                    &["translatedText", "translated_text", "translation", "result", "text"],
+                    None,
+                    "missing translation",
+                )
+            },
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn test_google_fallback_extensions_preserve_cascade_behavior() {
+        let lingva_js = include_str!("../../../../extensions/translators/lingva/provider.js");
+        let transmart_js = include_str!("../../../../extensions/translators/transmart/provider.js");
+        let youdao_js = include_str!("../../../../extensions/translators/youdao/provider.js");
+        let fallback_js = include_str!("../../../../extensions/translators/fallback/provider.js");
+
+        // 1. Lingva: all lingva mirrors fail -> clients5 nested array succeeds
+        let res_lingva_c5 = run_provider_with_mock_fetch(
+            lingva_js,
+            r#"
+            globalThis.__calls = [];
+            context.fetch = async function(url) {
+                globalThis.__calls.push(url);
+                if (url.includes("clients5.google.com")) {
+                    return { ok: true, status: 200, body: '[["Czesc c5"]]', json() { return [["Czesc c5"]]; } };
+                }
+                return { ok: false, status: 503, body: "down", json() { return null; } };
+            };
+            "#,
+            "Hello",
+            "en",
+            "pl",
+        )
+        .await
+        .expect("lingva clients5 fallback should succeed");
+        assert_eq!(res_lingva_c5, "Czesc c5");
+
+        // 2. Lingva: mirrors and clients5 fail -> gtx fallback succeeds
+        let res_lingva_gtx = run_provider_with_mock_fetch(
+            lingva_js,
+            r#"
+            context.fetch = async function(url) {
+                if (url.includes("translate.googleapis.com/translate_a/single")) {
+                    const data = [[["Czesc gtx", "Hello"]]];
+                    return { ok: true, status: 200, body: JSON.stringify(data), json() { return data; } };
+                }
+                return { ok: false, status: 502, body: "bad gateway", json() { return null; } };
+            };
+            "#,
+            "Hello",
+            "en",
+            "pl",
+        )
+        .await
+        .expect("lingva gtx fallback should succeed");
+        assert_eq!(res_lingva_gtx, "Czesc gtx");
+
+        // 3. TranSmart: target 'pl' (not natively supported) -> aux translator (clients5 string)
+        let res_transmart = run_provider_with_mock_fetch(
+            transmart_js,
+            r#"
+            context.fetch = async function(url) {
+                if (url.includes("clients5.google.com")) {
+                    return { ok: true, status: 200, body: '["Witaj transmart"]', json() { return ["Witaj transmart"]; } };
+                }
+                return { ok: false, status: 500, body: "err", json() { return null; } };
+            };
+            "#,
+            "Hello",
+            "en",
+            "pl",
+        )
+        .await
+        .expect("transmart aux fallback should succeed");
+        assert_eq!(res_transmart, "Witaj transmart");
+
+        // 4. Youdao: target 'pl' -> aux translator (gtx fallback when clients5 fails)
+        let res_youdao = run_provider_with_mock_fetch(
+            youdao_js,
+            r#"
+            context.fetch = async function(url) {
+                if (url.includes("translate.googleapis.com/translate_a/single")) {
+                    const data = [[["Witaj "], ["youdao"]]];
+                    return { ok: true, status: 200, body: JSON.stringify(data), json() { return data; } };
+                }
+                throw new Error("network down");
+            };
+            "#,
+            "Hello world",
+            "en",
+            "pl",
+        )
+        .await
+        .expect("youdao gtx aux fallback should succeed");
+        assert_eq!(res_youdao, "Witaj youdao");
+
+        // 5. Fallback: clients5 succeeds directly, and falls through to Lingva when clients5 fails
+        let res_fallback_c5 = run_provider_with_mock_fetch(
+            fallback_js,
+            r#"
+            context.fetch = async function(url) {
+                if (url.includes("clients5.google.com")) {
+                    return { ok: true, status: 200, body: '"Fallback c5"', json() { return "Fallback c5"; } };
+                }
+                return { ok: false, status: 500, body: "", json() { return null; } };
+            };
+            "#,
+            "Hello",
+            "en",
+            "pl",
+        )
+        .await
+        .expect("fallback clients5 should succeed");
+        assert_eq!(res_fallback_c5, "Fallback c5");
+
+        let res_fallback_lingva = run_provider_with_mock_fetch(
+            fallback_js,
+            r#"
+            context.fetch = async function(url) {
+                if (url.includes("lingva.ml")) {
+                    const data = { translation: "Fallback lingva" };
+                    return { ok: true, status: 200, body: JSON.stringify(data), json() { return data; } };
+                }
+                return { ok: false, status: 429, body: "rate limit", json() { return null; } };
+            };
+            "#,
+            "Hello",
+            "en",
+            "pl",
+        )
+        .await
+        .expect("fallback should cascade to lingva when clients5 fails");
+        assert_eq!(res_fallback_lingva, "Fallback lingva");
+    }
 }

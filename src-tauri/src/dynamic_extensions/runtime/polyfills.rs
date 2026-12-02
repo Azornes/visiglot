@@ -348,6 +348,75 @@ pub(super) fn install_console_and_polyfills<'js>(ctx: &Ctx<'js>, log_tag: &str) 
                 return str.slice(afterStart, eIdx);
             };
         }
+
+        if (typeof globalThis.translateViaGoogleFallback !== "function") {
+            globalThis.translateViaGoogleFallback = async function(text, fromLang, toLang, options) {
+                const opts = options || {};
+                const sl = (!fromLang || fromLang === "auto") ? "auto" : String(fromLang).toLowerCase();
+                const tl = !toLang ? "pl" : String(toLang).toLowerCase();
+                const ctxObj = (typeof globalThis.context === "object" && globalThis.context) ? globalThis.context : null;
+                const fetchFn = opts.fetch || (ctxObj && ctxObj.fetch);
+                if (typeof fetchFn !== "function") {
+                    throw new Error("Brak context.fetch dla translateViaGoogleFallback");
+                }
+                const userAgent = opts.userAgent || (ctxObj && ctxObj.userAgent) || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+                const timeout = typeof opts.timeout === "number" ? opts.timeout : 8;
+                const tryGtx = opts.tryGtx !== false;
+                let lastError = null;
+
+                try {
+                    const c5Url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+                    const res = await fetchFn(c5Url, {
+                        headers: { "User-Agent": userAgent },
+                        timeout: timeout
+                    });
+                    if (res && res.ok) {
+                        const json = res.json();
+                        if (typeof json === "string" && json.trim()) {
+                            return json.trim();
+                        }
+                        if (Array.isArray(json) && json.length > 0) {
+                            const first = json[0];
+                            if (typeof first === "string" && first.trim()) {
+                                return first.trim();
+                            }
+                            if (Array.isArray(first) && first.length > 0 && typeof first[0] === "string" && first[0].trim()) {
+                                return first[0].trim();
+                            }
+                        }
+                    } else if (res) {
+                        lastError = new Error(`Google clients5 HTTP ${res.status}`);
+                    }
+                } catch (e) {
+                    lastError = e;
+                }
+
+                if (tryGtx) {
+                    try {
+                        const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
+                        const res = await fetchFn(gtxUrl, {
+                            headers: { "User-Agent": userAgent },
+                            timeout: timeout
+                        });
+                        if (res && res.ok) {
+                            const json = res.json();
+                            if (Array.isArray(json) && Array.isArray(json[0])) {
+                                const translated = json[0].map(function(s) { return (s && s[0]) || ""; }).join("");
+                                if (translated.trim()) {
+                                    return translated.trim();
+                                }
+                            }
+                        } else if (res && !lastError) {
+                            lastError = new Error(`Google gtx HTTP ${res.status}`);
+                        }
+                    } catch (e) {
+                        lastError = e;
+                    }
+                }
+
+                throw lastError || new Error("Google Translate fallback failed");
+            };
+        }
         "#,
     )?;
 

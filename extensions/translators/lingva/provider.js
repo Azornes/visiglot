@@ -47,45 +47,11 @@ export default {
 
         // Anonimowy fallback bez cookies/telemetrii (tożsama baza Google Translate co Lingva Proxy)
         try {
-            const c5Url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&q=${encodeURIComponent(text)}`;
-            const res = await context.fetch(c5Url, {
-                headers: {
-                    "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                },
+            return await translateViaGoogleFallback(text, from, to, {
+                fetch: context.fetch,
+                userAgent: context.userAgent,
                 timeout: 8
             });
-            if (res.ok) {
-                const json = res.json();
-                if (Array.isArray(json) && json.length > 0) {
-                    const first = json[0];
-                    if (typeof first === "string" && first.trim()) {
-                        return first.trim();
-                    } else if (Array.isArray(first) && first.length > 0 && typeof first[0] === "string" && first[0].trim()) {
-                        return first[0].trim();
-                    }
-                }
-            }
-        } catch (e) {
-            lastError = e;
-        }
-
-        try {
-            const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(text)}`;
-            const res = await context.fetch(gtxUrl, {
-                headers: {
-                    "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                },
-                timeout: 8
-            });
-            if (res.ok) {
-                const json = res.json();
-                if (Array.isArray(json) && Array.isArray(json[0])) {
-                    const translated = json[0].map((s) => (s && s[0]) || "").join("");
-                    if (translated.trim()) {
-                        return translated.trim();
-                    }
-                }
-            }
         } catch (e) {
             lastError = e;
         }

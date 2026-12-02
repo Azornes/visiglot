@@ -137,51 +137,10 @@ export default {
             return await callYoudaoOfficialApi(text, from, nativeTo || rawTo, appKey, appSecret, context);
         }
 
-        const callAuxTranslator = async (srcText, srcLang, tgtLang) => {
-            const sl = (!srcLang || srcLang === "auto") ? "auto" : srcLang.toLowerCase();
-            const tl = (!tgtLang) ? "pl" : tgtLang.toLowerCase();
-
-            try {
-                const c5Url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(srcText)}`;
-                const res = await context.fetch(c5Url, {
-                    headers: {
-                        "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                    },
-                    timeout: 8
-                });
-                if (res.ok) {
-                    const json = res.json();
-                    if (Array.isArray(json) && json.length > 0) {
-                        const first = json[0];
-                        if (typeof first === "string" && first.trim()) {
-                            return first.trim();
-                        } else if (Array.isArray(first) && first.length > 0 && typeof first[0] === "string" && first[0].trim()) {
-                            return first[0].trim();
-                        }
-                    }
-                }
-            } catch {}
-
-            try {
-                const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(srcText)}`;
-                const res = await context.fetch(gtxUrl, {
-                    headers: {
-                        "User-Agent": context.userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                    },
-                    timeout: 8
-                });
-                if (res.ok) {
-                    const json = res.json();
-                    if (Array.isArray(json) && Array.isArray(json[0])) {
-                        const translated = json[0].map((s) => (s && s[0]) || "").join("");
-                        if (translated.trim()) {
-                            return translated.trim();
-                        }
-                    }
-                }
-            } catch {}
-
-            throw new Error("Błąd pomocniczego tłumaczenia Youdao");
+        const auxOptions = {
+            fetch: context.fetch,
+            userAgent: context.userAgent,
+            timeout: 8
         };
 
         const callYoudaoDemo = async (srcText, srcFrom, srcTo) => {
@@ -220,7 +179,7 @@ export default {
                 return await callYoudaoDemo(text, from, nativeTo);
             } catch {
                 // Jeśli Youdao demo jest przeciążone (kod 411) lub nie powiodło się, przełącz na stabilny fallback
-                return await callAuxTranslator(text, from, nativeTo);
+                return await translateViaGoogleFallback(text, from, nativeTo, auxOptions);
             }
         }
 
@@ -232,7 +191,7 @@ export default {
                 const enTrans = await callYoudaoDemo(text, from, "en");
                 if (enTrans) {
                     try {
-                        return await callAuxTranslator(enTrans, "en", rawTo);
+                        return await translateViaGoogleFallback(enTrans, "en", rawTo, auxOptions);
                     } catch {
                         return enTrans;
                     }
@@ -243,6 +202,6 @@ export default {
         }
 
         // 3. Bezpośrednie tłumaczenie pomocnicze dla innych par (np. en -> pl)
-        return await callAuxTranslator(text, from, rawTo);
+        return await translateViaGoogleFallback(text, from, rawTo, auxOptions);
     }
 };
