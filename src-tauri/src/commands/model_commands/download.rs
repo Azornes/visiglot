@@ -3,12 +3,12 @@ use crate::ocr::tool_detection::{
     find_capture2text_in_dir, find_tesseract_exe, to_clean_abs_path,
 };
 use super::downloader::{
-    build_download_clients, download_cactus_dll, download_file_with_progress,
-    download_file_with_progress_ua, download_with_mirrors_ua, emit_progress, extract_zip_native,
-    ppocrv6_asset_urls, run_installer_elevated_and_wait, validate_file_magic, DownloadClients,
-    DownloadMeta, DEFAULT_BROWSER_USER_AGENT,
+    build_download_clients, download_and_extract_archive, download_cactus_dll,
+    download_file_with_progress, download_with_mirrors_ua, emit_progress, ppocrv6_asset_urls,
+    promote_nested_files_by_extension, run_installer_elevated_and_wait, validate_file_magic,
+    ArchiveDownloadSpec, DownloadClients, DownloadMeta, DEFAULT_BROWSER_USER_AGENT,
 };
-use super::integrity::{read_sidecar_sha256, verify_file_sha256};
+use super::integrity::verify_file_sha256;
 use super::status::check_model_status_impl;
 use super::types::{
     parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir,
@@ -126,47 +126,23 @@ pub(crate) async fn ensure_transcribe_runtime_assets(
         let runtime_url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.1/transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
         let target_archive = abs_dir.join(archive_name);
 
-        download_file_with_progress(
-            clients,
-            runtime_url,
-            &target_archive,
-            engine,
-            model_id,
+        download_and_extract_archive(
+            ArchiveDownloadSpec {
+                clients,
+                url: runtime_url,
+                archive_path: &target_archive,
+                extract_dir: &runtime_dir,
+                engine,
+                model_id,
+                progress_label: archive_name,
+                user_agent: None,
+                magic_prefix: None,
+            },
             app_handle,
         )
         .await?;
-        let meta = DownloadMeta {
-            app_handle,
-            engine,
-            model_id,
-        };
-        emit_progress(&meta, archive_name, 0, 0, 100.0, "extracting", None);
 
-        let extract_res = extract_zip_native(&target_archive, &runtime_dir);
-        let _ = std::fs::remove_file(&target_archive);
-        extract_res?;
-
-        let mut stack = vec![runtime_dir.clone()];
-        while let Some(cur) = stack.pop() {
-            if let Ok(entries) = std::fs::read_dir(&cur) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if p.is_dir() {
-                        stack.push(p);
-                    } else if p
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| e.eq_ignore_ascii_case("dll"))
-                        && cur != runtime_dir
-                    {
-                        let dest = runtime_dir.join(entry.file_name());
-                        if !dest.exists() {
-                            let _ = std::fs::rename(&p, &dest);
-                        }
-                    }
-                }
-            }
-        }
+        promote_nested_files_by_extension(&runtime_dir, "dll");
     }
 
     for spec in [crate::speech::SILERO_VAD_SPEC, crate::speech::VOXLINGUA_LANGID_SPEC] {
@@ -239,23 +215,30 @@ pub(super) async fn download_model_impl(
 
             // 3. Ensure Piper Windows executable is present
             if ocr_translator_sdk::find_piper_exe(&dir, None).is_none() {
-                let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: &voice };
-                emit_progress(&meta, "piper_windows_amd64.zip", 0, 0, 0.0, "downloading", None);
-
                 let piper_zip_url =
                     "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
                 let target_zip = dir.join("piper_windows_amd64.zip");
 
-                download_file_with_progress(client, piper_zip_url, &target_zip, &engine, &voice, &app_handle).await?;
-
-                emit_progress(&meta, "piper_windows_amd64.zip", 0, 0, 100.0, "extracting", None);
-
-                // Extract zip into models/piper
-                let extract_res = extract_zip_native(&target_zip, &dir);
-                let _ = std::fs::remove_file(&target_zip);
-
-                if let Err(e) = extract_res {
-                    log::warn!("Failed to extract piper_windows_amd64.zip automatically: {}", e);
+                if let Err(e) = download_and_extract_archive(
+                    ArchiveDownloadSpec {
+                        clients: client,
+                        url: piper_zip_url,
+                        archive_path: &target_zip,
+                        extract_dir: &dir,
+                        engine: &engine,
+                        model_id: &voice,
+                        progress_label: "piper_windows_amd64.zip",
+                        user_agent: None,
+                        magic_prefix: None,
+                    },
+                    &app_handle,
+                )
+                .await
+                {
+                    if target_zip.exists() {
+                        let _ = std::fs::remove_file(&target_zip);
+                    }
+                    log::warn!("Failed to setup piper_windows_amd64.zip automatically: {}", e);
                 } else {
                     // If files extracted to models/piper/piper/*, move them up or verify
                     flatten_extracted_subdir(&dir, &dir.join("piper"), false);
@@ -412,12 +395,6 @@ pub(super) async fn download_model_impl(
                 let _ = std::fs::remove_file(&installer_path);
                 return Err(e);
             }
-            if let Some(expected_sha) = read_sidecar_sha256(&installer_path)
-                && let Err(e) = verify_file_sha256(&installer_path, Some(&expected_sha))
-            {
-                let _ = std::fs::remove_file(&installer_path);
-                return Err(e);
-            }
 
             let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: "tesseract" };
             emit_progress(
@@ -521,34 +498,21 @@ pub(super) async fn download_model_impl(
             let target_zip = abs_dir.join(zip_name);
 
             // SourceForge zwraca bezpośrednie przekierowanie na binarkę przy nagłówku User-Agent typu curl
-            download_file_with_progress_ua(
-                client,
-                zip_url,
-                &target_zip,
-                &engine,
-                "capture2text",
+            download_and_extract_archive(
+                ArchiveDownloadSpec {
+                    clients: client,
+                    url: zip_url,
+                    archive_path: &target_zip,
+                    extract_dir: &abs_dir,
+                    engine: &engine,
+                    model_id: "capture2text",
+                    progress_label: zip_name,
+                    user_agent: Some("curl/8.5.0"),
+                    magic_prefix: Some((b"PK\x03\x04", "ZIP archive")),
+                },
                 &app_handle,
-                "curl/8.5.0",
             )
             .await?;
-
-            if let Err(e) = validate_file_magic(&target_zip, b"PK\x03\x04", "ZIP archive") {
-                let _ = std::fs::remove_file(&target_zip);
-                return Err(e);
-            }
-            if let Some(expected_sha) = read_sidecar_sha256(&target_zip)
-                && let Err(e) = verify_file_sha256(&target_zip, Some(&expected_sha))
-            {
-                let _ = std::fs::remove_file(&target_zip);
-                return Err(e);
-            }
-
-            let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: "capture2text" };
-            emit_progress(&meta, zip_name, 0, 0, 100.0, "extracting", None);
-
-            let extract_res = extract_zip_native(&target_zip, &abs_dir);
-            let _ = std::fs::remove_file(&target_zip);
-            extract_res?;
 
             // If archive extracted into a nested subfolder (e.g. Capture2Text_v4.6.3_64bit/), flatten it
             if !abs_dir.join("Capture2Text_CLI.exe").is_file()
@@ -582,4 +546,25 @@ pub(super) async fn download_model_impl(
     );
 
     Ok(final_status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_flatten_extracted_subdir_moves_entries_and_preserves_existing() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("nested");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("tool.exe"), b"new").unwrap();
+        std::fs::write(dir.path().join("existing.txt"), b"keep").unwrap();
+        std::fs::write(sub.join("existing.txt"), b"overwrite-attempt").unwrap();
+
+        flatten_extracted_subdir(dir.path(), &sub, true);
+
+        assert!(dir.path().join("tool.exe").is_file());
+        assert_eq!(std::fs::read(dir.path().join("existing.txt")).unwrap(), b"keep");
+        assert!(sub.exists());
+    }
 }

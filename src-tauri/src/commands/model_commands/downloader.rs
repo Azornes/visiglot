@@ -488,16 +488,74 @@ pub(super) async fn download_file_with_progress(
     .await
 }
 
-pub(super) async fn download_file_with_progress_ua(
-    clients: &DownloadClients,
-    url: &str,
-    target_path: &Path,
-    engine: &str,
-    model_id: &str,
+pub(super) struct ArchiveDownloadSpec<'a> {
+    pub clients: &'a DownloadClients,
+    pub url: &'a str,
+    pub archive_path: &'a Path,
+    pub extract_dir: &'a Path,
+    pub engine: &'a str,
+    pub model_id: &'a str,
+    pub progress_label: &'a str,
+    pub user_agent: Option<&'a str>,
+    pub magic_prefix: Option<(&'a [u8], &'a str)>,
+}
+
+pub(super) async fn download_and_extract_archive(
+    spec: ArchiveDownloadSpec<'_>,
     app_handle: &AppHandle,
-    user_agent: &str,
-) -> Result<u64, String> {
-    download_with_mirrors_ua(clients, &[url], target_path, engine, model_id, app_handle, user_agent).await
+) -> Result<(), String> {
+    download_with_mirrors_ua(
+        spec.clients,
+        &[spec.url],
+        spec.archive_path,
+        spec.engine,
+        spec.model_id,
+        app_handle,
+        spec.user_agent.unwrap_or(DEFAULT_BROWSER_USER_AGENT),
+    )
+    .await?;
+
+    if let Some((prefix, label)) = spec.magic_prefix
+        && let Err(e) = validate_file_magic(spec.archive_path, prefix, label)
+    {
+        let _ = std::fs::remove_file(spec.archive_path);
+        return Err(e);
+    }
+
+    let meta = DownloadMeta {
+        app_handle,
+        engine: spec.engine,
+        model_id: spec.model_id,
+    };
+    emit_progress(&meta, spec.progress_label, 0, 0, 100.0, "extracting", None);
+
+    let extract_res = extract_zip_native(spec.archive_path, spec.extract_dir);
+    let _ = std::fs::remove_file(spec.archive_path);
+    extract_res
+}
+
+pub(super) fn promote_nested_files_by_extension(root_dir: &Path, extension: &str) {
+    let mut stack = vec![root_dir.to_path_buf()];
+    while let Some(cur) = stack.pop() {
+        if let Ok(entries) = std::fs::read_dir(&cur) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+                    && cur != root_dir
+                {
+                    let dest = root_dir.join(entry.file_name());
+                    if !dest.exists() {
+                        let _ = std::fs::rename(&p, &dest);
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub(super) async fn download_cactus_dll(
@@ -517,22 +575,32 @@ pub(super) async fn download_cactus_dll(
     let temp_zip = parent_dir.join(".cactus_runtime_tmp.zip");
     let extract_dir = parent_dir.join(".cactus_extract_tmp");
 
-    download_file_with_progress(clients, wheel_url, &temp_zip, engine, model_id, app_handle).await?;
-
-    let meta = DownloadMeta { app_handle, engine, model_id };
-    emit_progress(&meta, "libcactus.dll", 0, 0, 100.0, "extracting", None);
-
     if extract_dir.exists() {
         let _ = std::fs::remove_dir_all(&extract_dir);
     }
     let _ = std::fs::create_dir_all(&extract_dir);
 
-    let extract_res = extract_zip_native(&temp_zip, &extract_dir);
-    let _ = std::fs::remove_file(&temp_zip);
-
-    if let Err(e) = extract_res {
+    if let Err(e) = download_and_extract_archive(
+        ArchiveDownloadSpec {
+            clients,
+            url: wheel_url,
+            archive_path: &temp_zip,
+            extract_dir: &extract_dir,
+            engine,
+            model_id,
+            progress_label: "libcactus.dll",
+            user_agent: None,
+            magic_prefix: None,
+        },
+        app_handle,
+    )
+    .await
+    {
         let _ = std::fs::remove_dir_all(&extract_dir);
-        return Err(format!("Nie udało się rozpakować runtime Cactus (libcactus.dll): {}", e));
+        return Err(format!(
+            "Nie udało się rozpakować runtime Cactus (libcactus.dll): {}",
+            e
+        ));
     }
 
     let extracted_dll = extract_dir.join("cactus").join("libcactus.dll");
@@ -551,7 +619,7 @@ pub(super) async fn download_cactus_dll(
     Ok(())
 }
 
-pub(super) fn extract_zip_native(zip_path: &Path, destination_dir: &Path) -> Result<(), String> {
+fn extract_zip_native(zip_path: &Path, destination_dir: &Path) -> Result<(), String> {
     // 1. Try Windows built-in tar.exe (fastest, standard on Win10/11)
     let tar_status = std::process::Command::new("tar.exe")
         .args(["-xf", zip_path.to_str().unwrap(), "-C", destination_dir.to_str().unwrap()])
@@ -687,4 +755,26 @@ pub(super) async fn run_installer_elevated_and_wait(
     _params: &str,
 ) -> Result<u32, String> {
     Err("Automatyczna instalacja instalatora .exe jest obsługiwana tylko w systemie Windows.".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_promote_nested_files_by_extension_moves_only_matching_dlls() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("lib").join("x64");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("transcribe.dll"), b"dll").unwrap();
+        std::fs::write(sub.join("readme.txt"), b"txt").unwrap();
+        std::fs::write(dir.path().join("existing.dll"), b"keep").unwrap();
+        std::fs::write(sub.join("existing.dll"), b"stale").unwrap();
+
+        promote_nested_files_by_extension(dir.path(), "dll");
+
+        assert!(dir.path().join("transcribe.dll").is_file());
+        assert!(!dir.path().join("readme.txt").exists());
+        assert_eq!(std::fs::read(dir.path().join("existing.dll")).unwrap(), b"keep");
+    }
 }
