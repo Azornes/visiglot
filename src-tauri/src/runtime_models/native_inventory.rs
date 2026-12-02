@@ -269,28 +269,6 @@ fn find_gguf_spec_on_disk(
     None
 }
 
-fn dir_size_bytes(path: &Path) -> u64 {
-    if path.is_file() {
-        return path.metadata().map(|m| m.len()).unwrap_or(0);
-    }
-    if !path.is_dir() {
-        return 0;
-    }
-    let mut total = 0u64;
-    let Ok(entries) = fs::read_dir(path) else {
-        return 0;
-    };
-    for entry in entries.flatten() {
-        let child = entry.path();
-        if child.is_file() {
-            total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
-        } else if child.is_dir() {
-            total = total.saturating_add(dir_size_bytes(&child));
-        }
-    }
-    total
-}
-
 pub(crate) fn snapshot_has_files(snapshot: &Path) -> bool {
     let Ok(entries) = fs::read_dir(snapshot) else {
         return false;
@@ -354,7 +332,7 @@ fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCa
         repo_id,
         folder_name: folder_name.to_string(),
         location: PathBuf::from(clean_path_string(repo_dir)),
-        size_bytes: dir_size_bytes(repo_dir),
+        size_bytes: crate::runtime_utils::dir_size_bytes_bounded(repo_dir, None),
         downloaded,
         revision,
     })
@@ -725,7 +703,7 @@ pub fn native_model_inventory(
 
             let (downloaded, location, size_bytes, model_revision, can_delete) =
                 if let Some(local_path) = local_match {
-                    let size = dir_size_bytes(&local_path);
+                    let size = crate::runtime_utils::dir_size_bytes_bounded(&local_path, None);
                     let is_gguf = local_path
                         .extension()
                         .and_then(|e| e.to_str())

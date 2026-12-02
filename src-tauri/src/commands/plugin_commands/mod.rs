@@ -64,22 +64,12 @@ pub(super) async fn fetch_plugin_bytes_from_url(
     )?;
     crate::download_stream::download_url_bytes_resilient(&clients, url, url, Some(user_agent))
         .await
-        .map_err(|err| match err {
-            crate::download_stream::DownloadAttemptError::Cancelled => {
-                format!("{send_err_prefix}Download cancelled")
-            }
-            crate::download_stream::DownloadAttemptError::Retryable {
-                http_status: Some(status),
-                ..
-            }
-            | crate::download_stream::DownloadAttemptError::FatalForUrl {
-                http_status: Some(status),
-                ..
-            } => format!("{status_err_prefix}{status}"),
-            crate::download_stream::DownloadAttemptError::Retryable { message, .. }
-            | crate::download_stream::DownloadAttemptError::FatalForUrl { message, .. } => {
-                format!("{send_err_prefix}{message}")
-            }
+        .map_err(|err| {
+            err.map_error(
+                || format!("{send_err_prefix}Download cancelled"),
+                |status| format!("{status_err_prefix}{status}"),
+                |message| format!("{send_err_prefix}{message}"),
+            )
         })
 }
 
