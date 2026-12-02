@@ -45,15 +45,18 @@ export interface ActiveVsRecommendedDelta {
 }
 
 /**
- * Normalizes active OCR engine identifier from AppSettings.
+ * Normalizes active OCR engine identifier from AppSettings into benchmark catalog ID.
  */
 export function resolveCanonicalActiveOcrId(
   activeEngine: string | undefined,
   ppOcrV6Tier: string | undefined
 ): string {
-  const base = (activeEngine || 'windows_ocr').trim();
+  const base = stripPluginPrefixes((activeEngine || 'windows_ocr').trim()) || 'windows_ocr';
   if (base === 'pp_ocrv6') {
     return `pp_ocrv6:${ppOcrV6Tier || 'small'}`;
+  }
+  if (base === 'google_free') {
+    return 'google_vision_free';
   }
   return base;
 }

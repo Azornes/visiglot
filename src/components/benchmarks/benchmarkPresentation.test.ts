@@ -89,6 +89,9 @@ test('computeActiveVsRecommendedDelta marks optimal when active matches #1 and h
 
 test('canonical engine IDs, verdicts, split clamp, and partition helpers behave predictably', () => {
   assert.equal(resolveCanonicalActiveOcrId('pp_ocrv6', 'medium'), 'pp_ocrv6:medium');
+  assert.equal(resolveCanonicalActiveOcrId('plugin:pp_ocrv6', 'tiny'), 'pp_ocrv6:tiny');
+  assert.equal(resolveCanonicalActiveOcrId('google_free', 'small'), 'google_vision_free');
+  assert.equal(resolveCanonicalActiveOcrId('dynamic:google_free', undefined), 'google_vision_free');
   assert.equal(resolveCanonicalActiveOcrId(undefined, undefined), 'windows_ocr');
   assert.equal(resolveCanonicalActiveTranslatorId('dynamic:DeepL'), 'DeepL');
 

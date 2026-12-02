@@ -28,6 +28,7 @@ import {
   providerFailoverChain,
 } from '../../utils/translationResilience';
 import { getOcrDisplayName } from '../../utils/engineCategories';
+import { resolveSelectedMultiOcrEngines } from '../../utils/settings';
 import { speakText } from '../../utils/speech';
 import {
   translationMemory,
@@ -659,9 +660,7 @@ export function useOcrCapturePipeline({
 
         const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
         const multiEnginesParam = isMultiOcr
-          ? selectedMultiOcrEngines.length > 0
-            ? selectedMultiOcrEngines
-            : ['windows_ocr', 'google_free', 'rapid_ocr']
+          ? resolveSelectedMultiOcrEngines(selectedMultiOcrEngines)
           : undefined;
 
         // Screen mode: check if Saved last area
@@ -740,10 +739,7 @@ export function useOcrCapturePipeline({
 
       if (isMultiOcr) {
         try {
-          const activeList =
-            selectedMultiOcrEngines.length > 0
-              ? selectedMultiOcrEngines
-              : ['windows_ocr', 'google_free', 'rapid_ocr'];
+          const activeList = resolveSelectedMultiOcrEngines(selectedMultiOcrEngines);
           setStatusMessage(t('ocr.statusRerunningMultiOcr', { count: activeList.length }));
           const results = await api.ocrImageMulti(
             lastCapturedImage,
@@ -949,9 +945,7 @@ export function useOcrCapturePipeline({
 
         const engineParam = isMultiOcr ? undefined : activeSingleOcrEngine;
         const multiEnginesParam = isMultiOcr
-          ? selectedMultiOcrEngines.length > 0
-            ? selectedMultiOcrEngines
-            : ['windows_ocr', 'google_free', 'rapid_ocr']
+          ? resolveSelectedMultiOcrEngines(selectedMultiOcrEngines)
           : undefined;
         const t0 = performance.now();
         const res = await api.ocrLastSavedArea(
