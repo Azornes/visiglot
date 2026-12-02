@@ -1,6 +1,6 @@
-use super::common::{load_subtitle_file, normalize_subtitle_newlines, parse_timestamp_to_ms};
+use super::common::{normalize_subtitle_newlines, parse_subtitle_file_with, parse_timestamp_to_ms};
 use super::models::SubtitleEntry;
-use crate::time_utils::format_srt_export_time;
+use crate::time_utils::format_export_time;
 use std::fs;
 use std::path::Path;
 
@@ -8,8 +8,7 @@ pub struct SrtParser;
 
 impl SrtParser {
     pub fn parse_file<P: AsRef<Path>>(path: P) -> Result<Vec<SubtitleEntry>, String> {
-        let content = load_subtitle_file(path)?;
-        Self::parse_str(&content)
+        parse_subtitle_file_with(path, Self::parse_str)
     }
 
     pub fn parse_str(content: &str) -> Result<Vec<SubtitleEntry>, String> {
@@ -79,8 +78,8 @@ impl SrtParser {
             out.push_str(&format!("{}\n", i + 1));
             out.push_str(&format!(
                 "{} --> {}\n",
-                format_srt_export_time(&entry.start_time),
-                format_srt_export_time(&entry.end_time)
+                format_export_time(&entry.start_time, ','),
+                format_export_time(&entry.end_time, ',')
             ));
             out.push_str(entry.display_text(use_translated));
             out.push_str("\n\n");
@@ -111,7 +110,7 @@ mod tests {
         let time_str = "01:02:03,456";
         let ms = parse_timestamp_to_ms(time_str);
         assert_eq!(ms, (1 * 3600 + 2 * 60 + 3) * 1000 + 456);
-        assert_eq!(format_srt_export_time("1:02:03.456"), "01:02:03,456");
+        assert_eq!(format_export_time("1:02:03.456", ','), "01:02:03,456");
     }
 
     #[test]

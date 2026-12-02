@@ -1,4 +1,4 @@
-use super::common::{load_subtitle_file, normalize_subtitle_newlines, parse_timestamp_to_ms};
+use super::common::{normalize_subtitle_newlines, parse_subtitle_file_with, parse_timestamp_to_ms};
 use super::models::SubtitleEntry;
 use regex::Regex;
 use std::fs;
@@ -10,8 +10,7 @@ impl AssParser {
     pub fn parse_file<P: AsRef<Path>>(
         path: P,
     ) -> Result<(Vec<String>, Vec<SubtitleEntry>), String> {
-        let content = load_subtitle_file(path)?;
-        Self::parse_str(&content)
+        parse_subtitle_file_with(path, Self::parse_str)
     }
 
     pub fn parse_str(content: &str) -> Result<(Vec<String>, Vec<SubtitleEntry>), String> {

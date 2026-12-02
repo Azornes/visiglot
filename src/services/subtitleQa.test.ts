@@ -299,21 +299,43 @@ test('analyzeSubtitleQa flags timing_duration and glossary_mismatch issues', () 
 
 test('shiftSubtitleTimings shifts all or selected rows and clamps negative starts at 0', () => {
   const entries = [
-    makeEntry({ index: 1, start_ms: 300, end_ms: 1300 }),
-    makeEntry({ index: 2, start_ms: 2000, end_ms: 4000 }),
+    makeEntry({
+      index: 1,
+      start_ms: 300,
+      end_ms: 1300,
+      start_time: '00:00:00,300',
+      end_time: '00:00:01,300',
+    }),
+    makeEntry({
+      index: 2,
+      start_ms: 2000,
+      end_ms: 4000,
+      start_time: '0:00:02.00',
+      end_time: '0:00:04.00',
+    }),
   ];
 
   const allShifted = shiftSubtitleTimings(entries, -500);
   assert.equal(allShifted.shiftedCount, 2);
   assert.equal(allShifted.updatedEntries[0].start_ms, 0);
   assert.equal(allShifted.updatedEntries[0].end_ms, 1000); // duration preserved
+  assert.equal(allShifted.updatedEntries[0].start_time, '00:00:00,000');
+  assert.equal(allShifted.updatedEntries[0].end_time, '00:00:01,000');
   assert.equal(allShifted.updatedEntries[1].start_ms, 1500);
   assert.equal(allShifted.updatedEntries[1].end_ms, 3500);
+  assert.equal(allShifted.updatedEntries[1].start_time, '0:00:01.50');
+  assert.equal(allShifted.updatedEntries[1].end_time, '0:00:03.50');
 
   const selectedOnly = shiftSubtitleTimings(entries, 250, [2]);
   assert.equal(selectedOnly.shiftedCount, 1);
   assert.equal(selectedOnly.updatedEntries[0].start_ms, 300);
+  assert.equal(selectedOnly.updatedEntries[0].start_time, '00:00:00,300');
   assert.equal(selectedOnly.updatedEntries[1].start_ms, 2250);
+  assert.equal(selectedOnly.updatedEntries[1].start_time, '0:00:02.25');
+
+  const noOp = shiftSubtitleTimings(entries, 0);
+  assert.equal(noOp.shiftedCount, 0);
+  assert.equal(noOp.updatedEntries[0].start_ms, 300);
 });
 
 test('discoverGlossaryCandidates extracts recurring proper nouns and excludes existing glossary terms', () => {
