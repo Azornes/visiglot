@@ -373,9 +373,7 @@ pub struct DubbingAudioSegmentRange {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ExportDubbedAudioRequest {
-    pub path: String,
-    pub entries: Vec<SubtitleEntry>,
+pub struct DubExportFilterConfig {
     #[serde(default)]
     pub smart_placement: bool,
     #[serde(default)]
@@ -390,24 +388,36 @@ pub struct ExportDubbedAudioRequest {
     pub clip_fade_ms: u32,
 }
 
+impl Default for DubExportFilterConfig {
+    fn default() -> Self {
+        Self {
+            smart_placement: false,
+            normalize_loudness: false,
+            target_lufs: default_export_target_lufs(),
+            max_speedup: None,
+            normalize_per_clip: false,
+            clip_fade_ms: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDubbedAudioRequest {
+    pub path: String,
+    pub entries: Vec<SubtitleEntry>,
+    #[serde(flatten)]
+    pub filter: DubExportFilterConfig,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportDubbedVideoRequest {
     pub video_path: String,
     pub output_path: String,
     pub entries: Vec<SubtitleEntry>,
-    #[serde(default)]
-    pub smart_placement: bool,
-    #[serde(default)]
-    pub normalize_loudness: bool,
-    #[serde(default = "default_export_target_lufs")]
-    pub target_lufs: f32,
-    #[serde(default)]
-    pub max_speedup: Option<f32>,
-    #[serde(default)]
-    pub normalize_per_clip: bool,
-    #[serde(default)]
-    pub clip_fade_ms: u32,
+    #[serde(flatten)]
+    pub filter: DubExportFilterConfig,
     #[serde(default = "default_audio_mix_mode")]
     pub audio_mix_mode: String,
     #[serde(default = "default_original_audio_volume")]
@@ -555,5 +565,46 @@ mod tests {
         assert_eq!(entries[0].id, "subtitle-2");
         assert_eq!(entries[1].id, "subtitle-2-2");
         assert_eq!(entries[2].id, "subtitle-3");
+    }
+
+    #[test]
+    fn export_dubbed_requests_deserialize_camel_case_and_defaults() {
+        let minimal_audio: ExportDubbedAudioRequest = serde_json::from_value(serde_json::json!({
+            "path": "out.mp3",
+            "entries": []
+        }))
+        .expect("minimal audio export request");
+        assert_eq!(minimal_audio.path, "out.mp3");
+        assert!(!minimal_audio.filter.smart_placement);
+        assert!(!minimal_audio.filter.normalize_loudness);
+        assert!((minimal_audio.filter.target_lufs - (-16.0)).abs() < f32::EPSILON);
+        assert_eq!(minimal_audio.filter.max_speedup, None);
+        assert!(!minimal_audio.filter.normalize_per_clip);
+        assert_eq!(minimal_audio.filter.clip_fade_ms, 0);
+
+        let full_video: ExportDubbedVideoRequest = serde_json::from_value(serde_json::json!({
+            "videoPath": "in.mp4",
+            "outputPath": "out.mp4",
+            "entries": [],
+            "smartPlacement": true,
+            "normalizeLoudness": true,
+            "targetLufs": -14.0,
+            "maxSpeedup": 1.35,
+            "normalizePerClip": true,
+            "clipFadeMs": 25,
+            "audioMixMode": "mix",
+            "originalAudioVolume": 0.4
+        }))
+        .expect("full video export request");
+        assert_eq!(full_video.video_path, "in.mp4");
+        assert_eq!(full_video.output_path, "out.mp4");
+        assert!(full_video.filter.smart_placement);
+        assert!(full_video.filter.normalize_loudness);
+        assert!((full_video.filter.target_lufs - (-14.0)).abs() < f32::EPSILON);
+        assert_eq!(full_video.filter.max_speedup, Some(1.35));
+        assert!(full_video.filter.normalize_per_clip);
+        assert_eq!(full_video.filter.clip_fade_ms, 25);
+        assert_eq!(full_video.audio_mix_mode, "mix");
+        assert!((full_video.original_audio_volume - 0.4).abs() < f32::EPSILON);
     }
 }

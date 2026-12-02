@@ -11,9 +11,10 @@ use crate::{
     project::{package, persistence},
     runtime_utils::background_command,
     subtitles::models::{
-        BatchDubbingRequest, DubbingAudioSegmentRange, DubbingPackageImport,
-        DubbingProjectAssetReport, DubbingProjectDocument, ExportDubbedAudioRequest,
-        ExportDubbedVideoRequest, GenerateDubbingRequest, SubtitleEntry, TtsGenerationPhaseEvent,
+        BatchDubbingRequest, DubExportFilterConfig, DubbingAudioSegmentRange,
+        DubbingPackageImport, DubbingProjectAssetReport, DubbingProjectDocument,
+        ExportDubbedAudioRequest, ExportDubbedVideoRequest, GenerateDubbingRequest,
+        SubtitleEntry, TtsGenerationPhaseEvent,
     },
     time_utils::{export_time_to_seconds, parse_timestamp_seconds},
     tts::{
@@ -387,39 +388,14 @@ pub(crate) fn validate_optional_max_speedup(
     Ok(Some(value))
 }
 
-struct DubExportFilterConfig {
-    smart_placement: bool,
-    normalize_loudness: bool,
-    target_lufs: f32,
-    max_speedup: Option<f32>,
-    normalize_per_clip: bool,
-    clip_fade_ms: u32,
-}
-
-impl From<&ExportDubbedAudioRequest> for DubExportFilterConfig {
-    fn from(req: &ExportDubbedAudioRequest) -> Self {
-        Self {
-            smart_placement: req.smart_placement,
-            normalize_loudness: req.normalize_loudness,
-            target_lufs: req.target_lufs,
-            max_speedup: req.max_speedup,
-            normalize_per_clip: req.normalize_per_clip,
-            clip_fade_ms: req.clip_fade_ms,
-        }
+fn append_audio_codec_and_output(command: &mut std::process::Command, output_path: &Path) {
+    let output_str = output_path.to_string_lossy();
+    let (codec, bitrate) = audio_codec_args_for_path(&output_str);
+    command.arg("-c:a").arg(codec);
+    if let Some(bitrate) = bitrate {
+        command.arg("-b:a").arg(bitrate);
     }
-}
-
-impl From<&ExportDubbedVideoRequest> for DubExportFilterConfig {
-    fn from(req: &ExportDubbedVideoRequest) -> Self {
-        Self {
-            smart_placement: req.smart_placement,
-            normalize_loudness: req.normalize_loudness,
-            target_lufs: req.target_lufs,
-            max_speedup: req.max_speedup,
-            normalize_per_clip: req.normalize_per_clip,
-            clip_fade_ms: req.clip_fade_ms,
-        }
-    }
+    command.arg(output_path);
 }
 
 fn ensure_export_parent_dir(path: &str) -> Result<(), String> {
@@ -519,18 +495,16 @@ fn run_ffmpeg_export_command(
 
 fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String> {
     validate_audio_export_path(&request.path)?;
-    let filter_cfg = DubExportFilterConfig::from(&request);
     let prepared = prepare_dub_export_job(
         &request.path,
         &request.entries,
         None,
         "Cannot export audio without a valid subtitle duration",
-        &filter_cfg,
+        &request.filter,
     )?;
 
     let (_temp, filter_path) = write_temp_filter_script("audio-export-filter.txt", &prepared.filter)?;
 
-    let (codec, bitrate) = audio_codec_args_for_path(&request.path);
     let mut command = background_command("ffmpeg");
     command
         .arg("-y")
@@ -539,13 +513,8 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
         .arg("-map")
         .arg("[out]")
         .arg("-t")
-        .arg(format!("{:.3}", prepared.total_duration))
-        .arg("-c:a")
-        .arg(codec);
-    if let Some(bitrate) = bitrate {
-        command.arg("-b:a").arg(bitrate);
-    }
-    command.arg(&request.path);
+        .arg(format!("{:.3}", prepared.total_duration));
+    append_audio_codec_and_output(&mut command, Path::new(&request.path));
 
     run_ffmpeg_export_command(&mut command, "FFmpeg audio export failed")
 }
@@ -607,20 +576,14 @@ fn fit_row_audio_to_slot_blocking(
     let speed_tag = (factor * 100.0).round() as u32;
     let fitted_path = parent.join(format!("{base_stem}_fit_{speed_tag}.{ext}"));
 
-    let (codec, bitrate) = audio_codec_args_for_path(&fitted_path.to_string_lossy());
     let mut command = background_command("ffmpeg");
     command
         .arg("-y")
         .arg("-i")
         .arg(&source_path)
         .arg("-af")
-        .arg(&tempo_filter)
-        .arg("-c:a")
-        .arg(codec);
-    if let Some(bitrate) = bitrate {
-        command.arg("-b:a").arg(bitrate);
-    }
-    command.arg(&fitted_path);
+        .arg(&tempo_filter);
+    append_audio_codec_and_output(&mut command, &fitted_path);
 
     run_ffmpeg_export_command(&mut command, "FFmpeg row time-stretch failed")?;
 
@@ -679,13 +642,12 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         ));
     }
 
-    let filter_cfg = DubExportFilterConfig::from(&request);
     let prepared = prepare_dub_export_job(
         &request.output_path,
         &request.entries,
         audio::probe_duration(video_path).ok(),
         "Cannot export video without a valid duration",
-        &filter_cfg,
+        &request.filter,
     )?;
     let has_original_audio = video_has_audio_stream(video_path);
     let full_filter = build_video_mux_filter(
@@ -1003,6 +965,22 @@ mod tests {
             audio_codec_args_for_path("out.mp3"),
             ("libmp3lame", Some("192k"))
         );
+
+        let mut wav_cmd = background_command("ffmpeg");
+        append_audio_codec_and_output(&mut wav_cmd, Path::new("out.wav"));
+        let wav_args: Vec<String> = wav_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(wav_args, vec!["-c:a", "pcm_s16le", "out.wav"]);
+
+        let mut mp3_cmd = background_command("ffmpeg");
+        append_audio_codec_and_output(&mut mp3_cmd, Path::new("out.mp3"));
+        let mp3_args: Vec<String> = mp3_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(mp3_args, vec!["-c:a", "libmp3lame", "-b:a", "192k", "out.mp3"]);
     }
 
     #[test]
@@ -1065,12 +1043,14 @@ mod tests {
         let audio_req = ExportDubbedAudioRequest {
             path: audio_out.to_string_lossy().to_string(),
             entries: vec![],
-            smart_placement: true,
-            normalize_loudness: false,
-            target_lufs: -16.0,
-            max_speedup: None,
-            normalize_per_clip: false,
-            clip_fade_ms: 10,
+            filter: DubExportFilterConfig {
+                smart_placement: true,
+                normalize_loudness: false,
+                target_lufs: -16.0,
+                max_speedup: None,
+                normalize_per_clip: false,
+                clip_fade_ms: 10,
+            },
         };
         let audio_err = export_audio_blocking(audio_req).unwrap_err();
         assert!(audio_err.contains("valid subtitle duration"));
@@ -1083,12 +1063,14 @@ mod tests {
             entries: vec![],
             audio_mix_mode: "duck".to_string(),
             original_audio_volume: 0.7,
-            smart_placement: true,
-            normalize_loudness: false,
-            target_lufs: -16.0,
-            max_speedup: None,
-            normalize_per_clip: false,
-            clip_fade_ms: 10,
+            filter: DubExportFilterConfig {
+                smart_placement: true,
+                normalize_loudness: false,
+                target_lufs: -16.0,
+                max_speedup: None,
+                normalize_per_clip: false,
+                clip_fade_ms: 10,
+            },
         };
         let video_err = export_video_blocking(video_req).unwrap_err();
         assert!(video_err.contains("Source video file does not exist"));
@@ -1096,12 +1078,7 @@ mod tests {
         let empty_audio_path_err = export_audio_blocking(ExportDubbedAudioRequest {
             path: "   ".to_string(),
             entries: vec![],
-            smart_placement: false,
-            normalize_loudness: false,
-            target_lufs: -16.0,
-            max_speedup: None,
-            normalize_per_clip: false,
-            clip_fade_ms: 0,
+            filter: DubExportFilterConfig::default(),
         })
         .unwrap_err();
         assert!(empty_audio_path_err.contains("Audio export path cannot be empty"));
@@ -1114,12 +1091,7 @@ mod tests {
             entries: vec![],
             audio_mix_mode: "duck".to_string(),
             original_audio_volume: 0.7,
-            smart_placement: false,
-            normalize_loudness: false,
-            target_lufs: -16.0,
-            max_speedup: None,
-            normalize_per_clip: false,
-            clip_fade_ms: 0,
+            filter: DubExportFilterConfig::default(),
         })
         .unwrap_err();
         assert!(zero_dur_video_err.contains("Cannot export video without a valid duration"));
