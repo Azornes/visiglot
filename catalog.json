@@ -172,6 +172,34 @@
     "audioTiming": {
       "fitToleranceSeconds": 0.05,
       "needsSpeedupMultiplier": 1.5
+    },
+    "ocrAliases": {
+      "ppocrv6Prefixes": ["pp_ocrv6:", "ppocrv6:", "pp_ocr:"],
+      "ppocrv6Tiers": {
+        "tiny": "tiny",
+        "small": "small",
+        "medium": "medium",
+        "base": "medium",
+        "server": "medium"
+      },
+      "defaultPpocrv6Tier": "small",
+      "aliases": {
+        "pp_ocrv6:tiny": ["pp_ocrv6_tiny"],
+        "pp_ocrv6:small": ["pp_ocrv6_small"],
+        "pp_ocrv6:medium": ["pp_ocrv6_medium"],
+        "windows_ocr": ["windows_local", "windows"],
+        "one_ocr": ["oneocr", "windows_oneocr", "windows_one_ocr", "snipping_ocr"],
+        "google_free": ["google_vision_free"],
+        "tesseract": ["tesseract_ocr"],
+        "rapid_ocr": ["rapid"],
+        "pp_ocrv6": ["ppocrv6", "pp_ocr"],
+        "pp_doclayout": ["ppdoclayout", "doclayout"],
+        "baidu": ["baidu_ocr"],
+        "capture2text": ["capture2text_ocr"],
+        "google_vision_ocr": ["google_api", "google_vision"],
+        "mirage_ocr": ["mirage", "cactus", "cactus_mirage"],
+        "ocr_space": ["ocrspace"]
+      }
     }
   },
   "models": {

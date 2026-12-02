@@ -3,6 +3,7 @@ import type { SearchableSelectGroup, SearchableSelectOption } from '../component
 import { getTranslatorInfo, getRegisteredDynamicTranslator, getRegisteredDynamicOcr } from './translatorDetails.ts';
 import { stripPluginPrefixes, normalizePluginId } from './pluginSchemas.ts';
 import i18n from '../i18n/index.ts';
+import sharedCatalog from '../../catalog.json' with { type: 'json' };
 
 const t = (key: string, opts?: Record<string, unknown>): string => String(i18n.t(key, opts));
 
@@ -567,60 +568,25 @@ export function getTranslatorDisplayName(id: string, extensionInfo?: DynamicExte
 // OCR Engines Categorization
 // ---------------------------------------------------------------------------
 
+const ocrAliasRules = sharedCatalog.rules.ocrAliases;
+const ocrAliasToCanonical = new Map<string, string>();
+for (const [canonical, aliases] of Object.entries(ocrAliasRules.aliases)) {
+  ocrAliasToCanonical.set(canonical, canonical);
+  for (const alias of aliases) {
+    ocrAliasToCanonical.set(alias, canonical);
+  }
+}
+
 export function canonicalizeOcrId(id: string): string {
   const cleanId = stripPluginPrefixes(id).toLowerCase();
-  if (cleanId.startsWith('pp_ocrv6:') || cleanId.startsWith('ppocrv6:') || cleanId.startsWith('pp_ocr:')) {
-    const tier = cleanId.split(':')[1] || 'small';
-    const norm = tier === 'tiny' ? 'tiny' : tier === 'medium' || tier === 'base' ? 'medium' : 'small';
+  if (ocrAliasRules.ppocrv6Prefixes.some((prefix) => cleanId.startsWith(prefix))) {
+    const tier = cleanId.split(':')[1] || '';
+    const norm =
+      (ocrAliasRules.ppocrv6Tiers as Record<string, string | undefined>)[tier] ||
+      ocrAliasRules.defaultPpocrv6Tier;
     return `pp_ocrv6:${norm}`;
   }
-  switch (cleanId) {
-    case 'pp_ocrv6_tiny':
-      return 'pp_ocrv6:tiny';
-    case 'pp_ocrv6_small':
-      return 'pp_ocrv6:small';
-    case 'pp_ocrv6_medium':
-      return 'pp_ocrv6:medium';
-    case 'windows_ocr':
-    case 'windows_local':
-    case 'windows':
-      return 'windows_ocr';
-    case 'one_ocr':
-    case 'oneocr':
-    case 'windows_oneocr':
-    case 'windows_one_ocr':
-    case 'snipping_ocr':
-      return 'one_ocr';
-    case 'google_free':
-    case 'google_vision_free':
-      return 'google_free';
-    case 'tesseract':
-    case 'tesseract_ocr':
-      return 'tesseract';
-    case 'rapid_ocr':
-    case 'rapid':
-      return 'rapid_ocr';
-    case 'baidu':
-    case 'baidu_ocr':
-      return 'baidu';
-    case 'capture2text':
-    case 'capture2text_ocr':
-      return 'capture2text';
-    case 'google_api':
-    case 'google_vision':
-    case 'google_vision_ocr':
-      return 'google_vision_ocr';
-    case 'mirage':
-    case 'mirage_ocr':
-    case 'cactus':
-    case 'cactus_mirage':
-      return 'mirage_ocr';
-    case 'ocr_space':
-    case 'ocrspace':
-      return 'ocr_space';
-    default:
-      return cleanId;
-  }
+  return ocrAliasToCanonical.get(cleanId) ?? cleanId;
 }
 
 export function areOcrIdsEquivalent(idA: string, idB: string): boolean {
