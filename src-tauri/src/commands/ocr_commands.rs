@@ -24,6 +24,22 @@ pub struct OcrResultPayload {
     pub multi_results: Option<Vec<crate::ocr::MultiOcrResult>>,
 }
 
+fn select_structured_engine_for_multi(engines: &[String]) -> Option<&str> {
+    engines
+        .iter()
+        .find(|e| matches!(crate::ocr::canonicalize_ocr_id(e).as_ref(), "one_ocr" | "windows_ocr"))
+        .or_else(|| {
+            engines.iter().find(|e| {
+                let canon = crate::ocr::canonicalize_ocr_id(e);
+                matches!(
+                    canon.as_ref(),
+                    "google_free" | "google_vision_ocr" | "pp_ocrv6" | "rapid_ocr" | "ocr_space"
+                ) || canon.starts_with("pp_ocrv6:")
+            })
+        })
+        .map(String::as_str)
+}
+
 async fn extract_structured_lines_for_multi(
     app_settings: Option<&crate::config::AppSettings>,
     engines: &[String],
@@ -31,36 +47,11 @@ async fn extract_structured_lines_for_multi(
     bytes: &[u8],
     lang: &str,
 ) -> Option<Vec<crate::ocr::DetectedLine>> {
-    if let Some(struct_eng) = engines.iter().find(|e| {
-        let canon = crate::ocr::canonicalize_ocr_id(e);
-        canon == "one_ocr" || canon == "windows_ocr"
-    }) {
-        if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(app_settings, struct_eng, settings) {
-            provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
-                if s.lines.is_empty() { None } else { Some(s.lines) }
-            })
-        } else {
-            None
-        }
-    } else if let Some(struct_eng) = engines.iter().find(|e| {
-        let canon = crate::ocr::canonicalize_ocr_id(e);
-        canon == "google_free"
-            || canon == "google_vision_ocr"
-            || canon == "pp_ocrv6"
-            || canon.starts_with("pp_ocrv6:")
-            || canon == "rapid_ocr"
-            || canon == "ocr_space"
-    }) {
-        if let Some((_, provider)) = OcrEngineManager::build_provider_for_app(app_settings, struct_eng, settings) {
-            provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
-                if s.lines.is_empty() { None } else { Some(s.lines) }
-            })
-        } else {
-            None
-        }
-    } else {
-        None
-    }
+    let struct_eng = select_structured_engine_for_multi(engines)?;
+    let (_, provider) = OcrEngineManager::build_provider_for_app(app_settings, struct_eng, settings)?;
+    provider.recognize_structured(bytes, lang).await.ok().and_then(|s| {
+        if s.lines.is_empty() { None } else { Some(s.lines) }
+    })
 }
 
 async fn process_captured_region_ocr(
@@ -108,17 +99,14 @@ async fn process_captured_region_ocr(
     } else {
         let effective_single = engine.as_deref().filter(|s| !s.is_empty())
             .or_else(|| (!settings.active_engine.is_empty()).then_some(settings.active_engine.as_str()));
+        let provider = effective_single.and_then(|engine_id| {
+            OcrEngineManager::build_provider_for_app(app_settings, engine_id, settings)
+        });
 
-        let (text, lines, color_profile) = if let Some(engine_id) = effective_single {
-            if let Some((_name, provider)) = OcrEngineManager::build_provider_for_app(app_settings, engine_id, settings) {
-                let structured = provider.recognize_structured(bytes, lang).await?;
-                let lines = if structured.lines.is_empty() { None } else { Some(structured.lines) };
-                (structured.text, lines, structured.color_profile)
-            } else {
-                let text = OcrEngineManager::run_ocr_for_app(app_settings, settings, bytes, lang).await?;
-                let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
-                (text, None, color_profile)
-            }
+        let (text, lines, color_profile) = if let Some((_name, provider)) = provider {
+            let structured = provider.recognize_structured(bytes, lang).await?;
+            let lines = if structured.lines.is_empty() { None } else { Some(structured.lines) };
+            (structured.text, lines, structured.color_profile)
         } else {
             let text = OcrEngineManager::run_ocr_for_app(app_settings, settings, bytes, lang).await?;
             let color_profile = crate::ocr::color_analysis::analyze_image_colors(bytes);
@@ -607,5 +595,91 @@ mod tests {
         assert_eq!(updated.ocr.last_ocr_y2, 45);
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn test_extract_structured_lines_and_single_fallback_handle_unknown_engines() {
+        let dummy_png = [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        let settings = OcrSettings::default();
+
+        // Unknown / unsupported engines yield None rather than panicking
+        let none_lines = extract_structured_lines_for_multi(
+            None,
+            &["tesseract".to_string(), "unknown_ocr".to_string()],
+            &settings,
+            &dummy_png,
+            "en",
+        )
+        .await;
+        assert!(none_lines.is_none());
+
+        // Single-OCR path: unknown explicit engine and empty active_engine both take fallback identically
+        let mut fallback_settings = OcrSettings::default();
+        fallback_settings.active_engine = String::new();
+        let res_no_active = process_captured_region_ocr(
+            None,
+            &dummy_png,
+            "en",
+            Some("unknown_ocr".to_string()),
+            None,
+            &fallback_settings,
+        )
+        .await;
+        let res_empty_explicit = process_captured_region_ocr(
+            None,
+            &dummy_png,
+            "en",
+            Some(String::new()),
+            None,
+            &fallback_settings,
+        )
+        .await;
+        assert_eq!(res_no_active.is_ok(), res_empty_explicit.is_ok());
+    }
+
+    #[test]
+    fn test_select_structured_engine_for_multi_priority_and_variants() {
+        assert_eq!(
+            select_structured_engine_for_multi(&[
+                "google_free".to_string(),
+                "pp_ocrv6:small".to_string(),
+                "one_ocr".to_string(),
+            ]),
+            Some("one_ocr")
+        );
+        assert_eq!(
+            select_structured_engine_for_multi(&[
+                "tesseract".to_string(),
+                "windows_ocr".to_string(),
+                "rapid_ocr".to_string(),
+            ]),
+            Some("windows_ocr")
+        );
+        assert_eq!(
+            select_structured_engine_for_multi(&[
+                "tesseract".to_string(),
+                "pp_ocrv6:medium".to_string(),
+                "ocr_space".to_string(),
+            ]),
+            Some("pp_ocrv6:medium")
+        );
+        assert_eq!(
+            select_structured_engine_for_multi(&[
+                "tesseract".to_string(),
+                "plugin:rapid_ocr".to_string(),
+            ]),
+            Some("plugin:rapid_ocr")
+        );
+        assert_eq!(
+            select_structured_engine_for_multi(&["tesseract".to_string(), "baidu".to_string()]),
+            None
+        );
+        assert_eq!(select_structured_engine_for_multi(&[]), None);
     }
 }
