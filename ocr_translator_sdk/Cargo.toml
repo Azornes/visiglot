@@ -28,7 +28,7 @@ tts_client = ["dep:reqwest", "dep:base64"]
 cactus = ["dep:dirs"]
 cactus_ffi = ["cactus", "dep:libloading"]
 cdp_browser = ["dep:reqwest", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
-rapidocr_fallback = ["dep:rapidocr-core"]
+rapidocr_fallback = ["dep:rapidocr-core", "dep:image"]
 image_png = ["dep:image", "dep:base64"]
 ort_session = ["dep:ort"]
 

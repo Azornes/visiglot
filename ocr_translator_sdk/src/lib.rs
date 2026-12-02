@@ -41,8 +41,48 @@ pub use ocr_types::rgba_to_png_base64;
 pub use ort_helper::commit_ort_session_with_dml_fallback;
 #[cfg(feature = "rapidocr_fallback")]
 pub use rapidocr_helper::{
-    build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback,
+    build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback, rgba_to_rgb_image,
+    run_rapidocr_image_structured, run_rapidocr_structured,
 };
+
+/// Thread-safe lazy cache slot for an initialized engine keyed by configuration/model parameters.
+pub struct CachedEngineSlot<K, V> {
+    inner: std::sync::OnceLock<std::sync::Mutex<Option<(K, V)>>>,
+}
+
+impl<K, V> CachedEngineSlot<K, V> {
+    pub const fn new() -> Self {
+        Self {
+            inner: std::sync::OnceLock::new(),
+        }
+    }
+
+    pub fn with_or_init<FBuild, FRun, R>(&self, key: K, build: FBuild, run: FRun) -> Result<R, String>
+    where
+        K: PartialEq,
+        FBuild: FnOnce(&K) -> Result<V, String>,
+        FRun: FnOnce(&mut V) -> Result<R, String>,
+    {
+        let mutex = self.inner.get_or_init(|| std::sync::Mutex::new(None));
+        let mut lock = mutex.lock().map_err(|e| e.to_string())?;
+        let needs_rebuild = match lock.as_ref() {
+            Some((existing_key, _)) => existing_key != &key,
+            None => true,
+        };
+        if needs_rebuild {
+            let engine = build(&key)?;
+            *lock = Some((key, engine));
+        }
+        let (_, engine) = lock.as_mut().unwrap();
+        run(engine)
+    }
+}
+
+impl<K, V> Default for CachedEngineSlot<K, V> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 pub use protocols::*;
 pub use tts::{
     build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe,
@@ -448,5 +488,64 @@ mod tests {
             sanitize_opus_mt_tokenizer_json(buggy_b),
             r#"{"normalizer":null}"#
         );
+    }
+
+    #[test]
+    fn test_cached_engine_slot_caches_and_rebuilds_on_key_change() {
+        let slot: CachedEngineSlot<String, i32> = CachedEngineSlot::new();
+        let mut builds = 0;
+
+        let res1 = slot
+            .with_or_init(
+                "cpu".to_string(),
+                |_| {
+                    builds += 1;
+                    Ok(100)
+                },
+                |val| {
+                    *val += 1;
+                    Ok(*val)
+                },
+            )
+            .unwrap();
+        assert_eq!(res1, 101);
+        assert_eq!(builds, 1);
+
+        let res2 = slot
+            .with_or_init(
+                "cpu".to_string(),
+                |_| {
+                    builds += 1;
+                    Ok(999)
+                },
+                |val| {
+                    *val += 1;
+                    Ok(*val)
+                },
+            )
+            .unwrap();
+        assert_eq!(res2, 102);
+        assert_eq!(builds, 1);
+
+        let err = slot.with_or_init(
+            "gpu".to_string(),
+            |_| Err("init failed".to_string()),
+            |val| Ok(*val),
+        );
+        assert!(err.is_err());
+
+        // Previous cached value remains intact when rebuild fails.
+        let res3 = slot
+            .with_or_init(
+                "cpu".to_string(),
+                |_| {
+                    builds += 1;
+                    Ok(500)
+                },
+                |val| Ok(*val),
+            )
+            .unwrap();
+        assert_eq!(res3, 102);
+        assert_eq!(builds, 1);
     }
 }

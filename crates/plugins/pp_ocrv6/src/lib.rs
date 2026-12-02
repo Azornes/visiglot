@@ -13,7 +13,6 @@ use rapidocr_core::{
 };
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
@@ -41,11 +40,7 @@ struct EngineCacheKey {
     dict_path: PathBuf,
 }
 
-static ENGINE_HOLDER: OnceLock<Mutex<Option<(EngineCacheKey, RapidOcr)>>> = OnceLock::new();
-
-fn get_engine_mutex() -> &'static Mutex<Option<(EngineCacheKey, RapidOcr)>> {
-    ENGINE_HOLDER.get_or_init(|| Mutex::new(None))
-}
+static ENGINE_SLOT: CachedEngineSlot<EngineCacheKey, RapidOcr> = CachedEngineSlot::new();
 
 pub struct PpOcrV6Plugin {
     config: PpOcrConfig,
@@ -193,16 +188,6 @@ impl PpOcrV6Plugin {
         init_rapidocr_with_cpu_fallback(cfg, use_gpu, "PP-OCRv6", &err_prefix)
     }
 
-    fn rgba_to_rgb_image(
-        slice: &[u8],
-        width: u32,
-        height: u32,
-    ) -> Result<image::RgbImage, String> {
-        let rgb_vec = rgba_to_rgb_white_bg_bytes(slice, width, height)?;
-        image::RgbImage::from_raw(width, height, rgb_vec)
-            .ok_or_else(|| "Niepoprawny bufor obrazu RGB".to_string())
-    }
-
     #[cfg(test)]
     fn get_model_filenames(&self) -> (&'static str, &'static str) {
         let assets = ppocrv6_asset_names(&self.config.model_tier);
@@ -232,45 +217,19 @@ impl OcrEngine for PpOcrV6Plugin {
             Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
         };
 
-        let rgb_img = match Self::rgba_to_rgb_image(rgba_ptr.as_slice(), width, height) {
+        let rgb_img = match rgba_to_rgb_image(rgba_ptr.as_slice(), width, height) {
             Ok(img) => img,
             Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
         };
 
-        let mut lock = match get_engine_mutex().lock() {
-            Ok(l) => l,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
-        };
-
-        let needs_rebuild = match lock.as_ref() {
-            Some((existing_key, _)) => existing_key != &cache_key,
-            None => true,
-        };
-        if needs_rebuild {
-            match self.build_engine(&models_dir, &cache_key) {
-                Ok(engine) => *lock = Some((cache_key, engine)),
-                Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
-            }
+        match ENGINE_SLOT.with_or_init(
+            cache_key,
+            |key| self.build_engine(&models_dir, key),
+            |engine| run_rapidocr_image_structured(engine, &rgb_img, "Błąd inferencji PP-OCRv6"),
+        ) {
+            Ok(json_str) => ROk(RString::from(json_str)),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(err))),
         }
-
-        let (_, engine) = lock.as_mut().unwrap();
-        let output = match engine.run_image(&rgb_img) {
-            Ok(out) => out,
-            Err(err) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
-                    "Błąd inferencji PP-OCRv6: {:#}",
-                    err
-                ))));
-            }
-        };
-
-        let json_str = build_ocr_structured_json_from_quads(
-            output
-                .lines
-                .iter()
-                .map(|l| (l.text.as_str(), l.bbox.points.as_slice())),
-        );
-        ROk(RString::from(json_str))
     }
 }
 
@@ -422,10 +381,19 @@ mod tests {
     fn test_rgba_to_rgb_white_bg_compositing_and_validation() {
         // 2x1: opaque red + 0% alpha black (blends onto white -> 255,255,255)
         let rgba = [255u8, 0, 0, 255, 0, 0, 0, 0];
-        let rgb = PpOcrV6Plugin::rgba_to_rgb_image(&rgba, 2, 1).unwrap();
+        let rgb = rgba_to_rgb_image(&rgba, 2, 1).unwrap();
         assert_eq!(rgb.get_pixel(0, 0).0, [255, 0, 0]);
         assert_eq!(rgb.get_pixel(1, 0).0, [255, 255, 255]);
 
-        assert!(PpOcrV6Plugin::rgba_to_rgb_image(&rgba[..4], 2, 1).is_err());
+        assert!(rgba_to_rgb_image(&rgba[..4], 2, 1).is_err());
+    }
+
+    #[test]
+    fn test_recognize_empty_returns_default_structured_json() {
+        let plugin = PpOcrV6Plugin::new();
+        let res = plugin.recognize(RSlice::from_slice(&[]), 0, 0).unwrap();
+        let parsed: OcrStructuredResult = serde_json::from_str(res.as_str()).unwrap();
+        assert!(parsed.text.is_empty());
+        assert!(parsed.lines.is_empty());
     }
 }
