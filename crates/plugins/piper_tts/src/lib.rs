@@ -157,70 +157,22 @@ impl TtsEngine for PiperTtsPlugin {
 
         // Sprawdź czy dostępny jest plik wykonywalny piper.exe
         let models_dir = self.resolve_models_dir();
-        let mut piper_exe_candidates = vec![
-            models_dir.join("piper.exe"),
-            models_dir.join("piper").join("piper.exe"),
-            models_dir.join("bin").join("piper.exe"),
-            PathBuf::from("models/piper/piper.exe"),
-            PathBuf::from("models/piper/piper/piper.exe"),
-            PathBuf::from("plugins_bin/piper/piper.exe"),
-            PathBuf::from("plugins_bin/piper.exe"),
-        ];
-        if let Some(local_data) = dirs::data_local_dir() {
-            let visiglot_piper = local_data.join("visiglot").join("models").join("piper");
-            piper_exe_candidates.push(visiglot_piper.join("piper.exe"));
-            piper_exe_candidates.push(visiglot_piper.join("piper").join("piper.exe"));
-        }
+        let found_piper_exe = find_piper_exe(&models_dir, dirs::data_local_dir().as_deref());
 
-        let found_piper_exe = piper_exe_candidates.iter().find(|p| p.is_file()).cloned();
-
-        if let Some(piper_exe) = found_piper_exe {
-            let temp_wav = std::env::temp_dir().join(format!("visiglot_piper_{}.wav", std::process::id()));
-            let mut cmd = std::process::Command::new(&piper_exe);
-            cmd.args(&[
-                "-m",
-                onnx_path.to_str().unwrap_or_default(),
-                "-c",
-                json_path.to_str().unwrap_or_default(),
-                "-f",
-                temp_wav.to_str().unwrap_or_default(),
-            ]);
-
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-            }
-
-            cmd.stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::piped());
-
-            if let Ok(mut child) = cmd.spawn() {
-                if let Some(mut stdin) = child.stdin.take() {
-                    use std::io::Write;
-                    let _ = stdin.write_all(text_str.as_bytes());
-                }
-
-                if let Ok(output) = child.wait_with_output() {
-                    if output.status.success() && temp_wav.is_file() {
-                        if let Ok(wav_bytes) = std::fs::read(&temp_wav) {
-                            let _ = std::fs::remove_file(&temp_wav);
-                            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
-                            let resp = TtsAudioResponse {
-                                format: "wav".to_string(),
-                                sample_rate: 22050,
-                                channels: 1,
-                                audio_base64: b64,
-                                message: None,
-                            };
-                            let json = serde_json::to_string(&resp).unwrap_or_default();
-                            return ROk(RString::from(json));
-                        }
-                    }
-                }
-            }
-            let _ = std::fs::remove_file(&temp_wav);
+        if let Some(piper_exe) = found_piper_exe
+            && let Ok(wav_bytes) =
+                synthesize_piper_cli_to_wav_bytes(&piper_exe, &onnx_path, &json_path, text_str)
+        {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
+            let resp = TtsAudioResponse {
+                format: "wav".to_string(),
+                sample_rate: 22050,
+                channels: 1,
+                audio_base64: b64,
+                message: None,
+            };
+            let json = serde_json::to_string(&resp).unwrap_or_default();
+            return ROk(RString::from(json));
         }
 
         let guide = format!(
@@ -316,5 +268,30 @@ mod tests {
         let plugin = PiperTtsPlugin::new();
         let res = plugin.synthesize(RStr::from("   "), RStr::from("pl"), RStr::from(""));
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_piper_missing_model_returns_guidance_message() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "visiglot_piper_plugin_miss_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let mut plugin = PiperTtsPlugin::new();
+        let cfg = serde_json::json!({
+            "piper_models_dir": tmp_dir.to_string_lossy(),
+            "voice": "missing_voice_xyz"
+        })
+        .to_string();
+        plugin.init(RStr::from(cfg.as_str())).unwrap();
+
+        let res = plugin
+            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("missing_voice_xyz"))
+            .expect("missing model should return JSON guidance");
+        let parsed: TtsAudioResponse = serde_json::from_str(res.as_str()).unwrap();
+        assert!(parsed.audio_base64.is_empty());
+        assert!(parsed.message.as_deref().unwrap_or_default().contains("[Piper TTS]"));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

@@ -270,3 +270,35 @@ fn test_check_model_status_rapid_ocr_and_pp_ocrv6() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_find_piper_exe_checks_models_dir_and_nested_subdirs() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_piper_exe_find_{}", uuid::Uuid::new_v4()));
+    let bin_dir = tmp_dir.join("bin");
+    let nested_dir = tmp_dir.join("piper");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    std::fs::create_dir_all(&nested_dir).unwrap();
+
+    let bin_exe = bin_dir.join("piper.exe");
+    std::fs::write(&bin_exe, b"MZ").unwrap();
+    assert_eq!(
+        ocr_translator_sdk::find_piper_exe(&tmp_dir, None).as_deref(),
+        Some(bin_exe.as_path())
+    );
+
+    let nested_exe = nested_dir.join("piper.exe");
+    std::fs::write(&nested_exe, b"MZ").unwrap();
+    assert_eq!(
+        ocr_translator_sdk::find_piper_exe(&tmp_dir, None).as_deref(),
+        Some(nested_exe.as_path())
+    );
+
+    let direct_exe = tmp_dir.join("piper.exe");
+    std::fs::write(&direct_exe, b"MZ").unwrap();
+    assert_eq!(
+        ocr_translator_sdk::find_piper_exe(&tmp_dir, None).as_deref(),
+        Some(direct_exe.as_path())
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

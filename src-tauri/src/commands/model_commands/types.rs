@@ -1,5 +1,5 @@
 use crate::config::SettingsManager;
-use crate::ocr::tool_detection::{find_exe_in_path, to_clean_abs_path};
+use crate::ocr::tool_detection::to_clean_abs_path;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -159,24 +159,6 @@ pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManage
     } else {
         PathBuf::from("models").join(c_engine)
     }
-}
-
-pub fn find_piper_exe(models_dir: &Path) -> Option<PathBuf> {
-    let candidates = [
-        models_dir.join("piper.exe"),
-        models_dir.join("piper").join("piper.exe"),
-        models_dir.join("bin").join("piper.exe"),
-        PathBuf::from("plugins_bin/piper/piper.exe"),
-        PathBuf::from("plugins_bin/piper.exe"),
-    ];
-
-    for c in &candidates {
-        if c.is_file() {
-            return Some(c.clone());
-        }
-    }
-
-    find_exe_in_path("piper.exe")
 }
 
 /// Checks whether a PP-OCRv6 detection model for `raw_tier` exists in `custom_models_dir`

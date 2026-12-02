@@ -19,9 +19,9 @@ pub use integrity::{
     verify_and_commit_part, verify_file_sha256,
 };
 pub use types::{
-    canonical_engine_name, check_file_info, find_piper_exe, has_ppocrv6_det_in_config,
-    parse_piper_voice_id, resolve_engine_models_dir, resolve_opus_pair, ModelDownloadProgress,
-    ModelFileInfo, ModelStatus,
+    canonical_engine_name, check_file_info, has_ppocrv6_det_in_config, parse_piper_voice_id,
+    resolve_engine_models_dir, resolve_opus_pair, ModelDownloadProgress, ModelFileInfo,
+    ModelStatus,
 };
 
 #[tauri::command]
