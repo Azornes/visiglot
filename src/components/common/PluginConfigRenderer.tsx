@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertCircle, RotateCcw, FolderOpen } from 'lucide-react';
 import type { AppSettings, PluginDescriptor, ModelStatus, ModelDownloadProgress } from '../../types';
-import { PathInput, SecretInput } from '../../shared-ui';
+import { PathInput, SecretInput, Switch } from '../../shared-ui';
 import { ModelStatusCard } from './ModelStatusCard';
 import { EngineStatusBanner } from './ActiveEngineConfigCard';
 import {
@@ -250,14 +250,11 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
                   <p className="text-[11px] text-[var(--fg-dim)] leading-relaxed">{field.hint}</p>
                 )}
               </div>
-              <label className="switch shrink-0">
-                <input
-                  type="checkbox"
-                  checked={Boolean(val)}
-                  onChange={(e) => onUpdateField(field.id, e.target.checked)}
-                />
-                <span className="slider round" />
-              </label>
+              <Switch
+                checked={Boolean(val)}
+                ariaLabel={field.label}
+                onChange={(checked) => onUpdateField(field.id, checked)}
+              />
             </div>
           );
         }

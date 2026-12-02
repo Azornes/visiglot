@@ -17,12 +17,12 @@ import { useTranslation } from '../../i18n';
 import { soundEffects } from '../../shared-ui';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { normalizeLanguageCode } from '../../utils/languages';
-import { cancelSpeech, speakText } from '../../utils/speech';
+import { speakText } from '../../utils/speech';
+import { useTtsAudioPlayback } from '../../hooks/useTtsAudioPlayback';
 import { logger } from '../../services/logger';
 import { formatModelBytes } from '../../utils/modelCenter';
 import { readImageFileAsDataUrl, stripDataUrlPrefix } from '../../utils/imageClipboard';
 import {
-  createTtsAudioPlayer,
   executeOcrBase64Test,
   executeOcrSnipTest,
   executeSynthesizedTtsTest,
@@ -99,8 +99,12 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     );
     return raw === 'auto' ? 'pl' : raw;
   });
-  const [isPlayingTts, setIsPlayingTts] = useState(false);
-  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const {
+    isPlaying: isPlayingTts,
+    setIsPlaying: setIsPlayingTts,
+    stopPlayback: stopTtsPlayback,
+    playDataUrl: playTtsDataUrl,
+  } = useTtsAudioPlayback();
 
   // STT inputs & recording
   const [sttLang, setSttLang] = useState(() =>
@@ -134,25 +138,12 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     }
   }, []);
 
-  const stopTtsPlayback = useCallback(() => {
-    cancelSpeech();
-    if (ttsAudioRef.current) {
-      ttsAudioRef.current.onended = null;
-      ttsAudioRef.current.onerror = null;
-      ttsAudioRef.current.pause();
-      ttsAudioRef.current.currentTime = 0;
-      ttsAudioRef.current = null;
-    }
-    setIsPlayingTts(false);
-  }, []);
-
   useEffect(() => {
     return () => {
-      stopTtsPlayback();
       cancelSttRecording();
       revokeAudioBlobUrl();
     };
-  }, [stopTtsPlayback, cancelSttRecording, revokeAudioBlobUrl]);
+  }, [cancelSttRecording, revokeAudioBlobUrl]);
 
   const syncSettingsToBackend = useCallback(async () => {
     try {
@@ -353,29 +344,9 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
         return;
       }
 
-      const audio = createTtsAudioPlayer(res.dataUrl, formData.tts, {
-        onEnded: () => {
-          if (ttsAudioRef.current === audio) {
-            ttsAudioRef.current = null;
-          }
-          setIsPlayingTts(false);
-        },
-        onError: () => {
-          if (ttsAudioRef.current === audio) {
-            ttsAudioRef.current = null;
-          }
-          setIsPlayingTts(false);
-        },
-      });
-      ttsAudioRef.current = audio;
-
       setFeedback(res.feedback);
       setIsPlayingTts(true);
-      try {
-        await audio.play();
-      } catch {
-        setIsPlayingTts(false);
-      }
+      await playTtsDataUrl(res.dataUrl, formData.tts);
     } finally {
       setIsRunning(false);
     }

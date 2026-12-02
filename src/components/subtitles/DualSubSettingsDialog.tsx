@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Sliders, Check, FolderOpen } from 'lucide-react';
+import { Download, Check, FolderOpen } from 'lucide-react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
@@ -9,6 +9,7 @@ import {
   normalizeSecondaryScalePercent,
 } from '../../services/subtitleOperations';
 import type { SubtitleSettings } from '../../types';
+import { DualSubStylingFields } from './DualSubStylingFields';
 
 interface DualSubSettingsDialogProps {
   initialSettings: SubtitleSettings;
@@ -162,72 +163,21 @@ export const DualSubSettingsDialog = ({
       </div>
 
       {mergeDual && (
-        <div className="settings-card" style={{ padding: '14px' }}>
-          <div className="flex items-center gap-2 font-semibold text-[var(--fg-heading)] mb-3">
-            <Sliders size={15} color="var(--accent)" />
-            {t('subtitles.dualStylingTitle', { defaultValue: 'Bilingual subtitle styling settings:' })}
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-[var(--fg)]">
-              <span>{t('subtitles.secondaryPosition', { defaultValue: 'Secondary subtitle position (original):' })}</span>
-              <select
-                value={secondaryOnTop ? 'top' : 'bottom'}
-                onChange={(e) => setSecondaryOnTop(e.target.value === 'top')}
-                className="sort-select"
-                style={{ padding: '4px 24px 4px 10px', fontSize: '11.5px' }}
-              >
-                <option value="top">{t('subtitles.positionTop', { defaultValue: 'Top of screen' })}</option>
-                <option value="bottom">{t('subtitles.positionBottom', { defaultValue: 'Bottom of screen (below translation)' })}</option>
-              </select>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-[var(--fg-dim)] mb-1">
-                <span>{t('subtitles.secondaryScale', { defaultValue: 'Secondary subtitle size scale:' })}</span>
-                <span className="font-mono text-[var(--accent)] font-semibold">{secondaryScale}%</span>
-              </div>
-              <input
-                type="range"
-                min="40"
-                max="120"
-                value={secondaryScale}
-                onChange={(e) => setSecondaryScale(Number(e.target.value))}
-                className="w-full accent-[var(--accent)]"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between text-[var(--fg-dim)] mb-1">
-                <span>{t('subtitles.secondaryAlpha', { defaultValue: 'Secondary subtitle transparency (Alpha):' })}</span>
-                <span className="font-mono text-[var(--accent)] font-semibold">{secondaryAlpha}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="90"
-                value={secondaryAlpha}
-                onChange={(e) => setSecondaryAlpha(Number(e.target.value))}
-                className="w-full accent-[var(--accent)]"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between text-[var(--fg-dim)] mb-1">
-                <span>{t('subtitles.lineCharLimit', { defaultValue: 'Line character limit (word wrap):' })}</span>
-                <span className="font-mono text-[var(--accent)] font-semibold">{lineCharLimit} {t('subtitles.charsUnit', { defaultValue: 'chars' })}</span>
-              </div>
-              <input
-                type="range"
-                min="20"
-                max="80"
-                value={lineCharLimit}
-                onChange={(e) => setLineCharLimit(Number(e.target.value))}
-                className="w-full accent-[var(--accent)]"
-              />
-            </div>
-          </div>
-        </div>
+        <DualSubStylingFields
+          variant="modal"
+          secondaryOnTop={secondaryOnTop}
+          onChangeSecondaryOnTop={setSecondaryOnTop}
+          secondaryScale={secondaryScale}
+          onChangeSecondaryScale={setSecondaryScale}
+          secondaryAlpha={secondaryAlpha}
+          onChangeSecondaryAlpha={setSecondaryAlpha}
+          lineCharLimit={{
+            value: lineCharLimit,
+            onChange: setLineCharLimit,
+            min: 20,
+            max: 80,
+          }}
+        />
       )}
     </Modal>
   );

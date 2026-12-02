@@ -1,6 +1,6 @@
 import React from 'react';
-import { HelpCircle, AlertTriangle, Eraser, Trash2 } from 'lucide-react';
-import { Modal } from '../../shared-ui';
+import { HelpCircle, Eraser, Trash2 } from 'lucide-react';
+import { ConfirmModal, Modal } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 
 export interface SubtitleConfirmModalsProps {
@@ -64,79 +64,39 @@ export const SubtitleConfirmModals: React.FC<SubtitleConfirmModalsProps> = ({
       </Modal>
 
       {/* Clear All Translations Modal */}
-      <Modal
+      <ConfirmModal
         isOpen={showClearAllConfirm}
         onClose={onCloseClearAll}
+        onConfirm={onConfirmClearAll}
         title={t('subtitles.clearAllTranslationsConfirmTitle', { defaultValue: 'Clear all translations?' })}
-        icon={<AlertTriangle size={18} color="var(--c-errored)" />}
+        description={t('subtitles.clearAllTranslationsConfirmMsg', {
+          defaultValue:
+            'Are you sure you want to clear all translated text in this project? Original lines and timestamps will remain untouched. This action cannot be undone.',
+        })}
+        cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
+        confirmLabel={t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}
+        confirmIcon={<Eraser size={14} />}
+        variant="danger"
         maxWidth="480px"
-        bodyClassName="text-xs"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={onCloseClearAll}
-              className="btn-secondary"
-            >
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </button>
-            <button
-              type="button"
-              onClick={onConfirmClearAll}
-              className="btn-primary"
-              style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
-            >
-              <Eraser size={14} />
-              <span>{t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}</span>
-            </button>
-          </>
-        }
-      >
-        <p className="text-[var(--fg-dim)] leading-relaxed">
-          {t('subtitles.clearAllTranslationsConfirmMsg', {
-            defaultValue:
-              'Are you sure you want to clear all translated text in this project? Original lines and timestamps will remain untouched. This action cannot be undone.',
-          })}
-        </p>
-      </Modal>
+      />
 
       {/* Delete Entries Confirm Modal */}
-      <Modal
+      <ConfirmModal
         isOpen={Boolean(deleteEntriesConfirm)}
         onClose={onCloseDeleteEntries}
+        onConfirm={onConfirmDeleteEntries}
         title={t('subtitles.deleteEntriesConfirmTitle', { defaultValue: 'Delete selected subtitles' })}
-        icon={<AlertTriangle size={18} color="var(--c-errored)" />}
+        description={t('subtitles.deleteEntriesConfirmMsg', {
+          defaultValue:
+            'Are you sure you want to permanently delete {{count}} selected subtitles (including timestamps and text)? Remaining subtitles will be renumbered.',
+          count: deleteEntriesConfirm?.length || 0,
+        })}
+        cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
+        confirmLabel={t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}
+        confirmIcon={<Trash2 size={14} />}
+        variant="danger"
         maxWidth="480px"
-        bodyClassName="text-xs"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={onCloseDeleteEntries}
-              className="btn-secondary"
-            >
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </button>
-            <button
-              type="button"
-              onClick={onConfirmDeleteEntries}
-              className="btn-primary"
-              style={{ backgroundColor: 'var(--c-errored)', borderColor: 'var(--c-errored)' }}
-            >
-              <Trash2 size={14} />
-              <span>{t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}</span>
-            </button>
-          </>
-        }
-      >
-        <p className="text-[var(--fg-dim)] leading-relaxed">
-          {t('subtitles.deleteEntriesConfirmMsg', {
-            defaultValue:
-              'Are you sure you want to permanently delete {{count}} selected subtitles (including timestamps and text)? Remaining subtitles will be renumbered.',
-            count: deleteEntriesConfirm?.length || 0,
-          })}
-        </p>
-      </Modal>
+      />
     </>
   );
 };
