@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight,
   Check,
   Cpu,
   Edit3,
@@ -13,14 +12,13 @@ import {
   Puzzle,
   RefreshCw,
   RotateCcw,
-  Settings,
   Sparkles,
   Square,
   Trash2,
   Volume2,
 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
-import type { AppSettings, CudaGpuInfo, ModelStatus, VoiceProfile } from '../../../types';
+import type { AppSettings, ModelStatus, VoiceProfile } from '../../../types';
 import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
 import { useTranslation } from '../../../i18n';
@@ -41,7 +39,10 @@ import {
 } from '../../../utils/dubbingSettings';
 import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
+import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
+import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { TestFeedbackBanner } from '../EngineTestSections';
 import type { TestFeedbackState } from '../engineTestHelpers';
@@ -115,7 +116,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     else setLocalSubTab(next);
   };
   const [customModelInputVisible, setCustomModelInputVisible] = useState(false);
-  const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+  const cudaGpus = useCudaGpus();
   const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
   const [geminiTtsModels, setGeminiTtsModels] = useState<string[]>([]);
   const [isFetchingGeminiModels, setIsFetchingGeminiModels] = useState(false);
@@ -164,12 +165,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
 
   useEffect(() => {
     let active = true;
-    void api
-      .listCudaGpus()
-      .then((gpus) => {
-        if (active && Array.isArray(gpus)) setCudaGpus(gpus);
-      })
-      .catch(() => {});
     void api
       .listAudioCppModels()
       .then((models) => {
@@ -918,117 +913,70 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
         bodyClassName="!p-0"
       >
-        <SettingRow
-          label="Piper Neural TTS"
-          description={t('settings.ttsPluginPiperDesc')}
-          badge={
-            modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]?.installed ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeInstalled')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresModel')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('piper_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Piper TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
+        {(() => {
+          const piperInstalled = Boolean(
+            modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]
+              ?.installed
+          );
+          const pocketInstalled = Boolean(
+            modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed
+          );
+          const openaiConfigured = Boolean(
+            formData.tts.openai_api_key || formData.llm?.api_key
+          );
+          return (
+            <>
+              <PluginShortcutRow
+                label="Piper Neural TTS"
+                description={t('settings.ttsPluginPiperDesc')}
+                badgeLabel={
+                  piperInstalled ? t('settings.badgeInstalled') : t('settings.badgeRequiresModel')
+                }
+                badgeTone={piperInstalled ? 'success' : 'warning'}
+                buttonTooltip={t('settings.configurePluginTooltip', { name: 'Piper TTS' })}
+                onClick={() => onNavigateToPluginSettings('piper_tts')}
+              />
 
-        <SettingRow
-          label="Pocket TTS"
-          description={t('settings.ttsPluginPocketDesc')}
-          badge={
-            modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeInstalled')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresWeights')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('pocket_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Pocket TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
+              <PluginShortcutRow
+                label="Pocket TTS"
+                description={t('settings.ttsPluginPocketDesc')}
+                badgeLabel={
+                  pocketInstalled
+                    ? t('settings.badgeInstalled')
+                    : t('settings.badgeRequiresWeights')
+                }
+                badgeTone={pocketInstalled ? 'success' : 'warning'}
+                buttonTooltip={t('settings.configurePluginTooltip', { name: 'Pocket TTS' })}
+                onClick={() => onNavigateToPluginSettings('pocket_tts')}
+              />
 
-        <SettingRow
-          label={t('settings.ttsPluginCustomHttpLabel')}
-          description={t('settings.ttsPluginCustomHttpDesc')}
-          badge={
-            formData.tts.custom_endpoint ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono max-w-[120px] truncate">
-                {formData.tts.custom_endpoint}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
-                Port 8880
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('custom_http_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Kokoro / HTTP TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
+              <PluginShortcutRow
+                label={t('settings.ttsPluginCustomHttpLabel')}
+                description={t('settings.ttsPluginCustomHttpDesc')}
+                badgeLabel={formData.tts.custom_endpoint || 'Port 8880'}
+                badgeTone={formData.tts.custom_endpoint ? 'success' : 'blue'}
+                badgeClassName={
+                  formData.tts.custom_endpoint ? 'font-mono max-w-[120px] truncate' : undefined
+                }
+                buttonTooltip={t('settings.configurePluginTooltip', { name: 'Kokoro / HTTP TTS' })}
+                onClick={() => onNavigateToPluginSettings('custom_http_tts')}
+              />
 
-        <SettingRow
-          label="OpenAI Cloud TTS"
-          description={t('settings.ttsPluginOpenaiDesc')}
-          badge={
-            formData.tts.openai_api_key || formData.llm?.api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('openai_tts')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'OpenAI TTS' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
+              <PluginShortcutRow
+                label="OpenAI Cloud TTS"
+                description={t('settings.ttsPluginOpenaiDesc')}
+                badgeLabel={
+                  openaiConfigured
+                    ? t('settings.badgeConfigured')
+                    : t('settings.badgeRequiresApiKey')
+                }
+                badgeTone={openaiConfigured ? 'success' : 'warning'}
+                buttonTooltip={t('settings.configurePluginTooltip', { name: 'OpenAI TTS' })}
+                onClick={() => onNavigateToPluginSettings('openai_tts')}
+              />
+            </>
+          );
+        })()}
       </CollapsibleCard>
       </>
       )}
@@ -1303,59 +1251,14 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               </span>
             }
           >
-        <SettingRow
-          label={t('settings.runtimeUseGpuLabel')}
-          description={t('settings.runtimeUseGpuDesc')}
-          control={
-            <Switch
-              checked={formData.tts.use_gpu ?? true}
-              onChange={(checked) => updateSetting('tts', 'use_gpu', checked)}
-            />
-          }
-        />
-
-        {(formData.tts.use_gpu ?? true) && (
-          <SettingRow
-            label={t('settings.runtimeGpuDeviceLabel')}
-            description={t('settings.runtimeGpuDeviceDesc')}
-            control={
-              <select
-                value={
-                  formData.tts.gpu_device === null || formData.tts.gpu_device === undefined
-                    ? ''
-                    : String(formData.tts.gpu_device)
-                }
-                onChange={(e) =>
-                  updateSetting(
-                    'tts',
-                    'gpu_device',
-                    e.target.value === '' ? null : Number(e.target.value)
-                  )
-                }
-                className="form-input text-xs w-full sm:w-72 cursor-pointer"
-              >
-                <option value="">{t('settings.runtimeGpuAutoOption')}</option>
-                {cudaGpus
-                  .filter((g) => g.selectable && g.cudaIndex != null)
-                  .map((gpu) => (
-                    <option key={String(gpu.cudaIndex)} value={String(gpu.cudaIndex)}>
-                      GPU #{gpu.cudaIndex}: {gpu.name}
-                    </option>
-                  ))}
-              </select>
-            }
-          />
-        )}
-
-        <SettingRow
-          label={t('settings.runtimeAutoReleaseLabel')}
-          description={t('settings.runtimeAutoReleaseDesc')}
-          control={
-            <Switch
-              checked={formData.tts.auto_release_models ?? true}
-              onChange={(checked) => updateSetting('tts', 'auto_release_models', checked)}
-            />
-          }
+        <CudaRuntimeSettingsRows
+          cudaGpus={cudaGpus}
+          useGpu={formData.tts.use_gpu ?? true}
+          gpuDevice={formData.tts.gpu_device}
+          autoReleaseModels={formData.tts.auto_release_models ?? true}
+          onUseGpuChange={(checked) => updateSetting('tts', 'use_gpu', checked)}
+          onGpuDeviceChange={(device) => updateSetting('tts', 'gpu_device', device)}
+          onAutoReleaseChange={(checked) => updateSetting('tts', 'auto_release_models', checked)}
         />
 
         <SettingRow

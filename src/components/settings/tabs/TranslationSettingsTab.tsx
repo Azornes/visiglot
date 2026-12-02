@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Bot, Languages, Layers, Puzzle, Settings } from 'lucide-react';
+import { ArrowRight, BookOpen, Bot, Languages, Layers, Puzzle } from 'lucide-react';
 import type {
   AppSettings,
   DynamicExtensionInfo,
@@ -19,6 +19,7 @@ import {
 } from '../../../utils/pluginSchemas';
 import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { TranslationTestSection } from '../EngineTestSections';
+import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { GlossaryManagerSection } from './GlossaryManagerSection';
 import { TextCleanupRulesSection } from './TextCleanupRulesSection';
@@ -348,107 +349,63 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
         bodyClassName="!p-0"
       >
-        <SettingRow
+        <PluginShortcutRow
           label="DeepL Translator"
           description={t('settings.translationPluginDeeplDesc')}
-          badge={
-            formData.translation.deepl_api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
+          badgeLabel={
+            formData.translation.deepl_api_key
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresApiKey')
           }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('deepl_translator')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'DeepL' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
+          badgeTone={formData.translation.deepl_api_key ? 'success' : 'warning'}
+          buttonTooltip={t('settings.configurePluginTooltip', { name: 'DeepL' })}
+          onClick={() => onNavigateToPluginSettings('deepl_translator')}
         />
 
-        <SettingRow
-          label={t('settings.llmTabTitle')}
-          description={t('settings.translationPluginLlmDesc')}
-          badge={
+        {(() => {
+          const llmConfigured = Boolean(
             formData.llm?.api_key ||
-            formData.translation.openai_api_key ||
-            formData.llm?.provider_preset === 'ollama' ||
-            formData.llm?.provider_preset === 'lm_studio' ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
-                {t('settings.badgeLlmHub')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresConfig')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
+              formData.translation.openai_api_key ||
+              formData.llm?.provider_preset === 'ollama' ||
+              formData.llm?.provider_preset === 'lm_studio'
+          );
+          return (
+            <PluginShortcutRow
+              label={t('settings.llmTabTitle')}
+              description={t('settings.translationPluginLlmDesc')}
+              badgeLabel={
+                llmConfigured ? t('settings.badgeLlmHub') : t('settings.badgeRequiresConfig')
+              }
+              badgeTone={llmConfigured ? 'purple' : 'warning'}
+              buttonIcon={<Bot size={12} />}
+              buttonLabel={t('settings.translationConfigureLlmBtn')}
+              buttonClassName="text-[var(--accent)] hover:text-white"
+              buttonTooltip={t('settings.translationConfigureLlmTooltip')}
               onClick={onNavigateToLlm}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[var(--accent)] hover:text-white"
-              title={t('settings.translationConfigureLlmTooltip')}
-            >
-              <Bot size={12} />
-              <span>{t('settings.translationConfigureLlmBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
+            />
+          );
+        })()}
 
-        <SettingRow
+        <PluginShortcutRow
           label="Grok Web Translator"
           description={t('settings.translationPluginGrokDesc')}
-          badge={
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 font-medium border border-blue-500/30">
-              {t('settings.badgeDllPlugin')}
-            </span>
-          }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('grok_translator')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Grok' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
+          badgeLabel={t('settings.badgeDllPlugin')}
+          badgeTone="blue"
+          buttonTooltip={t('settings.configurePluginTooltip', { name: 'Grok' })}
+          onClick={() => onNavigateToPluginSettings('grok_translator')}
         />
 
-        <SettingRow
+        <PluginShortcutRow
           label={t('settings.translationDynamicPluginsLabel')}
           description={t('settings.translationDynamicPluginsDesc')}
-          badge={
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-medium border border-[var(--accent)]/30">
-              {t('settings.translationJsPluginsCount', { count: dynamicTranslators.length })}
-            </span>
-          }
-          control={
-            <button
-              type="button"
-              onClick={onNavigateToInstalledPlugins}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.translationBrowsePluginsTooltip')}
-            >
-              <Layers size={12} />
-              <span>{t('settings.translationBrowsePluginsBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
+          badgeLabel={t('settings.translationJsPluginsCount', {
+            count: dynamicTranslators.length,
+          })}
+          badgeTone="accent"
+          buttonIcon={<Layers size={12} />}
+          buttonLabel={t('settings.translationBrowsePluginsBtn')}
+          buttonTooltip={t('settings.translationBrowsePluginsTooltip')}
+          onClick={onNavigateToInstalledPlugins}
         />
       </CollapsibleCard>
       </>

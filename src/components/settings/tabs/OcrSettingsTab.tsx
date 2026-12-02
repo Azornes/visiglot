@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Camera, Plus, Puzzle, Settings, Sparkles, Trash2 } from 'lucide-react';
+import { Camera, Plus, Puzzle, Sparkles, Trash2 } from 'lucide-react';
 import type {
   AppSettings,
   DynamicExtensionInfo,
@@ -17,6 +17,7 @@ import {
   resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
 import { OcrTestSection } from '../EngineTestSections';
+import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 
@@ -224,219 +225,112 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
         bodyClassName="!p-0"
       >
         {!formData.disabled_plugins?.includes('one_ocr') && (
-          <SettingRow
+          <PluginShortcutRow
             label="Windows OneOCR (Snipping Tool / Photos AI)"
             description={t('settings.ocrPluginOneOcrDesc')}
-            badge={
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium border border-sky-500/30">
-                Windows 11 AI
-              </span>
-            }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('one_ocr')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'Windows OneOCR' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeLabel="Windows 11 AI"
+            badgeTone="info"
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Windows OneOCR' })}
+            onClick={() => onNavigateToPluginSettings('one_ocr')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('tesseract_ocr') && (
-          <SettingRow
+          <PluginShortcutRow
             label="Tesseract OCR"
             description={t('settings.ocrPluginTesseractDesc')}
-            badge={
-              modelStatuses['tesseract_ocr:tesseract']?.installed ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                  {t('settings.badgeConfigured')}
-                </span>
-              ) : (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                  {t('settings.badgeRequiresPath')}
-                </span>
-              )
+            badgeLabel={
+              modelStatuses['tesseract_ocr:tesseract']?.installed
+                ? t('settings.badgeConfigured')
+                : t('settings.badgeRequiresPath')
             }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('tesseract_ocr')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'Tesseract OCR' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeTone={modelStatuses['tesseract_ocr:tesseract']?.installed ? 'success' : 'warning'}
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Tesseract OCR' })}
+            onClick={() => onNavigateToPluginSettings('tesseract_ocr')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('capture2text_ocr') && (
-          <SettingRow
+          <PluginShortcutRow
             label="Capture2Text CLI"
             description={t('settings.ocrPluginCapture2TextDesc')}
-            badge={
-              modelStatuses['capture2text_ocr:capture2text']?.installed ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                  {t('settings.badgeConfigured')}
-                </span>
-              ) : (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                  {t('settings.badgeRequiresPath')}
-                </span>
-              )
+            badgeLabel={
+              modelStatuses['capture2text_ocr:capture2text']?.installed
+                ? t('settings.badgeConfigured')
+                : t('settings.badgeRequiresPath')
             }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('capture2text_ocr')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'Capture2Text' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
+            badgeTone={
+              modelStatuses['capture2text_ocr:capture2text']?.installed ? 'success' : 'warning'
             }
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Capture2Text' })}
+            onClick={() => onNavigateToPluginSettings('capture2text_ocr')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('pp_ocrv6') && (
-          <SettingRow
+          <PluginShortcutRow
             label="PP-OCRv6 (PaddlePaddle ONNX)"
             description={t('settings.ocrPluginPpOcrv6Desc')}
-            badge={
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {(formData.ocr.pp_ocrv6_tier === 'base' ? 'MEDIUM' : formData.ocr.pp_ocrv6_tier?.toUpperCase()) ||
-                  'SMALL'}
-              </span>
+            badgeLabel={
+              (formData.ocr.pp_ocrv6_tier === 'base'
+                ? 'MEDIUM'
+                : formData.ocr.pp_ocrv6_tier?.toUpperCase()) || 'SMALL'
             }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('pp_ocrv6')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'PP-OCRv6' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeTone="success"
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'PP-OCRv6' })}
+            onClick={() => onNavigateToPluginSettings('pp_ocrv6')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('pp_doclayout') && (
-          <SettingRow
+          <PluginShortcutRow
             label={t('settings.ocrPluginDocLayoutLabel')}
             description={t('settings.ocrPluginDocLayoutDesc')}
-            badge={
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium border border-purple-500/30">
-                DocLayout ONNX
-              </span>
-            }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('pp_doclayout')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'PP-DocLayout' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeLabel="DocLayout ONNX"
+            badgeTone="purple"
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'PP-DocLayout' })}
+            onClick={() => onNavigateToPluginSettings('pp_doclayout')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('mirage_ocr') && (
-          <SettingRow
+          <PluginShortcutRow
             label="Mirage OCR (Cactus Compute VLM)"
             description={t('settings.ocrPluginMirageDesc')}
-            badge={
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                VLM Model
-              </span>
-            }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('mirage_ocr')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'Mirage OCR' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeLabel="VLM Model"
+            badgeTone="warning"
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Mirage OCR' })}
+            onClick={() => onNavigateToPluginSettings('mirage_ocr')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('baidu_ocr') && (
-          <SettingRow
+          <PluginShortcutRow
             label="Baidu AIP OCR"
             description={t('settings.ocrPluginBaiduDesc')}
-            badge={
-              formData.ocr.baidu_api_key ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                  {t('settings.badgeConfigured')}
-                </span>
-              ) : (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                  {t('settings.badgeRequiresApiKey')}
-                </span>
-              )
+            badgeLabel={
+              formData.ocr.baidu_api_key
+                ? t('settings.badgeConfigured')
+                : t('settings.badgeRequiresApiKey')
             }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('baidu_ocr')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'Baidu OCR' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeTone={formData.ocr.baidu_api_key ? 'success' : 'warning'}
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Baidu OCR' })}
+            onClick={() => onNavigateToPluginSettings('baidu_ocr')}
           />
         )}
 
         {!formData.disabled_plugins?.includes('google_vision_ocr') && (
-          <SettingRow
+          <PluginShortcutRow
             label="Google Cloud Vision OCR"
             description={t('settings.ocrPluginGoogleVisionDesc')}
-            badge={
-              formData.ocr.google_vision_creds_path ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                  {t('settings.badgeConfigured')}
-                </span>
-              ) : (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                  {t('settings.badgeRequiresCredentials')}
-                </span>
-              )
+            badgeLabel={
+              formData.ocr.google_vision_creds_path
+                ? t('settings.badgeConfigured')
+                : t('settings.badgeRequiresCredentials')
             }
-            control={
-              <button
-                type="button"
-                onClick={() => onNavigateToPluginSettings('google_vision_ocr')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-                title={t('settings.configurePluginTooltip', { name: 'Google Cloud Vision' })}
-              >
-                <Settings size={12} />
-                <span>{t('settings.configurePluginBtn')}</span>
-                <ArrowRight size={11} />
-              </button>
-            }
+            badgeTone={formData.ocr.google_vision_creds_path ? 'success' : 'warning'}
+            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Google Cloud Vision' })}
+            onClick={() => onNavigateToPluginSettings('google_vision_ocr')}
           />
         )}
       </CollapsibleCard>

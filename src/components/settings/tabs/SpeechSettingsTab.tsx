@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowRight,
   Cpu,
   Download,
   FolderOpen,
@@ -9,13 +8,12 @@ import {
   Play,
   Puzzle,
   RefreshCw,
-  Settings,
   Sliders,
   Sparkles,
   Square,
   Volume2,
 } from 'lucide-react';
-import type { AppSettings, CudaGpuInfo, GgufInspectResult, SoundTheme, TranscribeDeviceInfo } from '../../../types';
+import type { AppSettings, GgufInspectResult, SoundTheme, TranscribeDeviceInfo } from '../../../types';
 import { api } from '../../../api/tauri';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
 import {
@@ -29,7 +27,10 @@ import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
 import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
+import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
+import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 import { TestFeedbackBanner } from '../EngineTestSections';
@@ -95,7 +96,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   onSubTabChange,
 }) => {
   const { t } = useTranslation();
-  const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+  const cudaGpus = useCudaGpus();
   const [localAsrDevices, setLocalAsrDevices] = useState<TranscribeDeviceInfo[]>([]);
   const [ggufMeta, setGgufMeta] = useState<GgufInspectResult | null>(null);
   const [preferredLangsDraft, setPreferredLangsDraft] = useState<string | null>(null);
@@ -119,12 +120,6 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
 
   useEffect(() => {
     let active = true;
-    void api
-      .listCudaGpus()
-      .then((gpus) => {
-        if (active && Array.isArray(gpus)) setCudaGpus(gpus);
-      })
-      .catch(() => {});
     void api
       .listLocalAsrDevices()
       .then((devs) => {
@@ -563,88 +558,51 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
         bodyClassName="!p-0"
       >
-        <SettingRow
-          label="OpenAI Whisper Cloud"
-          description={t('settings.speechPluginOpenaiDesc')}
-          badge={
-            formData.speech.openai_api_key || formData.llm?.api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
-          }
-          control={
-            <button
-              type="button"
+        {(() => {
+          const openaiConfigured = Boolean(
+            formData.speech.openai_api_key || formData.llm?.api_key
+          );
+          return (
+            <PluginShortcutRow
+              label="OpenAI Whisper Cloud"
+              description={t('settings.speechPluginOpenaiDesc')}
+              badgeLabel={
+                openaiConfigured ? t('settings.badgeConfigured') : t('settings.badgeRequiresApiKey')
+              }
+              badgeTone={openaiConfigured ? 'success' : 'warning'}
+              buttonTooltip={t('settings.configurePluginTooltip', { name: 'OpenAI Whisper' })}
               onClick={() => onNavigateToPluginSettings('openai_whisper')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'OpenAI Whisper' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
-        />
+            />
+          );
+        })()}
 
-        <SettingRow
+        <PluginShortcutRow
           label="Groq Whisper Cloud"
           description={t('settings.speechPluginGroqDesc')}
-          badge={
-            formData.speech.groq_api_key ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresApiKey')}
-              </span>
-            )
+          badgeLabel={
+            formData.speech.groq_api_key
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresApiKey')
           }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('groq_whisper')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Groq Whisper' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
-          }
+          badgeTone={formData.speech.groq_api_key ? 'success' : 'warning'}
+          buttonTooltip={t('settings.configurePluginTooltip', { name: 'Groq Whisper' })}
+          onClick={() => onNavigateToPluginSettings('groq_whisper')}
         />
 
-        <SettingRow
+        <PluginShortcutRow
           label={t('settings.speechPluginCustomLabel')}
           description={t('settings.speechPluginCustomDesc')}
-          badge={
-            formData.speech.custom_endpoint ? (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium border border-emerald-500/30 font-mono max-w-[120px] truncate">
-                {t('settings.badgeConfigured')}
-              </span>
-            ) : (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-medium border border-amber-500/30">
-                {t('settings.badgeRequiresServer')}
-              </span>
-            )
+          badgeLabel={
+            formData.speech.custom_endpoint
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresServer')
           }
-          control={
-            <button
-              type="button"
-              onClick={() => onNavigateToPluginSettings('custom_whisper')}
-              className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5"
-              title={t('settings.configurePluginTooltip', { name: 'Custom Whisper' })}
-            >
-              <Settings size={12} />
-              <span>{t('settings.configurePluginBtn')}</span>
-              <ArrowRight size={11} />
-            </button>
+          badgeTone={formData.speech.custom_endpoint ? 'success' : 'warning'}
+          badgeClassName={
+            formData.speech.custom_endpoint ? 'font-mono max-w-[120px] truncate' : undefined
           }
+          buttonTooltip={t('settings.configurePluginTooltip', { name: 'Custom Whisper' })}
+          onClick={() => onNavigateToPluginSettings('custom_whisper')}
         />
 
         <div className="px-4 py-3 border-t border-[var(--border)]/35 space-y-2">
@@ -1222,96 +1180,56 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
-        <SettingRow
-          label={t('settings.runtimeUseGpuLabel')}
-          description={t('settings.runtimeUseGpuDesc')}
-          control={
-            <Switch
-              checked={formData.speech.use_gpu ?? true}
-              onChange={(checked) => updateSetting('speech', 'use_gpu', checked)}
-            />
-          }
-        />
-
-        {(formData.speech.use_gpu ?? true) && (
-          <SettingRow
-            label={t('settings.runtimeGpuDeviceLabel')}
-            description={t('settings.runtimeGpuDeviceDesc')}
-            control={
-              <select
-                value={formData.speech.gpu_device === null || formData.speech.gpu_device === undefined ? '' : String(formData.speech.gpu_device)}
-                onChange={(e) =>
-                  updateSetting(
-                    'speech',
-                    'gpu_device',
-                    e.target.value === '' ? null : Number(e.target.value)
-                  )
+        <CudaRuntimeSettingsRows
+          cudaGpus={cudaGpus}
+          useGpu={formData.speech.use_gpu ?? true}
+          gpuDevice={formData.speech.gpu_device}
+          autoReleaseModels={formData.speech.auto_release_models ?? true}
+          onUseGpuChange={(checked) => updateSetting('speech', 'use_gpu', checked)}
+          onGpuDeviceChange={(device) => updateSetting('speech', 'gpu_device', device)}
+          onAutoReleaseChange={(checked) => updateSetting('speech', 'auto_release_models', checked)}
+          childrenAfterGpuDevice={
+            (localAsrDevices.length > 0 || effectiveGgufMeta) && (
+              <SettingRow
+                label={t('settings.speechLocalAsrDeviceIndexLabel')}
+                description={t('settings.speechLocalAsrDeviceIndexDesc')}
+                badge={
+                  effectiveGgufMeta?.architecture ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+                      {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
+                      {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
+                      {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
+                    </span>
+                  ) : undefined
                 }
-                className="form-input text-xs w-full sm:w-72 cursor-pointer"
-              >
-                <option value="">{t('settings.runtimeGpuAutoOption')}</option>
-                {cudaGpus
-                  .filter((g) => g.selectable && g.cudaIndex != null)
-                  .map((gpu) => (
-                    <option key={String(gpu.cudaIndex)} value={String(gpu.cudaIndex)}>
-                      GPU #{gpu.cudaIndex}: {gpu.name}
-                    </option>
-                  ))}
-              </select>
-            }
-          />
-        )}
-
-        {(localAsrDevices.length > 0 || effectiveGgufMeta) && (
-          <SettingRow
-            label={t('settings.speechLocalAsrDeviceIndexLabel')}
-            description={t('settings.speechLocalAsrDeviceIndexDesc')}
-            badge={
-              effectiveGgufMeta?.architecture ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
-                  {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
-                  {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
-                  {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
-                </span>
-              ) : undefined
-            }
-            control={
-              <select
-                value={
-                  formData.speech.local_asr_device_index === null ||
-                  formData.speech.local_asr_device_index === undefined
-                    ? ''
-                    : String(formData.speech.local_asr_device_index)
+                control={
+                  <select
+                    value={
+                      formData.speech.local_asr_device_index === null ||
+                      formData.speech.local_asr_device_index === undefined
+                        ? ''
+                        : String(formData.speech.local_asr_device_index)
+                    }
+                    onChange={(e) =>
+                      updateSetting(
+                        'speech',
+                        'local_asr_device_index',
+                        e.target.value === '' ? null : Number(e.target.value)
+                      )
+                    }
+                    className="form-input text-xs w-full sm:w-72 cursor-pointer"
+                  >
+                    <option value="">{t('settings.speechLocalAsrDeviceIndexAuto')}</option>
+                    {localAsrDevices.map((dev) => (
+                      <option key={dev.index} value={String(dev.index)}>
+                        #{dev.index}: {dev.name}
+                        {dev.memory_total_mb > 0 ? ` (${Math.round(dev.memory_total_mb / 1024)} GB)` : ''}
+                      </option>
+                    ))}
+                  </select>
                 }
-                onChange={(e) =>
-                  updateSetting(
-                    'speech',
-                    'local_asr_device_index',
-                    e.target.value === '' ? null : Number(e.target.value)
-                  )
-                }
-                className="form-input text-xs w-full sm:w-72 cursor-pointer"
-              >
-                <option value="">{t('settings.speechLocalAsrDeviceIndexAuto')}</option>
-                {localAsrDevices.map((dev) => (
-                  <option key={dev.index} value={String(dev.index)}>
-                    #{dev.index}: {dev.name}
-                    {dev.memory_total_mb > 0 ? ` (${Math.round(dev.memory_total_mb / 1024)} GB)` : ''}
-                  </option>
-                ))}
-              </select>
-            }
-          />
-        )}
-
-        <SettingRow
-          label={t('settings.runtimeAutoReleaseLabel')}
-          description={t('settings.runtimeAutoReleaseDesc')}
-          control={
-            <Switch
-              checked={formData.speech.auto_release_models ?? true}
-              onChange={(checked) => updateSetting('speech', 'auto_release_models', checked)}
-            />
+              />
+            )
           }
         />
 
