@@ -85,11 +85,12 @@ pub(super) struct PpOcrAssetUrls {
 }
 
 pub(super) fn ppocrv6_asset_urls(tier: &str) -> PpOcrAssetUrls {
-    match tier {
+    let assets = ocr_translator_sdk::ppocrv6_asset_names(tier);
+    match assets.tier {
         "tiny" => PpOcrAssetUrls {
-            det_file: "PP-OCRv6_det_tiny.onnx",
-            rec_file: "PP-OCRv6_rec_tiny.onnx",
-            dict_file: "ppocrv6_tiny_dict.txt",
+            det_file: assets.det_candidates[0],
+            rec_file: assets.rec_candidates[0],
+            dict_file: assets.dict_file,
             det_urls: [
                 "https://huggingface.co/breezedeus/cnstd-ppocr-multi_PP-OCRv6_det_tiny/resolve/main/PP-OCRv6_det_tiny.onnx",
                 "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_tiny.onnx",
@@ -107,9 +108,9 @@ pub(super) fn ppocrv6_asset_urls(tier: &str) -> PpOcrAssetUrls {
             ],
         },
         "medium" => PpOcrAssetUrls {
-            det_file: "PP-OCRv6_det_medium.onnx",
-            rec_file: "PP-OCRv6_rec_medium.onnx",
-            dict_file: "ppocrv6_dict.txt",
+            det_file: assets.det_candidates[0],
+            rec_file: assets.rec_candidates[0],
+            dict_file: assets.dict_file,
             det_urls: [
                 "https://huggingface.co/breezedeus/cnstd-ppocr-multi_PP-OCRv6_det_medium/resolve/main/PP-OCRv6_det_medium.onnx",
                 "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_medium.onnx",
@@ -127,9 +128,9 @@ pub(super) fn ppocrv6_asset_urls(tier: &str) -> PpOcrAssetUrls {
             ],
         },
         _ => PpOcrAssetUrls {
-            det_file: "PP-OCRv6_det_small.onnx",
-            rec_file: "PP-OCRv6_rec_small.onnx",
-            dict_file: "ppocrv6_dict.txt",
+            det_file: assets.det_candidates[0],
+            rec_file: assets.rec_candidates[0],
+            dict_file: assets.dict_file,
             det_urls: [
                 "https://huggingface.co/breezedeus/cnstd-ppocr-multi_PP-OCRv6_det_small/resolve/main/PP-OCRv6_det_small.onnx",
                 "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx",

@@ -58,14 +58,6 @@ pub fn canonical_engine_name(engine: &str) -> &'static str {
     match_canonical_engine(&clean).unwrap_or("models")
 }
 
-pub fn normalize_ppocr_tier(raw: &str) -> String {
-    match raw.trim().to_lowercase().as_str() {
-        "tiny" => "tiny".to_string(),
-        "medium" | "base" | "server" => "medium".to_string(),
-        _ => "small".to_string(),
-    }
-}
-
 pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManager) -> PathBuf {
     let app_settings = settings_manager.get();
     let canonical = engine.trim().to_lowercase();
@@ -190,10 +182,13 @@ pub fn find_piper_exe(models_dir: &Path) -> Option<PathBuf> {
 /// Checks whether a PP-OCRv6 detection model for `raw_tier` exists in `custom_models_dir`
 /// or any standard PP-OCRv6 model directory.
 pub fn has_ppocrv6_det_in_config(custom_models_dir: &str, raw_tier: &str) -> bool {
-    let tier = normalize_ppocr_tier(raw_tier);
-    let det_name = format!("PP-OCRv6_det_{}.onnx", tier);
-    let det_alt = format!("ppocrv6_{}_det.onnx", tier);
-    let has_det = |dir: &Path| dir.join(&det_name).is_file() || dir.join(&det_alt).is_file();
+    let assets = ocr_translator_sdk::ppocrv6_asset_names(raw_tier);
+    let has_det = |dir: &Path| {
+        assets
+            .det_candidates
+            .iter()
+            .any(|name| dir.join(name).is_file())
+    };
 
     let trimmed = custom_models_dir.trim();
     if !trimmed.is_empty() && has_det(Path::new(trimmed)) {

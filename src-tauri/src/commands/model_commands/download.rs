@@ -11,9 +11,9 @@ use super::downloader::{
 use super::integrity::{read_sidecar_sha256, verify_file_sha256};
 use super::status::check_model_status_impl;
 use super::types::{
-    find_piper_exe, normalize_ppocr_tier, parse_piper_voice_id, resolve_cactus_paths,
-    resolve_engine_models_dir, resolve_opus_pair, sync_ocr_exe_path_in_settings, CactusModelSpec,
-    ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
+    find_piper_exe, parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir,
+    resolve_opus_pair, sync_ocr_exe_path_in_settings, CactusModelSpec, ModelStatus,
+    MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -301,13 +301,14 @@ pub(super) async fn download_model_impl(
             } else {
                 model_id.trim().to_string()
             };
-            let tier = normalize_ppocr_tier(&raw_tier);
+            let assets = ocr_translator_sdk::ppocrv6_asset_names(&raw_tier);
+            let tier = assets.tier;
             let (target_det, target_rec) =
-                download_ppocr_assets(client, &dir, &engine, &tier, &tier, &app_handle).await?;
+                download_ppocr_assets(client, &dir, &engine, tier, tier, &app_handle).await?;
 
             // Tworzymy również aliasy pod standardową nazwę pliku wtyczki pp_ocrv6
-            let alias_det = dir.join(format!("ppocrv6_{}_det.onnx", tier));
-            let alias_rec = dir.join(format!("ppocrv6_{}_rec.onnx", tier));
+            let alias_det = dir.join(assets.det_candidates[1]);
+            let alias_rec = dir.join(assets.rec_candidates[1]);
             for (src, dst) in [(&target_det, &alias_det), (&target_rec, &alias_rec)] {
                 if src.exists()
                     && (!dst.exists()
@@ -317,8 +318,8 @@ pub(super) async fn download_model_impl(
                 }
             }
 
-            let status = check_model_status_impl(engine.clone(), tier.clone(), settings_manager)?;
-            (tier, status)
+            let status = check_model_status_impl(engine.clone(), tier.to_string(), settings_manager)?;
+            (tier.to_string(), status)
         }
         "pp_doclayout" | "doclayout" => {
             let s = settings_manager.get();
