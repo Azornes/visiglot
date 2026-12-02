@@ -66,8 +66,8 @@ import {
   resetPluginConfig,
   resolvePluginModelState,
   setPluginFieldValue,
-  stripPluginPrefixes,
 } from '../../utils/pluginSchemas';
+import { resolveTranslatorProfileId } from '../../services/benchmark/profileBuilderShared';
 import type { BackupExportOptions, BackupFeedbackState } from './tabs/GeneralSettingsTab';
 import { SettingsQuickSearch } from './SettingsQuickSearch';
 import { useSettingsAudioTts } from './hooks/useSettingsAudioTts';
@@ -453,16 +453,9 @@ export const SettingsView = memo(({
     return cleanPluginName(ttsActiveProvider || '');
   }, [ttsActiveProvider]);
 
-  const normalizedTranslationProvider = (() => {
-    const p = formData.translation.active_provider || '';
-    if (stripPluginPrefixes(p).toLowerCase() === 'grokweb') return 'GrokWeb';
-    const norm = normalizePluginId(p, 'translator');
-    if (norm === 'google_free_translator') return 'GoogleFree';
-    if (norm === 'deepl_translator') return 'DeepL';
-    if (norm === 'custom_llm_translator') return 'CustomLLM';
-    if (norm === 'grok_translator') return 'Grok';
-    return p;
-  })();
+  const normalizedTranslationProvider = resolveTranslatorProfileId(
+    formData.translation.active_provider || ''
+  );
 
   const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
   const [showLanguagePresetsModal, setShowLanguagePresetsModal] = useState(false);

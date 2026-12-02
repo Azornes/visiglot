@@ -166,8 +166,22 @@ const BENCHMARK_TRANSLATOR_ALIASES: Record<string, string> = {
   custom_llm_translator: 'CustomLLM',
   opus_mt_translator: 'opus_mt',
   grok_translator: 'Grok',
+  grokweb: 'GrokWeb',
   grok_web_translator: 'GrokWeb',
 };
+
+/**
+ * Resolves a translator ID or legacy alias to its canonical benchmark/UI profile ID
+ * (preserving distinct `Grok` vs `GrokWeb` variants).
+ */
+export function resolveTranslatorProfileId(translatorId: string): string {
+  const cleanId = stripPluginPrefixes(translatorId).toLowerCase();
+  if (BENCHMARK_TRANSLATOR_ALIASES[cleanId]) {
+    return BENCHMARK_TRANSLATOR_ALIASES[cleanId];
+  }
+  const canonicalId = normalizePluginId(translatorId, 'translator').toLowerCase();
+  return BENCHMARK_TRANSLATOR_ALIASES[canonicalId] ?? translatorId;
+}
 
 /**
  * Resolves a translator benchmark profile from a raw engine/plugin ID or legacy alias.
@@ -185,8 +199,8 @@ export function findTranslatorProfileByAlias<T extends { id: string }>(
     BENCHMARK_TRANSLATOR_ALIASES[cleanId] ?? BENCHMARK_TRANSLATOR_ALIASES[canonicalId];
   return profiles.find(
     (e) =>
-      e.id.toLowerCase() === canonicalId ||
-      (aliasedId !== undefined && e.id === aliasedId)
+      (aliasedId !== undefined && e.id === aliasedId) ||
+      e.id.toLowerCase() === canonicalId
   );
 }
 

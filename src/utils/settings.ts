@@ -1,4 +1,5 @@
 import type { AppSettings, LlmProviderProfile, LlmSettings, OcrSettings, TtsSettings } from '../types';
+import { canonicalizeOcrId } from './engineCategories.ts';
 
 export const DEFAULT_LLM_SETTINGS: Readonly<LlmSettings> = {
   api_url: 'https://api.openai.com/v1',
@@ -706,16 +707,13 @@ const OCR_BOOLEAN_FLAG_ENTRIES: ReadonlyArray<readonly [keyof OcrSettings, strin
   ['capture2text', 'capture2text'],
 ];
 
-function normalizeOcrFlagMatchId(id: string): string {
-  const trimmed = id.trim();
-  if (trimmed.startsWith('pp_ocrv6:') || trimmed.startsWith('ppocrv6:')) return 'pp_ocrv6';
-  if (trimmed === 'google_vision_free') return 'google_free';
-  if (trimmed === 'windows_local') return 'windows_ocr';
-  return trimmed;
-}
-
 function buildOcrBooleanFlags(enabledIds: readonly string[]): Partial<OcrSettings> {
-  const activeSet = new Set(enabledIds.map(normalizeOcrFlagMatchId));
+  const activeSet = new Set(
+    enabledIds.map((id) => {
+      const canonical = canonicalizeOcrId(id);
+      return canonical.startsWith('pp_ocrv6:') ? 'pp_ocrv6' : canonical;
+    })
+  );
   const flags: Record<string, boolean> = {};
   for (const [field, engineId] of OCR_BOOLEAN_FLAG_ENTRIES) {
     flags[field] = activeSet.has(engineId);

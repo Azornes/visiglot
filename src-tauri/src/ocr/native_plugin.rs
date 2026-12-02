@@ -9,28 +9,6 @@ pub struct NativePluginOcr {
     config_json: String,
 }
 
-fn has_one_ocr_available(config_json: &str) -> bool {
-    #[derive(serde::Deserialize, Default)]
-    struct OneOcrAvailCfg {
-        #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
-        one_ocr_models_dir: String,
-        #[serde(default, alias = "dll_path")]
-        one_ocr_dll_path: String,
-        #[serde(default, alias = "model_path")]
-        one_ocr_model_path: String,
-    }
-
-    let cfg = serde_json::from_str::<OneOcrAvailCfg>(config_json).unwrap_or_default();
-    let local_data = dirs::data_local_dir();
-    ocr_translator_sdk::detect_one_ocr_artifact(
-        &cfg.one_ocr_dll_path,
-        &cfg.one_ocr_model_path,
-        &cfg.one_ocr_models_dir,
-        local_data.as_deref(),
-    )
-    .is_some()
-}
-
 impl NativePluginOcr {
     pub fn new(plugin_id: impl Into<String>, config_json: impl Into<String>) -> Self {
         Self {
@@ -91,76 +69,7 @@ impl OcrProvider for NativePluginOcr {
         if !get_native_plugin_manager().has_ocr(&self.plugin_id) {
             return false;
         }
-
-        match self.plugin_id.as_str() {
-            "tesseract_ocr" | "tesseract" => {
-                #[derive(serde::Deserialize)]
-                struct TessCfg {
-                    #[serde(default)]
-                    tesseract_exe_path: String,
-                }
-                serde_json::from_str::<TessCfg>(&self.config_json)
-                    .ok()
-                    .and_then(|cfg| crate::ocr::tool_detection::detect_tesseract_exe_from_config(&cfg.tesseract_exe_path))
-                    .is_some()
-            }
-            "capture2text_ocr" | "capture2text" => {
-                #[derive(serde::Deserialize)]
-                struct C2tCfg {
-                    #[serde(default)]
-                    capture2text_exe_path: String,
-                }
-                serde_json::from_str::<C2tCfg>(&self.config_json)
-                    .ok()
-                    .and_then(|cfg| crate::ocr::tool_detection::detect_capture2text_exe_from_config(&cfg.capture2text_exe_path))
-                    .is_some()
-            }
-            "baidu_ocr" | "baidu" => {
-                #[derive(serde::Deserialize)]
-                struct BaiduCfg {
-                    #[serde(default)]
-                    baidu_api_key: String,
-                    #[serde(default)]
-                    baidu_secret_key: String,
-                }
-                if let Ok(cfg) = serde_json::from_str::<BaiduCfg>(&self.config_json) {
-                    !cfg.baidu_api_key.trim().is_empty() && !cfg.baidu_secret_key.trim().is_empty()
-                } else {
-                    false
-                }
-            }
-            "google_vision_ocr" | "google_vision" => {
-                #[derive(serde::Deserialize)]
-                struct GVisCfg {
-                    #[serde(default)]
-                    google_vision_creds_path: String,
-                }
-                if let Ok(cfg) = serde_json::from_str::<GVisCfg>(&self.config_json) {
-                    !cfg.google_vision_creds_path.trim().is_empty()
-                } else {
-                    false
-                }
-            }
-            "pp_ocrv6" => {
-                #[derive(serde::Deserialize)]
-                struct PpCfg {
-                    #[serde(default)]
-                    pp_ocrv6_tier: String,
-                    #[serde(default)]
-                    pp_ocrv6_models_dir: String,
-                }
-                if let Ok(cfg) = serde_json::from_str::<PpCfg>(&self.config_json) {
-                    crate::commands::model_commands::has_ppocrv6_det_in_config(
-                        &cfg.pp_ocrv6_models_dir,
-                        &cfg.pp_ocrv6_tier,
-                    )
-                } else {
-                    true
-                }
-            }
-            "one_ocr" => has_one_ocr_available(&self.config_json),
-            _ => true,
-        }
+        crate::ocr::is_ocr_config_json_available(&self.plugin_id, &self.config_json)
     }
 
     fn recognize<'a>(
@@ -261,20 +170,20 @@ mod tests {
             "one_ocr_models_dir": tmp_dir.to_string_lossy()
         })
         .to_string();
-        assert!(has_one_ocr_available(&cfg_dir));
+        assert!(crate::ocr::is_ocr_config_json_available("one_ocr", &cfg_dir));
 
         let cfg_alias = serde_json::json!({
             "models_dir": tmp_dir.to_string_lossy()
         })
         .to_string();
-        assert!(has_one_ocr_available(&cfg_alias));
+        assert!(crate::ocr::is_ocr_config_json_available("one_ocr", &cfg_alias));
 
         let cfg_explicit = serde_json::json!({
             "one_ocr_dll_path": dll.to_string_lossy(),
             "one_ocr_model_path": model.to_string_lossy()
         })
         .to_string();
-        assert!(has_one_ocr_available(&cfg_explicit));
+        assert!(crate::ocr::is_ocr_config_json_available("one_ocr", &cfg_explicit));
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

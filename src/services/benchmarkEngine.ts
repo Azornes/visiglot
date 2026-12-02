@@ -1,4 +1,5 @@
 import type { DynamicExtensionInfo } from '../types/index.ts';
+import { canonicalizeOcrId } from '../utils/engineCategories.ts';
 import { stripPluginPrefixes } from '../utils/pluginSchemas.ts';
 import { findTranslatorProfileByAlias } from './benchmark/profileBuilderShared.ts';
 import {
@@ -1125,13 +1126,10 @@ rebuildDynamicBenchmarkCatalogs();
 
 export function getOcrBenchmarkById(id: string): OcrEngineBenchmarkProfile {
   const clean = stripPluginPrefixes(id).toLowerCase();
+  const canonical = canonicalizeOcrId(id);
   return (
     OCR_ENGINE_BENCHMARKS.find(
-      (e) =>
-        e.id.toLowerCase() === clean ||
-        clean.includes(e.id.toLowerCase()) ||
-        (clean === 'google_free' && e.id === 'google_vision_free') ||
-        (clean === 'google_vision_free' && e.id === 'google_free')
+      (e) => e.id.toLowerCase() === clean || canonicalizeOcrId(e.id) === canonical
     ) || OCR_ENGINE_BENCHMARKS[0]
   );
 }

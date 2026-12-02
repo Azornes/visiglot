@@ -41,6 +41,7 @@ import {
   ensureMeasuredBenchmarkDataLoaded,
   isMeasuredBenchmarkDataLoaded,
   getTranslatorBenchmarkById,
+  getOcrBenchmarkById,
 } from './benchmarkEngine.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -937,6 +938,18 @@ test('getTranslatorBenchmarkById resolves legacy aliases and prefixed plugin IDs
   assert.equal(getTranslatorBenchmarkById('deepl').id, 'DeepL');
   assert.equal(getTranslatorBenchmarkById('googlefree').id, 'GoogleFree');
   assert.equal(getTranslatorBenchmarkById('opus').id, 'opus_mt');
+  assert.equal(getTranslatorBenchmarkById('grok_web_translator').id, 'GrokWeb');
+  assert.equal(getTranslatorBenchmarkById('grokweb').id, 'GrokWeb');
+});
+
+test('getOcrBenchmarkById resolves canonical and aliased OCR IDs', () => {
+  assert.equal(getOcrBenchmarkById('windows_ocr').id, 'windows_ocr');
+  assert.equal(getOcrBenchmarkById('windows_local').id, 'windows_ocr');
+  assert.equal(getOcrBenchmarkById('pp_ocrv6').id, 'pp_ocrv6');
+  assert.equal(getOcrBenchmarkById('pp_ocrv6:tiny').id, 'pp_ocrv6:tiny');
+  assert.equal(getOcrBenchmarkById('ppocrv6:base').id, 'pp_ocrv6:medium');
+  assert.equal(getOcrBenchmarkById('google_free').id, 'google_vision_free');
+  assert.equal(getOcrBenchmarkById('google_vision_free').id, 'google_vision_free');
 });
 
 
