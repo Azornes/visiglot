@@ -292,7 +292,7 @@ pub(super) async fn download_model_impl(
             let target_path = if !custom_path.is_empty() {
                 PathBuf::from(custom_path)
             } else {
-                dir.join("pp_doclayout_s.onnx")
+                dir.join(ocr_translator_sdk::PP_DOCLAYOUT_PRIMARY_MODEL)
             };
             let url = "https://huggingface.co/stefanj0/PP-DocLayout-S-ONNX/resolve/main/pp_doclayout_s.onnx";
 

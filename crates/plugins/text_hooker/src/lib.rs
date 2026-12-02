@@ -1,6 +1,5 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
-use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,17 +21,6 @@ use windows::{
         IsWindowVisible,
     },
 };
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HookProcessInfo {
-    pub pid: u32,
-    pub name: String,
-    pub title: String,
-    #[serde(default)]
-    pub is_anticheat_protected: bool,
-    #[serde(default)]
-    pub anticheat_name: Option<String>,
-}
 
 pub fn detect_anticheat(name: &str, title: &str) -> (bool, Option<String>) {
     let lower_name = name.to_lowercase();

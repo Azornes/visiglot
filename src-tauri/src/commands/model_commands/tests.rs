@@ -429,3 +429,30 @@ fn test_check_model_status_tesseract_and_capture2text() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_check_model_status_pp_doclayout_primary_and_legacy() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_doclayout_status_{}", uuid::Uuid::new_v4()));
+    let doclayout_dir = tmp_dir.join("pp_doclayout");
+    std::fs::create_dir_all(&doclayout_dir).unwrap();
+
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
+    sm.update(|s| {
+        s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+    })
+    .unwrap();
+
+    let legacy_file = doclayout_dir.join("pp_doclayout.onnx");
+    std::fs::write(&legacy_file, b"legacy").unwrap();
+    let legacy_status = status::check_model_status_impl("pp_doclayout".into(), "".into(), &sm).unwrap();
+    assert!(legacy_status.installed);
+    assert_eq!(legacy_status.files[0].file_name, "pp_doclayout.onnx");
+
+    let primary_file = doclayout_dir.join("pp_doclayout_s.onnx");
+    std::fs::write(&primary_file, b"primary").unwrap();
+    let primary_status = status::check_model_status_impl("pp_doclayout".into(), "".into(), &sm).unwrap();
+    assert!(primary_status.installed);
+    assert_eq!(primary_status.files[0].file_name, "pp_doclayout_s.onnx");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

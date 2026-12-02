@@ -370,6 +370,27 @@ pub fn ppocrv6_asset_names(raw_tier: &str) -> PpOcrV6AssetNames {
     }
 }
 
+pub const PP_DOCLAYOUT_PRIMARY_MODEL: &str = "pp_doclayout_s.onnx";
+pub const PP_DOCLAYOUT_LEGACY_DIR_MODEL: &str = "pp_doclayout.onnx";
+pub const PP_DOCLAYOUT_LEGACY_REL_PATHS: &[&str] = &[
+    "models/pp_doclayout.onnx",
+    "models/picodet_lcnet_layout.onnx",
+];
+
+/// Resolves the PP-DocLayout ONNX model path within `dir`, checking primary `pp_doclayout_s.onnx`
+/// before legacy `pp_doclayout.onnx`, and falling back to `dir.join(PP_DOCLAYOUT_PRIMARY_MODEL)`.
+pub fn resolve_pp_doclayout_model_in_dir(dir: &Path) -> PathBuf {
+    let primary = dir.join(PP_DOCLAYOUT_PRIMARY_MODEL);
+    if primary.is_file() {
+        return primary;
+    }
+    let legacy = dir.join(PP_DOCLAYOUT_LEGACY_DIR_MODEL);
+    if legacy.is_file() {
+        return legacy;
+    }
+    primary
+}
+
 /// Searches for `tesseract.exe` in extra candidate directories, standard installation paths, or `PATH`.
 pub fn find_tesseract_in_candidates(
     extra_dirs: &[&Path],
@@ -798,6 +819,25 @@ mod tests {
             resolve_plugin_models_dir(&spec_local_fallback, Some(&local_data)),
             local_data.join("visiglot").join("models").join("rapid_ocr")
         );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolves_pp_doclayout_primary_and_legacy_model_in_dir() {
+        let root = make_temp_dir("doclayout_model");
+        assert_eq!(
+            resolve_pp_doclayout_model_in_dir(&root),
+            root.join(PP_DOCLAYOUT_PRIMARY_MODEL)
+        );
+
+        let legacy = root.join(PP_DOCLAYOUT_LEGACY_DIR_MODEL);
+        std::fs::write(&legacy, b"legacy").unwrap();
+        assert_eq!(resolve_pp_doclayout_model_in_dir(&root), legacy);
+
+        let primary = root.join(PP_DOCLAYOUT_PRIMARY_MODEL);
+        std::fs::write(&primary, b"primary").unwrap();
+        assert_eq!(resolve_pp_doclayout_model_in_dir(&root), primary);
 
         let _ = std::fs::remove_dir_all(&root);
     }

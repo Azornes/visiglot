@@ -27,14 +27,27 @@ pub use ocr_detection::{
     find_one_ocr_in_dir, find_tesseract_in_candidates, is_directml_device,
     normalize_ppocrv6_tier, one_ocr_local_candidate_dirs, plugin_model_candidate_dirs,
     ppocrv6_asset_names, resolve_one_ocr_explicit_paths, resolve_plugin_models_dir,
-    resolve_plugin_models_dir_with, to_clean_abs_path, OneOcrPackageArtifact,
-    PluginModelDirSpec, PpOcrV6AssetNames, ONE_OCR_PACKAGE_PREFIXES, ONE_OCR_SUBDIRS,
+    resolve_plugin_models_dir_with, resolve_pp_doclayout_model_in_dir, to_clean_abs_path,
+    OneOcrPackageArtifact, PluginModelDirSpec, PpOcrV6AssetNames, ONE_OCR_PACKAGE_PREFIXES,
+    ONE_OCR_SUBDIRS, PP_DOCLAYOUT_LEGACY_DIR_MODEL, PP_DOCLAYOUT_LEGACY_REL_PATHS,
+    PP_DOCLAYOUT_PRIMARY_MODEL,
 };
 pub use ocr_types::{
     build_google_vision_annotate_payload, build_ocr_structured_json_from_quads,
     parse_google_vision_response, quad_points_to_rect, rgba_to_bgra, rgba_to_rgb_white_bg_bytes,
-    scale_norm1000_bbox, DetectedLine, DetectedWord, OcrStructuredResult,
+    scale_norm1000_bbox, BlockKind, DetectedLine, DetectedWord, OcrStructuredResult,
 };
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HookProcessInfo {
+    pub pid: u32,
+    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub is_anticheat_protected: bool,
+    #[serde(default)]
+    pub anticheat_name: Option<String>,
+}
 #[cfg(feature = "image_png")]
 pub use ocr_types::rgba_to_png_base64;
 #[cfg(feature = "vision_client")]

@@ -5,7 +5,6 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 const WEIGHTS_FILENAME: &str = "tts_b6369a24.safetensors";
 const TOKENIZER_MODEL_FILENAME: &str = "tokenizer.model";
@@ -66,17 +65,12 @@ mimi:
 "#;
 
 struct CachedPocketRuntime {
-    weights_path: PathBuf,
-    tokenizer_path: PathBuf,
     model: TTSModel,
     voice_states: HashMap<PathBuf, ModelState>,
 }
 
-static POCKET_RUNTIME: OnceLock<Mutex<Option<CachedPocketRuntime>>> = OnceLock::new();
-
-fn runtime_slot() -> &'static Mutex<Option<CachedPocketRuntime>> {
-    POCKET_RUNTIME.get_or_init(|| Mutex::new(None))
-}
+static POCKET_RUNTIME_SLOT: CachedEngineSlot<(PathBuf, PathBuf), CachedPocketRuntime> =
+    CachedEngineSlot::new();
 
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
@@ -245,87 +239,76 @@ impl PocketTtsPlugin {
         let tokenizer_path = tokenizer_path.unwrap();
         let voice_path = voice_path.unwrap();
 
-        let mut guard = runtime_slot()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        POCKET_RUNTIME_SLOT.with_or_init(
+            (weights_path, tokenizer_path),
+            |(w_path, t_path)| {
+                let weights_bytes = std::fs::read(w_path).map_err(|e| {
+                    format!(
+                        "Nie udało się odczytać wag Pocket TTS '{}': {}",
+                        w_path.display(),
+                        e
+                    )
+                })?;
+                let tokenizer_bytes = std::fs::read(t_path).map_err(|e| {
+                    format!(
+                        "Nie udało się odczytać tokenizera Pocket TTS '{}': {}",
+                        t_path.display(),
+                        e
+                    )
+                })?;
 
-        let needs_reload = match guard.as_ref() {
-            Some(rt) => rt.weights_path != weights_path || rt.tokenizer_path != tokenizer_path,
-            None => true,
-        };
-
-        if needs_reload {
-            let weights_bytes = std::fs::read(&weights_path).map_err(|e| {
-                format!(
-                    "Nie udało się odczytać wag Pocket TTS '{}': {}",
-                    weights_path.display(),
-                    e
+                let model = TTSModel::load_from_bytes(
+                    B6369A24_CONFIG_YAML.as_bytes(),
+                    &weights_bytes,
+                    &tokenizer_bytes,
                 )
-            })?;
-            let tokenizer_bytes = std::fs::read(&tokenizer_path).map_err(|e| {
-                format!(
-                    "Nie udało się odczytać tokenizera Pocket TTS '{}': {}",
-                    tokenizer_path.display(),
-                    e
-                )
-            })?;
+                .map_err(|e| format!("Błąd inicjalizacji modelu Pocket TTS (Candle): {}", e))?;
 
-            let model = TTSModel::load_from_bytes(
-                B6369A24_CONFIG_YAML.as_bytes(),
-                &weights_bytes,
-                &tokenizer_bytes,
-            )
-            .map_err(|e| format!("Błąd inicjalizacji modelu Pocket TTS (Candle): {}", e))?;
+                Ok(CachedPocketRuntime {
+                    model,
+                    voice_states: HashMap::new(),
+                })
+            },
+            |runtime| {
+                if !runtime.voice_states.contains_key(&voice_path) {
+                    let is_wav = voice_path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+                    let state = if is_wav {
+                        runtime.model.get_voice_state(&voice_path)
+                    } else {
+                        runtime.model.get_voice_state_from_prompt_file(&voice_path)
+                    }
+                    .map_err(|e| {
+                        format!(
+                            "Nie udało się załadować profilu głosu '{}': {}",
+                            voice_path.display(),
+                            e
+                        )
+                    })?;
+                    runtime.voice_states.insert(voice_path.clone(), state);
+                }
 
-            *guard = Some(CachedPocketRuntime {
-                weights_path,
-                tokenizer_path,
-                model,
-                voice_states: HashMap::new(),
-            });
-        }
+                let voice_state = runtime
+                    .voice_states
+                    .get(&voice_path)
+                    .ok_or_else(|| "Nie znaleziono stanu głosu Pocket TTS".to_string())?;
 
-        let runtime = guard
-            .as_mut()
-            .ok_or_else(|| "Błąd wewnętrzny: brak zainicjalizowanego runtime Pocket TTS".to_string())?;
+                let audio = runtime
+                    .model
+                    .generate_with_pauses(text_str, voice_state)
+                    .map_err(|e| format!("Błąd generowania mowy Pocket TTS: {}", e))?;
 
-        if !runtime.voice_states.contains_key(&voice_path) {
-            let is_wav = voice_path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
-            let state = if is_wav {
-                runtime.model.get_voice_state(&voice_path)
-            } else {
-                runtime.model.get_voice_state_from_prompt_file(&voice_path)
-            }
-            .map_err(|e| {
-                format!(
-                    "Nie udało się załadować profilu głosu '{}': {}",
-                    voice_path.display(),
-                    e
-                )
-            })?;
-            runtime.voice_states.insert(voice_path.clone(), state);
-        }
+                let sample_rate = runtime.model.sample_rate as u32;
+                let mut wav_cursor = Cursor::new(Vec::new());
+                pocket_tts::audio::write_wav_to_writer(&mut wav_cursor, &audio, sample_rate)
+                    .map_err(|e| format!("Błąd zapisu bufora WAV: {}", e))?;
 
-        let voice_state = runtime
-            .voice_states
-            .get(&voice_path)
-            .ok_or_else(|| "Nie znaleziono stanu głosu Pocket TTS".to_string())?;
-
-        let audio = runtime
-            .model
-            .generate_with_pauses(text_str, voice_state)
-            .map_err(|e| format!("Błąd generowania mowy Pocket TTS: {}", e))?;
-
-        let sample_rate = runtime.model.sample_rate as u32;
-        let mut wav_cursor = Cursor::new(Vec::new());
-        pocket_tts::audio::write_wav_to_writer(&mut wav_cursor, &audio, sample_rate)
-            .map_err(|e| format!("Błąd zapisu bufora WAV: {}", e))?;
-
-        let wav_bytes = wav_cursor.into_inner();
-        Ok(TtsAudioResponse::from_wav_bytes(&wav_bytes, sample_rate))
+                let wav_bytes = wav_cursor.into_inner();
+                Ok(TtsAudioResponse::from_wav_bytes(&wav_bytes, sample_rate))
+            },
+        )
     }
 }
 

@@ -6,7 +6,6 @@ use ort::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 /// 23 klasy układu dokumentu i ekranu z benchmarku PP-DocLayout-S
 pub const DOC_LAYOUT_CLASSES: &[&str] = &[
@@ -47,15 +46,6 @@ pub struct LayoutElement {
     pub height: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum BlockKind {
-    Paragraph,
-    Header,
-    SingleLineWidget,
-    TableCell,
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct DetectedLine {
     pub text: String,
@@ -87,17 +77,7 @@ struct DocLayoutConfig {
     device: String,
 }
 
-struct SessionHolder {
-    model_path: PathBuf,
-    device: String,
-    session: Session,
-}
-
-static SESSION_HOLDER: OnceLock<Mutex<Option<SessionHolder>>> = OnceLock::new();
-
-fn get_session_mutex() -> &'static Mutex<Option<SessionHolder>> {
-    SESSION_HOLDER.get_or_init(|| Mutex::new(None))
-}
+static DOCLAYOUT_SLOT: CachedEngineSlot<(PathBuf, String), Session> = CachedEngineSlot::new();
 
 pub struct PpDocLayoutPlugin {
     config: DocLayoutConfig,
@@ -138,20 +118,20 @@ impl PpDocLayoutPlugin {
         };
         let local_data = dirs::data_local_dir();
         for dir in plugin_model_candidate_dirs(&spec, local_data.as_deref()) {
-            let candidate = dir.join("pp_doclayout_s.onnx");
+            let candidate = dir.join(PP_DOCLAYOUT_PRIMARY_MODEL);
             if candidate.is_file() {
                 return candidate;
             }
         }
 
-        for legacy in ["models/pp_doclayout.onnx", "models/picodet_lcnet_layout.onnx"] {
+        for legacy in PP_DOCLAYOUT_LEGACY_REL_PATHS {
             let p = PathBuf::from(legacy);
             if p.is_file() {
                 return p;
             }
         }
 
-        PathBuf::from("models/pp_doclayout/pp_doclayout_s.onnx")
+        PathBuf::from("models/pp_doclayout").join(PP_DOCLAYOUT_PRIMARY_MODEL)
     }
 
     /// Oblicza stopień nakładania się dwóch ramek (Intersection over Union)
@@ -223,44 +203,6 @@ impl OcrEngine for PpDocLayoutPlugin {
             return ROk(RString::from(json_str));
         }
 
-        let mut lock = match get_session_mutex().lock() {
-            Ok(l) => l,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
-        };
-
-        let use_gpu = is_directml_device(&self.config.device);
-        let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
-
-        let needs_reload = match lock.as_ref() {
-            Some(holder) => holder.model_path != model_path || holder.device != device_str,
-            None => true,
-        };
-
-        if needs_reload {
-            let session_res = commit_ort_session_with_dml_fallback(
-                &model_path,
-                GraphOptimizationLevel::Level1,
-                None,
-                use_gpu,
-                "PP-DocLayout",
-            );
-            let session = match session_res {
-                Ok(s) => s,
-                Err(e) => {
-                    return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
-                        "Błąd ładowania sesji ONNX PP-DocLayout-S: {:#}", e
-                    ))));
-                }
-            };
-            *lock = Some(SessionHolder {
-                model_path: model_path.clone(),
-                device: device_str,
-                session,
-            });
-        }
-
-        let cached = lock.as_mut().unwrap();
-
         // Model PP-DocLayout-S (PicoDet LCNet) wymaga stałego wejścia 480x480 NCHW
         let target_w = 480u32;
         let target_h = 480u32;
@@ -300,105 +242,118 @@ impl OcrEngine for PpDocLayoutPlugin {
             }
         }
 
-        let img_tensor = match TensorRef::from_array_view(([1, 3, target_h as usize, target_w as usize], &chw_data[..])) {
-            Ok(t) => t,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
-        };
-
         let scale_y = target_h as f32 / height as f32;
         let scale_x = target_w as f32 / width as f32;
         let scale_factor = [scale_y, scale_x];
-        let scale_tensor = match TensorRef::from_array_view(([1, 2], &scale_factor[..])) {
-            Ok(t) => t,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
-        };
 
-        let outputs = match cached.session.run(ort::inputs![
-            "image" => img_tensor,
-            "scale_factor" => scale_tensor,
-        ]) {
-            Ok(outs) => outs,
-            Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
-                    "Błąd wykonania inferencji PP-DocLayout: {:#}", e
-                ))));
-            }
-        };
-
-        let (out_shape, out_slice) = match outputs[0].try_extract_tensor::<f32>() {
-            Ok(res) => res,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
-        };
-
-        let num_elements = if out_shape.len() == 2 {
-            out_shape[0] as usize
-        } else if out_shape.len() == 3 {
-            out_shape[1] as usize
-        } else {
-            0
-        };
-
+        let use_gpu = is_directml_device(&self.config.device);
+        let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
         let threshold = self.config.score_threshold.unwrap_or(0.20);
-        let mut raw_elements = Vec::new();
 
-        for i in 0..num_elements {
-            let offset = i * 6;
-            if offset + 6 > out_slice.len() {
-                break;
-            }
+        let mut raw_elements = match DOCLAYOUT_SLOT.with_or_init(
+            (model_path, device_str),
+            |(path, _dev)| {
+                commit_ort_session_with_dml_fallback(
+                    path,
+                    GraphOptimizationLevel::Level1,
+                    None,
+                    use_gpu,
+                    "PP-DocLayout",
+                )
+                .map_err(|e| format!("Błąd ładowania sesji ONNX PP-DocLayout-S: {:#}", e))
+            },
+            |session| {
+                let img_tensor = TensorRef::from_array_view((
+                    [1, 3, target_h as usize, target_w as usize],
+                    &chw_data[..],
+                ))
+                .map_err(|e| e.to_string())?;
+                let scale_tensor =
+                    TensorRef::from_array_view(([1, 2], &scale_factor[..])).map_err(|e| e.to_string())?;
 
-            let class_id = out_slice[offset] as usize;
-            let score = out_slice[offset + 1];
-            let x1 = out_slice[offset + 2];
-            let y1 = out_slice[offset + 3];
-            let x2 = out_slice[offset + 4];
-            let y2 = out_slice[offset + 5];
+                let outputs = session
+                    .run(ort::inputs![
+                        "image" => img_tensor,
+                        "scale_factor" => scale_tensor,
+                    ])
+                    .map_err(|e| format!("Błąd wykonania inferencji PP-DocLayout: {:#}", e))?;
 
-            if score < threshold || class_id >= DOC_LAYOUT_CLASSES.len() {
-                continue;
-            }
+                let (out_shape, out_slice) =
+                    outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
 
-            // Współrzędne zwrócone przez model PicoDet ONNX są już w przestrzeni
-            // pikseli oryginalnego obrazu dzięki operacji scale_factor w grafie ONNX.
-            let rx1 = x1.max(0.0).min(width as f32).round() as i32;
-            let ry1 = y1.max(0.0).min(height as f32).round() as i32;
-            let rx2 = x2.max(0.0).min(width as f32).round() as i32;
-            let ry2 = y2.max(0.0).min(height as f32).round() as i32;
-            let w = (rx2 - rx1).max(0) as u32;
-            let h = (ry2 - ry1).max(0) as u32;
+                let num_elements = if out_shape.len() == 2 {
+                    out_shape[0] as usize
+                } else if out_shape.len() == 3 {
+                    out_shape[1] as usize
+                } else {
+                    0
+                };
 
-            if w == 0 || h == 0 {
-                continue;
-            }
+                let mut parsed_elements = Vec::new();
+                for i in 0..num_elements {
+                    let offset = i * 6;
+                    if offset + 6 > out_slice.len() {
+                        break;
+                    }
 
-            let raw_name = DOC_LAYOUT_CLASSES[class_id];
-            let label = match raw_name {
-                "title" => "Tytuł",
-                "header" => "Nagłówek",
-                "paragraph" => "Akapit tekstu",
-                "speech_bubble" => "Dymek dialogowy",
-                "subtitle" => "Belka napisów",
-                "table" => "Tabela",
-                "figure" => "Grafika",
-                "code" => "Kod źródłowy",
-                "sidebar" => "Panel boczny",
-                "list" => "Lista",
-                "equation" => "Wzór matematyczny",
-                "caption" => "Podpis",
-                _ => raw_name,
-            };
+                    let class_id = out_slice[offset] as usize;
+                    let score = out_slice[offset + 1];
+                    let x1 = out_slice[offset + 2];
+                    let y1 = out_slice[offset + 3];
+                    let x2 = out_slice[offset + 4];
+                    let y2 = out_slice[offset + 5];
 
-            raw_elements.push(LayoutElement {
-                class_id,
-                class_name: raw_name.to_string(),
-                label: label.to_string(),
-                score,
-                x: rx1,
-                y: ry1,
-                width: w,
-                height: h,
-            });
-        }
+                    if score < threshold || class_id >= DOC_LAYOUT_CLASSES.len() {
+                        continue;
+                    }
+
+                    // Współrzędne zwrócone przez model PicoDet ONNX są już w przestrzeni
+                    // pikseli oryginalnego obrazu dzięki operacji scale_factor w grafie ONNX.
+                    let rx1 = x1.max(0.0).min(width as f32).round() as i32;
+                    let ry1 = y1.max(0.0).min(height as f32).round() as i32;
+                    let rx2 = x2.max(0.0).min(width as f32).round() as i32;
+                    let ry2 = y2.max(0.0).min(height as f32).round() as i32;
+                    let w = (rx2 - rx1).max(0) as u32;
+                    let h = (ry2 - ry1).max(0) as u32;
+
+                    if w == 0 || h == 0 {
+                        continue;
+                    }
+
+                    let raw_name = DOC_LAYOUT_CLASSES[class_id];
+                    let label = match raw_name {
+                        "title" => "Tytuł",
+                        "header" => "Nagłówek",
+                        "paragraph" => "Akapit tekstu",
+                        "speech_bubble" => "Dymek dialogowy",
+                        "subtitle" => "Belka napisów",
+                        "table" => "Tabela",
+                        "figure" => "Grafika",
+                        "code" => "Kod źródłowy",
+                        "sidebar" => "Panel boczny",
+                        "list" => "Lista",
+                        "equation" => "Wzór matematyczny",
+                        "caption" => "Podpis",
+                        _ => raw_name,
+                    };
+
+                    parsed_elements.push(LayoutElement {
+                        class_id,
+                        class_name: raw_name.to_string(),
+                        label: label.to_string(),
+                        score,
+                        x: rx1,
+                        y: ry1,
+                        width: w,
+                        height: h,
+                    });
+                }
+                Ok(parsed_elements)
+            },
+        ) {
+            Ok(elems) => elems,
+            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e))),
+        };
 
         // Sortuj elementy malejąco po wiarygodności (score)
         raw_elements.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
