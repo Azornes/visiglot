@@ -732,6 +732,40 @@ impl TranscribeSupervisor {
         guard.as_ref().map(|w| w.child.id())
     }
 
+    fn resolve_force_cpu(&self, cpu_only: bool) -> bool {
+        cpu_only
+            || self.gpu_unavailable.load(Ordering::Acquire)
+            || is_windows_x64_emulated_on_arm64()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ensure_worker_with_cpu_fallback<'a>(
+        &self,
+        guard: &'a mut Option<LiveWorker>,
+        dll_path: &Path,
+        model_path: &Path,
+        force_cpu: bool,
+        device_index: Option<usize>,
+        mark: u64,
+        context_label: &str,
+    ) -> Result<&'a mut LiveWorker, WorkerCallError> {
+        let err = match self.ensure_worker(guard, dll_path, model_path, force_cpu, device_index, mark) {
+            Ok(_) => return Ok(guard.as_mut().unwrap()),
+            Err(e) => e,
+        };
+        if !force_cpu && err.is_worker_lost() {
+            log::warn!(
+                "[TranscribeSupervisor] GPU load failed{context_label} ({}), retrying on CPU",
+                err.into_message()
+            );
+            self.gpu_unavailable.store(true, Ordering::Release);
+            *guard = None;
+            self.ensure_worker(guard, dll_path, model_path, true, None, mark)
+        } else {
+            Err(err)
+        }
+    }
+
     pub fn preload_model(
         &self,
         runtime_dir: Option<&Path>,
@@ -742,9 +776,7 @@ impl TranscribeSupervisor {
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
-        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire)
-            || is_windows_x64_emulated_on_arm64();
+        let force_cpu = self.resolve_force_cpu(device_pref.eq_ignore_ascii_case("cpu"));
         let mark = self.cancel_mark();
         let mut guard = self.worker.lock().unwrap();
         self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, device_index, mark)
@@ -809,9 +841,7 @@ impl TranscribeSupervisor {
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
-        let force_cpu = cpu_only
-            || self.gpu_unavailable.load(Ordering::Acquire)
-            || is_windows_x64_emulated_on_arm64();
+        let force_cpu = self.resolve_force_cpu(cpu_only);
         list_transcribe_devices(&dll_path, force_cpu)
     }
 
@@ -823,9 +853,7 @@ impl TranscribeSupervisor {
         device_index: Option<usize>,
     ) -> Option<LoadedModelCaps> {
         let dll_path = find_runtime_dll(runtime_dir)?;
-        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire)
-            || is_windows_x64_emulated_on_arm64();
+        let force_cpu = self.resolve_force_cpu(device_pref.eq_ignore_ascii_case("cpu"));
         let mark = self.cancel_mark();
         let mut guard = self.worker.lock().unwrap();
         let to_caps = |w: &LiveWorker| LoadedModelCaps {
@@ -836,21 +864,17 @@ impl TranscribeSupervisor {
             supports_language_detect: w.supports_language_detect,
             languages: w.languages.clone(),
         };
-        match self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, device_index, mark) {
-            Ok(w) => Some(to_caps(w)),
-            Err(err) if !force_cpu && err.is_worker_lost() => {
-                log::warn!(
-                    "[TranscribeSupervisor] GPU load failed during capability probe ({}), retrying on CPU",
-                    err.into_message()
-                );
-                self.gpu_unavailable.store(true, Ordering::Release);
-                *guard = None;
-                self.ensure_worker(&mut guard, &dll_path, model_path, true, None, mark)
-                    .ok()
-                    .map(|w| to_caps(w))
-            }
-            Err(_) => None,
-        }
+        self.ensure_worker_with_cpu_fallback(
+            &mut guard,
+            &dll_path,
+            model_path,
+            force_cpu,
+            device_index,
+            mark,
+            " during capability probe",
+        )
+        .ok()
+        .map(|w| to_caps(w))
     }
 
     pub fn stream_begin(
@@ -887,33 +911,21 @@ impl TranscribeSupervisor {
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
-        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire)
-            || is_windows_x64_emulated_on_arm64();
+        let force_cpu = self.resolve_force_cpu(device_pref.eq_ignore_ascii_case("cpu"));
         let mark = self.cancel_mark();
 
         let mut guard = self.worker.lock().unwrap();
-        let worker = match self.ensure_worker(
-            &mut guard,
-            &dll_path,
-            model_path,
-            force_cpu,
-            device_index,
-            mark,
-        ) {
-            Ok(w) => w,
-            Err(err) if !force_cpu && err.is_worker_lost() => {
-                log::warn!(
-                    "[TranscribeSupervisor] GPU load failed ({}), retrying on CPU",
-                    err.into_message()
-                );
-                self.gpu_unavailable.store(true, Ordering::Release);
-                *guard = None;
-                self.ensure_worker(&mut guard, &dll_path, model_path, true, None, mark)
-                    .map_err(WorkerCallError::into_message)?
-            }
-            Err(err) => return Err(err.into_message()),
-        };
+        let worker = self
+            .ensure_worker_with_cpu_fallback(
+                &mut guard,
+                &dll_path,
+                model_path,
+                force_cpu,
+                device_index,
+                mark,
+                "",
+            )
+            .map_err(WorkerCallError::into_message)?;
         if !worker.supports_streaming {
             return Ok(false);
         }
@@ -1112,14 +1124,8 @@ impl TranscribeSupervisor {
             let dll_opt = find_runtime_dll(runtime_dir);
             let speech_slice = {
                 let target = SAMPLE_RATE * 5;
-                let mut collected = if let (Some(dll), Some(sp)) = (dll_opt.as_deref(), silero_path)
-                    && let Ok(mut vad) = SileroVadLease::borrow(dll, sp, 0.3)
-                {
-                    speech_head(&mut vad, pcm, target).unwrap_or_default()
-                } else {
-                    let mut vad = EarshotVad::new(0.5);
-                    speech_head(&mut vad, pcm, target).unwrap_or_default()
-                };
+                let (mut vad, _) = open_vad_scorer(dll_opt.as_deref(), silero_path, 0.3, 0.5);
+                let mut collected = speech_head(&mut *vad, pcm, target).unwrap_or_default();
                 if collected.len() < SAMPLE_RATE / 2 && !pcm.is_empty() {
                     collected = pcm[..pcm.len().min(target)].to_vec();
                 }
@@ -1188,9 +1194,7 @@ impl TranscribeSupervisor {
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
-        let force_cpu = device_pref.eq_ignore_ascii_case("cpu")
-            || self.gpu_unavailable.load(Ordering::Acquire)
-            || is_windows_x64_emulated_on_arm64();
+        let force_cpu = self.resolve_force_cpu(device_pref.eq_ignore_ascii_case("cpu"));
 
         let caps =
             self.model_capabilities_with_device(runtime_dir, model_path, device_pref, device_index);
@@ -1208,18 +1212,14 @@ impl TranscribeSupervisor {
         );
 
         let chunks: Vec<Vec<f32>> = if !skip_chunking && pcm.len() > MAX_CHUNK_SAMPLES {
-            let dll_clone = dll_path.clone();
-            let silero_clone = silero_path.map(|p| p.to_path_buf());
             chunk_audio(
                 pcm.to_vec(),
-                Box::new(move || {
-                    if let Some(sp) = silero_clone.as_deref()
-                        && let Ok(vad) = SileroVadLease::borrow(&dll_clone, sp, 0.3)
-                    {
-                        return Ok(Box::new(vad) as Box<dyn SpeechScorer>);
-                    }
-                    Ok(Box::new(EarshotVad::new(0.5)) as Box<dyn SpeechScorer>)
-                }),
+                make_vad_scorer_factory(
+                    Some(dll_path.clone()),
+                    silero_path.map(|p| p.to_path_buf()),
+                    0.3,
+                    0.5,
+                ),
             )
         } else {
             vec![pcm.to_vec()]
@@ -1485,6 +1485,42 @@ pub fn encode_16khz_mono_wav(pcm: &[f32]) -> Result<Vec<u8>, String> {
     crate::audio::encode_mono_s16le_wav_from_f32(pcm, SAMPLE_RATE as u32)
 }
 
+pub(crate) fn open_vad_scorer(
+    dll_path: Option<&Path>,
+    silero_path: Option<&Path>,
+    silero_threshold: f32,
+    earshot_threshold: f32,
+) -> (Box<dyn SpeechScorer>, &'static str) {
+    if let (Some(dll), Some(sp)) = (dll_path, silero_path) {
+        match SileroVadLease::borrow(dll, sp, silero_threshold) {
+            Ok(vad) => return (Box::new(vad), "silero"),
+            Err(err) => {
+                log::warn!(
+                    "[NativeAudio] SileroVad init failed, falling back to EarshotVad: {err}"
+                );
+            }
+        }
+    }
+    (Box::new(EarshotVad::new(earshot_threshold)), "earshot")
+}
+
+pub(crate) fn make_vad_scorer_factory(
+    dll_path: Option<PathBuf>,
+    silero_path: Option<PathBuf>,
+    silero_threshold: f32,
+    earshot_threshold: f32,
+) -> crate::speech::chunking::MakeScorer {
+    Box::new(move || {
+        let (scorer, _) = open_vad_scorer(
+            dll_path.as_deref(),
+            silero_path.as_deref(),
+            silero_threshold,
+            earshot_threshold,
+        );
+        Ok(scorer)
+    })
+}
+
 static GLOBAL_SUPERVISOR: std::sync::OnceLock<Arc<TranscribeSupervisor>> =
     std::sync::OnceLock::new();
 
@@ -1581,5 +1617,43 @@ mod tests {
             TranscribeSupervisor::resolve_streaming_language(&mono, "auto", &["pl".into()]),
             "en"
         );
+    }
+
+    #[test]
+    fn supervisor_gpu_unavailable_flag_and_retry_gpu_work_as_expected() {
+        let sup = TranscribeSupervisor::new();
+        assert!(!sup.gpu_unavailable.load(Ordering::Acquire));
+        sup.gpu_unavailable.store(true, Ordering::Release);
+        assert!(sup.gpu_unavailable.load(Ordering::Acquire));
+        sup.retry_gpu();
+        assert!(!sup.gpu_unavailable.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn supervisor_returns_clear_error_when_runtime_dll_missing() {
+        let sup = TranscribeSupervisor::new();
+        let missing_dir = PathBuf::from("__nonexistent_transcribe_runtime__");
+        let model_path = PathBuf::from("__nonexistent_model__.gguf");
+        assert!(sup.list_devices(Some(&missing_dir), false).is_err());
+        assert!(sup.preload_model(Some(&missing_dir), &model_path, "auto", None).is_err());
+        assert!(sup
+            .model_capabilities_with_device(Some(&missing_dir), &model_path, "auto", None)
+            .is_none());
+    }
+
+    #[test]
+    fn resolve_force_cpu_and_open_vad_scorer_fallback_behave_consistently() {
+        let sup = TranscribeSupervisor::new();
+        assert!(sup.resolve_force_cpu(true));
+        sup.gpu_unavailable.store(true, Ordering::Release);
+        assert!(sup.resolve_force_cpu(false));
+
+        let (scorer, backend) = open_vad_scorer(None, None, 0.3, 0.5);
+        assert_eq!(backend, "earshot");
+        assert_eq!(scorer.backend_name(), "earshot");
+
+        let factory = make_vad_scorer_factory(None, None, 0.3, 0.5);
+        let built = factory().expect("earshot scorer should construct");
+        assert_eq!(built.backend_name(), "earshot");
     }
 }
