@@ -384,40 +384,27 @@ impl OcrEngineManager {
             }
         }
 
-        let mut tasks = Vec::new();
         let bytes_arc = Arc::new(image_bytes.to_vec());
         let lang_string = lang.to_string();
+        let tasks = providers
+            .into_iter()
+            .map(|(engine_id, _name, provider)| {
+                let bytes_clone = bytes_arc.clone();
+                let lang_clone = lang_string.clone();
+                (engine_id, async move {
+                    provider.recognize(&bytes_clone, &lang_clone).await
+                })
+            })
+            .collect();
 
-        for (engine_id, _name, provider) in providers {
-            let bytes_clone = bytes_arc.clone();
-            let lang_clone = lang_string.clone();
-            tasks.push(async move {
-                let start = std::time::Instant::now();
-                let res = provider.recognize(&bytes_clone, &lang_clone).await;
-                let elapsed = start.elapsed().as_millis() as u64;
-                match res {
-                    Ok(text) => MultiOcrResult {
-                        engine: engine_id,
-                        success: true,
-                        text,
-                        error: None,
-                        duration_ms: elapsed,
-                    },
-                    Err(err) => {
-                        let normalized = crate::commands::normalize_engine_error(&engine_id, &err);
-                        MultiOcrResult {
-                            engine: engine_id,
-                            success: false,
-                            text: String::new(),
-                            error: Some(normalized),
-                            duration_ms: elapsed,
-                        }
-                    },
-                }
-            });
-        }
-
-        futures_util::future::join_all(tasks).await
+        crate::commands::run_multi_engine_tasks(tasks, |outcome| MultiOcrResult {
+            engine: outcome.id,
+            success: outcome.success,
+            text: outcome.text,
+            error: outcome.error,
+            duration_ms: outcome.duration_ms,
+        })
+        .await
     }
 
     pub async fn run_ocr_for_app(

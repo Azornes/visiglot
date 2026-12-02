@@ -51,6 +51,63 @@ pub fn normalize_engine_error(id: &str, err: &str) -> String {
     }
 }
 
+pub struct MultiEngineOutcome {
+    pub id: String,
+    pub success: bool,
+    pub text: String,
+    pub error: Option<String>,
+    pub duration_ms: u64,
+}
+
+/// Runs a batch of `(engine_id, future)` tasks concurrently on Tokio, timing each call
+/// and normalizing failures via `normalize_engine_error`.
+pub async fn run_multi_engine_tasks<Fut, T>(
+    tasks: Vec<(String, Fut)>,
+    map_outcome: impl Fn(MultiEngineOutcome) -> T,
+) -> Vec<T>
+where
+    Fut: std::future::Future<Output = Result<String, String>> + Send + 'static,
+    T: Send,
+{
+    let handles: Vec<_> = tasks
+        .into_iter()
+        .map(|(id, fut)| {
+            tokio::spawn(async move {
+                let start = std::time::Instant::now();
+                let res = fut.await;
+                let duration_ms = start.elapsed().as_millis() as u64;
+                match res {
+                    Ok(text) => MultiEngineOutcome {
+                        id,
+                        success: true,
+                        text,
+                        error: None,
+                        duration_ms,
+                    },
+                    Err(err) => {
+                        let normalized = normalize_engine_error(&id, &err);
+                        MultiEngineOutcome {
+                            id,
+                            success: false,
+                            text: String::new(),
+                            error: Some(normalized),
+                            duration_ms,
+                        }
+                    }
+                }
+            })
+        })
+        .collect();
+
+    let mut results = Vec::with_capacity(handles.len());
+    for handle in handles {
+        if let Ok(outcome) = handle.await {
+            results.push(map_outcome(outcome));
+        }
+    }
+    results
+}
+
 /// Opens the specified directory or file path in the operating system's native file explorer
 /// (e.g. `explorer.exe` on Windows, `open` on macOS, `xdg-open` on Linux).
 /// Ensures the directory exists before revealing.
@@ -136,5 +193,39 @@ mod tests {
     fn test_decode_base64_payload_invalid() {
         let err = decode_base64_payload("!!!not-a-valid-base64!!!");
         assert!(err.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_run_multi_engine_tasks_preserves_order_and_normalizes_errors() {
+        let tasks = vec![
+            (
+                "eng_ok".to_string(),
+                std::future::ready(Ok("ok text".to_string())),
+            ),
+            (
+                "eng_err".to_string(),
+                std::future::ready(Err("timeout".to_string())),
+            ),
+            (
+                "eng_prefixed".to_string(),
+                std::future::ready(Err("[custom] bad key".to_string())),
+            ),
+        ];
+
+        let out = run_multi_engine_tasks(tasks, |o| o).await;
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].id, "eng_ok");
+        assert!(out[0].success);
+        assert_eq!(out[0].text, "ok text");
+        assert_eq!(out[0].error, None);
+
+        assert_eq!(out[1].id, "eng_err");
+        assert!(!out[1].success);
+        assert_eq!(out[1].text, "");
+        assert_eq!(out[1].error.as_deref(), Some("[eng_err] timeout"));
+
+        assert_eq!(out[2].id, "eng_prefixed");
+        assert!(!out[2].success);
+        assert_eq!(out[2].error.as_deref(), Some("[custom] bad key"));
     }
 }
