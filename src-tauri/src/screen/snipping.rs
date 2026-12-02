@@ -1,15 +1,17 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
+use super::capture::win_capture::{
+    make_top_down_bgra_bitmap_info, OwnedMemorySurface, ScreenDcGuard,
+};
 use super::capture::ScreenBounds;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::w;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreatePen, CreateSolidBrush,
-    DeleteDC, DeleteObject, EndPaint, FillRect, GetDC, GetDIBits, GetStockObject, InvalidateRect,
-    LineTo, MoveToEx, Rectangle, ReleaseDC, SelectObject, SetBkMode, SetDIBits, SetTextColor,
-    TextOutW, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, HOLLOW_BRUSH,
-    PAINTSTRUCT, PS_DOT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    BeginPaint, BitBlt, CreatePen, CreateSolidBrush, DeleteObject, EndPaint, FillRect, GetDIBits,
+    GetStockObject, InvalidateRect, LineTo, MoveToEx, Rectangle, SelectObject, SetBkMode,
+    SetDIBits, SetTextColor, TextOutW, DIB_RGB_COLORS, HBITMAP, HDC, HOLLOW_BRUSH, PAINTSTRUCT,
+    PS_DOT, PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -283,54 +285,38 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
         return None;
     }
 
-    let hdc_screen: HDC = GetDC(HWND(std::ptr::null_mut()));
-    if hdc_screen.is_invalid() {
+    let Ok(screen_dc) = ScreenDcGuard::acquire() else {
         return None;
-    }
+    };
 
     // 1. Create original snapshot
-    let hdc_orig = CreateCompatibleDC(hdc_screen);
-    let hbm_orig = CreateCompatibleBitmap(hdc_screen, virtual_w, virtual_h);
-    let old_bmp_orig = SelectObject(hdc_orig, hbm_orig);
+    let Ok(orig_surface) = OwnedMemorySurface::create(screen_dc.hdc(), virtual_w, virtual_h) else {
+        return None;
+    };
 
     let _ = BitBlt(
-        hdc_orig,
+        orig_surface.hdc,
         0,
         0,
         virtual_w,
         virtual_h,
-        hdc_screen,
+        screen_dc.hdc(),
         virtual_x,
         virtual_y,
         SRCCOPY,
     );
 
     // 2. Create dimmed snapshot (pixel multiply by 0.5 for instant dark overlay)
-    let hdc_dimmed = CreateCompatibleDC(hdc_screen);
-    let hbm_dimmed = CreateCompatibleBitmap(hdc_screen, virtual_w, virtual_h);
-    let old_bmp_dimmed = SelectObject(hdc_dimmed, hbm_dimmed);
-
-    let mut bmi = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: virtual_w,
-            biHeight: -virtual_h,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            biSizeImage: (virtual_w * virtual_h * 4) as u32,
-            biXPelsPerMeter: 0,
-            biYPelsPerMeter: 0,
-            biClrUsed: 0,
-            biClrImportant: 0,
-        },
-        bmiColors: [windows::Win32::Graphics::Gdi::RGBQUAD::default()],
+    let Ok(dimmed_surface) = OwnedMemorySurface::create(screen_dc.hdc(), virtual_w, virtual_h) else {
+        return None;
     };
+
+    let mut bmi = make_top_down_bgra_bitmap_info(virtual_w, virtual_h);
 
     let mut pixels = vec![0u8; (virtual_w * virtual_h * 4) as usize];
     let lines = GetDIBits(
-        hdc_orig,
-        hbm_orig,
+        orig_surface.hdc,
+        orig_surface.hbitmap,
         0,
         virtual_h as u32,
         Some(pixels.as_mut_ptr() as *mut _),
@@ -346,8 +332,8 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
             chunk[2] = (chunk[2] as u16 * 128 / 255) as u8; // R
         }
         let _ = SetDIBits(
-            hdc_dimmed,
-            hbm_dimmed,
+            dimmed_surface.hdc,
+            dimmed_surface.hbitmap,
             0,
             virtual_h as u32,
             pixels.as_ptr() as *const _,
@@ -356,15 +342,25 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
         );
     } else {
         // Fallback: BitBlt original to dimmed
-        let _ = BitBlt(hdc_dimmed, 0, 0, virtual_w, virtual_h, hdc_orig, 0, 0, SRCCOPY);
+        let _ = BitBlt(
+            dimmed_surface.hdc,
+            0,
+            0,
+            virtual_w,
+            virtual_h,
+            orig_surface.hdc,
+            0,
+            0,
+            SRCCOPY,
+        );
     }
 
     // 3. Create double-buffer backbuffer
-    let hdc_back = CreateCompatibleDC(hdc_screen);
-    let hbm_back = CreateCompatibleBitmap(hdc_screen, virtual_w, virtual_h);
-    let old_bmp_back = SelectObject(hdc_back, hbm_back);
+    let Ok(back_surface) = OwnedMemorySurface::create(screen_dc.hdc(), virtual_w, virtual_h) else {
+        return None;
+    };
 
-    ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
+    drop(screen_dc);
 
     // 4. Register window class
     let class_name = w!("OcrSnippingOverlayClass");
@@ -382,12 +378,12 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
         virtual_y,
         virtual_w,
         virtual_h,
-        hdc_orig,
-        hbm_orig,
-        hdc_dimmed,
-        hbm_dimmed,
-        hdc_back,
-        hbm_back,
+        hdc_orig: orig_surface.hdc,
+        hbm_orig: orig_surface.hbitmap,
+        hdc_dimmed: dimmed_surface.hdc,
+        hbm_dimmed: dimmed_surface.hbitmap,
+        hdc_back: back_surface.hdc,
+        hbm_back: back_surface.hbitmap,
         is_dragging: false,
         start_x: 0,
         start_y: 0,
@@ -428,20 +424,5 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
         DispatchMessageW(&msg);
     }
 
-    let final_result = state.result;
-
-    // Cleanup GDI
-    SelectObject(hdc_orig, old_bmp_orig);
-    let _ = DeleteObject(hbm_orig);
-    let _ = DeleteDC(hdc_orig);
-
-    SelectObject(hdc_dimmed, old_bmp_dimmed);
-    let _ = DeleteObject(hbm_dimmed);
-    let _ = DeleteDC(hdc_dimmed);
-
-    SelectObject(hdc_back, old_bmp_back);
-    let _ = DeleteObject(hbm_back);
-    let _ = DeleteDC(hdc_back);
-
-    final_result
+    state.result
 }
