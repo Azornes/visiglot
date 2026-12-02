@@ -1,41 +1,61 @@
+use serde::Deserialize;
+use std::sync::OnceLock;
+
+const SUBTITLE_PROMPTS_JSON: &str = include_str!("../../../subtitle_prompts.json");
+
+#[derive(Deserialize)]
+struct SubtitlePromptTemplates {
+    english_polish: String,
+    chinese_cultivation: String,
+    default_template: String,
+}
+
+fn load_templates() -> &'static SubtitlePromptTemplates {
+    static TEMPLATES: OnceLock<SubtitlePromptTemplates> = OnceLock::new();
+    TEMPLATES.get_or_init(|| {
+        serde_json::from_str(SUBTITLE_PROMPTS_JSON)
+            .expect("embedded subtitle_prompts.json must be valid JSON")
+    })
+}
+
 pub struct SubtitlePrompts;
 
 impl SubtitlePrompts {
     pub fn get_prompt(profile: &str, target_lang: &str) -> String {
+        let templates = load_templates();
         match profile {
-            "english_polish" => {
-                r#"Just translate the following sentences into Polish.
-Always put the translated text into the line matching the original line.
-Do not merge sentences, always match original lines.
-Do not add anything of your own, do not ask, just write the translated text with matching numbering.
-For example:
-1. Hello world
-2. How are you?
-Translated:
-1. Witaj świecie
-2. Jak się masz?"#.to_string()
-            }
-            "chinese_cultivation" => {
-                r#"Just translate the following Mandarin sentences into Polish.
-Always put the translated text into the line matching the original line with exact numbering.
-Do not merge sentences, always match original lines.
-Tekst to napisy z filmu lub serialu o chińskiej kultywacji (Donghua / Xianxia), dlatego postaraj się dobrze tłumaczyć imiona, poziomy kultywacji, techniki, sekty oraz miejsca zgodnie z chińską mitologią.
-Format wejściowy i wyjściowy to numerowane linie:
-1. [tekst 1]
-2. [tekst 2]
-Tłumacz wyłącznie treść, bez wstępów ani komentarzy."#.to_string()
-            }
+            "english_polish" => templates.english_polish.clone(),
+            "chinese_cultivation" => templates.chinese_cultivation.clone(),
             _ => {
                 let target_name = crate::translation::languages::to_english_name(target_lang);
-                format!(
-                    r#"You are a professional subtitle translator.
-Translate the following numbered subtitle lines into {}.
-Preserve line numbers (e.g. 1., 2., 3.) and line breaks exactly.
-Do not merge lines and do not skip any lines.
-Output ONLY the numbered translation, without any explanations, conversational text, or prefixes."#,
-                    target_name
-                )
+                templates
+                    .default_template
+                    .replace("{target_name}", target_name)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SubtitlePrompts;
+
+    #[test]
+    fn resolves_subtitle_prompts_for_profiles_and_target_languages() {
+        let eng_pl = SubtitlePrompts::get_prompt("english_polish", "pl");
+        assert!(eng_pl.contains("Just translate the following sentences into Polish."));
+        assert!(eng_pl.contains("matching the original line with exact numbering."));
+        assert!(eng_pl.contains("1. Hello world\n2. How are you?\nTranslated:\n1. Witaj świecie\n2. Jak się masz?"));
+
+        let cult = SubtitlePrompts::get_prompt("chinese_cultivation", "pl");
+        assert!(cult.contains("Just translate the following Mandarin sentences into Polish."));
+        assert!(cult.contains("Donghua / Xianxia"));
+
+        let general_pl = SubtitlePrompts::get_prompt("general", "pl");
+        assert!(general_pl.contains("Translate the following numbered subtitle lines into Polish."));
+        assert!(general_pl.contains("Preserve line numbers (e.g. 1., 2., 3.)"));
+
+        let general_ja = SubtitlePrompts::get_prompt("unknown", "ja");
+        assert!(general_ja.contains("Translate the following numbered subtitle lines into Japanese."));
     }
 }
