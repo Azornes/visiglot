@@ -1,6 +1,6 @@
 import type { SubtitleQaIssue } from './subtitleQa.ts';
 import type { SubtitleEntry } from '../types/index.ts';
-import type { TimelineBlockLayout } from './dubbingQueue.ts';
+import { assessDubbingEntryDiagnostics, type TimelineBlockLayout } from './dubbingQueue.ts';
 import { getActiveDubbingText } from '../utils/dubbingSettings.ts';
 
 export type TimelineFilterMode = 'all' | 'missing' | 'overrun' | 'issues';
@@ -76,32 +76,18 @@ export function buildTimelineRichBlocks(
     const entry = entryByIndex.get(block.index);
     const rawText = entry ? getActiveDubbingText(entry).replace(/\s+/g, ' ').trim() : '';
     const textPreview = rawText.length > 90 ? `${rawText.slice(0, 87)}...` : rawText;
-    const dubStatus = entry?.dub_status ?? null;
-    const dubError = entry?.dub_error?.trim() || null;
-    const qaIssueCount = qaIssuesByRow?.get(block.index)?.length ?? 0;
-
-    let status: TimelineStatusKind = 'missing';
-    if (
-      dubStatus === 'failed' ||
-      Boolean(dubError) ||
-      block.timingQuality === 'too-long' ||
-      block.audioQuality === 'critical'
-    ) {
-      status = 'error';
-    } else if (block.hasAudio) {
-      const hasOverrun = block.overrunRatio !== null && block.overrunRatio > 1.05;
-      if (
-        block.timingQuality === 'needs-speedup' ||
-        block.hasOverlap ||
-        hasOverrun ||
-        block.audioQuality === 'warning' ||
-        qaIssueCount > 0
-      ) {
-        status = 'warning';
-      } else {
-        status = 'ok';
-      }
-    }
+    const diag = assessDubbingEntryDiagnostics(entry, {
+      qaIssues: qaIssuesByRow?.get(block.index),
+      overrunRatio: block.overrunRatio,
+      hasOverlap: block.hasOverlap,
+      hasAudioOverride: block.hasAudio,
+      timingQualityOverride: block.timingQuality,
+      audioQualityOverride: block.audioQuality,
+    });
+    const dubStatus = diag.dubStatus;
+    const dubError = diag.dubError;
+    const qaIssueCount = diag.qaIssueCount;
+    const status: TimelineStatusKind = diag.timelineStatus;
 
     const audioEndSec =
       block.audioSec !== null && block.audioSec > 0

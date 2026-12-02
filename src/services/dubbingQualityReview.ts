@@ -1,6 +1,10 @@
 import type { SubtitleQaIssue } from './subtitleQa.ts';
 import type { SubtitleEntry } from '../types/index.ts';
-import { getSubtitleSlotDurationSeconds } from './dubbingQueue.ts';
+import {
+  assessDubbingEntryDiagnostics,
+  getSubtitleSlotDurationSeconds,
+  resolveEntrySpeakerName,
+} from './dubbingQueue.ts';
 
 export type DubbingReviewSeverity = 'error' | 'warning';
 export type DubbingReviewCategory =
@@ -84,23 +88,22 @@ export function collectDubbingQualityReviewItems(
   const items: DubbingQualityReviewItem[] = [];
 
   for (const entry of entries) {
-    const speaker = entry.speaker?.trim() || 'Default';
+    const speaker = resolveEntrySpeakerName(entry, 'Default', false);
     const voice = entry.voice_name?.trim() || 'default';
-    const hasAudio = Boolean(entry.audio_file?.trim());
-    const simPct =
-      typeof entry.verification_score === 'number'
-        ? Math.round(entry.verification_score * 100)
-        : null;
+    const rowQa = qaIssuesByRow?.get(entry.index) ?? [];
+    const diag = assessDubbingEntryDiagnostics(entry, { qaIssues: rowQa });
+    const hasAudio = diag.hasAudio;
+    const simPct = diag.similarityPct;
     const lufs = typeof entry.audio_lufs === 'number' ? Number(entry.audio_lufs.toFixed(1)) : null;
 
-    if (entry.dub_status === 'failed' || entry.dub_error?.trim()) {
+    if (diag.hasGenerationFailure) {
       items.push({
         index: entry.index,
         speaker,
         voice,
         severity: 'error',
         category: 'generation',
-        summary: entry.dub_error?.trim() || 'Generation failed',
+        summary: diag.dubError || 'Generation failed',
         hasAudio,
         repairable: true,
         similarityPct: simPct,
@@ -125,7 +128,7 @@ export function collectDubbingQualityReviewItems(
       continue;
     }
 
-    if (entry.timing_quality === 'too-long') {
+    if (diag.isOverrunError) {
       const slot = getSubtitleSlotDurationSeconds(entry);
       const dur = entry.audio_duration ?? 0;
       items.push({
@@ -140,7 +143,7 @@ export function collectDubbingQualityReviewItems(
         similarityPct: simPct,
         lufs,
       });
-    } else if (entry.timing_quality === 'needs-speedup') {
+    } else if (diag.isOverrunWarning) {
       const slot = getSubtitleSlotDurationSeconds(entry);
       const dur = entry.audio_duration ?? 0;
       items.push({
@@ -157,12 +160,12 @@ export function collectDubbingQualityReviewItems(
       });
     }
 
-    if (entry.audio_quality === 'critical' || entry.audio_quality === 'warning') {
+    if (diag.hasAudioQualityIssue) {
       items.push({
         index: entry.index,
         speaker,
         voice,
-        severity: entry.audio_quality === 'critical' ? 'error' : 'warning',
+        severity: diag.isAudioCritical ? 'error' : 'warning',
         category: 'audio',
         summary:
           entry.audio_quality_issues?.join(', ') || `Audio quality: ${entry.audio_quality}`,
@@ -173,7 +176,7 @@ export function collectDubbingQualityReviewItems(
       });
     }
 
-    if (typeof simPct === 'number' && simPct < 75) {
+    if (diag.isLowVerification && simPct !== null) {
       items.push({
         index: entry.index,
         speaker,
@@ -188,8 +191,7 @@ export function collectDubbingQualityReviewItems(
       });
     }
 
-    const rowQa = qaIssuesByRow?.get(entry.index) ?? [];
-    if (rowQa.length > 0) {
+    if (diag.qaIssueCount > 0) {
       const hasErr = rowQa.some((q) => q.severity === 'error');
       items.push({
         index: entry.index,

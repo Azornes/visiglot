@@ -55,4 +55,22 @@ test('collectDubbingQualityReviewItems and filterAndSortQualityReviewItems prior
   const errorsOnly = filterAndSortQualityReviewItems(items, 'errors', 'bob', 'severity');
   assert.equal(errorsOnly.length, 2);
   assert.equal(errorsOnly[0].speaker, 'Bob');
+
+  const edgeEntries = [
+    makeEntry(3, { dub_status: 'failed', dub_error: 'timeout' }),
+    makeEntry(4, {
+      audio_file: 'c.mp3',
+      timing_quality: 'needs-speedup',
+      audio_duration: 2.3,
+      audio_quality: 'warning',
+      audio_quality_issues: ['low volume'],
+    }),
+  ];
+  const qaMap = new Map([[4, [{ rowIndex: 4, kind: 'cps_high' as const, severity: 'warning' as const, detail: '28 cps' }]]]);
+  const edgeItems = collectDubbingQualityReviewItems(edgeEntries, qaMap);
+  assert.equal(edgeItems[0].category, 'generation');
+  assert.equal(edgeItems[0].severity, 'error');
+  assert.ok(edgeItems.some((i) => i.index === 4 && i.category === 'timing' && i.severity === 'warning'));
+  assert.ok(edgeItems.some((i) => i.index === 4 && i.category === 'audio' && i.severity === 'warning'));
+  assert.ok(edgeItems.some((i) => i.index === 4 && i.category === 'subtitle-quality'));
 });
