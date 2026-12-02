@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { AppSettings } from '../../../types';
 import { api } from '../../../api/tauri';
-import { speakText, getWebSpeechVoices } from '../../../utils/speech';
+import { getWebSpeechVoices } from '../../../utils/speech';
 import { useModelDownloader } from '../../../hooks/useModelDownloader';
-import { useTtsAudioPlayback } from '../../../hooks/useTtsAudioPlayback';
 import {
   type AudioInputDevice,
   checkEdgeModelStatus,
@@ -29,12 +28,8 @@ import {
   normalizePluginId,
 } from '../../../utils/pluginSchemas';
 import { logger } from '../../../services/logger';
-import {
-  executeSynthesizedTtsTest,
-  isWebSpeechTtsProvider,
-  runWebSpeechTtsTest,
-  type TestFeedbackState,
-} from '../engineTestHelpers';
+import type { TestFeedbackState } from '../engineTestHelpers';
+import { useTtsEngineTest } from './useEngineTestRunners';
 import { useSttCaptureTest } from './useSttCaptureTest';
 
 export interface UseSettingsAudioTtsOptions {
@@ -55,8 +50,9 @@ export function useSettingsAudioTts({
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
 
-  // STT test state
+  // STT & TTS feedback state
   const [sttFeedback, setSttFeedback] = useState<TestFeedbackState | null>(null);
+  const [ttsFeedback, setTtsFeedback] = useState<TestFeedbackState | null>(null);
 
   // Edge Speech model management
   const {
@@ -74,14 +70,6 @@ export function useSettingsAudioTts({
   });
 
   // TTS Test & Model State
-  const {
-    isPlaying: isTestingTts,
-    setIsPlaying: setIsTestingTts,
-    stopPlayback: stopTtsAudio,
-    playDataUrl: playTtsDataUrl,
-  } = useTtsAudioPlayback();
-  const [ttsTestText, setTtsTestText] = useState(() => t('settings.ttsDefaultSampleText'));
-  const [ttsFeedback, setTtsFeedback] = useState<TestFeedbackState | null>(null);
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>(() => {
     const v = getWebSpeechVoices();
     return v && v.length > 0 ? v : [];
@@ -356,86 +344,39 @@ export function useSettingsAudioTts({
     }
   }, [refreshSystemVoices]);
 
-  const handleToggleTtsTest = async () => {
-    if (isTestingTts) {
-      stopTtsAudio();
-      return;
-    }
-
-    setIsTestingTts(true);
-    setTtsFeedback(null);
-
-    const provider = formData.tts.active_provider || 'web_speech';
-    const lang = formData.speech.language || 'pl';
-
-    if (isWebSpeechTtsProvider(provider)) {
-      runWebSpeechTtsTest({
-        text: ttsTestText,
-        lang,
-        tts: formData.tts,
-        onComplete: (fb) => {
-          setIsTestingTts(false);
-          setTtsFeedback(fb);
-        },
-        deps: { speakText, t },
-      });
-      return;
-    }
-
-    const res = await executeSynthesizedTtsTest({
-      text: ttsTestText,
-      lang,
-      providerId: provider,
-      tts: formData.tts,
-      noAudioAction: (rawMessage) => {
-        const normalizedMsg = normalizeSearchText(rawMessage);
-        const isModelMissing =
-          normalizedMsg.includes('nie zostal odnaleziony') ||
-          normalizedMsg.includes('not found') ||
-          normalizedMsg.includes('pobierz') ||
-          normalizedMsg.includes('piper');
-        if (!isModelMissing || provider !== 'piper_tts') return undefined;
-        return {
-          label: t('settings.ttsAutoDownloadPiperBtn', {
-            voice: formData.tts.piper_voice || 'pl_PL-gosia-medium',
-          }),
-          onClick: () =>
-            handleDownloadModel(
-              'piper_tts',
-              formData.tts.piper_voice || 'pl_PL-gosia-medium'
-            ),
-        };
-      },
-      deps: {
-        synthesizeSpeech: api.synthesizeSpeech,
-        t,
-      },
-    });
-
-    if (!res.ok) {
-      setIsTestingTts(false);
-      setTtsFeedback(res.feedback);
-      return;
-    }
-
-    await playTtsDataUrl(res.dataUrl, formData.tts, {
-      onEnded: () => setTtsFeedback(res.feedback),
-      onPlaybackError: (e) => {
-        setTtsFeedback({
-          type: 'error',
-          title: t('settings.ttsPlaybackErrorTitle'),
-          message: t('settings.ttsPlaybackErrorDesc', { error: String(e) }),
-        });
-      },
-      onPlayRejected: (err) => {
-        setTtsFeedback({
-          type: 'error',
-          title: t('settings.ttsSynthesisErrorTitle'),
-          message: String(err),
-        });
-      },
-    });
-  };
+  const {
+    ttsText: ttsTestText,
+    setTtsText: setTtsTestText,
+    isPlayingTts: isTestingTts,
+    toggleOrRun: handleToggleTtsTest,
+  } = useTtsEngineTest({
+    providerId: formData.tts.active_provider || 'web_speech',
+    lang: formData.speech.language || 'pl',
+    tts: formData.tts,
+    setFeedback: setTtsFeedback,
+    noAudioAction: (rawMessage) => {
+      const normalizedMsg = normalizeSearchText(rawMessage);
+      const isModelMissing =
+        normalizedMsg.includes('nie zostal odnaleziony') ||
+        normalizedMsg.includes('not found') ||
+        normalizedMsg.includes('pobierz') ||
+        normalizedMsg.includes('piper');
+      if (!isModelMissing || (formData.tts.active_provider || 'web_speech') !== 'piper_tts') {
+        return undefined;
+      }
+      return {
+        label: t('settings.ttsAutoDownloadPiperBtn', {
+          voice: formData.tts.piper_voice || 'pl_PL-gosia-medium',
+        }),
+        onClick: () =>
+          handleDownloadModel(
+            'piper_tts',
+            formData.tts.piper_voice || 'pl_PL-gosia-medium'
+          ),
+      };
+    },
+    t,
+  });
 
   return {
     audioDevices,

@@ -17,7 +17,6 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
-import { open } from '@tauri-apps/plugin-dialog';
 import type { AppSettings, ModelStatus, VoiceProfile } from '../../../types';
 import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
@@ -37,13 +36,12 @@ import {
   PACE_PRESETS,
   STYLE_PRESETS,
 } from '../../../utils/dubbingSettings';
-import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
 import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
-import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
+import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { TestFeedbackBanner } from '../EngineTestSections';
 import type { TestFeedbackState } from '../engineTestHelpers';
@@ -108,12 +106,20 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const { t } = useTranslation();
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
-  const [isTranscribingSample, setIsTranscribingSample] = useState(false);
   const {
     isPlaying: isPlayingRef,
-    playFromPath: playRefPreview,
-    stopPreview: stopRefPreview,
-  } = useAudioDataUrlPreview<'ref'>(api.readDubbingAudioDataUrl);
+    isTranscribing: isTranscribingSample,
+    handleBrowse: handleBrowseReferenceAudio,
+    handleTogglePlay: handleTogglePlayRef,
+    handleTranscribe: handleTranscribeGlobalSample,
+  } = useReferenceAudioSample({
+    audioPath: formData.tts.reference_audio_path || '',
+    speechSettings: formData.speech,
+    targetLanguage: formData.translation?.target_language,
+    onSelectPath: (path) => updateSetting('tts', 'reference_audio_path', path),
+    onTranscribed: (text) => updateSetting('tts', 'reference_text', text),
+    onPlayError: (err) => logger.warn('TtsSettingsTab', 'Failed playing reference sample', err),
+  });
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const [localSubTab, setLocalSubTab] = useState<TtsSettingsSubTab>('engine');
   const subTab = activeSubTabProp ?? localSubTab;
@@ -181,33 +187,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     };
   }, []);
 
-  const handleTogglePlayRef = async () => {
-    if (isPlayingRef) {
-      stopRefPreview();
-      return;
-    }
-    const audioPath = (formData.tts.reference_audio_path || '').trim();
-    if (!audioPath) return;
-    await playRefPreview(audioPath, 'ref', (err) => {
-      logger.warn('TtsSettingsTab', 'Failed playing reference sample', err);
-    });
-  };
-
-  const handleTranscribeGlobalSample = async () => {
-    const audioPath = formData.tts.reference_audio_path || '';
-    if (!audioPath.trim()) return;
-    setIsTranscribingSample(true);
-    try {
-      const transcribed = await transcribeReferenceAudioSample(
-        audioPath,
-        formData.speech,
-        formData.translation?.target_language
-      );
-      if (transcribed) updateSetting('tts', 'reference_text', transcribed);
-    } finally {
-      setIsTranscribingSample(false);
-    }
-  };
 
   const applyTtsPatch = (patch: Partial<AppSettings['tts']>) => {
     if (onUpdateTtsSection) {
@@ -219,15 +198,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     }
   };
 
-  const handleBrowseReferenceAudio = async () => {
-    const selected = await open({
-      multiple: false,
-      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
-    });
-    if (typeof selected === 'string' && selected.trim()) {
-      updateSetting('tts', 'reference_audio_path', selected.trim());
-    }
-  };
 
   const handleSaveEditedProfile = (saved: VoiceProfile) => {
     const exists = voiceProfiles.some((p) => p.id === saved.id);

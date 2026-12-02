@@ -6,6 +6,7 @@ import {
   executeOcrSnipTest,
   executeSynthesizedTtsTest,
   executeTranslatorSingleTest,
+  executeTtsProviderTest,
   isWebSpeechTtsProvider,
   resolveTtsTestVoice,
   runWebSpeechTtsTest,
@@ -413,4 +414,60 @@ test('buildSttStopFeedback handles zero samples, empty transcript, and success m
   assert.equal(previewSuccess.audioUrl, 'data:audio/wav;base64,UklGRg==');
   assert.equal(previewSuccess.audioMeta, '1.5 s • WAV');
   assert.equal(okCount, 2);
+});
+
+test('executeTtsProviderTest dispatches WebSpeech vs synthesized TTS and tracks playing/feedback state', async () => {
+  const feedbackLog: Array<TestFeedbackState | null> = [];
+  const playingStates: boolean[] = [];
+
+  await executeTtsProviderTest({
+    text: 'Hello',
+    lang: 'en',
+    providerId: 'web_speech',
+    setPlaying: (v) => playingStates.push(v),
+    setFeedback: (fb) => feedbackLog.push(fb),
+    playDataUrl: async () => {},
+    deps: {
+      speakText: (_txt, opts) => {
+        opts.onEnd?.();
+        return true;
+      },
+      synthesizeSpeech: async () => {
+        throw new Error('should not synthesize for web_speech');
+      },
+      t: makeT(),
+    },
+  });
+  assert.deepEqual(playingStates, [true, false]);
+  assert.equal(feedbackLog.at(-1)?.type, 'success');
+
+  const synthFeedback: Array<TestFeedbackState | null> = [];
+  const runningStates: boolean[] = [];
+  let playedUrl = '';
+  await executeTtsProviderTest({
+    text: 'Cześć',
+    lang: 'pl',
+    providerId: 'piper_tts',
+    includeAudioPreview: true,
+    setFeedbackBeforePlay: true,
+    setPlaying: (v) => playingStates.push(v),
+    setRunning: (v) => runningStates.push(v),
+    setFeedback: (fb) => synthFeedback.push(fb),
+    playDataUrl: async (url) => {
+      playedUrl = url;
+    },
+    deps: {
+      speakText: () => false,
+      synthesizeSpeech: async () => ({
+        format: 'wav',
+        sample_rate: 22050,
+        channels: 1,
+        audio_base64: 'UklGRg==',
+      }),
+      t: makeT(),
+    },
+  });
+  assert.deepEqual(runningStates, [true, false]);
+  assert.equal(playedUrl, 'data:audio/wav;base64,UklGRg==');
+  assert.equal(synthFeedback.at(-1)?.type, 'success');
 });
