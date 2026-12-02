@@ -47,11 +47,17 @@ import type {
   GlossaryEntry,
   MultiOcrResult,
   MultiTranslationResult,
+  OcrResultPayload,
   ScreenBounds,
   TextColorProfile,
 } from '../../types';
 import type { OcrInputMode } from './OcrSourceCard';
-import { runBase64OcrPipeline, type OcrTaskKind } from './ocrTaskQueue';
+import {
+  applyMeasuredOcrPayload,
+  dispatchGameHud,
+  runBase64OcrPipeline,
+  type OcrTaskKind,
+} from './ocrTaskQueue';
 import type { OcrItemHistory } from './OcrView';
 
 export interface UseOcrCapturePipelineParams {
@@ -259,18 +265,14 @@ export function useOcrCapturePipeline({
       enrichedLines = [{ ...linesToUse[0], translated_text: translated }];
     }
 
-    api
-      .showGameHud(
-        translated,
-        coords.x,
-        coords.y,
-        coords.width,
-        coords.height,
-        settings.translation.game_hud_mode || 'inplace',
-        enrichedLines,
-        colorProfileToUse
-      )
-      .catch(console.error);
+    void dispatchGameHud({
+      showGameHud: api.showGameHud,
+      text: translated,
+      bounds: coords,
+      gameHudMode: settings.translation.game_hud_mode,
+      lines: enrichedLines,
+      colorProfile: colorProfileToUse,
+    });
   };
 
   const finalizeTranslationResult = async ({
@@ -616,21 +618,32 @@ export function useOcrCapturePipeline({
           : t('ocr.statusOcrDone', { timing: ocrMs ? `(${ocrMs}ms)` : '' })
       );
       if (settings.translation.game_mode) {
-        api
-          .showGameHud(
-            recognized,
-            hudCoords.x,
-            hudCoords.y,
-            hudCoords.width,
-            hudCoords.height,
-            settings.translation.game_hud_mode || 'inplace',
-            lines || detectedLines,
-            colorProfile || detectedColorProfile
-          )
-          .catch(console.error);
+        void dispatchGameHud({
+          showGameHud: api.showGameHud,
+          text: recognized,
+          bounds: hudCoords,
+          gameHudMode: settings.translation.game_hud_mode,
+          lines: lines || detectedLines,
+          colorProfile: colorProfile || detectedColorProfile,
+        });
       }
     }
   };
+
+  const applyOcrPayloadToResult = (
+    res: OcrResultPayload,
+    ocrMs: number,
+    targetFn = handleOcrResult
+  ) =>
+    targetFn(
+      res.recognized_text,
+      res.image_base64,
+      ocrMs,
+      res.multi_results,
+      res.bounds,
+      res.lines,
+      res.color_profile
+    );
 
   const handleStart = async () => {
     if (inputMode === 'voice') {
@@ -672,24 +685,17 @@ export function useOcrCapturePipeline({
               ? t('ocr.statusCapturingSavedMulti', { count: multiEnginesParam?.length ?? 0 })
               : t('ocr.statusCapturingSaved')
           );
-          const t0 = performance.now();
-          const res = await api.ocrLastSavedArea(
-            settings.translation.source_language,
-            engineParam,
-            multiEnginesParam
-          );
-          soundEffects.playShutterSound();
-          const ocrMs = Math.round(performance.now() - t0);
-          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-          await handleOcrResult(
-            res.recognized_text,
-            res.image_base64,
-            ocrMs,
-            res.multi_results,
-            res.bounds,
-            res.lines,
-            res.color_profile
-          );
+          await applyMeasuredOcrPayload({
+            capture: () =>
+              api.ocrLastSavedArea(
+                settings.translation.source_language,
+                engineParam,
+                multiEnginesParam
+              ),
+            onBeforeApply: () => soundEffects.playShutterSound(),
+            onPerfOcrMs: (ocrMs) => setPerfMetrics((prev) => ({ ...prev, ocrMs })),
+            onOcrResult: (res, ocrMs) => applyOcrPayloadToResult(res, ocrMs),
+          });
           return;
         }
 
@@ -699,26 +705,18 @@ export function useOcrCapturePipeline({
             ? t('ocr.statusSelectAreaMulti', { count: multiEnginesParam?.length ?? 0 })
             : t('ocr.statusSelectArea')
         );
-        const t0 = performance.now();
-        const res = await api.startInteractiveSnipping(
-          settings.translation.source_language,
-          engineParam,
-          multiEnginesParam
-        );
-        if (res) {
-          soundEffects.playShutterSound();
-          const ocrMs = Math.round(performance.now() - t0);
-          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-          await handleOcrResult(
-            res.recognized_text,
-            res.image_base64,
-            ocrMs,
-            res.multi_results,
-            res.bounds,
-            res.lines,
-            res.color_profile
-          );
-        } else {
+        const captured = await applyMeasuredOcrPayload({
+          capture: () =>
+            api.startInteractiveSnipping(
+              settings.translation.source_language,
+              engineParam,
+              multiEnginesParam
+            ),
+          onBeforeApply: () => soundEffects.playShutterSound(),
+          onPerfOcrMs: (ocrMs) => setPerfMetrics((prev) => ({ ...prev, ocrMs })),
+          onOcrResult: (res, ocrMs) => applyOcrPayloadToResult(res, ocrMs),
+        });
+        if (!captured) {
           setStatusMessage(t('ocr.statusSelectionCancelled'));
         }
       } catch (err: unknown) {
@@ -1026,27 +1024,19 @@ export function useOcrCapturePipeline({
         const multiEnginesParam = isMultiOcr
           ? resolveSelectedMultiOcrEngines(selectedMultiOcrEngines)
           : undefined;
-        const t0 = performance.now();
-        const res = await api.ocrLastSavedArea(
-          settings.translation.source_language,
-          engineParam,
-          multiEnginesParam
-        );
-        if (controller.signal.aborted) return;
-
-        if (res.recognized_text.trim()) {
-          const ocrMs = Math.round(performance.now() - t0);
-          setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-          await handleOcrResultRef.current(
-            res.recognized_text,
-            res.image_base64,
-            ocrMs,
-            res.multi_results,
-            res.bounds,
-            res.lines,
-            res.color_profile
-          );
-        }
+        await applyMeasuredOcrPayload({
+          capture: () =>
+            api.ocrLastSavedArea(
+              settings.translation.source_language,
+              engineParam,
+              multiEnginesParam
+            ),
+          isAborted: () => controller.signal.aborted,
+          requireNonEmptyText: true,
+          onPerfOcrMs: (ocrMs) => setPerfMetrics((prev) => ({ ...prev, ocrMs })),
+          onOcrResult: (res, ocrMs) =>
+            applyOcrPayloadToResult(res, ocrMs, handleOcrResultRef.current),
+        });
       } catch {
         // Silently ignore transient capture errors during watch loop
       } finally {
