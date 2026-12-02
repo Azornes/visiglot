@@ -27,26 +27,15 @@ struct OneOcrConfig {
     max_lines: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct OneOcrArtifact {
-    package_id: String,
-    dll_path: PathBuf,
-    model_path: PathBuf,
-}
-
 #[cfg(windows)]
 mod win_impl {
     use super::*;
     use std::ffi::{CStr, CString, c_char, c_void};
     use std::path::Path;
-    use windows_sys::Win32::Foundation::{ERROR_SUCCESS, FreeLibrary, GetLastError, HMODULE};
+    use windows_sys::Win32::Foundation::{FreeLibrary, GetLastError, HMODULE};
     use windows_sys::Win32::System::LibraryLoader::{
         GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
         LoadLibraryExW,
-    };
-    use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
-        RegQueryValueExW,
     };
 
     /// Model decryption keys used by Microsoft OneOCR across Windows 11 builds
@@ -123,10 +112,6 @@ mod win_impl {
         get_word_bbox: GetBBoxFn,
     }
 
-    fn to_wide_null(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
     fn path_to_wide_null(path: &Path) -> Vec<u16> {
         use std::os::windows::ffi::OsStrExt;
         path.as_os_str()
@@ -135,168 +120,18 @@ mod win_impl {
             .collect()
     }
 
-    fn from_wide_slice(buf: &[u16]) -> String {
-        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-        String::from_utf16_lossy(&buf[..end])
-    }
-
-    struct PackageEntry {
-        package_id: String,
-        root: PathBuf,
-    }
-
-    fn find_packages_by_prefix(prefixes: &[&str]) -> Vec<PackageEntry> {
-        let mut results = Vec::new();
-        let subkey = to_wide_null(
-            r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages",
-        );
-
-        let mut hkey: HKEY = std::ptr::null_mut();
-        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) }
-            == ERROR_SUCCESS
-        {
-            let value_name = to_wide_null("PackageRootFolder");
-            let mut index: u32 = 0;
-            loop {
-                let mut name_buf = [0u16; 260];
-                let mut name_len: u32 = name_buf.len() as u32;
-                let enum_status = unsafe {
-                    RegEnumKeyExW(
-                        hkey,
-                        index,
-                        name_buf.as_mut_ptr(),
-                        &mut name_len,
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                    )
-                };
-                if enum_status != ERROR_SUCCESS {
-                    break;
-                }
-                index += 1;
-
-                let pkg_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
-                if !prefixes.iter().any(|p| pkg_name.starts_with(p)) {
-                    continue;
-                }
-
-                let pkg_wide = to_wide_null(&pkg_name);
-                let mut pkg_key: HKEY = std::ptr::null_mut();
-                if unsafe { RegOpenKeyExW(hkey, pkg_wide.as_ptr(), 0, KEY_READ, &mut pkg_key) }
-                    != ERROR_SUCCESS
-                {
-                    continue;
-                }
-
-                let mut reg_type: u32 = 0;
-                let mut data_len: u32 = 0;
-                let q1 = unsafe {
-                    RegQueryValueExW(
-                        pkg_key,
-                        value_name.as_ptr(),
-                        std::ptr::null_mut(),
-                        &mut reg_type,
-                        std::ptr::null_mut(),
-                        &mut data_len,
-                    )
-                };
-                if q1 == ERROR_SUCCESS && reg_type == REG_SZ && data_len >= 2 {
-                    let mut buf = vec![0u16; (data_len as usize + 1) / 2];
-                    let q2 = unsafe {
-                        RegQueryValueExW(
-                            pkg_key,
-                            value_name.as_ptr(),
-                            std::ptr::null_mut(),
-                            &mut reg_type,
-                            buf.as_mut_ptr() as *mut u8,
-                            &mut data_len,
-                        )
-                    };
-                    if q2 == ERROR_SUCCESS {
-                        let folder = PathBuf::from(from_wide_slice(&buf));
-                        if folder.is_dir() {
-                            results.push(PackageEntry {
-                                package_id: pkg_name,
-                                root: folder,
-                            });
-                        }
-                    }
-                }
-                unsafe { RegCloseKey(pkg_key) };
-            }
-            unsafe { RegCloseKey(hkey) };
-        }
-
-        if results.is_empty() {
-            let base = Path::new(r"C:\Program Files\WindowsApps");
-            if let Ok(entries) = std::fs::read_dir(base) {
-                for entry in entries.flatten() {
-                    let name = entry.file_name().to_string_lossy().to_string();
-                    if prefixes.iter().any(|p| name.starts_with(p)) && entry.path().is_dir() {
-                        results.push(PackageEntry {
-                            package_id: name,
-                            root: entry.path(),
-                        });
-                    }
-                }
-            }
-        }
-
-        results.sort_by(|a, b| b.package_id.cmp(&a.package_id));
-        results
-    }
-
-    fn try_dir_artifact(pkg_id: &str, base: &Path) -> Option<OneOcrArtifact> {
-        find_one_ocr_in_dir(base).map(|(dll_path, model_path)| OneOcrArtifact {
-            package_id: pkg_id.to_string(),
-            dll_path,
-            model_path,
-        })
-    }
-
-    pub(super) fn resolve_artifact(config: &OneOcrConfig) -> Result<OneOcrArtifact, String> {
-        if let Some((dll_path, model_path)) = resolve_one_ocr_explicit_paths(
+    pub(super) fn resolve_artifact(config: &OneOcrConfig) -> Result<OneOcrPackageArtifact, String> {
+        let local_data = dirs::data_local_dir();
+        detect_one_ocr_artifact(
             &config.one_ocr_dll_path,
             &config.one_ocr_model_path,
-        ) {
-            return Ok(OneOcrArtifact {
-                package_id: "custom_paths".to_string(),
-                dll_path,
-                model_path,
-            });
-        }
-
-        let cfg_dir = config.one_ocr_models_dir.trim();
-        if !cfg_dir.is_empty() {
-            if let Some(art) = try_dir_artifact("custom_dir", Path::new(cfg_dir)) {
-                return Ok(art);
-            }
-        }
-
-        let local_data = dirs::data_local_dir();
-        for dir in one_ocr_local_candidate_dirs(local_data.as_deref()) {
-            if let Some(art) = try_dir_artifact("local", &dir) {
-                return Ok(art);
-            }
-        }
-
-        let mut pkgs = Vec::new();
-        for prefix in ONE_OCR_PACKAGE_PREFIXES {
-            pkgs.extend(find_packages_by_prefix(&[prefix]));
-        }
-
-        for pkg in pkgs {
-            if let Some(art) = try_dir_artifact(&pkg.package_id, &pkg.root) {
-                return Ok(art);
-            }
-        }
-
-        Err(
-            "Nie znaleziono modelu Windows OneOCR (oneocr.dll + oneocr.onemodel) w pakietach Microsoft ScreenSketch/Photos/Paint ani w katalogu models/one_ocr/."
-                .to_string(),
+            &config.one_ocr_models_dir,
+            local_data.as_deref(),
         )
+        .ok_or_else(|| {
+            "Nie znaleziono modelu Windows OneOCR (oneocr.dll + oneocr.onemodel) w pakietach Microsoft ScreenSketch/Photos/Paint ani w katalogu models/one_ocr/."
+                .to_string()
+        })
     }
 
     /// Stages read-only DLL copies into `%LOCALAPPDATA%\visiglot\runtime\<tag>\` when WindowsApps
@@ -369,7 +204,7 @@ mod win_impl {
     unsafe impl Send for OneOcrEngine {}
 
     impl OneOcrEngine {
-        pub(super) fn load(artifact: &OneOcrArtifact, max_lines: i64) -> Result<Self, String> {
+        pub(super) fn load(artifact: &OneOcrPackageArtifact, max_lines: i64) -> Result<Self, String> {
             let model_str = artifact
                 .model_path
                 .to_str()
@@ -877,5 +712,42 @@ mod tests {
         let blank_rgba = vec![255u8; 160 * 64 * 4];
         let res = plugin.recognize(RSlice::from_slice(&blank_rgba), 160, 64);
         assert!(res.is_ok(), "OneOCR blank image should succeed: {:?}", res.err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_one_ocr_resolve_artifact_from_config_paths_and_dir() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("visiglot_one_ocr_cfg_{nanos}"));
+        let subdir = root.join("SnippingTool");
+        std::fs::create_dir_all(&subdir).unwrap();
+        let dll = subdir.join("oneocr.dll");
+        let model = subdir.join("oneocr.onemodel");
+        std::fs::write(&dll, b"MZ").unwrap();
+        std::fs::write(&model, b"MODEL").unwrap();
+
+        let cfg_explicit = OneOcrConfig {
+            one_ocr_dll_path: dll.to_string_lossy().to_string(),
+            one_ocr_model_path: String::new(),
+            ..Default::default()
+        };
+        let art_explicit = win_impl::resolve_artifact(&cfg_explicit).expect("explicit dll path");
+        assert_eq!(art_explicit.package_id, "custom_paths");
+        assert_eq!(art_explicit.dll_path, dll);
+        assert_eq!(art_explicit.model_path, model);
+
+        let cfg_dir = OneOcrConfig {
+            one_ocr_models_dir: root.to_string_lossy().to_string(),
+            ..Default::default()
+        };
+        let art_dir = win_impl::resolve_artifact(&cfg_dir).expect("custom models dir");
+        assert_eq!(art_dir.package_id, "custom_dir");
+        assert_eq!(art_dir.dll_path, dll);
+        assert_eq!(art_dir.model_path, model);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
