@@ -505,6 +505,57 @@ export function matchOcrLinesToBlocks(
   };
 }
 
+export interface OcrSceneBlockEvaluation<TBlock extends GtBlockLike> {
+  block: TBlock;
+  accuracy: number;
+  unionRect: Rect | null;
+}
+
+/**
+ * Evaluates all Ground-Truth blocks of a measured OCR scene using bounding-box
+ * aggregation (`matchOcrLinesToBlocks`) when line boxes exist, or plain-text line
+ * matching fallback for text-only engines, returning CER-derived accuracy per block.
+ */
+export function evaluateOcrSceneBlocks<TBlock extends GtBlockLike>(
+  blocks: readonly TBlock[],
+  rawScene: {
+    lines?: readonly OcrLineLike[] | null;
+    recognizedText?: string | null;
+  },
+  findPlainTextAccuracy: (
+    sourceText: string,
+    plainLines: string[],
+    fullText: string
+  ) => number
+): OcrSceneBlockEvaluation<TBlock>[] {
+  const lines = Array.isArray(rawScene.lines) ? rawScene.lines : [];
+  const hasBoxes = lines.length > 0;
+  const matchReport = hasBoxes ? matchOcrLinesToBlocks(blocks, lines) : null;
+  const recognizedText = rawScene.recognizedText || '';
+  const plainLines = !hasBoxes
+    ? recognizedText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    : [];
+  const hasPlainText = recognizedText.trim().length > 0;
+
+  return blocks.map((block) => {
+    let accuracy = 0;
+    let unionRect: Rect | null = null;
+    if (matchReport) {
+      const agg = matchReport.matchesByBlockId[block.id];
+      if (agg?.unionRect) {
+        accuracy = Math.max(0, 100 - computeCer(agg.recognizedText, block.sourceText));
+        unionRect = agg.unionRect;
+      }
+    } else if (hasPlainText) {
+      accuracy = findPlainTextAccuracy(block.sourceText, plainLines, recognizedText);
+    }
+    return { block, accuracy, unionRect };
+  });
+}
+
 /**
  * Resolves the real OCR language parameter for a scene so mixed/CJK scenes
  * (e.g. `scene_manga_bubbles` containing `ja` and `zh`) use `'auto'` instead

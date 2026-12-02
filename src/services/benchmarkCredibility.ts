@@ -4,6 +4,7 @@ import {
   cleanOcrTextVisiglot,
   computeLineAlignmentPct,
   detectPolarityMismatch,
+  evaluateOcrSceneBlocks,
   matchOcrLinesToBlocks,
   matchesTermBoundary,
   parseSubtitleChunkResponse,
@@ -1153,41 +1154,15 @@ export function evaluateRealWorldOcrSceneScores(
     if (!raw || !raw.success) continue;
     testedCount++;
 
-    const lines = Array.isArray(raw.lines) ? raw.lines : [];
-    const hasBoxes = lines.length > 0;
-    const matchReport = hasBoxes
-      ? matchOcrLinesToBlocks(
-          scene.blocks.map((b) => ({
-            id: b.id,
-            sourceText: b.sourceText,
-            lang: b.lang,
-            tightBounds: b.tightBounds,
-            safeBounds: b.safeBounds,
-            lineCount: b.lineCount,
-          })),
-          lines
-        )
-      : null;
-
-    const plainLines = !hasBoxes
-      ? (raw.recognizedText || '')
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-      : [];
-
-    for (const blk of scene.blocks) {
+    for (const { block: blk, accuracy: acc, unionRect } of evaluateOcrSceneBlocks(
+      scene.blocks,
+      raw,
+      deps.findPlainAcc
+    )) {
       totalBlocksCount++;
-      let acc = 0;
-      if (matchReport) {
-        const agg = matchReport.matchesByBlockId[blk.id];
-        if (agg && agg.unionRect) {
-          acc = Math.max(0, 100 - computeCer(agg.recognizedText, blk.sourceText));
-          boxedCount++;
-          iouSum += deps.computeIoU(agg.unionRect, blk.tightBounds);
-        }
-      } else if ((raw.recognizedText || '').trim().length > 0) {
-        acc = deps.findPlainAcc(blk.sourceText, plainLines, raw.recognizedText);
+      if (unionRect) {
+        boxedCount++;
+        iouSum += deps.computeIoU(unionRect, blk.tightBounds);
       }
       totalAccSum += acc;
     }

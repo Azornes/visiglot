@@ -9,6 +9,7 @@ import {
   cleanOcrTextVisiglot,
   hasUiIconContamination,
   matchOcrLinesToBlocks,
+  evaluateOcrSceneBlocks,
   resolveSceneOcrLang,
   computeOcrCoverageAdjustedScore,
   evaluateSubtitleChunkBatch,
@@ -510,6 +511,64 @@ test('computeLineAlignmentPct and computeHybridStageSpeedScore cover threshold b
   assert.equal(computeHybridStageSpeedScore(600), 85);
   assert.equal(computeHybridStageSpeedScore(1500), 61);
   assert.equal(computeHybridStageSpeedScore(10000), 35);
+});
+
+test('evaluateOcrSceneBlocks scores boxed OCR lines and falls back to plain-text accuracy', () => {
+  const blocks: GtBlockLike[] = [
+    {
+      id: 'b1',
+      sourceText: 'Start Game',
+      lang: 'en',
+      tightBounds: { x: 10, y: 10, w: 100, h: 30 },
+      safeBounds: { x: 8, y: 8, w: 104, h: 34 },
+      lineCount: 1,
+    },
+    {
+      id: 'b2',
+      sourceText: 'Options',
+      lang: 'en',
+      tightBounds: { x: 10, y: 60, w: 80, h: 25 },
+      safeBounds: { x: 8, y: 58, w: 84, h: 29 },
+      lineCount: 1,
+    },
+  ];
+
+  const boxedEval = evaluateOcrSceneBlocks(
+    blocks,
+    {
+      recognizedText: 'Start Game',
+      lines: [{ text: 'Start Game', x: 12, y: 12, width: 96, height: 26 }],
+    },
+    () => 0
+  );
+  assert.equal(boxedEval.length, 2);
+  assert.equal(boxedEval[0].accuracy, 100);
+  assert.ok(boxedEval[0].unionRect !== null);
+  assert.equal(boxedEval[1].accuracy, 0);
+  assert.equal(boxedEval[1].unionRect, null);
+
+  const plainEval = evaluateOcrSceneBlocks(
+    blocks,
+    {
+      recognizedText: 'Start Game\nOptions',
+      lines: [],
+    },
+    (source, lines) => (lines.includes(source) ? 95 : 0)
+  );
+  assert.deepEqual(
+    plainEval.map((e) => ({ id: e.block.id, accuracy: e.accuracy, unionRect: e.unionRect })),
+    [
+      { id: 'b1', accuracy: 95, unionRect: null },
+      { id: 'b2', accuracy: 95, unionRect: null },
+    ]
+  );
+
+  const emptyPlainEval = evaluateOcrSceneBlocks(
+    blocks,
+    { recognizedText: '   ', lines: [] },
+    () => 99
+  );
+  assert.deepEqual(emptyPlainEval.map((e) => e.accuracy), [0, 0]);
 });
 
 
