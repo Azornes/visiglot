@@ -5,6 +5,7 @@ import type { AppSettings } from '../../../types';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { EngineIcon } from '../../common/EngineIcons';
 import { getOcrDisplayName, canonicalizeOcrId } from '../../../utils/engineCategories';
+import { syncOcrSettingsForMultiEngines } from '../../../utils/settings';
 import type { OcrModelConfig } from '../../../utils/pluginSchemas';
 import { logger } from '../../../services/logger';
 import { api } from '../../../api/tauri';
@@ -138,18 +139,7 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
                 setSelectedMultiOcrEngines(clamped);
                 onUpdateSettings({
                   ...settings,
-                  ocr: {
-                    ...settings.ocr,
-                    selected_multi_engines: clamped,
-                    windows_local: clamped.includes('windows_ocr'),
-                    one_ocr: clamped.includes('one_ocr'),
-                    google_free: clamped.includes('google_free'),
-                    tesseract: clamped.includes('tesseract'),
-                    rapid_ocr: clamped.includes('rapid_ocr'),
-                    mirage_ocr: clamped.includes('mirage_ocr'),
-                    baidu: clamped.includes('baidu'),
-                    capture2text: clamped.includes('capture2text'),
-                  },
+                  ocr: syncOcrSettingsForMultiEngines(settings.ocr, clamped),
                 });
               }}
               groups={ocrGroups}

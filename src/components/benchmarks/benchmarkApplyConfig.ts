@@ -1,4 +1,5 @@
 import type { AppSettings } from '../../types';
+import { syncOcrSettingsForSingleEngine } from '../../utils/settings.ts';
 
 export interface ResolvedBenchmarkOcrSelection {
   activeOcr: string;
@@ -55,18 +56,8 @@ export function applyOcrBenchmarkSelection(
   return {
     ...settings,
     ocr: {
-      ...settings.ocr,
-      active_engine: activeOcr,
+      ...syncOcrSettingsForSingleEngine(settings.ocr, activeOcr),
       pp_ocrv6_tier: ppocrTier,
-      windows_local: activeOcr === 'windows_ocr',
-      google_free: activeOcr === 'google_free',
-      tesseract: activeOcr === 'tesseract',
-      rapid_ocr: activeOcr === 'rapid_ocr',
-      mirage_ocr: activeOcr === 'mirage_ocr',
-      pp_ocrv6: activeOcr === 'pp_ocrv6',
-      pp_doclayout: activeOcr === 'pp_doclayout',
-      baidu: activeOcr === 'baidu',
-      capture2text: activeOcr === 'capture2text',
     },
   };
 }

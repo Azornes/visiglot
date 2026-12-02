@@ -14,6 +14,8 @@ import {
   resetLlmProviderToDefault,
   extractLlmProfile,
   DEFAULT_LLM_PROVIDER_PROFILES,
+  syncOcrSettingsForSingleEngine,
+  syncOcrSettingsForMultiEngines,
   type SettingsStorageLike,
 } from './settings.ts';
 import type { AppSettings } from '../types/index.ts';
@@ -396,5 +398,64 @@ test('createDefaultAppSettings includes tray, autostart, recording history, soun
   assert.equal(defaults.speech.sound_theme, 'builtin');
   assert.equal(defaults.speech.sound_custom_start_path, '');
   assert.equal(defaults.speech.sound_custom_stop_path, '');
+});
+
+test('syncOcrSettingsForSingleEngine synchronizes active_engine and all 10 boolean flags immutably', () => {
+  const base = createDefaultAppSettings({
+    ocr: {
+      active_engine: 'windows_ocr',
+      windows_local: true,
+      google_free: true,
+      one_ocr: true,
+      pp_ocrv6: false,
+      pp_doclayout: false,
+    },
+  });
+
+  const next = syncOcrSettingsForSingleEngine(base.ocr, 'one_ocr');
+  assert.equal(base.ocr.windows_local, true);
+  assert.equal(next.active_engine, 'one_ocr');
+  assert.equal(next.one_ocr, true);
+  assert.equal(next.windows_local, false);
+  assert.equal(next.google_free, false);
+  assert.equal(next.tesseract, false);
+  assert.equal(next.rapid_ocr, false);
+  assert.equal(next.mirage_ocr, false);
+  assert.equal(next.pp_ocrv6, false);
+  assert.equal(next.pp_doclayout, false);
+  assert.equal(next.baidu, false);
+  assert.equal(next.capture2text, false);
+
+  const ppNext = syncOcrSettingsForSingleEngine(next, 'pp_ocrv6:medium');
+  assert.equal(ppNext.active_engine, 'pp_ocrv6:medium');
+  assert.equal(ppNext.pp_ocrv6, true);
+  assert.equal(ppNext.one_ocr, false);
+});
+
+test('syncOcrSettingsForMultiEngines synchronizes selected_multi_engines including pp_ocrv6, pp_doclayout, and one_ocr', () => {
+  const base = createDefaultAppSettings();
+  const next = syncOcrSettingsForMultiEngines(base.ocr, [
+    'one_ocr',
+    'pp_ocrv6',
+    'pp_doclayout',
+    'capture2text',
+  ]);
+
+  assert.deepEqual(next.selected_multi_engines, [
+    'one_ocr',
+    'pp_ocrv6',
+    'pp_doclayout',
+    'capture2text',
+  ]);
+  assert.equal(next.one_ocr, true);
+  assert.equal(next.pp_ocrv6, true);
+  assert.equal(next.pp_doclayout, true);
+  assert.equal(next.capture2text, true);
+  assert.equal(next.windows_local, false);
+  assert.equal(next.google_free, false);
+  assert.equal(next.tesseract, false);
+  assert.equal(next.rapid_ocr, false);
+  assert.equal(next.mirage_ocr, false);
+  assert.equal(next.baidu, false);
 });
 
