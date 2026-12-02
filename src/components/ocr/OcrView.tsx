@@ -2,13 +2,9 @@ import { useTranslation } from '../../i18n';
 import { memo, Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
-  Copy,
   Check,
-  Trash2,
-  Volume2,
   ArrowRightLeft,
   Sparkles,
-  Plus,
   Gamepad2,
   Layers,
   Crop,
@@ -59,6 +55,7 @@ import {
   getOcrDisplayName,
   buildTranslationSelectGroups,
   buildOcrSelectGroups,
+  buildQuickTranslatorOptions,
   canonicalizeOcrId,
   isTranslationProviderReady,
 } from '../../utils/engineCategories';
@@ -74,7 +71,8 @@ import {
   mapMultiOcrToGridItems,
   mapMultiTranslationToGridItems,
 } from '../../utils/multiResults';
-import { CopyButton } from '../../shared-ui';
+import { EditorPanelControls } from './EditorPanelControls';
+import { MultiEngineChipBar } from './MultiEngineChipBar';
 import { MiddleCardOcr } from './middleCards/MiddleCardOcr';
 import { useClipboard } from '../../shared-ui';
 import { writeTextToClipboard } from '../../shared-ui';
@@ -1507,177 +1505,88 @@ export const OcrView = memo(({
             </div>
 
             <div className="flex flex-wrap items-center gap-1">
-              {/* Multi-Engine OCR Toggle Button */}
-              <button
-                type="button"
-                data-testid="ocr-panel-mode-toggle"
-                onClick={() => handleToggleMultiOcr(!isMultiOcr)}
-                className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs ${isMultiOcr ? 'active' : ''}`}
-                style={isMultiOcr ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
-                title={t('tooltips.toggleMultiEngine')}
-              >
-                <Layers size={12} />
-                <span>{isMultiOcr ? t('ocr.modeMultiEngine') : t('ocr.modeSingle')}</span>
-              </button>
-
-              <div className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
-
-              {/* Typography controls */}
-              <button
-                type="button"
-                onClick={() => setFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
-                disabled={fontSize === 'sm'}
-                className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title={t('tooltips.decreaseFontSize')}
-              >
-                A⁻
-              </button>
-              <button
-                type="button"
-                onClick={() => setFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
-                disabled={fontSize === 'lg'}
-                className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title={t('tooltips.increaseFontSize')}
-              >
-                A⁺
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsMono((m) => !m)}
-                className={`font-toggle-btn px-1.5 py-0.5 text-xs ${isMono ? 'active' : ''}`}
-                title={isMono ? t('tooltips.fontSans') : t('tooltips.fontMono')}
-              >
-                {isMono ? 'Mono' : 'Sans'}
-              </button>
-
-              <div className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
-
-              {/* Swap texts button */}
-              {(ocrText || translatedText) && (
-                <button
-                  type="button"
-                  onClick={handleSwapTexts}
-                  className="icon-btn icon-btn-sm icon-btn-accent"
-                  title={t('tooltips.swapTexts')}
-                >
-                  <ArrowRightLeft size={12} color="var(--accent)" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={toggleVoiceRecording}
-                className={`icon-btn icon-btn-sm ${isRecording || isContinuousVadActive ? 'icon-btn-danger active animate-pulse' : 'icon-btn-danger'}`}
-                title={
-                  isRecording
-                    ? t('tooltips.stopRecording')
-                    : isContinuousVadActive
-                    ? t('ocr.actionStopVad')
-                    : t('tooltips.startRecording')
-                }
-              >
-                {isRecording || isContinuousVadActive ? (
-                  <MicOff size={12} color="var(--c-errored)" />
-                ) : (
-                  <Mic size={12} />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => speakText(ocrText, settings.translation.source_language, settings.tts)}
-                disabled={!ocrText.trim()}
-                className="icon-btn icon-btn-sm icon-btn-info"
-                title={t('tooltips.readAloud')}
-              >
-                <Volume2 size={12} />
-              </button>
-
-              <CopyButton
+              <EditorPanelControls
+                isMulti={isMultiOcr}
+                onToggleMulti={() => handleToggleMultiOcr(!isMultiOcr)}
+                multiTestId="ocr-panel-mode-toggle"
+                fontSize={fontSize}
+                onChangeFontSize={setFontSize}
+                isMono={isMono}
+                onToggleMono={() => setIsMono((m) => !m)}
                 text={ocrText}
-                disabled={!ocrText.trim()}
-                size={12}
-                className="icon-btn icon-btn-sm icon-btn-success"
-                title={t('tooltips.copyToClipboard')}
-              >
-                {(copied) =>
-                  copied ? (
-                    <span className="copied-badge">
-                      <Check size={10} /> {t('common.copied')}
-                    </span>
-                  ) : (
-                    <Copy size={12} />
-                  )
-                }
-              </CopyButton>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!ocrText) return;
-                  try {
-                    const cleaned = await api.cleanText(ocrText, settings.ocr.text_clean);
-                    setOcrText(cleaned);
-                    setStatusMessage(t('ocr.statusTextCleaned'));
-                  } catch (err) {
-                    console.error('Failed to clean text:', err);
-                  }
-                }}
-                disabled={!ocrText}
-                className="icon-btn icon-btn-sm icon-btn-accent"
-                title={t('tooltips.cleanTextFilters')}
-              >
-                <Sparkles size={12} color="var(--accent)" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
+                onSpeak={() => speakText(ocrText, settings.translation.source_language, settings.tts)}
+                onClear={() => {
                   setOcrText('');
                   setMultiOcrResults([]);
                 }}
-                disabled={!ocrText && multiOcrResults.length === 0}
-                className="icon-btn icon-btn-sm icon-btn-danger"
-                title={t('tooltips.clearOcrText')}
-              >
-                <Trash2 size={12} />
-              </button>
+                clearDisabled={!ocrText && multiOcrResults.length === 0}
+                clearTitle={t('tooltips.clearOcrText')}
+                beforeActionControls={
+                  <>
+                    {(ocrText || translatedText) && (
+                      <button
+                        type="button"
+                        onClick={handleSwapTexts}
+                        className="icon-btn icon-btn-sm icon-btn-accent"
+                        title={t('tooltips.swapTexts')}
+                      >
+                        <ArrowRightLeft size={12} color="var(--accent)" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleVoiceRecording}
+                      className={`icon-btn icon-btn-sm ${isRecording || isContinuousVadActive ? 'icon-btn-danger active animate-pulse' : 'icon-btn-danger'}`}
+                      title={
+                        isRecording
+                          ? t('tooltips.stopRecording')
+                          : isContinuousVadActive
+                          ? t('ocr.actionStopVad')
+                          : t('tooltips.startRecording')
+                      }
+                    >
+                      {isRecording || isContinuousVadActive ? (
+                        <MicOff size={12} color="var(--c-errored)" />
+                      ) : (
+                        <Mic size={12} />
+                      )}
+                    </button>
+                  </>
+                }
+                betweenCopyAndClearControls={
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!ocrText) return;
+                      try {
+                        const cleaned = await api.cleanText(ocrText, settings.ocr.text_clean);
+                        setOcrText(cleaned);
+                        setStatusMessage(t('ocr.statusTextCleaned'));
+                      } catch (err) {
+                        console.error('Failed to clean text:', err);
+                      }
+                    }}
+                    disabled={!ocrText}
+                    className="icon-btn icon-btn-sm icon-btn-accent"
+                    title={t('tooltips.cleanTextFilters')}
+                  >
+                    <Sparkles size={12} color="var(--accent)" />
+                  </button>
+                }
+              />
             </div>
           </div>
 
           {/* Multi-Engine OCR Selector Bar */}
           {isMultiOcr && (
-            <div
-              data-testid="ocr-multi-selector-bar"
-              className="px-3 py-1.5 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1 text-[11px]"
-            >
-              <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
-                <Layers size={11} color="var(--accent)" />{' '}
-                {t('ocr.multiOcrBarLabel', { count: selectedMultiOcrEngines.length })}
-              </span>
-              {availableOcrEngines.map((p) => {
-                const isSelected = selectedMultiOcrEngines.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => toggleMultiOcrEngine(p.id)}
-                    className={`px-1.5 py-0.2 rounded text-[10.5px] font-medium transition-all inline-flex items-center gap-1 ${
-                      isSelected
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
-                        : 'bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
-                    }`}
-                  >
-                    {isSelected ? (
-                      <Check size={11} className="shrink-0" />
-                    ) : (
-                      <Plus size={11} className="shrink-0" />
-                    )}
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <MultiEngineChipBar
+              testId="ocr-multi-selector-bar"
+              label={t('ocr.multiOcrBarLabel', { count: selectedMultiOcrEngines.length })}
+              items={availableOcrEngines}
+              selectedIds={selectedMultiOcrEngines}
+              onToggle={toggleMultiOcrEngine}
+            />
           )}
 
           <div className="relative p-3 flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-auto">
@@ -1949,137 +1858,41 @@ export const OcrView = memo(({
                 </button>
               )}
 
-              {/* Multi-Engine Toggle Button */}
-              <button
-                type="button"
-                data-testid="trans-mode-multi"
-                onClick={() => setIsMultiEngine(!isMultiEngine)}
-                className={`font-toggle-btn flex items-center gap-1 px-1.5 py-0.5 text-xs whitespace-nowrap shrink-0 ${isMultiEngine ? 'active' : ''}`}
-                style={isMultiEngine ? { background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' } : undefined}
-                title={t('tooltips.toggleMultiEngine')}
-              >
-                <Layers size={12} className="shrink-0" />
-                <span>{isMultiEngine ? t('ocr.modeMultiEngine') : t('ocr.modeSingle')}</span>
-              </button>
-
-              <div className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
-
-              {/* Typography controls */}
-              <button
-                type="button"
-                onClick={() => setFontSize((f) => (f === 'lg' ? 'base' : 'sm'))}
-                disabled={fontSize === 'sm'}
-                className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title={t('tooltips.decreaseFontSize')}
-              >
-                A⁻
-              </button>
-              <button
-                type="button"
-                onClick={() => setFontSize((f) => (f === 'sm' ? 'base' : 'lg'))}
-                disabled={fontSize === 'lg'}
-                className="font-toggle-btn px-1.5 py-0.5 text-xs"
-                title={t('tooltips.increaseFontSize')}
-              >
-                A⁺
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsMono((m) => !m)}
-                className={`font-toggle-btn px-1.5 py-0.5 text-xs ${isMono ? 'active' : ''}`}
-                title={isMono ? t('tooltips.fontSans') : t('tooltips.fontMono')}
-              >
-                {isMono ? 'Mono' : 'Sans'}
-              </button>
-
-              <div className="w-px h-3.5 bg-[var(--border)] mx-0.5" />
-
-              <button
-                type="button"
-                onClick={() => speakText(translatedText, settings.translation.target_language, settings.tts)}
-                disabled={!translatedText.trim()}
-                className="icon-btn icon-btn-sm icon-btn-info"
-                title={t('tooltips.readAloud')}
-              >
-                <Volume2 size={12} />
-              </button>
-
-              <CopyButton
+              <EditorPanelControls
+                isMulti={isMultiEngine}
+                onToggleMulti={() => setIsMultiEngine(!isMultiEngine)}
+                multiTestId="trans-mode-multi"
+                multiButtonExtraClassName="whitespace-nowrap shrink-0"
+                fontSize={fontSize}
+                onChangeFontSize={setFontSize}
+                isMono={isMono}
+                onToggleMono={() => setIsMono((m) => !m)}
                 text={translatedText}
-                disabled={!translatedText.trim()}
-                size={12}
-                className="icon-btn icon-btn-sm icon-btn-success"
-                title={t('tooltips.copyToClipboard')}
-              >
-                {(copied) =>
-                  copied ? (
-                    <span className="copied-badge">
-                      <Check size={10} /> {t('common.copied')}
-                    </span>
-                  ) : (
-                    <Copy size={12} />
-                  )
-                }
-              </CopyButton>
-
-              <button
-                type="button"
-                onClick={() => {
+                onSpeak={() => speakText(translatedText, settings.translation.target_language, settings.tts)}
+                onClear={() => {
                   setTranslatedText('');
                   setMultiResults([]);
                 }}
-                disabled={!translatedText && multiResults.length === 0}
-                className="icon-btn icon-btn-sm icon-btn-danger"
-                title={t('tooltips.clearTranslatedText')}
-              >
-                <Trash2 size={12} />
-              </button>
+                clearDisabled={!translatedText && multiResults.length === 0}
+                clearTitle={t('tooltips.clearTranslatedText')}
+              />
             </div>
           </div>
 
           {/* Multi-Engine Selector Bar */}
-          {isMultiEngine && (
-            <div
-              data-testid="multi-translator-selector-bar"
-              className="px-3 py-1.5 bg-[var(--bg-card)] border-b border-[var(--border)] flex flex-wrap items-center gap-1 text-[11px]"
-            >
-              <span className="text-[var(--fg-dim)] font-medium mr-1 flex items-center gap-1">
-                <Layers size={11} color="var(--accent)" />{' '}
-                {t('ocr.multiTranslatorBarLabel', { count: selectedMultiProviders.length })}
-              </span>
-              {[
-                { id: 'GoogleFree', label: 'Google Free' },
-                { id: 'DeepL', label: 'DeepL' },
-                { id: 'OpenAI', label: 'OpenAI' },
-                ...dynamicTranslators
-                  .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
-                  .map((d) => ({ id: `dynamic:${d.id}`, label: d.name })),
-              ].map((p) => {
-                const isSelected = selectedMultiProviders.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    data-testid={`multi-trans-chip-${p.id}`}
-                    aria-pressed={isSelected}
-                    onClick={() => toggleMultiProvider(p.id)}
-                    className={`px-1.5 py-0.2 rounded text-[10.5px] font-medium transition-all inline-flex items-center gap-1 ${
-                      isSelected
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
-                        : 'bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
-                    }`}
-                  >
-                    {isSelected ? (
-                      <Check size={11} className="shrink-0" />
-                    ) : (
-                      <Plus size={11} className="shrink-0" />
-                    )}
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {isMultiEngine && (() => {
+            const quickTranslators = buildQuickTranslatorOptions(dynamicTranslators);
+            return (
+              <MultiEngineChipBar
+                testId="multi-translator-selector-bar"
+                chipTestIdPrefix="multi-trans-chip"
+                label={t('ocr.multiTranslatorBarLabel', { count: selectedMultiProviders.length })}
+                items={[...quickTranslators.builtIn, ...quickTranslators.dynamic]}
+                selectedIds={selectedMultiProviders}
+                onToggle={toggleMultiProvider}
+              />
+            );
+          })()}
 
           <div className="relative p-3 flex-1 flex flex-col min-h-0 bg-[var(--bg)] overflow-auto">
             {isMultiEngine ? (

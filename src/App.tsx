@@ -20,7 +20,7 @@ import {
   Search,
 } from 'lucide-react';
 import type { AppSettings, ClipboardCapturedPayload, GlossaryEntry, HistoryItem } from './types';
-import { upsertGlossaryEntry, type QuickGlossaryDraft } from './utils/glossary';
+import { applyGlossaryUpsertToSettings, type QuickGlossaryDraft } from './utils/glossary';
 import {
   MAX_PERSISTENT_HISTORY_ITEMS,
   clearPersistentHistory,
@@ -672,19 +672,11 @@ export function App() {
   const handleQuickAddGlossary = useCallback(
     (draft: QuickGlossaryDraft): GlossaryEntry[] | null => {
       const currentSettings = settingsRef.current;
-      const result = upsertGlossaryEntry(currentSettings.translation.glossary_entries, draft);
+      const result = applyGlossaryUpsertToSettings(currentSettings, draft);
       if (!result) return null;
 
-      const updatedSettings: AppSettings = {
-        ...currentSettings,
-        translation: {
-          ...currentSettings.translation,
-          glossary_enabled: true,
-          glossary_entries: result.entries,
-        },
-      };
-      setSettings(updatedSettings);
-      api.saveSettings(updatedSettings).catch((err) => {
+      setSettings(result.settings);
+      api.saveSettings(result.settings).catch((err) => {
         logger.error('Glossary', 'Failed to save quick glossary entry', err);
       });
       showToast(

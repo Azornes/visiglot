@@ -13,6 +13,7 @@ import {
   getPluginExecutionMethod,
   isLocalLlmEndpoint,
   isTranslationProviderReady,
+  buildQuickTranslatorOptions,
 } from './engineCategories.ts';
 import { getTranslatorInfo, normalizeTranslatorId, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
 import { changeLanguage, DEFAULT_LOCALE } from '../i18n/index.ts';
@@ -864,4 +865,22 @@ test('isTranslationProviderReady checks API keys, local LLM endpoints, and disab
     isTranslationProviderReady('dynamic:my_ext', { disabledPlugins: ['my_ext'] }),
     false
   );
+});
+
+test('buildQuickTranslatorOptions builds built-in translators and enabled non-template dynamic plugins', () => {
+  const result = buildQuickTranslatorOptions(
+    [
+      { id: 'papago', name: 'Papago', enabled: true, version: '1.0', has_ocr: false, has_translator: true, path: 'papago.js' },
+      { id: 'disabled_ext', name: 'Disabled', enabled: false, version: '1.0', has_ocr: false, has_translator: true, path: 'd.js' },
+      { id: 'example-template', name: 'Template', enabled: true, version: '1.0', has_ocr: false, has_translator: true, path: 't.js' },
+    ],
+    { openAiLabel: 'OpenAI (LLM)' }
+  );
+
+  assert.deepEqual(result.builtIn, [
+    { id: 'GoogleFree', label: 'Google Free' },
+    { id: 'DeepL', label: 'DeepL' },
+    { id: 'OpenAI', label: 'OpenAI (LLM)' },
+  ]);
+  assert.deepEqual(result.dynamic, [{ id: 'dynamic:papago', label: 'Papago' }]);
 });

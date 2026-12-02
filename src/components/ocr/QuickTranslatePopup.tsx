@@ -17,7 +17,8 @@ import { logger } from '../../services/logger';
 import { writeTextToClipboard } from '../../shared-ui';
 import { CopyButton } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
-import { upsertGlossaryEntry } from '../../utils/glossary';
+import { applyGlossaryUpsertToSettings } from '../../utils/glossary';
+import { buildQuickTranslatorOptions } from '../../utils/engineCategories';
 import { executeConfiguredTranslation } from '../../utils/translationTextPipeline';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
@@ -150,19 +151,12 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
     if (!glossarySource.trim() || !glossaryTarget.trim()) return;
     try {
       const latestSettings = await api.getSettings();
-      const result = upsertGlossaryEntry(latestSettings.translation.glossary_entries, {
+      const result = applyGlossaryUpsertToSettings(latestSettings, {
         source: glossarySource.trim(),
         target: glossaryTarget.trim(),
       });
       if (!result) return;
-      await api.saveSettings({
-        ...latestSettings,
-        translation: {
-          ...latestSettings.translation,
-          glossary_enabled: true,
-          glossary_entries: result.entries,
-        },
-      });
+      await api.saveSettings(result.settings);
       setShowGlossaryForm(false);
       setGlossarySaved(true);
       setTimeout(() => setGlossarySaved(false), 1800);
@@ -179,6 +173,9 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
   const srcLabel = normSrc === 'auto' ? 'Auto' : (srcFound ? srcFound.code.toUpperCase() : (settings.translation.source_language || '').toUpperCase());
   const tgtLabel = tgtFound ? tgtFound.code.toUpperCase() : (settings.translation.target_language || '').toUpperCase();
   const fullLanguageTitle = `${getLanguageDisplayName(settings.translation.source_language)} → ${getLanguageDisplayName(settings.translation.target_language)}`;
+  const quickTranslators = buildQuickTranslatorOptions(dynamicTranslators, {
+    openAiLabel: 'OpenAI (LLM)',
+  });
 
   return (
     <div
@@ -230,19 +227,19 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
             title={t('quickPopup.providerTitle', { defaultValue: 'Translation provider' })}
           >
             <optgroup label={t('quickPopup.builtInGroup', { defaultValue: 'Built-in' })}>
-              <option value="GoogleFree">Google Free</option>
-              <option value="DeepL">DeepL</option>
-              <option value="OpenAI">OpenAI (LLM)</option>
+              {quickTranslators.builtIn.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
             </optgroup>
-            {dynamicTranslators.length > 0 && (
+            {quickTranslators.dynamic.length > 0 && (
               <optgroup label={t('quickPopup.dynamicPluginsGroup', { defaultValue: 'Dynamic plugins' })}>
-                {dynamicTranslators
-                  .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
-                  .map((d) => (
-                    <option key={d.id} value={`dynamic:${d.id}`}>
-                      {d.name}
-                    </option>
-                  ))}
+                {quickTranslators.dynamic.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
               </optgroup>
             )}
           </select>
