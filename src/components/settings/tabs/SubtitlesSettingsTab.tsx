@@ -1,6 +1,10 @@
 import React from 'react';
 import { useTranslation } from '../../../i18n';
 import { SettingRow, SettingSection } from '../../../shared-ui';
+import {
+  normalizeSecondaryAlphaPercent,
+  normalizeSecondaryScalePercent,
+} from '../../../services/subtitleOperations';
 import type { AppSettings, DynamicExtensionInfo } from '../../../types';
 import { SubtitlesTestSection } from '../EngineTestSections';
 
@@ -22,24 +26,8 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const scalePercent = Math.min(
-    120,
-    Math.max(
-      40,
-      subtitles.secondary_scale > 0 && subtitles.secondary_scale <= 3
-        ? Math.round(subtitles.secondary_scale * 100)
-        : Math.round(subtitles.secondary_scale ?? 80)
-    )
-  );
-  const alphaPercent = Math.min(
-    90,
-    Math.max(
-      0,
-      subtitles.secondary_alpha > 0 && subtitles.secondary_alpha <= 1
-        ? Math.round(subtitles.secondary_alpha * 100)
-        : Math.round(subtitles.secondary_alpha ?? 50)
-    )
-  );
+  const scalePercent = normalizeSecondaryScalePercent(subtitles.secondary_scale);
+  const alphaPercent = normalizeSecondaryAlphaPercent(subtitles.secondary_alpha);
 
   return (
     <div className="space-y-6">

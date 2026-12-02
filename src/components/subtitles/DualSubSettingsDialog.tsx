@@ -4,6 +4,10 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
+import {
+  normalizeSecondaryAlphaPercent,
+  normalizeSecondaryScalePercent,
+} from '../../services/subtitleOperations';
 import type { SubtitleSettings } from '../../types';
 
 interface DualSubSettingsDialogProps {
@@ -32,8 +36,12 @@ export const DualSubSettingsDialog = ({
   const [useTranslated, setUseTranslated] = useState(true);
   const [mergeDual, setMergeDual] = useState(initialSettings.merge_dual_subs);
   const [secondaryOnTop, setSecondaryOnTop] = useState(initialSettings.secondary_on_top);
-  const [secondaryScale, setSecondaryScale] = useState(initialSettings.secondary_scale);
-  const [secondaryAlpha, setSecondaryAlpha] = useState(initialSettings.secondary_alpha);
+  const [secondaryScale, setSecondaryScale] = useState(() =>
+    normalizeSecondaryScalePercent(initialSettings.secondary_scale)
+  );
+  const [secondaryAlpha, setSecondaryAlpha] = useState(() =>
+    normalizeSecondaryAlphaPercent(initialSettings.secondary_alpha)
+  );
   const [lineCharLimit, setLineCharLimit] = useState(initialSettings.line_char_limit);
 
   const handleBrowseOutputPath = async () => {

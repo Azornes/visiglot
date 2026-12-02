@@ -703,4 +703,65 @@ export function insertSubtitleRow(
   return { entries: reindexed, insertedIndex: insertPos + 1 };
 }
 
+/**
+ * Returns true if a video subtitle track codec represents bitmap/graphic subtitles
+ * (PGS, DVD, VOB) that cannot be directly extracted as plain text SRT/ASS.
+ */
+export function isGraphicSubtitleCodec(codecName: string | undefined | null): boolean {
+  const lower = (codecName || '').toLowerCase();
+  return lower.includes('pgs') || lower.includes('dvd') || lower.includes('vob');
+}
+
+/**
+ * Normalizes `secondary_scale` (supporting both legacy 0..3 fractional factors and 40..120% integers).
+ */
+export function normalizeSecondaryScalePercent(raw: number | undefined): number {
+  const value =
+    typeof raw === 'number' && Number.isFinite(raw)
+      ? raw > 0 && raw <= 3
+        ? Math.round(raw * 100)
+        : Math.round(raw)
+      : 80;
+  return Math.min(120, Math.max(40, value));
+}
+
+/**
+ * Normalizes `secondary_alpha` (supporting both legacy 0..1 fractional factors and 0..90% integers).
+ */
+export function normalizeSecondaryAlphaPercent(raw: number | undefined): number {
+  const value =
+    typeof raw === 'number' && Number.isFinite(raw)
+      ? raw > 0 && raw <= 1
+        ? Math.round(raw * 100)
+        : Math.round(raw)
+      : 50;
+  return Math.min(90, Math.max(0, value));
+}
+
+/**
+ * Applies translated strings from a processed chunk back onto the full subtitle entries array.
+ */
+export function mergeSubtitleChunkTranslations(
+  entries: readonly SubtitleEntry[],
+  chunk: readonly SubtitleEntry[],
+  translations: readonly string[],
+  options?: { markEmptyAsTranslated?: boolean }
+): SubtitleEntry[] {
+  const markEmptyAsTranslated = options?.markEmptyAsTranslated ?? false;
+  const transMap = new Map<number, string>();
+  chunk.forEach((entry, i) => {
+    transMap.set(entry.index, translations[i] || '');
+  });
+
+  return entries.map((entry) => {
+    if (!transMap.has(entry.index)) return entry;
+    const text = transMap.get(entry.index) ?? '';
+    return {
+      ...entry,
+      translated_text: text,
+      is_translated: markEmptyAsTranslated ? true : text.trim().length > 0,
+    };
+  });
+}
+
 

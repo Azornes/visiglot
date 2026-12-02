@@ -36,6 +36,7 @@ import {
   categorizeDroppedFiles,
   createQueueItemsFromPaths,
   isDragEventWithFiles,
+  isGraphicSubtitleCodec,
   resolveSuggestedExportPath,
 } from '../../services/subtitleOperations';
 import {
@@ -646,11 +647,7 @@ export const SubtitleView = memo(({
       );
       const tracks = await api.listVideoSubtitleTracks(filePath);
       if (tracks.length === 1) {
-        const codecLower = (tracks[0].codec_name || '').toLowerCase();
-        const isGraphic =
-          codecLower.includes('pgs') ||
-          codecLower.includes('dvd') ||
-          codecLower.includes('vob');
+        const isGraphic = isGraphicSubtitleCodec(tracks[0].codec_name);
 
         if (!isGraphic) {
           const trackLabel =
