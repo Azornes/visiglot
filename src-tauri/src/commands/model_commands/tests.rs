@@ -128,7 +128,7 @@ fn test_resolve_engine_models_dir_aliases_and_fallback() {
     for sub in ["whistle", "tesseract", "capture2text"] {
         std::fs::create_dir_all(tmp_dir.join(sub)).unwrap();
     }
-    let sm = SettingsManager::new(tmp_dir.clone());
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
     sm.update(|s| {
         s.global_models_dir = tmp_dir.to_string_lossy().to_string();
     })
@@ -163,6 +163,94 @@ fn test_find_tesseract_and_capture2text_in_custom_dirs() {
     let found_c2t = find_capture2text_exe(&c2t_dir, None, false).expect("Should find Capture2Text_CLI.exe");
     assert!(found_c2t.ends_with("Capture2Text_CLI.exe"));
     assert!(!found_c2t.to_string_lossy().starts_with(r"\\?\"));
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_check_model_status_cactus_mirage_and_whistle() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_cactus_status_{}", uuid::Uuid::new_v4()));
+    let mirage_dir = tmp_dir.join("mirage");
+    let whistle_dir = tmp_dir.join("whistle");
+    std::fs::create_dir_all(&mirage_dir).unwrap();
+    std::fs::create_dir_all(&whistle_dir).unwrap();
+
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
+    sm.update(|s| {
+        s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+    })
+    .unwrap();
+
+    // Missing initially
+    let mirage_missing = status::check_model_status_impl("mirage_ocr".into(), "".into(), &sm).unwrap();
+    assert!(!mirage_missing.installed);
+    assert!(!mirage_missing.has_binary);
+    assert_eq!(mirage_missing.model_id, "mirage");
+    assert_eq!(mirage_missing.binary_name.as_deref(), Some("libcactus.dll"));
+
+    // Mirage installed with default files
+    std::fs::write(mirage_dir.join("mirage.cact"), b"cact-mirage").unwrap();
+    std::fs::write(mirage_dir.join("libcactus.dll"), b"dll").unwrap();
+    let mirage_ok = status::check_model_status_impl("mirage".into(), "".into(), &sm).unwrap();
+    assert!(mirage_ok.installed);
+    assert!(mirage_ok.has_binary);
+    assert_eq!(mirage_ok.total_size_bytes, 14);
+
+    // Whistle supports safetensors fallback in default dir
+    std::fs::write(whistle_dir.join("whistle.safetensors"), b"safe-whistle").unwrap();
+    std::fs::write(whistle_dir.join("libcactus.dll"), b"dll").unwrap();
+    let whistle_safe = status::check_model_status_impl("whistle_stt".into(), "".into(), &sm).unwrap();
+    assert!(whistle_safe.installed);
+    assert!(whistle_safe.has_binary);
+    assert_eq!(whistle_safe.model_id, "whistle");
+    assert_eq!(whistle_safe.total_size_bytes, 15);
+
+    // Custom explicit paths override defaults
+    let custom_model = tmp_dir.join("custom_whistle.cact");
+    let custom_dll = tmp_dir.join("custom_cactus.dll");
+    std::fs::write(&custom_model, b"123456").unwrap();
+    std::fs::write(&custom_dll, b"78").unwrap();
+    sm.update(|s| {
+        s.speech.whistle_model_path = custom_model.to_string_lossy().to_string();
+        s.speech.whistle_dll_path = custom_dll.to_string_lossy().to_string();
+    })
+    .unwrap();
+    let whistle_custom = status::check_model_status_impl("whistle".into(), "".into(), &sm).unwrap();
+    assert!(whistle_custom.installed);
+    assert_eq!(whistle_custom.total_size_bytes, 8);
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_check_model_status_rapid_ocr_and_pp_ocrv6() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_ppocr_status_{}", uuid::Uuid::new_v4()));
+    let rapid_dir = tmp_dir.join("rapid_ocr");
+    let pp_dir = tmp_dir.join("pp_ocrv6");
+    std::fs::create_dir_all(&rapid_dir).unwrap();
+    std::fs::create_dir_all(&pp_dir).unwrap();
+
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
+    sm.update(|s| {
+        s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+    })
+    .unwrap();
+
+    std::fs::write(rapid_dir.join("PP-OCRv6_det_small.onnx"), b"det").unwrap();
+    std::fs::write(rapid_dir.join("PP-OCRv6_rec_small.onnx"), b"rec").unwrap();
+    let rapid_ok = status::check_model_status_impl("rapid_ocr".into(), "".into(), &sm).unwrap();
+    assert!(rapid_ok.installed);
+    assert_eq!(rapid_ok.model_id, "ppocrv6-small");
+    assert_eq!(rapid_ok.total_size_bytes, 6);
+
+    // PP-OCRv6 supports alias naming and tiny dict
+    std::fs::write(pp_dir.join("ppocrv6_tiny_det.onnx"), b"tdet").unwrap();
+    std::fs::write(pp_dir.join("ppocrv6_tiny_rec.onnx"), b"trec").unwrap();
+    std::fs::write(pp_dir.join("ppocrv6_tiny_dict.txt"), b"dict").unwrap();
+    let pp_tiny = status::check_model_status_impl("pp_ocrv6".into(), "tiny".into(), &sm).unwrap();
+    assert!(pp_tiny.installed);
+    assert_eq!(pp_tiny.model_id, "tiny");
+    assert_eq!(pp_tiny.total_size_bytes, 12);
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
