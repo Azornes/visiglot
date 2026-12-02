@@ -8,11 +8,9 @@ pub fn get_configured_plugin_exe(
     legacy_path: &str,
 ) -> Option<PathBuf> {
     for pid in plugin_ids {
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(*pid)
-            && let Some(s) = map.get("executable_path").and_then(|v| v.as_str())
-        {
-            let p = PathBuf::from(s.trim());
-            if !s.trim().is_empty() && p.is_file() {
+        if let Some(raw_path) = app_settings.first_plugin_config_str(&[*pid], &["executable_path"]) {
+            let p = PathBuf::from(raw_path);
+            if p.is_file() {
                 return Some(p);
             }
         }
@@ -146,6 +144,18 @@ mod tests {
 
         let res = get_configured_plugin_exe(&app_settings, &["tesseract_ocr"], "");
         assert_eq!(res, Some(fake_exe.clone()));
+
+        // Falls through to second plugin_id when first points to a missing file
+        app_settings.plugin_configs.insert(
+            "tesseract_ocr".to_string(),
+            serde_json::json!({ "executable_path": tmp_dir.join("missing.exe").to_string_lossy() }),
+        );
+        app_settings.plugin_configs.insert(
+            "tesseract".to_string(),
+            serde_json::json!({ "executable_path": fake_exe.to_string_lossy() }),
+        );
+        let fallback_res = get_configured_plugin_exe(&app_settings, &["tesseract_ocr", "tesseract"], "");
+        assert_eq!(fallback_res, Some(fake_exe.clone()));
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

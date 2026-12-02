@@ -281,4 +281,24 @@ impl AppSettings {
 
         merged
     }
+
+    /// Returns the first non-empty trimmed string value found in `plugin_configs`
+    /// across ordered `plugin_ids` and `keys`.
+    pub fn first_plugin_config_str(&self, plugin_ids: &[&str], keys: &[&str]) -> Option<String> {
+        for pid in plugin_ids {
+            if let Some(serde_json::Value::Object(map)) = self.plugin_configs.get(*pid) {
+                for key in keys {
+                    if let Some(val) = map
+                        .get(*key)
+                        .and_then(|v| v.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        return Some(val.to_string());
+                    }
+                }
+            }
+        }
+        None
+    }
 }

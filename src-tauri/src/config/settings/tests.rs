@@ -164,3 +164,38 @@ fn test_app_settings_resolve_plugin_config_map_merges_aliases() {
     assert_eq!(merged_tr.get("model").and_then(|v| v.as_str()), Some("v2"));
     assert!(merged_tr.get("api_key").is_none());
 }
+
+#[test]
+fn test_app_settings_first_plugin_config_str() {
+    let mut app = AppSettings::default();
+    app.plugin_configs.insert(
+        "primary".to_string(),
+        serde_json::json!({
+            "models_dir": "   ",
+            "models_path": 123,
+            "model_dir": " C:\\Primary\\Models "
+        }),
+    );
+    app.plugin_configs.insert(
+        "fallback".to_string(),
+        serde_json::json!({
+            "models_dir": "C:\\Fallback\\Models"
+        }),
+    );
+
+    assert_eq!(
+        app.first_plugin_config_str(
+            &["primary", "fallback"],
+            &["models_dir", "models_path", "model_dir"]
+        ),
+        Some("C:\\Primary\\Models".to_string())
+    );
+    assert_eq!(
+        app.first_plugin_config_str(&["missing", "fallback"], &["models_dir", "model_dir"]),
+        Some("C:\\Fallback\\Models".to_string())
+    );
+    assert_eq!(
+        app.first_plugin_config_str(&["primary"], &["models_dir", "models_path"]),
+        None
+    );
+}
