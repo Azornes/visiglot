@@ -1,7 +1,7 @@
 import {
   computeOcrCoverageAdjustedScore,
   detectStubOrEchoTranslation,
-  matchOcrLinesToBlocks,
+  evaluateOcrSceneBlocks,
 } from '../benchmarkMetrics.ts';
 import {
   CROSS_LANG_TRANSLATION_SAMPLES,
@@ -23,7 +23,6 @@ import {
   type HeatmapMatrix,
   type HeatmapRow,
 } from '../benchmarkInsights.ts';
-import { computeCer } from './pureMetrics.ts';
 import { evaluateTranslationSample } from '../benchmarkScoring.ts';
 import { VISUAL_BENCHMARK_SCENES } from '../benchmarkCatalogData.ts';
 import type {
@@ -755,26 +754,11 @@ export function buildLanguageDomainHeatmapWithContext(
     for (const scene of VISUAL_BENCHMARK_SCENES) {
       const rs = raw?.scenes?.[scene.id];
       if (!rs?.success) continue;
-      const hasBoxes = Array.isArray(rs.lines) && rs.lines.length > 0;
-      const matchRep = hasBoxes ? matchOcrLinesToBlocks(scene.blocks, rs.lines) : null;
-      const plainLines = !hasBoxes
-        ? (rs.recognizedText || '')
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-        : [];
-
-      for (const gt of scene.blocks) {
-        let acc = 0;
-        if (matchRep) {
-          const agg = matchRep.matchesByBlockId[gt.id];
-          if (agg?.unionRect) {
-            acc = Math.max(0, 100 - computeCer(agg.recognizedText, gt.sourceText));
-          }
-        } else if (rs.recognizedText?.trim()) {
-          acc = ctx.findBestPlainTextAccuracy(gt.sourceText, plainLines, rs.recognizedText);
-        }
-
+      for (const { block: gt, accuracy: acc } of evaluateOcrSceneBlocks(
+        scene.blocks,
+        rs,
+        ctx.findBestPlainTextAccuracy
+      )) {
         if (gt.lang === 'en') buckets.en_hud.push(acc);
         if (gt.lang === 'ja') buckets.ja_manga.push(acc);
         if (gt.lang === 'zh' || gt.lang === 'ko') buckets.cjk_zhko.push(acc);
