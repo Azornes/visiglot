@@ -14,6 +14,10 @@ import {
   playDictationStopCue,
   playDictationSuccessCue,
 } from '../../utils/speechSoundCues';
+import {
+  finalizeVoiceTranscript,
+  type FinalizeVoiceTranscriptOptions,
+} from './voiceTranscriptFinalizer';
 import type { AppSettings } from '../../types';
 
 export interface UseOcrVoiceCaptureParams {
@@ -117,6 +121,23 @@ export function useOcrVoiceCapture({
     };
   }, [stopRecordingTimer]);
 
+  const finalizeTranscript = (options: FinalizeVoiceTranscriptOptions) =>
+    finalizeVoiceTranscript(
+      {
+        settings,
+        isHotkeyDictation: isDictationHotKeyTriggered.current,
+        setOcrText,
+        setStatusMessage,
+        runTranslation,
+        pasteText: (text) => api.pasteTextToActiveWindow(text),
+        playDictationSuccessCue,
+        playSuccessChime: () => soundEffects.playSuccessChime(),
+        playErrorTone: () => soundEffects.playErrorTone(),
+        emptyStatusMessage: t('ocr.voiceStatusNoText'),
+      },
+      options
+    );
+
   const stopVoiceRecording = async (customMessage?: string) => {
     void playDictationStopCue(settings);
     stopRecordingTimer();
@@ -177,41 +198,25 @@ export function useOcrVoiceCapture({
         return;
       }
 
-      const trimmed = res.transcript.trim();
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setStatusMessage(t('ocr.voiceStatusNoText'));
-        return;
-      }
-
-      playDictationSuccessCue(settings);
-      setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
       const recognizedSeconds =
         res.backend === 'native'
           ? ((res.durationMs ?? 0) / 1000).toFixed(1)
           : (res.durationSec ?? 0).toFixed(1);
-      setStatusMessage(
-        t('ocr.voiceStatusRecognized', {
-          seconds: recognizedSeconds,
-          preview: trimmed.substring(0, 35),
-        })
-      );
-
-      if (settings.speech?.auto_translate) {
-        await runTranslation(trimmed);
-      }
-
-      const shouldPaste = isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window;
-      if (shouldPaste) {
-        try {
-          await api.pasteTextToActiveWindow(trimmed);
-          setStatusMessage(
-            t('ocr.voiceStatusPastedActiveWindow', { preview: trimmed.substring(0, 30) })
-          );
-        } catch (pasteErr) {
-          console.warn('Auto-paste to active window failed:', pasteErr);
-        }
-      }
+      await finalizeTranscript({
+        rawText: res.transcript,
+        trim: true,
+        emptyBehavior: 'error',
+        joinMode: 'newline',
+        cueMode: 'dictation-setting',
+        statusMessage: (text) =>
+          t('ocr.voiceStatusRecognized', {
+            seconds: recognizedSeconds,
+            preview: text.substring(0, 35),
+          }),
+        autoPasteMode: 'hotkey-or-setting',
+        pastedStatusMessage: (text) =>
+          t('ocr.voiceStatusPastedActiveWindow', { preview: text.substring(0, 30) }),
+      });
     } catch (err: unknown) {
       soundEffects.playErrorTone();
       setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
@@ -293,14 +298,14 @@ export function useOcrVoiceCapture({
           } else if (payload.type === 'interim' && payload.text) {
             setStatusMessage(t('ocr.voiceStatusChromeLive', { text: payload.text }));
           } else if (payload.type === 'final' && payload.text) {
-            soundEffects.playSuccessChime();
-            setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
-            if (settings.speech?.auto_translate) {
-              await runTranslation(payload.text);
-            }
-            if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
-              api.pasteTextToActiveWindow(payload.text).catch(console.warn);
-            }
+            await finalizeTranscript({
+              rawText: payload.text,
+              trim: false,
+              emptyBehavior: 'ignore',
+              joinMode: 'space',
+              cueMode: 'success-chime',
+              autoPasteMode: 'hotkey-or-setting',
+            });
           } else if (payload.type === 'error') {
             soundEffects.playErrorTone();
             setStatusMessage(
@@ -313,14 +318,14 @@ export function useOcrVoiceCapture({
           setStatusMessage(t('ocr.voiceStatusLiveRecognition', { text: interim }));
         },
         onWebSpeechFinal: async (final) => {
-          soundEffects.playSuccessChime();
-          setOcrText((prev) => (prev ? `${prev} ${final}` : final));
-          if (settings.speech?.auto_translate) {
-            await runTranslation(final);
-          }
-          if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
-            api.pasteTextToActiveWindow(final).catch(console.warn);
-          }
+          await finalizeTranscript({
+            rawText: final,
+            trim: false,
+            emptyBehavior: 'ignore',
+            joinMode: 'space',
+            cueMode: 'success-chime',
+            autoPasteMode: 'hotkey-or-setting',
+          });
         },
         onWebSpeechError: (err) => {
           soundEffects.playErrorTone();
@@ -386,22 +391,19 @@ export function useOcrVoiceCapture({
           const lang = settings.speech?.language || settings.translation.source_language || 'auto';
           const provider = settings.speech?.active_provider || 'GroqWhisper';
           const transcript = await api.transcribeAudio(ev.wav_base64, 'wav', lang, provider);
-          const trimmed = transcript.trim();
-          if (!trimmed) return;
-          soundEffects.playSuccessChime();
-          setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
-          setStatusMessage(
-            t('ocr.voiceStatusRecognized', {
-              seconds: (ev.duration_ms / 1000).toFixed(1),
-              preview: trimmed.substring(0, 35),
-            })
-          );
-          if (settings.speech?.auto_translate) {
-            await runTranslation(trimmed);
-          }
-          if (settings.speech?.auto_paste_active_window) {
-            await api.pasteTextToActiveWindow(trimmed).catch(console.warn);
-          }
+          await finalizeTranscript({
+            rawText: transcript,
+            trim: true,
+            emptyBehavior: 'ignore',
+            joinMode: 'newline',
+            cueMode: 'success-chime',
+            statusMessage: (text) =>
+              t('ocr.voiceStatusRecognized', {
+                seconds: (ev.duration_ms / 1000).toFixed(1),
+                preview: text.substring(0, 35),
+              }),
+            autoPasteMode: 'setting-only',
+          });
         } catch (err) {
           console.warn('Continuous VAD transcribe error:', err);
         }
@@ -445,23 +447,19 @@ export function useOcrVoiceCapture({
       const lang = settings.speech?.language || settings.translation.source_language || 'auto';
       const provider = settings.speech?.active_provider || 'GroqWhisper';
       const transcript = await api.transcribeAudioFile(trimmedPath, lang, provider);
-      const trimmed = transcript.trim();
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setStatusMessage(t('ocr.voiceStatusNoText'));
-        return;
-      }
-      playDictationSuccessCue(settings);
-      setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
-      setStatusMessage(
-        t('ocr.voiceStatusFileTranscribed', {
-          name: fileName,
-          preview: trimmed.substring(0, 35),
-        })
-      );
-      if (settings.speech?.auto_translate) {
-        await runTranslation(trimmed);
-      }
+      await finalizeTranscript({
+        rawText: transcript,
+        trim: true,
+        emptyBehavior: 'error',
+        joinMode: 'newline',
+        cueMode: 'dictation-setting',
+        statusMessage: (text) =>
+          t('ocr.voiceStatusFileTranscribed', {
+            name: fileName,
+            preview: text.substring(0, 35),
+          }),
+        autoPasteMode: 'none',
+      });
     } catch (err: unknown) {
       soundEffects.playErrorTone();
       setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
