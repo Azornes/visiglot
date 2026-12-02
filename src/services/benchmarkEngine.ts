@@ -49,15 +49,12 @@ import {
   evaluateAdversarialCase,
   summarizeAdversarialSuite,
   collectBrowserHardwareSnapshot,
-  diffBenchmarkSnapshots,
   computeEloStandings,
   pickBlindAbPair,
   type PixelInpaintQualityResult,
   type HudChurnReport,
   type AdversarialSuiteSummary,
   type HardwareTelemetryInfo,
-  type SnapshotEngineSummary,
-  type SnapshotDiffReport,
   type BlindAbMatchRecord,
   type BlindAbPairChoice,
 } from './benchmarkAdvanced.ts';
@@ -77,7 +74,6 @@ import {
   evaluateFuzzyCacheHitRate,
   LAYOUT_SETTINGS_PRESETS,
   evaluateLayoutSettingsAb,
-  buildMarkdownBenchmarkReport,
   type HudBatchBenchmarkResult,
   type DiacriticsRtlOcrReport,
   type DegradationSweepReport,
@@ -288,7 +284,6 @@ export {
   type HudChurnReport,
   type AdversarialSuiteSummary,
   type HardwareTelemetryInfo,
-  type SnapshotDiffReport,
   type BlindAbMatchRecord,
   type BlindAbPairChoice,
   HUD_BATCH_BENCHMARK_PACKS,
@@ -306,7 +301,6 @@ export {
   evaluateFuzzyCacheHitRate,
   LAYOUT_SETTINGS_PRESETS,
   evaluateLayoutSettingsAb,
-  buildMarkdownBenchmarkReport,
   type HudBatchBenchmarkResult,
   type DiacriticsRtlOcrReport,
   type DegradationSweepReport,
@@ -1069,6 +1063,21 @@ onMeasuredBenchmarkDataLoaded(() => {
  * Extracts normalized per-engine summary rows from any empirical store
  * for Snapshot Diff regression comparison ("Przed vs Po").
  */
+export interface SnapshotEngineSummary {
+  id: string;
+  name: string;
+  kind: 'ocr' | 'translator';
+  tested: boolean;
+  overallScore: number;
+  qualityScore: number;
+  warmP50Ms: number;
+  p99Ms: number;
+}
+
+/**
+ * Extracts normalized per-engine summaries from a measured benchmarks store
+ * for Snapshot Diff regression comparison.
+ */
 export function buildSnapshotSummariesFromStore(
   store: UserMeasuredBenchmarksStore
 ): SnapshotEngineSummary[] {
@@ -1104,35 +1113,6 @@ export function buildSnapshotSummariesFromStore(
   }));
 
   return [...ocrRows, ...trRows];
-}
-
-export function compareBenchmarkSnapshotJson(
-  baselineJsonStr: string,
-  baselineLabel = 'Migawka A (Przed)'
-): SnapshotDiffReport | null {
-  try {
-    const parsed = JSON.parse(baselineJsonStr) as Partial<UserMeasuredBenchmarksStore>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const baseStore: UserMeasuredBenchmarksStore = {
-      translators: parsed.translators ?? {},
-      ocr: parsed.ocr ?? {},
-      subtitleChunks: parsed.subtitleChunks ?? {},
-      noisyOcrRuns: parsed.noisyOcrRuns ?? {},
-      burstReports: parsed.burstReports ?? {},
-      hybridRuns: parsed.hybridRuns ?? {},
-      e2eRuns: parsed.e2eRuns ?? {},
-      dialoguePackRuns: parsed.dialoguePackRuns ?? {},
-      llmJudgeRuns: parsed.llmJudgeRuns ?? {},
-      pixelInpaintReports: parsed.pixelInpaintReports ?? {},
-      contrastiveRuns: parsed.contrastiveRuns ?? {},
-      visualBlockTranslations: parsed.visualBlockTranslations ?? {},
-    };
-    const baselineRows = buildSnapshotSummariesFromStore(baseStore);
-    const currentRows = buildSnapshotSummariesFromStore(getMergedEmpiricalStore());
-    return diffBenchmarkSnapshots(baselineRows, currentRows, baselineLabel);
-  } catch {
-    return null;
-  }
 }
 
 // Initialize catalogs on module load

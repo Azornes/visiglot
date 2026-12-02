@@ -16,7 +16,6 @@ import {
   evaluateFuzzyCacheHitRate,
   LAYOUT_SETTINGS_PRESETS,
   evaluateLayoutSettingsAb,
-  buildMarkdownBenchmarkReport,
 } from './benchmarkExtendedLabs.ts';
 import { VISUAL_BENCHMARK_SCENES } from './benchmarkEngine.ts';
 
@@ -253,7 +252,7 @@ test('6. Fuzzy cache simulator with cleaner.rs cuts API calls with 0 false hits 
   assert.ok(report.compositeScore >= 95);
 });
 
-test('7. Visiglot Settings A/B comparator and Markdown Benchmark Card generator produce valid comparative metrics', () => {
+test('7. Visiglot Settings A/B comparator produces valid comparative metrics', () => {
   const abReport = evaluateLayoutSettingsAb({
     scenes: VISUAL_BENCHMARK_SCENES,
     translatorId: 'GoogleFree',
@@ -265,29 +264,4 @@ test('7. Visiglot Settings A/B comparator and Markdown Benchmark Card generator 
   assert.ok(abReport.deltaGhostingPct <= 0);
   assert.ok(abReport.deltaPsnrDb >= 0);
   assert.ok(abReport.metricsB.avgGhostingPct <= abReport.metricsA.avgGhostingPct);
-
-  const md = buildMarkdownBenchmarkReport({
-    schemaVersion: 'v3.2-test',
-    useCaseTitle: 'Gry w Czasie Rzeczywistym',
-    hardwareLabel: 'GPU CUDA (RTX 4070)',
-    topOcrs: [
-      { name: 'RapidOCR PP-OCRv4', overallScore: 93.4, warmP50Ms: 48, deviceBucket: 'gpu' },
-      { name: 'Windows OCR', overallScore: 86.1, warmP50Ms: 74, deviceBucket: 'cpu' },
-    ],
-    topTranslators: [
-      { name: 'DeepL', overallScore: 95.2, warmP50Ms: 310, chrf: 94.1 },
-    ],
-    e2eSummary: {
-      ocrName: 'RapidOCR PP-OCRv4',
-      translatorName: 'DeepL',
-      combinedScore: 94.3,
-      estimatedWarmLatencyMs: 358,
-    },
-  });
-
-  assert.ok(md.includes('## Visiglot Benchmark Card (v3.2-test)'));
-  assert.ok(md.includes('| # | Silnik | Tryb | Wynik | Warm P50 |'));
-  assert.ok(md.includes('RapidOCR PP-OCRv4'));
-  assert.ok(md.includes('DeepL'));
-  assert.ok(md.includes('94.3 pkt'));
 });

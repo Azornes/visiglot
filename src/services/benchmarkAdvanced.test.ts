@@ -11,12 +11,10 @@ import {
   evaluateAdversarialCase,
   summarizeAdversarialSuite,
   computeP99LatencyMs,
-  diffBenchmarkSnapshots,
   computeEloUpdate,
   computeEloStandings,
   pickBlindAbPair,
   DEFAULT_ELO_RATING,
-  type SnapshotEngineSummary,
   type BlindAbMatchRecord,
 } from './benchmarkAdvanced.ts';
 
@@ -155,48 +153,9 @@ test('Adversarial BiDi RTL + Prompt-Injection suite validates brackets, numbers,
   assert.equal(summary.overallAdversarialScore, 100);
 });
 
-test('P99 tail latency and JSON snapshot regression comparator detect improvements and regressions accurately', () => {
+test('P99 tail latency computation detects spikes accurately', () => {
   assert.equal(computeP99LatencyMs([]), null);
   assert.equal(computeP99LatencyMs([100, 120, 140, 160, 950]), 950);
-
-  const baseline: SnapshotEngineSummary[] = [
-    { id: 'GoogleFree', name: 'Google Translate', kind: 'translator', tested: true, overallScore: 88, qualityScore: 91, warmP50Ms: 280, p99Ms: 540 },
-    { id: 'DeepL', name: 'DeepL API', kind: 'translator', tested: true, overallScore: 93, qualityScore: 95, warmP50Ms: 320, p99Ms: 600 },
-  ];
-  const current: SnapshotEngineSummary[] = [
-    { id: 'GoogleFree', name: 'Google Translate', kind: 'translator', tested: true, overallScore: 92, qualityScore: 95, warmP50Ms: 210, p99Ms: 420 },
-    { id: 'DeepL', name: 'DeepL API', kind: 'translator', tested: true, overallScore: 86, qualityScore: 89, warmP50Ms: 440, p99Ms: 880 },
-    { id: 'ocr_space', name: 'OCR.space', kind: 'ocr', tested: true, overallScore: 76, qualityScore: 82, warmP50Ms: 650, p99Ms: 1200 },
-  ];
-
-  const diff = diffBenchmarkSnapshots(baseline, current, 'Baseline v1');
-  assert.equal(diff.improvedCount, 2); // GoogleFree improved + ocr_space added
-  assert.equal(diff.regressedCount, 1); // DeepL regressed
-  const googleRow = diff.deltas.find((d) => d.id === 'GoogleFree')!;
-  assert.equal(googleRow.status, 'improved');
-  assert.equal(googleRow.deltaScore, 4);
-  assert.equal(googleRow.deltaP50Ms, -70);
-  const deeplRow = diff.deltas.find((d) => d.id === 'DeepL')!;
-  assert.equal(deeplRow.status, 'regressed');
-  assert.equal(deeplRow.deltaScore, -7);
-
-  // Latency-only thresholds & removed engine accounting
-  const edgeDiff = diffBenchmarkSnapshots(
-    [
-      { id: 'lat_reg', name: 'LatReg', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 100, p99Ms: 150 },
-      { id: 'lat_imp', name: 'LatImp', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 100, p99Ms: 150 },
-      { id: 'gone', name: 'Gone', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 100, p99Ms: 150 },
-    ],
-    [
-      { id: 'lat_reg', name: 'LatReg', kind: 'ocr', tested: true, overallScore: 80, qualityScore: 80, warmP50Ms: 160, p99Ms: 210 },
-      { id: 'lat_imp', name: 'LatImp', kind: 'ocr', tested: true, overallScore: 79.5, qualityScore: 80, warmP50Ms: 60, p99Ms: 110 },
-    ]
-  );
-  assert.equal(edgeDiff.deltas.find((d) => d.id === 'lat_reg')?.status, 'regressed');
-  assert.equal(edgeDiff.deltas.find((d) => d.id === 'lat_imp')?.status, 'improved');
-  assert.equal(edgeDiff.deltas.find((d) => d.id === 'gone')?.status, 'removed');
-  assert.equal(edgeDiff.regressedCount, 2); // lat_reg + gone
-  assert.equal(edgeDiff.improvedCount, 1);  // lat_imp
 });
 
 test('Blind A/B Elo rating computation updates standings cleanly and picks differing pairs', () => {

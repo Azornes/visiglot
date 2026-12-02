@@ -10,6 +10,10 @@ import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { soundEffects, lazyWithRetry } from '../../shared-ui';
 import {
+  compareBenchmarkSnapshotDetailedJson,
+  type DetailedSnapshotDiffReport,
+} from '../../services/benchmarkSnapshotDiff';
+import {
   BENCHMARK_SCHEMA_VERSION,
   BENCHMARK_USE_CASES,
   OCR_ENGINE_BENCHMARKS,
@@ -38,7 +42,6 @@ import {
   assessProfileConsistency,
   evaluateHybridPipelineCombo,
   collectBrowserHardwareSnapshot,
-  compareBenchmarkSnapshotJson,
   computeEloStandings,
   pickBlindAbPair,
   getUserCustomScenes,
@@ -53,7 +56,6 @@ import {
   type TranslatorEngineBenchmarkProfile,
   type PixelInpaintQualityResult,
   type HardwareTelemetryInfo,
-  type SnapshotDiffReport,
   type BlindAbMatchRecord,
   type TranslationBenchmarkSample,
   type VisualBenchmarkScene,
@@ -369,10 +371,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
 
   const [baselineSnapshotJson, setBaselineSnapshotJson] = useState<string | null>(null);
   const [baselineSnapshotLabel, setBaselineSnapshotLabel] = useState<string>('Migawka Bazowa A');
-  const snapshotDiffReport: SnapshotDiffReport | null = useMemo(() => {
+  const snapshotDiffReport: DetailedSnapshotDiffReport | null = useMemo(() => {
     void catalogRevision;
     if (!baselineSnapshotJson) return null;
-    return compareBenchmarkSnapshotJson(baselineSnapshotJson, baselineSnapshotLabel);
+    return compareBenchmarkSnapshotDetailedJson(baselineSnapshotJson, baselineSnapshotLabel);
   }, [baselineSnapshotJson, baselineSnapshotLabel, catalogRevision]);
 
   const [blindSeed, setBlindSeed] = useState<number>(1);

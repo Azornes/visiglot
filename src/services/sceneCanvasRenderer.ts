@@ -1,4 +1,10 @@
-import type { VisualBenchmarkScene } from './benchmarkEngine';
+import type { Rect } from '../types/index.ts';
+import type { PixelInpaintQualityResult, VisualBenchmarkScene } from './benchmarkEngine';
+import {
+  buildPerimeterCleanReferenceRgba,
+  computePixelInpaintingQuality,
+} from './benchmarkAdvanced.ts';
+import { inpaintGlyphStrokesRgba, parseHexRgba } from '../layoutSolver.ts';
 import { stripDataUrlPrefix } from '../utils/imageClipboard.ts';
 
 export interface RenderSceneOptions {
@@ -222,77 +228,10 @@ export function renderSceneSourceToCanvas(
     }
 
     if (!options?.omitTextBlocks) {
-      // Apply optional SFX rotation around block center
-      const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
-      if (angleRad !== 0) {
-        const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
-        const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
-        ctx.translate(cx, cy);
-        ctx.rotate(angleRad);
-        ctx.translate(-cx, -cy);
-      }
-
-      const fontWeight = gt.isBold ? '700' : '500';
-      ctx.font = `${fontWeight} ${gt.fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-
-      if (gt.writingMode === 'vertical-rl') {
-        // Draw vertical columns right-to-left, characters stacked top-to-bottom
-        const cols = gt.sourceText.split('\n');
-        const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        cols.forEach((colStr, colIdx) => {
-          const chars = Array.from(colStr.trim());
-          const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
-          const charStep = Math.min(
-            gt.fontSize + 3,
-            (gt.tightBounds.h - 4) / Math.max(1, chars.length)
-          );
-          const totalColH = charStep * chars.length;
-          const startY = gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - totalColH) / 2);
-          chars.forEach((ch, chIdx) => {
-            const cy = startY + chIdx * charStep;
-            if (gt.hasDropShadow || gt.strokeColor) {
-              ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.72)';
-              ctx.fillText(ch, cx + 1.5, cy + 1.5);
-            }
-            ctx.fillStyle = gt.textColor;
-            ctx.fillText(ch, cx, cy);
-          });
-        });
-      } else {
-        // Draw standard horizontal original source text inside tightBounds
-        ctx.textBaseline = 'middle';
-        const align = gt.alignment || 'left';
-        ctx.textAlign = align;
-        const tx =
-          align === 'center'
-            ? gt.tightBounds.x + gt.tightBounds.w / 2
-            : align === 'right'
-              ? gt.tightBounds.x + gt.tightBounds.w
-              : gt.tightBounds.x;
-
-        const lines = gt.sourceText.split('\n');
-        const lineHeight = gt.tightBounds.h / Math.max(1, lines.length);
-
-        lines.forEach((ln, idx) => {
-          const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
-          if (gt.hasDropShadow || isCompressedHud) {
-            const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
-            const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
-            ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
-            ctx.fillText(ln, tx + dx, ly + dy);
-          }
-          if (gt.strokeColor) {
-            ctx.strokeStyle = gt.strokeColor;
-            ctx.lineWidth = 3;
-            ctx.lineJoin = 'round';
-            ctx.strokeText(ln, tx, ly);
-          }
-          ctx.fillStyle = gt.textColor;
-          ctx.fillText(ln, tx, ly);
-        });
-      }
+      drawSceneBlockText(ctx, gt, {
+        preset: 'scene_source',
+        isCompressedHud,
+      });
     }
 
     ctx.restore();
@@ -754,6 +693,315 @@ export function renderSceneCleanBackgroundToCanvas(
     ...options,
     omitTextBlocks: true,
   });
+}
+
+export type SceneBlockTextPreset = 'scene_source' | 'inspector';
+
+export interface DrawSceneBlockTextOptions {
+  preset?: SceneBlockTextPreset;
+  isCompressedHud?: boolean;
+  alpha?: number;
+}
+
+/**
+ * Draws a scene block's original source glyphs (supporting rotation, vertical-rl columns,
+ * alignment, drop-shadow, and stroke halo) onto a 2D canvas context.
+ */
+export function drawSceneBlockText(
+  ctx: CanvasRenderingContext2D,
+  gt: VisualBenchmarkScene['blocks'][number],
+  options?: DrawSceneBlockTextOptions
+): void {
+  const preset = options?.preset ?? 'scene_source';
+  const isCompressedHud = options?.isCompressedHud ?? false;
+
+  ctx.save();
+  if (typeof options?.alpha === 'number') {
+    ctx.globalAlpha = options.alpha;
+  }
+
+  const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
+  if (angleRad !== 0) {
+    const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
+    const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
+    ctx.translate(cx, cy);
+    ctx.rotate(angleRad);
+    ctx.translate(-cx, -cy);
+  }
+
+  const weight = preset === 'inspector' ? (gt.isBold ? '700' : '400') : gt.isBold ? '700' : '500';
+  ctx.font =
+    preset === 'inspector'
+      ? `${weight} ${gt.fontSize}px "Roboto Condensed", system-ui, sans-serif`
+      : `${weight} ${gt.fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+
+  if (gt.writingMode === 'vertical-rl') {
+    const cols = gt.sourceText.split('\n');
+    const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    cols.forEach((colStr, colIdx) => {
+      const chars = Array.from(colStr.trim());
+      const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
+      const charStep = Math.min(
+        gt.fontSize + 3,
+        (gt.tightBounds.h - 4) / Math.max(1, chars.length)
+      );
+      const totalColH = charStep * chars.length;
+      const startY = gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - totalColH) / 2);
+      chars.forEach((ch, chIdx) => {
+        const cy = startY + chIdx * charStep;
+        if (gt.hasDropShadow || gt.strokeColor) {
+          ctx.fillStyle =
+            gt.strokeColor || (preset === 'inspector' ? 'rgba(0, 0, 0, 0.8)' : 'rgba(9, 11, 16, 0.72)');
+          ctx.fillText(ch, cx + 1.5, cy + 1.5);
+        }
+        ctx.fillStyle = gt.textColor;
+        ctx.fillText(ch, cx, cy);
+      });
+    });
+    ctx.restore();
+    return;
+  }
+
+  if (preset === 'inspector') {
+    if (gt.direction && 'direction' in ctx) {
+      ctx.direction = gt.direction;
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    const explicitLines = gt.sourceText.includes('\n') ? gt.sourceText.split('\n') : null;
+    const lines: string[] = [];
+    if (explicitLines) {
+      lines.push(...explicitLines);
+    } else {
+      const words = gt.sourceText.split(' ');
+      if (gt.lineCount <= 1 || words.length <= 1) {
+        lines.push(gt.sourceText);
+      } else {
+        const perLine = Math.ceil(words.length / gt.lineCount);
+        for (let i = 0; i < words.length; i += perLine) {
+          lines.push(words.slice(i, i + perLine).join(' '));
+        }
+      }
+    }
+
+    const lh = gt.tightBounds.h / Math.max(1, lines.length);
+    lines.forEach((lineStr, idx) => {
+      const ly = gt.tightBounds.y + idx * lh;
+      let lx = gt.tightBounds.x;
+      if (gt.alignment === 'center') {
+        lx = gt.tightBounds.x + (gt.tightBounds.w - ctx.measureText(lineStr).width) / 2;
+      } else if (gt.alignment === 'right') {
+        lx = gt.tightBounds.x + gt.tightBounds.w - ctx.measureText(lineStr).width;
+      }
+
+      if (gt.hasDropShadow) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        const dx = gt.shadowOffsetPx?.dx ?? 3;
+        const dy = gt.shadowOffsetPx?.dy ?? 3;
+        ctx.fillText(lineStr, lx + dx, ly + dy);
+      }
+      if (gt.strokeColor) {
+        ctx.strokeStyle = gt.strokeColor;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(lineStr, lx, ly);
+      }
+      ctx.fillStyle = gt.textColor;
+      ctx.fillText(lineStr, lx, ly);
+    });
+    ctx.restore();
+    return;
+  }
+
+  ctx.textBaseline = 'middle';
+  const align = gt.alignment || 'left';
+  ctx.textAlign = align;
+  const tx =
+    align === 'center'
+      ? gt.tightBounds.x + gt.tightBounds.w / 2
+      : align === 'right'
+        ? gt.tightBounds.x + gt.tightBounds.w
+        : gt.tightBounds.x;
+
+  const lines = gt.sourceText.split('\n');
+  const lineHeight = gt.tightBounds.h / Math.max(1, lines.length);
+
+  lines.forEach((ln, idx) => {
+    const ly = gt.tightBounds.y + lineHeight * (idx + 0.5);
+    if (gt.hasDropShadow || isCompressedHud) {
+      const dx = gt.shadowOffsetPx?.dx ?? (isCompressedHud ? 1.5 : 2);
+      const dy = gt.shadowOffsetPx?.dy ?? (isCompressedHud ? 1.5 : 2);
+      ctx.fillStyle = gt.strokeColor || 'rgba(9, 11, 16, 0.65)';
+      ctx.fillText(ln, tx + dx, ly + dy);
+    }
+    if (gt.strokeColor) {
+      ctx.strokeStyle = gt.strokeColor;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(ln, tx, ly);
+    }
+    ctx.fillStyle = gt.textColor;
+    ctx.fillText(ln, tx, ly);
+  });
+  ctx.restore();
+}
+
+export interface BlockPixelInpaintAuditParams {
+  ctx: CanvasRenderingContext2D;
+  canvasWidth: number;
+  canvasHeight: number;
+  logicalWidth: number;
+  logicalHeight: number;
+  dpr?: number;
+  inpaintBounds: Rect;
+  textColor: string;
+  bgColor: string;
+  layerMode?: 'final_overlay' | 'flat_fill';
+  flatFillAlpha?: number;
+  cleanReference?: { width: number; data: Uint8ClampedArray } | null;
+  computeAudit?: boolean;
+}
+
+/**
+ * Applies pixel-exact per-letter glyph inpainting (or flat fill fallback) inside `inpaintBounds`
+ * and optionally computes a pixel-level PSNR/SSIM/perimeter delta audit sample.
+ */
+export function applyAndAuditBlockPixelInpaint(
+  params: BlockPixelInpaintAuditParams
+): PixelInpaintQualityResult | null {
+  const {
+    ctx,
+    canvasWidth,
+    canvasHeight,
+    logicalWidth,
+    logicalHeight,
+    dpr = 1,
+    inpaintBounds,
+    textColor,
+    bgColor,
+    layerMode = 'final_overlay',
+    flatFillAlpha = 0.98,
+    cleanReference = null,
+    computeAudit = true,
+  } = params;
+
+  const rx = Math.max(0, Math.min(logicalWidth - 1, Math.round(inpaintBounds.x)));
+  const ry = Math.max(0, Math.min(logicalHeight - 1, Math.round(inpaintBounds.y)));
+  const rw = Math.max(1, Math.min(logicalWidth - rx, Math.round(inpaintBounds.w)));
+  const rh = Math.max(1, Math.min(logicalHeight - ry, Math.round(inpaintBounds.h)));
+
+  if (rw <= 2 || rh <= 2) {
+    return null;
+  }
+
+  const padPx = Math.round(4 * dpr);
+  const sx = Math.max(0, Math.round(rx * dpr) - padPx);
+  const sy = Math.max(0, Math.round(ry * dpr) - padPx);
+  const sw = Math.max(1, Math.min(canvasWidth - sx, Math.round(rw * dpr) + padPx * 2));
+  const sh = Math.max(1, Math.min(canvasHeight - sy, Math.round(rh * dpr) + padPx * 2));
+  const boxLocalX = Math.max(0, Math.round(rx * dpr) - sx);
+  const boxLocalY = Math.max(0, Math.round(ry * dpr) - sy);
+  const boxLocalW = Math.max(1, Math.min(sw - boxLocalX, Math.round(rw * dpr)));
+  const boxLocalH = Math.max(1, Math.min(sh - boxLocalY, Math.round(rh * dpr)));
+
+  const imgData = ctx.getImageData(
+    Math.round(rx * dpr),
+    Math.round(ry * dpr),
+    Math.max(1, Math.round(rw * dpr)),
+    Math.max(1, Math.round(rh * dpr))
+  );
+  const pw = imgData.width;
+  const ph = imgData.height;
+  const patchRgba = inpaintGlyphStrokesRgba(
+    imgData.data,
+    pw,
+    ph,
+    parseHexRgba(textColor, [0, 0, 0, 255]),
+    parseHexRgba(bgColor, [0, 0, 0, 255])
+  );
+
+  if (layerMode === 'final_overlay') {
+    const patchCanvas = document.createElement('canvas');
+    patchCanvas.width = pw;
+    patchCanvas.height = ph;
+    const pctx = patchCanvas.getContext('2d');
+    if (pctx) {
+      const outData = pctx.createImageData(pw, ph);
+      outData.data.set(patchRgba);
+      pctx.putImageData(outData, 0, 0);
+      ctx.drawImage(patchCanvas, 0, 0, pw, ph, rx, ry, rw, rh);
+    }
+  } else {
+    ctx.save();
+    ctx.fillStyle = bgColor;
+    ctx.globalAlpha = flatFillAlpha;
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.restore();
+  }
+
+  if (!computeAudit) {
+    return null;
+  }
+
+  if (cleanReference && layerMode === 'final_overlay') {
+    const afterFull = ctx.getImageData(sx, sy, sw, sh).data;
+    const cleanCrop = new Uint8ClampedArray(sw * sh * 4);
+    const fullW = cleanReference.width;
+    const fullData = cleanReference.data;
+    for (let yy = 0; yy < sh; yy++) {
+      const srcRow = ((sy + yy) * fullW + sx) * 4;
+      const dstRow = yy * sw * 4;
+      cleanCrop.set(fullData.subarray(srcRow, srcRow + sw * 4), dstRow);
+    }
+    return computePixelInpaintingQuality(
+      cleanCrop,
+      afterFull,
+      sw,
+      sh,
+      {
+        x: boxLocalX,
+        y: boxLocalY,
+        w: boxLocalW,
+        h: boxLocalH,
+      },
+      'true_clean_bg'
+    );
+  }
+
+  const contextCrop = ctx.getImageData(sx, sy, sw, sh).data;
+  const cleanEst = buildPerimeterCleanReferenceRgba(contextCrop, sw, sh, {
+    x: boxLocalX,
+    y: boxLocalY,
+    w: boxLocalW,
+    h: boxLocalH,
+  });
+  const mergedInp = new Uint8ClampedArray(contextCrop);
+  for (let yy = 0; yy < Math.min(ph, boxLocalH); yy++) {
+    for (let xx = 0; xx < Math.min(pw, boxLocalW); xx++) {
+      const sIdx = (yy * pw + xx) * 4;
+      const dIdx = ((boxLocalY + yy) * sw + (boxLocalX + xx)) * 4;
+      mergedInp[dIdx] = patchRgba[sIdx];
+      mergedInp[dIdx + 1] = patchRgba[sIdx + 1];
+      mergedInp[dIdx + 2] = patchRgba[sIdx + 2];
+      mergedInp[dIdx + 3] = patchRgba[sIdx + 3];
+    }
+  }
+  return computePixelInpaintingQuality(
+    cleanEst,
+    mergedInp,
+    sw,
+    sh,
+    {
+      x: boxLocalX,
+      y: boxLocalY,
+      w: boxLocalW,
+      h: boxLocalH,
+    },
+    'perimeter_estimate'
+  );
 }
 
 

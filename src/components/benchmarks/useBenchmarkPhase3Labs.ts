@@ -2,9 +2,9 @@ import React, { useCallback } from 'react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { downloadTextFile, soundEffects, writeTextToClipboard } from '../../shared-ui';
-import { inpaintGlyphStrokesRgba, parseHexRgba } from '../../layoutSolver';
 import { stripDataUrlPrefix } from '../../utils/imageClipboard';
 import {
+  applyAndAuditBlockPixelInpaint,
   renderSceneSourceToBase64Png,
   renderSceneSourceToCanvasAsync,
   renderSceneCleanBackgroundToCanvas,
@@ -36,7 +36,6 @@ import {
   resolveSceneOcrLang,
   computeCer,
   evaluateHybridCropMetrics,
-  compareBenchmarkSnapshotJson,
   evaluateHudBatchTranslation,
   evaluateDiacriticsAndRtlOcr,
   evaluateDegradationSweep,
@@ -44,7 +43,6 @@ import {
   buildGlossaryPrompt,
   evaluateGlossaryCompliance,
   evaluateFuzzyCacheHitRate,
-  buildMarkdownBenchmarkReport,
   evaluateProcessResourceDelta,
   synthesizeBenchmarkWavBase64,
   evaluateSttBenchmark,
@@ -80,7 +78,6 @@ import {
   evaluatePairwiseSwapConsistency,
   saveUserContrastiveSuite,
   saveUserVisualBlockTranslation,
-  computePixelInpaintingQuality,
   type BenchmarkUseCaseId,
   type HybridCropTrial,
   type HybridCropEvaluation,
@@ -105,6 +102,10 @@ import {
   type BlindAbPairChoice,
 } from '../../services/benchmarkEngine';
 import type { BenchmarkSubTab } from './BenchmarkHeaderBanner';
+import {
+  formatEnhancedMarkdownReport,
+  parseSnapshotJsonToEnhancedRows,
+} from '../../services/benchmarkSnapshotDiff';
 
 export type BlindPairSnapshot = BlindAbPairChoice;
 
@@ -259,8 +260,8 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
       const reader = new FileReader();
       reader.onload = () => {
         const text = String(reader.result || '');
-        const testDiff = compareBenchmarkSnapshotJson(text, file.name);
-        if (testDiff) {
+        const parsedSnapshot = parseSnapshotJsonToEnhancedRows(text, file.name);
+        if (parsedSnapshot) {
           setBaselineSnapshotLabel(file.name);
           setBaselineSnapshotJson(text);
           soundEffects.playSuccessChime();
@@ -1682,63 +1683,30 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
           const samples: PixelInpaintQualityResult[] = [];
           const w = srcCanvas.width;
           const h = srcCanvas.height;
+          const cleanFullImage = cleanCtx.getImageData(0, 0, w, h);
 
           for (const gt of scene.blocks) {
             const ev = sceneEval.blocks.find((b) => b.blockId === gt.id);
             if (!ev) continue;
-            const rx = Math.max(0, Math.min(w - 1, Math.round(ev.inpaintBounds.x)));
-            const ry = Math.max(0, Math.min(h - 1, Math.round(ev.inpaintBounds.y)));
-            const rw = Math.max(1, Math.min(w - rx, Math.round(ev.inpaintBounds.w)));
-            const rh = Math.max(1, Math.min(h - ry, Math.round(ev.inpaintBounds.h)));
-            if (rw <= 2 || rh <= 2) continue;
 
             try {
-              const padPx = 4;
-              const sx = Math.max(0, rx - padPx);
-              const sy = Math.max(0, ry - padPx);
-              const sw = Math.max(1, Math.min(w - sx, rw + padPx * 2));
-              const sh = Math.max(1, Math.min(h - sy, rh + padPx * 2));
-              const boxLocalX = Math.max(0, rx - sx);
-              const boxLocalY = Math.max(0, ry - sy);
-              const boxLocalW = Math.max(1, Math.min(sw - boxLocalX, rw));
-              const boxLocalH = Math.max(1, Math.min(sh - boxLocalY, rh));
-
-              const imgData = workCtx.getImageData(rx, ry, rw, rh);
-              const patchRgba = inpaintGlyphStrokesRgba(
-                imgData.data,
-                rw,
-                rh,
-                parseHexRgba(gt.textColor, [0, 0, 0, 255]),
-                parseHexRgba(gt.bgColor, [0, 0, 0, 255])
-              );
-              const patchCanvas = document.createElement('canvas');
-              patchCanvas.width = rw;
-              patchCanvas.height = rh;
-              const pctx = patchCanvas.getContext('2d');
-              if (pctx) {
-                const outData = pctx.createImageData(rw, rh);
-                outData.data.set(patchRgba);
-                pctx.putImageData(outData, 0, 0);
-                workCtx.drawImage(patchCanvas, 0, 0, rw, rh, rx, ry, rw, rh);
+              const sample = applyAndAuditBlockPixelInpaint({
+                ctx: workCtx,
+                canvasWidth: w,
+                canvasHeight: h,
+                logicalWidth: w,
+                logicalHeight: h,
+                dpr: 1,
+                inpaintBounds: ev.inpaintBounds,
+                textColor: gt.textColor,
+                bgColor: gt.bgColor,
+                layerMode: 'final_overlay',
+                cleanReference: cleanFullImage,
+                computeAudit: true,
+              });
+              if (sample) {
+                samples.push(sample);
               }
-
-              const afterFull = workCtx.getImageData(sx, sy, sw, sh).data;
-              const cleanCrop = cleanCtx.getImageData(sx, sy, sw, sh).data;
-              samples.push(
-                computePixelInpaintingQuality(
-                  cleanCrop,
-                  afterFull,
-                  sw,
-                  sh,
-                  {
-                    x: boxLocalX,
-                    y: boxLocalY,
-                    w: boxLocalW,
-                    h: boxLocalH,
-                  },
-                  'true_clean_bg'
-                )
-              );
             } catch {
               // Ignore individual block canvas read errors
             }
@@ -1833,10 +1801,11 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
         chrf: tr.scores.contextualQuality,
       }));
     const bestCombo = useCaseRanking.recommendedE2eCombo;
-    const md = buildMarkdownBenchmarkReport({
+    const md = formatEnhancedMarkdownReport({
       schemaVersion: BENCHMARK_SCHEMA_VERSION,
       useCaseTitle,
       hardwareLabel: `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'} threads`,
+      locale: settings.ui?.app_language || 'en',
       topOcrs,
       topTranslators,
       e2eSummary: bestCombo
@@ -1856,7 +1825,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
       }),
       'success'
     );
-  }, [hardwareInfo, onShowToast, selectedUseCaseId, t, useCaseRanking]);
+  }, [hardwareInfo, onShowToast, selectedUseCaseId, settings.ui?.app_language, t, useCaseRanking]);
 
   const handleExportBenchmarksJson = useCallback(() => {
     const json = exportAllMeasuredBenchmarksJson();

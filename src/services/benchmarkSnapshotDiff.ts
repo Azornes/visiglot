@@ -530,6 +530,25 @@ export function computeDetailedSnapshotDiff(
   };
 }
 
+/**
+ * Parses a baseline snapshot JSON string (either portable `visiglot-benchmark-snapshot-v1`
+ * or full empirical store JSON) and compares it against current live benchmark profiles.
+ */
+export function compareBenchmarkSnapshotDetailedJson(
+  baselineJsonStr: string,
+  baselineLabel = 'Baseline (A)'
+): DetailedSnapshotDiffReport | null {
+  const parsed = parseSnapshotJsonToEnhancedRows(baselineJsonStr, baselineLabel);
+  if (!parsed) return null;
+  const currentRows = buildEnhancedSnapshotRowsFromProfiles(
+    OCR_ENGINE_BENCHMARKS,
+    TRANSLATOR_ENGINE_BENCHMARKS
+  );
+  return computeDetailedSnapshotDiff(parsed.rows, currentRows, {
+    baselineLabel: parsed.label,
+  });
+}
+
 export interface EnhancedMarkdownReportParams {
   schemaVersion: string;
   useCaseTitle: string;

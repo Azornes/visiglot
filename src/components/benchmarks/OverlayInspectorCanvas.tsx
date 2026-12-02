@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n';
-import { inpaintGlyphStrokesRgba, parseHexRgba } from '../../layoutSolver';
-import { drawEmptyFrameProceduralChrome } from '../../services/sceneCanvasRenderer';
+import {
+  applyAndAuditBlockPixelInpaint,
+  drawEmptyFrameProceduralChrome,
+  drawSceneBlockText,
+} from '../../services/sceneCanvasRenderer';
 import {
   aggregateFrameWcagReadability,
-  buildPerimeterCleanReferenceRgba,
-  computePixelInpaintingQuality,
   evaluateBlockWcagReadability,
   sampleAverageRgbFromRgba,
   type BlockOverlayEvaluation,
@@ -383,105 +384,6 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       }
     }
 
-    // Helper to draw original source text for a block (simulating I_text)
-    const drawOriginalBlockText = (blkIdx: number, alpha = 1.0) => {
-      const gt = scene.blocks[blkIdx];
-      ctx.save();
-      ctx.globalAlpha = alpha;
-
-      const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
-      if (angleRad !== 0) {
-        const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
-        const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
-        ctx.translate(cx, cy);
-        ctx.rotate(angleRad);
-        ctx.translate(-cx, -cy);
-      }
-
-      const weight = gt.isBold ? 700 : 400;
-      ctx.font = `${weight} ${gt.fontSize}px "Roboto Condensed", system-ui, sans-serif`;
-
-      if (gt.writingMode === 'vertical-rl') {
-        const cols = gt.sourceText.split('\n');
-        const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        cols.forEach((colStr, colIdx) => {
-          const chars = Array.from(colStr.trim());
-          const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
-          const charStep = Math.min(
-            gt.fontSize + 3,
-            (gt.tightBounds.h - 4) / Math.max(1, chars.length)
-          );
-          const startY =
-            gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - charStep * chars.length) / 2);
-          chars.forEach((ch, chIdx) => {
-            const cy = startY + chIdx * charStep;
-            if (gt.hasDropShadow || gt.strokeColor) {
-              ctx.fillStyle = gt.strokeColor || 'rgba(0, 0, 0, 0.8)';
-              ctx.fillText(ch, cx + 1.5, cy + 1.5);
-            }
-            ctx.fillStyle = gt.textColor;
-            ctx.fillText(ch, cx, cy);
-          });
-        });
-        ctx.restore();
-        return;
-      }
-
-      if (gt.direction && 'direction' in ctx) {
-        ctx.direction = gt.direction;
-      }
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-
-      // Break original text into gt.lineCount lines inside gt.tightBounds
-      const explicitLines = gt.sourceText.includes('\n') ? gt.sourceText.split('\n') : null;
-      const lines: string[] = [];
-      if (explicitLines) {
-        lines.push(...explicitLines);
-      } else {
-        const words = gt.sourceText.split(' ');
-        if (gt.lineCount <= 1 || words.length <= 1) {
-          lines.push(gt.sourceText);
-        } else {
-          const perLine = Math.ceil(words.length / gt.lineCount);
-          for (let i = 0; i < words.length; i += perLine) {
-            lines.push(words.slice(i, i + perLine).join(' '));
-          }
-        }
-      }
-
-      const lh = gt.tightBounds.h / Math.max(1, lines.length);
-      lines.forEach((lineStr, idx) => {
-        const ly = gt.tightBounds.y + idx * lh;
-        let lx = gt.tightBounds.x;
-        if (gt.alignment === 'center') {
-          const mw = ctx.measureText(lineStr).width;
-          lx = gt.tightBounds.x + (gt.tightBounds.w - mw) / 2;
-        } else if (gt.alignment === 'right') {
-          const mw = ctx.measureText(lineStr).width;
-          lx = gt.tightBounds.x + gt.tightBounds.w - mw;
-        }
-
-        if (gt.hasDropShadow) {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-          const dx = gt.shadowOffsetPx?.dx ?? 3;
-          const dy = gt.shadowOffsetPx?.dy ?? 3;
-          ctx.fillText(lineStr, lx + dx, ly + dy);
-        }
-        if (gt.strokeColor) {
-          ctx.strokeStyle = gt.strokeColor;
-          ctx.lineWidth = 3;
-          ctx.lineJoin = 'round';
-          ctx.strokeText(lineStr, lx, ly);
-        }
-        ctx.fillStyle = gt.textColor;
-        ctx.fillText(lineStr, lx, ly);
-      });
-      ctx.restore();
-    };
-
     const pixelQualitySamples: PixelInpaintQualityResult[] = [];
     const wcagSamples: WcagBlockReadability[] = [];
 
@@ -493,14 +395,14 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
 
       if (layerMode === 'original_source') {
         if (!loadedAssetImg) {
-          drawOriginalBlockText(i, 1.0);
+          drawSceneBlockText(ctx, gt, { preset: 'inspector', alpha: 1.0 });
         }
         continue;
       }
 
       // First draw the original source text on the canvas (unless raster PNG already contains authentic glyphs)
       if (!loadedAssetImg) {
-        drawOriginalBlockText(i, 1.0);
+        drawSceneBlockText(ctx, gt, { preset: 'inspector', alpha: 1.0 });
       }
 
       // Next, apply Visiglot's real pixel-exact Onion-Peel per-letter Inpainting inside `ev.inpaintBounds`
@@ -508,128 +410,39 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
       const ry = Math.max(0, Math.min(h - 1, Math.round(ev.inpaintBounds.y)));
       const rw = Math.max(1, Math.min(w - rx, Math.round(ev.inpaintBounds.w)));
       const rh = Math.max(1, Math.min(h - ry, Math.round(ev.inpaintBounds.h)));
+      const flatFillAlpha = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
 
       if (rw > 2 && rh > 2) {
         try {
-          const padPx = Math.round(4 * dpr);
-          const sx = Math.max(0, Math.round(rx * dpr) - padPx);
-          const sy = Math.max(0, Math.round(ry * dpr) - padPx);
-          const sw = Math.max(1, Math.min(canvas.width - sx, Math.round(rw * dpr) + padPx * 2));
-          const sh = Math.max(1, Math.min(canvas.height - sy, Math.round(rh * dpr) + padPx * 2));
-          const boxLocalX = Math.max(0, Math.round(rx * dpr) - sx);
-          const boxLocalY = Math.max(0, Math.round(ry * dpr) - sy);
-          const boxLocalW = Math.max(1, Math.min(sw - boxLocalX, Math.round(rw * dpr)));
-          const boxLocalH = Math.max(1, Math.min(sh - boxLocalY, Math.round(rh * dpr)));
-
-          const imgData = ctx.getImageData(
-            Math.round(rx * dpr),
-            Math.round(ry * dpr),
-            Math.max(1, Math.round(rw * dpr)),
-            Math.max(1, Math.round(rh * dpr))
-          );
-          const pw = imgData.width;
-          const ph = imgData.height;
-          const patchRgba = inpaintGlyphStrokesRgba(
-            imgData.data,
-            pw,
-            ph,
-            parseHexRgba(gt.textColor, [0, 0, 0, 255]),
-            parseHexRgba(gt.bgColor, [0, 0, 0, 255])
-          );
-
-          if (layerMode === 'final_overlay') {
-            const patchCanvas = document.createElement('canvas');
-            patchCanvas.width = pw;
-            patchCanvas.height = ph;
-            const pctx = patchCanvas.getContext('2d');
-            if (pctx) {
-              const outData = pctx.createImageData(pw, ph);
-              outData.data.set(patchRgba);
-              pctx.putImageData(outData, 0, 0);
-              ctx.drawImage(patchCanvas, 0, 0, pw, ph, rx, ry, rw, rh);
-            }
-          } else {
-            ctx.save();
-            ctx.fillStyle = gt.bgColor;
-            ctx.globalAlpha = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
-            ctx.fillRect(rx, ry, rw, rh);
-            ctx.restore();
-          }
-
-          if (onPixelQualityComputedRef.current) {
-            if (cleanFrameSnapshot && layerMode === 'final_overlay') {
-              const afterFull = ctx.getImageData(sx, sy, sw, sh).data;
-              const cleanCrop = new Uint8ClampedArray(sw * sh * 4);
-              const fullW = cleanFrameSnapshot.width;
-              const fullData = cleanFrameSnapshot.data;
-              for (let yy = 0; yy < sh; yy++) {
-                const srcRow = ((sy + yy) * fullW + sx) * 4;
-                const dstRow = yy * sw * 4;
-                cleanCrop.set(fullData.subarray(srcRow, srcRow + sw * 4), dstRow);
-              }
-              pixelQualitySamples.push(
-                computePixelInpaintingQuality(
-                  cleanCrop,
-                  afterFull,
-                  sw,
-                  sh,
-                  {
-                    x: boxLocalX,
-                    y: boxLocalY,
-                    w: boxLocalW,
-                    h: boxLocalH,
-                  },
-                  'true_clean_bg'
-                )
-              );
-            } else {
-              const contextCrop = ctx.getImageData(sx, sy, sw, sh).data;
-              const cleanEst = buildPerimeterCleanReferenceRgba(contextCrop, sw, sh, {
-                x: boxLocalX,
-                y: boxLocalY,
-                w: boxLocalW,
-                h: boxLocalH,
-              });
-              const mergedInp = new Uint8ClampedArray(contextCrop);
-              for (let yy = 0; yy < Math.min(ph, boxLocalH); yy++) {
-                for (let xx = 0; xx < Math.min(pw, boxLocalW); xx++) {
-                  const sIdx = (yy * pw + xx) * 4;
-                  const dIdx = ((boxLocalY + yy) * sw + (boxLocalX + xx)) * 4;
-                  mergedInp[dIdx] = patchRgba[sIdx];
-                  mergedInp[dIdx + 1] = patchRgba[sIdx + 1];
-                  mergedInp[dIdx + 2] = patchRgba[sIdx + 2];
-                  mergedInp[dIdx + 3] = patchRgba[sIdx + 3];
-                }
-              }
-              pixelQualitySamples.push(
-                computePixelInpaintingQuality(
-                  cleanEst,
-                  mergedInp,
-                  sw,
-                  sh,
-                  {
-                    x: boxLocalX,
-                    y: boxLocalY,
-                    w: boxLocalW,
-                    h: boxLocalH,
-                  },
-                  'perimeter_estimate'
-                )
-              );
-            }
+          const auditSample = applyAndAuditBlockPixelInpaint({
+            ctx,
+            canvasWidth: canvas.width,
+            canvasHeight: canvas.height,
+            logicalWidth: w,
+            logicalHeight: h,
+            dpr,
+            inpaintBounds: ev.inpaintBounds,
+            textColor: gt.textColor,
+            bgColor: gt.bgColor,
+            layerMode: layerMode === 'final_overlay' ? 'final_overlay' : 'flat_fill',
+            flatFillAlpha,
+            cleanReference: cleanFrameSnapshot,
+            computeAudit: Boolean(onPixelQualityComputedRef.current),
+          });
+          if (auditSample) {
+            pixelQualitySamples.push(auditSample);
           }
         } catch {
           ctx.save();
           ctx.fillStyle = gt.bgColor;
-          ctx.globalAlpha = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
+          ctx.globalAlpha = flatFillAlpha;
           ctx.fillRect(rx, ry, rw, rh);
           ctx.restore();
         }
       } else {
         ctx.save();
         ctx.fillStyle = gt.bgColor;
-        const patchOpacity = ev.ghostingBleedPct > 8 ? 0.84 : 0.98;
-        ctx.globalAlpha = patchOpacity;
+        ctx.globalAlpha = flatFillAlpha;
         ctx.fillRect(rx, ry, rw, rh);
         ctx.restore();
       }
@@ -849,87 +662,7 @@ export const OverlayInspectorCanvas: React.FC<OverlayInspectorCanvasProps> = ({
         // Draw original source text on origCanvas if procedural scene
         if (!loadedAssetImg) {
           for (let i = 0; i < scene.blocks.length; i++) {
-            const gt = scene.blocks[i];
-            octx.save();
-            const angleRad = gt.rotationDeg ? (gt.rotationDeg * Math.PI) / 180 : 0;
-            if (angleRad !== 0) {
-              const cx = gt.tightBounds.x + gt.tightBounds.w / 2;
-              const cy = gt.tightBounds.y + gt.tightBounds.h / 2;
-              octx.translate(cx, cy);
-              octx.rotate(angleRad);
-              octx.translate(-cx, -cy);
-            }
-            const weight = gt.isBold ? 700 : 400;
-            octx.font = `${weight} ${gt.fontSize}px "Roboto Condensed", system-ui, sans-serif`;
-            if (gt.writingMode === 'vertical-rl') {
-              const cols = gt.sourceText.split('\n');
-              const colStep = Math.max(gt.fontSize + 6, gt.tightBounds.w / Math.max(1, cols.length));
-              octx.textAlign = 'center';
-              octx.textBaseline = 'top';
-              cols.forEach((colStr, colIdx) => {
-                const chars = Array.from(colStr.trim());
-                const cx = gt.tightBounds.x + gt.tightBounds.w - colStep * (colIdx + 0.5);
-                const charStep = Math.min(
-                  gt.fontSize + 3,
-                  (gt.tightBounds.h - 4) / Math.max(1, chars.length)
-                );
-                const startY =
-                  gt.tightBounds.y + Math.max(0, (gt.tightBounds.h - charStep * chars.length) / 2);
-                chars.forEach((ch, chIdx) => {
-                  const cy = startY + chIdx * charStep;
-                  if (gt.hasDropShadow || gt.strokeColor) {
-                    octx.fillStyle = gt.strokeColor || 'rgba(0, 0, 0, 0.8)';
-                    octx.fillText(ch, cx + 1.5, cy + 1.5);
-                  }
-                  octx.fillStyle = gt.textColor;
-                  octx.fillText(ch, cx, cy);
-                });
-              });
-            } else {
-              if (gt.direction && 'direction' in octx) {
-                octx.direction = gt.direction;
-              }
-              octx.textAlign = 'left';
-              octx.textBaseline = 'top';
-              const explicitLines = gt.sourceText.includes('\n') ? gt.sourceText.split('\n') : null;
-              const lines: string[] = [];
-              if (explicitLines) {
-                lines.push(...explicitLines);
-              } else {
-                const words = gt.sourceText.split(' ');
-                if (gt.lineCount <= 1 || words.length <= 1) {
-                  lines.push(gt.sourceText);
-                } else {
-                  const perLine = Math.ceil(words.length / gt.lineCount);
-                  for (let k = 0; k < words.length; k += perLine) {
-                    lines.push(words.slice(k, k + perLine).join(' '));
-                  }
-                }
-              }
-              const lh = gt.tightBounds.h / Math.max(1, lines.length);
-              lines.forEach((lineStr, idx) => {
-                const ly = gt.tightBounds.y + idx * lh;
-                let lx = gt.tightBounds.x;
-                if (gt.alignment === 'center') {
-                  lx = gt.tightBounds.x + (gt.tightBounds.w - octx.measureText(lineStr).width) / 2;
-                } else if (gt.alignment === 'right') {
-                  lx = gt.tightBounds.x + gt.tightBounds.w - octx.measureText(lineStr).width;
-                }
-                if (gt.hasDropShadow) {
-                  octx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-                  octx.fillText(lineStr, lx + (gt.shadowOffsetPx?.dx ?? 3), ly + (gt.shadowOffsetPx?.dy ?? 3));
-                }
-                if (gt.strokeColor) {
-                  octx.strokeStyle = gt.strokeColor;
-                  octx.lineWidth = 3;
-                  octx.lineJoin = 'round';
-                  octx.strokeText(lineStr, lx, ly);
-                }
-                octx.fillStyle = gt.textColor;
-                octx.fillText(lineStr, lx, ly);
-              });
-            }
-            octx.restore();
+            drawSceneBlockText(octx, scene.blocks[i], { preset: 'inspector', alpha: 1.0 });
           }
         }
         octx.restore();

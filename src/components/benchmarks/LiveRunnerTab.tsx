@@ -49,7 +49,6 @@ import {
   type PairwiseLlmJudgeResult,
   type ProcessResourceDelta,
   type ScraperPreflightReport,
-  type SnapshotDiffReport,
   type SttBenchmarkResult,
   type SubtitleChunkBenchmarkResult,
   type TranslationBenchmarkSample,
@@ -61,6 +60,7 @@ import {
 import type { MissingBenchmarksSummary } from './benchmarkPresentation';
 import { Switch } from '../../shared-ui';
 import type { BenchmarkRepeatMode, MultiRunStats } from '../../services/benchmarkEnhancements';
+import type { DetailedSnapshotDiffReport } from '../../services/benchmarkSnapshotDiff';
 import { CorpusLlmLabsSection } from './labs/CorpusLlmLabsSection';
 import { HudStabilityLabsSection } from './labs/HudStabilityLabsSection';
 import { SubtitlesSpeechLabsSection } from './labs/SubtitlesSpeechLabsSection';
@@ -175,7 +175,7 @@ export interface LiveRunnerTabProps {
   onRunHudChurnTest: (ocrId: string) => void;
   adversarialSuite: AdversarialSuiteSummary | null;
   onRunAdversarialSuite: (translatorId: string) => void;
-  snapshotDiffReport: SnapshotDiffReport | null;
+  snapshotDiffReport: DetailedSnapshotDiffReport | null;
   onCaptureBaselineSnapshot: () => void;
   onUploadBaselineSnapshot: (e: React.ChangeEvent<HTMLInputElement>) => void;
   blindPair: BlindAbPairChoice | null;
