@@ -1025,14 +1025,6 @@ export const api = {
     return await invoke<void>('save_settings', { settings });
   },
 
-  async getSystemFonts(): Promise<string[]> {
-    try {
-      return await invoke<string[]>('get_system_fonts');
-    } catch {
-      return [];
-    }
-  },
-
   async getSystemFontFamilies(): Promise<SystemFontFamily[]> {
     try {
       return await invoke<SystemFontFamily[]>('get_system_font_families');

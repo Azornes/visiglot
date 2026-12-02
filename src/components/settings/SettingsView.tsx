@@ -325,7 +325,6 @@ export const SettingsView = memo(({
     }
   }, [settings.ui]);
 
-  const [systemFonts, setSystemFonts] = useState<string[]>([]);
   const [systemFontFamilies, setSystemFontFamilies] = useState<SystemFontFamily[]>([]);
   const loadedSystemFontsRef = useRef(false);
 
@@ -339,16 +338,6 @@ export const SettingsView = memo(({
         if (cancelled) return;
         if (families && families.length > 0) {
           setSystemFontFamilies(families);
-          setSystemFonts(families.map((f) => f.name));
-        } else {
-          api
-            .getSystemFonts()
-            .then((fonts) => {
-              if (!cancelled && fonts && fonts.length > 0) {
-                setSystemFonts(fonts);
-              }
-            })
-            .catch(() => {});
         }
       })
       .catch(() => {
@@ -1482,7 +1471,6 @@ export const SettingsView = memo(({
               ui={formData.ui}
               onChange={handleAppearanceUiChange}
               systemFontFamilies={systemFontFamilies}
-              systemFonts={systemFonts}
               defaultPresetId="visiglot"
               extraAdvancedCards={
                 <div className="chatgpt-card">
