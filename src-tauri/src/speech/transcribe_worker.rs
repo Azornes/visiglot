@@ -1471,67 +1471,18 @@ pub fn resample_mono_to_rate(
     Ok(output)
 }
 
-/// Decodes a PCM/float WAV buffer into mono `target_sample_rate` Hz f32 samples using `hound` and `rubato`.
+/// Decodes a PCM/float WAV buffer into mono `target_sample_rate` Hz f32 samples using `crate::audio` and `rubato`.
 pub fn decode_wav_to_mono_at_rate(
     wav_bytes: &[u8],
     target_sample_rate: u32,
 ) -> Result<Vec<f32>, String> {
-    let cursor = std::io::Cursor::new(wav_bytes);
-    let mut reader =
-        hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
-    let spec = reader.spec();
-    let channels = spec.channels.max(1) as usize;
-
-    let raw_samples: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Int => {
-            let max_val = (1i64 << (spec.bits_per_sample.saturating_sub(1))) as f32;
-            reader
-                .samples::<i32>()
-                .map(|s| s.map(|v| v as f32 / max_val))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| format!("Błąd dekodowania próbek PCM: {e}"))?
-        }
-        hound::SampleFormat::Float => reader
-            .samples::<f32>()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Błąd dekodowania próbek float: {e}"))?,
-    };
-
-    let mono: Vec<f32> = if channels == 1 {
-        raw_samples
-    } else {
-        raw_samples
-            .chunks_exact(channels)
-            .map(|frame| frame.iter().sum::<f32>() / channels as f32)
-            .collect()
-    };
-
-    resample_mono_to_rate(&mono, spec.sample_rate, target_sample_rate)
+    let (mono, sample_rate) = crate::audio::decode_wav_to_mono_samples(wav_bytes)?;
+    resample_mono_to_rate(&mono, sample_rate, target_sample_rate)
 }
 
 /// Encodes mono 16 kHz f32 PCM samples into a 16-bit WAV byte buffer.
 pub fn encode_16khz_mono_wav(pcm: &[f32]) -> Result<Vec<u8>, String> {
-    let mut buf = std::io::Cursor::new(Vec::new());
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: SAMPLE_RATE as u32,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
-    {
-        let mut writer = hound::WavWriter::new(&mut buf, spec)
-            .map_err(|e| format!("Błąd inicjalizacji WAV: {e}"))?;
-        for &s in pcm {
-            let clamped = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
-            writer
-                .write_sample(clamped)
-                .map_err(|e| format!("Błąd zapisu próbki WAV: {e}"))?;
-        }
-        writer
-            .finalize()
-            .map_err(|e| format!("Błąd finalizacji WAV: {e}"))?;
-    }
-    Ok(buf.into_inner())
+    crate::audio::encode_mono_s16le_wav_from_f32(pcm, SAMPLE_RATE as u32)
 }
 
 static GLOBAL_SUPERVISOR: std::sync::OnceLock<Arc<TranscribeSupervisor>> =

@@ -217,10 +217,93 @@ pub(crate) fn inspect_wav_info(wav_bytes: &[u8]) -> Result<WavInfo, Box<dyn Erro
     })
 }
 
-pub(crate) fn read_pcm_s16le_wav(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), Box<dyn Error>> {
-    let info = inspect_wav_info(wav_bytes)?;
-    let pcm = wav_bytes[info.data_offset..info.data_offset + info.data_len].to_vec();
-    Ok((pcm, info.sample_rate))
+pub(crate) fn downmix_interleaved_to_mono_into(
+    interleaved: &[f32],
+    channels: usize,
+    out: &mut Vec<f32>,
+) {
+    if channels <= 1 {
+        out.extend_from_slice(interleaved);
+        return;
+    }
+    let denom = channels as f32;
+    out.reserve(interleaved.len() / channels);
+    for frame in interleaved.chunks_exact(channels) {
+        out.push(frame.iter().sum::<f32>() / denom);
+    }
+}
+
+pub(crate) fn downmix_interleaved_to_mono(interleaved: &[f32], channels: usize) -> Vec<f32> {
+    let mut out = Vec::new();
+    downmix_interleaved_to_mono_into(interleaved, channels, &mut out);
+    out
+}
+
+pub(crate) fn quantize_f32_to_s16le_bytes(samples: &[f32]) -> Vec<u8> {
+    let mut pcm_bytes = Vec::with_capacity(samples.len() * 2);
+    for &sample in samples {
+        let quantized = (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
+        pcm_bytes.extend_from_slice(&quantized.to_le_bytes());
+    }
+    pcm_bytes
+}
+
+pub(crate) fn encode_mono_s16le_wav_from_f32(
+    samples: &[f32],
+    sample_rate: u32,
+) -> Result<Vec<u8>, String> {
+    let pcm_bytes = quantize_f32_to_s16le_bytes(samples);
+    encode_pcm_s16le_wav_bytes(&pcm_bytes, sample_rate)
+}
+
+/// Decodes a PCM/float WAV buffer into mono float32 samples at its native sample rate.
+pub(crate) fn decode_wav_to_mono_samples(wav_bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
+    let cursor = std::io::Cursor::new(wav_bytes);
+    let mut reader =
+        hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
+    let spec = reader.spec();
+    let channels = spec.channels.max(1) as usize;
+
+    let raw_samples: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Int => {
+            let max_val = (1i64 << (spec.bits_per_sample.saturating_sub(1))) as f32;
+            reader
+                .samples::<i32>()
+                .map(|s| s.map(|v| v as f32 / max_val))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| format!("Błąd dekodowania próbek PCM: {e}"))?
+        }
+        hound::SampleFormat::Float => reader
+            .samples::<f32>()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Błąd dekodowania próbek float: {e}"))?,
+    };
+
+    let mono = downmix_interleaved_to_mono(&raw_samples, channels);
+    Ok((mono, spec.sample_rate))
+}
+
+/// Decodes any valid PCM/float WAV buffer into mono 16-bit little-endian PCM bytes (`s16le`).
+pub(crate) fn decode_wav_to_s16le_mono(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), String> {
+    let cursor = std::io::Cursor::new(wav_bytes);
+    let mut reader =
+        hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
+    let spec = reader.spec();
+
+    if spec.channels == 1
+        && spec.bits_per_sample == 16
+        && spec.sample_format == hound::SampleFormat::Int
+    {
+        let mut pcm = Vec::with_capacity(reader.len() as usize * 2);
+        for sample in reader.samples::<i16>() {
+            let val = sample.map_err(|e| format!("Błąd dekodowania próbek PCM16: {e}"))?;
+            pcm.extend_from_slice(&val.to_le_bytes());
+        }
+        return Ok((pcm, spec.sample_rate));
+    }
+
+    let (mono, sample_rate) = decode_wav_to_mono_samples(wav_bytes)?;
+    Ok((quantize_f32_to_s16le_bytes(&mono), sample_rate))
 }
 
 pub(crate) fn wav_duration_ms(wav_bytes: &[u8]) -> u64 {
@@ -383,8 +466,8 @@ pub(crate) fn read_audio_file_data_url(
 #[cfg(test)]
 mod tests {
     use super::{
-        audio_mime_for_ext, encode_audio_data_url, encode_pcm_s16le_wav_bytes,
-        read_audio_file_data_url, read_pcm_s16le_wav, write_pcm_s16le_wav,
+        audio_mime_for_ext, decode_wav_to_s16le_mono, encode_audio_data_url,
+        encode_pcm_s16le_wav_bytes, read_audio_file_data_url, write_pcm_s16le_wav,
     };
 
     #[test]
@@ -392,14 +475,14 @@ mod tests {
         let sample_rate: u32 = 24_000;
         let test_pcm: Vec<u8> = (0..1600_i16).flat_map(|v| v.to_le_bytes()).collect();
         let bytes = encode_pcm_s16le_wav_bytes(&test_pcm, sample_rate).unwrap();
-        let (pcm, sr) = read_pcm_s16le_wav(&bytes).unwrap();
+        let (pcm, sr) = decode_wav_to_s16le_mono(&bytes).unwrap();
         assert_eq!(sr, sample_rate);
         assert_eq!(pcm, test_pcm);
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("roundtrip.wav");
         write_pcm_s16le_wav(&test_pcm, sample_rate, &path).unwrap();
-        let (pcm2, sr2) = read_pcm_s16le_wav(&std::fs::read(&path).unwrap()).unwrap();
+        let (pcm2, sr2) = decode_wav_to_s16le_mono(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(sr2, sample_rate);
         assert_eq!(pcm2, test_pcm);
 
@@ -438,5 +521,57 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("playback limit"));
+    }
+
+    #[test]
+    fn rejects_invalid_wav_headers_and_preserves_duration() {
+        assert!(decode_wav_to_s16le_mono(b"short").is_err());
+        assert!(decode_wav_to_s16le_mono(b"NOT_RIFF_DATA_00000000000000000000000000000000").is_err());
+        let pcm = vec![0u8; 3200]; // 1600 samples at 16 kHz = 100 ms
+        let wav = encode_pcm_s16le_wav_bytes(&pcm, 16_000).unwrap();
+        assert_eq!(super::wav_duration_ms(&wav), 100);
+    }
+
+    #[test]
+    fn normalizes_stereo_and_float_wav_to_mono_s16le() {
+        let mut stereo_buf = std::io::Cursor::new(Vec::new());
+        let stereo_spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 22_050,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        {
+            let mut w = hound::WavWriter::new(&mut stereo_buf, stereo_spec).unwrap();
+            w.write_sample(10_000i16).unwrap();
+            w.write_sample(-2_000i16).unwrap();
+            w.finalize().unwrap();
+        }
+        let (mono_bytes, sr) = decode_wav_to_s16le_mono(stereo_buf.get_ref()).unwrap();
+        assert_eq!(sr, 22_050);
+        assert_eq!(mono_bytes.len(), 2);
+        let mono_sample = i16::from_le_bytes([mono_bytes[0], mono_bytes[1]]);
+        assert!((mono_sample - 4_000).abs() <= 2, "got {mono_sample}");
+
+        let mut float_buf = std::io::Cursor::new(Vec::new());
+        let float_spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        {
+            let mut w = hound::WavWriter::new(&mut float_buf, float_spec).unwrap();
+            w.write_sample(0.5f32).unwrap();
+            w.write_sample(-0.5f32).unwrap();
+            w.finalize().unwrap();
+        }
+        let (pcm_from_float, sr_f) = decode_wav_to_s16le_mono(float_buf.get_ref()).unwrap();
+        assert_eq!(sr_f, 16_000);
+        assert_eq!(pcm_from_float.len(), 4);
+        let s0 = i16::from_le_bytes([pcm_from_float[0], pcm_from_float[1]]);
+        let s1 = i16::from_le_bytes([pcm_from_float[2], pcm_from_float[3]]);
+        assert!((s0 - 16_384).abs() <= 1, "got {s0}");
+        assert!((s1 + 16_384).abs() <= 1, "got {s1}");
     }
 }

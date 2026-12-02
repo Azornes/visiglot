@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     audio::{
-        convert_pcm_at_sample_rate, read_pcm_s16le_wav, trim_leading_trailing_silence,
-        write_pcm_s16le_wav, PcmFormat,
+        convert_pcm_at_sample_rate, decode_wav_to_s16le_mono, quantize_f32_to_s16le_bytes,
+        trim_leading_trailing_silence, write_pcm_s16le_wav, PcmFormat,
     },
     audiocpp::AudioCppState,
     config::SettingsManager,
@@ -654,7 +654,7 @@ fn decode_tts_audio_result(res: crate::tts::TtsAudioResult) -> Result<AudioData,
         .decode(&res.audio_base64)
         .map_err(|e| format!("Failed to decode synthesized audio base64: {e}"))?;
     if res.format.eq_ignore_ascii_case("wav") {
-        let (pcm, sr) = read_pcm_s16le_wav(&raw).map_err(|e| e.to_string())?;
+        let (pcm, sr) = decode_wav_to_s16le_mono(&raw)?;
         Ok(AudioData {
             bytes: pcm,
             sample_rate: sr,
@@ -666,13 +666,8 @@ fn decode_tts_audio_result(res: crate::tts::TtsAudioResult) -> Result<AudioData,
 
 fn decode_compressed_audio_to_pcm(bytes: &[u8], ext: &str) -> Result<AudioData, Box<dyn Error>> {
     if let Ok(samples) = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(bytes, ext, 24_000) {
-        let mut pcm_bytes = Vec::with_capacity(samples.len() * 2);
-        for sample in samples {
-            let quantized = (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
-            pcm_bytes.extend_from_slice(&quantized.to_le_bytes());
-        }
         return Ok(AudioData {
-            bytes: pcm_bytes,
+            bytes: quantize_f32_to_s16le_bytes(&samples),
             sample_rate: 24_000,
         });
     }
@@ -700,9 +695,33 @@ fn decode_compressed_audio_to_pcm(bytes: &[u8], ext: &str) -> Result<AudioData, 
         .into());
     }
     let wav = fs::read(&out_path)?;
-    let (pcm, sr) = read_pcm_s16le_wav(&wav)?;
+    let (pcm, sr) = decode_wav_to_s16le_mono(&wav)?;
     Ok(AudioData {
         bytes: pcm,
         sample_rate: sr,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_wav_tts_audio_result_to_pcm() {
+        let pcm_samples: Vec<u8> = [100i16, -200, 300, -400]
+            .into_iter()
+            .flat_map(i16::to_le_bytes)
+            .collect();
+        let wav = crate::audio::encode_pcm_s16le_wav_bytes(&pcm_samples, 24_000).unwrap();
+        let res = crate::tts::TtsAudioResult {
+            audio_base64: general_purpose::STANDARD.encode(&wav),
+            format: "wav".to_string(),
+            sample_rate: 24_000,
+            channels: 1,
+            message: None,
+        };
+        let decoded = decode_tts_audio_result(res).unwrap();
+        assert_eq!(decoded.sample_rate, 24_000);
+        assert_eq!(decoded.bytes, pcm_samples);
+    }
 }

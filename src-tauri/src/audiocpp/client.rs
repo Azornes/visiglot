@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    audio::read_pcm_s16le_wav,
+    audio::decode_wav_to_s16le_mono,
     runtime_models::{ForcedAlignItem, ForcedAlignResult},
     speech::transcribe_worker::{decode_wav_to_mono_at_rate, encode_16khz_mono_wav},
 };
@@ -195,7 +195,7 @@ impl AudioCppClient {
             .await
             .map_err(|e| format!("Failed to read synthesized audio response: {e}"))?;
 
-        read_pcm_s16le_wav(&wav_bytes)
+        decode_wav_to_s16le_mono(&wav_bytes)
             .map_err(|e| format!("Failed to parse WAV audio returned by audio.cpp: {e}"))
     }
 

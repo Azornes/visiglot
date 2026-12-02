@@ -116,9 +116,7 @@ pub fn decode_audio_bytes_to_mono_pcm(
 
         interleaved.clear();
         decoded.copy_to_vec_interleaved(&mut interleaved);
-        for frame in interleaved.chunks_exact(channels) {
-            mono.push(frame.iter().sum::<f32>() / channels as f32);
-        }
+        crate::audio::downmix_interleaved_to_mono_into(&interleaved, channels, &mut mono);
     }
 
     let rate = sample_rate.ok_or_else(|| "Brak zdekodowanych ramek audio".to_string())?;
