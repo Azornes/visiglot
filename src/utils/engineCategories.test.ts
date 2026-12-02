@@ -14,6 +14,10 @@ import {
   isLocalLlmEndpoint,
   isTranslationProviderReady,
   buildQuickTranslatorOptions,
+  createPluginDisabledChecker,
+  hasNativePlugin,
+  filterExternalNativePlugins,
+  buildExternalNativePluginOptions,
 } from './engineCategories.ts';
 import { getTranslatorInfo, normalizeTranslatorId, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
 import { changeLanguage, DEFAULT_LOCALE } from '../i18n/index.ts';
@@ -892,4 +896,131 @@ test('buildQuickTranslatorOptions builds built-in translators and enabled non-te
     { id: 'OpenAI', label: 'OpenAI (LLM)' },
   ]);
   assert.deepEqual(result.dynamic, [{ id: 'dynamic:papago', label: 'Papago' }]);
+});
+
+test('select group builders handle domain-suffixed disabledPlugins consistently across all 4 domains', () => {
+  const transGroups = buildTranslationSelectGroups({
+    disabledPlugins: ['custom_ext_translator'],
+    nativePlugins: [
+      {
+        id: 'custom_ext',
+        name: 'Custom Ext (.dll)',
+        file_name: 'custom_ext.dll',
+        path: 'plugins/custom_ext.dll',
+        has_ocr: false,
+        has_translator: true,
+        has_speech: false,
+      },
+    ],
+  });
+  assert.equal(transGroups.some((g) => g.options.some((o) => o.value === 'plugin:custom_ext')), false);
+
+  const ocrGroups = buildOcrSelectGroups({
+    disabledPlugins: ['custom_ocr_ext_ocr'],
+    nativePlugins: [
+      {
+        id: 'custom_ocr_ext',
+        name: 'Custom OCR (.dll)',
+        file_name: 'custom_ocr_ext.dll',
+        path: 'plugins/custom_ocr_ext.dll',
+        has_ocr: true,
+        has_translator: false,
+        has_speech: false,
+      },
+    ],
+  });
+  assert.equal(ocrGroups.some((g) => g.options.some((o) => o.value === 'custom_ocr_ext')), false);
+
+  const speechGroups = buildSpeechSelectGroups({
+    disabledPlugins: ['custom_stt_speech'],
+    nativePlugins: [
+      {
+        id: 'custom_stt',
+        name: 'Custom STT (.dll)',
+        file_name: 'custom_stt.dll',
+        path: 'plugins/custom_stt.dll',
+        has_ocr: false,
+        has_translator: false,
+        has_speech: true,
+      },
+    ],
+  });
+  assert.equal(speechGroups.some((g) => g.options.some((o) => o.value === 'custom_stt')), false);
+
+  const ttsGroups = buildTtsSelectGroups({
+    disabledPlugins: ['custom_tts_ext_tts'],
+    nativePlugins: [
+      {
+        id: 'custom_tts_ext',
+        name: 'Custom TTS (.dll)',
+        file_name: 'custom_tts_ext.dll',
+        path: 'plugins/custom_tts_ext.dll',
+        has_ocr: false,
+        has_translator: false,
+        has_speech: false,
+        has_tts: true,
+      },
+    ],
+  });
+  assert.equal(ttsGroups.some((g) => g.options.some((o) => o.value === 'custom_tts_ext')), false);
+});
+
+test('createPluginDisabledChecker, hasNativePlugin, and filter/buildExternalNativePluginOptions work consistently', () => {
+  const isDisabledOcr = createPluginDisabledChecker(['foo', 'bar_ocr'], 'ocr');
+  assert.equal(isDisabledOcr('foo'), true);
+  assert.equal(isDisabledOcr('bar'), true);
+  assert.equal(isDisabledOcr('baz'), false);
+
+  const nativePlugins = [
+    {
+      id: 'windows_ocr',
+      name: 'Windows OCR',
+      file_name: 'win.dll',
+      path: 'plugins/win.dll',
+      has_ocr: true,
+      has_translator: false,
+      has_speech: false,
+    },
+    {
+      id: 'grok_translator_v2',
+      name: 'Grok v2',
+      file_name: 'grok.dll',
+      path: 'plugins/grok.dll',
+      has_ocr: false,
+      has_translator: true,
+      has_speech: false,
+    },
+    {
+      id: 'community_ocr',
+      name: 'Community OCR (.dll)',
+      file_name: 'community_ocr.dll',
+      path: 'plugins/community_ocr.dll',
+      has_ocr: true,
+      has_translator: false,
+      has_speech: false,
+    },
+  ];
+
+  assert.equal(hasNativePlugin(nativePlugins, 'windows_ocr'), true);
+  assert.equal(hasNativePlugin(nativePlugins, ['missing', 'windows_ocr']), true);
+  assert.equal(hasNativePlugin(nativePlugins, 'grok_translator', true), true);
+  assert.equal(hasNativePlugin(nativePlugins, 'missing'), false);
+
+  const filtered = filterExternalNativePlugins(
+    nativePlugins,
+    'has_ocr',
+    new Set(['windows_ocr']),
+    isDisabledOcr
+  );
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, 'community_ocr');
+
+  const mapped = buildExternalNativePluginOptions(filtered, {
+    getDescription: (p) => `Native ${p.file_name}`,
+    roleKeyword: 'ocr',
+  });
+  assert.equal(mapped[0].value, 'community_ocr');
+  assert.equal(mapped[0].label, 'Community OCR');
+  assert.equal(mapped[0].badge, '.DLL');
+  assert.equal(mapped[0].description, 'Native community_ocr.dll');
 });
