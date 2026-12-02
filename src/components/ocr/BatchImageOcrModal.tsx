@@ -31,7 +31,10 @@ import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { solveBlockLayout } from '../../layoutSolver';
 import { downloadTextFile } from '../../utils/download';
-import { loadImageFilesFromPaths } from '../../utils/imageClipboard';
+import {
+  loadImageFilesFromPaths,
+  readImageFileWithDimensions,
+} from '../../utils/imageClipboard';
 import {
   executeConfiguredTranslation,
   prepareTextForTranslation,
@@ -69,21 +72,6 @@ export interface BatchImageOcrModalProps {
   initialFiles?: File[];
   onConsumeInitialFiles?: () => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
-}
-
-function readFileAsDataUrl(file: File): Promise<{ dataUrl: string; width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      const img = new Image();
-      img.onload = () => resolve({ dataUrl, width: img.naturalWidth, height: img.naturalHeight });
-      img.onerror = () => resolve({ dataUrl, width: 0, height: 0 });
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 type BatchPreviewZoom = 'fit' | 100 | 150 | 200;
@@ -233,7 +221,7 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
     const loaded: BatchImageItem[] = [];
     for (const file of files) {
       try {
-        const { dataUrl, width, height } = await readFileAsDataUrl(file);
+        const { dataUrl, width, height } = await readImageFileWithDimensions(file);
         loaded.push(
           createBatchImageItem({
             fileName: file.name,
@@ -277,37 +265,15 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
     if (lastConsumedFilesRef.current === initialFiles) return;
     lastConsumedFilesRef.current = initialFiles;
 
-    const filesToLoad = initialFiles.filter((f) => f.type.startsWith('image/'));
-    if (filesToLoad.length === 0) {
+    if (!initialFiles.some((f) => f.type.startsWith('image/'))) {
       onConsumeInitialFiles?.();
       return;
     }
 
-    void (async () => {
-      const loaded: BatchImageItem[] = [];
-      for (const file of filesToLoad) {
-        try {
-          const { dataUrl, width, height } = await readFileAsDataUrl(file);
-          loaded.push(
-            createBatchImageItem({
-              fileName: file.name,
-              mimeType: file.type || 'image/png',
-              sourceDataUrl: dataUrl,
-              width,
-              height,
-            })
-          );
-        } catch (err) {
-          logger.error('BatchOCR', `Failed to load ${file.name}`, err);
-        }
-      }
-      if (loaded.length > 0) {
-        setItems((prev) => enqueueBatchImages(prev, loaded));
-        setSelectedId((prev) => prev || loaded[0].id);
-      }
+    void handleAddFiles(initialFiles).finally(() => {
       onConsumeInitialFiles?.();
-    })();
-  }, [isOpen, initialFiles, onConsumeInitialFiles]);
+    });
+  }, [isOpen, initialFiles, handleAddFiles, onConsumeInitialFiles]);
 
   const handleStartBatch = async () => {
     if (isRunning || items.length === 0) return;
