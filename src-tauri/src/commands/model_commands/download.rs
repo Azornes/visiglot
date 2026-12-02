@@ -2,11 +2,12 @@ use crate::config::SettingsManager;
 use crate::ocr::tool_detection::{
     find_capture2text_in_dir, find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool,
 };
+use crate::download_stream::ResilientDownloadClients;
 use super::downloader::{
-    build_download_clients, download_and_extract_archive, download_cactus_dll,
+    download_and_extract_archive, download_cactus_dll,
     download_file_with_progress, download_with_mirrors_ua, emit_progress, ppocrv6_asset_urls,
     promote_nested_files_by_extension, run_installer_elevated_and_wait, validate_file_magic,
-    ArchiveDownloadSpec, DownloadClients, DownloadMeta, DEFAULT_BROWSER_USER_AGENT,
+    ArchiveDownloadSpec, DownloadMeta, DEFAULT_BROWSER_USER_AGENT,
 };
 use super::integrity::verify_file_sha256;
 use super::status::check_model_status_impl;
@@ -37,7 +38,7 @@ fn flatten_extracted_subdir(dest_dir: &Path, sub_dir: &Path, remove_empty_subdir
 }
 
 async fn download_ppocr_assets(
-    client: &DownloadClients,
+    client: &ResilientDownloadClients,
     dir: &Path,
     engine: &str,
     tier: &str,
@@ -70,7 +71,7 @@ async fn download_ppocr_assets(
 }
 
 async fn download_cactus_model(
-    client: &DownloadClients,
+    client: &ResilientDownloadClients,
     dir: &Path,
     engine: &str,
     configured_paths: (&str, &str),
@@ -111,7 +112,7 @@ async fn download_cactus_model(
 
 /// Ensures `transcribe.dll` + GGML Vulkan runtime, Silero VAD, and VoxLingua LangID are present in `abs_dir`.
 pub(crate) async fn ensure_transcribe_runtime_assets(
-    clients: &super::downloader::DownloadClients,
+    clients: &ResilientDownloadClients,
     abs_dir: &Path,
     engine: &str,
     model_id: &str,
@@ -176,7 +177,7 @@ pub(super) async fn download_model_impl(
     let dir = resolve_engine_models_dir(&engine, settings_manager);
     let _ = std::fs::create_dir_all(&dir);
 
-    let client = build_download_clients()?;
+    let client = ResilientDownloadClients::browser()?;
     let client = &client;
 
     let canonical = engine.trim().to_lowercase();

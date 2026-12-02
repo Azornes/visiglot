@@ -4,16 +4,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
 use serde::Deserialize;
 
 use std::future::Future;
 
 use crate::download_stream::{
-    download_http_url_to_path, existing_non_empty_file_size, HttpDownloadError, StreamTransferError,
+    download_url_resilient, existing_non_empty_file_size, DownloadAttemptError,
+    ResilientDownloadClients, ResilientDownloadOptions,
 };
-#[cfg(test)]
-use crate::download_stream::stream_response_to_part_and_commit;
 
 use super::native_inventory::{
     clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id, GgufDownloadSpec,
@@ -23,7 +21,7 @@ use super::protocol_types::{
     PythonModelDownloadProgress, PythonModelOperationResult,
 };
 
-const HF_USER_AGENT: &str = "Visiglot/3.1 (native-rust-hf-downloader)";
+pub(crate) const HF_USER_AGENT: &str = "Visiglot/3.1 (native-rust-hf-downloader)";
 
 pub type NativeHfDownloadState = Arc<NativeHfDownloadManager>;
 
@@ -291,16 +289,6 @@ pub(crate) enum DownloadFailure {
     Error(String),
 }
 
-impl From<StreamTransferError> for DownloadFailure {
-    fn from(err: StreamTransferError) -> Self {
-        match err {
-            StreamTransferError::Cancelled => Self::Cancelled,
-            StreamTransferError::StreamOrPremature { message, .. }
-            | StreamTransferError::Fatal(message) => Self::Error(message),
-        }
-    }
-}
-
 pub(crate) fn repo_cache_folder_name(repo_id: &str) -> String {
     format!("models--{}", repo_id.trim().replace('/', "--"))
 }
@@ -342,27 +330,6 @@ pub(crate) fn parse_next_link_header(link_header: &str) -> Option<String> {
         }
     }
     None
-}
-
-fn build_hf_client() -> Result<reqwest::Client, String> {
-    let mut headers = HeaderMap::new();
-    headers.insert(USER_AGENT, HeaderValue::from_static(HF_USER_AGENT));
-    if let Some(token) = std::env::var("HF_TOKEN")
-        .ok()
-        .or_else(|| std::env::var("HUGGING_FACE_HUB_TOKEN").ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-    {
-        if let Ok(val) = HeaderValue::from_str(&format!("Bearer {token}")) {
-            headers.insert(AUTHORIZATION, val);
-        }
-    }
-    reqwest::Client::builder()
-        .default_headers(headers)
-        .connect_timeout(Duration::from_secs(30))
-        .timeout(Duration::from_secs(7200))
-        .build()
-        .map_err(|e| format!("Failed to build HTTP client: {e}"))
 }
 
 fn update_job_progress(
@@ -533,46 +500,51 @@ struct StreamDownloadContext<'a> {
 }
 
 async fn stream_http_file_with_progress(
-    client: &reqwest::Client,
+    clients: &ResilientDownloadClients,
     url: &str,
     final_path: &Path,
     ctx: &StreamDownloadContext<'_>,
 ) -> Result<u64, DownloadFailure> {
     let known_total_override = ctx.total_bytes_override;
-    let mut last_emit = Instant::now() - Duration::from_secs(1);
+    let opts = ResilientDownloadOptions {
+        label: ctx.label,
+        user_agent: None,
+        cancel: Some(ctx.cancel),
+        max_reconnects: 2,
+        retry_delay: Duration::from_millis(500),
+        progress_interval: Some(Duration::from_millis(120)),
+        verify_sidecar_sha256: false,
+        prefer_http1: false,
+    };
 
-    download_http_url_to_path(
-        client,
-        url,
-        final_path,
-        Some(ctx.cancel),
-        ctx.label,
-        |file_bytes, resp_len| {
-            if last_emit.elapsed() >= Duration::from_millis(120) {
-                last_emit = Instant::now();
-                update_job_progress(
-                    ctx.jobs_map,
-                    ctx.job_id,
-                    ctx.backend,
-                    ctx.configured_reference,
-                    ctx.repo_id,
-                    ctx.base_offset.saturating_add(file_bytes),
-                    known_total_override.or(resp_len),
-                    ctx.started_at,
-                    Some(ctx.label),
-                );
-            }
-        },
-    )
+    download_url_resilient(clients, url, final_path, &opts, |evt| {
+        update_job_progress(
+            ctx.jobs_map,
+            ctx.job_id,
+            ctx.backend,
+            ctx.configured_reference,
+            ctx.repo_id,
+            ctx.base_offset.saturating_add(evt.downloaded_bytes),
+            known_total_override.or(evt.total_bytes),
+            ctx.started_at,
+            Some(ctx.label),
+        );
+    })
     .await
     .map_err(|err| match err {
-        HttpDownloadError::Request(e) => {
-            DownloadFailure::Error(format!("Download failed for {}: {e}", ctx.label))
+        DownloadAttemptError::Cancelled => DownloadFailure::Cancelled,
+        DownloadAttemptError::Retryable {
+            http_status: Some(status),
+            ..
         }
-        HttpDownloadError::HttpStatus(status) => {
-            DownloadFailure::Error(format_hf_http_error(ctx.repo_id, status))
+        | DownloadAttemptError::FatalForUrl {
+            http_status: Some(status),
+            ..
+        } => DownloadFailure::Error(format_hf_http_error(ctx.repo_id, status)),
+        DownloadAttemptError::Retryable { message, .. }
+        | DownloadAttemptError::FatalForUrl { message, .. } => {
+            DownloadFailure::Error(format!("Download failed for {}: {message}", ctx.label))
         }
-        HttpDownloadError::Transfer(transfer) => transfer.into(),
     })
 }
 
@@ -585,7 +557,7 @@ async fn run_gguf_file_download(
     cancel: &AtomicBool,
     jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
 ) -> Result<PythonModelOperationResult, DownloadFailure> {
-    let client = build_hf_client().map_err(DownloadFailure::Error)?;
+    let clients = ResilientDownloadClients::huggingface(HF_USER_AGENT).map_err(DownloadFailure::Error)?;
     let started_at = Instant::now();
 
     let target_dir = if spec.target_dir_name.eq_ignore_ascii_case("transcribe")
@@ -645,7 +617,7 @@ async fn run_gguf_file_download(
         cancel,
         jobs_map,
     };
-    let size_bytes = stream_http_file_with_progress(&client, &url, &final_path, &ctx).await?;
+    let size_bytes = stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await?;
 
     Ok(PythonModelOperationResult {
         backend: backend.to_string(),
@@ -669,7 +641,7 @@ async fn run_hf_snapshot_download(
     cancel: &AtomicBool,
     jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
 ) -> Result<PythonModelOperationResult, DownloadFailure> {
-    let client = build_hf_client().map_err(DownloadFailure::Error)?;
+    let clients = ResilientDownloadClients::huggingface(HF_USER_AGENT).map_err(DownloadFailure::Error)?;
     let started_at = Instant::now();
 
     update_job_progress(
@@ -684,7 +656,7 @@ async fn run_hf_snapshot_download(
         Some("Fetching file list..."),
     );
 
-    let (revision, files) = fetch_repo_revision_and_files(&client, repo_id, cancel).await?;
+    let (revision, files) = fetch_repo_revision_and_files(clients.primary(), repo_id, cancel).await?;
     let total_sum: u64 = files.iter().map(|f| f.size_bytes).sum();
     let total_bytes = (total_sum > 0).then_some(total_sum);
 
@@ -754,7 +726,7 @@ async fn run_hf_snapshot_download(
             cancel,
             jobs_map,
         };
-        let written = stream_http_file_with_progress(&client, &url, &final_path, &ctx).await?;
+        let written = stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await?;
         downloaded_total = downloaded_total.saturating_add(written);
     }
 
@@ -867,14 +839,24 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let final_path = dir.join("model.bin");
 
-        let resp = reqwest::get(format!("http://{addr}/model.bin")).await.unwrap();
+        let clients = ResilientDownloadClients::browser().unwrap();
+        let opts = ResilientDownloadOptions {
+            label: "model.bin",
+            user_agent: None,
+            cancel: None,
+            max_reconnects: 0,
+            retry_delay: Duration::from_millis(0),
+            progress_interval: None,
+            verify_sidecar_sha256: false,
+            prefer_http1: false,
+        };
         let mut updates = Vec::new();
-        let written = stream_response_to_part_and_commit(
-            resp,
+        let written = download_url_resilient(
+            &clients,
+            &format!("http://{addr}/model.bin"),
             &final_path,
-            None,
-            "model.bin",
-            |bytes, total| updates.push((bytes, total)),
+            &opts,
+            |evt| updates.push((evt.downloaded_bytes, evt.total_bytes)),
         )
         .await
         .expect("stream download should succeed");
@@ -892,8 +874,6 @@ mod tests {
 
     #[tokio::test]
     async fn cancels_stream_and_removes_part_file() {
-        let addr = spawn_mock_http_server(100, b"partial", Some(Duration::from_millis(50))).await;
-
         let dir = std::env::temp_dir().join(format!(
             "visiglot_stream_cancel_{}",
             uuid::Uuid::new_v4()
@@ -902,18 +882,27 @@ mod tests {
         let final_path = dir.join("cancelled.bin");
 
         let cancel = AtomicBool::new(true);
-        let resp = reqwest::get(format!("http://{addr}/cancelled.bin")).await.unwrap();
-        let res = stream_response_to_part_and_commit(
-            resp,
+        let clients = ResilientDownloadClients::browser().unwrap();
+        let opts = ResilientDownloadOptions {
+            label: "cancelled.bin",
+            user_agent: None,
+            cancel: Some(&cancel),
+            max_reconnects: 0,
+            retry_delay: Duration::from_millis(0),
+            progress_interval: None,
+            verify_sidecar_sha256: false,
+            prefer_http1: false,
+        };
+        let res = download_url_resilient(
+            &clients,
+            "http://127.0.0.1:9/cancelled.bin",
             &final_path,
-            Some(&cancel),
-            "cancelled.bin",
-            |_, _| {},
+            &opts,
+            |_| {},
         )
-        .await
-        .map_err(DownloadFailure::from);
+        .await;
 
-        assert!(matches!(res, Err(DownloadFailure::Cancelled)));
+        assert!(matches!(res, Err(DownloadAttemptError::Cancelled)));
         assert!(!final_path.exists());
         assert!(!dir.join("cancelled.bin.part").exists());
 

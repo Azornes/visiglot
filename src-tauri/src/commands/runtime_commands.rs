@@ -293,7 +293,7 @@ pub(crate) async fn install_transcribe_runtime(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<bool, String> {
     let models_dir = resolve_engine_models_dir("transcribe", settings_manager.inner());
-    let client = crate::commands::model_commands::downloader::build_download_clients()?;
+    let client = crate::download_stream::ResilientDownloadClients::browser()?;
     crate::commands::model_commands::download::ensure_transcribe_runtime_assets(
         &client,
         &models_dir,
@@ -327,7 +327,7 @@ pub(crate) async fn start_runtime_model_download(
         if gguf_spec.target_dir_name.eq_ignore_ascii_case("transcribe")
             && find_runtime_dll(Some(&models_root)).is_none()
         {
-            let client = crate::commands::model_commands::downloader::build_download_clients()?;
+            let client = crate::download_stream::ResilientDownloadClients::browser()?;
             crate::commands::model_commands::download::ensure_transcribe_runtime_assets(
                 &client,
                 &models_root,
@@ -613,30 +613,38 @@ pub(crate) async fn download_drama3_gguf(
         },
     );
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3600))
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+    let clients = crate::download_stream::ResilientDownloadClients::huggingface(
+        crate::runtime_models::native_hf_downloader::HF_USER_AGENT,
+    )?;
     let mut total_bytes: Option<u64> = None;
     let mut last_emitted_bytes: u64 = 0;
-    let downloaded = crate::download_stream::download_http_url_to_path(
-        &client,
+    let dl_opts = crate::download_stream::ResilientDownloadOptions {
+        label: &file_name,
+        user_agent: None,
+        cancel: None,
+        max_reconnects: 2,
+        retry_delay: std::time::Duration::from_millis(500),
+        progress_interval: None,
+        verify_sidecar_sha256: false,
+        prefer_http1: false,
+    };
+    let downloaded = crate::download_stream::download_url_resilient(
+        &clients,
         &url,
         &final_path,
-        None,
-        &file_name,
-        |bytes, total| {
+        &dl_opts,
+        |evt| {
             if total_bytes.is_none() {
-                total_bytes = total;
+                total_bytes = evt.total_bytes;
             }
-            if bytes.saturating_sub(last_emitted_bytes) >= 2 * 1024 * 1024 {
-                last_emitted_bytes = bytes;
+            if evt.downloaded_bytes.saturating_sub(last_emitted_bytes) >= 2 * 1024 * 1024 {
+                last_emitted_bytes = evt.downloaded_bytes;
                 let _ = app.emit(
                     "audiocpp-download-progress",
                     AudioCppDownloadProgress {
                         file_name: file_name.clone(),
-                        downloaded_bytes: bytes,
-                        total_bytes: total,
+                        downloaded_bytes: evt.downloaded_bytes,
+                        total_bytes: evt.total_bytes,
                         status: "downloading".to_string(),
                         path: None,
                         error: None,
@@ -647,10 +655,15 @@ pub(crate) async fn download_drama3_gguf(
     )
     .await
     .map_err(|err| match err {
-        crate::download_stream::HttpDownloadError::Request(e) => {
-            format!("Failed to download Drama 3 GGUF from {url}: {e}")
+        crate::download_stream::DownloadAttemptError::Cancelled => "Download cancelled".to_string(),
+        crate::download_stream::DownloadAttemptError::Retryable {
+            http_status: Some(status),
+            ..
         }
-        crate::download_stream::HttpDownloadError::HttpStatus(status) => {
+        | crate::download_stream::DownloadAttemptError::FatalForUrl {
+            http_status: Some(status),
+            ..
+        } => {
             let message = format!("Hugging Face returned HTTP {status} for {file_name}");
             let _ = app.emit(
                 "audiocpp-download-progress",
@@ -665,13 +678,8 @@ pub(crate) async fn download_drama3_gguf(
             );
             message
         }
-        crate::download_stream::HttpDownloadError::Transfer(transfer) => match transfer {
-            crate::download_stream::StreamTransferError::StreamOrPremature { message, .. }
-            | crate::download_stream::StreamTransferError::Fatal(message) => message,
-            crate::download_stream::StreamTransferError::Cancelled => {
-                "Download cancelled".to_string()
-            }
-        },
+        crate::download_stream::DownloadAttemptError::Retryable { message, .. }
+        | crate::download_stream::DownloadAttemptError::FatalForUrl { message, .. } => message,
     })?;
 
     let entry = AudioCppGgufEntry {
