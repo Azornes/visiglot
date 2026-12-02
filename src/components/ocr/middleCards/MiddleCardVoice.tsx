@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Mic, Volume2, Check, Download, FileAudio, History } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import type { AppSettings, NativePluginInfo } from '../../../types';
@@ -8,14 +8,20 @@ import {
   checkEdgeModelStatus,
   installEdgeSpeechModel,
   type AudioInputDevice,
-  type EdgeModelStatus,
 } from '../../../utils/audioRecorder';
 import {
   createAppMicLevelTester,
   loadAppAudioInputDevices,
 } from '../../../utils/audioCaptureRuntime';
+import { useEdgeSpeechPack } from '../../../hooks/useEdgeSpeechPack';
+import { useMicLevelTest } from '../../../hooks/useMicLevelTest';
 import { soundEffects } from '../../../shared-ui';
 import { isBrowserPolyfillRuntime } from '../../../api/tauriBrowserPolyfill';
+
+const EDGE_SPEECH_PACK_DEPS = {
+  checkStatus: checkEdgeModelStatus,
+  installModel: installEdgeSpeechModel,
+};
 
 export interface MiddleCardVoiceProps {
   settings: AppSettings;
@@ -48,14 +54,9 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
 
   // Microphones list
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
-  const [isTestingMic, setIsTestingMic] = useState(false);
-  const [testVolume, setTestVolume] = useState(0);
-  const micTesterRef = useRef<ReturnType<typeof createAppMicLevelTester> | null>(null);
 
   useEffect(() => {
     const lifecycle = { mounted: true };
-    const micTester = createAppMicLevelTester();
-    micTesterRef.current = micTester;
 
     loadAppAudioInputDevices()
       .then((devices) => {
@@ -65,10 +66,6 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
 
     return () => {
       lifecycle.mounted = false;
-      micTester.cancel();
-      if (micTesterRef.current === micTester) {
-        micTesterRef.current = null;
-      }
     };
   }, []);
 
@@ -104,92 +101,62 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
     providerClean === 'customwhisper';
 
   // Edge Speech model management
-  const [edgeStatus, setEdgeStatus] = useState<EdgeModelStatus | null>(null);
-  const [isInstallingEdge, setIsInstallingEdge] = useState(false);
-
-  useEffect(() => {
-    if (!isEdgeEngine) return;
-    checkEdgeModelStatus(settings.speech?.language || 'pl-PL', (settings.speech?.edge_quality as 'dictation' | 'command') || 'dictation')
-      .then(setEdgeStatus)
-      .catch(() => {});
-  }, [isEdgeEngine, settings.speech?.language, settings.speech?.edge_quality]);
+  const {
+    status: edgeStatus,
+    isInstalling: isInstallingEdge,
+    installPack: installEdgePack,
+  } = useEdgeSpeechPack({
+    language: settings.speech?.language || 'pl-PL',
+    quality: (settings.speech?.edge_quality as 'dictation' | 'command') || 'dictation',
+    autoCheck: isEdgeEngine,
+    deps: EDGE_SPEECH_PACK_DEPS,
+    t,
+  });
 
   const handleInstallEdge = async () => {
-    setIsInstallingEdge(true);
-    try {
-      const res = await installEdgeSpeechModel(
-        settings.speech?.language || 'pl-PL',
-        (settings.speech?.edge_quality as 'dictation' | 'command') || 'dictation'
-      );
-      if (res.success) {
-        setEdgeStatus('available');
-        onShowToast?.(
-          t('ocr.middleCard.edgePackInstalled', { defaultValue: 'Edge language pack has been installed.' }),
-          'success'
-        );
-      } else {
-        onShowToast?.(res.message, 'error');
-      }
-    } catch (e) {
+    const res = await installEdgePack({ errorKey: 'ocr.middleCard.edgePackInstallError' });
+    if (res.success) {
       onShowToast?.(
-        t('ocr.middleCard.edgePackInstallError', {
-          error: String(e),
-          defaultValue: `Edge pack installation error: ${e}`,
-        }),
-        'error'
+        t('ocr.middleCard.edgePackInstalled', { defaultValue: 'Edge language pack has been installed.' }),
+        'success'
       );
-    } finally {
-      setIsInstallingEdge(false);
+    } else {
+      onShowToast?.(res.message, 'error');
     }
   };
 
-  const displayVolume = isTestingMic ? testVolume : (isRecording || isContinuousVadActive) ? audioVolume : 0;
-
-  // Handler for testing microphone for 4 seconds
-  const handleTestMic = async () => {
-    const tester = micTesterRef.current ?? createAppMicLevelTester();
-    micTesterRef.current = tester;
-
-    if (isTestingMic) {
-      await tester.stop();
-      setIsTestingMic(false);
-      setTestVolume(0);
-      setStatusMessage(t('ocr.middleCard.micTestStopped', { defaultValue: 'Microphone test ended.' }));
-      return;
-    }
-
-    try {
-      setIsTestingMic(true);
+  const {
+    isTestingMic,
+    micVolume: testVolume,
+    toggleMicTest,
+  } = useMicLevelTest({
+    createTester: createAppMicLevelTester,
+    timeoutMs: 4000,
+    stopMode: 'stop',
+    onStart: () => {
       soundEffects.playRecordStart();
       setStatusMessage(
         t('ocr.middleCard.micTestingStatus', {
           defaultValue: 'Testing microphone... Speak into the mic (watch the meter).',
         })
       );
-
-      await tester.start({
-        deviceId: settings.speech?.microphone_device_id,
-        preferNative: settings.speech?.native_capture_enabled ?? true,
-        timeoutMs: 4000,
-        onLevel: (vol) => setTestVolume(vol),
-        onTimeout: () => {
-          setIsTestingMic(false);
-          setTestVolume(0);
-          soundEffects.playSuccessChime();
-          setStatusMessage(
-            t('ocr.middleCard.micTestPassedStatus', {
-              defaultValue: 'Microphone test finished. Device works properly!',
-            })
-          );
-          onShowToast?.(
-            t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
-            'success'
-          );
-        },
-      });
-    } catch (err: unknown) {
-      setIsTestingMic(false);
-      setTestVolume(0);
+    },
+    onStopped: () => {
+      setStatusMessage(t('ocr.middleCard.micTestStopped', { defaultValue: 'Microphone test ended.' }));
+    },
+    onTimeout: () => {
+      soundEffects.playSuccessChime();
+      setStatusMessage(
+        t('ocr.middleCard.micTestPassedStatus', {
+          defaultValue: 'Microphone test finished. Device works properly!',
+        })
+      );
+      onShowToast?.(
+        t('ocr.middleCard.micTestPassedToast', { defaultValue: 'Microphone test succeeded!' }),
+        'success'
+      );
+    },
+    onError: (err) => {
       soundEffects.playErrorTone();
       const msg = err instanceof Error ? err.message : String(err);
       setStatusMessage(
@@ -202,8 +169,17 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
         t('ocr.middleCard.micErrorToast', { error: msg, defaultValue: `Microphone error: ${msg}` }),
         'error'
       );
-    }
-  };
+    },
+  });
+
+  const displayVolume = isTestingMic ? testVolume : (isRecording || isContinuousVadActive) ? audioVolume : 0;
+
+  // Handler for testing microphone for 4 seconds
+  const handleTestMic = () =>
+    toggleMicTest({
+      deviceId: settings.speech?.microphone_device_id,
+      preferNative: settings.speech?.native_capture_enabled ?? true,
+    });
 
   return (
     <div className="dense-card flex flex-col h-full min-w-0">

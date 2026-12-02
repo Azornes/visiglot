@@ -8,6 +8,7 @@ import {
   isChromeSpeechProvider,
 } from '../../utils/audioCaptureSession';
 import { soundEffects } from '../../shared-ui';
+import { useRecordingTimer } from '../../hooks/useRecordingTimer';
 import {
   playDictationStartCue,
   playDictationStopCue,
@@ -39,7 +40,11 @@ export function useOcrVoiceCapture({
   }, [isRecording]);
 
   const [audioVolume, setAudioVolume] = useState(0);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const {
+    seconds: recordingSeconds,
+    startTimer: startRecordingTimer,
+    stopTimer: stopRecordingTimer,
+  } = useRecordingTimer();
   const [isContinuousVadActive, setIsContinuousVadActive] = useState(false);
   const lastVolumeUpdateTsRef = useRef(0);
   const lastVolumeValueRef = useRef(0);
@@ -47,7 +52,6 @@ export function useOcrVoiceCapture({
   const sttControllerRef = useRef<ReturnType<typeof createAppSttCaptureController> | null>(null);
   const nativeContinuousActiveRef = useRef(false);
   const continuousUnlistenersRef = useRef<Array<() => void>>([]);
-  const recordingTimerRef = useRef<number | null>(null);
   const readyCuePlayedRef = useRef(false);
 
   const clearContinuousListeners = () => {
@@ -104,23 +108,18 @@ export function useOcrVoiceCapture({
 
   useEffect(() => {
     return () => {
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-      }
+      stopRecordingTimer();
       clearContinuousListeners();
       sttControllerRef.current?.cancel();
       if (nativeContinuousActiveRef.current) {
         api.stopNativeVadContinuous().catch(() => {});
       }
     };
-  }, []);
+  }, [stopRecordingTimer]);
 
   const stopVoiceRecording = async (customMessage?: string) => {
     void playDictationStopCue(settings);
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
+    stopRecordingTimer();
     setIsRecording(false);
     lastVolumeValueRef.current = 0;
     lastVolumeUpdateTsRef.current = 0;
@@ -227,7 +226,6 @@ export function useOcrVoiceCapture({
   const startVoiceRecording = async (isDictationMode: boolean = false) => {
     isDictationHotKeyTriggered.current = isDictationMode;
     setIsRecording(true);
-    setRecordingSeconds(0);
 
     const provider = settings.speech?.active_provider || 'ChromeWebSpeech';
     const isChrome = isChromeSpeechProvider(provider);
@@ -247,20 +245,13 @@ export function useOcrVoiceCapture({
       : t('ocr.voiceStatusListeningStart');
     setStatusMessage(initialStatus);
 
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-    }
-    recordingTimerRef.current = window.setInterval(() => {
-      setRecordingSeconds((prev) => {
-        const next = prev + 1;
-        setStatusMessage(
-          isDictationMode
-            ? t('ocr.voiceStatusDictatingActiveWindow', { seconds: next })
-            : t('ocr.voiceStatusMicDictating', { seconds: next })
-        );
-        return next;
-      });
-    }, 1000);
+    startRecordingTimer((next) => {
+      setStatusMessage(
+        isDictationMode
+          ? t('ocr.voiceStatusDictatingActiveWindow', { seconds: next })
+          : t('ocr.voiceStatusMicDictating', { seconds: next })
+      );
+    });
 
     if (isChrome) {
       setStatusMessage(t('ocr.voiceStatusStartingChrome'));
@@ -358,9 +349,7 @@ export function useOcrVoiceCapture({
       setIsRecording(false);
       setAudioVolume(0);
       soundEffects.playErrorTone();
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-      }
+      stopRecordingTimer();
       setStatusMessage(
         isChrome
           ? t('ocr.voiceStatusChromeLaunchError', { error: String(err) })
@@ -432,10 +421,7 @@ export function useOcrVoiceCapture({
   };
 
   const cancelVoiceRecording = async () => {
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
+    stopRecordingTimer();
     setIsRecording(false);
     setAudioVolume(0);
     lastVolumeValueRef.current = 0;

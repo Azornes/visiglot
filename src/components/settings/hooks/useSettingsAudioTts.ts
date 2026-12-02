@@ -7,13 +7,20 @@ import {
   type AudioInputDevice,
   checkEdgeModelStatus,
   installEdgeSpeechModel,
-  type EdgeModelStatus,
   isEdgeLanguageSupported,
 } from '../../../utils/audioRecorder';
 import {
   createAppMicLevelTester,
   loadAppAudioInputDevices,
 } from '../../../utils/audioCaptureRuntime';
+import { useEdgeSpeechPack } from '../../../hooks/useEdgeSpeechPack';
+import { useMicLevelTest } from '../../../hooks/useMicLevelTest';
+
+const SETTINGS_EDGE_PACK_DEPS = {
+  checkStatus: checkEdgeModelStatus,
+  installModel: installEdgeSpeechModel,
+  isLanguageSupported: isEdgeLanguageSupported,
+};
 import { normalizeSearchText, soundEffects } from '../../../shared-ui';
 import {
   getPluginFieldValue,
@@ -48,19 +55,23 @@ export function useSettingsAudioTts({
   const [audioDevices, setAudioDevices] = useState<AudioInputDevice[]>([]);
   const [isLoadingDevices, setIsLoadingDevices] = useState(false);
 
-  // Mic volume test state
-  const [isTestingMic, setIsTestingMic] = useState(false);
-  const [micVolume, setMicVolume] = useState(0);
-  const micTesterRef = useRef<ReturnType<typeof createAppMicLevelTester> | null>(null);
-
   // STT test state
   const [sttFeedback, setSttFeedback] = useState<TestFeedbackState | null>(null);
 
   // Edge Speech model management
-  const [edgeModelStatus, setEdgeModelStatus] = useState<EdgeModelStatus | null>(null);
-  const [isCheckingEdgeModel, setIsCheckingEdgeModel] = useState(false);
-  const [isInstallingEdgeModel, setIsInstallingEdgeModel] = useState(false);
-  const [edgeModelFeedback, setEdgeModelFeedback] = useState<string | null>(null);
+  const {
+    status: edgeModelStatus,
+    isChecking: isCheckingEdgeModel,
+    isInstalling: isInstallingEdgeModel,
+    feedback: edgeModelFeedback,
+    checkPack: checkEdgePack,
+    installPack: installEdgePack,
+  } = useEdgeSpeechPack({
+    language: formData.speech.language || 'en-US',
+    quality: formData.speech.edge_quality || 'dictation',
+    deps: SETTINGS_EDGE_PACK_DEPS,
+    t,
+  });
 
   // TTS Test & Model State
   const [isTestingTts, setIsTestingTts] = useState(false);
@@ -104,59 +115,16 @@ export function useSettingsAudioTts({
   }, []);
 
   const handleCheckEdgeModel = async (overrideLang?: string) => {
-    const langToCheck = overrideLang || formData.speech.language || 'en-US';
-    setIsCheckingEdgeModel(true);
-    setEdgeModelFeedback(null);
-    try {
-      if (!isEdgeLanguageSupported(langToCheck)) {
-        setEdgeModelStatus('unavailable');
-        setEdgeModelFeedback(t('settings.edgeLangUnsupported', { lang: langToCheck }));
-        return;
-      }
-      const status = await checkEdgeModelStatus(
-        langToCheck,
-        formData.speech.edge_quality || 'dictation'
-      );
-      setEdgeModelStatus(status);
-      if (status === 'available') {
-        setEdgeModelFeedback(t('settings.edgeModelAvailable', { lang: langToCheck }));
-      } else if (status === 'downloadable') {
-        setEdgeModelFeedback(t('settings.edgeModelDownloadable', { lang: langToCheck }));
-      } else {
-        setEdgeModelFeedback(t('settings.edgeModelUnavailable', { lang: langToCheck }));
-      }
-    } catch (e) {
-      setEdgeModelFeedback(t('settings.edgeStatusCheckError', { error: String(e) }));
-    } finally {
-      setIsCheckingEdgeModel(false);
-    }
+    await checkEdgePack(overrideLang);
   };
 
   const handleInstallEdgeModel = async (overrideLang?: string) => {
-    const langToInstall = overrideLang || formData.speech.language || 'en-US';
-    setIsInstallingEdgeModel(true);
-    setEdgeModelFeedback(t('settings.edgeModelInstalling', { lang: langToInstall }));
-    try {
-      const res = await installEdgeSpeechModel(
-        langToInstall,
-        formData.speech.edge_quality || 'dictation'
-      );
-      setEdgeModelFeedback(res.message);
-      if (res.success) {
-        setEdgeModelStatus('available');
-      }
-    } catch (e) {
-      setEdgeModelFeedback(t('settings.edgeModelInstallError', { error: String(e) }));
-    } finally {
-      setIsInstallingEdgeModel(false);
-    }
+    await installEdgePack({
+      overrideLang,
+      errorKey: 'settings.edgeModelInstallError',
+      setPendingFeedback: true,
+    });
   };
-
-  const stopMicTest = useCallback(() => {
-    micTesterRef.current?.cancel();
-    setIsTestingMic(false);
-    setMicVolume(0);
-  }, []);
 
   const sttTest = useSttCaptureTest({
     logSource: 'SettingsAudio',
@@ -167,50 +135,42 @@ export function useSettingsAudioTts({
   });
   const { cancelRecording: cancelSttRecording } = sttTest;
 
-  const handleToggleMicTest = async () => {
-    if (isTestingMic) {
-      stopMicTest();
-      return;
-    }
-
-    if (sttTest.isRecording) {
-      await sttTest.finishRecording({
-        providerId: normalizedSpeechProvider,
-        providerName: normalizedSpeechProvider,
-        lang: formData.speech.language || 'auto',
-      });
-    }
-
-    const tester = micTesterRef.current ?? createAppMicLevelTester();
-    micTesterRef.current = tester;
-
-    try {
-      setIsTestingMic(true);
-      setMicVolume(0);
-
-      await tester.start({
-        deviceId: formData.speech.microphone_device_id,
-        preferNative: formData.speech.native_capture_enabled ?? true,
-        timeoutMs: 20000,
-        onLevel: (vol) => setMicVolume(vol),
-        onNativeFallback: (nativeErr) => {
-          logger.warn('SettingsAudio', 'Native mic test unavailable, using WebAudio fallback', nativeErr);
-        },
-        onTimeout: () => {
-          setIsTestingMic(false);
-          setMicVolume(0);
-        },
-      });
-    } catch (err) {
-      setIsTestingMic(false);
+  const {
+    isTestingMic,
+    micVolume,
+    stopMicTest,
+    toggleMicTest,
+  } = useMicLevelTest({
+    createTester: createAppMicLevelTester,
+    timeoutMs: 20000,
+    stopMode: 'cancel',
+    onBeforeStart: async () => {
+      if (sttTest.isRecording) {
+        await sttTest.finishRecording({
+          providerId: normalizedSpeechProvider,
+          providerName: normalizedSpeechProvider,
+          lang: formData.speech.language || 'auto',
+        });
+      }
+    },
+    onNativeFallback: (nativeErr) => {
+      logger.warn('SettingsAudio', 'Native mic test unavailable, using WebAudio fallback', nativeErr);
+    },
+    onError: (err) => {
       logger.error('SettingsAudio', 'Failed to open microphone', err);
       setSttFeedback({
         type: 'error',
         title: t('settings.sttMicOpenErrorTitle'),
         message: String(err),
       });
-    }
-  };
+    },
+  });
+
+  const handleToggleMicTest = () =>
+    toggleMicTest({
+      deviceId: formData.speech.microphone_device_id,
+      preferNative: formData.speech.native_capture_enabled ?? true,
+    });
 
   const handleToggleSttTest = async () => {
     if (sttTest.isRecording) {
