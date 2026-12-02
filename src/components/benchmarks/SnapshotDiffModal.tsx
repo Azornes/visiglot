@@ -14,19 +14,16 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { CopyButton, downloadTextFile, EmptyState, Modal, soundEffects } from '../../shared-ui';
-import { readTextUploadFile } from '../../utils/download';
 import {
   BENCHMARK_SCHEMA_VERSION,
-  exportAllMeasuredBenchmarksJson,
   type HardwareTelemetryInfo,
   type OcrEngineBenchmarkProfile,
   type TranslatorEngineBenchmarkProfile,
 } from '../../services/benchmarkEngine';
-import { estimateEngineCost } from '../../services/benchmarkEnhancements';
 import {
+  buildBenchmarkMarkdownReport,
   buildEnhancedSnapshotRowsFromProfiles,
   computeDetailedSnapshotDiff,
-  formatEnhancedMarkdownReport,
   parseSnapshotJsonToEnhancedRows,
   serializeEnhancedSnapshotJson,
   type DetailedSnapshotDiffReport,
@@ -34,6 +31,10 @@ import {
   type SnapshotDeltaStatus,
   type SnapshotEngineKind,
 } from '../../services/benchmarkSnapshotDiff';
+import {
+  exportAllBenchmarksSnapshotJsonFile,
+  uploadAndParseBenchmarkSnapshot,
+} from './benchmarkSnapshotIo';
 
 import { BenchmarkTrendsPanel } from './BenchmarkTrendsPanel';
 import { formatSignedDelta } from './benchmarkPresentation';
@@ -142,64 +143,17 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
   }, [diffReport, kindFilter, statusFilter]);
 
   const markdownReport = useMemo(() => {
-    const topOcrs = ocrProfiles
-      .filter((e) => e.tested)
-      .slice()
-      .sort((a, b) => b.overallScore - a.overallScore)
-      .slice(0, 5)
-      .map((o) => {
-        const cost = estimateEngineCost({
-          engineId: o.id,
-          kind: 'ocr',
-          qualityScore: o.overallScore,
-          category: o.category,
-        });
-        const ghostingRiskPct =
-          typeof o.scores?.ghostingFree === 'number'
-            ? Number(Math.max(0, Math.min(100, 100 - o.scores.ghostingFree)).toFixed(1))
-            : null;
-        return {
-          name: o.name,
-          overallScore: o.overallScore,
-          warmP50Ms: o.warmP50Ms || o.avgLatencyMs,
-          deviceBucket: o.deviceBucket || 'cpu',
-          ghostingRiskPct,
-          valueScore: cost.valueScore,
-        };
-      });
-
-    const topTranslators = translatorProfiles
-      .filter((e) => e.tested)
-      .slice()
-      .sort((a, b) => b.overallScore - a.overallScore)
-      .slice(0, 5)
-      .map((tr) => {
-        const cost = estimateEngineCost({
-          engineId: tr.id,
-          kind: 'translator',
-          qualityScore: tr.overallScore,
-          category: tr.category,
-        });
-        return {
-          name: tr.name,
-          overallScore: tr.overallScore,
-          warmP50Ms: tr.warmP50Ms || tr.avgLatencyMs,
-          chrf: tr.scores.contextualQuality,
-          usdPer1MChars: cost.usdPer1MChars,
-          valueScore: cost.valueScore,
-        };
-      });
-
     const hardwareLabel = `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'}T`;
 
-    return formatEnhancedMarkdownReport({
+    return buildBenchmarkMarkdownReport({
       schemaVersion: BENCHMARK_SCHEMA_VERSION,
       useCaseTitle,
       hardwareLabel,
       locale: i18n.language || 'en',
       generatedAtIso,
-      topOcrs,
-      topTranslators,
+      ocrProfiles,
+      translatorProfiles,
+      includeCostAndGhosting: true,
       e2eSummary: e2eSummary ?? null,
       audioSummary: audioSummary ?? null,
       diffReport: includeDiffInMarkdown ? diffReport : null,
@@ -218,20 +172,18 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
   ]);
 
   const handleUploadFile = (target: 'a' | 'b', e: React.ChangeEvent<HTMLInputElement>) => {
-    readTextUploadFile({
+    uploadAndParseBenchmarkSnapshot({
       event: e,
-      onLoaded: (text, file) => {
-        const parsed = parseSnapshotJsonToEnhancedRows(text, file.name);
-        if (!parsed || parsed.rows.length === 0) {
-          soundEffects.playErrorTone();
-          onShowToast?.(
-            t('benchmarks.snapshotDiff.invalidJsonError', {
-              defaultValue: 'Invalid benchmark snapshot JSON file.',
-            }),
-            'error'
-          );
-          return;
-        }
+      requireNonEmptyRows: true,
+      onInvalid: () => {
+        onShowToast?.(
+          t('benchmarks.snapshotDiff.invalidJsonError', {
+            defaultValue: 'Invalid benchmark snapshot JSON file.',
+          }),
+          'error'
+        );
+      },
+      onParsed: (parsed, text, file) => {
         if (target === 'a') {
           onSetBaselineSnapshot(text, parsed.label || file.name);
         } else {
@@ -265,8 +217,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
 
   const handleDownloadFullRawSnapshot = () => {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    const json = exportAllMeasuredBenchmarksJson();
-    downloadTextFile(json, `visiglot-benchmarks-full-${stamp}.json`, 'application/json');
+    exportAllBenchmarksSnapshotJsonFile(`visiglot-benchmarks-full-${stamp}.json`);
     soundEffects.playSuccessChime();
     onShowToast?.(
       t('benchmarks.snapshotDiff.exportedSnapshotToast', {

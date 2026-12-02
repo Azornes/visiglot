@@ -17,6 +17,7 @@ import {
   resolveDefaultComparedIds,
   splitEnginesByTested,
   resolveBenchmarkButtonState,
+  buildBenchmarkFailureToastDescriptor,
 } from './benchmarkPresentation.ts';
 
 test('resolveDefaultComparedIds backfills up to 3 tested engines when default selection has 0 or 1 match', () => {
@@ -314,5 +315,48 @@ test('buildPendingEnginesViewModel categorizes, counts, falls back empty filters
     byLabel.filtered.map((item) => item.engine.name),
     ['Custom Engine']
   );
+});
+
+test('buildBenchmarkFailureToastDescriptor formats config vs generic errors and truncates long messages', () => {
+  const longError = 'E'.repeat(250);
+  const trCfg = buildBenchmarkFailureToastDescriptor({
+    kind: 'translator',
+    engineId: 'DeepL',
+    lastError: longError,
+    isConfigError: true,
+    fallbackErrorText: 'connection error',
+  });
+  assert.equal(trCfg.key, 'benchmarks.runner.engineNeedsConfigToast');
+  assert.equal(trCfg.params.error.length, 220);
+  assert.ok(trCfg.params.error.endsWith('...'));
+
+  const trEmpty = buildBenchmarkFailureToastDescriptor({
+    kind: 'translator',
+    engineId: 'BingFree',
+    lastError: '   ',
+    isConfigError: false,
+    fallbackErrorText: 'connection error',
+  });
+  assert.equal(trEmpty.key, 'benchmarks.runner.translatorFailedToast');
+  assert.equal(trEmpty.params.error, 'connection error');
+
+  const ocrCfg = buildBenchmarkFailureToastDescriptor({
+    kind: 'ocr',
+    engineId: 'google_vision',
+    lastError: 'Missing API key',
+    isConfigError: true,
+    fallbackErrorText: 'no result',
+  });
+  assert.equal(ocrCfg.key, 'benchmarks.runner.ocrNeedsConfigToast');
+
+  const ocrErr = buildBenchmarkFailureToastDescriptor({
+    kind: 'ocr',
+    engineId: 'rapid_ocr',
+    lastError: null,
+    isConfigError: false,
+    fallbackErrorText: 'no result',
+  });
+  assert.equal(ocrErr.key, 'benchmarks.runner.ocrFailedToast');
+  assert.equal(ocrErr.params.error, 'no result');
 });
 

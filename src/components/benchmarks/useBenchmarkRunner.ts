@@ -33,6 +33,7 @@ import {
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import {
+  buildBenchmarkFailureToastDescriptor,
   mergeTranslatorSampleMaps,
   type MissingBenchmarksSummary,
 } from './benchmarkPresentation';
@@ -155,6 +156,46 @@ export function useBenchmarkRunner({
     stats: MultiRunStats;
   } | null>(null);
   const [isStopping, setIsStopping] = useState<boolean>(false);
+
+  const recordProcessResourceDelta = useCallback(
+    async (
+      engineId: string,
+      resBefore: Awaited<ReturnType<typeof api.getProcessResourceMetrics>> | null,
+      tRunStart: number
+    ) => {
+      const resAfter = await api.getProcessResourceMetrics().catch(() => null);
+      if (resBefore && resAfter) {
+        const delta = evaluateProcessResourceDelta(
+          resBefore,
+          resAfter,
+          Math.max(1, Math.round(performance.now() - tRunStart)),
+          engineId
+        );
+        saveUserResourceTelemetry(delta);
+        setResourceDelta(delta);
+      }
+    },
+    [setResourceDelta]
+  );
+
+  const notifyEngineFailureToast = useCallback(
+    (kind: 'translator' | 'ocr', engineId: string, lastError: string | null) => {
+      soundEffects.playErrorTone();
+      const fallbackErrorText =
+        kind === 'translator'
+          ? t('benchmarks.runner.connectionError', { defaultValue: 'connection error' })
+          : t('benchmarks.runner.noResult', { defaultValue: 'no result' });
+      const desc = buildBenchmarkFailureToastDescriptor({
+        kind,
+        engineId,
+        lastError,
+        isConfigError: isBenchmarkConfigError(lastError),
+        fallbackErrorText,
+      });
+      onShowToast?.(t(desc.key, { ...desc.params, defaultValue: desc.defaultValue }), 'error');
+    },
+    [onShowToast, t]
+  );
 
   const handleStopTest = useCallback(() => {
     cancelBatchRef.current = true;
@@ -314,17 +355,7 @@ export function useBenchmarkRunner({
           samples: merged.samples,
         });
 
-        const resAfter = await api.getProcessResourceMetrics().catch(() => null);
-        if (resBefore && resAfter) {
-          const delta = evaluateProcessResourceDelta(
-            resBefore,
-            resAfter,
-            Math.max(1, Math.round(performance.now() - tRunStart)),
-            engineId
-          );
-          saveUserResourceTelemetry(delta);
-          setResourceDelta(delta);
-        }
+        await recordProcessResourceDelta(engineId, resBefore, tRunStart);
 
         setCatalogRevision((r) => r + 1);
         setLiveSummary(runLocalBenchmarkSuite(engineId));
@@ -355,28 +386,7 @@ export function useBenchmarkRunner({
               setComparedTranslatorIds((prev) => [...prev.slice(-3), engineId]);
             }
           } else {
-            soundEffects.playErrorTone();
-            const needsCfg = isBenchmarkConfigError(lastError);
-            const cleanErr = lastError?.trim() || '';
-            const previewErr =
-              cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
-            onShowToast?.(
-              needsCfg
-                ? t('benchmarks.runner.engineNeedsConfigToast', {
-                    engine: engineId,
-                    error: previewErr,
-                    defaultValue:
-                      'Engine {{engine}} requires configuration (API key / server): {{error}}',
-                  })
-                : t('benchmarks.runner.translatorFailedToast', {
-                    engine: engineId,
-                    error:
-                      previewErr ||
-                      t('benchmarks.runner.connectionError', { defaultValue: 'connection error' }),
-                    defaultValue: 'Test {{engine}} failed on this PC: {{error}}',
-                  }),
-              'error'
-            );
+            notifyEngineFailureToast('translator', engineId, lastError);
           }
         }
         return options?.onlyMissing ? newSuccessCount > 0 : tested;
@@ -393,12 +403,13 @@ export function useBenchmarkRunner({
       cancelBatchRef,
       comparedTranslatorIds,
       isBatchRunning,
+      notifyEngineFailureToast,
       onShowToast,
+      recordProcessResourceDelta,
       repeatMode,
       setCatalogRevision,
       setComparedTranslatorIds,
       setLiveSummary,
-      setResourceDelta,
       setTestingEngineId,
       setTestingProgressText,
       syncEmpiricalStoreToSettings,
@@ -646,17 +657,7 @@ export function useBenchmarkRunner({
           scenes: existingScenes,
         });
 
-        const resAfter = await api.getProcessResourceMetrics().catch(() => null);
-        if (resBefore && resAfter) {
-          const delta = evaluateProcessResourceDelta(
-            resBefore,
-            resAfter,
-            Math.max(1, Math.round(performance.now() - tRunStart)),
-            engineId
-          );
-          saveUserResourceTelemetry(delta);
-          setResourceDelta(delta);
-        }
+        await recordProcessResourceDelta(engineId, resBefore, tRunStart);
 
         const wasCancelled = cancelBatchRef.current;
         setCatalogRevision((r) => r + 1);
@@ -688,27 +689,7 @@ export function useBenchmarkRunner({
               setComparedOcrIds((prev) => [...prev.slice(-3), engineId]);
             }
           } else {
-            soundEffects.playErrorTone();
-            const needsCfg = isBenchmarkConfigError(lastError);
-            const cleanErr = lastError?.trim() || '';
-            const previewErr =
-              cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
-            onShowToast?.(
-              needsCfg
-                ? t('benchmarks.runner.ocrNeedsConfigToast', {
-                    engine: engineId,
-                    error: previewErr,
-                    defaultValue: 'OCR engine {{engine}} requires configuration: {{error}}',
-                  })
-                : t('benchmarks.runner.ocrFailedToast', {
-                    engine: engineId,
-                    error:
-                      previewErr ||
-                      t('benchmarks.runner.noResult', { defaultValue: 'no result' }),
-                    defaultValue: 'OCR test {{engine}} failed on this PC: {{error}}',
-                  }),
-              'error'
-            );
+            notifyEngineFailureToast('ocr', engineId, lastError);
           }
         }
         return options?.onlyMissing ? newSuccessCount > 0 : tested;
@@ -726,13 +707,14 @@ export function useBenchmarkRunner({
       comparedOcrIds,
       inspectorTranslatorId,
       isBatchRunning,
+      notifyEngineFailureToast,
       onShowToast,
       realismLevel,
+      recordProcessResourceDelta,
       repeatMode,
       setCatalogRevision,
       setComparedOcrIds,
       setLiveSummary,
-      setResourceDelta,
       setTestingEngineId,
       setTestingProgressText,
       settings.ocr,
