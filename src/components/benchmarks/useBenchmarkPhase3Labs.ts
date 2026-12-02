@@ -12,6 +12,7 @@ import {
   renderSceneDegradationStageToBase64Png,
 } from '../../services/sceneCanvasRenderer';
 import { matchOcrLinesToBlocks } from '../../services/benchmarkMetrics';
+import { runTwoStageHybridEvaluation } from './benchmarkLabRunners';
 import {
   BENCHMARK_SCHEMA_VERSION,
   BENCHMARK_USE_CASES,
@@ -35,7 +36,6 @@ import {
   exportAllMeasuredBenchmarksJson,
   resolveSceneOcrLang,
   computeCer,
-  evaluateHybridCropMetrics,
   evaluateHudBatchTranslation,
   evaluateDiacriticsAndRtlOcr,
   evaluateDegradationSweep,
@@ -79,7 +79,6 @@ import {
   saveUserContrastiveSuite,
   saveUserVisualBlockTranslation,
   type BenchmarkUseCaseId,
-  type HybridCropTrial,
   type HybridCropEvaluation,
   type PixelInpaintQualityResult,
   type HardwareTelemetryInfo,
@@ -1235,71 +1234,28 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
       try {
         const sceneCanvas = document.createElement('canvas');
-        await renderSceneSourceToCanvasAsync(sceneCanvas, scene, { realismLevel });
-        const fullPng = stripDataUrlPrefix(sceneCanvas.toDataURL('image/png'));
-
-        const tDet0 = performance.now();
-        let detectorMs = 0;
-        let detectedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
-        try {
-          const detRes = await api.ocrImageStructured(fullPng, ocrLang, detectorId);
-          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
-          detectedBoxes = (detRes.lines || []).map((l) => ({
-            x: l.x,
-            y: l.y,
-            w: l.width,
-            h: l.height,
-          }));
-        } catch {
-          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
-        }
-
-        const crops: HybridCropTrial[] = [];
-        for (let i = 0; i < scene.blocks.length; i++) {
-          const blk = scene.blocks[i];
-          setTestingProgressText(
-            t('benchmarks.labs.hybridCropProgress', {
-              recognizer: recognizerId,
-              current: i + 1,
-              total: scene.blocks.length,
-              defaultValue: `2-Stage Pipeline (${recognizerId}): crop ${i + 1}/${scene.blocks.length} from Canvas...`,
-            })
-          );
-          const cropPng = cropRectFromCanvasToBase64Png(sceneCanvas, blk.tightBounds, 8);
-          const tCrop0 = performance.now();
-          try {
-            const cropRes = await api.ocrImageStructured(cropPng, ocrLang, recognizerId);
-            const dur = Math.max(1, Math.round(performance.now() - tCrop0));
-            const recognizedText = (
-              cropRes.recognized_text ||
-              (cropRes.lines || []).map((l) => l.text).join(' ')
-            ).trim();
-            crops.push({
-              blockId: blk.id,
-              referenceText: blk.sourceText,
-              recognizedText,
-              durationMs: dur,
-              success: recognizedText.length > 0,
-            });
-          } catch {
-            crops.push({
-              blockId: blk.id,
-              referenceText: blk.sourceText,
-              recognizedText: '',
-              durationMs: Math.max(1, Math.round(performance.now() - tCrop0)),
-              success: false,
-            });
-          }
-        }
-
-        const separationScore = detectedBoxes.length > 0 ? 96 : 92;
-        const hybridEval = evaluateHybridCropMetrics({
+        const { evaluation: hybridEval, fullPng } = await runTwoStageHybridEvaluation({
           detectorId,
           recognizerId,
-          sceneId: scene.id,
-          detectorMs,
-          separationScore,
-          crops,
+          scene,
+          ocrLang,
+          realismLevel,
+          ocrImageStructured: api.ocrImageStructured,
+          renderFullFrame: async () => {
+            await renderSceneSourceToCanvasAsync(sceneCanvas, scene, { realismLevel });
+            return stripDataUrlPrefix(sceneCanvas.toDataURL('image/png'));
+          },
+          renderCrop: (blk) => cropRectFromCanvasToBase64Png(sceneCanvas, blk.tightBounds, 8),
+          onCropProgress: (i, total) => {
+            setTestingProgressText(
+              t('benchmarks.labs.hybridCropProgress', {
+                recognizer: recognizerId,
+                current: i + 1,
+                total,
+                defaultValue: `2-Stage Pipeline (${recognizerId}): crop ${i + 1}/${total} from Canvas...`,
+              })
+            );
+          },
         });
         saveUserHybridPipelineResult(hybridEval);
         setHybridRunResult(hybridEval);

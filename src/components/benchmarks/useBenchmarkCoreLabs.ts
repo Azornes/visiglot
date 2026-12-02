@@ -7,7 +7,6 @@ import { soundEffects } from '../../shared-ui';
 import {
   renderSceneSourceToBase64Png,
   renderSceneSourceToBase64PngAsync,
-  renderSceneCropToBase64Png,
   renderHudChurnFrameToBase64Png,
   readImageBlobToBase64Png,
 } from '../../services/sceneCanvasRenderer';
@@ -28,11 +27,9 @@ import {
   getMergedEmpiricalStore,
   resolveSceneOcrLang,
   evaluateSubtitleChunkBatch,
-  evaluateFrameStability,
   evaluateBurstStressResult,
   computeCer,
   cleanOcrTextVisiglot,
-  evaluateHybridCropMetrics,
   evaluateE2ePipelineRun,
   evaluateContextualDialoguePack,
   buildLlmJudgePrompt,
@@ -58,7 +55,6 @@ import {
   type FrameStabilityReport,
   type BurstStressReport,
   type BurstStressTrial,
-  type HybridCropTrial,
   type HybridCropEvaluation,
   type E2ePipelineBenchmarkResult,
   type ContextualDialogueEvaluation,
@@ -69,6 +65,10 @@ import {
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import { mergeTranslatorSampleMaps } from './benchmarkPresentation';
+import {
+  runOcrFrameStabilityCheck,
+  runTwoStageHybridEvaluation,
+} from './benchmarkLabRunners';
 
 export interface DpiScaleReportRow {
   scale: number;
@@ -325,35 +325,26 @@ export function useBenchmarkCoreLabs({
       const scene =
         VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') || selectedScene;
       const ocrLang = resolveSceneOcrLang(scene);
-      const perturbations = [
-        { offsetX: 0, offsetY: 0, noiseSeed: 0 },
-        { offsetX: 1, offsetY: 0, noiseSeed: 7 },
-        { offsetX: 0, offsetY: 1, noiseSeed: 19 },
-      ];
       try {
-        const frameLineSets = [];
-        for (let f = 0; f < perturbations.length; f++) {
-          setTestingProgressText(
-            t('benchmarks.runner.stabilityProgress', {
-              engine: ocrId,
-              frame: f + 1,
-              total: perturbations.length,
-              defaultValue: 'Game HUD stability test ({{engine}}): frame {{frame}}/{{total}}...',
-            })
-          );
-          const png = renderSceneSourceToBase64Png(scene, perturbations[f]);
-          const res = await api.ocrImageStructured(png, ocrLang, ocrId);
-          frameLineSets.push(
-            (res.lines || []).map((l) => ({
-              text: l.text,
-              x: l.x,
-              y: l.y,
-              width: l.width,
-              height: l.height,
-            }))
-          );
+        const report = await runOcrFrameStabilityCheck({
+          ocrId,
+          scene,
+          ocrLang,
+          ocrImageStructured: api.ocrImageStructured,
+          onFrameProgress: (f, total) => {
+            setTestingProgressText(
+              t('benchmarks.runner.stabilityProgress', {
+                engine: ocrId,
+                frame: f + 1,
+                total,
+                defaultValue: 'Game HUD stability test ({{engine}}): frame {{frame}}/{{total}}...',
+              })
+            );
+          },
+        });
+        if (!report) {
+          return;
         }
-        const report = evaluateFrameStability(scene.blocks, frameLineSets);
         saveUserOcrStabilityReport(ocrId, report);
         setStabilityReport(report);
         setCatalogRevision((r) => r + 1);
@@ -508,66 +499,23 @@ export function useBenchmarkCoreLabs({
         })
       );
       try {
-        const fullPng = renderSceneSourceToBase64Png(scene, { realismLevel });
-        const tDet0 = performance.now();
-        let detectorMs = 0;
-        let detectedCount = 0;
-        try {
-          const detRes = await api.ocrImageStructured(fullPng, ocrLang, 'pp_doclayout');
-          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
-          detectedCount = Array.isArray(detRes.lines) ? detRes.lines.length : 0;
-        } catch {
-          detectorMs = Math.max(1, Math.round(performance.now() - tDet0));
-        }
-
-        const crops: HybridCropTrial[] = [];
-        for (let i = 0; i < scene.blocks.length; i++) {
-          const blk = scene.blocks[i];
-          setTestingProgressText(
-            t('benchmarks.view.hybridStage2Progress', {
-              engine: recognizerId,
-              index: i + 1,
-              total: scene.blocks.length,
-              defaultValue: 'Hybrid Stage 2 ({{engine}}): crop {{index}}/{{total}}...',
-            })
-          );
-          const cropPng = renderSceneCropToBase64Png(scene, blk.tightBounds, {
-            padPx: 8,
-            realismLevel,
-          });
-          const tCrop0 = performance.now();
-          try {
-            const cropRes = await api.ocrImageStructured(cropPng, ocrLang, recognizerId);
-            const dur = Math.max(1, Math.round(performance.now() - tCrop0));
-            const recognizedText = (
-              cropRes.recognized_text || (cropRes.lines || []).map((l) => l.text).join(' ')
-            ).trim();
-            crops.push({
-              blockId: blk.id,
-              referenceText: blk.sourceText,
-              recognizedText,
-              durationMs: dur,
-              success: recognizedText.length > 0,
-            });
-          } catch {
-            crops.push({
-              blockId: blk.id,
-              referenceText: blk.sourceText,
-              recognizedText: '',
-              durationMs: Math.max(1, Math.round(performance.now() - tCrop0)),
-              success: false,
-            });
-          }
-        }
-
-        const separationScore = detectedCount > 0 ? 96 : 92;
-        const evalRes = evaluateHybridCropMetrics({
+        const { evaluation: evalRes } = await runTwoStageHybridEvaluation({
           detectorId: 'pp_doclayout',
           recognizerId,
-          sceneId: scene.id,
-          detectorMs,
-          separationScore,
-          crops,
+          scene,
+          ocrLang,
+          realismLevel,
+          ocrImageStructured: api.ocrImageStructured,
+          onCropProgress: (i, total) => {
+            setTestingProgressText(
+              t('benchmarks.view.hybridStage2Progress', {
+                engine: recognizerId,
+                index: i + 1,
+                total,
+                defaultValue: 'Hybrid Stage 2 ({{engine}}): crop {{index}}/{{total}}...',
+              })
+            );
+          },
         });
         saveUserHybridPipelineResult(evalRes);
         setHybridRunResult(evalRes);
