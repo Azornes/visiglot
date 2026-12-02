@@ -19,6 +19,63 @@ pub(super) fn build_plugin_http_client(
         .map_err(|e| format!("Błąd klienta HTTP: {}", e))
 }
 
+pub(super) fn sanitize_plugin_id(raw: &str) -> String {
+    raw.trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '_')
+        .collect()
+}
+
+pub(super) fn resolve_extension_base_dir(is_ocr: bool) -> std::path::PathBuf {
+    let subfolder = if is_ocr { "ocr" } else { "translators" };
+    crate::dynamic_extensions::project_extensions_dir(subfolder)
+        .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir(subfolder))
+}
+
+pub(super) fn detect_ocr_script_heuristic(lower_name: &str, bytes: &[u8]) -> bool {
+    let preview = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_lowercase();
+    preview.contains("ocr") || preview.contains("recognize") || lower_name.contains("ocr")
+}
+
+pub(super) fn read_uploaded_or_local_bytes(
+    source_path: Option<&str>,
+    file_data: Option<Vec<u8>>,
+    read_err_prefix: &str,
+    missing_err: &str,
+) -> Result<Vec<u8>, String> {
+    if let Some(src) = source_path {
+        let src_path = std::path::Path::new(src);
+        if src_path.exists() {
+            return std::fs::read(src_path).map_err(|e| format!("{}{}", read_err_prefix, e));
+        }
+    }
+    file_data.ok_or_else(|| missing_err.to_string())
+}
+
+pub(super) async fn fetch_plugin_bytes_from_url(
+    url: &str,
+    user_agent: &str,
+    timeout_secs: Option<u64>,
+    send_err_prefix: &str,
+    status_err_prefix: &str,
+    read_err_prefix: &str,
+) -> Result<Vec<u8>, String> {
+    let client = build_plugin_http_client(user_agent, timeout_secs)?;
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("{}{}", send_err_prefix, e))?;
+    if !resp.status().is_success() {
+        return Err(format!("{}{}", status_err_prefix, resp.status()));
+    }
+    resp.bytes()
+        .await
+        .map(|b| b.to_vec())
+        .map_err(|e| format!("{}{}", read_err_prefix, e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -39,5 +96,84 @@ mod tests {
         assert!(res
             .unwrap_err()
             .contains("Nie znaleziono katalogu dynamicznej wtyczki"));
+    }
+
+    #[tokio::test]
+    async fn test_scaffold_and_install_plugin_validation_errors() {
+        let empty_id_res = scaffold_dynamic_extension(
+            "translator".to_string(),
+            "---".to_string(),
+            "Test".to_string(),
+            None,
+        )
+        .await;
+        assert!(empty_id_res.is_err());
+        assert!(empty_id_res.unwrap_err().contains("nie może być pusty"));
+
+        let bad_ext = install_plugin_file("plugin.txt".to_string(), Some(b"hello".to_vec()), None).await;
+        assert!(bad_ext.is_err());
+        assert!(bad_ext.unwrap_err().contains(".dll, .js lub .json"));
+
+        let missing_js = install_plugin_file("demo.js".to_string(), None, None).await;
+        assert!(missing_js.is_err());
+        assert!(missing_js.unwrap_err().contains("Brak danych"));
+
+        let missing_json_id = install_plugin_file(
+            "bundle.json".to_string(),
+            Some(br#"{"name":"NoId"}"#.to_vec()),
+            None,
+        )
+        .await;
+        assert!(missing_json_id.is_err());
+        assert!(missing_json_id.unwrap_err().contains("brak wymaganego identyfikatora"));
+
+        let bad_url = install_plugin_from_url("ftp://example.com/plugin.js".to_string()).await;
+        assert!(bad_url.is_err());
+        assert!(bad_url.unwrap_err().contains("http:// lub https://"));
+    }
+
+    #[test]
+    fn test_sanitize_plugin_id_and_heuristics() {
+        assert_eq!(sanitize_plugin_id("  My-Custom_OCR 1! "), "mycustom_ocr1");
+        assert_eq!(sanitize_plugin_id("---"), "");
+
+        assert!(detect_ocr_script_heuristic("my_ocr.js", b"export default {}"));
+        assert!(detect_ocr_script_heuristic(
+            "vision.js",
+            b"export default { async recognize(img) {} }"
+        ));
+        assert!(!detect_ocr_script_heuristic(
+            "deepl_custom.js",
+            b"export default { async translate(text) {} }"
+        ));
+
+        let ocr_dir = resolve_extension_base_dir(true);
+        let tr_dir = resolve_extension_base_dir(false);
+        assert!(ocr_dir.ends_with("ocr"));
+        assert!(tr_dir.ends_with("translators"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("plugin.js");
+        std::fs::write(&file_path, b"from_disk").unwrap();
+        let read_local = read_uploaded_or_local_bytes(
+            Some(file_path.to_str().unwrap()),
+            Some(b"from_upload".to_vec()),
+            "err: ",
+            "missing",
+        )
+        .unwrap();
+        assert_eq!(read_local, b"from_disk");
+
+        let read_fallback = read_uploaded_or_local_bytes(
+            Some(dir.path().join("nonexistent.js").to_str().unwrap()),
+            Some(b"from_upload".to_vec()),
+            "err: ",
+            "missing",
+        )
+        .unwrap();
+        assert_eq!(read_fallback, b"from_upload");
+
+        let read_err = read_uploaded_or_local_bytes(None, None, "err: ", "Brak danych").unwrap_err();
+        assert_eq!(read_err, "Brak danych");
     }
 }

@@ -79,23 +79,15 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
 pub async fn update_plugin_from_manifest(
     manifest_uri: String,
 ) -> Result<InstallPluginResponse, String> {
-    let client = super::build_plugin_http_client("Visiglot-Plugin-Updater/1.0", Some(15))?;
-
-    let resp = client
-        .get(&manifest_uri)
-        .send()
-        .await
-        .map_err(|e| format!("Błąd pobierania manifestu aktualizacji: {}", e))?;
-
-    if !resp.status().is_success() {
-        return Err(format!("Serwer zwrócił kod HTTP {}", resp.status()));
-    }
-
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Błąd odczytu danych manifestu: {}", e))?
-        .to_vec();
+    let bytes = super::fetch_plugin_bytes_from_url(
+        &manifest_uri,
+        "Visiglot-Plugin-Updater/1.0",
+        Some(15),
+        "Błąd pobierania manifestu aktualizacji: ",
+        "Serwer zwrócił kod HTTP ",
+        "Błąd odczytu danych manifestu: ",
+    )
+    .await?;
 
     install_plugin_file("update_manifest.json".to_string(), Some(bytes), None).await
 }

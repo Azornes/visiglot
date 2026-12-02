@@ -13,12 +13,8 @@ pub struct InstallPluginResponse {
 #[tauri::command]
 pub async fn open_plugins_folder(kind: Option<String>) -> Result<String, String> {
     let target_dir = match kind.as_deref() {
-        Some("dynamic_translators") => {
-            crate::dynamic_extensions::project_extensions_dir("translators")
-                .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir("translators"))
-        }
-        Some("dynamic_ocr") => crate::dynamic_extensions::project_extensions_dir("ocr")
-            .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir("ocr")),
+        Some("dynamic_translators") => super::resolve_extension_base_dir(false),
+        Some("dynamic_ocr") => super::resolve_extension_base_dir(true),
         Some("dynamic") | Some("extensions") => {
             if PathBuf::from("extensions").exists() {
                 PathBuf::from("extensions")
@@ -44,21 +40,13 @@ pub async fn scaffold_dynamic_extension(
     name: String,
     author: Option<String>,
 ) -> Result<String, String> {
-    let clean_id = id
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric() || *c == '_')
-        .collect::<String>();
+    let clean_id = super::sanitize_plugin_id(&id);
 
     if clean_id.is_empty() {
         return Err("Identyfikator wtyczki nie może być pusty".to_string());
     }
 
-    let subfolder = if category == "ocr" { "ocr" } else { "translators" };
-
-    let base_dir = crate::dynamic_extensions::project_extensions_dir(subfolder)
-        .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir(subfolder));
+    let base_dir = super::resolve_extension_base_dir(category == "ocr");
 
     let plugin_dir = base_dir.join(&clean_id);
     if plugin_dir.exists() {
@@ -172,17 +160,11 @@ pub async fn install_plugin_file(
             .map_err(|e| format!("Błąd tworzenia folderu wtyczek: {}", e))?;
         let target_path = base_dir.join(&clean_name);
 
-        if let Some(src) = source_path {
-            let src_path = PathBuf::from(src);
-            if src_path.exists() {
-                std::fs::copy(&src_path, &target_path)
-                    .map_err(|e| format!("Błąd kopiowania pliku DLL: {}", e))?;
-            } else if let Some(data) = file_data {
-                std::fs::write(&target_path, data)
-                    .map_err(|e| format!("Błąd zapisu pliku DLL: {}", e))?;
-            } else {
-                return Err("Brak danych pliku źródłowego".to_string());
-            }
+        if let Some(src) = source_path.as_deref()
+            && std::path::Path::new(src).exists()
+        {
+            std::fs::copy(src, &target_path)
+                .map_err(|e| format!("Błąd kopiowania pliku DLL: {}", e))?;
         } else if let Some(data) = file_data {
             std::fs::write(&target_path, data)
                 .map_err(|e| format!("Błąd zapisu pliku DLL: {}", e))?;
@@ -197,51 +179,21 @@ pub async fn install_plugin_file(
             message: "Pomyślnie zainstalowano bibliotekę wtyczki DLL".to_string(),
         })
     } else if lower_name.ends_with(".js") {
-        let (is_ocr, data_bytes) = if let Some(src) = &source_path {
-            let src_path = PathBuf::from(src);
-            if src_path.exists() {
-                let content = std::fs::read(&src_path).map_err(|e| e.to_string())?;
-                let preview =
-                    String::from_utf8_lossy(&content[..content.len().min(4096)]).to_lowercase();
-                let ocr = preview.contains("ocr")
-                    || preview.contains("recognize")
-                    || lower_name.contains("ocr");
-                (ocr, Some(content))
-            } else {
-                let preview = file_data
-                    .as_ref()
-                    .map(|d| String::from_utf8_lossy(&d[..d.len().min(4096)]).to_lowercase())
-                    .unwrap_or_default();
-                let ocr = preview.contains("ocr")
-                    || preview.contains("recognize")
-                    || lower_name.contains("ocr");
-                (ocr, file_data)
-            }
-        } else {
-            let preview = file_data
-                .as_ref()
-                .map(|d| String::from_utf8_lossy(&d[..d.len().min(4096)]).to_lowercase())
-                .unwrap_or_default();
-            let ocr = preview.contains("ocr")
-                || preview.contains("recognize")
-                || lower_name.contains("ocr");
-            (ocr, file_data)
-        };
-
-        let subfolder = if is_ocr { "ocr" } else { "translators" };
-        let base_dir = crate::dynamic_extensions::project_extensions_dir(subfolder)
-            .unwrap_or_else(|| crate::dynamic_extensions::default_extensions_dir(subfolder));
+        let bytes = super::read_uploaded_or_local_bytes(
+            source_path.as_deref(),
+            file_data,
+            "",
+            "Brak danych pliku skryptu",
+        )?;
+        let is_ocr = super::detect_ocr_script_heuristic(&lower_name, &bytes);
+        let base_dir = super::resolve_extension_base_dir(is_ocr);
 
         std::fs::create_dir_all(&base_dir)
             .map_err(|e| format!("Błąd tworzenia folderu rozszerzeń: {}", e))?;
         let target_path = base_dir.join(&clean_name);
 
-        if let Some(bytes) = data_bytes {
-            std::fs::write(&target_path, bytes)
-                .map_err(|e| format!("Błąd zapisu pliku skryptu: {}", e))?;
-        } else {
-            return Err("Brak danych pliku skryptu".to_string());
-        }
+        std::fs::write(&target_path, bytes)
+            .map_err(|e| format!("Błąd zapisu pliku skryptu: {}", e))?;
 
         Ok(InstallPluginResponse {
             kind: if is_ocr {
@@ -257,24 +209,18 @@ pub async fn install_plugin_file(
             ),
         })
     } else if lower_name.ends_with(".json") {
-        let json_bytes = if let Some(src) = &source_path {
-            std::fs::read(src).map_err(|e| format!("Błąd odczytu pliku JSON: {}", e))?
-        } else if let Some(d) = file_data {
-            d
-        } else {
-            return Err("Brak danych pliku JSON".to_string());
-        };
+        let json_bytes = super::read_uploaded_or_local_bytes(
+            source_path.as_deref(),
+            file_data,
+            "Błąd odczytu pliku JSON: ",
+            "Brak danych pliku JSON",
+        )?;
 
         let val: serde_json::Value = serde_json::from_slice(&json_bytes)
             .map_err(|e| format!("Nieprawidłowy format JSON: {}", e))?;
 
         if let Some(id_val) = val.get("id").and_then(|v| v.as_str()) {
-            let clean_id = id_val
-                .trim()
-                .to_lowercase()
-                .chars()
-                .filter(|c| c.is_alphanumeric() || *c == '_')
-                .collect::<String>();
+            let clean_id = super::sanitize_plugin_id(id_val);
 
             if !clean_id.is_empty() {
                 let payload_opt = val.get("payload").and_then(|v| v.as_str());
@@ -290,12 +236,7 @@ pub async fn install_plugin_file(
                         .map(|t| t == "ocr")
                         .unwrap_or(false)
                         || clean_id.contains("ocr");
-                    let subfolder = if is_ocr { "ocr" } else { "translators" };
-
-                    let base_dir = crate::dynamic_extensions::project_extensions_dir(subfolder)
-                        .unwrap_or_else(|| {
-                            crate::dynamic_extensions::default_extensions_dir(subfolder)
-                        });
+                    let base_dir = super::resolve_extension_base_dir(is_ocr);
                     let plugin_dir = base_dir.join(&clean_id);
                     std::fs::create_dir_all(&plugin_dir)
                         .map_err(|e| format!("Błąd tworzenia folderu rozszerzenia: {}", e))?;
@@ -373,17 +314,15 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
         raw_url.to_string()
     };
 
-    let client = super::build_plugin_http_client("Visiglot-Plugin-Manager/1.0", None)?;
-
-    let response = client
-        .get(&final_url)
-        .send()
-        .await
-        .map_err(|e| format!("Błąd pobierania wtyczki z adresu URL: {}", e))?;
-
-    if !response.status().is_success() {
-        return Err(format!("Serwer zwrócił błąd HTTP: {}", response.status()));
-    }
+    let bytes = super::fetch_plugin_bytes_from_url(
+        &final_url,
+        "Visiglot-Plugin-Manager/1.0",
+        None,
+        "Błąd pobierania wtyczki z adresu URL: ",
+        "Serwer zwrócił błąd HTTP: ",
+        "Błąd odczytu danych odpowiedzi: ",
+    )
+    .await?;
 
     let url_parsed = reqwest::Url::parse(&final_url)
         .map_err(|e| format!("Nieprawidłowy adres URL: {}", e))?;
@@ -400,12 +339,6 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
     {
         file_name = format!("{}.js", file_name);
     }
-
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| format!("Błąd odczytu danych odpowiedzi: {}", e))?
-        .to_vec();
 
     install_plugin_file(file_name, Some(bytes), None).await
 }
