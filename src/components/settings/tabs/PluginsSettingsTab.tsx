@@ -1,23 +1,18 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Bot,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   Copy,
-  Cpu,
   FolderOpen,
-  Globe,
   KeyRound,
   Loader2,
   Package,
   Puzzle,
   RefreshCw,
   ScrollText,
-  Search,
   ShoppingBag,
   Star,
   X,
@@ -48,6 +43,17 @@ import {
 import { getMethodBadgeClass, type UnifiedPluginItem } from '../settingsPluginMetadata';
 import { PluginHeaderDropzone } from '../PluginDropzoneCard';
 import { PluginInteractiveTestSection } from '../PluginInteractiveTestSection';
+import { PluginCatalogFilterBar } from '../PluginCatalogFilterBar';
+import {
+  computeFormatCounts,
+  computeMethodCounts,
+  isAnyCatalogFilterActive,
+  matchesPluginSearchFields,
+  resolveEffectiveFormatFilter,
+  resolveEffectiveMethodFilter,
+  type PluginCatalogFormatFilter,
+  type PluginCatalogMethodFilter,
+} from '../pluginCatalogFilters';
 
 const loadMarketplaceView = () =>
   import('../MarketplaceView').then((m) => ({ default: m.MarketplaceView }));
@@ -124,8 +130,6 @@ export interface PluginsSettingsTabProps {
 }
 
 type PluginCategoryFilter = 'all' | 'ocr' | 'translator' | 'speech' | 'tts';
-type PluginFormatFilter = 'all' | 'native' | 'dynamic' | 'builtin';
-type PluginMethodFilter = 'all' | 'local' | 'api' | 'scraper' | 'llm';
 
 export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
   formData,
@@ -167,39 +171,11 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
   const { t } = useTranslation();
 
   const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
-  const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginFormatFilter>('all');
-  const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginMethodFilter>('all');
+  const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginCatalogFormatFilter>('all');
+  const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginCatalogMethodFilter>('all');
   const [onlyEnabledPlugins, setOnlyEnabledPlugins] = useState(false);
   const [pluginSearchQuery, setPluginSearchQuery] = useState('');
   const { copy: copyPluginId, isCopied: isPluginIdCopied } = useClipboard({ timeout: 2000 });
-  const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
-  const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
-
-  const methodMenuRef = useRef<HTMLDivElement>(null);
-  const formatMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (methodMenuRef.current && !methodMenuRef.current.contains(e.target as Node)) {
-        setIsMethodMenuOpen(false);
-      }
-      if (formatMenuRef.current && !formatMenuRef.current.contains(e.target as Node)) {
-        setIsFormatMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsMethodMenuOpen(false);
-        setIsFormatMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
 
   const pluginCounts = useMemo(() => {
     const total = allPluginItems.length;
@@ -220,46 +196,29 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
     });
   }, [allPluginItems, pluginCategoryFilter]);
 
-  const methodCounts = useMemo(() => {
-    const total = categoryFilteredItems.length;
-    const local = categoryFilteredItems.filter((p) => p.isLocal).length;
-    const apiCount = categoryFilteredItems.filter((p) => p.isCloudApi).length;
-    const scraper = categoryFilteredItems.filter((p) => p.isScraper).length;
-    const llm = categoryFilteredItems.filter((p) => p.isAi).length;
-    return { total, local, api: apiCount, scraper, llm };
-  }, [categoryFilteredItems]);
+  const methodCounts = useMemo(
+    () =>
+      computeMethodCounts(categoryFilteredItems, (p) =>
+        p.isLocal ? 'local' : p.isCloudApi ? 'api' : p.isScraper ? 'scraper' : 'llm'
+      ),
+    [categoryFilteredItems]
+  );
 
-  const formatCounts = useMemo(() => {
-    const total = categoryFilteredItems.length;
-    const native = categoryFilteredItems.filter((p) => p.type === 'native').length;
-    const dynamic = categoryFilteredItems.filter((p) => p.type === 'dynamic').length;
-    const builtin = categoryFilteredItems.filter((p) => p.type === 'builtin').length;
-    return { total, native, dynamic, builtin };
-  }, [categoryFilteredItems]);
+  const formatCounts = useMemo(
+    () => computeFormatCounts(categoryFilteredItems, (p) => p.type),
+    [categoryFilteredItems]
+  );
 
   const enabledPluginCount = useMemo(() => {
     return categoryFilteredItems.filter((p) => p.enabled).length;
   }, [categoryFilteredItems]);
 
-  const effectiveMethodFilter: PluginMethodFilter =
-    pluginMethodFilter !== 'all' && methodCounts[pluginMethodFilter] === 0 ? 'all' : pluginMethodFilter;
-
-  const effectiveFormatFilter: PluginFormatFilter = (() => {
-    if (pluginFormatFilter === 'all') return 'all';
-    const count =
-      pluginFormatFilter === 'native'
-        ? formatCounts.native
-        : pluginFormatFilter === 'dynamic'
-          ? formatCounts.dynamic
-          : formatCounts.builtin;
-    return count === 0 ? 'all' : pluginFormatFilter;
-  })();
+  const effectiveMethodFilter = resolveEffectiveMethodFilter(pluginMethodFilter, methodCounts);
+  const effectiveFormatFilter = resolveEffectiveFormatFilter(pluginFormatFilter, formatCounts);
 
   const filteredPluginItems = useMemo(() => {
     return categoryFilteredItems.filter((item) => {
-      if (effectiveFormatFilter === 'native' && item.type !== 'native') return false;
-      if (effectiveFormatFilter === 'dynamic' && item.type !== 'dynamic') return false;
-      if (effectiveFormatFilter === 'builtin' && item.type !== 'builtin') return false;
+      if (effectiveFormatFilter !== 'all' && item.type !== effectiveFormatFilter) return false;
 
       if (effectiveMethodFilter === 'local' && !item.isLocal) return false;
       if (effectiveMethodFilter === 'api' && !item.isCloudApi) return false;
@@ -268,43 +227,31 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 
       if (onlyEnabledPlugins && !item.enabled) return false;
 
-      if (pluginSearchQuery.trim()) {
-        const q = pluginSearchQuery.toLowerCase();
-        const matchesName = item.name.toLowerCase().includes(q);
-        const matchesDesc = item.description.toLowerCase().includes(q);
-        const matchesId = item.id.toLowerCase().includes(q);
-        const matchesOrigin = item.originBadge.toLowerCase().includes(q);
-        const matchesCategory = item.categoryBadge.toLowerCase().includes(q);
-        const matchesBadges = item.badges?.some(
-          (b) => b.text.toLowerCase().includes(q) || (b.title && b.title.toLowerCase().includes(q))
-        );
-        const matchesMethod =
-          item.methodBadge.label.toLowerCase().includes(q) ||
-          item.methodBadge.tooltip.toLowerCase().includes(q) ||
-          item.methodBadge.type.toLowerCase().includes(q);
-        return (
-          matchesName ||
-          matchesDesc ||
-          matchesId ||
-          matchesOrigin ||
-          matchesCategory ||
-          matchesBadges ||
-          matchesMethod
-        );
-      }
-      return true;
+      return matchesPluginSearchFields(pluginSearchQuery, [
+        item.name,
+        item.description,
+        item.id,
+        item.originBadge,
+        item.categoryBadge,
+        ...(item.badges?.flatMap((b) => [b.text, b.title]) ?? []),
+        item.methodBadge.label,
+        item.methodBadge.tooltip,
+        item.methodBadge.type,
+      ]);
     });
   }, [categoryFilteredItems, effectiveFormatFilter, effectiveMethodFilter, onlyEnabledPlugins, pluginSearchQuery]);
 
-  const isAnyPluginFilterActive = useMemo(() => {
-    return (
-      pluginCategoryFilter !== 'all' ||
-      effectiveMethodFilter !== 'all' ||
-      effectiveFormatFilter !== 'all' ||
-      onlyEnabledPlugins ||
-      Boolean(pluginSearchQuery.trim())
-    );
-  }, [pluginCategoryFilter, effectiveMethodFilter, effectiveFormatFilter, onlyEnabledPlugins, pluginSearchQuery]);
+  const isAnyPluginFilterActive = useMemo(
+    () =>
+      isAnyCatalogFilterActive({
+        categoryFilter: pluginCategoryFilter,
+        methodFilter: effectiveMethodFilter,
+        formatFilter: effectiveFormatFilter,
+        statusToggleActive: onlyEnabledPlugins,
+        searchQuery: pluginSearchQuery,
+      }),
+    [pluginCategoryFilter, effectiveMethodFilter, effectiveFormatFilter, onlyEnabledPlugins, pluginSearchQuery]
+  );
 
   const handleClearPluginFilters = useCallback(() => {
     setPluginCategoryFilter('all');
@@ -312,8 +259,6 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
     setPluginFormatFilter('all');
     setOnlyEnabledPlugins(false);
     setPluginSearchQuery('');
-    setIsMethodMenuOpen(false);
-    setIsFormatMenuOpen(false);
   }, []);
 
   const detailConfigMeta = useMemo(() => {
@@ -995,333 +940,38 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
             alertMessage={alertMessage}
           />
 
-          {/* Primary Category Tabs */}
-          <div className="flex items-center gap-1 border-b border-[var(--border)]/70 pb-px overflow-x-auto select-none no-scrollbar">
-            {[
-              { id: 'all' as const, label: t('plugin.filterAll'), count: pluginCounts.total },
-              { id: 'ocr' as const, label: t('plugin.filterOcr'), count: pluginCounts.ocr },
-              { id: 'translator' as const, label: t('plugin.filterTranslators'), count: pluginCounts.translator },
-              { id: 'speech' as const, label: t('plugin.filterSpeech'), count: pluginCounts.speech },
-              { id: 'tts' as const, label: t('plugin.filterTts'), count: pluginCounts.tts },
-            ].map((tab) => {
-              const isActive = pluginCategoryFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setPluginCategoryFilter(tab.id)}
-                  className={`px-3.5 py-2 text-xs font-medium transition-all cursor-pointer flex items-center gap-2 border-b-2 -mb-px shrink-0 ${
-                    isActive
-                      ? 'border-[var(--accent)] text-[var(--fg-heading)] font-semibold'
-                      : 'border-transparent text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border)]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
-                      isActive
-                        ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-bold'
-                        : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Compact 1-Line Toolbar (Search + Dropdown Filters + Status) */}
-          <div className="flex items-center gap-2 text-xs flex-wrap">
-            <div className="relative flex-1 min-w-[180px]">
-              <input
-                type="text"
-                placeholder={t('plugin.searchPlaceholder')}
-                value={pluginSearchQuery}
-                onChange={(e) => setPluginSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
-              />
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none" />
-              {pluginSearchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setPluginSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
-                  title={t('plugin.clearSearchTooltip')}
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-
-            {/* Method Dropdown */}
-            <div ref={methodMenuRef} className="relative shrink-0">
-              {effectiveMethodFilter === 'all' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMethodMenuOpen((prev) => !prev);
-                    setIsFormatMenuOpen(false);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
-                    isMethodMenuOpen
-                      ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
-                      : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                  }`}
-                >
-                  <span>{t('plugin.filterMethod')}</span>
-                  <ChevronDown size={11} className={`opacity-60 transition-transform ${isMethodMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-              ) : (
-                <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMethodMenuOpen((prev) => !prev);
-                      setIsFormatMenuOpen(false);
-                    }}
-                    className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                    title={t('plugin.changeMethodTooltip')}
-                  >
-                    {effectiveMethodFilter === 'local' && <Cpu size={12} className="text-emerald-400" />}
-                    {effectiveMethodFilter === 'api' && <KeyRound size={12} className="text-amber-400" />}
-                    {effectiveMethodFilter === 'scraper' && <Globe size={12} className="text-sky-400" />}
-                    {effectiveMethodFilter === 'llm' && <Bot size={12} className="text-purple-400" />}
-                    <span>
-                      {effectiveMethodFilter === 'local' && t('plugin.methodLocal')}
-                      {effectiveMethodFilter === 'api' && t('plugin.methodApi')}
-                      {effectiveMethodFilter === 'scraper' && t('plugin.methodScraper')}
-                      {effectiveMethodFilter === 'llm' && t('plugin.methodLlm')}
-                    </span>
-                    <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
-                      {methodCounts[effectiveMethodFilter]}
-                    </span>
-                    <ChevronDown size={11} className="opacity-60" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPluginMethodFilter('all');
-                      setIsMethodMenuOpen(false);
-                    }}
-                    className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                    title={t('plugin.clearMethodFilterTooltip')}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              )}
-
-              {isMethodMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-48 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPluginMethodFilter('all');
-                      setIsMethodMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                      effectiveMethodFilter === 'all'
-                        ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                        : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                    }`}
-                  >
-                    <span>{t('plugin.allMethods')}</span>
-                    <span className="text-[10px] font-mono text-[var(--fg-dim)]">{methodCounts.total}</span>
-                  </button>
-                  <div className="h-px bg-[var(--border)]/40 my-1" />
-                  {[
-                    { id: 'local' as const, label: t('plugin.methodLocal'), count: methodCounts.local, icon: <Cpu size={12} className="text-emerald-400" /> },
-                    { id: 'api' as const, label: t('plugin.methodApi'), count: methodCounts.api, icon: <KeyRound size={12} className="text-amber-400" /> },
-                    { id: 'scraper' as const, label: t('plugin.methodScraper'), count: methodCounts.scraper, icon: <Globe size={12} className="text-sky-400" /> },
-                    { id: 'llm' as const, label: t('plugin.methodLlm'), count: methodCounts.llm, icon: <Bot size={12} className="text-purple-400" /> },
-                  ]
-                    .filter((item) => item.count > 0)
-                    .map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setPluginMethodFilter(item.id);
-                          setIsMethodMenuOpen(false);
-                        }}
-                        className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                          effectiveMethodFilter === item.id
-                            ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                            : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          {item.icon}
-                          <span>{item.label}</span>
-                        </div>
-                        <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            {/* Format Dropdown */}
-            <div ref={formatMenuRef} className="relative shrink-0">
-              {effectiveFormatFilter === 'all' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsFormatMenuOpen((prev) => !prev);
-                    setIsMethodMenuOpen(false);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border ${
-                    isFormatMenuOpen
-                      ? 'bg-[var(--panel-hover)] border-[var(--accent)] text-[var(--fg)]'
-                      : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                  }`}
-                >
-                  <span>{t('plugin.filterFormat')}</span>
-                  <ChevronDown size={11} className={`opacity-60 transition-transform ${isFormatMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-              ) : (
-                <div className="flex items-center rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/40 text-[var(--accent)] font-semibold shadow-xs text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsFormatMenuOpen((prev) => !prev);
-                      setIsMethodMenuOpen(false);
-                    }}
-                    className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
-                    title={t('plugin.changeFormatTooltip')}
-                  >
-                    <span>
-                      {effectiveFormatFilter === 'native' && '.DLL'}
-                      {effectiveFormatFilter === 'dynamic' && 'QuickJS'}
-                      {effectiveFormatFilter === 'builtin' && t('plugin.formatBuiltin')}
-                    </span>
-                    <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent)]/25 text-[var(--accent)] font-bold">
-                      {effectiveFormatFilter === 'native'
-                        ? formatCounts.native
-                        : effectiveFormatFilter === 'dynamic'
-                          ? formatCounts.dynamic
-                          : formatCounts.builtin}
-                    </span>
-                    <ChevronDown size={11} className="opacity-60" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPluginFormatFilter('all');
-                      setIsFormatMenuOpen(false);
-                    }}
-                    className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
-                    title={t('plugin.clearFormatFilterTooltip')}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              )}
-
-              {isFormatMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-44 py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPluginFormatFilter('all');
-                      setIsFormatMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                      effectiveFormatFilter === 'all'
-                        ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                        : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                    }`}
-                  >
-                    <span>{t('plugin.allFormats')}</span>
-                    <span className="text-[10px] font-mono text-[var(--fg-dim)]">{formatCounts.total}</span>
-                  </button>
-                  <div className="h-px bg-[var(--border)]/40 my-1" />
-                  {[
-                    { id: 'native' as const, label: '.DLL', count: formatCounts.native },
-                    { id: 'dynamic' as const, label: 'QuickJS', count: formatCounts.dynamic },
-                    { id: 'builtin' as const, label: t('plugin.formatBuiltin'), count: formatCounts.builtin },
-                  ]
-                    .filter((item) => item.count > 0)
-                    .map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setPluginFormatFilter(item.id);
-                          setIsFormatMenuOpen(false);
-                        }}
-                        className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
-                          effectiveFormatFilter === item.id
-                            ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
-                            : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-                        }`}
-                      >
-                        <span>{item.label}</span>
-                        <span className="text-[10px] font-mono text-[var(--fg-dim)]">{item.count}</span>
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            {/* Status: Only Enabled Toggle */}
-            <button
-              type="button"
-              onClick={() => setOnlyEnabledPlugins((prev) => !prev)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border shrink-0 ${
-                onlyEnabledPlugins
-                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 font-semibold shadow-xs'
-                  : 'bg-[var(--control-bg)]/70 border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
-              }`}
-              title={onlyEnabledPlugins ? t('plugin.showAllPlugins') : t('plugin.showOnlyEnabledTooltip')}
-            >
-              <CheckCircle2 size={12} className={onlyEnabledPlugins ? 'text-emerald-400' : 'text-[var(--fg-dim)]'} />
-              <span>{t('plugin.filterEnabled')}</span>
-              <span
-                className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full transition-colors ${
-                  onlyEnabledPlugins
-                    ? 'bg-emerald-500/25 text-emerald-300 font-bold'
-                    : 'bg-[var(--bg)]/70 text-[var(--fg-dim)]'
-                }`}
-              >
-                {enabledPluginCount}
-              </span>
-              {onlyEnabledPlugins && <X size={11} className="opacity-70 hover:opacity-100 -mr-0.5" />}
-            </button>
-
-            {/* Right: Results summary & Clear Filters */}
-            <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
-              <span className="text-[11px] text-[var(--fg-dim)]">
-                {filteredPluginItems.length === categoryFilteredItems.length ? (
-                  <span>
-                    {filteredPluginItems.length}{' '}
-                    {filteredPluginItems.length === 1 ? t('plugin.singlePlugin') : t('plugin.manyPlugins')}
-                  </span>
-                ) : (
-                  <span>
-                    {t('plugin.showing')}{' '}
-                    <strong className="text-[var(--fg-heading)]">{filteredPluginItems.length}</strong>{' '}
-                    {t('plugin.of')} {categoryFilteredItems.length}
-                  </span>
-                )}
-              </span>
-
-              {isAnyPluginFilterActive && (
-                <button
-                  type="button"
-                  onClick={handleClearPluginFilters}
-                  className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ml-1"
-                  title={t('plugin.resetAllFilters')}
-                >
-                  <X size={12} className="shrink-0" />
-                  <span>{t('plugin.clearFilters')}</span>
-                </button>
-              )}
-            </div>
-          </div>
+          <PluginCatalogFilterBar
+            tabs={[
+              { id: 'all', label: t('plugin.filterAll'), count: pluginCounts.total },
+              { id: 'ocr', label: t('plugin.filterOcr'), count: pluginCounts.ocr },
+              { id: 'translator', label: t('plugin.filterTranslators'), count: pluginCounts.translator },
+              { id: 'speech', label: t('plugin.filterSpeech'), count: pluginCounts.speech },
+              { id: 'tts', label: t('plugin.filterTts'), count: pluginCounts.tts },
+            ]}
+            activeCategory={pluginCategoryFilter}
+            onCategoryChange={setPluginCategoryFilter}
+            searchQuery={pluginSearchQuery}
+            onSearchChange={setPluginSearchQuery}
+            searchPlaceholder={t('plugin.searchPlaceholder')}
+            methodFilter={effectiveMethodFilter}
+            onMethodChange={setPluginMethodFilter}
+            methodCounts={methodCounts}
+            formatFilter={effectiveFormatFilter}
+            onFormatChange={setPluginFormatFilter}
+            formatCounts={formatCounts}
+            includeBuiltinFormat
+            statusToggle={{
+              active: onlyEnabledPlugins,
+              label: t('plugin.filterEnabled'),
+              count: enabledPluginCount,
+              tooltip: onlyEnabledPlugins ? t('plugin.showAllPlugins') : t('plugin.showOnlyEnabledTooltip'),
+              onToggle: () => setOnlyEnabledPlugins((prev) => !prev),
+            }}
+            filteredCount={filteredPluginItems.length}
+            totalInCategoryCount={categoryFilteredItems.length}
+            isAnyFilterActive={isAnyPluginFilterActive}
+            onClearFilters={handleClearPluginFilters}
+          />
 
           {/* Plugin List Card */}
           <div className="chatgpt-card divide-y divide-[var(--border)]/35 @container">
