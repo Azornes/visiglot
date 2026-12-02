@@ -1,10 +1,4 @@
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
-};
+use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -15,10 +9,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::runtime::Runtime;
 use tokio::sync::broadcast;
 
-static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
 static CHROME_SERVICE: OnceLock<Arc<ChromeSpeechCore>> = OnceLock::new();
 
 fn resolve_chrome_speech_lang(lang: &str) -> String {
@@ -37,15 +29,6 @@ fn resolve_chrome_speech_lang(lang: &str) -> String {
     }
 }
 
-fn get_runtime() -> &'static Runtime {
-    TOKIO_RT.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("Failed to initialize Tokio runtime for ChromeSpeech")
-    })
-}
-
 fn get_service() -> &'static Arc<ChromeSpeechCore> {
     CHROME_SERVICE.get_or_init(|| {
         let app_data = dirs::data_local_dir()
@@ -53,7 +36,7 @@ fn get_service() -> &'static Arc<ChromeSpeechCore> {
             .join("visiglot");
         let service = Arc::new(ChromeSpeechCore::new(app_data, None));
         let service_clone = service.clone();
-        get_runtime().spawn(async move {
+        shared_tokio_runtime().spawn(async move {
             if let Err(e) = service_clone.run_http_server().await {
                 log::error!("[ChromeSpeech] Błąd serwera HTTP: {}", e);
             }
@@ -421,32 +404,7 @@ impl SpeechEngine for ChromeSpeechPlugin {
     }
 }
 
-// Rejestracja pliku .dll jako RootModule
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr: default_create_ocr,
-        create_translator: default_create_translator,
-        create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts: default_create_tts,
-}
-    .leak_into_prefix()
-}
-
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Google Chrome WebSpeech Bridge")
-}
-
-#[sabi_extern_fn]
-pub fn create_speech() -> ROption<SpeechEngineBox> {
-    RSome(SpeechEngineBox::from_value(
-        ChromeSpeechPlugin::new(),
-        TD_Opaque,
-    ))
-}
+export_visiglot_plugin!(name: "Google Chrome WebSpeech Bridge", speech: ChromeSpeechPlugin::new());
 
 #[cfg(test)]
 mod tests {

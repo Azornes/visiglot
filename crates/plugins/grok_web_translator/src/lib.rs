@@ -1,28 +1,9 @@
 pub mod cdp_browser;
 
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RSome, RStr, RString},
-};
+use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use cdp_browser::CdpBrowserManager;
 use ocr_translator_sdk::*;
 use serde::Deserialize;
-use std::sync::OnceLock;
-use tokio::runtime::Runtime;
-
-static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
-
-fn get_runtime() -> &'static Runtime {
-    TOKIO_RT.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("Failed to initialize Tokio runtime for GrokWebTranslator")
-    })
-}
 
 #[derive(Default, Deserialize)]
 struct GrokWebConfig {
@@ -60,16 +41,11 @@ impl Default for GrokWebTranslatorPlugin {
 
 impl TranslatorEngine for GrokWebTranslatorPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty()
-            && let Ok(cfg) = serde_json::from_str::<GrokWebConfig>(config_json.as_str())
-        {
-            self.config = cfg;
-        }
-        ROk(())
+        init_json_config(&mut self.config, config_json)
     }
 
     fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
-        let rt = get_runtime();
+        let rt = shared_tokio_runtime();
         let btype = self.config.grok_browser_type.clone();
         let cpath = self.config.grok_chrome_path.clone();
         let pdir = self.config.grok_profile_dir.clone();
@@ -154,29 +130,4 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
     }
 }
 
-// Rejestracja pliku .dll jako RootModule
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr: default_create_ocr,
-        create_translator,
-        create_speech: default_create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts: default_create_tts,
-}
-    .leak_into_prefix()
-}
-
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Grok Web (CDP)")
-}
-
-#[sabi_extern_fn]
-pub fn create_translator() -> ROption<TranslatorEngineBox> {
-    RSome(TranslatorEngineBox::from_value(
-        GrokWebTranslatorPlugin::new(),
-        TD_Opaque,
-    ))
-}
+export_visiglot_plugin!(name: "Grok Web (CDP)", translator: GrokWebTranslatorPlugin::new());

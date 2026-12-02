@@ -2,34 +2,17 @@
 
 pub mod script;
 
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RSlice, RStr, RString},
-};
+use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::cdp::{self, BrowserLaunchOptions};
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
 use std::process::Child;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
-use tokio::runtime::Runtime;
 
-static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
 static SOLVED_TOKEN: RwLock<Option<String>> = RwLock::new(None);
 static ACTIVE_CHILD: Mutex<Option<Child>> = Mutex::new(None);
 static ACTIVE_PORT: Mutex<Option<u16>> = Mutex::new(None);
-
-fn get_runtime() -> &'static Runtime {
-    TOKIO_RT.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("Failed to initialize Tokio runtime for CaptchaResolver")
-    })
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolverCommand {
@@ -77,7 +60,7 @@ impl CaptchaResolverPlugin {
                     *lock = None;
                 }
 
-                let rt = get_runtime();
+                let rt = shared_tokio_runtime();
                 let res = rt.block_on(async move {
                     // Zamknij ewentualną poprzednią instancję
                     Self::close_active();
@@ -329,12 +312,12 @@ impl Default for CaptchaResolverPlugin {
 
 impl OcrEngine for CaptchaResolverPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<CaptchaResolverConfig>(config_json.as_str()) {
-                if let Ok(mut lock) = self.config.write() {
-                    *lock = cfg;
-                }
-            }
+        let mut cfg = CaptchaResolverConfig::default();
+        let _ = init_json_config(&mut cfg, config_json);
+        if !config_json.is_empty()
+            && let Ok(mut lock) = self.config.write()
+        {
+            *lock = cfg;
         }
         ROk(())
     }
@@ -349,28 +332,7 @@ impl OcrEngine for CaptchaResolverPlugin {
     }
 }
 
-#[sabi_extern_fn]
-pub fn create_ocr() -> ROption<OcrEngineBox> {
-    ROption::RSome(OcrEngineBox::from_value(CaptchaResolverPlugin::new(), TD_Opaque))
-}
-
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("captcha_resolver")
-}
-
-#[export_root_module]
-pub fn instantiate_root_module() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr,
-        create_translator: default_create_translator,
-        create_speech: default_create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts: default_create_tts,
-}
-    .leak_into_prefix()
-}
+export_visiglot_plugin!(name: "captcha_resolver", ocr: CaptchaResolverPlugin::new());
 
 
 #[cfg(test)]

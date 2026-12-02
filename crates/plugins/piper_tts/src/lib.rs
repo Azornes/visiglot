@@ -1,11 +1,4 @@
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RStr, RString},
-};
-use base64::Engine;
+use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -82,12 +75,7 @@ impl PiperTtsPlugin {
 
 impl TtsEngine for PiperTtsPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<PiperConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
-        }
-        ROk(())
+        init_json_config(&mut self.config, config_json)
     }
 
     fn synthesize(
@@ -98,10 +86,10 @@ impl TtsEngine for PiperTtsPlugin {
     ) -> RResult<RString, RBoxError> {
         let text_str = text.as_str().trim();
         if text_str.is_empty() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
+            return RResult::RErr(sdk_io_err(
                 std::io::ErrorKind::InvalidInput,
                 "Tekst do syntezy jest pusty",
-            )));
+            ));
         }
 
         let voice_to_use = if !voice.as_str().trim().is_empty() {
@@ -127,17 +115,7 @@ impl TtsEngine for PiperTtsPlugin {
                 voice_to_use,
                 voice_to_use
             );
-
-            let resp = TtsAudioResponse {
-                format: "wav".to_string(),
-                sample_rate: 22050,
-                channels: 1,
-                audio_base64: String::new(),
-                message: Some(guide),
-            };
-
-            let json = serde_json::to_string(&resp).unwrap_or_default();
-            return ROk(RString::from(json));
+            return ROk(RString::from(TtsAudioResponse::guidance_json(22050, guide)));
         }
 
         // Sprawdź czy dostępny jest plik wykonywalny piper.exe
@@ -148,16 +126,7 @@ impl TtsEngine for PiperTtsPlugin {
             && let Ok(wav_bytes) =
                 synthesize_piper_cli_to_wav_bytes(&piper_exe, &onnx_path, &json_path, text_str)
         {
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
-            let resp = TtsAudioResponse {
-                format: "wav".to_string(),
-                sample_rate: 22050,
-                channels: 1,
-                audio_base64: b64,
-                message: None,
-            };
-            let json = serde_json::to_string(&resp).unwrap_or_default();
-            return ROk(RString::from(json));
+            return ROk(RString::from(TtsAudioResponse::from_wav_bytes_json(&wav_bytes, 22050)));
         }
 
         let guide = format!(
@@ -166,45 +135,11 @@ impl TtsEngine for PiperTtsPlugin {
             voice_to_use,
             models_dir.display()
         );
-
-        let resp = TtsAudioResponse {
-            format: "wav".to_string(),
-            sample_rate: 22050,
-            channels: 1,
-            audio_base64: String::new(),
-            message: Some(guide),
-        };
-
-        let json = serde_json::to_string(&resp).unwrap_or_default();
-        ROk(RString::from(json))
+        ROk(RString::from(TtsAudioResponse::guidance_json(22050, guide)))
     }
 }
 
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("piper_tts")
-}
-
-#[sabi_extern_fn]
-pub fn create_tts() -> ROption<TtsEngineBox> {
-    ROption::RSome(TtsEngineBox::from_value(
-        PiperTtsPlugin::new(),
-        TD_Opaque,
-    ))
-}
-
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr: default_create_ocr,
-        create_translator: default_create_translator,
-        create_speech: default_create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts,
-    }
-    .leak_into_prefix()
-}
+export_visiglot_plugin!(name: "piper_tts", tts: PiperTtsPlugin::new());
 
 #[cfg(test)]
 mod tests {
