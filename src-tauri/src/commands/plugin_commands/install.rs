@@ -239,16 +239,16 @@ pub async fn install_plugin_file(
                         std::fs::write(plugin_dir.join(script_file), code)
                             .map_err(|e| format!("Błąd zapisu {script_file}: {}", e))?;
                     } else if let Some(uri) = payload_uri {
-                        let client = super::build_plugin_http_client("Visiglot/1.0", None)?;
-                        let code = client
-                            .get(uri)
-                            .send()
-                            .await
-                            .map_err(|e| format!("Błąd pobierania payloadURI: {}", e))?
-                            .text()
-                            .await
-                            .map_err(|e| format!("Błąd odczytu payloadURI: {}", e))?;
-                        std::fs::write(plugin_dir.join(script_file), code)
+                        let code_bytes = super::fetch_plugin_bytes_from_url(
+                            uri,
+                            "Visiglot/1.0",
+                            None,
+                            "Błąd pobierania payloadURI: ",
+                            "Serwer zwrócił błąd HTTP dla payloadURI: ",
+                            "Błąd odczytu payloadURI: ",
+                        )
+                        .await?;
+                        std::fs::write(plugin_dir.join(script_file), code_bytes)
                             .map_err(|e| format!("Błąd zapisu pobranego {script_file}: {}", e))?;
                     } else {
                         return Err(

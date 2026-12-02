@@ -176,4 +176,53 @@ mod tests {
         let read_err = read_uploaded_or_local_bytes(None, None, "err: ", "Brak danych").unwrap_err();
         assert_eq!(read_err, "Brak danych");
     }
+
+    #[tokio::test]
+    async fn test_fetch_plugin_bytes_from_url_validates_http_status() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 1024];
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let resp = if req.starts_with("GET /ok") {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nexport {}"
+                } else {
+                    "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nnot found"
+                };
+                let _ = socket.write_all(resp.as_bytes()).await;
+                let _ = socket.flush().await;
+            }
+        });
+
+        let ok = fetch_plugin_bytes_from_url(
+            &format!("http://{addr}/ok"),
+            "Visiglot-Test/1.0",
+            Some(5),
+            "send: ",
+            "status: ",
+            "read: ",
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok, b"export {}");
+
+        let err = fetch_plugin_bytes_from_url(
+            &format!("http://{addr}/missing"),
+            "Visiglot-Test/1.0",
+            Some(5),
+            "send: ",
+            "status: ",
+            "read: ",
+        )
+        .await
+        .unwrap_err();
+        assert!(err.starts_with("status: 404"));
+    }
 }

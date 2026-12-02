@@ -580,30 +580,24 @@ pub(crate) async fn download_drama3_gguf(
         .map_err(|e| format!("Could not create Drama 3 folder: {e}"))?;
 
     let final_path = target_dir.join(&file_name);
-    if final_path.is_file() {
-        let size_bytes = tokio::fs::metadata(&final_path)
-            .await
-            .map(|m| m.len())
-            .unwrap_or(0);
-        if size_bytes > 0 {
-            let entry = AudioCppGgufEntry {
-                file_name: file_name.clone(),
-                path: final_path.to_string_lossy().to_string(),
-                size_bytes,
-            };
-            let _ = app.emit(
-                "audiocpp-download-progress",
-                AudioCppDownloadProgress {
-                    file_name,
-                    downloaded_bytes: size_bytes,
-                    total_bytes: Some(size_bytes),
-                    status: "completed".to_string(),
-                    path: Some(entry.path.clone()),
-                    error: None,
-                },
-            );
-            return Ok(entry);
-        }
+    if let Some(size_bytes) = crate::download_stream::existing_non_empty_file_size(&final_path).await {
+        let entry = AudioCppGgufEntry {
+            file_name: file_name.clone(),
+            path: final_path.to_string_lossy().to_string(),
+            size_bytes,
+        };
+        let _ = app.emit(
+            "audiocpp-download-progress",
+            AudioCppDownloadProgress {
+                file_name,
+                downloaded_bytes: size_bytes,
+                total_bytes: Some(size_bytes),
+                status: "completed".to_string(),
+                path: Some(entry.path.clone()),
+                error: None,
+            },
+        );
+        return Ok(entry);
     }
 
     let url = format!("https://huggingface.co/{DEFAULT_DRAMA3_GGUF_REPO}/resolve/main/{file_name}");
@@ -623,36 +617,18 @@ pub(crate) async fn download_drama3_gguf(
         .timeout(std::time::Duration::from_secs(3600))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Failed to download Drama 3 GGUF from {url}: {e}"))?;
-    if !response.status().is_success() {
-        let status = response.status();
-        let message = format!("Hugging Face returned HTTP {status} for {file_name}");
-        let _ = app.emit(
-            "audiocpp-download-progress",
-            AudioCppDownloadProgress {
-                file_name,
-                downloaded_bytes: 0,
-                total_bytes: None,
-                status: "failed".to_string(),
-                path: None,
-                error: Some(message.clone()),
-            },
-        );
-        return Err(message);
-    }
-
-    let total_bytes = response.content_length();
+    let mut total_bytes: Option<u64> = None;
     let mut last_emitted_bytes: u64 = 0;
-    let downloaded = crate::download_stream::stream_response_to_part_and_commit(
-        response,
+    let downloaded = crate::download_stream::download_http_url_to_path(
+        &client,
+        &url,
         &final_path,
         None,
         &file_name,
         |bytes, total| {
+            if total_bytes.is_none() {
+                total_bytes = total;
+            }
             if bytes.saturating_sub(last_emitted_bytes) >= 2 * 1024 * 1024 {
                 last_emitted_bytes = bytes;
                 let _ = app.emit(
@@ -671,11 +647,31 @@ pub(crate) async fn download_drama3_gguf(
     )
     .await
     .map_err(|err| match err {
-        crate::download_stream::StreamTransferError::StreamOrPremature { message, .. }
-        | crate::download_stream::StreamTransferError::Fatal(message) => message,
-        crate::download_stream::StreamTransferError::Cancelled => {
-            "Download cancelled".to_string()
+        crate::download_stream::HttpDownloadError::Request(e) => {
+            format!("Failed to download Drama 3 GGUF from {url}: {e}")
         }
+        crate::download_stream::HttpDownloadError::HttpStatus(status) => {
+            let message = format!("Hugging Face returned HTTP {status} for {file_name}");
+            let _ = app.emit(
+                "audiocpp-download-progress",
+                AudioCppDownloadProgress {
+                    file_name: file_name.clone(),
+                    downloaded_bytes: 0,
+                    total_bytes: None,
+                    status: "failed".to_string(),
+                    path: None,
+                    error: Some(message.clone()),
+                },
+            );
+            message
+        }
+        crate::download_stream::HttpDownloadError::Transfer(transfer) => match transfer {
+            crate::download_stream::StreamTransferError::StreamOrPremature { message, .. }
+            | crate::download_stream::StreamTransferError::Fatal(message) => message,
+            crate::download_stream::StreamTransferError::Cancelled => {
+                "Download cancelled".to_string()
+            }
+        },
     })?;
 
     let entry = AudioCppGgufEntry {
