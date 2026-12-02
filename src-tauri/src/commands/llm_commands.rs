@@ -1,6 +1,6 @@
 use crate::llm_client::{
-    extract_chat_completion_content, get_openai_json, is_local_openai_url, normalize_model_name,
-    post_openai_chat_completions, OpenAiHttpError,
+    get_openai_json, request_chat_completion, validate_openai_endpoint, OpenAiChatRequest,
+    OpenAiEndpointError, OpenAiHttpError,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -29,18 +29,28 @@ struct OpenAiErrorMessages {
     network_prefix: &'static str,
     json_prefix: &'static str,
     include_http_error_word: bool,
+    judge_http_prefix: Option<&'static str>,
 }
 
 const CHAT_ERROR_MESSAGES: OpenAiErrorMessages = OpenAiErrorMessages {
     network_prefix: "Błąd sieci / brak połączenia z serwerem",
     json_prefix: "Błąd parsowania JSON odpowiedzi",
     include_http_error_word: true,
+    judge_http_prefix: None,
+};
+
+const JUDGE_ERROR_MESSAGES: OpenAiErrorMessages = OpenAiErrorMessages {
+    network_prefix: "Błąd sieci / brak połączenia z serwerem",
+    json_prefix: "Błąd parsowania JSON odpowiedzi",
+    include_http_error_word: false,
+    judge_http_prefix: Some("Sędzia LLM zwrócił HTTP"),
 };
 
 const MODELS_ERROR_MESSAGES: OpenAiErrorMessages = OpenAiErrorMessages {
     network_prefix: "Nie udało się pobrać modeli",
     json_prefix: "Błąd parsowania listy modeli",
     include_http_error_word: false,
+    judge_http_prefix: None,
 };
 
 fn format_openai_http_error(err: OpenAiHttpError, msgs: OpenAiErrorMessages) -> String {
@@ -48,7 +58,14 @@ fn format_openai_http_error(err: OpenAiHttpError, msgs: OpenAiErrorMessages) -> 
         OpenAiHttpError::ClientBuild(e) => format!("Błąd klienta HTTP: {}", e),
         OpenAiHttpError::Network(e) => format!("{}: {}", msgs.network_prefix, e),
         OpenAiHttpError::HttpStatus { status, body } => {
-            if msgs.include_http_error_word {
+            if let Some(prefix) = msgs.judge_http_prefix {
+                let trimmed: String = body.chars().take(180).collect();
+                if trimmed.is_empty() {
+                    format!("{} {}", prefix, status.as_u16())
+                } else {
+                    format!("{} {}: {}", prefix, status.as_u16(), trimmed)
+                }
+            } else if msgs.include_http_error_word {
                 format!("HTTP {} error: {}", status, body)
             } else {
                 format!("HTTP {}: {}", status, body)
@@ -84,50 +101,26 @@ pub struct LlmJudgeResult {
     pub duration_ms: u64,
 }
 
-fn validate_llm_judge_request(api_url: &str, api_key: &str) -> Result<String, String> {
-    let raw_url = api_url.trim().trim_end_matches('/');
-    if raw_url.is_empty() {
-        return Err(
-            "Brak skonfigurowanego adresu API LLM. Przejdź do Ustawienia -> AI / LLM i wpisz adres endpointu (np. OpenAI, Groq, OpenRouter lub Ollama).".to_string(),
-        );
-    }
-    if !is_local_openai_url(raw_url) && api_key.trim().is_empty() {
-        return Err(
-            "Brak klucza API LLM dla zewnętrznego dostawcy. Uzupełnij klucz w zakładce Ustawienia -> AI / LLM.".to_string(),
-        );
-    }
-    Ok(raw_url.to_string())
-}
-
 #[tauri::command]
 pub async fn test_llm_connection(
     api_url: String,
     api_key: String,
     model: String,
 ) -> Result<LlmTestResult, String> {
-    let target_model = normalize_model_name(&model);
-    let payload = serde_json::json!({
-        "model": target_model,
-        "messages": [
-            {
-                "role": "user",
-                "content": "Odpowiedz tylko jednym słowem: 'Działa'"
-            }
-        ],
-        "max_tokens": 20,
-        "temperature": 0.1
-    });
-
     let t0 = std::time::Instant::now();
-    let body = match post_openai_chat_completions(
-        &api_url,
-        &api_key,
-        Duration::from_secs(15),
-        &payload,
-    )
+    let response = match request_chat_completion(OpenAiChatRequest {
+        api_url: &api_url,
+        api_key: &api_key,
+        model: &model,
+        system_prompt: None,
+        user_prompt: "Odpowiedz tylko jednym słowem: 'Działa'",
+        temperature: 0.1,
+        max_tokens: 20,
+        timeout: Duration::from_secs(15),
+    })
     .await
     {
-        Ok(b) => b,
+        Ok(r) => r,
         Err(e) => {
             let elapsed = t0.elapsed().as_millis() as u64;
             return Ok(LlmTestResult::failure(
@@ -138,7 +131,9 @@ pub async fn test_llm_connection(
     };
     let elapsed = t0.elapsed().as_millis() as u64;
 
-    let reply = extract_chat_completion_content(&body)
+    let reply = response
+        .content
+        .as_deref()
         .unwrap_or("Połączono pomyślnie (brak treści odpowiedzi)")
         .trim()
         .to_string();
@@ -158,36 +153,27 @@ pub async fn evaluate_llm_judge(
     api_key: String,
     model: String,
 ) -> Result<LlmJudgeResult, String> {
-    let raw_url = validate_llm_judge_request(&api_url, &api_key)?;
-    let target_model = normalize_model_name(&model);
-    let payload = serde_json::json!({
-        "model": target_model,
-        "messages": [{ "role": "user", "content": prompt }],
-        "temperature": 0.1,
-        "max_tokens": 450
-    });
-
-    let t0 = std::time::Instant::now();
-    let body = post_openai_chat_completions(
-        &raw_url,
-        api_key.trim(),
-        Duration::from_secs(45),
-        &payload,
-    )
-    .await
-    .map_err(|err| match err {
-        OpenAiHttpError::HttpStatus { status, body } => {
-            let trimmed: String = body.chars().take(180).collect();
-            if trimmed.is_empty() {
-                format!("Sędzia LLM zwrócił HTTP {}", status.as_u16())
-            } else {
-                format!("Sędzia LLM zwrócił HTTP {}: {}", status.as_u16(), trimmed)
-            }
-        }
-        other => format_openai_http_error(other, CHAT_ERROR_MESSAGES),
+    let raw_url = validate_openai_endpoint(&api_url, &api_key).map_err(|err| match err {
+        OpenAiEndpointError::MissingUrl => "Brak skonfigurowanego adresu API LLM. Przejdź do Ustawienia -> AI / LLM i wpisz adres endpointu (np. OpenAI, Groq, OpenRouter lub Ollama).".to_string(),
+        OpenAiEndpointError::MissingApiKey => "Brak klucza API LLM dla zewnętrznego dostawcy. Uzupełnij klucz w zakładce Ustawienia -> AI / LLM.".to_string(),
     })?;
 
-    if let Some(err_msg) = body
+    let t0 = std::time::Instant::now();
+    let response = request_chat_completion(OpenAiChatRequest {
+        api_url: &raw_url,
+        api_key: &api_key,
+        model: &model,
+        system_prompt: None,
+        user_prompt: &prompt,
+        temperature: 0.1,
+        max_tokens: 450,
+        timeout: Duration::from_secs(45),
+    })
+    .await
+    .map_err(|err| format_openai_http_error(err, JUDGE_ERROR_MESSAGES))?;
+
+    if let Some(err_msg) = response
+        .body
         .get("error")
         .and_then(|e| e.get("message"))
         .and_then(|m| m.as_str())
@@ -195,7 +181,9 @@ pub async fn evaluate_llm_judge(
         return Err(format!("Błąd API LLM: {err_msg}"));
     }
 
-    let content = extract_chat_completion_content(&body)
+    let content = response
+        .content
+        .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "Model LLM-as-a-Judge zwrócił pustą odpowiedź.".to_string())?
@@ -204,7 +192,7 @@ pub async fn evaluate_llm_judge(
     let duration_ms = (t0.elapsed().as_millis() as u64).max(1);
     Ok(LlmJudgeResult {
         content,
-        model: target_model,
+        model: response.model,
         duration_ms,
     })
 }
@@ -318,15 +306,50 @@ mod tests {
     }
 
     #[test]
-    fn validate_llm_judge_request_allows_local_endpoints_without_key() {
-        assert!(validate_llm_judge_request("", "").is_err());
-        assert!(validate_llm_judge_request("https://api.openai.com/v1", "").is_err());
+    fn judge_error_messages_truncate_http_body_and_handle_empty_body() {
+        let long_body = "x".repeat(220);
         assert_eq!(
-            validate_llm_judge_request("https://api.openai.com/v1/", "sk-test").unwrap(),
-            "https://api.openai.com/v1"
+            format_openai_http_error(
+                OpenAiHttpError::HttpStatus {
+                    status: StatusCode::BAD_GATEWAY,
+                    body: long_body,
+                },
+                JUDGE_ERROR_MESSAGES
+            ),
+            format!("Sędzia LLM zwrócił HTTP 502: {}", "x".repeat(180))
         );
-        assert!(validate_llm_judge_request("http://localhost:11434/v1", "").is_ok());
-        assert!(validate_llm_judge_request("http://0.0.0.0:11434/v1", "").is_ok());
-        assert!(validate_llm_judge_request("http://192.168.1.50:1234/v1", "").is_ok());
+        assert_eq!(
+            format_openai_http_error(
+                OpenAiHttpError::HttpStatus {
+                    status: StatusCode::INTERNAL_SERVER_ERROR,
+                    body: String::new(),
+                },
+                JUDGE_ERROR_MESSAGES
+            ),
+            "Sędzia LLM zwrócił HTTP 500"
+        );
+    }
+
+    #[tokio::test]
+    async fn evaluate_llm_judge_rejects_missing_url_or_remote_key() {
+        let missing_url = evaluate_llm_judge(
+            "prompt".into(),
+            "   ".into(),
+            "sk-test".into(),
+            "gpt-4o-mini".into(),
+        )
+        .await
+        .unwrap_err();
+        assert!(missing_url.contains("Brak skonfigurowanego adresu API LLM"));
+
+        let missing_key = evaluate_llm_judge(
+            "prompt".into(),
+            "https://api.openai.com/v1".into(),
+            "   ".into(),
+            "gpt-4o-mini".into(),
+        )
+        .await
+        .unwrap_err();
+        assert!(missing_key.contains("Brak klucza API LLM dla zewnętrznego dostawcy"));
     }
 }
