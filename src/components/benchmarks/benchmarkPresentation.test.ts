@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildPendingEnginesViewModel,
   clampSplitPercent,
   computeActiveVsRecommendedDelta,
   computeMissingBenchmarksSummary,
@@ -259,5 +260,59 @@ test('getScoreBarColorClass and getScoreTextClass map score thresholds consisten
   assert.equal(getScoreBadgeClass(88), 'bg-emerald-500/15 text-emerald-400');
   assert.equal(getScoreBadgeClass(75), 'bg-sky-500/15 text-sky-400');
   assert.equal(getScoreBadgeClass(74), 'bg-amber-500/15 text-amber-400');
+});
+
+test('buildPendingEnginesViewModel categorizes, counts, falls back empty filters, and filters by search query', () => {
+  const engines = [
+    {
+      name: 'Google Vision',
+      pendingReason: 'Brak klucza API w ustawieniach',
+      failedOnUserPc: true,
+    },
+    {
+      name: 'Yandex Widget',
+      pendingReason: 'HTTP 429 rate limit exceeded',
+      failedOnUserPc: true,
+    },
+    {
+      name: 'Custom Engine',
+      pendingReason: 'Custom failure note',
+      failedOnUserPc: true,
+      errorClassification: {
+        category: 'script_bug' as const,
+        label: 'Błąd parsera',
+        badgeLabel: 'Bug',
+        shortHint: 'Sprawdź selektor',
+        description: 'Custom preclassified entry',
+      },
+    },
+  ];
+
+  const configFiltered = buildPendingEnginesViewModel(engines, 'missing_config', '');
+  assert.equal(configFiltered.categoryCounts.all, 3);
+  assert.equal(configFiltered.categoryCounts.missing_config, 1);
+  assert.equal(configFiltered.categoryCounts.rate_limit, 1);
+  assert.equal(configFiltered.categoryCounts.script_bug, 1);
+  assert.equal(configFiltered.effectiveFilter, 'missing_config');
+  assert.deepEqual(
+    configFiltered.filtered.map((item) => item.engine.name),
+    ['Google Vision']
+  );
+
+  const staleFilter = buildPendingEnginesViewModel(engines, 'cloudflare_captcha', '   ');
+  assert.equal(staleFilter.effectiveFilter, 'all');
+  assert.equal(staleFilter.filtered.length, 3);
+
+  const byReason = buildPendingEnginesViewModel(engines, 'all', 'HTTP 429');
+  assert.deepEqual(
+    byReason.filtered.map((item) => item.engine.name),
+    ['Yandex Widget']
+  );
+
+  const byLabel = buildPendingEnginesViewModel(engines, 'all', 'parsera');
+  assert.deepEqual(
+    byLabel.filtered.map((item) => item.engine.name),
+    ['Custom Engine']
+  );
 });
 
