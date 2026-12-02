@@ -624,7 +624,7 @@ pub(crate) async fn download_drama3_gguf(
 
     let total_bytes = response.content_length();
     let mut last_emitted_bytes: u64 = 0;
-    let downloaded = crate::runtime_models::native_hf_downloader::stream_http_response_to_part_file(
+    let downloaded = crate::download_stream::stream_response_to_part_and_commit(
         response,
         &final_path,
         None,
@@ -648,8 +648,9 @@ pub(crate) async fn download_drama3_gguf(
     )
     .await
     .map_err(|err| match err {
-        crate::runtime_models::native_hf_downloader::DownloadFailure::Error(msg) => msg,
-        crate::runtime_models::native_hf_downloader::DownloadFailure::Cancelled => {
+        crate::download_stream::StreamTransferError::StreamOrPremature { message, .. }
+        | crate::download_stream::StreamTransferError::Fatal(message) => message,
+        crate::download_stream::StreamTransferError::Cancelled => {
             "Download cancelled".to_string()
         }
     })?;
