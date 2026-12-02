@@ -1,5 +1,6 @@
 use std::{error::Error, fmt, time::Duration};
 
+use crate::llm_client::{send_json_request, HttpJsonError};
 use reqwest::{RequestBuilder, StatusCode};
 use serde::Serialize;
 use serde_json::Value;
@@ -13,6 +14,20 @@ pub(crate) enum GeminiApiError {
         body: String,
     },
     Response(reqwest::Error),
+}
+
+impl GeminiApiError {
+    pub(crate) fn from_http_json(err: HttpJsonError, error_prefix: &'static str) -> Self {
+        match err {
+            HttpJsonError::Request(error) => Self::Request(error),
+            HttpJsonError::HttpStatus { status, body } => Self::Http {
+                prefix: error_prefix,
+                status,
+                body,
+            },
+            HttpJsonError::JsonParse(error) => Self::Response(error),
+        }
+    }
 }
 
 impl fmt::Display for GeminiApiError {
@@ -99,18 +114,34 @@ impl GeminiApiClient {
                 req = req.bearer_auth(&self.api_key);
             }
         }
-        let response = req.send().await.map_err(GeminiApiError::Request)?;
+        send_json_request(req)
+            .await
+            .map_err(|err| GeminiApiError::from_http_json(err, error_prefix))
+    }
+}
 
-        if !response.status().is_success() {
-            let status = response.status();
-            let body = response.text().await.unwrap_or_default();
-            return Err(GeminiApiError::Http {
-                prefix: error_prefix,
-                status,
-                body,
-            });
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        response.json().await.map_err(GeminiApiError::Response)
+    #[test]
+    fn builds_clean_endpoints_and_formats_http_errors() {
+        let client = GeminiApiClient::new(
+            "https://generativelanguage.googleapis.com/v1beta/".to_string(),
+            "test-key".to_string(),
+        );
+        assert_eq!(
+            client.endpoint("/models/gemini-2.5:generateContent"),
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5:generateContent"
+        );
+
+        let err = GeminiApiError::from_http_json(
+            crate::llm_client::HttpJsonError::HttpStatus {
+                status: StatusCode::FORBIDDEN,
+                body: "denied".to_string(),
+            },
+            "Gemini TTS HTTP",
+        );
+        assert_eq!(err.to_string(), "Gemini TTS HTTP 403 Forbidden: denied");
     }
 }

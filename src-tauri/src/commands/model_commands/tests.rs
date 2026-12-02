@@ -302,3 +302,42 @@ fn test_find_piper_exe_checks_models_dir_and_nested_subdirs() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_resolve_defaults_{}", uuid::Uuid::new_v4()));
+    let piper_dir = tmp_dir.join("piper");
+    let pocket_dir = tmp_dir.join("pocket_tts");
+    std::fs::create_dir_all(&piper_dir).unwrap();
+    std::fs::create_dir_all(&pocket_dir).unwrap();
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
+
+    assert_eq!(types::resolve_piper_voice("", &sm), "pl_PL-gosia-medium");
+    assert_eq!(types::resolve_piper_voice(" en_US-amy-medium ", &sm), "en_US-amy-medium");
+    assert_eq!(types::resolve_pocket_tier("", &sm), "18.2m");
+    assert_eq!(types::resolve_pocket_tier(" 100m ", &sm), "100m");
+    assert_eq!(types::resolve_ppocr_tier("", &sm), "small");
+    assert_eq!(types::resolve_ppocr_tier(" tiny ", &sm), "tiny");
+
+    sm.update(|s| {
+        s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+        s.tts.piper_voice = "pl_PL-darkman-medium".to_string();
+        s.tts.pocket_tier = "custom-pocket".to_string();
+        s.ocr.pp_ocrv6_tier = "medium".to_string();
+    })
+    .unwrap();
+
+    assert_eq!(types::resolve_piper_voice("   ", &sm), "pl_PL-darkman-medium");
+    assert_eq!(types::resolve_pocket_tier("", &sm), "custom-pocket");
+    assert_eq!(types::resolve_ppocr_tier("", &sm), "medium");
+
+    let piper_status = status::check_model_status_impl("piper".into(), "".into(), &sm).unwrap();
+    assert_eq!(piper_status.model_id, "pl_PL-darkman-medium");
+    assert!(!piper_status.installed);
+
+    let pocket_status = status::check_model_status_impl("pocket_tts".into(), "".into(), &sm).unwrap();
+    assert_eq!(pocket_status.model_id, "custom-pocket");
+    assert!(!pocket_status.installed);
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
