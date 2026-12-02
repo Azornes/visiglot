@@ -1,36 +1,17 @@
-use crate::dynamic_extensions::{
-    default_extensions_dir as resolve_default_dir,
-    DynamicExtensionInfo, DynamicExtensionManager,
-};
 use super::engine::DynamicScriptEngine;
-use std::ops::Deref;
-use std::path::PathBuf;
-use std::sync::OnceLock;
 
-pub struct DynamicTranslatorManager {
-    inner: DynamicExtensionManager<DynamicScriptEngine>,
-}
-
-impl Deref for DynamicTranslatorManager {
-    type Target = DynamicExtensionManager<DynamicScriptEngine>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-static MANAGER: OnceLock<DynamicTranslatorManager> = OnceLock::new();
-
-pub fn default_extensions_dir() -> PathBuf {
-    resolve_default_dir("translators")
-}
+crate::define_dynamic_extension_manager!(
+    manager = DynamicTranslatorManager,
+    engine = DynamicScriptEngine,
+    category = "translators",
+    timeout_secs = 20,
+    init_err = "Inicjalizacja DynamicTranslatorManager nie powiodła się",
+    list_fn = get_dynamic_translators,
+    reload_fn = reload_dynamic_translators,
+    toggle_fn = toggle_dynamic_translator,
+);
 
 impl DynamicTranslatorManager {
-    pub fn init_with_dir(dir: PathBuf) -> Result<Self, String> {
-        let inner = DynamicExtensionManager::init_with_dir("translators", dir, 20)?;
-        Ok(Self { inner })
-    }
-
     pub async fn translate_with_config(
         &self,
         id: &str,
@@ -53,26 +34,6 @@ impl DynamicTranslatorManager {
             )
             .await
     }
-}
-
-pub fn get_manager() -> &'static DynamicTranslatorManager {
-    MANAGER.get_or_init(|| {
-        let dir = default_extensions_dir();
-        DynamicTranslatorManager::init_with_dir(dir)
-            .expect("Inicjalizacja DynamicTranslatorManager nie powiodła się")
-    })
-}
-
-pub fn get_dynamic_translators() -> Vec<DynamicExtensionInfo> {
-    get_manager().list()
-}
-
-pub fn reload_dynamic_translators() -> Result<usize, String> {
-    get_manager().reload()
-}
-
-pub fn toggle_dynamic_translator(id: &str, enabled: bool) -> Result<bool, String> {
-    get_manager().toggle_enabled(id, enabled)
 }
 
 #[cfg(test)]

@@ -158,18 +158,9 @@ impl NativePluginManager {
                             let name = (module_ref.plugin_name())().to_string();
                             let has_ocr = (module_ref.create_ocr())().is_some();
                             let has_translator = (module_ref.create_translator())().is_some();
-                            let has_speech = module_ref
-                                .create_speech()
-                                .map(|f| f().is_some())
-                                .unwrap_or(false);
-                            let has_text_hook = module_ref
-                                .create_text_hook()
-                                .map(|f| f().is_some())
-                                .unwrap_or(false);
-                            let has_tts = module_ref
-                                .create_tts()
-                                .map(|f| f().is_some())
-                                .unwrap_or(false);
+                            let has_speech = Self::probe_optional_capability(module_ref.create_speech());
+                            let has_text_hook = Self::probe_optional_capability(module_ref.create_text_hook());
+                            let has_tts = Self::probe_optional_capability(module_ref.create_tts());
 
                             // Sprawdź, czy wtyczka o identycznej nazwie lub ID nie została już załadowana z katalogu o wyższym priorytecie
                             if let Some((existing_id, existing_plugin)) = loaded.iter().find(|(k, p)| *k == &id || p.info.name.eq_ignore_ascii_case(&name)) {
@@ -226,87 +217,86 @@ impl NativePluginManager {
         list
     }
 
-    /// Tworzy nową instancję silnika tłumacza z danej wtyczki
-    pub fn create_translator(&self, plugin_id: &str) -> Option<TranslatorEngineBox> {
+    fn probe_optional_capability<T>(factory: Option<extern "C" fn() -> ROption<T>>) -> bool {
+        factory.map(|f| f().is_some()).unwrap_or(false)
+    }
+
+    fn create_engine<T>(
+        &self,
+        plugin_id: &str,
+        extract: impl FnOnce(&PluginModule_Ref) -> ROption<T>,
+    ) -> Option<T> {
         let lock = self.plugins.read().unwrap();
         let plugin = lock.get(plugin_id)?;
-        match (plugin.module_ref.create_translator())() {
+        match extract(&plugin.module_ref) {
             ROption::RSome(engine) => Some(engine),
             ROption::RNone => None,
         }
+    }
+
+    fn has_capability(
+        &self,
+        plugin_id: &str,
+        pred: impl FnOnce(&NativePluginInfo) -> bool,
+    ) -> bool {
+        let lock = self.plugins.read().unwrap();
+        lock.get(plugin_id).map(|p| pred(&p.info)).unwrap_or(false)
+    }
+
+    /// Tworzy nową instancję silnika tłumacza z danej wtyczki
+    pub fn create_translator(&self, plugin_id: &str) -> Option<TranslatorEngineBox> {
+        self.create_engine(plugin_id, |m| (m.create_translator())())
     }
 
     /// Tworzy nową instancję silnika OCR z danej wtyczki
     pub fn create_ocr(&self, plugin_id: &str) -> Option<OcrEngineBox> {
-        let lock = self.plugins.read().unwrap();
-        let plugin = lock.get(plugin_id)?;
-        match (plugin.module_ref.create_ocr())() {
-            ROption::RSome(engine) => Some(engine),
-            ROption::RNone => None,
-        }
+        self.create_engine(plugin_id, |m| (m.create_ocr())())
     }
 
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera tłumaczenia
     pub fn has_translator(&self, plugin_id: &str) -> bool {
-        let lock = self.plugins.read().unwrap();
-        lock.get(plugin_id).map(|p| p.info.has_translator).unwrap_or(false)
+        self.has_capability(plugin_id, |info| info.has_translator)
     }
 
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera OCR
     pub fn has_ocr(&self, plugin_id: &str) -> bool {
-        let lock = self.plugins.read().unwrap();
-        lock.get(plugin_id).map(|p| p.info.has_ocr).unwrap_or(false)
+        self.has_capability(plugin_id, |info| info.has_ocr)
     }
 
     /// Tworzy nową instancję silnika Speech-to-Text z danej wtyczki
     pub fn create_speech(&self, plugin_id: &str) -> Option<SpeechEngineBox> {
-        let lock = self.plugins.read().unwrap();
-        let plugin = lock.get(plugin_id)?;
-        let create_fn = plugin.module_ref.create_speech()?;
-        match create_fn() {
-            ROption::RSome(engine) => Some(engine),
-            ROption::RNone => None,
-        }
+        self.create_engine(plugin_id, |m| {
+            m.create_speech().map(|f| f()).unwrap_or(ROption::RNone)
+        })
     }
 
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera transkrypcję mowy
     pub fn has_speech(&self, plugin_id: &str) -> bool {
-        let lock = self.plugins.read().unwrap();
-        lock.get(plugin_id).map(|p| p.info.has_speech).unwrap_or(false)
+        self.has_capability(plugin_id, |info| info.has_speech)
     }
 
     /// Tworzy nową instancję silnika Text Hookera z danej wtyczki
     pub fn create_text_hook(&self, plugin_id: &str) -> Option<TextHookEngineBox> {
-        let lock = self.plugins.read().unwrap();
-        let plugin = lock.get(plugin_id)?;
-        let create_fn = plugin.module_ref.create_text_hook()?;
-        match create_fn() {
-            ROption::RSome(engine) => Some(engine),
-            ROption::RNone => None,
-        }
+        self.create_engine(plugin_id, |m| {
+            m.create_text_hook().map(|f| f()).unwrap_or(ROption::RNone)
+        })
     }
 
     /// Tworzy nową instancję silnika syntezy mowy (TTS) z danej wtyczki
     pub fn create_tts(&self, plugin_id: &str) -> Option<TtsEngineBox> {
-        let lock = self.plugins.read().unwrap();
-        let plugin = lock.get(plugin_id)?;
-        let create_fn = plugin.module_ref.create_tts()?;
-        match create_fn() {
-            ROption::RSome(engine) => Some(engine),
-            ROption::RNone => None,
-        }
+        self.create_engine(plugin_id, |m| {
+            m.create_tts().map(|f| f()).unwrap_or(ROption::RNone)
+        })
     }
 
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera syntezę mowy TTS
     pub fn has_tts(&self, plugin_id: &str) -> bool {
-        let lock = self.plugins.read().unwrap();
-        lock.get(plugin_id).map(|p| p.info.has_tts).unwrap_or(false)
+        self.has_capability(plugin_id, |info| info.has_tts)
     }
 
     /// Sprawdza, czy wtyczka o danym ID istnieje i wspiera Text Hookera
     pub fn has_text_hook(&self, plugin_id: &str) -> bool {
-        let lock = self.plugins.read().unwrap();
-        lock.get(plugin_id).map(|p| p.info.has_text_hook).unwrap_or(false)
+        self.has_capability(plugin_id, |info| info.has_text_hook)
     }
 
     /// Zwraca ID pierwszej dostępnej wtyczki z obsługą Text Hookera
@@ -487,6 +477,32 @@ mod tests {
             "Główny folder wtyczek powinien kończyć się na 'plugins', otrzymano: {:?}",
             dir
         );
+    }
+
+    #[test]
+    fn test_capability_checks_and_missing_plugin_factories() {
+        let mgr = get_native_plugin_manager();
+        let plugins = mgr.reload();
+
+        let missing = "__nonexistent_plugin_id_xyz__";
+        assert!(!mgr.has_translator(missing));
+        assert!(!mgr.has_ocr(missing));
+        assert!(!mgr.has_speech(missing));
+        assert!(!mgr.has_tts(missing));
+        assert!(!mgr.has_text_hook(missing));
+        assert!(mgr.create_translator(missing).is_none());
+        assert!(mgr.create_ocr(missing).is_none());
+        assert!(mgr.create_speech(missing).is_none());
+        assert!(mgr.create_tts(missing).is_none());
+        assert!(mgr.create_text_hook(missing).is_none());
+
+        for info in plugins {
+            assert_eq!(mgr.has_translator(&info.id), info.has_translator);
+            assert_eq!(mgr.has_ocr(&info.id), info.has_ocr);
+            assert_eq!(mgr.has_speech(&info.id), info.has_speech);
+            assert_eq!(mgr.has_tts(&info.id), info.has_tts);
+            assert_eq!(mgr.has_text_hook(&info.id), info.has_text_hook);
+        }
     }
 }
 
