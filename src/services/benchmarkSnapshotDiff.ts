@@ -1,5 +1,6 @@
 import {
   buildSnapshotProfilesFromStore,
+  normalizeEmpiricalStore,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   type OcrEngineBenchmarkProfile,
@@ -268,21 +269,11 @@ export function parseSnapshotJsonToEnhancedRows(
       parsed.translators && typeof parsed.translators === 'object' && !Array.isArray(parsed.translators);
     if (!hasOcrMap && !hasTrMap) return null;
 
-    const store: UserMeasuredBenchmarksStore = {
+    const store = normalizeEmpiricalStore({
+      ...(parsed as Partial<UserMeasuredBenchmarksStore>),
       translators: (hasTrMap ? parsed.translators : {}) as UserMeasuredBenchmarksStore['translators'],
       ocr: (hasOcrMap ? parsed.ocr : {}) as UserMeasuredBenchmarksStore['ocr'],
-      subtitleChunks: (parsed.subtitleChunks ?? {}) as UserMeasuredBenchmarksStore['subtitleChunks'],
-      noisyOcrRuns: (parsed.noisyOcrRuns ?? {}) as UserMeasuredBenchmarksStore['noisyOcrRuns'],
-      burstReports: (parsed.burstReports ?? {}) as UserMeasuredBenchmarksStore['burstReports'],
-      hybridRuns: (parsed.hybridRuns ?? {}) as UserMeasuredBenchmarksStore['hybridRuns'],
-      e2eRuns: (parsed.e2eRuns ?? {}) as UserMeasuredBenchmarksStore['e2eRuns'],
-      dialoguePackRuns: (parsed.dialoguePackRuns ?? {}) as UserMeasuredBenchmarksStore['dialoguePackRuns'],
-      llmJudgeRuns: (parsed.llmJudgeRuns ?? {}) as UserMeasuredBenchmarksStore['llmJudgeRuns'],
-      pixelInpaintReports: (parsed.pixelInpaintReports ?? {}) as UserMeasuredBenchmarksStore['pixelInpaintReports'],
-      contrastiveRuns: (parsed.contrastiveRuns ?? {}) as UserMeasuredBenchmarksStore['contrastiveRuns'],
-      visualBlockTranslations: (parsed.visualBlockTranslations ??
-        {}) as UserMeasuredBenchmarksStore['visualBlockTranslations'],
-    };
+    });
 
     const { ocrProfiles, translatorProfiles } = buildSnapshotProfilesFromStore(store);
     const rows = buildEnhancedSnapshotRowsFromProfiles(ocrProfiles, translatorProfiles);
