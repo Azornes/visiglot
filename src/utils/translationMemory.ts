@@ -3,7 +3,10 @@ import { computeFnv1aFingerprint } from './dubbingSettings.ts';
 import {
   clearPersistentTmEntries,
   loadPersistentTmEntries,
+  readLocalStorageBoolean,
+  readLocalStorageJson,
   scheduleSavePersistentTmEntries,
+  writeLocalStorageBoolean,
 } from './persistentStore.ts';
 
 export interface TranslationMemoryEntry {
@@ -181,13 +184,9 @@ export class TranslationMemoryCache {
   }
 
   private hydrateSyncFallback(): void {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      this.entries = this.filterValid(JSON.parse(raw));
-    } catch {
-      this.entries = [];
+    const parsed = readLocalStorageJson<unknown>(STORAGE_KEY);
+    if (parsed !== null) {
+      this.entries = this.filterValid(parsed);
     }
   }
 
@@ -388,20 +387,9 @@ export class TranslationMemoryCache {
 export const translationMemory = new TranslationMemoryCache();
 
 export function loadTranslationMemoryEnabled(): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return true;
-  try {
-    const raw = window.localStorage.getItem(ENABLED_KEY);
-    return raw === null ? true : raw === '1';
-  } catch {
-    return true;
-  }
+  return readLocalStorageBoolean(ENABLED_KEY, true, 'binary');
 }
 
 export function saveTranslationMemoryEnabled(enabled: boolean): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(ENABLED_KEY, enabled ? '1' : '0');
-  } catch {
-    // Ignore storage errors
-  }
+  writeLocalStorageBoolean(ENABLED_KEY, enabled, 'binary');
 }

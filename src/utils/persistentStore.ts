@@ -200,16 +200,9 @@ async function idbDelete(
 }
 
 function readLegacyLocalStorageArray<T>(keys: readonly string[]): T[] | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
   for (const key of keys) {
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as T[];
-    } catch {
-      // Ignore corrupt legacy data
-    }
+    const parsed = readLocalStorageJson<unknown>(key);
+    if (Array.isArray(parsed)) return parsed as T[];
   }
   return null;
 }
@@ -290,14 +283,10 @@ export function createPersistentCollection<T>(
       flushTimer = null;
       if (!next) return;
       void idbSet(dbName, dbVersion, storeName, idbKey, next);
-      if (mirrorLsKey && typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const slice = next.slice(0, mirrorLimit);
-          const payload = toMirrorItem ? slice.map(toMirrorItem) : slice;
-          window.localStorage.setItem(mirrorLsKey, JSON.stringify(payload));
-        } catch {
-          // Ignore localStorage quota errors gracefully; IndexedDB holds full store
-        }
+      if (mirrorLsKey) {
+        const slice = next.slice(0, mirrorLimit);
+        const payload = toMirrorItem ? slice.map(toMirrorItem) : slice;
+        writeLocalStorageJson(mirrorLsKey, payload);
       }
     }, debounceMs);
   };
@@ -310,12 +299,8 @@ export function createPersistentCollection<T>(
     pendingSnapshot = null;
     memoryFallback.delete(idbKey);
     await idbDelete(dbName, dbVersion, storeName, idbKey);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      for (const key of new Set([...(mirrorLsKey ? [mirrorLsKey] : []), ...legacyLsKeys])) {
-        try {
-          window.localStorage.removeItem(key);
-        } catch {}
-      }
+    for (const key of new Set([...(mirrorLsKey ? [mirrorLsKey] : []), ...legacyLsKeys])) {
+      writeLocalStorageString(key, null);
     }
   };
 
@@ -374,4 +359,82 @@ export function scheduleSavePersistentTmEntries<T>(entries: readonly T[]): void 
 
 export async function clearPersistentTmEntries(): Promise<void> {
   await tmCollection.clear();
+}
+
+export type BooleanStorageEncoding = 'binary' | 'boolean';
+
+function getLocalStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+    if (typeof localStorage !== 'undefined') {
+      return localStorage;
+    }
+  } catch {
+    // Access to localStorage may throw in restricted contexts
+  }
+  return null;
+}
+
+export function readLocalStorageString(key: string): string | null {
+  const storage = getLocalStorage();
+  if (!storage) return null;
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalStorageString(key: string, value: string | null): boolean {
+  const storage = getLocalStorage();
+  if (!storage) return false;
+  try {
+    if (value === null) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, value);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readLocalStorageBoolean(
+  key: string,
+  defaultValue: boolean,
+  encoding: BooleanStorageEncoding = 'binary'
+): boolean {
+  const raw = readLocalStorageString(key);
+  if (raw === null) return defaultValue;
+  return encoding === 'boolean' ? raw === 'true' : raw === '1';
+}
+
+export function writeLocalStorageBoolean(
+  key: string,
+  value: boolean,
+  encoding: BooleanStorageEncoding = 'binary'
+): boolean {
+  const encoded = encoding === 'boolean' ? String(value) : value ? '1' : '0';
+  return writeLocalStorageString(key, encoded);
+}
+
+export function readLocalStorageJson<T = unknown>(key: string): T | null {
+  const raw = readLocalStorageString(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalStorageJson(key: string, value: unknown): boolean {
+  try {
+    return writeLocalStorageString(key, JSON.stringify(value));
+  } catch {
+    return false;
+  }
 }

@@ -6,6 +6,13 @@
  *    circuit-breaker cooldowns so quota/rate-limit/reCAPTCHA errors never interrupt live sessions.
  */
 
+import {
+  readLocalStorageBoolean,
+  readLocalStorageJson,
+  writeLocalStorageBoolean,
+  writeLocalStorageJson,
+} from './persistentStore.ts';
+
 export interface ContextDialogueTurn {
   source: string;
   translated: string;
@@ -108,48 +115,23 @@ export class RollingContextBuffer {
 export const rollingContextBuffer = new RollingContextBuffer(DEFAULT_MAX_TURNS);
 
 export function loadRollingContextEnabled(): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return true;
-  try {
-    const raw = window.localStorage.getItem(CONTEXT_ENABLED_KEY);
-    return raw === null ? true : raw === '1';
-  } catch {
-    return true;
-  }
+  return readLocalStorageBoolean(CONTEXT_ENABLED_KEY, true, 'binary');
 }
 
 export function saveRollingContextEnabled(enabled: boolean): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(CONTEXT_ENABLED_KEY, enabled ? '1' : '0');
-  } catch {
-    // Ignore storage errors
-  }
+  writeLocalStorageBoolean(CONTEXT_ENABLED_KEY, enabled, 'binary');
 }
 
 export function loadFallbackProviders(): string[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return ['GoogleFree'];
-  }
-  try {
-    const raw = window.localStorage.getItem(FAILOVER_LIST_KEY);
-    if (!raw) return ['GoogleFree'];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return ['GoogleFree'];
-    const clean = parsed.filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
-    return clean.length > 0 ? clean : ['GoogleFree'];
-  } catch {
-    return ['GoogleFree'];
-  }
+  const parsed = readLocalStorageJson<unknown>(FAILOVER_LIST_KEY);
+  if (!Array.isArray(parsed)) return ['GoogleFree'];
+  const clean = parsed.filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
+  return clean.length > 0 ? clean : ['GoogleFree'];
 }
 
 export function saveFallbackProviders(providers: readonly string[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const unique = Array.from(new Set(providers.map((p) => p.trim()).filter(Boolean)));
-    window.localStorage.setItem(FAILOVER_LIST_KEY, JSON.stringify(unique));
-  } catch {
-    // Ignore storage errors
-  }
+  const unique = Array.from(new Set(providers.map((p) => p.trim()).filter(Boolean)));
+  writeLocalStorageJson(FAILOVER_LIST_KEY, unique);
 }
 
 export interface FailoverAttempt {

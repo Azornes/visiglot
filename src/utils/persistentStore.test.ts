@@ -9,6 +9,12 @@ import {
   loadPersistentTmEntries,
   scheduleSavePersistentTmEntries,
   clearPersistentTmEntries,
+  readLocalStorageString,
+  writeLocalStorageString,
+  readLocalStorageBoolean,
+  writeLocalStorageBoolean,
+  readLocalStorageJson,
+  writeLocalStorageJson,
   type PersistentHistoryItem,
 } from './persistentStore.ts';
 
@@ -124,6 +130,73 @@ test('persistent history writes lightweight mirror without thumbnail_base64 to l
 
     await clearPersistentHistory();
     assert.equal(store.get('visiglot_history'), undefined);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('localStorage preference helpers handle strings, booleans (binary & boolean), JSON, and throwing storage safely', () => {
+  const store = new Map<string, string>();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    },
+  };
+
+  try {
+    assert.equal(readLocalStorageString('missing'), null);
+    assert.equal(writeLocalStorageString('k-str', 'abc'), true);
+    assert.equal(readLocalStorageString('k-str'), 'abc');
+    assert.equal(writeLocalStorageString('k-str', null), true);
+    assert.equal(readLocalStorageString('k-str'), null);
+
+    assert.equal(readLocalStorageBoolean('k-bin', false, 'binary'), false);
+    assert.equal(writeLocalStorageBoolean('k-bin', true, 'binary'), true);
+    assert.equal(store.get('k-bin'), '1');
+    assert.equal(readLocalStorageBoolean('k-bin', false, 'binary'), true);
+    assert.equal(writeLocalStorageBoolean('k-bin', false, 'binary'), true);
+    assert.equal(store.get('k-bin'), '0');
+    assert.equal(readLocalStorageBoolean('k-bin', true, 'binary'), false);
+
+    assert.equal(readLocalStorageBoolean('k-bool', true, 'boolean'), true);
+    assert.equal(writeLocalStorageBoolean('k-bool', false, 'boolean'), true);
+    assert.equal(store.get('k-bool'), 'false');
+    assert.equal(readLocalStorageBoolean('k-bool', true, 'boolean'), false);
+
+    assert.equal(writeLocalStorageJson('k-json', { count: 2, tags: ['a'] }), true);
+    assert.deepEqual(readLocalStorageJson('k-json'), { count: 2, tags: ['a'] });
+    store.set('k-bad-json', '{invalid');
+    assert.equal(readLocalStorageJson('k-bad-json'), null);
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: () => {
+          throw new Error('blocked');
+        },
+        setItem: () => {
+          throw new Error('quota');
+        },
+        removeItem: () => {
+          throw new Error('quota');
+        },
+      },
+    };
+    assert.equal(readLocalStorageString('k-str'), null);
+    assert.equal(writeLocalStorageString('k-str', 'x'), false);
+    assert.equal(readLocalStorageBoolean('k-bin', true, 'binary'), true);
+    assert.equal(writeLocalStorageJson('k-json', { a: 1 }), false);
+    assert.equal(readLocalStorageJson('k-json'), null);
   } finally {
     if (prevWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
