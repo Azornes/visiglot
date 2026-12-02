@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSttStopFeedback,
   executeOcrBase64Test,
   executeOcrSnipTest,
+  executeSynthesizedTtsTest,
   executeTranslatorSingleTest,
+  isWebSpeechTtsProvider,
+  resolveTtsTestVoice,
+  runWebSpeechTtsTest,
+  type TestFeedbackState,
 } from './engineTestHelpers.ts';
 
 function makeT() {
@@ -202,4 +208,209 @@ test('executeTranslatorSingleTest handles empty input, empty output, success, an
   assert.equal(ok.message, 'Cześć');
   assert.equal(ok.copyText, 'Cześć');
   assert.equal(okCount, 1);
+});
+
+test('isWebSpeechTtsProvider and resolveTtsTestVoice normalize provider aliases and defaults', () => {
+  assert.equal(isWebSpeechTtsProvider('web_speech'), true);
+  assert.equal(isWebSpeechTtsProvider('WebSpeech'), true);
+  assert.equal(isWebSpeechTtsProvider('system'), true);
+  assert.equal(isWebSpeechTtsProvider('piper_tts'), false);
+
+  assert.equal(resolveTtsTestVoice('piper_tts', {}), 'pl_PL-gosia-medium');
+  assert.equal(resolveTtsTestVoice('piper_tts', { piper_voice: 'en_US-amy-low' }), 'en_US-amy-low');
+  assert.equal(resolveTtsTestVoice('openai', {}), 'alloy');
+  assert.equal(resolveTtsTestVoice('openai_tts', { openai_voice: 'nova' }), 'nova');
+  assert.equal(resolveTtsTestVoice('audiocpp', { voice: 'custom-speaker' }), 'custom-speaker');
+});
+
+test('runWebSpeechTtsTest handles completion, error callback, and unavailable speech API', () => {
+  const completions: TestFeedbackState[] = [];
+  let errCount = 0;
+
+  const startedOk = runWebSpeechTtsTest({
+    text: 'Test speech',
+    lang: 'pl',
+    tts: { speed: 1.2, pitch: 1.0, volume: 0.9, voice: 'Zosia' },
+    onComplete: (fb) => completions.push(fb),
+    deps: {
+      speakText: (_text, opts) => {
+        opts.onEnd?.();
+        return true;
+      },
+      playError: () => errCount++,
+      t: makeT(),
+    },
+  });
+  assert.equal(startedOk, true);
+  assert.equal(completions[0]?.type, 'success');
+  assert.equal(completions[0]?.title, 'settings.ttsPlayedSuccessTitle');
+  assert.equal(errCount, 0);
+
+  const startedFail = runWebSpeechTtsTest({
+    text: 'Test speech',
+    lang: 'pl',
+    onComplete: (fb) => completions.push(fb),
+    deps: {
+      speakText: () => false,
+      playError: () => errCount++,
+      t: makeT(),
+    },
+  });
+  assert.equal(startedFail, false);
+  assert.equal(completions[1]?.type, 'error');
+  assert.equal(completions[1]?.title, 'settings.ttsStartFailedTitle');
+  assert.equal(errCount, 1);
+});
+
+test('executeSynthesizedTtsTest handles success, missing audio with action, and synthesis errors', async () => {
+  let errCount = 0;
+  let beforeRan = false;
+  let passedVoice: string | undefined;
+
+  const okRes = await executeSynthesizedTtsTest({
+    text: 'Witaj',
+    lang: 'pl',
+    providerId: 'openai_tts',
+    tts: { openai_voice: 'shimmer', speed: 1.1 },
+    includeAudioPreview: true,
+    beforeRun: async () => {
+      beforeRan = true;
+    },
+    deps: {
+      synthesizeSpeech: async (_text, _lang, _prov, voice) => {
+        passedVoice = voice;
+        return {
+          audio_base64: 'AAAA',
+          format: 'mp3',
+          sample_rate: 24000,
+        };
+      },
+      playError: () => errCount++,
+      t: makeT(),
+    },
+  });
+  assert.equal(beforeRan, true);
+  assert.equal(passedVoice, 'shimmer');
+  assert.equal(okRes.ok, true);
+  if (okRes.ok) {
+    assert.equal(okRes.dataUrl, 'data:audio/mpeg;base64,AAAA');
+    assert.match(okRes.audioMeta, /^MP3 • 24000 Hz • /);
+    assert.equal(okRes.feedback.audioUrl, 'data:audio/mpeg;base64,AAAA');
+  }
+
+  let downloadedTriggered = false;
+  const noAudioRes = await executeSynthesizedTtsTest({
+    text: 'Witaj',
+    lang: 'pl',
+    providerId: 'piper_tts',
+    tts: {},
+    noAudioAction: (msg) =>
+      msg.includes('piper')
+        ? { label: 'Download Piper', onClick: () => { downloadedTriggered = true; } }
+        : undefined,
+    deps: {
+      synthesizeSpeech: async () => ({
+        audio_base64: '   ',
+        format: 'wav',
+        sample_rate: 22050,
+        message: 'piper voice missing',
+      }),
+      playError: () => errCount++,
+      t: makeT(),
+    },
+  });
+  assert.equal(noAudioRes.ok, false);
+  if (!noAudioRes.ok) {
+    assert.equal(noAudioRes.noAudio, true);
+    assert.equal(noAudioRes.feedback.type, 'error');
+    assert.equal(noAudioRes.feedback.action?.label, 'Download Piper');
+    noAudioRes.feedback.action?.onClick();
+    assert.equal(downloadedTriggered, true);
+  }
+  assert.equal(errCount, 1);
+
+  const throwRes = await executeSynthesizedTtsTest({
+    text: 'Witaj',
+    lang: 'pl',
+    providerId: 'piper_tts',
+    deps: {
+      synthesizeSpeech: async () => {
+        throw new Error('TTS network error');
+      },
+      playError: () => errCount++,
+      t: makeT(),
+    },
+  });
+  assert.equal(throwRes.ok, false);
+  assert.match(throwRes.feedback.message, /TTS network error/);
+  assert.equal(errCount, 2);
+});
+
+test('buildSttStopFeedback handles zero samples, empty transcript, and success modes', () => {
+  let okCount = 0;
+  let errCount = 0;
+
+  const noSamples = buildSttStopFeedback({
+    res: {
+      backend: 'native',
+      transcript: '',
+      usedStreamText: false,
+      inputSilent: true,
+      sampleCount: 0,
+      wavBase64: 'V0FW',
+    },
+    providerName: 'Whisper',
+    includeAudioPreview: true,
+    playSuccess: () => okCount++,
+    playError: () => errCount++,
+    t: makeT(),
+  });
+  assert.equal(noSamples.type, 'error');
+  assert.equal(noSamples.audioUrl, 'data:audio/wav;base64,V0FW');
+  assert.equal(errCount, 1);
+
+  const quotedSuccess = buildSttStopFeedback({
+    res: {
+      backend: 'browser_recorder',
+      transcript: '  Hello world  ',
+      usedStreamText: false,
+      inputSilent: false,
+      durationMs: 2500,
+      transcribeElapsedMs: 120,
+    },
+    providerName: 'GroqWhisper',
+    quoteSuccessMessage: true,
+    playSuccess: () => okCount++,
+    playError: () => errCount++,
+    t: makeT(),
+  });
+  assert.equal(quotedSuccess.type, 'success');
+  assert.equal(quotedSuccess.message, '"Hello world"');
+  assert.equal(quotedSuccess.copyText, undefined);
+  assert.equal(okCount, 1);
+
+  const previewSuccess = buildSttStopFeedback({
+    res: {
+      backend: 'native',
+      transcript: '  Cześć  ',
+      usedStreamText: false,
+      inputSilent: false,
+      sampleCount: 16000,
+      durationMs: 1500,
+      transcribeElapsedMs: 95,
+      wavBase64: 'UklGRg==',
+    },
+    providerName: 'Whistle',
+    includeAudioPreview: true,
+    playSuccess: () => okCount++,
+    playError: () => errCount++,
+    t: makeT(),
+  });
+  assert.equal(previewSuccess.type, 'success');
+  assert.equal(previewSuccess.message, 'Cześć');
+  assert.equal(previewSuccess.copyText, 'Cześć');
+  assert.equal(previewSuccess.durationMs, 95);
+  assert.equal(previewSuccess.audioUrl, 'data:audio/wav;base64,UklGRg==');
+  assert.equal(previewSuccess.audioMeta, '1.5 s • WAV');
+  assert.equal(okCount, 2);
 });

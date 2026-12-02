@@ -1,5 +1,7 @@
 import { stripDataUrlPrefix } from '../../utils/imageClipboard.ts';
-import type { OcrResultPayload } from '../../types';
+import { formatModelBytes } from '../../utils/modelCenter.ts';
+import type { SttStopResult } from '../../utils/audioCaptureSession.ts';
+import type { AppSettings, OcrResultPayload, TtsAudioResult } from '../../types';
 
 export interface TestFeedbackAction {
   label: string;
@@ -283,4 +285,281 @@ export async function executeTranslatorSingleTest(params: {
       message: String(err),
     };
   }
+}
+
+export function isWebSpeechTtsProvider(providerId: string): boolean {
+  return providerId === 'web_speech' || providerId === 'WebSpeech' || providerId === 'system';
+}
+
+export function resolveTtsTestVoice(
+  providerId: string,
+  tts?: Partial<AppSettings['tts']>
+): string | undefined {
+  if (providerId === 'piper_tts') {
+    return tts?.piper_voice || 'pl_PL-gosia-medium';
+  }
+  if (providerId === 'openai' || providerId === 'openai_tts') {
+    return tts?.openai_voice || 'alloy';
+  }
+  return tts?.voice;
+}
+
+export interface WebSpeechTtsTestDeps {
+  speakText: (
+    text: string,
+    opts: {
+      langCode?: string;
+      speed?: number;
+      pitch?: number;
+      volume?: number;
+      voice?: string;
+      onEnd?: () => void;
+      onError?: (err: unknown) => void;
+    }
+  ) => boolean;
+  playError?: () => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}
+
+export function runWebSpeechTtsTest(params: {
+  text: string;
+  lang: string;
+  tts?: Partial<AppSettings['tts']>;
+  onComplete: (feedback: TestFeedbackState) => void;
+  deps: WebSpeechTtsTestDeps;
+}): boolean {
+  const { text, lang, tts, onComplete, deps } = params;
+  const started = deps.speakText(text, {
+    langCode: lang,
+    speed: tts?.speed ?? 1.0,
+    pitch: tts?.pitch ?? 1.0,
+    volume: tts?.volume ?? 1.0,
+    voice: tts?.voice,
+    onEnd: () => {
+      onComplete({
+        type: 'success',
+        title: deps.t('settings.ttsPlayedSuccessTitle'),
+        message: deps.t('settings.ttsWebSpeechFinishedDesc'),
+      });
+    },
+    onError: (err: unknown) => {
+      deps.playError?.();
+      onComplete({
+        type: 'error',
+        title: deps.t('settings.ttsWebSpeechErrorTitle'),
+        message: String(err),
+      });
+    },
+  });
+
+  if (!started) {
+    deps.playError?.();
+    onComplete({
+      type: 'error',
+      title: deps.t('settings.ttsStartFailedTitle'),
+      message: deps.t('settings.ttsWebSpeechUnavailableDesc'),
+    });
+  }
+
+  return started;
+}
+
+export interface SynthesizedTtsTestDeps {
+  synthesizeSpeech: (
+    text: string,
+    lang?: string,
+    provider?: string,
+    voice?: string,
+    speed?: number
+  ) => Promise<TtsAudioResult>;
+  playError?: () => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}
+
+export type SynthesizedTtsTestResult =
+  | {
+      ok: true;
+      dataUrl: string;
+      audioMeta: string;
+      format: string;
+      sampleRate: number;
+      elapsedMs: number;
+      feedback: TestFeedbackState;
+    }
+  | {
+      ok: false;
+      noAudio: boolean;
+      elapsedMs?: number;
+      rawMessage?: string;
+      feedback: TestFeedbackState;
+    };
+
+export async function executeSynthesizedTtsTest(params: {
+  text: string;
+  lang: string;
+  providerId: string;
+  tts?: Partial<AppSettings['tts']>;
+  includeAudioPreview?: boolean;
+  beforeRun?: () => Promise<void>;
+  noAudioAction?: (rawMessage: string) => TestFeedbackAction | undefined;
+  deps: SynthesizedTtsTestDeps;
+}): Promise<SynthesizedTtsTestResult> {
+  const {
+    text,
+    lang,
+    providerId,
+    tts,
+    includeAudioPreview = false,
+    beforeRun,
+    noAudioAction,
+    deps,
+  } = params;
+
+  try {
+    if (beforeRun) await beforeRun();
+    const voiceToUse = resolveTtsTestVoice(providerId, tts);
+    const speed = tts?.speed ?? 1.0;
+    const { value: res, elapsedMs } = await timed(() =>
+      deps.synthesizeSpeech(text, lang, providerId, voiceToUse, speed)
+    );
+
+    if (!res.audio_base64 || !res.audio_base64.trim()) {
+      deps.playError?.();
+      const rawMessage = res.message || '';
+      const action = noAudioAction?.(rawMessage);
+      return {
+        ok: false,
+        noAudio: true,
+        elapsedMs,
+        rawMessage,
+        feedback: {
+          type: 'error',
+          title: deps.t('settings.ttsNoAudioTitle'),
+          message: rawMessage || deps.t('settings.ttsNoAudioDesc'),
+          ...(includeAudioPreview ? { durationMs: elapsedMs } : {}),
+          ...(action ? { action } : {}),
+        },
+      };
+    }
+
+    const mime = res.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+    const dataUrl = `data:${mime};base64,${res.audio_base64}`;
+    const approxBytes = Math.floor((res.audio_base64.length * 3) / 4);
+    const audioMeta = `${res.format.toUpperCase()} • ${res.sample_rate} Hz • ${formatModelBytes(approxBytes)}`;
+
+    return {
+      ok: true,
+      dataUrl,
+      audioMeta,
+      format: res.format,
+      sampleRate: res.sample_rate,
+      elapsedMs,
+      feedback: {
+        type: 'success',
+        title: deps.t('settings.ttsSynthesisSuccessTitle'),
+        message: deps.t('settings.ttsSynthesisSuccessDesc', {
+          ms: elapsedMs,
+          format: res.format.toUpperCase(),
+          rate: res.sample_rate,
+        }),
+        ...(includeAudioPreview
+          ? {
+              durationMs: elapsedMs,
+              audioUrl: dataUrl,
+              audioMeta,
+            }
+          : {}),
+      },
+    };
+  } catch (err) {
+    deps.playError?.();
+    return {
+      ok: false,
+      noAudio: false,
+      feedback: {
+        type: 'error',
+        title: deps.t('settings.ttsSynthesisErrorTitle'),
+        message: String(err),
+      },
+    };
+  }
+}
+
+export function createTtsAudioPlayer(
+  dataUrl: string,
+  tts: Partial<AppSettings['tts']> | undefined,
+  handlers: {
+    onEnded: () => void;
+    onError: (event: string | Event) => void;
+  }
+): HTMLAudioElement {
+  const audio = new Audio(dataUrl);
+  audio.volume = Math.max(0, Math.min(1, tts?.volume ?? 1.0));
+  audio.playbackRate = Math.max(0.25, Math.min(4.0, tts?.speed ?? 1.0));
+  audio.onended = () => handlers.onEnded();
+  audio.onerror = (event) => handlers.onError(event);
+  return audio;
+}
+
+export function buildSttStopFeedback(params: {
+  res: SttStopResult;
+  providerName: string;
+  includeAudioPreview?: boolean;
+  quoteSuccessMessage?: boolean;
+  playSuccess?: () => void;
+  playError?: () => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}): TestFeedbackState {
+  const {
+    res,
+    providerName,
+    includeAudioPreview = false,
+    quoteSuccessMessage = false,
+    playSuccess,
+    playError,
+    t,
+  } = params;
+
+  const audioUrl =
+    includeAudioPreview && res.wavBase64
+      ? `data:audio/wav;base64,${res.wavBase64}`
+      : undefined;
+
+  if (res.backend === 'native' && res.sampleCount === 0) {
+    playError?.();
+    return {
+      type: 'error',
+      title: t('settings.sttNoTextTitle'),
+      message: t('settings.sttNoTextDesc'),
+      ...(audioUrl ? { audioUrl } : {}),
+    };
+  }
+
+  const trimmed = res.transcript.trim();
+  if (!trimmed) {
+    playError?.();
+    return {
+      type: 'error',
+      title: t('settings.sttNoTextTitle'),
+      message: t('settings.sttNoTextDesc'),
+      ...(includeAudioPreview
+        ? { durationMs: res.transcribeElapsedMs, audioUrl }
+        : {}),
+    };
+  }
+
+  playSuccess?.();
+  return {
+    type: 'success',
+    title: t('settings.sttSuccessTitle', { provider: providerName }),
+    message: quoteSuccessMessage ? `"${trimmed}"` : trimmed,
+    ...(includeAudioPreview
+      ? {
+          durationMs: res.transcribeElapsedMs,
+          copyText: trimmed,
+          audioUrl,
+          audioMeta: res.durationMs ? `${(res.durationMs / 1000).toFixed(1)} s • WAV` : undefined,
+        }
+      : {}),
+  };
 }
