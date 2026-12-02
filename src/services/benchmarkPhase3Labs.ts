@@ -6,6 +6,7 @@ import type {
 import type { GroundTruthBlock, VisualBenchmarkScene } from './benchmarkEngine.ts';
 import type { HybridCropEvaluation } from './benchmarkMetrics.ts';
 import { levenshteinDistance } from './benchmark/pureMetrics.ts';
+import { classifyBenchmarkError } from './benchmark/benchmarkErrorClassifier.ts';
 import { parseHexRgba } from '../layoutSolver.ts';
 
 // ---------------------------------------------------------------------------
@@ -1015,7 +1016,9 @@ export function evaluateScraperPreflightItem(params: {
     };
   }
 
-  if (/\b429\b|too many requests|rate limit|quota/i.test(err)) {
+  const classified = classifyBenchmarkError(err, true);
+
+  if (classified.category === 'rate_limit') {
     return {
       id: params.target.id,
       name: params.target.name,
@@ -1028,7 +1031,7 @@ export function evaluateScraperPreflightItem(params: {
     };
   }
 
-  if (/cloudflare|captcha|403|waf|challenge|turnstile|just a moment/i.test(err)) {
+  if (classified.category === 'cloudflare_captcha') {
     return {
       id: params.target.id,
       name: params.target.name,
@@ -1041,7 +1044,7 @@ export function evaluateScraperPreflightItem(params: {
     };
   }
 
-  if (/brak.*klucz|api_key|apikey|unauthorized|\b401\b|not configured|skonfiguruj/i.test(err)) {
+  if (classified.category === 'missing_config') {
     return {
       id: params.target.id,
       name: params.target.name,
