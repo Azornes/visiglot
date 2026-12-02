@@ -418,6 +418,112 @@ export async function runTranslatorPackBenchmark<TRes>(
   });
 }
 
+export type LabToastFeedback =
+  | string
+  | {
+      message: string;
+      type?: 'success' | 'error' | 'info';
+    };
+
+export interface RunSequentialLabBenchmarkParams<TItem, TTrial, TRes> {
+  engineId?: string | null;
+  items: ReadonlyArray<TItem>;
+  startProgressText?: string;
+  setTestingEngineId?: (engineId: string | null) => void;
+  setTestingProgressText: (text: string) => void;
+  formatItemProgress?: (item: TItem, index: number, total: number) => string;
+  runItem: (item: TItem, index: number) => Promise<TTrial>;
+  delayBetweenItemsMs?: number;
+  evaluate: (trials: TTrial[], durationMs: number) => TRes;
+  saveResult?: (result: TRes) => void;
+  setResult: (result: TRes) => void;
+  incrementCatalogRevision?: () => void;
+  syncEmpiricalStoreToSettings?: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onPlaySuccessChime?: () => void;
+  onPlayErrorTone?: () => void;
+  onError?: (errorMessage: string) => void;
+  formatSuccessToast?: (result: TRes) => LabToastFeedback;
+  formatErrorToast?: (errorMessage: string) => string;
+  nowMs?: () => number;
+  waitMs?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Executes a sequential multi-sample benchmark suite inside `runManagedLabTask`,
+ * updating per-item progress, collecting trials, persisting/storing the result,
+ * and firing empirical sync + audio/toast feedback.
+ */
+export async function runSequentialLabBenchmark<TItem, TTrial, TRes>(
+  params: RunSequentialLabBenchmarkParams<TItem, TTrial, TRes>
+): Promise<TRes | undefined> {
+  const {
+    engineId,
+    items,
+    startProgressText,
+    setTestingEngineId,
+    setTestingProgressText,
+    formatItemProgress,
+    runItem,
+    delayBetweenItemsMs,
+    evaluate,
+    saveResult,
+    setResult,
+    incrementCatalogRevision,
+    syncEmpiricalStoreToSettings,
+    onShowToast,
+    onPlaySuccessChime,
+    onPlayErrorTone,
+    onError,
+    formatSuccessToast,
+    formatErrorToast,
+    nowMs = () => performance.now(),
+    waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = params;
+
+  return runManagedLabTask({
+    engineId,
+    startProgressText,
+    setTestingEngineId,
+    setTestingProgressText,
+    onShowToast,
+    onPlayErrorTone,
+    onError,
+    formatErrorToast,
+    run: async () => {
+      const tStart = nowMs();
+      const trials: TTrial[] = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (formatItemProgress) {
+          setTestingProgressText(formatItemProgress(item, i, items.length));
+        }
+        trials.push(await runItem(item, i));
+        if (delayBetweenItemsMs && delayBetweenItemsMs > 0 && i < items.length - 1) {
+          await waitMs(delayBetweenItemsMs);
+        }
+      }
+
+      const durationMs = Math.max(1, Math.round(nowMs() - tStart));
+      const result = evaluate(trials, durationMs);
+      saveResult?.(result);
+      setResult(result);
+      incrementCatalogRevision?.();
+      syncEmpiricalStoreToSettings?.();
+      onPlaySuccessChime?.();
+      if (formatSuccessToast) {
+        const toast = formatSuccessToast(result);
+        if (typeof toast === 'string') {
+          onShowToast?.(toast, 'success');
+        } else {
+          onShowToast?.(toast.message, toast.type ?? 'success');
+        }
+      }
+      return result;
+    },
+  });
+}
+
 export interface TranslatorCorpusSampleInput {
   rawSampleKey: string;
   sourceText: string;

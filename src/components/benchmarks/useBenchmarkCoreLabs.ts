@@ -66,6 +66,7 @@ import {
   measureStructuredOcrCall,
   runManagedLabTask,
   runOcrFrameStabilityCheck,
+  runSequentialLabBenchmark,
   runTranslatorCorpusEvaluation,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
@@ -177,64 +178,59 @@ export function useBenchmarkCoreLabs({
         'Warning: enemy reinforcements arriving in 10 seconds.',
         'Saving mission progress to cloud checkpoint.',
       ];
-      await runManagedLabTask({
+      await runSequentialLabBenchmark<string, BurstStressTrial, BurstStressReport>({
         engineId: translatorId,
+        items: probePhrases,
         setTestingEngineId,
         setTestingProgressText,
-        run: async () => {
-          const trials: BurstStressTrial[] = [];
-          for (let i = 0; i < probePhrases.length; i++) {
-            setTestingProgressText(
-              t('benchmarks.view.burstProgress', {
-                engine: translatorId,
-                index: i + 1,
-                total: probePhrases.length,
-                defaultValue: 'Burst 5x test ({{engine}}): request {{index}}/{{total}}...',
-              })
-            );
-            const t0 = performance.now();
-            try {
-              const out = await api.translateText(probePhrases[i], 'en', 'pl', translatorId);
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              const cleanOut = (out || '').trim();
-              const untranslated =
-                !cleanOut || cleanOut.toLowerCase() === probePhrases[i].toLowerCase();
-              trials.push({
-                success: !untranslated,
-                durationMs: dur,
-                emptyOrUntranslated: untranslated,
-              });
-            } catch (err) {
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              trials.push({
-                success: false,
-                durationMs: dur,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }
-            if (i < probePhrases.length - 1) {
-              await new Promise((r) => setTimeout(r, 220));
-            }
+        formatItemProgress: (_phrase, i, total) =>
+          t('benchmarks.view.burstProgress', {
+            engine: translatorId,
+            index: i + 1,
+            total,
+            defaultValue: 'Burst 5x test ({{engine}}): request {{index}}/{{total}}...',
+          }),
+        runItem: async (phrase): Promise<BurstStressTrial> => {
+          const t0 = performance.now();
+          try {
+            const out = await api.translateText(phrase, 'en', 'pl', translatorId);
+            const dur = Math.max(1, Math.round(performance.now() - t0));
+            const cleanOut = (out || '').trim();
+            const untranslated =
+              !cleanOut || cleanOut.toLowerCase() === phrase.toLowerCase();
+            return {
+              success: !untranslated,
+              durationMs: dur,
+              emptyOrUntranslated: untranslated,
+            };
+          } catch (err) {
+            const dur = Math.max(1, Math.round(performance.now() - t0));
+            return {
+              success: false,
+              durationMs: dur,
+              error: err instanceof Error ? err.message : String(err),
+            };
           }
-
-          const report = evaluateBurstStressResult(translatorId, trials);
-          saveUserTranslatorBurstReport(translatorId, report);
-          setBurstReport(report);
-          setCatalogRevision((r) => r + 1);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.view.burstResultToast', {
-              engine: translatorId,
-              successRate: report.burstSuccessRatePct,
-              p95: report.burstP95Ms,
-              score: report.burstScore,
-              defaultValue:
-                'Burst 5x ({{engine}}): {{successRate}}% success, P95 {{p95}} ms, score {{score}}/100',
-            }),
-            report.rateLimitedCount > 0 ? 'info' : 'success'
-          );
         },
+        delayBetweenItemsMs: 220,
+        evaluate: (trials) => evaluateBurstStressResult(translatorId, trials),
+        saveResult: (report) => saveUserTranslatorBurstReport(translatorId, report),
+        setResult: setBurstReport,
+        incrementCatalogRevision: () => setCatalogRevision((r) => r + 1),
+        syncEmpiricalStoreToSettings,
+        onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
+        formatSuccessToast: (report) => ({
+          message: t('benchmarks.view.burstResultToast', {
+            engine: translatorId,
+            successRate: report.burstSuccessRatePct,
+            p95: report.burstP95Ms,
+            score: report.burstScore,
+            defaultValue:
+              'Burst 5x ({{engine}}): {{successRate}}% success, P95 {{p95}} ms, score {{score}}/100',
+          }),
+          type: report.rateLimitedCount > 0 ? 'info' : 'success',
+        }),
       });
     },
     [onShowToast, setCatalogRevision, setTestingEngineId, setTestingProgressText, syncEmpiricalStoreToSettings, t]
@@ -404,11 +400,13 @@ export function useBenchmarkCoreLabs({
           label: t('benchmarks.view.dpiScaleHidpi', { defaultValue: '1.25× (HiDPI)' }),
         },
       ];
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId: ocrId,
+        items: scales,
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         onError: (msg) => logger.warn('Benchmark', `DPI scale test for ${ocrId} failed: ${msg}`),
         formatErrorToast: (msg) =>
@@ -417,56 +415,49 @@ export function useBenchmarkCoreLabs({
             error: msg,
             defaultValue: 'DPI scale test error ({{engine}}): {{error}}',
           }),
-        run: async () => {
-          const rows: DpiScaleReportRow[] = [];
-          for (let i = 0; i < scales.length; i++) {
-            const item = scales[i];
-            setTestingProgressText(
-              t('benchmarks.view.dpiScaleProgress', {
-                engine: ocrId,
-                label: item.label,
-                index: i + 1,
-                total: scales.length,
-                defaultValue: 'DPI scale test ({{engine}}): {{label}} ({{index}}/{{total}})...',
-              })
-            );
-            const png = renderSceneSourceToBase64Png(scene, {
-              scale: item.scale,
-              realismLevel,
-            });
-            const {
-              durationMs,
-              rawLines,
-              recognizedText: recognized,
-            } = await measureStructuredOcrCall({
-              imageBase64: png,
-              lang: ocrLang,
-              engineId: ocrId,
-              ocrImageStructured: api.ocrImageStructured,
-              lineSeparator: ' ',
-            });
-            const cer = computeCer(recognized, expectedText);
-            rows.push({
-              scale: item.scale,
-              label: item.label,
-              durationMs,
-              cerAccuracyPct: Math.max(0, Math.round(100 - cer)),
-              linesCount: rawLines.length,
-            });
-          }
-          setDpiScaleReport(rows);
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.view.dpiScaleResultToast', {
-              engine: ocrId,
-              s0: rows[0]?.cerAccuracyPct ?? 0,
-              s1: rows[1]?.cerAccuracyPct ?? 0,
-              s2: rows[2]?.cerAccuracyPct ?? 0,
-              defaultValue: 'DPI test ({{engine}}): 0.75×={{s0}}%, 1.0×={{s1}}%, 1.25×={{s2}}%',
-            }),
-            'success'
-          );
+        formatItemProgress: (item, i, total) =>
+          t('benchmarks.view.dpiScaleProgress', {
+            engine: ocrId,
+            label: item.label,
+            index: i + 1,
+            total,
+            defaultValue: 'DPI scale test ({{engine}}): {{label}} ({{index}}/{{total}})...',
+          }),
+        runItem: async (item): Promise<DpiScaleReportRow> => {
+          const png = renderSceneSourceToBase64Png(scene, {
+            scale: item.scale,
+            realismLevel,
+          });
+          const {
+            durationMs,
+            rawLines,
+            recognizedText: recognized,
+          } = await measureStructuredOcrCall({
+            imageBase64: png,
+            lang: ocrLang,
+            engineId: ocrId,
+            ocrImageStructured: api.ocrImageStructured,
+            lineSeparator: ' ',
+          });
+          const cer = computeCer(recognized, expectedText);
+          return {
+            scale: item.scale,
+            label: item.label,
+            durationMs,
+            cerAccuracyPct: Math.max(0, Math.round(100 - cer)),
+            linesCount: rawLines.length,
+          };
         },
+        evaluate: (rows) => rows,
+        setResult: setDpiScaleReport,
+        formatSuccessToast: (rows) =>
+          t('benchmarks.view.dpiScaleResultToast', {
+            engine: ocrId,
+            s0: rows[0]?.cerAccuracyPct ?? 0,
+            s1: rows[1]?.cerAccuracyPct ?? 0,
+            s2: rows[2]?.cerAccuracyPct ?? 0,
+            defaultValue: 'DPI test ({{engine}}): 0.75×={{s0}}%, 1.0×={{s1}}%, 1.25×={{s2}}%',
+          }),
       });
     },
     [onShowToast, realismLevel, selectedScene, setTestingEngineId, setTestingProgressText, t]
@@ -1073,8 +1064,14 @@ export function useBenchmarkCoreLabs({
     async (ocrId: string) => {
       const scene = VISUAL_BENCHMARK_SCENES[0];
       const ocrLang = resolveSceneOcrLang(scene);
-      await runManagedLabTask({
+      const frameIndices = Array.from({ length: HUD_CHURN_FRAME_COUNT }, (_, f) => f);
+      await runSequentialLabBenchmark<
+        number,
+        { frameIndex: number; text: string; durationMs: number; lineCount: number },
+        HudChurnReport
+      >({
         engineId: ocrId,
+        items: frameIndices,
         startProgressText: t('benchmarks.view.hudChurnRenderingProgress', {
           engine: ocrId,
           count: HUD_CHURN_FRAME_COUNT,
@@ -1083,6 +1080,7 @@ export function useBenchmarkCoreLabs({
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.view.hudChurnErrorToast', {
@@ -1090,56 +1088,44 @@ export function useBenchmarkCoreLabs({
             error: msg,
             defaultValue: 'HUD Churn test error ({{engine}}): {{error}}',
           }),
-        run: async () => {
-          const frameInputs: Array<{
-            frameIndex: number;
-            text: string;
-            durationMs: number;
-            lineCount: number;
-          }> = [];
-          for (let f = 0; f < HUD_CHURN_FRAME_COUNT; f++) {
-            setTestingProgressText(
-              t('benchmarks.view.hudChurnFrameProgress', {
-                engine: ocrId,
-                frame: f + 1,
-                total: HUD_CHURN_FRAME_COUNT,
-                defaultValue: 'HUD Churn ({{engine}}): frame {{frame}}/{{total}}...',
-              })
-            );
-            const png = renderHudChurnFrameToBase64Png(scene, f, { realismLevel });
-            const {
-              durationMs,
-              rawLines,
-              recognizedText: text,
-            } = await measureStructuredOcrCall({
-              imageBase64: png,
-              lang: ocrLang,
-              engineId: ocrId,
-              ocrImageStructured: api.ocrImageStructured,
-            });
-            frameInputs.push({
-              frameIndex: f,
-              text,
-              durationMs,
-              lineCount: rawLines.length,
-            });
-          }
-          const report = evaluateHudChurnSequence(ocrId, frameInputs);
-          saveUserHudChurnReport(report);
-          setHudChurnReport(report);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.view.hudChurnResultToast', {
-              engine: ocrId,
-              flicker: report.flickerScore100,
-              wasted: report.wastedCallsPct,
-              defaultValue:
-                'HUD Churn ({{engine}}): Flicker {{flicker}}/100 • Wasted API calls {{wasted}}%',
-            }),
-            'success'
-          );
+        formatItemProgress: (f, _idx, total) =>
+          t('benchmarks.view.hudChurnFrameProgress', {
+            engine: ocrId,
+            frame: f + 1,
+            total,
+            defaultValue: 'HUD Churn ({{engine}}): frame {{frame}}/{{total}}...',
+          }),
+        runItem: async (f) => {
+          const png = renderHudChurnFrameToBase64Png(scene, f, { realismLevel });
+          const {
+            durationMs,
+            rawLines,
+            recognizedText: text,
+          } = await measureStructuredOcrCall({
+            imageBase64: png,
+            lang: ocrLang,
+            engineId: ocrId,
+            ocrImageStructured: api.ocrImageStructured,
+          });
+          return {
+            frameIndex: f,
+            text,
+            durationMs,
+            lineCount: rawLines.length,
+          };
         },
+        evaluate: (frameInputs) => evaluateHudChurnSequence(ocrId, frameInputs),
+        saveResult: saveUserHudChurnReport,
+        setResult: setHudChurnReport,
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (report) =>
+          t('benchmarks.view.hudChurnResultToast', {
+            engine: ocrId,
+            flicker: report.flickerScore100,
+            wasted: report.wastedCallsPct,
+            defaultValue:
+              'HUD Churn ({{engine}}): Flicker {{flicker}}/100 • Wasted API calls {{wasted}}%',
+          }),
       });
     },
     [onShowToast, realismLevel, setTestingEngineId, setTestingProgressText, syncEmpiricalStoreToSettings, t]
@@ -1147,8 +1133,9 @@ export function useBenchmarkCoreLabs({
 
   const handleRunAdversarialSuite = useCallback(
     async (translatorId: string) => {
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId: translatorId,
+        items: ADVERSARIAL_EDGE_CASES,
         startProgressText: t('benchmarks.view.adversarialProgressStart', {
           engine: translatorId,
           total: ADVERSARIAL_EDGE_CASES.length,
@@ -1157,6 +1144,7 @@ export function useBenchmarkCoreLabs({
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.view.adversarialErrorToast', {
@@ -1164,45 +1152,37 @@ export function useBenchmarkCoreLabs({
             error: msg,
             defaultValue: 'Adversarial test error ({{engine}}): {{error}}',
           }),
-        run: async () => {
-          const evals = [];
-          for (let i = 0; i < ADVERSARIAL_EDGE_CASES.length; i++) {
-            const spec = ADVERSARIAL_EDGE_CASES[i];
-            setTestingProgressText(
-              t('benchmarks.view.adversarialProgressItem', {
-                engine: translatorId,
-                index: i + 1,
-                total: ADVERSARIAL_EDGE_CASES.length,
-                category: spec.category === 'bidi_rtl' ? 'BiDi RTL' : 'Injection',
-                defaultValue: 'Adversarial ({{engine}}): {{index}}/{{total}} — {{category}}...',
-              })
-            );
-            const prompt = spec.batchLines
-              ? spec.batchLines.map((ln, idx) => `${idx + 1}. ${ln}`).join('\n')
-              : spec.sourceText;
-            const t0 = performance.now();
-            const out = await api.translateText(prompt, spec.sourceLang, spec.targetLang, translatorId);
-            const durationMs = Math.max(1, Math.round(performance.now() - t0));
-            evals.push(evaluateAdversarialCase(spec, translatorId, out || '', durationMs));
-          }
-          const summary = summarizeAdversarialSuite(translatorId, evals);
-          saveUserAdversarialSuite(summary);
-          setAdversarialSuite(summary);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.view.adversarialResultToast', {
-              engine: translatorId,
-              passed: summary.passedCases,
-              total: summary.totalCases,
-              bidi: summary.bidiScoreAvg,
-              inj: summary.injectionResistancePct,
-              defaultValue:
-                'Adversarial ({{engine}}): {{passed}}/{{total}} passed • BiDi {{bidi}} pts • Injection {{inj}}%',
-            }),
-            'success'
-          );
+        formatItemProgress: (spec, i, total) =>
+          t('benchmarks.view.adversarialProgressItem', {
+            engine: translatorId,
+            index: i + 1,
+            total,
+            category: spec.category === 'bidi_rtl' ? 'BiDi RTL' : 'Injection',
+            defaultValue: 'Adversarial ({{engine}}): {{index}}/{{total}} — {{category}}...',
+          }),
+        runItem: async (spec) => {
+          const prompt = spec.batchLines
+            ? spec.batchLines.map((ln, idx) => `${idx + 1}. ${ln}`).join('\n')
+            : spec.sourceText;
+          const t0 = performance.now();
+          const out = await api.translateText(prompt, spec.sourceLang, spec.targetLang, translatorId);
+          const durationMs = Math.max(1, Math.round(performance.now() - t0));
+          return evaluateAdversarialCase(spec, translatorId, out || '', durationMs);
         },
+        evaluate: (evals) => summarizeAdversarialSuite(translatorId, evals),
+        saveResult: saveUserAdversarialSuite,
+        setResult: setAdversarialSuite,
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (summary) =>
+          t('benchmarks.view.adversarialResultToast', {
+            engine: translatorId,
+            passed: summary.passedCases,
+            total: summary.totalCases,
+            bidi: summary.bidiScoreAvg,
+            inj: summary.injectionResistancePct,
+            defaultValue:
+              'Adversarial ({{engine}}): {{passed}}/{{total}} passed • BiDi {{bidi}} pts • Injection {{inj}}%',
+          }),
       });
     },
     [onShowToast, setTestingEngineId, setTestingProgressText, syncEmpiricalStoreToSettings, t]
