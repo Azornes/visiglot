@@ -1,11 +1,4 @@
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RStr, RString},
-};
-use base64::Engine;
+use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
 use pocket_tts::{ModelState, TTSModel};
 use serde::Deserialize;
@@ -246,13 +239,7 @@ impl PocketTtsPlugin {
                 dir.display(),
                 missing.join(", ")
             );
-            return Ok(TtsAudioResponse {
-                format: "wav".to_string(),
-                sample_rate: self.config.sample_rate,
-                channels: 1,
-                audio_base64: String::new(),
-                message: Some(guide),
-            });
+            return Ok(TtsAudioResponse::guidance(self.config.sample_rate, guide));
         }
 
         let tokenizer_path = tokenizer_path.unwrap();
@@ -338,26 +325,13 @@ impl PocketTtsPlugin {
             .map_err(|e| format!("Błąd zapisu bufora WAV: {}", e))?;
 
         let wav_bytes = wav_cursor.into_inner();
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
-
-        Ok(TtsAudioResponse {
-            format: "wav".to_string(),
-            sample_rate,
-            channels: 1,
-            audio_base64: b64,
-            message: None,
-        })
+        Ok(TtsAudioResponse::from_wav_bytes(&wav_bytes, sample_rate))
     }
 }
 
 impl TtsEngine for PocketTtsPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty()
-            && let Ok(cfg) = serde_json::from_str::<PocketTtsConfig>(config_json.as_str())
-        {
-            self.config = cfg;
-        }
-        ROk(())
+        init_json_config(&mut self.config, config_json)
     }
 
     fn synthesize(
@@ -368,10 +342,10 @@ impl TtsEngine for PocketTtsPlugin {
     ) -> RResult<RString, RBoxError> {
         let text_str = text.as_str().trim();
         if text_str.is_empty() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
+            return RResult::RErr(sdk_io_err(
                 std::io::ErrorKind::InvalidInput,
                 "Tekst do syntezy jest pusty",
-            )));
+            ));
         }
 
         let effective_voice = if !voice.as_str().trim().is_empty() {
@@ -385,36 +359,12 @@ impl TtsEngine for PocketTtsPlugin {
                 let json = serde_json::to_string(&resp).unwrap_or_default();
                 ROk(RString::from(json))
             }
-            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(err))),
+            Err(err) => RResult::RErr(sdk_err(err)),
         }
     }
 }
 
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("pocket_tts")
-}
-
-#[sabi_extern_fn]
-pub fn create_tts() -> ROption<TtsEngineBox> {
-    ROption::RSome(TtsEngineBox::from_value(
-        PocketTtsPlugin::new(),
-        TD_Opaque,
-    ))
-}
-
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr: default_create_ocr,
-        create_translator: default_create_translator,
-        create_speech: default_create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts,
-    }
-    .leak_into_prefix()
-}
+export_visiglot_plugin!(name: "pocket_tts", tts: PocketTtsPlugin::new());
 
 #[cfg(test)]
 mod tests {

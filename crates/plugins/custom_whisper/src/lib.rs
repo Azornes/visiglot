@@ -1,34 +1,6 @@
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{ROption, RSome, RStr},
-};
 use ocr_translator_sdk::*;
 
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr: default_create_ocr,
-        create_translator: default_create_translator,
-        create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts: default_create_tts,
-    }
-    .leak_into_prefix()
-}
-
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Custom Whisper STT")
-}
-
-#[sabi_extern_fn]
-pub fn create_speech() -> ROption<SpeechEngineBox> {
-    RSome(SpeechEngine_TO::from_value(GenericWhisperEngine::custom(), TD_Opaque))
-}
+export_visiglot_plugin!(name: "Custom Whisper STT", speech: GenericWhisperEngine::custom());
 
 #[cfg(test)]
 mod tests {

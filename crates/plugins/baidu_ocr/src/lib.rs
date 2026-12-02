@@ -1,10 +1,4 @@
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
-};
+use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
 use serde::Deserialize;
@@ -76,12 +70,7 @@ impl BaiduOcrPlugin {
 
 impl OcrEngine for BaiduOcrPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<BaiduConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
-        }
-        ROk(())
+        init_json_config(&mut self.config, config_json)
     }
 
     fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
@@ -135,33 +124,7 @@ impl OcrEngine for BaiduOcrPlugin {
     }
 }
 
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr,
-        create_translator,
-        create_speech: default_create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts: default_create_tts,
-}
-    .leak_into_prefix()
-}
-
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("Baidu AIP OCR")
-}
-
-#[sabi_extern_fn]
-pub fn create_ocr() -> ROption<OcrEngineBox> {
-    RSome(OcrEngine_TO::from_value(BaiduOcrPlugin::new(), TD_Opaque))
-}
-
-#[sabi_extern_fn]
-pub fn create_translator() -> ROption<TranslatorEngineBox> {
-    RNone
-}
+export_visiglot_plugin!(name: "Baidu AIP OCR", ocr: BaiduOcrPlugin::new());
 
 #[cfg(test)]
 mod tests {

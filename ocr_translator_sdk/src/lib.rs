@@ -85,6 +85,195 @@ impl<K, V> Default for CachedEngineSlot<K, V> {
         Self::new()
     }
 }
+
+/// Deserializes JSON plugin configuration into `target` if `config_json` is non-empty and valid.
+pub fn init_json_config<T: serde::de::DeserializeOwned>(
+    target: &mut T,
+    config_json: RStr<'_>,
+) -> RResult<(), RBoxError> {
+    if !config_json.is_empty()
+        && let Ok(cfg) = serde_json::from_str::<T>(config_json.as_str())
+    {
+        *target = cfg;
+    }
+    RResult::ROk(())
+}
+
+/// Converts any displayable error into `RBoxError` via `std::io::Error::other`.
+pub fn sdk_err<E: std::fmt::Display>(err: E) -> RBoxError {
+    RBoxError::new(std::io::Error::other(err.to_string()))
+}
+
+/// Creates an `RBoxError` with a specific `std::io::ErrorKind`.
+pub fn sdk_io_err(kind: std::io::ErrorKind, msg: impl Into<String>) -> RBoxError {
+    RBoxError::new(std::io::Error::new(kind, msg.into()))
+}
+
+/// Maps `Result<T, E>` to `RResult<T, RBoxError>`.
+pub fn into_rresult<T, E: std::fmt::Display>(res: Result<T, E>) -> RResult<T, RBoxError> {
+    match res {
+        Ok(val) => RResult::ROk(val),
+        Err(err) => RResult::RErr(sdk_err(err)),
+    }
+}
+
+/// Shared lazy multi-threaded Tokio runtime for native plugins that run async CDP/HTTP tasks.
+#[cfg(feature = "tokio_rt")]
+pub fn shared_tokio_runtime() -> &'static tokio::runtime::Runtime {
+    static TOKIO_RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    TOKIO_RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("Failed to initialize shared Tokio runtime")
+    })
+}
+
+/// Exports `abi_stable` `PluginModule` boilerplate (`plugin_name`, `create_*`, `get_library`)
+/// for single-capability Visiglot plugins.
+#[macro_export]
+macro_rules! export_visiglot_plugin {
+    (name: $name:expr, ocr: $ctor:expr) => {
+        #[abi_stable::sabi_extern_fn]
+        pub fn plugin_name() -> abi_stable::std_types::RStr<'static> {
+            abi_stable::std_types::RStr::from($name)
+        }
+
+        #[abi_stable::sabi_extern_fn]
+        pub fn create_ocr() -> abi_stable::std_types::ROption<$crate::OcrEngineBox> {
+            abi_stable::std_types::ROption::RSome($crate::OcrEngine_TO::from_value(
+                $ctor,
+                abi_stable::sabi_trait::TD_Opaque,
+            ))
+        }
+
+        #[abi_stable::export_root_module]
+        pub fn get_library() -> $crate::PluginModule_Ref {
+            use abi_stable::prefix_type::PrefixTypeTrait as _;
+            $crate::PluginModule {
+                plugin_name,
+                create_ocr,
+                create_translator: $crate::default_create_translator,
+                create_speech: $crate::default_create_speech,
+                create_text_hook: $crate::default_create_text_hook,
+                create_tts: $crate::default_create_tts,
+            }
+            .leak_into_prefix()
+        }
+    };
+    (name: $name:expr, translator: $ctor:expr) => {
+        #[abi_stable::sabi_extern_fn]
+        pub fn plugin_name() -> abi_stable::std_types::RStr<'static> {
+            abi_stable::std_types::RStr::from($name)
+        }
+
+        #[abi_stable::sabi_extern_fn]
+        pub fn create_translator() -> abi_stable::std_types::ROption<$crate::TranslatorEngineBox> {
+            abi_stable::std_types::ROption::RSome($crate::TranslatorEngine_TO::from_value(
+                $ctor,
+                abi_stable::sabi_trait::TD_Opaque,
+            ))
+        }
+
+        #[abi_stable::export_root_module]
+        pub fn get_library() -> $crate::PluginModule_Ref {
+            use abi_stable::prefix_type::PrefixTypeTrait as _;
+            $crate::PluginModule {
+                plugin_name,
+                create_ocr: $crate::default_create_ocr,
+                create_translator,
+                create_speech: $crate::default_create_speech,
+                create_text_hook: $crate::default_create_text_hook,
+                create_tts: $crate::default_create_tts,
+            }
+            .leak_into_prefix()
+        }
+    };
+    (name: $name:expr, speech: $ctor:expr) => {
+        #[abi_stable::sabi_extern_fn]
+        pub fn plugin_name() -> abi_stable::std_types::RStr<'static> {
+            abi_stable::std_types::RStr::from($name)
+        }
+
+        #[abi_stable::sabi_extern_fn]
+        pub fn create_speech() -> abi_stable::std_types::ROption<$crate::SpeechEngineBox> {
+            abi_stable::std_types::ROption::RSome($crate::SpeechEngine_TO::from_value(
+                $ctor,
+                abi_stable::sabi_trait::TD_Opaque,
+            ))
+        }
+
+        #[abi_stable::export_root_module]
+        pub fn get_library() -> $crate::PluginModule_Ref {
+            use abi_stable::prefix_type::PrefixTypeTrait as _;
+            $crate::PluginModule {
+                plugin_name,
+                create_ocr: $crate::default_create_ocr,
+                create_translator: $crate::default_create_translator,
+                create_speech,
+                create_text_hook: $crate::default_create_text_hook,
+                create_tts: $crate::default_create_tts,
+            }
+            .leak_into_prefix()
+        }
+    };
+    (name: $name:expr, text_hook: $ctor:expr) => {
+        #[abi_stable::sabi_extern_fn]
+        pub fn plugin_name() -> abi_stable::std_types::RStr<'static> {
+            abi_stable::std_types::RStr::from($name)
+        }
+
+        #[abi_stable::sabi_extern_fn]
+        pub fn create_text_hook() -> abi_stable::std_types::ROption<$crate::TextHookEngineBox> {
+            abi_stable::std_types::ROption::RSome($crate::TextHookEngine_TO::from_value(
+                $ctor,
+                abi_stable::sabi_trait::TD_Opaque,
+            ))
+        }
+
+        #[abi_stable::export_root_module]
+        pub fn get_library() -> $crate::PluginModule_Ref {
+            use abi_stable::prefix_type::PrefixTypeTrait as _;
+            $crate::PluginModule {
+                plugin_name,
+                create_ocr: $crate::default_create_ocr,
+                create_translator: $crate::default_create_translator,
+                create_speech: $crate::default_create_speech,
+                create_text_hook,
+                create_tts: $crate::default_create_tts,
+            }
+            .leak_into_prefix()
+        }
+    };
+    (name: $name:expr, tts: $ctor:expr) => {
+        #[abi_stable::sabi_extern_fn]
+        pub fn plugin_name() -> abi_stable::std_types::RStr<'static> {
+            abi_stable::std_types::RStr::from($name)
+        }
+
+        #[abi_stable::sabi_extern_fn]
+        pub fn create_tts() -> abi_stable::std_types::ROption<$crate::TtsEngineBox> {
+            abi_stable::std_types::ROption::RSome($crate::TtsEngine_TO::from_value(
+                $ctor,
+                abi_stable::sabi_trait::TD_Opaque,
+            ))
+        }
+
+        #[abi_stable::export_root_module]
+        pub fn get_library() -> $crate::PluginModule_Ref {
+            use abi_stable::prefix_type::PrefixTypeTrait as _;
+            $crate::PluginModule {
+                plugin_name,
+                create_ocr: $crate::default_create_ocr,
+                create_translator: $crate::default_create_translator,
+                create_speech: $crate::default_create_speech,
+                create_text_hook: $crate::default_create_text_hook,
+                create_tts,
+            }
+            .leak_into_prefix()
+        }
+    };
+}
 pub use protocols::*;
 pub use tts::{
     build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe,
@@ -549,5 +738,31 @@ mod tests {
             .unwrap();
         assert_eq!(res3, 102);
         assert_eq!(builds, 1);
+    }
+
+    #[test]
+    fn test_init_json_config_and_error_helpers() {
+        #[derive(Debug, Default, Deserialize, PartialEq)]
+        struct SampleCfg {
+            #[serde(default)]
+            name: String,
+        }
+
+        let mut cfg = SampleCfg { name: "orig".to_string() };
+        assert!(init_json_config(&mut cfg, RStr::from("")).is_ok());
+        assert_eq!(cfg.name, "orig");
+
+        assert!(init_json_config(&mut cfg, RStr::from("{invalid")).is_ok());
+        assert_eq!(cfg.name, "orig");
+
+        assert!(init_json_config(&mut cfg, RStr::from(r#"{"name":"updated"}"#)).is_ok());
+        assert_eq!(cfg.name, "updated");
+
+        let ok_res = into_rresult(Ok::<_, &str>("hi"));
+        assert_eq!(ok_res.unwrap(), "hi");
+
+        let err_res = into_rresult(Err::<(), _>("boom"));
+        assert!(err_res.unwrap_err().to_string().contains("boom"));
+        assert!(sdk_io_err(std::io::ErrorKind::NotFound, "missing").to_string().contains("missing"));
     }
 }

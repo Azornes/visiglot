@@ -249,12 +249,11 @@ pub fn execute_chat_completion(
 
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    if let Some(key) = api_key {
-        if let Some(auth_val) = format_bearer_header(key) {
-            if let Ok(hv) = HeaderValue::from_str(&auth_val) {
-                headers.insert(AUTHORIZATION, hv);
-            }
-        }
+    if let Some(key) = api_key
+        && let Some(auth_val) = format_bearer_header(key)
+        && let Ok(hv) = HeaderValue::from_str(&auth_val)
+    {
+        headers.insert(AUTHORIZATION, hv);
     }
 
     let payload = build_chat_completion_payload(model, system_prompt, user_text, temperature);
@@ -334,12 +333,7 @@ impl crate::TranslatorEngine for GenericChatTranslatorEngine {
         &mut self,
         config_json: abi_stable::std_types::RStr<'_>,
     ) -> abi_stable::std_types::RResult<(), abi_stable::std_types::RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<ChatTranslatorEngineConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
-        }
-        abi_stable::std_types::ROk(())
+        crate::init_json_config(&mut self.config, config_json)
     }
 
     fn translate(

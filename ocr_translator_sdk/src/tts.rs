@@ -131,6 +131,39 @@ pub struct TtsAudioResponse {
     pub message: Option<String>,
 }
 
+impl TtsAudioResponse {
+    pub fn guidance(sample_rate: u32, message: impl Into<String>) -> Self {
+        Self {
+            format: "wav".to_string(),
+            sample_rate,
+            channels: 1,
+            audio_base64: String::new(),
+            message: Some(message.into()),
+        }
+    }
+
+    pub fn guidance_json(sample_rate: u32, message: impl Into<String>) -> String {
+        serde_json::to_string(&Self::guidance(sample_rate, message)).unwrap_or_default()
+    }
+
+    #[cfg(feature = "tts_wav_response")]
+    pub fn from_wav_bytes(wav_bytes: &[u8], sample_rate: u32) -> Self {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        Self {
+            format: "wav".to_string(),
+            sample_rate,
+            channels: 1,
+            audio_base64: STANDARD.encode(wav_bytes),
+            message: None,
+        }
+    }
+
+    #[cfg(feature = "tts_wav_response")]
+    pub fn from_wav_bytes_json(wav_bytes: &[u8], sample_rate: u32) -> String {
+        serde_json::to_string(&Self::from_wav_bytes(wav_bytes, sample_rate)).unwrap_or_default()
+    }
+}
+
 /// Tworzy standardowy 44-bajtowy nagłówek WAV RIFF + próbki 16-bit PCM mono.
 pub fn create_wav_pcm16_mono(pcm_samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let channels: u16 = 1;
@@ -362,12 +395,7 @@ impl GenericHttpTtsEngine {
 #[cfg(feature = "tts_client")]
 impl TtsEngine for GenericHttpTtsEngine {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<HttpTtsEngineConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
-        }
-        ROk(())
+        crate::init_json_config(&mut self.config, config_json)
     }
 
     fn synthesize(
@@ -568,5 +596,28 @@ mod tests {
             "hello",
         );
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_tts_audio_response_guidance_json() {
+        let json = TtsAudioResponse::guidance_json(22050, "Brak modelu");
+        let parsed: TtsAudioResponse = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.format, "wav");
+        assert_eq!(parsed.sample_rate, 22050);
+        assert_eq!(parsed.channels, 1);
+        assert!(parsed.audio_base64.is_empty());
+        assert_eq!(parsed.message.as_deref(), Some("Brak modelu"));
+    }
+
+    #[cfg(feature = "tts_wav_response")]
+    #[test]
+    fn test_tts_audio_response_from_wav_bytes_json() {
+        let wav = create_wav_pcm16_mono(&[0, 100], 24000);
+        let json = TtsAudioResponse::from_wav_bytes_json(&wav, 24000);
+        let parsed: TtsAudioResponse = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.format, "wav");
+        assert_eq!(parsed.sample_rate, 24000);
+        assert!(!parsed.audio_base64.is_empty());
+        assert!(parsed.message.is_none());
     }
 }

@@ -1,10 +1,4 @@
-use abi_stable::{
-    export_root_module,
-    prefix_type::PrefixTypeTrait,
-    sabi_extern_fn,
-    sabi_trait::TD_Opaque,
-    std_types::{RBoxError, ROk, ROption, RResult, RStr, RString},
-};
+use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
@@ -357,12 +351,7 @@ impl OpusMtTranslatorPlugin {
 
 impl TranslatorEngine for OpusMtTranslatorPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<OpusMtConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
-        }
-        ROk(())
+        init_json_config(&mut self.config, config_json)
     }
 
     fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
@@ -393,31 +382,7 @@ impl TranslatorEngine for OpusMtTranslatorPlugin {
     }
 }
 
-#[sabi_extern_fn]
-pub fn plugin_name() -> RStr<'static> {
-    RStr::from("opus_mt_translator")
-}
-
-#[sabi_extern_fn]
-pub fn create_translator() -> ROption<TranslatorEngineBox> {
-    ROption::RSome(TranslatorEngineBox::from_value(
-        OpusMtTranslatorPlugin::new(),
-        TD_Opaque,
-    ))
-}
-
-#[export_root_module]
-pub fn get_library() -> PluginModule_Ref {
-    PluginModule {
-        plugin_name,
-        create_ocr: default_create_ocr,
-        create_translator,
-        create_speech: default_create_speech,
-        create_text_hook: default_create_text_hook,
-        create_tts: default_create_tts,
-    }
-    .leak_into_prefix()
-}
+export_visiglot_plugin!(name: "opus_mt_translator", translator: OpusMtTranslatorPlugin::new());
 
 #[cfg(test)]
 mod tests {

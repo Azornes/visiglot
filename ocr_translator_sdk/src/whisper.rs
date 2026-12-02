@@ -123,12 +123,7 @@ impl GenericWhisperEngine {
 #[cfg(feature = "whisper_client")]
 impl SpeechEngine for GenericWhisperEngine {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<WhisperEngineConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
-        }
-        ROk(())
+        crate::init_json_config(&mut self.config, config_json)
     }
 
     fn transcribe(
@@ -221,15 +216,13 @@ impl SpeechEngine for GenericWhisperEngine {
             provider_name,
         ) {
             Ok(text) => ROk(RString::from(text)),
-            Err(e) => RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                e,
-            ))),
+            Err(e) => RResult::RErr(crate::sdk_err(e)),
         }
     }
 }
 
 #[cfg(feature = "whisper_client")]
+#[allow(clippy::too_many_arguments)]
 pub fn execute_whisper_transcription(
     client: &reqwest::blocking::Client,
     endpoint: &str,
