@@ -11,9 +11,9 @@ pub use loader::{
 pub use manager::DynamicExtensionManager;
 pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
-    call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
-    extract_text_or_fields, inject_plugin_config, js_error, resolve_possible_promise,
-    setup_common_js_globals, DEFAULT_USER_AGENT,
+    call_exported_entrypoint, evaluate_module_or_script, execute_js_plugin_call,
+    execute_quickjs_task, extract_text_or_fields, inject_plugin_config, js_error,
+    resolve_possible_promise, setup_common_js_globals, JsPluginCallSpec, DEFAULT_USER_AGENT,
 };
 pub use store::DynamicExtensionStore;
 

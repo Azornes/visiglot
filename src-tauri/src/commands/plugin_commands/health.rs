@@ -103,7 +103,7 @@ pub async fn test_plugin_health(
             let mut trans_settings = app_settings.translation.clone();
             let active_id = if !norm_id.starts_with("dynamic:")
                 && crate::translation::dynamic::get_manager()
-                    .get_translator(norm_id)
+                    .get_provider(norm_id)
                     .is_some()
             {
                 format!("dynamic:{}", norm_id)

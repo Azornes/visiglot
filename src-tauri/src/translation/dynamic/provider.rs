@@ -15,15 +15,9 @@ impl DynamicTranslatorProvider {
     }
 
     pub fn with_config(id: &str, plugin_config: Option<serde_json::Value>) -> Self {
-        let name = if let Some(p) = get_manager().get_translator(id) {
-            p.manifest.name
-        } else {
-            id.to_string()
-        };
-
         Self {
             id: id.to_string(),
-            name,
+            name: get_manager().resolve_provider_name(id),
             plugin_config,
         }
     }
@@ -35,10 +29,7 @@ impl TranslationProvider for DynamicTranslatorProvider {
     }
 
     fn is_available(&self) -> bool {
-        get_manager()
-            .get_translator(&self.id)
-            .map(|p| p.manifest.enabled)
-            .unwrap_or(false)
+        get_manager().is_provider_enabled(&self.id)
     }
 
     fn translate<'a>(

@@ -1,11 +1,18 @@
 use crate::dynamic_extensions::{
-    call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
-    extract_text_or_fields, inject_plugin_config,
+    call_exported_entrypoint, execute_js_plugin_call, JsPluginCallSpec,
 };
-use rquickjs::{Ctx, Result as QResult, Value};
 
 #[derive(Clone, Default)]
 pub struct DynamicScriptEngine;
+
+const TRANSLATE_CALL_SPEC: JsPluginCallSpec = JsPluginCallSpec {
+    log_tag: "DynamicTranslatorJS",
+    error_label: "tłumacza",
+    fallback_fn_name: "translate",
+    result_fields: &["translatedText", "translated_text", "translation", "result", "text"],
+    serialize_if_key: None,
+    missing_result_err: "Metoda 'translate' musi zwrócić string lub obiekt z polem 'translatedText' / 'result'",
+};
 
 impl DynamicScriptEngine {
     pub fn new() -> Self {
@@ -23,49 +30,26 @@ impl DynamicScriptEngine {
     ) -> Result<String, String> {
         let from_lang_clone = from_lang.clone();
         let to_lang_clone = to_lang.clone();
-        execute_quickjs_task(
+        execute_js_plugin_call(
             client,
-            "DynamicTranslatorJS",
-            "tłumacza",
+            script_code,
             vec![
                 ("fromLang", from_lang_clone),
                 ("toLang", to_lang_clone.clone()),
                 ("lang", to_lang_clone),
             ],
             None,
-            move |ctx| {
-                if let Some(cfg) = plugin_config.as_ref() {
-                    inject_plugin_config(ctx, cfg)?;
-                }
-                evaluate_translate_script(ctx, &script_code, &text, &from_lang, &to_lang)
+            plugin_config,
+            TRANSLATE_CALL_SPEC,
+            move |ctx, translator_val, context_obj| {
+                call_exported_entrypoint(
+                    ctx,
+                    translator_val,
+                    &["translate"],
+                    (text.as_str(), from_lang.as_str(), to_lang.as_str(), context_obj),
+                )
             },
         )
         .await
     }
-}
-
-fn evaluate_translate_script<'js>(
-    ctx: &Ctx<'js>,
-    script: &str,
-    text: &str,
-    from_lang: &str,
-    to_lang: &str,
-) -> QResult<String> {
-    let translator_val = evaluate_module_or_script(ctx, script, "translate")?;
-    let context_obj: Value<'js> = ctx.globals().get("context")?;
-
-    let final_val = call_exported_entrypoint(
-        ctx,
-        translator_val,
-        &["translate"],
-        (text, from_lang, to_lang, context_obj),
-    )?;
-
-    extract_text_or_fields(
-        ctx,
-        final_val,
-        &["translatedText", "translated_text", "translation", "result", "text"],
-        None,
-        "Metoda 'translate' musi zwrócić string lub obiekt z polem 'translatedText' / 'result'",
-    )
 }

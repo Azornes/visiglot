@@ -2,13 +2,59 @@ mod fetch_bridge;
 mod module_exec;
 mod polyfills;
 
-use rquickjs::{CatchResultExt, Context, Ctx, Object, Result as QResult, Runtime};
+use rquickjs::{CatchResultExt, Context, Ctx, Object, Result as QResult, Runtime, Value};
 
 pub use fetch_bridge::DEFAULT_USER_AGENT;
 pub use module_exec::{
     call_exported_entrypoint, evaluate_module_or_script, extract_text_or_fields,
     inject_plugin_config, js_error, resolve_possible_promise,
 };
+
+pub struct JsPluginCallSpec {
+    pub log_tag: &'static str,
+    pub error_label: &'static str,
+    pub fallback_fn_name: &'static str,
+    pub result_fields: &'static [&'static str],
+    pub serialize_if_key: Option<&'static str>,
+    pub missing_result_err: &'static str,
+}
+
+pub async fn execute_js_plugin_call<F>(
+    client: reqwest::Client,
+    script_code: String,
+    lang_info: Vec<(&'static str, String)>,
+    captcha_token: Option<String>,
+    plugin_config: Option<serde_json::Value>,
+    spec: JsPluginCallSpec,
+    invoke_fn: F,
+) -> Result<String, String>
+where
+    F: for<'js> FnOnce(&Ctx<'js>, Value<'js>, Value<'js>) -> QResult<Value<'js>> + Send + 'static,
+{
+    execute_quickjs_task(
+        client,
+        spec.log_tag,
+        spec.error_label,
+        lang_info,
+        captcha_token,
+        move |ctx| {
+            if let Some(cfg) = plugin_config.as_ref() {
+                inject_plugin_config(ctx, cfg)?;
+            }
+            let exported = evaluate_module_or_script(ctx, &script_code, spec.fallback_fn_name)?;
+            let context_obj: Value<'_> = ctx.globals().get("context")?;
+            let final_val = invoke_fn(ctx, exported, context_obj)?;
+            extract_text_or_fields(
+                ctx,
+                final_val,
+                spec.result_fields,
+                spec.serialize_if_key,
+                spec.missing_result_err,
+            )
+        },
+    )
+    .await
+}
 
 pub fn setup_common_js_globals<'js>(
     ctx: &Ctx<'js>,
