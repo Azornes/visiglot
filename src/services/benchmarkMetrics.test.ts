@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  summarizeLatencySample,
   computeLatencyBreakdown,
   cleanOcrTextVisiglot,
   hasUiIconContamination,
@@ -24,6 +25,17 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../../');
+
+test('summarizeLatencySample computes count, avg, p50, and p95 while filtering invalid values', () => {
+  assert.equal(summarizeLatencySample([]), null);
+  assert.equal(summarizeLatencySample([0, -10, Number.NaN, Number.POSITIVE_INFINITY]), null);
+
+  const single = summarizeLatencySample([124.6]);
+  assert.deepEqual(single, { count: 1, avgMs: 125, p50Ms: 125, p95Ms: 125 });
+
+  const multi = summarizeLatencySample([300, 100, 0, 200, -1, 400]);
+  assert.deepEqual(multi, { count: 4, avgMs: 250, p50Ms: 200, p95Ms: 400 });
+});
 
 test('computeLatencyBreakdown separates cold-start model load spikes from steady-state Warm P50/P95', () => {
   // Representative PP-OCRv6 Tiny cold-load spike profile: one 27431ms load + 11 fast runs ~285-370ms
@@ -54,6 +66,13 @@ test('computeLatencyBreakdown separates cold-start model load spikes from steady
   assert.equal(explicitBreakdown.coldStartMs, 4100);
   assert.equal(explicitBreakdown.warmP50Ms, 152);
   assert.equal(explicitBreakdown.warmP95Ms, 175);
+
+  // Empty or non-positive durations should safely return zeroed breakdown
+  const emptyBreakdown = computeLatencyBreakdown([0, -5, Number.NaN]);
+  assert.equal(emptyBreakdown.avgMs, 0);
+  assert.equal(emptyBreakdown.warmP50Ms, 0);
+  assert.equal(emptyBreakdown.warmP95Ms, 0);
+  assert.equal(emptyBreakdown.hasColdStartOutlier, false);
 });
 
 test('cleanOcrTextVisiglot and hasUiIconContamination mirror Rust cleaner.rs & layout_engine.rs', () => {

@@ -24,6 +24,43 @@ export interface GtBlockLike {
   shadowOffsetPx?: { dx: number; dy: number; blur: number };
 }
 
+export interface LatencySampleSummary {
+  count: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+}
+
+function cleanSortedDurations(durations: readonly number[]): number[] {
+  return durations
+    .filter((d) => Number.isFinite(d) && d > 0)
+    .map((d) => Math.round(d))
+    .sort((a, b) => a - b);
+}
+
+function summarizeSortedDurations(sorted: readonly number[]): LatencySampleSummary | null {
+  if (sorted.length === 0) return null;
+  const avgMs = Math.round(sorted.reduce((a, b) => a + b, 0) / sorted.length);
+  const p50Ms = sorted[Math.floor((sorted.length - 1) / 2)];
+  const p95Ms = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+  return {
+    count: sorted.length,
+    avgMs,
+    p50Ms,
+    p95Ms,
+  };
+}
+
+/**
+ * Computes sample count, arithmetic mean, median (P50), and 95th percentile (P95)
+ * across positive finite durations (in milliseconds). Returns `null` when empty.
+ */
+export function summarizeLatencySample(
+  durations: readonly number[]
+): LatencySampleSummary | null {
+  return summarizeSortedDurations(cleanSortedDurations(durations));
+}
+
 export interface LatencyBreakdown {
   /** Raw arithmetic mean across all measured durations */
   avgMs: number;
@@ -49,11 +86,10 @@ export function computeLatencyBreakdown(
     warmLatencies?: readonly number[];
   }
 ): LatencyBreakdown {
-  const cleanAll = durations
-    .filter((d) => Number.isFinite(d) && d > 0)
-    .map((d) => Math.round(d));
+  const sortedAll = cleanSortedDurations(durations);
+  const allSummary = summarizeSortedDurations(sortedAll);
 
-  if (cleanAll.length === 0) {
+  if (!allSummary) {
     return {
       avgMs: 0,
       warmP50Ms: 0,
@@ -63,31 +99,24 @@ export function computeLatencyBreakdown(
     };
   }
 
-  const avgMs = Math.round(cleanAll.reduce((a, b) => a + b, 0) / cleanAll.length);
-  const sortedAll = [...cleanAll].sort((a, b) => a - b);
+  const avgMs = allSummary.avgMs;
 
   // If explicit warm run latencies were recorded (e.g. warmup run + steady runs), trust them directly.
   if (explicit?.warmLatencies && explicit.warmLatencies.length > 0) {
-    const warmSorted = explicit.warmLatencies
-      .filter((d) => Number.isFinite(d) && d > 0)
-      .map((d) => Math.round(d))
-      .sort((a, b) => a - b);
-    if (warmSorted.length > 0) {
-      const warmP50Ms = warmSorted[Math.floor((warmSorted.length - 1) / 2)];
-      const warmP95Ms =
-        warmSorted[Math.min(warmSorted.length - 1, Math.floor(warmSorted.length * 0.95))];
+    const warmSummary = summarizeLatencySample(explicit.warmLatencies);
+    if (warmSummary) {
       const cold = explicit.coldStartMs ?? null;
       return {
         avgMs,
-        warmP50Ms,
-        warmP95Ms,
+        warmP50Ms: warmSummary.p50Ms,
+        warmP95Ms: warmSummary.p95Ms,
         coldStartMs: cold,
-        hasColdStartOutlier: Boolean(cold && cold >= Math.max(1200, warmP50Ms * 3)),
+        hasColdStartOutlier: Boolean(cold && cold >= Math.max(1200, warmSummary.p50Ms * 3)),
       };
     }
   }
 
-  const rawMedian = sortedAll[Math.floor((sortedAll.length - 1) / 2)];
+  const rawMedian = allSummary.p50Ms;
   const maxVal = sortedAll[sortedAll.length - 1];
 
   // Retroactive cold-start outlier separation for legacy empirical logs:
@@ -96,27 +125,23 @@ export function computeLatencyBreakdown(
     const threshold = Math.max(1200, rawMedian * 3.5);
     const warm = sortedAll.filter((v) => v < threshold);
     const outliers = sortedAll.filter((v) => v >= threshold);
-    if (warm.length >= 2 && outliers.length > 0) {
-      const warmP50Ms = warm[Math.floor((warm.length - 1) / 2)];
-      const warmP95Ms = warm[Math.min(warm.length - 1, Math.floor(warm.length * 0.95))];
+    const warmSummary = warm.length >= 2 && outliers.length > 0 ? summarizeSortedDurations(warm) : null;
+    if (warmSummary) {
       const coldStartMs = outliers[outliers.length - 1];
       return {
         avgMs,
-        warmP50Ms,
-        warmP95Ms,
+        warmP50Ms: warmSummary.p50Ms,
+        warmP95Ms: warmSummary.p95Ms,
         coldStartMs,
         hasColdStartOutlier: true,
       };
     }
   }
 
-  const warmP95Ms =
-    sortedAll[Math.min(sortedAll.length - 1, Math.floor(sortedAll.length * 0.95))];
-
   return {
     avgMs,
     warmP50Ms: rawMedian,
-    warmP95Ms,
+    warmP95Ms: allSummary.p95Ms,
     coldStartMs: explicit?.coldStartMs ?? null,
     hasColdStartOutlier: false,
   };
@@ -952,11 +977,7 @@ export function evaluateBurstStressResult(
   const burstSuccessRatePct = Math.round((successCount / requestsCount) * 100);
   const baselineMs =
     successDurations.length > 0 ? Math.max(1, successDurations[0]) : 0;
-  const sorted = [...successDurations].sort((a, b) => a - b);
-  const burstP95Ms =
-    sorted.length > 0
-      ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]
-      : 0;
+  const burstP95Ms = summarizeLatencySample(successDurations)?.p95Ms ?? 0;
   const degradationRatio =
     baselineMs > 0 && burstP95Ms > 0
       ? Number((burstP95Ms / baselineMs).toFixed(2))

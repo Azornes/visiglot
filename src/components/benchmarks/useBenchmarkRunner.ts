@@ -47,6 +47,7 @@ import {
   type BenchmarkRepeatMode,
   type MultiRunStats,
 } from '../../services/benchmarkEnhancements';
+import { summarizeLatencySample } from '../../services/benchmarkMetrics';
 import { resolveActiveOcrExecutionProfile } from './benchmarkApplyConfig';
 
 type ToastKind = 'success' | 'error' | 'info';
@@ -608,17 +609,10 @@ export function useBenchmarkRunner({
             )
           )
           .map(([, s]) => s);
-        const latencies = succeededScenes
-          .map((s) => s.durationMs)
-          .sort((a, b) => a - b);
-        const avgLatencyMs =
-          latencies.length > 0
-            ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
-            : null;
-        const p95LatencyMs =
-          latencies.length > 0
-            ? latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95))]
-            : null;
+        const latencies = succeededScenes.map((s) => s.durationMs);
+        const rawLatencySummary = summarizeLatencySample(latencies);
+        const avgLatencyMs = rawLatencySummary?.avgMs ?? null;
+        const p95LatencyMs = rawLatencySummary?.p95Ms ?? null;
 
         const mergedWarmLatencies =
           options?.onlyMissing ||
@@ -627,15 +621,11 @@ export function useBenchmarkRunner({
             ? [...(existingRecord?.warmLatencies || []), ...warmLatencies]
             : warmLatencies;
 
-        const warmSorted = (mergedWarmLatencies.length > 0 ? mergedWarmLatencies : latencies)
-          .slice()
-          .sort((a, b) => a - b);
-        const warmP50Ms =
-          warmSorted.length > 0 ? warmSorted[Math.floor((warmSorted.length - 1) / 2)] : null;
-        const warmP95Ms =
-          warmSorted.length > 0
-            ? warmSorted[Math.min(warmSorted.length - 1, Math.floor(warmSorted.length * 0.95))]
-            : null;
+        const warmLatencySummary = summarizeLatencySample(
+          mergedWarmLatencies.length > 0 ? mergedWarmLatencies : latencies
+        );
+        const warmP50Ms = warmLatencySummary?.p50Ms ?? null;
+        const warmP95Ms = warmLatencySummary?.p95Ms ?? null;
 
         const tested = succeededScenes.length > 0;
         saveUserMeasuredOcrEngine({
