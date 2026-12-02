@@ -1,4 +1,5 @@
 import type { HistoryItem } from '../types/index.ts';
+import { downloadTextFile } from './download.ts';
 import { escapeCsvCell } from './textFormat.ts';
 
 function sanitizeAnkiField(raw: string): string {
@@ -118,4 +119,55 @@ export function formatHistoryAsMarkdown(items: readonly HistoryItem[]): string {
   });
 
   return lines.join('\n').trimEnd() + '\n';
+}
+
+export interface FormatHistoryClipboardLabels {
+  sourceLabel: string;
+  translationLabel: string;
+  emptyTranslation?: string;
+}
+
+/**
+ * Formats history entries for plain-text clipboard copy actions.
+ */
+export function formatHistoryForClipboard(
+  items: readonly HistoryItem[],
+  labels: FormatHistoryClipboardLabels
+): string {
+  const { sourceLabel, translationLabel, emptyTranslation = '' } = labels;
+  return items
+    .map(
+      (it, idx) =>
+        `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${sourceLabel}]:\n${
+          it.source_text
+        }\n\n[${translationLabel}]:\n${it.translated_text || emptyTranslation}\n`
+    )
+    .join('\n----------------------------------------\n\n');
+}
+
+/**
+ * Formats a list of HistoryItem records into standard Visiglot text export format.
+ */
+export function formatHistoryAsTxt(items: readonly HistoryItem[]): string {
+  return items
+    .map(
+      (it, idx) =>
+        `#${idx + 1} [${it.timestamp}] [${it.provider}]\nORIGINAL:\n${it.source_text}\nTRANSLATION:\n${
+          it.translated_text || ''
+        }\n`
+    )
+    .join('\n' + '='.repeat(40) + '\n\n');
+}
+
+/**
+ * Exports history items to a timestamped .txt file.
+ */
+export function exportHistoryTxtFile(
+  items: readonly HistoryItem[],
+  filePrefix: 'ocr-history' | 'ocr-selected'
+): void {
+  if (items.length === 0) return;
+  const content = formatHistoryAsTxt(items);
+  const dateStr = new Date().toISOString().slice(0, 10);
+  downloadTextFile(content, `${filePrefix}-${dateStr}.txt`, 'text/plain;charset=utf-8');
 }
