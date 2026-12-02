@@ -342,7 +342,7 @@ const LLM_TRANSLATORS = new Set([
 ]);
 
 export function getTranslatorMeta(id: string, extensionInfo?: DynamicExtensionInfo): EngineCategoryMeta {
-  const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const cleanId = stripPluginPrefixes(id).toLowerCase();
   const ext = extensionInfo || getRegisteredDynamicTranslator(cleanId);
 
   if (cleanId === 'disabled') {
@@ -428,7 +428,7 @@ export function getTranslatorMeta(id: string, extensionInfo?: DynamicExtensionIn
 }
 
 export function getTranslatorDisplayName(id: string, extensionInfo?: DynamicExtensionInfo): string {
-  const cleanId = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const cleanId = stripPluginPrefixes(id).toLowerCase();
   const ext = extensionInfo || getRegisteredDynamicTranslator(cleanId);
   if (ext?.name) return ext.name;
 
@@ -1611,7 +1611,7 @@ export function getPluginExecutionMethod(
   _type?: 'native' | 'dynamic',
   extensionInfo?: DynamicExtensionInfo
 ): PluginMethodMeta {
-  const cleanId = id.trim().toLowerCase().replace(/^plugin:/, '').replace(/^dynamic:/, '');
+  const cleanId = stripPluginPrefixes(id).toLowerCase();
   const ext =
     extensionInfo ||
     (category === 'ocr' ? getRegisteredDynamicOcr(cleanId) : getRegisteredDynamicTranslator(cleanId));

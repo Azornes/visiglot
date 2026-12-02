@@ -1,4 +1,5 @@
 import { solveBlockLayout, getTopTrimOffsetPx } from '../../layoutSolver.ts';
+import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
 import type { DetectedLine, Rect } from '../../types/index.ts';
 import { matchOcrLinesToBlocks } from '../benchmarkMetrics.ts';
 import { evaluateEmptyFrameFalsePositives } from '../benchmarkCredibility.ts';
@@ -42,11 +43,7 @@ export function resolveBlockTranslationWithProvenanceWithContext(
   translatorId: string,
   sceneId?: string
 ): ResolvedBlockTranslation {
-  const cleanId = translatorId
-    .trim()
-    .toLowerCase()
-    .replace(/^dynamic:/, '')
-    .replace(/^plugin:/, '');
+  const cleanId = stripPluginPrefixes(translatorId).toLowerCase();
   const matchedProfile = ctx.translatorBenchmarks.find(
     (e) =>
       e.id.toLowerCase() === cleanId ||

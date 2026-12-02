@@ -4,6 +4,7 @@
  */
 import i18n from '../i18n';
 import { toBcp47LanguageTag } from './languages.ts';
+import { stripDataUrlPrefix } from './imageClipboard.ts';
 
 function writeString(view: DataView, offset: number, string: string): void {
   for (let i = 0; i < string.length; i++) {
@@ -89,9 +90,7 @@ export async function blobToBase64(blob: Blob): Promise<string> {
     const reader = new FileReader();
     reader.onloadend = () => {
       const res = reader.result as string;
-      // Strip data:audio/wav;base64, prefix
-      const commaIdx = res.indexOf(',');
-      resolve(commaIdx >= 0 ? res.substring(commaIdx + 1) : res);
+      resolve(stripDataUrlPrefix(res));
     };
     reader.onerror = reject;
     reader.readAsDataURL(blob);

@@ -1,4 +1,5 @@
 import type { VisualBenchmarkScene } from './benchmarkEngine';
+import { stripDataUrlPrefix } from '../utils/imageClipboard.ts';
 
 export interface RenderSceneOptions {
   offsetX?: number;
@@ -473,8 +474,7 @@ export function renderSceneSourceToBase64Png(
   const canvas = document.createElement('canvas');
   renderSceneSourceToCanvas(canvas, scene, options);
   const dataUrl = canvas.toDataURL('image/png');
-  const commaIdx = dataUrl.indexOf(',');
-  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return stripDataUrlPrefix(dataUrl);
 }
 
 /**
@@ -531,8 +531,7 @@ export function renderHudChurnFrameToBase64Png(
   }
 
   const dataUrl = canvas.toDataURL('image/png');
-  const commaIdx = dataUrl.indexOf(',');
-  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return stripDataUrlPrefix(dataUrl);
 }
 
 export async function renderSceneSourceToCanvasAsync(
@@ -586,8 +585,7 @@ export async function renderSceneSourceToBase64PngAsync(
   const canvas = document.createElement('canvas');
   await renderSceneSourceToCanvasAsync(canvas, scene, options);
   const dataUrl = canvas.toDataURL('image/png');
-  const commaIdx = dataUrl.indexOf(',');
-  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return stripDataUrlPrefix(dataUrl);
 }
 
 /**
@@ -619,8 +617,7 @@ export function renderSceneCropToBase64Png(
     cctx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
   }
   const dataUrl = cropCanvas.toDataURL('image/png');
-  const commaIdx = dataUrl.indexOf(',');
-  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return stripDataUrlPrefix(dataUrl);
 }
 
 /**
@@ -648,8 +645,7 @@ export function cropRectFromCanvasToBase64Png(
     cctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
   }
   const dataUrl = cropCanvas.toDataURL('image/png');
-  const commaIdx = dataUrl.indexOf(',');
-  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return stripDataUrlPrefix(dataUrl);
 }
 
 /**
@@ -688,8 +684,7 @@ export async function readImageBlobToBase64Png(file: Blob): Promise<{
   ctx.drawImage(img, 0, 0);
 
   const previewDataUrl = canvas.toDataURL('image/png');
-  const commaIdx = previewDataUrl.indexOf(',');
-  const base64Png = commaIdx >= 0 ? previewDataUrl.slice(commaIdx + 1) : previewDataUrl;
+  const base64Png = stripDataUrlPrefix(previewDataUrl);
 
   return {
     base64Png,
@@ -738,15 +733,13 @@ export async function renderSceneDegradationStageToBase64Png(
       if (rctx) {
         rctx.drawImage(decoded, 0, 0, roundtrip.width, roundtrip.height);
         const pngUrl = roundtrip.toDataURL('image/png');
-        const idx = pngUrl.indexOf(',');
-        return idx >= 0 ? pngUrl.slice(idx + 1) : pngUrl;
+        return stripDataUrlPrefix(pngUrl);
       }
     }
   }
 
   const dataUrl = canvas.toDataURL('image/png');
-  const commaIdx = dataUrl.indexOf(',');
-  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return stripDataUrlPrefix(dataUrl);
 }
 
 /**

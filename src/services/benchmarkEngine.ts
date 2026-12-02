@@ -1,4 +1,5 @@
 import type { DynamicExtensionInfo } from '../types/index.ts';
+import { stripPluginPrefixes } from '../utils/pluginSchemas.ts';
 import {
   cleanOcrTextVisiglot,
   resolveSceneOcrLang,
@@ -1142,7 +1143,7 @@ rebuildDynamicBenchmarkCatalogs();
 // ---------------------------------------------------------------------------
 
 export function getOcrBenchmarkById(id: string): OcrEngineBenchmarkProfile {
-  const clean = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const clean = stripPluginPrefixes(id).toLowerCase();
   return (
     OCR_ENGINE_BENCHMARKS.find(
       (e) =>
@@ -1155,7 +1156,7 @@ export function getOcrBenchmarkById(id: string): OcrEngineBenchmarkProfile {
 }
 
 export function getTranslatorBenchmarkById(id: string): TranslatorEngineBenchmarkProfile {
-  const clean = id.trim().toLowerCase().replace(/^dynamic:/, '').replace(/^plugin:/, '');
+  const clean = stripPluginPrefixes(id).toLowerCase();
   return (
     TRANSLATOR_ENGINE_BENCHMARKS.find(
       (e) =>

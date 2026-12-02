@@ -10,7 +10,6 @@ export interface UsePluginReloaderOptions<T> {
 
 export interface UsePluginReloaderResult<T> {
   plugins: T[];
-  setPlugins: React.Dispatch<React.SetStateAction<T[]>>;
   isReloading: boolean;
   reloadMsg: string | null;
   handleReload: () => Promise<void>;
@@ -125,7 +124,6 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
 
   return {
     plugins,
-    setPlugins,
     isReloading,
     reloadMsg,
     handleReload,

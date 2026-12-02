@@ -12,6 +12,7 @@ pub use heuristics::{
 pub use sampling::{
     analyze_image_colors, measure_block_typography_from_image, MeasuredTypography,
 };
+pub(crate) use sampling::parse_hex_color;
 pub use styling::enrich_lines_with_style;
 
 /// Deserializes raw OCR output (which may be JSON-encoded `OcrStructuredResult` or plain text)
