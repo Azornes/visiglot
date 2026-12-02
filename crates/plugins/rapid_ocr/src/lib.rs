@@ -7,7 +7,7 @@ use abi_stable::{
 };
 use ocr_translator_sdk::*;
 use rapidocr_core::{
-    config::{InferenceOptions, PipelineConfig},
+    config::PipelineConfig,
     model::{model_set_by_name, ModelCache, ModelDownloadMode},
     RapidOcr,
 };
@@ -116,31 +116,20 @@ impl RapidOcrPlugin {
             )
             .map_err(|e| format!("Błąd pobierania/weryfikacji modeli RapidOCR w {}: {}", models_dir.display(), e))?;
 
-        let use_gpu = self.config.device.trim().eq_ignore_ascii_case("gpu")
-            || self.config.device.trim().eq_ignore_ascii_case("directml");
-
-        let mut inf = InferenceOptions::default();
-        if use_gpu {
-            inf.execution_provider = rapidocr_core::config::ExecutionProvider::DirectMl;
-        }
+        let use_gpu = is_directml_device(&self.config.device);
+        let inf = build_rapidocr_inference_options(use_gpu);
 
         let cfg = cache
             .config_for(model_set)
             .with_pipeline(PipelineConfig::without_cls())
             .with_inference_options(inf);
 
-        match RapidOcr::from_config(cfg.clone()) {
-            Ok(e) => Ok(e),
-            Err(e) if use_gpu => {
-                eprintln!("[RapidOCR] DirectML GPU init failed ({:?}), falling back to CPU", e);
-                let mut inf_cpu = InferenceOptions::default();
-                inf_cpu.execution_provider = rapidocr_core::config::ExecutionProvider::Cpu;
-                let cfg_cpu = cfg.with_inference_options(inf_cpu);
-                RapidOcr::from_config(cfg_cpu)
-                    .map_err(|e2| format!("Błąd inicjalizacji sesji ONNX Runtime RapidOCR (CPU fallback): {:#}", e2))
-            }
-            Err(e) => Err(format!("Błąd inicjalizacji sesji ONNX Runtime RapidOCR: {:#}", e)),
-        }
+        init_rapidocr_with_cpu_fallback(
+            cfg,
+            use_gpu,
+            "RapidOCR",
+            "Błąd inicjalizacji sesji ONNX Runtime RapidOCR",
+        )
     }
 }
 

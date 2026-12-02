@@ -37,36 +37,9 @@ impl Capture2TextOcrPlugin {
 
     fn exe_path(&self) -> PathBuf {
         let explicit = self.config.capture2text_exe_path.trim();
-        if !explicit.is_empty() {
-            let p = PathBuf::from(explicit);
-            if p.is_file() {
-                return p;
-            }
-        }
-
-        let candidates = [
-            PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe"),
-            PathBuf::from("models/capture2text/Capture2Text_CLI.exe"),
-            PathBuf::from("../models/capture2text/Capture2Text_CLI.exe"),
-            PathBuf::from("../../models/capture2text/Capture2Text_CLI.exe"),
-            PathBuf::from("../../../models/capture2text/Capture2Text_CLI.exe"),
-            PathBuf::from("plugins/capture2text/Capture2Text_CLI.exe"),
-        ];
-        for c in &candidates {
-            if c.is_file() {
-                return c.clone();
-            }
-        }
-
-        if let Some(local_data) = dirs::data_local_dir() {
-            let p = local_data
-                .join("visiglot")
-                .join("models")
-                .join("capture2text")
-                .join("Capture2Text_CLI.exe");
-            if p.is_file() {
-                return p;
-            }
+        let local_data = dirs::data_local_dir();
+        if let Some(found) = detect_capture2text_exe(Some(explicit), &[], local_data.as_deref()) {
+            return found;
         }
 
         PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe")
@@ -109,7 +82,17 @@ impl OcrEngine for Capture2TextOcrPlugin {
         let temp_dir = std::env::temp_dir();
         let temp_img = temp_dir.join(format!("c2t_ocr_{}.png", uuid::Uuid::new_v4()));
 
-        let img_buf = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
+        // Konwersja RGBA do RGB na białym tle dla maksymalnej zgodności z silnikiem Leptonica
+        let rgb_bytes = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    err,
+                )));
+            }
+        };
+        let rgb_img = match image::RgbImage::from_raw(width, height, rgb_bytes) {
             Some(b) => b,
             None => {
                 return RResult::RErr(RBoxError::new(std::io::Error::new(
@@ -118,17 +101,6 @@ impl OcrEngine for Capture2TextOcrPlugin {
                 )));
             }
         };
-
-        // Konwersja RGBA do RGB na białym tle dla maksymalnej zgodności z silnikiem Leptonica
-        let mut rgb_img = image::RgbImage::new(width, height);
-        for (x, y, pixel) in img_buf.enumerate_pixels() {
-            let alpha = pixel[3] as u32;
-            let inv_alpha = 255 - alpha;
-            let r = ((pixel[0] as u32 * alpha + 255 * inv_alpha) / 255) as u8;
-            let g = ((pixel[1] as u32 * alpha + 255 * inv_alpha) / 255) as u8;
-            let b = ((pixel[2] as u32 * alpha + 255 * inv_alpha) / 255) as u8;
-            rgb_img.put_pixel(x, y, image::Rgb([r, g, b]));
-        }
 
         if let Err(e) = rgb_img.save(&temp_img) {
             return RResult::RErr(RBoxError::new(std::io::Error::other(format!(

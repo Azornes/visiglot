@@ -9,27 +9,6 @@ pub struct NativePluginOcr {
     config_json: String,
 }
 
-fn check_one_ocr_dir(dir: &std::path::Path) -> bool {
-    if !dir.is_dir() {
-        return false;
-    }
-    const SUBDIRS: [&str; 5] = [
-        "",
-        "SnippingTool",
-        r"SnippingTool\SnippingTool.Vision.Interop",
-        "SnippingToolSandbox",
-        "PaintApp",
-    ];
-    SUBDIRS.iter().any(|sub| {
-        let base = if sub.is_empty() {
-            dir.to_path_buf()
-        } else {
-            dir.join(sub)
-        };
-        base.join("oneocr.dll").is_file() && base.join("oneocr.onemodel").is_file()
-    })
-}
-
 fn has_one_ocr_available(config_json: &str) -> bool {
     #[derive(serde::Deserialize, Default)]
     struct OneOcrAvailCfg {
@@ -42,46 +21,28 @@ fn has_one_ocr_available(config_json: &str) -> bool {
     }
 
     if let Ok(cfg) = serde_json::from_str::<OneOcrAvailCfg>(config_json) {
-        let dll = cfg.one_ocr_dll_path.trim();
-        let model = cfg.one_ocr_model_path.trim();
-        if !dll.is_empty() && !model.is_empty() {
-            if std::path::Path::new(dll).is_file() && std::path::Path::new(model).is_file() {
-                return true;
-            }
-        } else if !dll.is_empty() {
-            let p = std::path::Path::new(dll);
-            if p.is_file() && p.parent().is_some_and(|d| d.join("oneocr.onemodel").is_file()) {
-                return true;
-            }
-        } else if !model.is_empty() {
-            let p = std::path::Path::new(model);
-            if p.is_file() && p.parent().is_some_and(|d| d.join("oneocr.dll").is_file()) {
-                return true;
-            }
+        if ocr_translator_sdk::resolve_one_ocr_explicit_paths(
+            &cfg.one_ocr_dll_path,
+            &cfg.one_ocr_model_path,
+        )
+        .is_some()
+        {
+            return true;
         }
 
         let dir = cfg.one_ocr_models_dir.trim();
-        if !dir.is_empty() && check_one_ocr_dir(std::path::Path::new(dir)) {
+        if !dir.is_empty()
+            && ocr_translator_sdk::find_one_ocr_in_dir(std::path::Path::new(dir)).is_some()
+        {
             return true;
         }
     }
 
-    let mut local_candidates = Vec::new();
-    if let Some(parent) = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    let local_data = dirs::data_local_dir();
+    if ocr_translator_sdk::one_ocr_local_candidate_dirs(local_data.as_deref())
+        .iter()
+        .any(|d| ocr_translator_sdk::find_one_ocr_in_dir(d).is_some())
     {
-        local_candidates.push(parent.join("models").join("one_ocr"));
-        local_candidates.push(parent.join("plugins").join("one_ocr"));
-    }
-    local_candidates.push(std::path::PathBuf::from("models/one_ocr"));
-    local_candidates.push(std::path::PathBuf::from("src-tauri/models/one_ocr"));
-    local_candidates.push(std::path::PathBuf::from("../models/one_ocr"));
-    local_candidates.push(std::path::PathBuf::from("plugins/one_ocr"));
-    if let Some(local_data) = dirs::data_local_dir() {
-        local_candidates.push(local_data.join("visiglot").join("models").join("one_ocr"));
-    }
-    if local_candidates.iter().any(|d| check_one_ocr_dir(d)) {
         return true;
     }
 
@@ -94,7 +55,7 @@ fn has_one_ocr_available(config_json: &str) -> bool {
             KEY_READ, REG_SZ, REG_VALUE_TYPE,
         };
 
-        let prefixes = ["Microsoft.ScreenSketch_", "Microsoft.Windows.Photos_", "Microsoft.Paint_"];
+        let prefixes = ocr_translator_sdk::ONE_OCR_PACKAGE_PREFIXES;
         let subkey: Vec<u16> = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
             .encode_utf16()
             .chain(std::iter::once(0))
@@ -176,7 +137,7 @@ fn has_one_ocr_available(config_json: &str) -> bool {
                     {
                         let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
                         let folder = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..end]));
-                        if check_one_ocr_dir(&folder) {
+                        if ocr_translator_sdk::find_one_ocr_in_dir(&folder).is_some() {
                             found = true;
                         }
                     }
@@ -199,7 +160,9 @@ fn has_one_ocr_available(config_json: &str) -> bool {
         if let Ok(entries) = std::fs::read_dir(r"C:\Program Files\WindowsApps") {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if prefixes.iter().any(|p| name.starts_with(p)) && check_one_ocr_dir(&entry.path()) {
+                if prefixes.iter().any(|p| name.starts_with(p))
+                    && ocr_translator_sdk::find_one_ocr_in_dir(&entry.path()).is_some()
+                {
                     return true;
                 }
             }

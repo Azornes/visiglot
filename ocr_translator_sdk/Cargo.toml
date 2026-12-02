@@ -15,6 +15,7 @@ dirs = { version = "6.0", optional = true }
 futures-util = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["full"], optional = true }
 tokio-tungstenite = { version = "0.24", optional = true }
+rapidocr-core = { version = "0.2.2", default-features = false, features = ["directml"], optional = true }
 
 [features]
 default = []
@@ -23,3 +24,4 @@ llm_client = ["dep:reqwest"]
 tts_client = ["dep:reqwest", "dep:base64"]
 cactus = ["dep:dirs"]
 cdp_browser = ["dep:reqwest", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+rapidocr_fallback = ["dep:rapidocr-core"]

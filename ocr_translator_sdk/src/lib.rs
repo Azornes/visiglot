@@ -4,8 +4,11 @@
 use serde::{Deserialize, Serialize};
 
 pub mod languages;
+pub mod ocr_detection;
 pub mod ocr_types;
 pub mod protocols;
+#[cfg(feature = "rapidocr_fallback")]
+pub mod rapidocr_helper;
 pub mod tts;
 pub mod whisper;
 #[cfg(feature = "cactus")]
@@ -16,9 +19,19 @@ pub use languages::{
     normalize_canonical_code, to_baidu_ocr_code, to_bcp47_code, to_deepl_source, to_deepl_target,
     to_english_name, to_google_code, to_tesseract_code,
 };
+pub use ocr_detection::{
+    detect_capture2text_exe, detect_tesseract_exe, find_capture2text_in_candidates,
+    find_capture2text_in_dir, find_exe_in_path, find_one_ocr_in_dir, find_tesseract_in_candidates,
+    one_ocr_local_candidate_dirs, resolve_one_ocr_explicit_paths, to_clean_abs_path,
+    ONE_OCR_PACKAGE_PREFIXES, ONE_OCR_SUBDIRS,
+};
 pub use ocr_types::{
     quad_points_to_rect, rgba_to_rgb_white_bg_bytes, DetectedLine, DetectedWord,
     OcrStructuredResult,
+};
+#[cfg(feature = "rapidocr_fallback")]
+pub use rapidocr_helper::{
+    build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback, is_directml_device,
 };
 pub use protocols::*;
 pub use tts::{build_openai_tts_payload, create_wav_pcm16_mono, TtsAudioResponse};

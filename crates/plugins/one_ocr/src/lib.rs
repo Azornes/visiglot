@@ -56,14 +56,6 @@ mod win_impl {
         "kj)TGtrK>f]b[Piow.gU+nC@s\"\"\"\"\"\"4",
     ];
 
-    const SUBDIRS: [&str; 5] = [
-        "",
-        "SnippingTool",
-        r"SnippingTool\SnippingTool.Vision.Interop",
-        "SnippingToolSandbox",
-        "PaintApp",
-    ];
-
     #[repr(C)]
     struct OcrImg {
         /// 3 = BGRA8 (4 bytes per pixel)
@@ -257,55 +249,23 @@ mod win_impl {
     }
 
     fn try_dir_artifact(pkg_id: &str, base: &Path) -> Option<OneOcrArtifact> {
-        if !base.is_dir() {
-            return None;
-        }
-        for sub in SUBDIRS {
-            let dir = if sub.is_empty() {
-                base.to_path_buf()
-            } else {
-                base.join(sub)
-            };
-            let dll = dir.join("oneocr.dll");
-            let model = dir.join("oneocr.onemodel");
-            if dll.is_file() && model.is_file() {
-                return Some(OneOcrArtifact {
-                    package_id: pkg_id.to_string(),
-                    dll_path: dll,
-                    model_path: model,
-                });
-            }
-        }
-        None
+        find_one_ocr_in_dir(base).map(|(dll_path, model_path)| OneOcrArtifact {
+            package_id: pkg_id.to_string(),
+            dll_path,
+            model_path,
+        })
     }
 
     pub(super) fn resolve_artifact(config: &OneOcrConfig) -> Result<OneOcrArtifact, String> {
-        let cfg_dll = config.one_ocr_dll_path.trim();
-        let cfg_model = config.one_ocr_model_path.trim();
-        if !cfg_dll.is_empty() || !cfg_model.is_empty() {
-            let dll_path = if !cfg_dll.is_empty() {
-                PathBuf::from(cfg_dll)
-            } else {
-                PathBuf::from(cfg_model)
-                    .parent()
-                    .map(|p| p.join("oneocr.dll"))
-                    .unwrap_or_else(|| PathBuf::from("oneocr.dll"))
-            };
-            let model_path = if !cfg_model.is_empty() {
-                PathBuf::from(cfg_model)
-            } else {
-                dll_path
-                    .parent()
-                    .map(|p| p.join("oneocr.onemodel"))
-                    .unwrap_or_else(|| PathBuf::from("oneocr.onemodel"))
-            };
-            if dll_path.is_file() && model_path.is_file() {
-                return Ok(OneOcrArtifact {
-                    package_id: "custom_paths".to_string(),
-                    dll_path,
-                    model_path,
-                });
-            }
+        if let Some((dll_path, model_path)) = resolve_one_ocr_explicit_paths(
+            &config.one_ocr_dll_path,
+            &config.one_ocr_model_path,
+        ) {
+            return Ok(OneOcrArtifact {
+                package_id: "custom_paths".to_string(),
+                dll_path,
+                model_path,
+            });
         }
 
         let cfg_dir = config.one_ocr_models_dir.trim();
@@ -315,30 +275,17 @@ mod win_impl {
             }
         }
 
-        let mut local_candidates = Vec::new();
-        if let Some(parent) = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-        {
-            local_candidates.push(parent.join("models").join("one_ocr"));
-            local_candidates.push(parent.join("plugins").join("one_ocr"));
-        }
-        local_candidates.push(PathBuf::from("models/one_ocr"));
-        local_candidates.push(PathBuf::from("src-tauri/models/one_ocr"));
-        local_candidates.push(PathBuf::from("../models/one_ocr"));
-        local_candidates.push(PathBuf::from("plugins/one_ocr"));
-        if let Some(local_data) = dirs::data_local_dir() {
-            local_candidates.push(local_data.join("visiglot").join("models").join("one_ocr"));
-        }
-        for dir in local_candidates {
+        let local_data = dirs::data_local_dir();
+        for dir in one_ocr_local_candidate_dirs(local_data.as_deref()) {
             if let Some(art) = try_dir_artifact("local", &dir) {
                 return Ok(art);
             }
         }
 
-        let mut pkgs = find_packages_by_prefix(&["Microsoft.ScreenSketch_"]);
-        pkgs.extend(find_packages_by_prefix(&["Microsoft.Windows.Photos_"]));
-        pkgs.extend(find_packages_by_prefix(&["Microsoft.Paint_"]));
+        let mut pkgs = Vec::new();
+        for prefix in ONE_OCR_PACKAGE_PREFIXES {
+            pkgs.extend(find_packages_by_prefix(&[prefix]));
+        }
 
         for pkg in pkgs {
             if let Some(art) = try_dir_artifact(&pkg.package_id, &pkg.root) {
