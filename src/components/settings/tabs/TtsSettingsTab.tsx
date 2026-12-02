@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Cpu,
@@ -43,6 +43,7 @@ import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
 import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
+import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { TestFeedbackBanner } from '../EngineTestSections';
 import type { TestFeedbackState } from '../engineTestHelpers';
@@ -108,7 +109,11 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const [newProfileName, setNewProfileName] = useState('');
   const [editingProfile, setEditingProfile] = useState<VoiceProfile | null>(null);
   const [isTranscribingSample, setIsTranscribingSample] = useState(false);
-  const [isPlayingRef, setIsPlayingRef] = useState(false);
+  const {
+    isPlaying: isPlayingRef,
+    playFromPath: playRefPreview,
+    stopPreview: stopRefPreview,
+  } = useAudioDataUrlPreview<'ref'>(api.readDubbingAudioDataUrl);
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const [localSubTab, setLocalSubTab] = useState<TtsSettingsSubTab>('engine');
   const subTab = activeSubTabProp ?? localSubTab;
@@ -121,7 +126,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
   const [geminiTtsModels, setGeminiTtsModels] = useState<string[]>([]);
   const [isFetchingGeminiModels, setIsFetchingGeminiModels] = useState(false);
-  const refAudioPlayerRef = useRef<HTMLAudioElement | null>(null);
 
   const handleFetchGeminiTtsModels = async () => {
     const effectiveKey =
@@ -177,16 +181,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     };
   }, []);
 
-  const stopRefPreview = () => {
-    if (refAudioPlayerRef.current) {
-      refAudioPlayerRef.current.pause();
-      refAudioPlayerRef.current = null;
-    }
-    setIsPlayingRef(false);
-  };
-
-  useEffect(() => () => stopRefPreview(), []);
-
   const handleTogglePlayRef = async () => {
     if (isPlayingRef) {
       stopRefPreview();
@@ -194,18 +188,9 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     }
     const audioPath = (formData.tts.reference_audio_path || '').trim();
     if (!audioPath) return;
-    try {
-      const dataUrl = await api.readDubbingAudioDataUrl(audioPath);
-      const audio = new Audio(dataUrl);
-      refAudioPlayerRef.current = audio;
-      setIsPlayingRef(true);
-      audio.onended = () => setIsPlayingRef(false);
-      audio.onerror = () => setIsPlayingRef(false);
-      await audio.play();
-    } catch (err) {
+    await playRefPreview(audioPath, 'ref', (err) => {
       logger.warn('TtsSettingsTab', 'Failed playing reference sample', err);
-      setIsPlayingRef(false);
-    }
+    });
   };
 
   const handleTranscribeGlobalSample = async () => {

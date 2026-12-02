@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { api } from '../../api/tauri';
+import { useAudioDataUrlPreview } from '../../hooks/useTtsAudioPlayback';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../shared-ui';
 import {
@@ -63,29 +64,22 @@ export function useSubtitleDubbing({
   const [phaseEvent, setPhaseEvent] = useState<TtsGenerationPhaseEvent | null>(null);
   const [takeHistory, setTakeHistory] = useState<Record<string, AudioTakeEntry[]>>({});
   const [assetReport, setAssetReport] = useState<DubbingProjectAssetReport | null>(null);
-  const [playingRowIndex, setPlayingRowIndex] = useState<number | null>(null);
+  const {
+    playingKey: playingRowIndex,
+    playFromPath: playRowAudioFromPath,
+    stopPreview: stopPlayback,
+  } = useAudioDataUrlPreview<number>(api.readDubbingAudioDataUrl);
   const [hasAutosaveRecovery, setHasAutosaveRecovery] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
   const entriesRef = useRef<SubtitleEntry[]>([]);
-  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const pendingAutosaveDocRef = useRef<DubbingProjectDocument | null>(null);
 
   useEffect(() => {
     entriesRef.current = project?.entries ?? [];
   }, [project]);
-
-  const stopPlayback = useCallback(() => {
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.pause();
-      audioPlayerRef.current = null;
-    }
-    setPlayingRowIndex(null);
-  }, []);
-
-  useEffect(() => () => stopPlayback(), [stopPlayback]);
 
   // Subscribe to TTS backend progress phases
   useEffect(() => {
@@ -218,21 +212,11 @@ export function useSubtitleDubbing({
       const entry = entriesRef.current.find((e) => e.index === index);
       const audioPath = entry?.audio_file?.trim();
       if (!audioPath) return;
-      stopPlayback();
-      try {
-        const dataUrl = await api.readDubbingAudioDataUrl(audioPath);
-        const audio = new Audio(dataUrl);
-        audioPlayerRef.current = audio;
-        setPlayingRowIndex(index);
-        audio.onended = () => setPlayingRowIndex(null);
-        audio.onerror = () => setPlayingRowIndex(null);
-        await audio.play();
-      } catch (err) {
+      await playRowAudioFromPath(audioPath, index, (err) => {
         logger.warn('SubtitleDubbing', `Audio playback failed for row #${index}`, err);
-        stopPlayback();
-      }
+      });
     },
-    [stopPlayback]
+    [playRowAudioFromPath]
   );
 
   const runPreflightValidation = useCallback(

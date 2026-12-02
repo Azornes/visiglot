@@ -7,6 +7,7 @@ import { logger } from '../../../services/logger';
 import { Modal } from '../../../shared-ui';
 import { ACCENT_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
 import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
+import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
 import type { SpeechSettings, VoiceProfile } from '../../../types';
 
 interface VoiceProfileEditorModalProps {
@@ -30,20 +31,13 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     accent: profile.accent ?? '',
     notes: profile.notes ?? '',
   });
-  const [isPlayingRef, setIsPlayingRef] = useState(false);
+  const {
+    isPlaying: isPlayingRef,
+    playFromPath: playRefPreview,
+    stopPreview,
+  } = useAudioDataUrlPreview<'ref'>(api.readDubbingAudioDataUrl);
   const [isTranscribingRef, setIsTranscribingRef] = useState(false);
   const [asrError, setAsrError] = useState('');
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
-
-  const stopPreview = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    setIsPlayingRef(false);
-  };
-
-  React.useEffect(() => () => stopPreview(), []);
 
   const handleBrowseReference = async () => {
     try {
@@ -64,19 +58,11 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
       stopPreview();
       return;
     }
-    if (!draft.reference_audio_path.trim()) return;
-    try {
-      const dataUrl = await api.readDubbingAudioDataUrl(draft.reference_audio_path.trim());
-      const audio = new Audio(dataUrl);
-      audioRef.current = audio;
-      setIsPlayingRef(true);
-      audio.onended = () => setIsPlayingRef(false);
-      audio.onerror = () => setIsPlayingRef(false);
-      await audio.play();
-    } catch (err) {
+    const audioPath = draft.reference_audio_path.trim();
+    if (!audioPath) return;
+    await playRefPreview(audioPath, 'ref', (err) => {
       logger.warn('VoiceProfileEditor', 'Failed playing reference sample', err);
-      setIsPlayingRef(false);
-    }
+    });
   };
 
   const handleTranscribeReference = async () => {
