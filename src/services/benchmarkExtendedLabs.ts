@@ -2,6 +2,7 @@ import { solveBlockLayout } from '../layoutSolver.ts';
 import type { DetectedLine, Rect } from '../types/index.ts';
 import {
   cleanOcrTextVisiglot,
+  computeLineAlignmentPct,
   computePlaceholderPreservation,
   matchOcrLinesToBlocks,
   parseSubtitleChunkResponse,
@@ -160,14 +161,11 @@ export function evaluateHudBatchTranslation(params: {
   const { pack, translatorId, rawResponse, batchDurationMs, singleBlockAvgMs } = params;
   const parsed = parseSubtitleChunkResponse(rawResponse, pack.blocks.length);
 
-  const batchIntegrityPct = parsed.aligned
-    ? 100
-    : Math.max(
-        0,
-        Math.round(
-          (1 - Math.abs(parsed.lines.length - pack.blocks.length) / Math.max(1, pack.blocks.length)) * 65
-        )
-      );
+  const batchIntegrityPct = computeLineAlignmentPct(
+    parsed.lines.length,
+    pack.blocks.length,
+    parsed.aligned
+  );
 
   let chrfSum = 0;
   let placeholderSum = 0;
@@ -709,14 +707,11 @@ export function evaluateAssSrtDeepAudit(params: {
 }): AssSrtDeepAuditResult {
   const { pack, translatorId, rawResponse, durationMs = 0 } = params;
   const parsed = parseSubtitleChunkResponse(rawResponse, pack.lines.length);
-  const lineAlignmentPct = parsed.aligned
-    ? 100
-    : Math.max(
-        0,
-        Math.round(
-          (1 - Math.abs(parsed.lines.length - pack.lines.length) / Math.max(1, pack.lines.length)) * 65
-        )
-      );
+  const lineAlignmentPct = computeLineAlignmentPct(
+    parsed.lines.length,
+    pack.lines.length,
+    parsed.aligned
+  );
 
   let totalTags = 0;
   let keptTags = 0;

@@ -38,7 +38,7 @@ export function computeCer(recognized: string, reference: string): number {
   return Math.min(100, Number(((dist / refChars.length) * 100).toFixed(2)));
 }
 
-export function computeBoundingBoxIoU(a: Rect, b: Rect): number {
+export function computeRectIntersectionArea(a: Rect, b: Rect): number {
   const x1 = Math.max(a.x, b.x);
   const y1 = Math.max(a.y, b.y);
   const x2 = Math.min(a.x + a.w, b.x + b.w);
@@ -46,7 +46,11 @@ export function computeBoundingBoxIoU(a: Rect, b: Rect): number {
 
   const interW = Math.max(0, x2 - x1);
   const interH = Math.max(0, y2 - y1);
-  const interArea = interW * interH;
+  return interW * interH;
+}
+
+export function computeBoundingBoxIoU(a: Rect, b: Rect): number {
+  const interArea = computeRectIntersectionArea(a, b);
 
   const areaA = Math.max(0, a.w) * Math.max(0, a.h);
   const areaB = Math.max(0, b.w) * Math.max(0, b.h);
@@ -60,12 +64,7 @@ export function computeRectOverflowPct(inner: Rect, outer: Rect): number {
   const innerArea = Math.max(0, inner.w) * Math.max(0, inner.h);
   if (innerArea <= 0) return 0;
 
-  const x1 = Math.max(inner.x, outer.x);
-  const y1 = Math.max(inner.y, outer.y);
-  const x2 = Math.min(inner.x + inner.w, outer.x + outer.w);
-  const y2 = Math.min(inner.y + inner.h, outer.y + outer.h);
-
-  const insideArea = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const insideArea = computeRectIntersectionArea(inner, outer);
   const overflowArea = Math.max(0, innerArea - insideArea);
   return Number(((overflowArea / innerArea) * 100).toFixed(2));
 }

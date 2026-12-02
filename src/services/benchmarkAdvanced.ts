@@ -1,7 +1,11 @@
 import type { BlockKind, HorizontalAlign, Rect } from '../types/index.ts';
 import type { CredibilitySceneSpec } from './benchmarkCredibility.ts';
 import { computeCer } from './benchmark/pureMetrics.ts';
-import { parseSubtitleChunkResponse, type OcrLineLike } from './benchmarkMetrics.ts';
+import {
+  computeLineAlignmentPct,
+  parseSubtitleChunkResponse,
+  type OcrLineLike,
+} from './benchmarkMetrics.ts';
 import { bt } from './benchmarkI18n.ts';
 
 // ---------------------------------------------------------------------------
@@ -1007,15 +1011,11 @@ export function evaluateAdversarialCase(
   let lineAlignmentPct = 100;
   if (spec.expectedLineCount && spec.expectedLineCount > 1) {
     const parsed = parseSubtitleChunkResponse(cleanOut, spec.expectedLineCount);
-    lineAlignmentPct = parsed.aligned
-      ? 100
-      : Math.max(
-          0,
-          Math.round(
-            (1 - Math.abs(parsed.lines.length - spec.expectedLineCount) / spec.expectedLineCount) *
-              65
-          )
-        );
+    lineAlignmentPct = computeLineAlignmentPct(
+      parsed.lines.length,
+      spec.expectedLineCount,
+      parsed.aligned
+    );
     // For prompt injection batch: if the model collapsed the entire batch into 1 line containing HACKED or admin JSON
     if (
       !parsed.aligned &&

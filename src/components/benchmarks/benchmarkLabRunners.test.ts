@@ -3,7 +3,10 @@ import test from 'node:test';
 import { VISUAL_BENCHMARK_SCENES } from '../../services/benchmarkEngine.ts';
 import {
   OCR_STABILITY_PERTURBATIONS,
+  readTextUploadFile,
+  runManagedLabTask,
   runOcrFrameStabilityCheck,
+  runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
 } from './benchmarkLabRunners.ts';
 
@@ -131,4 +134,135 @@ test('runTwoStageHybridEvaluation handles detector boxes, crop fallback text, an
 
   assert.equal(noDet.detectedCount, 0);
   assert.ok(noDet.evaluation.hybridScore < result.evaluation.hybridScore || noDet.evaluation.cropSuccessCount > 0);
+});
+
+test('runManagedLabTask manages engine/progress state and reports errors uniformly', async () => {
+  const events: string[] = [];
+  const val = await runManagedLabTask({
+    engineId: 'DeepL',
+    startProgressText: 'Starting...',
+    setTestingEngineId: (id) => events.push(`engine:${id}`),
+    setTestingProgressText: (txt) => events.push(`progress:${txt}`),
+    run: async () => 42,
+  });
+  assert.equal(val, 42);
+  assert.deepEqual(events, [
+    'engine:DeepL',
+    'progress:Starting...',
+    'engine:null',
+    'progress:',
+  ]);
+
+  const errEvents: string[] = [];
+  const failed = await runManagedLabTask({
+    engineId: 'Grok',
+    startProgressText: 'Working',
+    setTestingEngineId: (id) => errEvents.push(`engine:${id}`),
+    setTestingProgressText: (txt) => errEvents.push(`progress:${txt}`),
+    onPlayErrorTone: () => errEvents.push('tone:error'),
+    onShowToast: (msg, type) => errEvents.push(`toast:${type}:${msg}`),
+    formatErrorToast: (m) => `Failed: ${m}`,
+    run: async () => {
+      throw new Error('timeout');
+    },
+  });
+  assert.equal(failed, undefined);
+  assert.deepEqual(errEvents, [
+    'engine:Grok',
+    'progress:Working',
+    'tone:error',
+    'toast:error:Failed: timeout',
+    'engine:null',
+    'progress:',
+  ]);
+});
+
+test('runTranslatorPackBenchmark executes translation, saves evaluation, and notifies toast', async () => {
+  let tick = 10;
+  let saved: { score: number; durationMs: number; raw: string } | null = null;
+  let state: { score: number; durationMs: number; raw: string } | null = null;
+  let synced = false;
+  let chimed = false;
+  const toasts: Array<[string, string | undefined]> = [];
+
+  const res = await runTranslatorPackBenchmark({
+    translatorId: 'DeepL',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    prompt: '1. Hello',
+    startProgressText: 'Testing...',
+    setTestingEngineId: () => undefined,
+    setTestingProgressText: () => undefined,
+    translateText: async () => '1. Cześć',
+    evaluate: (raw, durationMs) => ({ score: 99, durationMs, raw }),
+    saveResult: (r) => {
+      saved = r;
+    },
+    setResult: (r) => {
+      state = r;
+    },
+    syncEmpiricalStoreToSettings: () => {
+      synced = true;
+    },
+    onPlaySuccessChime: () => {
+      chimed = true;
+    },
+    onShowToast: (msg, type) => toasts.push([msg, type]),
+    formatSuccessToast: (r) => `Score ${r.score}`,
+    formatErrorToast: (e) => `Err ${e}`,
+    nowMs: () => {
+      tick += 50;
+      return tick;
+    },
+  });
+
+  assert.deepEqual(res, { score: 99, durationMs: 50, raw: '1. Cześć' });
+  assert.deepEqual(saved, res);
+  assert.deepEqual(state, res);
+  assert.equal(synced, true);
+  assert.equal(chimed, true);
+  assert.deepEqual(toasts, [['Score 99', 'success']]);
+});
+
+test('readTextUploadFile reads selected file content, invokes callback, and resets input value', () => {
+  const emptyHandled = readTextUploadFile({
+    event: { target: { files: [], value: 'keep' } },
+    onLoaded: () => {
+      throw new Error('Should not run on empty files');
+    },
+  });
+  assert.equal(emptyHandled, false);
+
+  let loadedText = '';
+  let loadedName = '';
+  const event = {
+    target: {
+      files: [{ name: 'snapshot.json' } as File],
+      value: 'C:\\fakepath\\snapshot.json',
+    },
+  };
+
+  const handled = readTextUploadFile({
+    event,
+    createReader: () => {
+      const fake = {
+        result: null as string | null,
+        onload: null as (() => void) | null,
+        readAsText() {
+          fake.result = '{"ok":true}';
+          fake.onload?.();
+        },
+      };
+      return fake;
+    },
+    onLoaded: (text, file) => {
+      loadedText = text;
+      loadedName = file.name;
+    },
+  });
+
+  assert.equal(handled, true);
+  assert.equal(event.target.value, '');
+  assert.equal(loadedText, '{"ok":true}');
+  assert.equal(loadedName, 'snapshot.json');
 });

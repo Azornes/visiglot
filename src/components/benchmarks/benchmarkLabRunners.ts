@@ -195,3 +195,172 @@ export async function runTwoStageHybridEvaluation(
 
   return { evaluation, detectedCount, fullPng };
 }
+
+export interface RunManagedLabTaskParams<T> {
+  engineId?: string | null;
+  startProgressText?: string;
+  setTestingEngineId?: (engineId: string | null) => void;
+  setTestingProgressText: (text: string) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onPlayErrorTone?: () => void;
+  onError?: (errorMessage: string) => void;
+  formatErrorToast?: (errorMessage: string) => string;
+  run: () => Promise<T>;
+}
+
+/**
+ * Wraps an interactive benchmark lab task with standard testing-state setup,
+ * error tone/toast reporting, and guaranteed progress cleanup.
+ */
+export async function runManagedLabTask<T>(
+  params: RunManagedLabTaskParams<T>
+): Promise<T | undefined> {
+  const {
+    engineId,
+    startProgressText,
+    setTestingEngineId,
+    setTestingProgressText,
+    onShowToast,
+    onPlayErrorTone,
+    onError,
+    formatErrorToast,
+    run,
+  } = params;
+
+  if (engineId !== undefined) {
+    setTestingEngineId?.(engineId);
+  }
+  if (startProgressText !== undefined) {
+    setTestingProgressText(startProgressText);
+  }
+
+  try {
+    return await run();
+  } catch (err) {
+    if (!formatErrorToast && !onError) {
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    onPlayErrorTone?.();
+    onError?.(msg);
+    if (formatErrorToast) {
+      onShowToast?.(formatErrorToast(msg), 'error');
+    }
+    return undefined;
+  } finally {
+    if (engineId !== undefined) {
+      setTestingEngineId?.(null);
+    }
+    setTestingProgressText('');
+  }
+}
+
+export interface RunTranslatorPackBenchmarkParams<TRes> {
+  translatorId: string;
+  sourceLang: string;
+  targetLang: string;
+  prompt: string;
+  startProgressText: string;
+  setTestingEngineId: (engineId: string | null) => void;
+  setTestingProgressText: (text: string) => void;
+  translateText: (
+    text: string,
+    sourceLang: string,
+    targetLang: string,
+    engine?: string
+  ) => Promise<string>;
+  evaluate: (rawResponse: string, durationMs: number) => TRes;
+  saveResult: (result: TRes) => void;
+  setResult: (result: TRes) => void;
+  syncEmpiricalStoreToSettings: () => void;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onPlaySuccessChime?: () => void;
+  onPlayErrorTone?: () => void;
+  formatSuccessToast: (result: TRes) => string;
+  formatErrorToast: (errorMessage: string) => string;
+  nowMs?: () => number;
+}
+
+/**
+ * Runs a single-call prompt translation pack benchmark (chunk, dialogue,
+ * HUD batch, ASS audit, or glossary), persists the result, and shows feedback.
+ */
+export async function runTranslatorPackBenchmark<TRes>(
+  params: RunTranslatorPackBenchmarkParams<TRes>
+): Promise<TRes | undefined> {
+  const {
+    translatorId,
+    sourceLang,
+    targetLang,
+    prompt,
+    startProgressText,
+    setTestingEngineId,
+    setTestingProgressText,
+    translateText,
+    evaluate,
+    saveResult,
+    setResult,
+    syncEmpiricalStoreToSettings,
+    onShowToast,
+    onPlaySuccessChime,
+    onPlayErrorTone,
+    formatSuccessToast,
+    formatErrorToast,
+    nowMs = () => performance.now(),
+  } = params;
+
+  return runManagedLabTask({
+    engineId: translatorId,
+    startProgressText,
+    setTestingEngineId,
+    setTestingProgressText,
+    onShowToast,
+    onPlayErrorTone,
+    formatErrorToast,
+    run: async () => {
+      const t0 = nowMs();
+      const rawResponse = await translateText(prompt, sourceLang, targetLang, translatorId);
+      const durationMs = Math.max(1, Math.round(nowMs() - t0));
+      const result = evaluate(rawResponse || '', durationMs);
+      saveResult(result);
+      setResult(result);
+      syncEmpiricalStoreToSettings();
+      onPlaySuccessChime?.();
+      onShowToast?.(formatSuccessToast(result), 'success');
+      return result;
+    },
+  });
+}
+
+export interface TextUploadFileLike {
+  name: string;
+}
+
+export interface TextUploadReaderLike {
+  result: string | ArrayBuffer | null;
+  onload: (() => void) | null;
+  readAsText: (file: File) => void;
+}
+
+export interface ReadTextUploadFileParams {
+  event: { target: { files: ArrayLike<File> | null; value: string } };
+  onLoaded: (text: string, file: TextUploadFileLike) => void;
+  createReader?: () => TextUploadReaderLike;
+}
+
+/**
+ * Reads the first selected file from an input change event as UTF-8 text,
+ * clears `event.target.value` for re-selection, and forwards the contents.
+ */
+export function readTextUploadFile(params: ReadTextUploadFileParams): boolean {
+  const { event, onLoaded, createReader = () => new FileReader() } = params;
+  const file = event.target.files?.[0];
+  if (!file) return false;
+  const reader = createReader();
+  reader.onload = () => {
+    onLoaded(String(reader.result || ''), file);
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+  return true;
+}

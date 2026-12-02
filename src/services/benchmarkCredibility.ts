@@ -2,6 +2,7 @@ import { solveBlockLayout } from '../layoutSolver.ts';
 import type { BlockKind, HorizontalAlign, Rect } from '../types/index.ts';
 import {
   cleanOcrTextVisiglot,
+  computeLineAlignmentPct,
   detectPolarityMismatch,
   matchOcrLinesToBlocks,
   matchesTermBoundary,
@@ -823,14 +824,12 @@ export function evaluateContextualDialoguePack(params: {
   const { pack, translatorId, rawResponse, durationMs } = params;
   const parsed = parseSubtitleChunkResponse(rawResponse, pack.turns.length);
 
-  const lineAlignmentPct = parsed.aligned
-    ? 100
-    : Math.max(
-        0,
-        Math.round(
-          (1 - Math.abs(parsed.lines.length - pack.turns.length) / Math.max(1, pack.turns.length)) * 60
-        )
-      );
+  const lineAlignmentPct = computeLineAlignmentPct(
+    parsed.lines.length,
+    pack.turns.length,
+    parsed.aligned,
+    60
+  );
 
   let chrfSum = 0;
   let genderChecks = 0;
@@ -1004,13 +1003,14 @@ function clamp1to5(val: unknown): number {
   return Math.max(1, Math.min(5, Math.round(num)));
 }
 
-export function parseLlmJudgeResponse(
+function extractAndParseJudgeJson(
   rawResponse: string,
-  meta: { sampleId: string; engineId: string; judgeModel: string }
-): LlmJudgeEvaluation {
+  emptyError: string,
+  parseError: string
+): { parsed: Record<string, unknown>; trimmed: string } {
   const trimmed = (rawResponse || '').trim();
   if (!trimmed) {
-    throw new Error('Pusta odpowiedź z modelu LLM-as-a-Judge.');
+    throw new Error(emptyError);
   }
 
   let jsonCandidate = trimmed;
@@ -1025,12 +1025,22 @@ export function parseLlmJudgeResponse(
     }
   }
 
-  let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
+    return { parsed: JSON.parse(jsonCandidate) as Record<string, unknown>, trimmed };
   } catch {
-    throw new Error('Nie udało się sparsować odpowiedzi JSON sędziego LLM.');
+    throw new Error(parseError);
   }
+}
+
+export function parseLlmJudgeResponse(
+  rawResponse: string,
+  meta: { sampleId: string; engineId: string; judgeModel: string }
+): LlmJudgeEvaluation {
+  const { parsed, trimmed } = extractAndParseJudgeJson(
+    rawResponse,
+    'Pusta odpowiedź z modelu LLM-as-a-Judge.',
+    'Nie udało się sparsować odpowiedzi JSON sędziego LLM.'
+  );
 
   const fidelityScore = clamp1to5(parsed.fidelity);
   const naturalnessScore = clamp1to5(parsed.naturalness);
@@ -1827,29 +1837,11 @@ export function parsePairwiseLlmJudgeResponse(rawResponse: string): {
   winner: PairwiseWinner;
   reason: string;
 } {
-  const trimmed = (rawResponse || '').trim();
-  if (!trimmed) {
-    throw new Error('Pusta odpowiedź z modelu LLM w ocenie ślepej pary A/B.');
-  }
-
-  let jsonCandidate = trimmed;
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced && fenced[1]) {
-    jsonCandidate = fenced[1].trim();
-  } else {
-    const startIdx = trimmed.indexOf('{');
-    const endIdx = trimmed.lastIndexOf('}');
-    if (startIdx >= 0 && endIdx > startIdx) {
-      jsonCandidate = trimmed.slice(startIdx, endIdx + 1);
-    }
-  }
-
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
-  } catch {
-    throw new Error('Nie udało się sparsować odpowiedzi JSON ślepego sędziego A/B.');
-  }
+  const { parsed } = extractAndParseJudgeJson(
+    rawResponse,
+    'Pusta odpowiedź z modelu LLM w ocenie ślepej pary A/B.',
+    'Nie udało się sparsować odpowiedzi JSON ślepego sędziego A/B.'
+  );
 
   const rawWinner = String(parsed.winner || '').trim().toLowerCase();
   const winner: PairwiseWinner =
