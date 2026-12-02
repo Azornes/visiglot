@@ -3,6 +3,7 @@ import { Mic, Volume2, Check, Download, FileAudio, History } from 'lucide-react'
 import { useTranslation } from '../../../i18n';
 import type { AppSettings, NativePluginInfo } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
+import { SegmentedToggle } from '../../common/SegmentedToggle';
 import { buildSpeechSelectGroups } from '../../../utils/engineCategories';
 import {
   checkEdgeModelStatus,
@@ -318,52 +319,35 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
               </div>
 
               {/* Edge Local (Offline) vs Cloud Toggle */}
-              <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        edge_process_locally: true,
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                    settings.speech?.edge_process_locally !== false
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.middleCard.edgeOfflineTooltip', {
-                    defaultValue: 'Process speech locally in Edge on-device (100% offline)',
-                  })}
-                >
-                  Offline
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        edge_process_locally: false,
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                    settings.speech?.edge_process_locally === false
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.middleCard.edgeCloudTooltip', {
-                    defaultValue: 'Use Microsoft cloud speech recognition',
-                  })}
-                >
-                  {t('ocr.middleCard.cloudLabel', { defaultValue: 'Cloud' })}
-                </button>
-              </div>
+              <SegmentedToggle
+                value={settings.speech?.edge_process_locally !== false ? 'offline' : 'cloud'}
+                className="shrink-0"
+                options={[
+                  {
+                    value: 'offline',
+                    label: 'Offline',
+                    title: t('ocr.middleCard.edgeOfflineTooltip', {
+                      defaultValue: 'Process speech locally in Edge on-device (100% offline)',
+                    }),
+                  },
+                  {
+                    value: 'cloud',
+                    label: t('ocr.middleCard.cloudLabel', { defaultValue: 'Cloud' }),
+                    title: t('ocr.middleCard.edgeCloudTooltip', {
+                      defaultValue: 'Use Microsoft cloud speech recognition',
+                    }),
+                  },
+                ]}
+                onChange={(mode) =>
+                  onUpdateSettings({
+                    ...settings,
+                    speech: {
+                      ...settings.speech,
+                      edge_process_locally: mode === 'offline',
+                    },
+                  })
+                }
+              />
 
               {edgeStatus === 'downloadable' && (
                 <button
@@ -437,48 +421,31 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
               </div>
 
               {/* Segmented CPU / GPU Toggle */}
-              <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        whisper_device: 'cpu',
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                    whisperDevice === 'cpu'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.middleCard.cpuSimdTooltip', { defaultValue: 'Run transcription on CPU (SIMD)' })}
-                >
-                  CPU
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        whisper_device: 'gpu',
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                    whisperDevice === 'gpu'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.middleCard.gpuAccelTooltip', { defaultValue: 'Run transcription on GPU accelerator' })}
-                >
-                  GPU
-                </button>
-              </div>
+              <SegmentedToggle
+                value={whisperDevice}
+                className="shrink-0"
+                options={[
+                  {
+                    value: 'cpu',
+                    label: 'CPU',
+                    title: t('ocr.middleCard.cpuSimdTooltip', { defaultValue: 'Run transcription on CPU (SIMD)' }),
+                  },
+                  {
+                    value: 'gpu',
+                    label: 'GPU',
+                    title: t('ocr.middleCard.gpuAccelTooltip', { defaultValue: 'Run transcription on GPU accelerator' }),
+                  },
+                ]}
+                onChange={(device) =>
+                  onUpdateSettings({
+                    ...settings,
+                    speech: {
+                      ...settings.speech,
+                      whisper_device: device,
+                    },
+                  })
+                }
+              />
             </div>
           ) : isGroqWhisper ? (
             /* Groq Cloud Whisper */
@@ -538,50 +505,33 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
               </div>
 
               {/* Segmented CPU / GPU Toggle */}
-              <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        whisper_device: 'cpu',
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                    whisperDevice === 'cpu'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.middleCard.cpuTooltip', { defaultValue: 'Run transcription on CPU' })}
-                >
-                  CPU
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        whisper_device: 'gpu',
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                    whisperDevice === 'gpu'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.middleCard.gpuCudaTooltip', {
-                    defaultValue: 'Run transcription with GPU acceleration (CUDA / DirectML)',
-                  })}
-                >
-                  GPU
-                </button>
-              </div>
+              <SegmentedToggle
+                value={whisperDevice}
+                className="shrink-0"
+                options={[
+                  {
+                    value: 'cpu',
+                    label: 'CPU',
+                    title: t('ocr.middleCard.cpuTooltip', { defaultValue: 'Run transcription on CPU' }),
+                  },
+                  {
+                    value: 'gpu',
+                    label: 'GPU',
+                    title: t('ocr.middleCard.gpuCudaTooltip', {
+                      defaultValue: 'Run transcription with GPU acceleration (CUDA / DirectML)',
+                    }),
+                  },
+                ]}
+                onChange={(device) =>
+                  onUpdateSettings({
+                    ...settings,
+                    speech: {
+                      ...settings.speech,
+                      whisper_device: device,
+                    },
+                  })
+                }
+              />
             </div>
           )}
 
@@ -621,67 +571,49 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
         </div>
 
         <div className="inline-flex items-center gap-1">
-          <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px]">
-            {(
-              [
-                {
-                  id: 'push_to_talk',
-                  label: t('ocr.middleCard.modePtt', { defaultValue: 'PTT' }),
-                  title: t('ocr.middleCard.pttTooltip', {
-                    defaultValue: 'Push-to-Talk: Records while holding the hotkey',
-                  }),
+          <SegmentedToggle
+            value={settings.speech?.speech_trigger_mode || (isVadActive ? 'vad' : 'push_to_talk')}
+            options={[
+              {
+                value: 'push_to_talk',
+                label: t('ocr.middleCard.modePtt', { defaultValue: 'PTT' }),
+                title: t('ocr.middleCard.pttTooltip', {
+                  defaultValue: 'Push-to-Talk: Records while holding the hotkey',
+                }),
+              },
+              {
+                value: 'hold_or_toggle',
+                label: t('ocr.middleCard.modeHoldToggle', { defaultValue: 'Hold/Tap' }),
+                title: t('ocr.middleCard.holdToggleTooltip', {
+                  defaultValue: 'Hold >= 350ms for PTT or quick-tap to lock recording',
+                }),
+              },
+              {
+                value: 'toggle',
+                label: t('ocr.middleCard.modeToggle', { defaultValue: 'Toggle' }),
+                title: t('ocr.middleCard.toggleTooltip', {
+                  defaultValue: 'Press hotkey once to start, again to stop',
+                }),
+              },
+              {
+                value: 'vad',
+                label: t('ocr.middleCard.vadLabel', { defaultValue: 'VAD' }),
+                title: t('ocr.middleCard.vadTooltip', {
+                  defaultValue: 'Continuous listening (VAD): Automatically detects speech pauses',
+                }),
+              },
+            ]}
+            onChange={(mode) =>
+              onUpdateSettings({
+                ...settings,
+                speech: {
+                  ...settings.speech,
+                  speech_trigger_mode: mode,
+                  vad_enabled: mode === 'vad' ? true : (settings.speech?.vad_enabled ?? true),
                 },
-                {
-                  id: 'hold_or_toggle',
-                  label: t('ocr.middleCard.modeHoldToggle', { defaultValue: 'Hold/Tap' }),
-                  title: t('ocr.middleCard.holdToggleTooltip', {
-                    defaultValue: 'Hold >= 350ms for PTT or quick-tap to lock recording',
-                  }),
-                },
-                {
-                  id: 'toggle',
-                  label: t('ocr.middleCard.modeToggle', { defaultValue: 'Toggle' }),
-                  title: t('ocr.middleCard.toggleTooltip', {
-                    defaultValue: 'Press hotkey once to start, again to stop',
-                  }),
-                },
-                {
-                  id: 'vad',
-                  label: t('ocr.middleCard.vadLabel', { defaultValue: 'VAD' }),
-                  title: t('ocr.middleCard.vadTooltip', {
-                    defaultValue: 'Continuous listening (VAD): Automatically detects speech pauses',
-                  }),
-                },
-              ] as const
-            ).map((opt) => {
-              const currentMode = settings.speech?.speech_trigger_mode || (isVadActive ? 'vad' : 'push_to_talk');
-              const isSelected = currentMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      ...settings,
-                      speech: {
-                        ...settings.speech,
-                        speech_trigger_mode: opt.id,
-                        vad_enabled: opt.id === 'vad' ? true : (settings.speech?.vad_enabled ?? true),
-                      },
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={opt.title}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+              })
+            }
+          />
 
           <button
             type="button"

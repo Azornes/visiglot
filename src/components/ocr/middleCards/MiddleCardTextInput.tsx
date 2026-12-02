@@ -1,6 +1,7 @@
 import React from 'react';
 import { Radio, Trash2, Sparkles, Clipboard, Edit3 } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
+import { RadioOptionGrid } from '../../common/RadioOptionGrid';
 import type { AppSettings } from '../../../types';
 import { readTextFromClipboard } from '../../../shared-ui';
 
@@ -118,75 +119,36 @@ export const MiddleCardTextInput: React.FC<MiddleCardTextInputProps> = ({
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
         <div className="flex flex-col gap-1.5 min-w-0">
           {/* Translation mode while typing */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  translation: {
-                    ...settings.translation,
-                    text_translation_mode: 'live',
-                  },
-                })
-              }
-              className={`p-1.5 rounded-lg border text-left flex items-start gap-1.5 transition-all cursor-pointer ${
-                isLive
-                  ? 'bg-[var(--accent)]/10 border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-xs'
-                  : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <div
-                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                  isLive ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border-strong)] bg-transparent'
-                }`}
-              >
-                {isLive && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="block text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                  {t('ocr.middleCard.liveAfterPauseTitle', { defaultValue: 'Live (after pause)' })}
-                </span>
-                <span className="block text-[9px] text-[var(--fg-dim)] truncate">
-                  {t('ocr.middleCard.liveAfterPauseDesc', { defaultValue: 'Auto-translate ~600ms after typing' })}
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  translation: {
-                    ...settings.translation,
-                    text_translation_mode: 'manual',
-                  },
-                })
-              }
-              className={`p-1.5 rounded-lg border text-left flex items-start gap-1.5 transition-all cursor-pointer ${
-                !isLive
-                  ? 'bg-[var(--accent)]/10 border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-xs'
-                  : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <div
-                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                  !isLive ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border-strong)] bg-transparent'
-                }`}
-              >
-                {!isLive && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="block text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                  {t('ocr.middleCard.manualRunCtrlEnterTitle', { defaultValue: 'Run only / Ctrl+Enter' })}
-                </span>
-                <span className="block text-[9px] text-[var(--fg-dim)] truncate">
-                  {t('ocr.middleCard.manualRunCtrlEnterDesc', { defaultValue: 'Translate strictly on demand' })}
-                </span>
-              </div>
-            </button>
-          </div>
+          <RadioOptionGrid
+            value={isLive ? 'live' : 'manual'}
+            options={[
+              {
+                value: 'live',
+                title: t('ocr.middleCard.liveAfterPauseTitle', { defaultValue: 'Live (after pause)' }),
+                description: t('ocr.middleCard.liveAfterPauseDesc', {
+                  defaultValue: 'Auto-translate ~600ms after typing',
+                }),
+              },
+              {
+                value: 'manual',
+                title: t('ocr.middleCard.manualRunCtrlEnterTitle', {
+                  defaultValue: 'Run only / Ctrl+Enter',
+                }),
+                description: t('ocr.middleCard.manualRunCtrlEnterDesc', {
+                  defaultValue: 'Translate strictly on demand',
+                }),
+              },
+            ]}
+            onChange={(mode) =>
+              onUpdateSettings({
+                ...settings,
+                translation: {
+                  ...settings.translation,
+                  text_translation_mode: mode,
+                },
+              })
+            }
+          />
 
           {/* Custom glossary / dictionary */}
           <div className="flex flex-col min-w-0">
