@@ -77,17 +77,11 @@ pub fn resolve_engine_models_dir(engine: &str, settings_manager: &SettingsManage
         "capture2text" => &["capture2text_ocr", "capture2text"],
         _ => &[c_engine],
     };
-    for pid in plugin_ids_to_check {
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(*pid) {
-            for key in &["models_dir", "models_path", "model_dir"] {
-                if let Some(s) = map.get(*key).and_then(|v| v.as_str()) {
-                    let trimmed = s.trim();
-                    if !trimmed.is_empty() {
-                        return PathBuf::from(trimmed);
-                    }
-                }
-            }
-        }
+    if let Some(dir) = app_settings.first_plugin_config_str(
+        plugin_ids_to_check,
+        &["models_dir", "models_path", "model_dir"],
+    ) {
+        return PathBuf::from(dir);
     }
 
     // 1. Sprawdź specyficzny katalog w ustawieniach (override użytkownika)
@@ -293,13 +287,8 @@ pub fn resolve_opus_pair(model_id: &str, settings_manager: &SettingsManager) -> 
         return trimmed.to_lowercase();
     }
     let s = settings_manager.get();
-    if let Some(serde_json::Value::Object(map)) = s.plugin_configs.get("opus_mt_translator") {
-        if let Some(val) = map.get("pair").and_then(|v| v.as_str()) {
-            let p = val.trim();
-            if !p.is_empty() {
-                return p.to_lowercase();
-            }
-        }
+    if let Some(pair) = s.first_plugin_config_str(&["opus_mt_translator"], &["pair"]) {
+        return pair.to_lowercase();
     }
     "pl-en".to_string()
 }

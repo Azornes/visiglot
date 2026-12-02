@@ -341,3 +341,31 @@ fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_resolve_engine_models_dir_and_opus_pair_from_plugin_configs() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_plugin_cfg_dir_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
+
+    sm.update(|s| {
+        s.plugin_configs.insert(
+            "whistle_speech".to_string(),
+            serde_json::json!({ "models_path": "D:\\Custom\\Whistle" }),
+        );
+        s.plugin_configs.insert(
+            "opus_mt_translator".to_string(),
+            serde_json::json!({ "pair": " EN-PL " }),
+        );
+    })
+    .unwrap();
+
+    assert_eq!(
+        resolve_engine_models_dir("whistle_stt", &sm),
+        PathBuf::from("D:\\Custom\\Whistle")
+    );
+    assert_eq!(resolve_opus_pair("dynamic_pair", &sm), "en-pl");
+    assert_eq!(resolve_opus_pair("JA-EN", &sm), "ja-en");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

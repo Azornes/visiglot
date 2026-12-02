@@ -73,6 +73,17 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
     }
 }
 
+fn apply_plugin_override(
+    target: &mut String,
+    app_settings: &crate::config::AppSettings,
+    plugin_id: &str,
+    keys: &[&str],
+) {
+    if let Some(val) = app_settings.first_plugin_config_str(&[plugin_id], keys) {
+        *target = val;
+    }
+}
+
 pub struct OcrEngineManager;
 
 impl OcrEngineManager {
@@ -80,83 +91,64 @@ impl OcrEngineManager {
     pub fn effective_ocr_settings(app_settings: &crate::config::AppSettings) -> OcrSettings {
         let mut ocr = app_settings.ocr.clone();
 
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("pp_ocrv6") {
-            if let Some(tier) = map.get("tier").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                ocr.pp_ocrv6_tier = ocr_translator_sdk::normalize_ppocrv6_tier(tier).to_string();
-            }
-            if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                ocr.pp_ocrv6_device = dev.to_string();
-            }
-            for key in &["models_dir", "models_path", "model_dir"] {
-                if let Some(dir) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.pp_ocrv6_models_dir = dir.to_string();
-                    break;
-                }
-            }
+        if let Some(tier) = app_settings.first_plugin_config_str(&["pp_ocrv6"], &["tier"]) {
+            ocr.pp_ocrv6_tier = ocr_translator_sdk::normalize_ppocrv6_tier(&tier).to_string();
         }
+        apply_plugin_override(&mut ocr.pp_ocrv6_device, app_settings, "pp_ocrv6", &["device"]);
+        apply_plugin_override(
+            &mut ocr.pp_ocrv6_models_dir,
+            app_settings,
+            "pp_ocrv6",
+            &["models_dir", "models_path", "model_dir"],
+        );
 
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("rapid_ocr") {
-            if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                ocr.rapid_ocr_device = dev.to_string();
-            }
-            for key in &["models_dir", "models_path", "model_dir"] {
-                if let Some(dir) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.rapid_ocr_models_dir = dir.to_string();
-                    break;
-                }
-            }
-        }
+        apply_plugin_override(&mut ocr.rapid_ocr_device, app_settings, "rapid_ocr", &["device"]);
+        apply_plugin_override(
+            &mut ocr.rapid_ocr_models_dir,
+            app_settings,
+            "rapid_ocr",
+            &["models_dir", "models_path", "model_dir"],
+        );
 
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("pp_doclayout") {
-            if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                ocr.pp_doclayout_device = dev.to_string();
-            }
-            for key in &["model_path", "pp_doclayout_model_path", "models_dir"] {
-                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.pp_doclayout_model_path = p.to_string();
-                    break;
-                }
-            }
-        }
+        apply_plugin_override(&mut ocr.pp_doclayout_device, app_settings, "pp_doclayout", &["device"]);
+        apply_plugin_override(
+            &mut ocr.pp_doclayout_model_path,
+            app_settings,
+            "pp_doclayout",
+            &["model_path", "pp_doclayout_model_path", "models_dir"],
+        );
 
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("one_ocr") {
-            for key in &["models_dir", "models_path", "model_dir", "one_ocr_models_dir"] {
-                if let Some(dir) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.one_ocr_models_dir = dir.to_string();
-                    break;
-                }
-            }
-            for key in &["dll_path", "one_ocr_dll_path"] {
-                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.one_ocr_dll_path = p.to_string();
-                    break;
-                }
-            }
-            for key in &["model_path", "one_ocr_model_path"] {
-                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.one_ocr_model_path = p.to_string();
-                    break;
-                }
-            }
-        }
+        apply_plugin_override(
+            &mut ocr.one_ocr_models_dir,
+            app_settings,
+            "one_ocr",
+            &["models_dir", "models_path", "model_dir", "one_ocr_models_dir"],
+        );
+        apply_plugin_override(
+            &mut ocr.one_ocr_dll_path,
+            app_settings,
+            "one_ocr",
+            &["dll_path", "one_ocr_dll_path"],
+        );
+        apply_plugin_override(
+            &mut ocr.one_ocr_model_path,
+            app_settings,
+            "one_ocr",
+            &["model_path", "one_ocr_model_path"],
+        );
 
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("capture2text_ocr") {
-            for key in &["executable_path", "exe_path", "capture2text_exe_path"] {
-                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.capture2text_exe_path = p.to_string();
-                    break;
-                }
-            }
-        }
-
-        if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("tesseract_ocr") {
-            for key in &["executable_path", "exe_path", "tesseract_exe_path"] {
-                if let Some(p) = map.get(*key).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                    ocr.tesseract_exe_path = p.to_string();
-                    break;
-                }
-            }
-        }
+        apply_plugin_override(
+            &mut ocr.capture2text_exe_path,
+            app_settings,
+            "capture2text_ocr",
+            &["executable_path", "exe_path", "capture2text_exe_path"],
+        );
+        apply_plugin_override(
+            &mut ocr.tesseract_exe_path,
+            app_settings,
+            "tesseract_ocr",
+            &["executable_path", "exe_path", "tesseract_exe_path"],
+        );
 
         let global_dir = app_settings.global_models_dir.trim();
         if !global_dir.is_empty() {
@@ -592,6 +584,36 @@ mod tests {
         let resolved = OcrEngineManager::effective_ocr_settings(&app_settings);
         assert_eq!(resolved.capture2text_exe_path, "C:\\Tools\\Capture2Text_CLI.exe");
         assert_eq!(resolved.tesseract_exe_path, "C:\\Tools\\tesseract.exe");
+    }
+
+    #[test]
+    fn test_effective_ocr_settings_resolves_rapid_doclayout_and_one_ocr_plugin_configs() {
+        let mut app_settings = crate::config::AppSettings::default();
+        app_settings.plugin_configs.insert(
+            "rapid_ocr".to_string(),
+            serde_json::json!({ "device": "cuda", "models_path": "D:\\Models\\Rapid" }),
+        );
+        app_settings.plugin_configs.insert(
+            "pp_doclayout".to_string(),
+            serde_json::json!({ "device": "directml", "pp_doclayout_model_path": "D:\\Models\\doclayout.onnx" }),
+        );
+        app_settings.plugin_configs.insert(
+            "one_ocr".to_string(),
+            serde_json::json!({
+                "one_ocr_models_dir": "D:\\OneOcr",
+                "dll_path": "D:\\OneOcr\\oneocr.dll",
+                "one_ocr_model_path": "D:\\OneOcr\\oneocr.onemodel"
+            }),
+        );
+
+        let resolved = OcrEngineManager::effective_ocr_settings(&app_settings);
+        assert_eq!(resolved.rapid_ocr_device, "cuda");
+        assert_eq!(resolved.rapid_ocr_models_dir, "D:\\Models\\Rapid");
+        assert_eq!(resolved.pp_doclayout_device, "directml");
+        assert_eq!(resolved.pp_doclayout_model_path, "D:\\Models\\doclayout.onnx");
+        assert_eq!(resolved.one_ocr_models_dir, "D:\\OneOcr");
+        assert_eq!(resolved.one_ocr_dll_path, "D:\\OneOcr\\oneocr.dll");
+        assert_eq!(resolved.one_ocr_model_path, "D:\\OneOcr\\oneocr.onemodel");
     }
 
     #[test]
