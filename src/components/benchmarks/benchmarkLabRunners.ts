@@ -332,35 +332,4 @@ export async function runTranslatorPackBenchmark<TRes>(
   });
 }
 
-export interface TextUploadFileLike {
-  name: string;
-}
 
-export interface TextUploadReaderLike {
-  result: string | ArrayBuffer | null;
-  onload: (() => void) | null;
-  readAsText: (file: File) => void;
-}
-
-export interface ReadTextUploadFileParams {
-  event: { target: { files: ArrayLike<File> | null; value: string } };
-  onLoaded: (text: string, file: TextUploadFileLike) => void;
-  createReader?: () => TextUploadReaderLike;
-}
-
-/**
- * Reads the first selected file from an input change event as UTF-8 text,
- * clears `event.target.value` for re-selection, and forwards the contents.
- */
-export function readTextUploadFile(params: ReadTextUploadFileParams): boolean {
-  const { event, onLoaded, createReader = () => new FileReader() } = params;
-  const file = event.target.files?.[0];
-  if (!file) return false;
-  const reader = createReader();
-  reader.onload = () => {
-    onLoaded(String(reader.result || ''), file);
-  };
-  reader.readAsText(file);
-  event.target.value = '';
-  return true;
-}

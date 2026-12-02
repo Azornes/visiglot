@@ -24,7 +24,7 @@ import {
   previewGlossaryImport,
   type GlossaryMergeMode,
 } from '../../../utils/glossary';
-import { downloadTextFile } from '../../../utils/download';
+import { downloadTextFile, readTextUploadFile } from '../../../utils/download';
 
 export interface GlossaryManagerSectionProps {
   enabled: boolean;
@@ -133,17 +133,14 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
   };
 
   const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImportText(reader.result);
+    readTextUploadFile({
+      event: e,
+      encoding: 'utf-8',
+      onLoaded: (text) => {
+        setImportText(text);
         setShowImportBox(true);
-      }
-    };
-    reader.readAsText(file, 'utf-8');
-    e.target.value = '';
+      },
+    });
   };
 
   const handleExportTsv = () => {

@@ -3,7 +3,6 @@ import test from 'node:test';
 import { VISUAL_BENCHMARK_SCENES } from '../../services/benchmarkEngine.ts';
 import {
   OCR_STABILITY_PERTURBATIONS,
-  readTextUploadFile,
   runManagedLabTask,
   runOcrFrameStabilityCheck,
   runTranslatorPackBenchmark,
@@ -222,47 +221,4 @@ test('runTranslatorPackBenchmark executes translation, saves evaluation, and not
   assert.equal(synced, true);
   assert.equal(chimed, true);
   assert.deepEqual(toasts, [['Score 99', 'success']]);
-});
-
-test('readTextUploadFile reads selected file content, invokes callback, and resets input value', () => {
-  const emptyHandled = readTextUploadFile({
-    event: { target: { files: [], value: 'keep' } },
-    onLoaded: () => {
-      throw new Error('Should not run on empty files');
-    },
-  });
-  assert.equal(emptyHandled, false);
-
-  let loadedText = '';
-  let loadedName = '';
-  const event = {
-    target: {
-      files: [{ name: 'snapshot.json' } as File],
-      value: 'C:\\fakepath\\snapshot.json',
-    },
-  };
-
-  const handled = readTextUploadFile({
-    event,
-    createReader: () => {
-      const fake = {
-        result: null as string | null,
-        onload: null as (() => void) | null,
-        readAsText() {
-          fake.result = '{"ok":true}';
-          fake.onload?.();
-        },
-      };
-      return fake;
-    },
-    onLoaded: (text, file) => {
-      loadedText = text;
-      loadedName = file.name;
-    },
-  });
-
-  assert.equal(handled, true);
-  assert.equal(event.target.value, '');
-  assert.equal(loadedText, '{"ok":true}');
-  assert.equal(loadedName, 'snapshot.json');
 });

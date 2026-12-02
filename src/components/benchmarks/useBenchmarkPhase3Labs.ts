@@ -3,6 +3,7 @@ import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { downloadTextFile, soundEffects, writeTextToClipboard } from '../../shared-ui';
 import { stripDataUrlPrefix } from '../../utils/imageClipboard';
+import { readTextUploadFile } from '../../utils/download';
 import {
   applyAndAuditBlockPixelInpaint,
   renderSceneSourceToBase64Png,
@@ -13,7 +14,6 @@ import {
 } from '../../services/sceneCanvasRenderer';
 import { matchOcrLinesToBlocks } from '../../services/benchmarkMetrics';
 import {
-  readTextUploadFile,
   runManagedLabTask,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
