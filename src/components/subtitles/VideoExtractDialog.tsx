@@ -4,7 +4,7 @@ import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { SubtitleTrackInfo, SubtitleEntry } from '../../types';
-import { extractFileNameFromPath } from '../../services/subtitleOperations';
+import { extractFileNameFromPath, isGraphicSubtitleCodec } from '../../services/subtitleOperations';
 import { logger } from '../../services/logger';
 
 interface VideoExtractDialogProps {
@@ -51,11 +51,7 @@ export const VideoExtractDialog = ({
       }
 
       currentPreviewTargetRef.current = trackIdx;
-      const codecLower = track.codec_name.toLowerCase();
-      const isGraphic =
-        codecLower.includes('pgs') ||
-        codecLower.includes('dvd') ||
-        codecLower.includes('vob');
+      const isGraphic = isGraphicSubtitleCodec(track.codec_name);
 
       if (isGraphic) {
         const data: TrackPreviewData = {
@@ -115,11 +111,7 @@ export const VideoExtractDialog = ({
         setTracks(result);
         if (result.length === 1) {
           const firstTrack = result[0];
-          const codecLower = (firstTrack.codec_name || '').toLowerCase();
-          const isGraphic =
-            codecLower.includes('pgs') ||
-            codecLower.includes('dvd') ||
-            codecLower.includes('vob');
+          const isGraphic = isGraphicSubtitleCodec(firstTrack.codec_name);
 
           if (!isGraphic) {
             setIsExtracting(true);
@@ -232,11 +224,7 @@ export const VideoExtractDialog = ({
   );
 
   const handleTrackDoubleClick = (track: SubtitleTrackInfo) => {
-    const isGraphic =
-      track.codec_name.toLowerCase().includes('pgs') ||
-      track.codec_name.toLowerCase().includes('dvd') ||
-      track.codec_name.toLowerCase().includes('vob');
-    if (isGraphic) return;
+    if (isGraphicSubtitleCodec(track.codec_name)) return;
     void handleExtract(track.track_index);
   };
 

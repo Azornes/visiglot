@@ -16,6 +16,10 @@ import {
   buildSubtitlePrompt,
   resolveSuggestedExportPath,
   alignSubtitleSequences,
+  isGraphicSubtitleCodec,
+  normalizeSecondaryScalePercent,
+  normalizeSecondaryAlphaPercent,
+  mergeSubtitleChunkTranslations,
 } from './subtitleOperations.ts';
 
 function createDummyEntries(): SubtitleEntry[] {
@@ -441,6 +445,47 @@ test('alignSubtitleSequences handles large 600-line batches quickly and finds sk
     assert.equal(result.alignedTranslations[idx], '');
   }
   assert.ok(elapsedMs < 250, `Expected 600-line alignment under 250ms, took ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('isGraphicSubtitleCodec identifies bitmap subtitle tracks accurately', () => {
+  assert.equal(isGraphicSubtitleCodec('hdmv_pgs_subtitle'), true);
+  assert.equal(isGraphicSubtitleCodec('DVD_SUBTITLE'), true);
+  assert.equal(isGraphicSubtitleCodec('vobsub'), true);
+  assert.equal(isGraphicSubtitleCodec('subrip'), false);
+  assert.equal(isGraphicSubtitleCodec('ass'), false);
+  assert.equal(isGraphicSubtitleCodec(undefined), false);
+  assert.equal(isGraphicSubtitleCodec(null), false);
+});
+
+test('normalizeSecondaryScalePercent and normalizeSecondaryAlphaPercent normalize legacy fractions and clamp bounds', () => {
+  assert.equal(normalizeSecondaryScalePercent(0.85), 85);
+  assert.equal(normalizeSecondaryScalePercent(0.25), 40);
+  assert.equal(normalizeSecondaryScalePercent(95), 95);
+  assert.equal(normalizeSecondaryScalePercent(200), 120);
+  assert.equal(normalizeSecondaryScalePercent(undefined), 80);
+
+  assert.equal(normalizeSecondaryAlphaPercent(0.75), 75);
+  assert.equal(normalizeSecondaryAlphaPercent(0), 0);
+  assert.equal(normalizeSecondaryAlphaPercent(45), 45);
+  assert.equal(normalizeSecondaryAlphaPercent(120), 90);
+  assert.equal(normalizeSecondaryAlphaPercent(undefined), 50);
+});
+
+test('mergeSubtitleChunkTranslations merges chunk outputs and honors markEmptyAsTranslated', () => {
+  const entries = createDummyEntries();
+  const chunk = [entries[1], entries[3]];
+
+  const interactive = mergeSubtitleChunkTranslations(entries, chunk, ['Updated 2', '   ']);
+  assert.equal(interactive[0].translated_text, 'Line 1 trans');
+  assert.equal(interactive[1].translated_text, 'Updated 2');
+  assert.equal(interactive[1].is_translated, true);
+  assert.equal(interactive[3].translated_text, '   ');
+  assert.equal(interactive[3].is_translated, false);
+
+  const queued = mergeSubtitleChunkTranslations(entries, chunk, ['Updated 2', ''], {
+    markEmptyAsTranslated: true,
+  });
+  assert.equal(queued[3].is_translated, true);
 });
 
 
