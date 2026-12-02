@@ -2,8 +2,6 @@ import React, { Fragment } from 'react';
 import {
   ArrowRightLeft,
   Clipboard,
-  Eye,
-  EyeOff,
   Gamepad2,
   Mic,
   MicOff,
@@ -19,7 +17,8 @@ import { useTranslation } from '../../i18n';
 import { formatShortcutForDisplay } from '../../shared-ui';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
-import { EngineIcon } from '../common/EngineIcons';
+import { EngineModeHeaderControls, SelectedEnginePills } from './EnginePoolControls';
+import { resolveSelectedEnginePillItems } from './enginePoolHelpers';
 import type { OcrInputMode } from './OcrSourceCard';
 
 export interface OcrProviderCardProps {
@@ -89,66 +88,24 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
           <h3>{t('ocr.providerAndLanguagesTitle')}</h3>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {/* Filter Button: Only Configured / All */}
-          <button
-            type="button"
-            onClick={onToggleHideUnreadyTranslation}
-            className={`px-1.5 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1 transition-all cursor-pointer ${
-              hideUnreadyTranslation
-                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35 shadow-xs'
-                : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
-            }`}
-            title={
-              hideUnreadyTranslation
-                ? t('ocr.hiddenTranslatorsTooltip', { count: hiddenTranslationCount })
-                : t('ocr.hideUnreadyTranslatorsTooltip')
-            }
-          >
-            {hideUnreadyTranslation ? <EyeOff size={11} /> : <Eye size={11} />}
-            <span>{hideUnreadyTranslation ? t('ocr.filterReady') : t('ocr.filterAll')}</span>
-            {hideUnreadyTranslation && hiddenTranslationCount > 0 && (
-              <span className="px-1 py-0 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-bold">
-                -{hiddenTranslationCount}
-              </span>
-            )}
-          </button>
-
-          {/* Segmented Mode Switch: Single vs Multi-Engine */}
-          <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[11px]">
-            <button
-              type="button"
-              data-testid="ocr-translation-mode-single"
-              onClick={() => onSetIsMultiEngine(false)}
-              className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
-                !isMultiEngine
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-              title={t('ocr.singleTranslatorModeTooltip')}
-            >
-              <span>{t('ocr.modeSingle')}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="ocr-translation-mode-multi"
-              onClick={() => onSetIsMultiEngine(true)}
-              className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
-                isMultiEngine
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-              title={t('ocr.multiTranslatorModeTooltip')}
-            >
-              <span>{t('ocr.modeMulti')}</span>
-              {isMultiEngine && (
-                <span className="px-1 py-0 rounded-full bg-white/20 text-[9px]">
-                  {selectedMultiProviders.length}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
+        <EngineModeHeaderControls
+          hideUnready={hideUnreadyTranslation}
+          hiddenCount={hiddenTranslationCount}
+          onToggleHideUnready={onToggleHideUnreadyTranslation}
+          readyFilterLabel={t('ocr.filterReady')}
+          allFilterLabel={t('ocr.filterAll')}
+          hiddenTooltip={t('ocr.hiddenTranslatorsTooltip', { count: hiddenTranslationCount })}
+          showAllTooltip={t('ocr.hideUnreadyTranslatorsTooltip')}
+          isMulti={isMultiEngine}
+          selectedCount={selectedMultiProviders.length}
+          onSetMulti={onSetIsMultiEngine}
+          singleLabel={t('ocr.modeSingle')}
+          multiLabel={t('ocr.modeMulti')}
+          singleTooltip={t('ocr.singleTranslatorModeTooltip')}
+          multiTooltip={t('ocr.multiTranslatorModeTooltip')}
+          singleTestId="ocr-translation-mode-single"
+          multiTestId="ocr-translation-mode-multi"
+        />
       </div>
 
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
@@ -179,40 +136,19 @@ export const OcrProviderCard: React.FC<OcrProviderCardProps> = React.memo(({
               variant="card-tile"
             />
 
-            {/* Multi-Engine Selected Quick Pills */}
-            {isMultiEngine && selectedMultiProviders.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">
-                  {t('ocr.activeListLabel')}
-                </span>
-                {selectedMultiProviders.map((pid) => {
-                  const allOpts = translationGroups.flatMap((g) => g.options);
-                  const opt = allOpts.find((o) => o.value === pid);
-                  const name = opt?.label || pid.replace(/^dynamic:/, '');
-                  return (
-                    <span
-                      key={pid}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[10.5px] font-medium text-[var(--fg-heading)]"
-                    >
-                      <EngineIcon id={opt?.iconId || pid} size={11} />
-                      <span className="truncate max-w-[120px]">{name}</span>
-                      {selectedMultiProviders.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSetSelectedMultiProviders((prev) => prev.filter((p) => p !== pid));
-                          }}
-                          className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ml-0.5 text-xs leading-none font-bold"
-                          title={t('ocr.removeFromTranslatorPool')}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
-                  );
+            {isMultiEngine && (
+              <SelectedEnginePills
+                items={resolveSelectedEnginePillItems({
+                  selectedIds: selectedMultiProviders,
+                  groups: translationGroups,
+                  fallbackLabel: (pid) => pid.replace(/^dynamic:/, ''),
                 })}
-              </div>
+                activeListLabel={t('ocr.activeListLabel')}
+                removeTitle={t('ocr.removeFromTranslatorPool')}
+                onRemove={(pid) =>
+                  onSetSelectedMultiProviders((prev) => prev.filter((p) => p !== pid))
+                }
+              />
             )}
           </div>
 
