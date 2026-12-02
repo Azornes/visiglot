@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clipboard, Check, Zap, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
+import { RadioOptionGrid } from '../../common/RadioOptionGrid';
 import type { AppSettings } from '../../../types';
 
 export interface MiddleCardClipboardProps {
@@ -90,77 +91,35 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
         <div className="flex flex-col gap-1.5 min-w-0">
           {/* Windows clipboard reaction mode */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  translation: {
-                    ...settings.translation,
-                    clipboard_reaction_mode: 'auto',
-                    clipboard_watcher_auto_translate: true,
-                  },
-                })
-              }
-              className={`p-1.5 rounded-lg border text-left flex items-start gap-1.5 transition-all cursor-pointer ${
-                isAuto
-                  ? 'bg-[var(--accent)]/10 border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-xs'
-                  : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <div
-                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                  isAuto ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border-strong)] bg-transparent'
-                }`}
-              >
-                {isAuto && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="block text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                  {t('ocr.middleCard.clipboardAutoTitle', { defaultValue: 'Automatic (Ctrl+C)' })}
-                </span>
-                <span className="block text-[9px] text-[var(--fg-dim)] truncate">
-                  {t('ocr.middleCard.clipboardAutoDesc', { defaultValue: 'Translate immediately after copying' })}
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  translation: {
-                    ...settings.translation,
-                    clipboard_reaction_mode: 'hotkey',
-                    clipboard_watcher_auto_translate: false,
-                  },
-                })
-              }
-              className={`p-1.5 rounded-lg border text-left flex items-start gap-1.5 transition-all cursor-pointer ${
-                !isAuto
-                  ? 'bg-[var(--accent)]/10 border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-xs'
-                  : 'bg-[var(--bg)] border-[var(--border)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <div
-                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                  !isAuto ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border-strong)] bg-transparent'
-                }`}
-              >
-                {!isAuto && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="block text-[11px] font-semibold text-[var(--fg-heading)] truncate">
-                  {t('ocr.middleCard.clipboardHotkeyTitle', { defaultValue: 'Hotkey only' })}
-                </span>
-                <span className="block text-[9px] text-[var(--fg-dim)] truncate">
-                  {t('ocr.middleCard.clipboardHotkeyDesc', { defaultValue: 'Waits for shortcut trigger' })}
-                </span>
-              </div>
-            </button>
-          </div>
+          <RadioOptionGrid
+            value={isAuto ? 'auto' : 'hotkey'}
+            options={[
+              {
+                value: 'auto',
+                title: t('ocr.middleCard.clipboardAutoTitle', { defaultValue: 'Automatic (Ctrl+C)' }),
+                description: t('ocr.middleCard.clipboardAutoDesc', {
+                  defaultValue: 'Translate immediately after copying',
+                }),
+              },
+              {
+                value: 'hotkey',
+                title: t('ocr.middleCard.clipboardHotkeyTitle', { defaultValue: 'Hotkey only' }),
+                description: t('ocr.middleCard.clipboardHotkeyDesc', {
+                  defaultValue: 'Waits for shortcut trigger',
+                }),
+              },
+            ]}
+            onChange={(mode) =>
+              onUpdateSettings({
+                ...settings,
+                translation: {
+                  ...settings.translation,
+                  clipboard_reaction_mode: mode,
+                  clipboard_watcher_auto_translate: mode === 'auto',
+                },
+              })
+            }
+          />
 
           {/* Text clean rule + Ignore links/code */}
           <div className="flex items-center gap-1.5 min-w-0">

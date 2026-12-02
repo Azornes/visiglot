@@ -1,6 +1,7 @@
 import React from 'react';
 import { Gamepad2, Search, RefreshCw, Unlink, ScrollText, Check, Sliders } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
+import { SegmentedToggle } from '../../common/SegmentedToggle';
 import type { AppSettings, HookProcessInfo, HookStatus } from '../../../types';
 
 export interface MiddleCardGameHookProps {
@@ -189,52 +190,35 @@ export const MiddleCardGameHook: React.FC<MiddleCardGameHookProps> = ({
             </div>
 
             {/* Auto / Manual toggle */}
-            <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0">
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    translation: {
-                      ...settings.translation,
-                      hook_thread_mode: 'auto',
-                    },
-                  })
-                }
-                className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                  hookThreadMode === 'auto'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('ocr.middleCard.autoThreadTooltip', {
-                  defaultValue: 'Automatically detect active dialogue text thread',
-                })}
-              >
-                Auto
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    translation: {
-                      ...settings.translation,
-                      hook_thread_mode: 'manual',
-                    },
-                  })
-                }
-                className={`px-2 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                  hookThreadMode === 'manual'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('ocr.middleCard.manualThreadTooltip', {
-                  defaultValue: 'Lock capture to the selected thread from the list',
-                })}
-              >
-                {t('ocr.middleCard.manualLabel', { defaultValue: 'Manual' })}
-              </button>
-            </div>
+            <SegmentedToggle
+              value={hookThreadMode}
+              className="shrink-0"
+              options={[
+                {
+                  value: 'auto',
+                  label: 'Auto',
+                  title: t('ocr.middleCard.autoThreadTooltip', {
+                    defaultValue: 'Automatically detect active dialogue text thread',
+                  }),
+                },
+                {
+                  value: 'manual',
+                  label: t('ocr.middleCard.manualLabel', { defaultValue: 'Manual' }),
+                  title: t('ocr.middleCard.manualThreadTooltip', {
+                    defaultValue: 'Lock capture to the selected thread from the list',
+                  }),
+                },
+              ]}
+              onChange={(mode) =>
+                onUpdateSettings({
+                  ...settings,
+                  translation: {
+                    ...settings.translation,
+                    hook_thread_mode: mode,
+                  },
+                })
+              }
+            />
           </div>
 
           {/* Live Sentence Preview */}
@@ -297,34 +281,27 @@ export const MiddleCardGameHook: React.FC<MiddleCardGameHookProps> = ({
           </button>
 
           {/* Delay selector */}
-          <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10px]">
-            {([50, 100, 250] as const).map((ms) => (
-              <button
-                key={ms}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    ...settings,
-                    translation: {
-                      ...settings.translation,
-                      hook_delay_ms: ms,
-                    },
-                  })
-                }
-                className={`px-1.5 py-0.5 rounded font-medium transition-all cursor-pointer ${
-                  hookDelayMs === ms
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-                title={t('ocr.middleCard.hookDelayTooltip', {
-                  ms,
-                  defaultValue: `Text capture delay: ${ms}ms`,
-                })}
-              >
-                {ms}ms
-              </button>
-            ))}
-          </div>
+          <SegmentedToggle
+            size="xs"
+            value={hookDelayMs}
+            options={([50, 100, 250] as const).map((ms) => ({
+              value: ms,
+              label: `${ms}ms`,
+              title: t('ocr.middleCard.hookDelayTooltip', {
+                ms,
+                defaultValue: `Text capture delay: ${ms}ms`,
+              }),
+            }))}
+            onChange={(ms) =>
+              onUpdateSettings({
+                ...settings,
+                translation: {
+                  ...settings.translation,
+                  hook_delay_ms: ms,
+                },
+              })
+            }
+          />
 
           {/* Search threads button */}
           <button

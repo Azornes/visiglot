@@ -3,6 +3,7 @@ import { Layers, Crop, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import type { AppSettings } from '../../../types';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
+import { SegmentedToggle } from '../../common/SegmentedToggle';
 import { EngineModeHeaderControls, SelectedEnginePills } from '../EnginePoolControls';
 import { resolveSelectedEnginePillItems } from '../enginePoolHelpers';
 import { getOcrDisplayName, canonicalizeOcrId } from '../../../utils/engineCategories';
@@ -169,34 +170,20 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
           <Crop size={13} color="var(--accent)" />
           <span>{t('ocr.roiAreaLabel')}</span>
         </div>
-        <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px]">
-          {(
-            [
-              { mode: 'off', label: t('ocr.roiModeSelect'), title: t('ocr.roiModeSelectTooltip') },
-              { mode: 'on', label: t('ocr.roiModeSaveNew'), title: t('ocr.roiModeSaveNewTooltip') },
-              { mode: 'saved', label: t('ocr.roiModeUseSaved'), title: t('ocr.roiModeUseSavedTooltip') },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.mode}
-              type="button"
-              title={item.title}
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  ocr: { ...settings.ocr, last_ocr_area_mode: item.mode },
-                })
-              }
-              className={`px-2 py-0.5 rounded text-[10.5px] transition-all font-medium ${
-                settings.ocr.last_ocr_area_mode === item.mode
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedToggle
+          value={settings.ocr.last_ocr_area_mode}
+          options={[
+            { value: 'off', label: t('ocr.roiModeSelect'), title: t('ocr.roiModeSelectTooltip') },
+            { value: 'on', label: t('ocr.roiModeSaveNew'), title: t('ocr.roiModeSaveNewTooltip') },
+            { value: 'saved', label: t('ocr.roiModeUseSaved'), title: t('ocr.roiModeUseSavedTooltip') },
+          ]}
+          onChange={(mode) =>
+            onUpdateSettings({
+              ...settings,
+              ocr: { ...settings.ocr, last_ocr_area_mode: mode },
+            })
+          }
+        />
       </div>
     </div>
   );
