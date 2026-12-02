@@ -1,4 +1,4 @@
-import type { GlossaryEntry } from '../types/index.ts';
+import type { AppSettings, GlossaryEntry } from '../types/index.ts';
 import { normalizeOptionalLanguageCode } from './languages.ts';
 import { escapeCsvCell, escapeRegExp } from './textFormat.ts';
 
@@ -408,6 +408,32 @@ export function upsertGlossaryEntry(
     entries: [newEntry, ...list],
     entry: newEntry,
     updated: false,
+  };
+}
+
+export interface ApplyGlossarySettingsResult extends UpsertGlossaryResult {
+  settings: AppSettings;
+}
+
+/**
+ * Upserts a quick glossary draft into AppSettings and ensures glossary_enabled is true.
+ */
+export function applyGlossaryUpsertToSettings(
+  settings: AppSettings,
+  draft: QuickGlossaryDraft
+): ApplyGlossarySettingsResult | null {
+  const result = upsertGlossaryEntry(settings.translation.glossary_entries, draft);
+  if (!result) return null;
+  return {
+    ...result,
+    settings: {
+      ...settings,
+      translation: {
+        ...settings.translation,
+        glossary_enabled: true,
+        glossary_entries: result.entries,
+      },
+    },
   };
 }
 

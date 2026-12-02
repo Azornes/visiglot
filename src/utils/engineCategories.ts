@@ -118,6 +118,35 @@ export function isTranslationProviderReady(
   return true;
 }
 
+export interface QuickTranslatorOption {
+  id: string;
+  label: string;
+}
+
+export interface BuildQuickTranslatorOptionsConfig {
+  openAiLabel?: string;
+}
+
+/**
+ * Builds built-in and enabled non-template dynamic translator options for quick selectors and chip bars.
+ */
+export function buildQuickTranslatorOptions(
+  dynamicTranslators: readonly DynamicExtensionInfo[] = [],
+  config: BuildQuickTranslatorOptionsConfig = {}
+): { builtIn: QuickTranslatorOption[]; dynamic: QuickTranslatorOption[] } {
+  const { openAiLabel = 'OpenAI' } = config;
+  return {
+    builtIn: [
+      { id: 'GoogleFree', label: 'Google Free' },
+      { id: 'DeepL', label: 'DeepL' },
+      { id: 'OpenAI', label: openAiLabel },
+    ],
+    dynamic: dynamicTranslators
+      .filter((d) => d.enabled && !d.id.toLowerCase().includes('template'))
+      .map((d) => ({ id: `dynamic:${d.id}`, label: d.name })),
+  };
+}
+
 export interface BuildTranslationGroupsOptions {
   dynamicTranslators?: DynamicExtensionInfo[];
   nativePlugins?: NativePluginInfo[];

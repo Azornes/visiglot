@@ -53,7 +53,7 @@ import {
   ignoreCleanupCandidate,
   type CleanupCandidate,
 } from '../../services/subtitleCleanup';
-import { upsertGlossaryEntry } from '../../utils/glossary';
+import { applyGlossaryUpsertToSettings } from '../../utils/glossary';
 import { translationMemory, computeGlossaryFingerprint } from '../../utils/translationMemory';
 import {
   createSubtitleUndoState,
@@ -1317,21 +1317,14 @@ export const SubtitleView = memo(({
 
   const handleAddDiscoveredGlossary = useCallback(
     (source: string, target: string) => {
-      const result = upsertGlossaryEntry(settings.translation.glossary_entries, {
+      const result = applyGlossaryUpsertToSettings(settings, {
         source,
         target,
         source_lang: settings.translation.source_language,
         target_lang: settings.translation.target_language,
       });
       if (!result) return;
-      onUpdateSettings({
-        ...settings,
-        translation: {
-          ...settings.translation,
-          glossary_enabled: true,
-          glossary_entries: result.entries,
-        },
-      });
+      onUpdateSettings(result.settings);
       setStatusMessage(
         t('subtitles.glossaryCandidateAddedStatus', { source, target })
       );

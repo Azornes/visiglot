@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { GlossaryEntry } from '../types/index.ts';
+import type { AppSettings, GlossaryEntry } from '../types/index.ts';
 import {
   filterActiveGlossaryEntries,
   buildGlossaryPromptInstruction,
@@ -18,6 +18,7 @@ import {
   mergeGlossaryImport,
   sanitizeGlossaryEntries,
   upsertGlossaryEntry,
+  applyGlossaryUpsertToSettings,
 } from './glossary.ts';
 
 const SAMPLE_ENTRIES: GlossaryEntry[] = [
@@ -350,5 +351,32 @@ test('glossary language normalization handles Deutsch, BCP-47/underscore subtags
   ]);
   assert.equal(preview.identicalCount, 1);
   assert.equal(preview.newCount, 0);
+});
+
+test('applyGlossaryUpsertToSettings enables glossary and immutably updates glossary_entries', () => {
+  const mockSettings = {
+    translation: {
+      glossary_enabled: false,
+      glossary_entries: SAMPLE_ENTRIES,
+      source_language: 'en',
+      target_language: 'pl',
+    },
+  } as unknown as AppSettings;
+
+  const invalid = applyGlossaryUpsertToSettings(mockSettings, { source: '   ', target: 'x' });
+  assert.equal(invalid, null);
+
+  const added = applyGlossaryUpsertToSettings(mockSettings, {
+    source: 'Mana Core',
+    target: 'Rdzeń Many',
+    source_lang: 'en',
+    target_lang: 'pl',
+  });
+  assert.ok(added);
+  assert.equal(added.updated, false);
+  assert.equal(added.settings.translation.glossary_enabled, true);
+  assert.equal(added.settings.translation.glossary_entries.length, SAMPLE_ENTRIES.length + 1);
+  assert.equal(mockSettings.translation.glossary_enabled, false);
+  assert.equal(mockSettings.translation.glossary_entries.length, SAMPLE_ENTRIES.length);
 });
 
