@@ -5,7 +5,6 @@ import { speakText, cancelSpeech, getWebSpeechVoices } from '../../../utils/spee
 import { useModelDownloader } from '../../../hooks/useModelDownloader';
 import {
   type AudioInputDevice,
-  isWebSpeechSupported,
   checkEdgeModelStatus,
   installEdgeSpeechModel,
   type EdgeModelStatus,
@@ -13,13 +12,8 @@ import {
 } from '../../../utils/audioRecorder';
 import {
   createAppMicLevelTester,
-  createAppSttCaptureController,
   loadAppAudioInputDevices,
 } from '../../../utils/audioCaptureRuntime';
-import {
-  isBrowserWebSpeechProvider,
-  isChromeSpeechProvider,
-} from '../../../utils/audioCaptureSession';
 import { normalizeSearchText, soundEffects } from '../../../shared-ui';
 import {
   getPluginFieldValue,
@@ -27,20 +21,14 @@ import {
   normalizePluginId,
 } from '../../../utils/pluginSchemas';
 import { logger } from '../../../services/logger';
-
-export interface SettingsAudioFeedback {
-  type: 'success' | 'error' | 'info';
-  title: string;
-  message: string;
-  action?: {
-    label: string;
-    onClick: () => void;
-  };
-  secondaryAction?: {
-    label: string;
-    onClick: () => void;
-  };
-}
+import {
+  createTtsAudioPlayer,
+  executeSynthesizedTtsTest,
+  isWebSpeechTtsProvider,
+  runWebSpeechTtsTest,
+  type TestFeedbackState,
+} from '../engineTestHelpers';
+import { useSttCaptureTest } from './useSttCaptureTest';
 
 export interface UseSettingsAudioTtsOptions {
   formData: AppSettings;
@@ -66,11 +54,7 @@ export function useSettingsAudioTts({
   const micTesterRef = useRef<ReturnType<typeof createAppMicLevelTester> | null>(null);
 
   // STT test state
-  const [isTestingStt, setIsTestingStt] = useState(false);
-  const [sttTestSeconds, setSttTestSeconds] = useState(0);
-  const sttControllerRef = useRef<ReturnType<typeof createAppSttCaptureController> | null>(null);
-  const sttTimerRef = useRef<number | null>(null);
-  const [sttFeedback, setSttFeedback] = useState<SettingsAudioFeedback | null>(null);
+  const [sttFeedback, setSttFeedback] = useState<TestFeedbackState | null>(null);
 
   // Edge Speech model management
   const [edgeModelStatus, setEdgeModelStatus] = useState<EdgeModelStatus | null>(null);
@@ -81,7 +65,8 @@ export function useSettingsAudioTts({
   // TTS Test & Model State
   const [isTestingTts, setIsTestingTts] = useState(false);
   const [ttsTestText, setTtsTestText] = useState(() => t('settings.ttsDefaultSampleText'));
-  const [ttsFeedback, setTtsFeedback] = useState<SettingsAudioFeedback | null>(null);
+  const [ttsFeedback, setTtsFeedback] = useState<TestFeedbackState | null>(null);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>(() => {
     const v = getWebSpeechVoices();
     return v && v.length > 0 ? v : [];
@@ -173,65 +158,14 @@ export function useSettingsAudioTts({
     setMicVolume(0);
   }, []);
 
-  const finishSttTest = useCallback(async () => {
-    if (sttTimerRef.current) {
-      clearInterval(sttTimerRef.current);
-      sttTimerRef.current = null;
-    }
-    setIsTestingStt(false);
-
-    const controller = sttControllerRef.current;
-    const backend = controller?.getActiveBackend();
-    if (!controller || !backend) return;
-
-    if (backend === 'chrome_speech' || backend === 'web_speech') {
-      await controller.stop().catch(() => {});
-      return;
-    }
-
-    setSttFeedback({
-      type: 'info',
-      title: t('settings.sttTranscribingTitle'),
-      message: t('settings.sttTranscribingDesc', { provider: normalizedSpeechProvider }),
-    });
-
-    try {
-      const lang = formData.speech.language || 'auto';
-      const provider = normalizedSpeechProvider;
-      const res = await controller.stop({ lang, provider });
-      if (!res) return;
-
-      if (res.backend === 'native' && res.sampleCount === 0) {
-        setSttFeedback({
-          type: 'error',
-          title: t('settings.sttNoTextTitle'),
-          message: t('settings.sttNoTextDesc'),
-        });
-        return;
-      }
-
-      const trimmed = res.transcript.trim();
-      if (!trimmed) {
-        setSttFeedback({
-          type: 'error',
-          title: t('settings.sttNoTextTitle'),
-          message: t('settings.sttNoTextDesc'),
-        });
-      } else {
-        setSttFeedback({
-          type: 'success',
-          title: t('settings.sttSuccessTitle', { provider: normalizedSpeechProvider }),
-          message: `"${trimmed}"`,
-        });
-      }
-    } catch (err) {
-      setSttFeedback({
-        type: 'error',
-        title: t('settings.sttErrorTitle', { provider: normalizedSpeechProvider }),
-        message: String(err),
-      });
-    }
-  }, [normalizedSpeechProvider, formData.speech.language, t]);
+  const sttTest = useSttCaptureTest({
+    logSource: 'SettingsAudio',
+    quoteSuccessMessage: true,
+    formatBrowserFinalMessage: (text) => t('settings.sttRecognizedTextMsg', { text }),
+    onFeedback: setSttFeedback,
+    t,
+  });
+  const { cancelRecording: cancelSttRecording } = sttTest;
 
   const handleToggleMicTest = async () => {
     if (isTestingMic) {
@@ -239,8 +173,12 @@ export function useSettingsAudioTts({
       return;
     }
 
-    if (isTestingStt) {
-      await finishSttTest();
+    if (sttTest.isRecording) {
+      await sttTest.finishRecording({
+        providerId: normalizedSpeechProvider,
+        providerName: normalizedSpeechProvider,
+        lang: formData.speech.language || 'auto',
+      });
     }
 
     const tester = micTesterRef.current ?? createAppMicLevelTester();
@@ -275,8 +213,12 @@ export function useSettingsAudioTts({
   };
 
   const handleToggleSttTest = async () => {
-    if (isTestingStt) {
-      await finishSttTest();
+    if (sttTest.isRecording) {
+      await sttTest.finishRecording({
+        providerId: normalizedSpeechProvider,
+        providerName: normalizedSpeechProvider,
+        lang: formData.speech.language || 'auto',
+      });
       return;
     }
 
@@ -285,150 +227,41 @@ export function useSettingsAudioTts({
     }
 
     const provider = normalizedSpeechProvider;
-    setSttFeedback({
-      type: 'info',
-      title: t('settings.sttListeningTitle'),
-      message: t('settings.sttListeningDesc'),
-    });
-
-    setIsTestingStt(true);
-    setSttTestSeconds(0);
-
-    if (sttTimerRef.current) clearInterval(sttTimerRef.current);
-    sttTimerRef.current = window.setInterval(() => {
-      setSttTestSeconds((prev) => prev + 1);
-    }, 1000);
-
-    const clearTimerAndStopUi = () => {
-      setIsTestingStt(false);
-      if (sttTimerRef.current) {
-        clearInterval(sttTimerRef.current);
-        sttTimerRef.current = null;
-      }
-    };
-
-    if (isBrowserWebSpeechProvider(provider)) {
-      if (!isWebSpeechSupported()) {
-        clearTimerAndStopUi();
-        setSttFeedback({
-          type: 'error',
-          title: t('settings.sttWebSpeechUnsupportedTitle'),
-          message: t('settings.sttWebSpeechUnsupportedDesc'),
-        });
-        return;
-      }
-
-      const isEdge =
-        provider === 'EdgeSpeech' ||
-        (provider === 'WebSpeech' && formData.speech.edge_process_locally);
-
-      if (isEdge && !isEdgeLanguageSupported(formData.speech.language)) {
-        clearTimerAndStopUi();
-        setSttFeedback({
-          type: 'error',
-          title: t('settings.sttEdgeLangUnsupportedTitle'),
-          message: t('settings.edgeLangUnsupported', {
-            lang: formData.speech.language || 'auto',
-          }),
-        });
-        return;
-      }
-    }
-
-    const controller = sttControllerRef.current ?? createAppSttCaptureController();
-    sttControllerRef.current = controller;
-
     const isEdge =
       provider === 'EdgeSpeech' ||
-      (provider === 'WebSpeech' && formData.speech.edge_process_locally);
+      (provider === 'WebSpeech' && Boolean(formData.speech.edge_process_locally));
 
-    try {
-      await controller.start({
-        provider,
-        lang: formData.speech.language || 'auto',
-        chromeLang: formData.speech.language || 'pl-PL',
-        webSpeechLang: formData.speech.language || 'pl-PL',
-        deviceId: formData.speech.microphone_device_id,
-        preferNative: formData.speech.native_capture_enabled ?? true,
-        stopOnWebSpeechFinal: true,
-        stopOnWebSpeechError: true,
-        onChromeSpeechEvent: (payload) => {
-          if (payload.type === 'final' && payload.text) {
-            setSttFeedback({
-              type: 'success',
-              title: t('settings.sttChromeSuccessTitle'),
-              message: t('settings.sttRecognizedTextMsg', { text: payload.text }),
-            });
-            void finishSttTest();
-          } else if (payload.type === 'error') {
-            setSttFeedback({
-              type: 'error',
-              title: t('settings.sttChromeErrorTitle'),
-              message: payload.error || t('common.unknownError'),
-            });
-            void finishSttTest();
-          }
-        },
-        onWebSpeechInterim: (interim) => {
-          setSttFeedback({
-            type: 'info',
-            title: isEdge
-              ? t('settings.sttEdgeLiveTitle')
-              : t('settings.sttWebSpeechLiveTitle'),
-            message: interim,
-          });
-        },
-        onWebSpeechFinal: (finalText) => {
-          clearTimerAndStopUi();
-          setSttFeedback({
-            type: 'success',
-            title: isEdge
-              ? t('settings.sttEdgeSuccessTitle')
-              : t('settings.sttWebSpeechSuccessTitle'),
-            message: t('settings.sttRecognizedTextMsg', { text: finalText }),
-          });
-        },
-        onWebSpeechError: (err) => {
-          clearTimerAndStopUi();
-          setSttFeedback({
-            type: 'error',
-            title: t('settings.sttGenericErrorTitle'),
-            message: err,
-          });
-        },
-        onNativeFallback: (nativeErr) => {
-          logger.warn('SettingsAudio', 'Native STT recording unavailable, using WebAudio fallback', nativeErr);
-        },
-      });
-    } catch (err) {
-      clearTimerAndStopUi();
-      setSttFeedback({
-        type: 'error',
-        title: isChromeSpeechProvider(provider)
-          ? t('settings.sttChromeStartErrorTitle')
-          : t('settings.sttMicOpenErrorTitle'),
-        message: String(err),
-      });
-    }
+    await sttTest.startRecording({
+      providerId: provider,
+      providerName: provider,
+      lang: formData.speech.language || 'auto',
+      chromeLang: formData.speech.language || 'pl-PL',
+      webSpeechLang: formData.speech.language || 'pl-PL',
+      edgeCheckLang: formData.speech.language,
+      isEdge,
+      speechSettings: formData.speech,
+    });
   };
 
-  const stopSttTest = useCallback(() => {
-    if (sttTimerRef.current) {
-      clearInterval(sttTimerRef.current);
-      sttTimerRef.current = null;
+  const stopTtsAudio = useCallback(() => {
+    cancelSpeech();
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.onended = null;
+      ttsAudioRef.current.onerror = null;
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.currentTime = 0;
+      ttsAudioRef.current = null;
     }
-    sttControllerRef.current?.cancel();
-    setIsTestingStt(false);
-    setSttTestSeconds(0);
+    setIsTestingTts(false);
   }, []);
 
   useEffect(() => {
     return () => {
       stopMicTest();
-      stopSttTest();
-      cancelSpeech();
+      cancelSttRecording();
+      stopTtsAudio();
     };
-  }, [stopMicTest, stopSttTest]);
+  }, [stopMicTest, cancelSttRecording, stopTtsAudio]);
 
   const {
     modelStatuses,
@@ -574,8 +407,7 @@ export function useSettingsAudioTts({
 
   const handleToggleTtsTest = async () => {
     if (isTestingTts) {
-      cancelSpeech();
-      setIsTestingTts(false);
+      stopTtsAudio();
       return;
     }
 
@@ -585,118 +417,84 @@ export function useSettingsAudioTts({
     const provider = formData.tts.active_provider || 'web_speech';
     const lang = formData.speech.language || 'pl';
 
-    try {
-      if (provider === 'web_speech' || provider === 'WebSpeech' || provider === 'system') {
-        const started = speakText(ttsTestText, {
-          langCode: lang,
-          speed: formData.tts.speed,
-          pitch: formData.tts.pitch,
-          volume: formData.tts.volume,
-          voice: formData.tts.voice,
-          onEnd: () => {
-            setIsTestingTts(false);
-            setTtsFeedback({
-              type: 'success',
-              title: t('settings.ttsPlayedSuccessTitle'),
-              message: t('settings.ttsWebSpeechFinishedDesc'),
-            });
-          },
-          onError: (err: unknown) => {
-            setIsTestingTts(false);
-            setTtsFeedback({
-              type: 'error',
-              title: t('settings.ttsWebSpeechErrorTitle'),
-              message: String(err),
-            });
-          },
+    if (isWebSpeechTtsProvider(provider)) {
+      runWebSpeechTtsTest({
+        text: ttsTestText,
+        lang,
+        tts: formData.tts,
+        onComplete: (fb) => {
+          setIsTestingTts(false);
+          setTtsFeedback(fb);
+        },
+        deps: { speakText, t },
+      });
+      return;
+    }
+
+    const res = await executeSynthesizedTtsTest({
+      text: ttsTestText,
+      lang,
+      providerId: provider,
+      tts: formData.tts,
+      noAudioAction: (rawMessage) => {
+        const normalizedMsg = normalizeSearchText(rawMessage);
+        const isModelMissing =
+          normalizedMsg.includes('nie zostal odnaleziony') ||
+          normalizedMsg.includes('not found') ||
+          normalizedMsg.includes('pobierz') ||
+          normalizedMsg.includes('piper');
+        if (!isModelMissing || provider !== 'piper_tts') return undefined;
+        return {
+          label: t('settings.ttsAutoDownloadPiperBtn', {
+            voice: formData.tts.piper_voice || 'pl_PL-gosia-medium',
+          }),
+          onClick: () =>
+            handleDownloadModel(
+              'piper_tts',
+              formData.tts.piper_voice || 'pl_PL-gosia-medium'
+            ),
+        };
+      },
+      deps: {
+        synthesizeSpeech: api.synthesizeSpeech,
+        t,
+      },
+    });
+
+    if (!res.ok) {
+      setIsTestingTts(false);
+      setTtsFeedback(res.feedback);
+      return;
+    }
+
+    const audio = createTtsAudioPlayer(res.dataUrl, formData.tts, {
+      onEnded: () => {
+        if (ttsAudioRef.current === audio) {
+          ttsAudioRef.current = null;
+        }
+        setIsTestingTts(false);
+        setTtsFeedback(res.feedback);
+      },
+      onError: (e) => {
+        if (ttsAudioRef.current === audio) {
+          ttsAudioRef.current = null;
+        }
+        setIsTestingTts(false);
+        setTtsFeedback({
+          type: 'error',
+          title: t('settings.ttsPlaybackErrorTitle'),
+          message: t('settings.ttsPlaybackErrorDesc', { error: String(e) }),
         });
+      },
+    });
+    ttsAudioRef.current = audio;
 
-        if (!started) {
-          setIsTestingTts(false);
-          setTtsFeedback({
-            type: 'error',
-            title: t('settings.ttsStartFailedTitle'),
-            message: t('settings.ttsWebSpeechUnavailableDesc'),
-          });
-        }
-      } else {
-        const t0 = performance.now();
-        const voiceToUse =
-          provider === 'piper_tts'
-            ? formData.tts.piper_voice || 'pl_PL-gosia-medium'
-            : provider === 'openai' || provider === 'openai_tts'
-            ? formData.tts.openai_voice || 'alloy'
-            : formData.tts.voice;
-
-        const res = await api.synthesizeSpeech(
-          ttsTestText,
-          lang,
-          provider,
-          voiceToUse,
-          formData.tts.speed
-        );
-        const elapsed = Math.round(performance.now() - t0);
-
-        if (!res.audio_base64) {
-          setIsTestingTts(false);
-          const normalizedMsg = normalizeSearchText(res.message || '');
-          const isModelMissing =
-            normalizedMsg.includes('nie zostal odnaleziony') ||
-            normalizedMsg.includes('not found') ||
-            normalizedMsg.includes('pobierz') ||
-            normalizedMsg.includes('piper');
-
-          setTtsFeedback({
-            type: 'error',
-            title: t('settings.ttsNoAudioTitle'),
-            message: res.message || t('settings.ttsNoAudioDesc'),
-            action:
-              isModelMissing && provider === 'piper_tts'
-                ? {
-                    label: t('settings.ttsAutoDownloadPiperBtn', {
-                      voice: formData.tts.piper_voice || 'pl_PL-gosia-medium',
-                    }),
-                    onClick: () =>
-                      handleDownloadModel(
-                        'piper_tts',
-                        formData.tts.piper_voice || 'pl_PL-gosia-medium'
-                      ),
-                  }
-                : undefined,
-          });
-          return;
-        }
-
-        const mime = res.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
-        const audio = new Audio(`data:${mime};base64,${res.audio_base64}`);
-        audio.volume = Math.max(0, Math.min(1, formData.tts.volume));
-        audio.playbackRate = Math.max(0.25, Math.min(4.0, formData.tts.speed));
-
-        audio.onended = () => {
-          setIsTestingTts(false);
-          setTtsFeedback({
-            type: 'success',
-            title: t('settings.ttsSynthesisSuccessTitle'),
-            message: t('settings.ttsSynthesisSuccessDesc', {
-              ms: elapsed,
-              format: res.format.toUpperCase(),
-              rate: res.sample_rate,
-            }),
-          });
-        };
-
-        audio.onerror = (e) => {
-          setIsTestingTts(false);
-          setTtsFeedback({
-            type: 'error',
-            title: t('settings.ttsPlaybackErrorTitle'),
-            message: t('settings.ttsPlaybackErrorDesc', { error: String(e) }),
-          });
-        };
-
-        await audio.play();
-      }
+    try {
+      await audio.play();
     } catch (err) {
+      if (ttsAudioRef.current === audio) {
+        ttsAudioRef.current = null;
+      }
       setIsTestingTts(false);
       setTtsFeedback({
         type: 'error',
@@ -713,8 +511,8 @@ export function useSettingsAudioTts({
     isTestingMic,
     micVolume,
     handleToggleMicTest,
-    isTestingStt,
-    sttTestSeconds,
+    isTestingStt: sttTest.isRecording,
+    sttTestSeconds: sttTest.seconds,
     handleToggleSttTest,
     sttFeedback,
     edgeModelStatus,
