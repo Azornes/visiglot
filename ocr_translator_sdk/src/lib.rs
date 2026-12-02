@@ -117,6 +117,88 @@ pub fn into_rresult<T, E: std::fmt::Display>(res: Result<T, E>) -> RResult<T, RB
     }
 }
 
+/// RAII guard that removes a temporary file when dropped.
+pub struct TempFileGuard(pub std::path::PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+static SDK_TEMP_FILE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Generates a unique temporary file path under `std::env::temp_dir()`.
+pub fn unique_temp_file_path(prefix: &str, ext: &str) -> std::path::PathBuf {
+    let seq = SDK_TEMP_FILE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!(
+        "{}_{}_{}_{}.{}",
+        prefix,
+        std::process::id(),
+        nanos,
+        seq,
+        ext
+    ))
+}
+
+/// Applies `CREATE_NO_WINDOW` to a `std::process::Command` on Windows.
+pub fn apply_no_window_flag(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
+/// Executes a CLI OCR binary against a temporary PNG file, guaranteeing RAII cleanup and
+/// `CREATE_NO_WINDOW` on Windows.
+pub fn run_cli_ocr_temp_png<FSave, FConfigure>(
+    prefix: &str,
+    exe: &std::path::Path,
+    save_png: FSave,
+    configure_cmd: FConfigure,
+) -> RResult<RString, RBoxError>
+where
+    FSave: FnOnce(&std::path::Path) -> Result<(), (std::io::ErrorKind, String)>,
+    FConfigure: FnOnce(&mut std::process::Command, &std::path::Path),
+{
+    let temp_img = unique_temp_file_path(prefix, "png");
+    let _temp_guard = TempFileGuard(temp_img.clone());
+
+    if let Err((kind, msg)) = save_png(&temp_img) {
+        return RResult::RErr(sdk_io_err(kind, msg));
+    }
+
+    let mut cmd = std::process::Command::new(exe);
+    configure_cmd(&mut cmd, &temp_img);
+    apply_no_window_flag(&mut cmd);
+
+    match cmd.output() {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            RResult::ROk(RString::from(text))
+        }
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let msg = if err.is_empty() {
+                String::from_utf8_lossy(&out.stdout).trim().to_string()
+            } else {
+                err
+            };
+            RResult::RErr(sdk_err(msg))
+        }
+        Err(e) => RResult::RErr(RBoxError::new(e)),
+    }
+}
+
 /// Shared lazy multi-threaded Tokio runtime for native plugins that run async CDP/HTTP tasks.
 #[cfg(feature = "tokio_rt")]
 pub fn shared_tokio_runtime() -> &'static tokio::runtime::Runtime {
@@ -764,5 +846,30 @@ mod tests {
         let err_res = into_rresult(Err::<(), _>("boom"));
         assert!(err_res.unwrap_err().to_string().contains("boom"));
         assert!(sdk_io_err(std::io::ErrorKind::NotFound, "missing").to_string().contains("missing"));
+    }
+
+    #[test]
+    fn test_temp_file_guard_and_cli_ocr_cleanup() {
+        let p = unique_temp_file_path("sdk_guard_test", "tmp");
+        std::fs::write(&p, b"test").unwrap();
+        assert!(p.is_file());
+        {
+            let _guard = TempFileGuard(p.clone());
+        }
+        assert!(!p.exists());
+
+        let mut captured_path = std::path::PathBuf::new();
+        let res = run_cli_ocr_temp_png(
+            "sdk_cli_err_test",
+            std::path::Path::new("nonexistent_ocr_cli.exe"),
+            |path| {
+                captured_path = path.to_path_buf();
+                std::fs::write(path, b"png").unwrap();
+                Err((std::io::ErrorKind::Other, "save failed".to_string()))
+            },
+            |_cmd, _path| {},
+        );
+        assert!(res.is_err());
+        assert!(!captured_path.exists());
     }
 }

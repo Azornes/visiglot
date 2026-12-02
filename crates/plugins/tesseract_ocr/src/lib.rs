@@ -1,8 +1,7 @@
-use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
+use abi_stable::std_types::{RBoxError, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[derive(Default, Deserialize)]
 struct TesseractConfig {
@@ -46,57 +45,39 @@ impl OcrEngine for TesseractOcrPlugin {
     fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
         let exe = self.exe_path();
         if !exe.is_file() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
+            return RResult::RErr(sdk_io_err(
                 std::io::ErrorKind::NotFound,
                 format!(
                     "Nie znaleziono pliku tesseract.exe pod ścieżką: {}. Wskaż poprawną ścieżkę w Ustawieniach lub pobierz instalator w sekcji Wtyczki.",
                     exe.display()
                 ),
-            )));
+            ));
         }
-
-        let temp_dir = std::env::temp_dir();
-        let temp_img = temp_dir.join(format!("tess_ocr_{}.png", uuid::Uuid::new_v4()));
 
         let img_buffer = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
             Some(buf) => buf,
             None => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                return RResult::RErr(sdk_io_err(
                     std::io::ErrorKind::InvalidData,
                     "Niepoprawny bufor obrazu RGBA",
-                )));
+                ));
             }
         };
 
-        if let Err(e) = img_buffer.save(&temp_img) {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Błąd zapisu PNG: {}", e),
-            )));
-        }
-
         let lang = resolve_tesseract_language(&self.config.language);
 
-        let output = Command::new(&exe)
-            .arg(&temp_img)
-            .arg("stdout")
-            .arg("-l")
-            .arg(&lang)
-            .output();
-
-        let _ = std::fs::remove_file(&temp_img);
-
-        match output {
-            Ok(out) if out.status.success() => {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                ROk(RString::from(text))
-            }
-            Ok(out) => {
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err)))
-            }
-            Err(e) => RResult::RErr(RBoxError::new(e)),
-        }
+        run_cli_ocr_temp_png(
+            "tess_ocr",
+            &exe,
+            |temp_img| {
+                img_buffer
+                    .save(temp_img)
+                    .map_err(|e| (std::io::ErrorKind::Other, format!("Błąd zapisu PNG: {}", e)))
+            },
+            |cmd, temp_img| {
+                cmd.arg(temp_img).arg("stdout").arg("-l").arg(&lang);
+            },
+        )
     }
 }
 

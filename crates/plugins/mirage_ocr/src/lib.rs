@@ -1,10 +1,9 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
-use ocr_translator_sdk::cactus::CactusLoadedLibrary;
+use ocr_translator_sdk::cactus::{call_cactus_cstring, CactusEngineSlot, CactusLoadSpec};
 use ocr_translator_sdk::*;
 use serde::Deserialize;
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CString};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 type CactusDescribeFn = unsafe extern "C" fn(
     rgb: *const c_char,
@@ -17,19 +16,7 @@ type CactusDescribeFn = unsafe extern "C" fn(
     out_buffer_len: c_int,
 ) -> c_int;
 
-struct CactusEngine {
-    cactus: CactusLoadedLibrary,
-    fn_describe: CactusDescribeFn,
-}
-
-unsafe impl Send for CactusEngine {}
-unsafe impl Sync for CactusEngine {}
-
-static ENGINE_HOLDER: OnceLock<Mutex<Option<CactusEngine>>> = OnceLock::new();
-
-fn get_engine_mutex() -> &'static Mutex<Option<CactusEngine>> {
-    ENGINE_HOLDER.get_or_init(|| Mutex::new(None))
-}
+static ENGINE_SLOT: CactusEngineSlot<CactusDescribeFn> = CactusEngineSlot::new();
 
 #[derive(Default, Deserialize, Clone)]
 struct MirageConfig {
@@ -69,56 +56,12 @@ impl MirageOcrPlugin {
     }
 
     fn find_mirage_weights(&self) -> Option<PathBuf> {
-        if let Ok(env_path) = std::env::var("CACTUS_MIRAGE_WEIGHTS") {
-            let p = PathBuf::from(env_path.trim());
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        cactus::find_file_in_candidates(
+        cactus::find_cactus_weights(
+            "CACTUS_MIRAGE_WEIGHTS",
             &self.config.mirage_model_path,
-            "mirage.cact",
+            &["mirage.cact"],
             &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "../../models/mirage"],
         )
-    }
-
-    fn ensure_engine_loaded(&self) -> Result<(), String> {
-        let mut lock = get_engine_mutex().lock().map_err(|e| e.to_string())?;
-
-        let dll_path = self.find_cactus_dll().ok_or_else(|| {
-            "Nie znaleziono biblioteki 'libcactus.dll'. Umieść plik w folderze 'models/mirage/' lub 'plugins/'.".to_string()
-        })?;
-
-        let weights_path = self.find_mirage_weights().ok_or_else(|| {
-            "Nie znaleziono wag modelu 'mirage.cact' (22 MB). Umieść plik w folderze 'models/mirage/' lub 'plugins/'.".to_string()
-        })?;
-
-        if lock.as_ref().map(|e| &e.cactus.loaded_weights_path) == Some(&weights_path) {
-            return Ok(());
-        }
-
-        let cactus = CactusLoadedLibrary::load_with_weights(
-            &dll_path,
-            &weights_path,
-            "Mirage",
-            4,
-            "Załadowane archiwum wag nie jest modelem wizyjnym Mirage (bit 4 nieustawiony)",
-        )?;
-
-        let fn_describe: CactusDescribeFn = unsafe {
-            *cactus
-                .lib
-                .get(b"cactus_describe\0")
-                .map_err(|e| format!("Brak symbolu cactus_describe w {}: {}", dll_path.display(), e))?
-        };
-
-        *lock = Some(CactusEngine {
-            cactus,
-            fn_describe,
-        });
-
-        Ok(())
     }
 }
 
@@ -167,18 +110,11 @@ impl OcrEngine for MirageOcrPlugin {
             return ROk(RString::from(""));
         }
 
-        if let Err(e) = self.ensure_engine_loaded() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::NotFound, e)));
-        }
-
         // Konwersja bufora RGBA na upakowane RGB8 z kompozycją na białym tle
         let rgb = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
             Ok(v) => v,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    e,
-                )));
+                return RResult::RErr(sdk_io_err(std::io::ErrorKind::InvalidData, e));
             }
         };
 
@@ -189,47 +125,36 @@ impl OcrEngine for MirageOcrPlugin {
             None
         };
 
-        // Bufor na odpowiedź JSON z Mirage (4 MB)
-        let mut out_buffer = vec![0u8; 4 * 1024 * 1024];
+        let spec = CactusLoadSpec {
+            dll_path: self.find_cactus_dll(),
+            missing_dll_msg: "Nie znaleziono biblioteki 'libcactus.dll'. Umieść plik w folderze 'models/mirage/' lub 'plugins/'.",
+            weights_path: self.find_mirage_weights(),
+            missing_weights_msg: "Nie znaleziono wag modelu 'mirage.cact' (22 MB). Umieść plik w folderze 'models/mirage/' lub 'plugins/'.",
+            weights_label: "Mirage",
+            required_mask_bits: 4,
+            require_nonzero_mask: false,
+            invalid_mask_msg: "Załadowane archiwum wag nie jest modelem wizyjnym Mirage (bit 4 nieustawiony)",
+            symbol_name: b"cactus_describe\0",
+            symbol_label: "cactus_describe",
+        };
 
-        let json_result_str = {
-            let lock = match get_engine_mutex().lock() {
-                Ok(l) => l,
-                Err(e) => {
-                    return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
-                }
-            };
-            let engine = match lock.as_ref() {
-                Some(e) => e,
-                None => {
-                    return RResult::RErr(RBoxError::new(std::io::Error::other(
-                        "Silnik Cactus nie jest zainicjalizowany",
-                    )));
-                }
-            };
-
-            let code = unsafe {
-                (engine.fn_describe)(
+        let json_result_str = match ENGINE_SLOT.with_loaded(&spec, |engine| {
+            call_cactus_cstring(4 * 1024 * 1024, &engine.cactus, |out_ptr, out_len| unsafe {
+                (engine.func)(
                     rgb.as_ptr() as *const c_char,
                     width as c_int,
                     height as c_int,
                     options_json.as_ptr(),
                     lang_c.as_ref().map(|c| c.as_ptr()).unwrap_or(std::ptr::null()),
                     std::ptr::null(),
-                    out_buffer.as_mut_ptr() as *mut c_char,
-                    out_buffer.len() as c_int,
+                    out_ptr,
+                    out_len,
                 )
-            };
-
-            if code < 0 {
-                let err_msg = engine.cactus.last_error_message(code);
-                return RResult::RErr(RBoxError::new(std::io::Error::other(err_msg)));
-            }
-
-            unsafe {
-                let cstr = CStr::from_ptr(out_buffer.as_ptr() as *const c_char);
-                cstr.to_string_lossy().to_string()
-            }
+            })
+            .map_err(|err| (std::io::ErrorKind::Other, err))
+        }) {
+            Ok(s) => s,
+            Err((kind, msg)) => return RResult::RErr(sdk_io_err(kind, msg)),
         };
 
         // Parsowanie wyjściowego JSON-a z Mirage

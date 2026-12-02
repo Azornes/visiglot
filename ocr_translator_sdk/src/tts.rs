@@ -1,30 +1,6 @@
+use crate::{apply_no_window_flag, unique_temp_file_path, TempFileGuard};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static PIPER_TEMP_WAV_SEQ: AtomicU64 = AtomicU64::new(0);
-
-struct TempFileGuard(PathBuf);
-
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-fn unique_piper_temp_wav_path() -> PathBuf {
-    let seq = PIPER_TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    std::env::temp_dir().join(format!(
-        "visiglot_piper_{}_{}_{}.wav",
-        std::process::id(),
-        nanos,
-        seq
-    ))
-}
 
 /// Locates `piper.exe` inside `models_dir`, standard subdirectories, optional local app data, or `PATH`.
 pub fn find_piper_exe(models_dir: &Path, local_data_dir: Option<&Path>) -> Option<PathBuf> {
@@ -75,7 +51,7 @@ pub fn synthesize_piper_cli_to_wav_bytes(
         )
     })?;
 
-    let temp_wav = unique_piper_temp_wav_path();
+    let temp_wav = unique_temp_file_path("visiglot_piper", "wav");
     let _temp_guard = TempFileGuard(temp_wav.clone());
     let temp_wav_str = temp_wav.to_str().ok_or_else(|| {
         std::io::Error::new(
@@ -86,12 +62,7 @@ pub fn synthesize_piper_cli_to_wav_bytes(
 
     let mut cmd = std::process::Command::new(piper_exe);
     cmd.args(["-m", onnx_str, "-c", json_str, "-f", temp_wav_str]);
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
+    apply_no_window_flag(&mut cmd);
 
     cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
@@ -551,19 +522,15 @@ mod tests {
 
     #[test]
     fn test_unique_piper_temp_wav_path_never_collides() {
-        let p1 = unique_piper_temp_wav_path();
-        let p2 = unique_piper_temp_wav_path();
+        let p1 = unique_temp_file_path("visiglot_piper", "wav");
+        let p2 = unique_temp_file_path("visiglot_piper", "wav");
         assert_ne!(p1, p2);
         assert_eq!(p1.extension().and_then(|s| s.to_str()), Some("wav"));
     }
 
     #[test]
     fn test_find_piper_exe_checks_models_and_local_data() {
-        let root = std::env::temp_dir().join(format!(
-            "visiglot_sdk_piper_find_{}_{}",
-            std::process::id(),
-            PIPER_TEMP_WAV_SEQ.fetch_add(1, Ordering::Relaxed)
-        ));
+        let root = unique_temp_file_path("visiglot_sdk_piper_find", "dir");
         let models_dir = root.join("models");
         let local_data = root.join("local_data");
         let local_piper = local_data.join("visiglot").join("models").join("piper");

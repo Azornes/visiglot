@@ -1,10 +1,9 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
-use ocr_translator_sdk::cactus::CactusLoadedLibrary;
+use ocr_translator_sdk::cactus::{call_cactus_cstring, CactusEngineSlot, CactusLoadSpec};
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CString};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 type CactusTranscribeFn = unsafe extern "C" fn(
     audio_data: *const c_char,
@@ -16,19 +15,7 @@ type CactusTranscribeFn = unsafe extern "C" fn(
     out_buffer_len: c_int,
 ) -> c_int;
 
-struct CactusWhistleEngine {
-    cactus: CactusLoadedLibrary,
-    fn_transcribe: CactusTranscribeFn,
-}
-
-unsafe impl Send for CactusWhistleEngine {}
-unsafe impl Sync for CactusWhistleEngine {}
-
-static ENGINE_HOLDER: OnceLock<Mutex<Option<CactusWhistleEngine>>> = OnceLock::new();
-
-fn get_engine_mutex() -> &'static Mutex<Option<CactusWhistleEngine>> {
-    ENGINE_HOLDER.get_or_init(|| Mutex::new(None))
-}
+static ENGINE_SLOT: CactusEngineSlot<CactusTranscribeFn> = CactusEngineSlot::new();
 
 #[derive(Default, Deserialize, Clone)]
 struct WhistleConfig {
@@ -132,34 +119,10 @@ impl WhistleSttPlugin {
     }
 
     fn find_whistle_weights(&self) -> Option<PathBuf> {
-        if let Ok(env_path) = std::env::var("CACTUS_WHISTLE_WEIGHTS") {
-            let p = PathBuf::from(env_path.trim());
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-
-        // Szukamy whistle.cact (16.9 MB) lub whistle.safetensors
-        if let Some(p) = cactus::find_file_in_candidates(
+        cactus::find_cactus_weights(
+            "CACTUS_WHISTLE_WEIGHTS",
             &self.config.whistle_model_path,
-            "whistle.cact",
-            &[
-                "models/whistle",
-                "src-tauri/models/whistle",
-                "models",
-                "src-tauri/models",
-                "plugins/whistle",
-                "plugins",
-                "../../models/whistle",
-                "../../../models/whistle",
-            ],
-        ) {
-            return Some(p);
-        }
-
-        cactus::find_file_in_candidates(
-            &self.config.whistle_model_path,
-            "whistle.safetensors",
+            &["whistle.cact", "whistle.safetensors"],
             &[
                 "models/whistle",
                 "src-tauri/models/whistle",
@@ -171,47 +134,6 @@ impl WhistleSttPlugin {
                 "../../../models/whistle",
             ],
         )
-    }
-
-    fn ensure_engine_loaded(&self) -> Result<(), String> {
-        let mut lock = get_engine_mutex().lock().map_err(|e| e.to_string())?;
-
-        let dll_path = self.find_cactus_dll().ok_or_else(|| {
-            "Nie znaleziono biblioteki 'libcactus.dll'. Umieść plik w folderze 'models/whistle/' lub 'plugins/'.".to_string()
-        })?;
-
-        let weights_path = self.find_whistle_weights().ok_or_else(|| {
-            "Nie znaleziono wag modelu 'whistle.cact' (16.9 MB). Pobierz wagi z https://huggingface.co/Cactus-Compute/whistle i umieść w folderze 'models/whistle/'.".to_string()
-        })?;
-
-        if lock.as_ref().map(|e| &e.cactus.loaded_weights_path) == Some(&weights_path) {
-            return Ok(());
-        }
-
-        let cactus = CactusLoadedLibrary::load_with_weights(
-            &dll_path,
-            &weights_path,
-            "Whistle STT",
-            0,
-            "",
-        )?;
-        if (cactus.models_mask & 1) == 0 && (cactus.models_mask & 2) == 0 && cactus.models_mask == 0 {
-            return Err("Załadowane archiwum wag nie jest kompatybilnym modelem ASR Whistle".to_string());
-        }
-
-        let fn_transcribe: CactusTranscribeFn = unsafe {
-            *cactus
-                .lib
-                .get(b"cactus_transcribe\0")
-                .map_err(|e| format!("Brak symbolu cactus_transcribe w {}: {}", dll_path.display(), e))?
-        };
-
-        *lock = Some(CactusWhistleEngine {
-            cactus,
-            fn_transcribe,
-        });
-
-        Ok(())
     }
 }
 
@@ -227,33 +149,11 @@ impl SpeechEngine for WhistleSttPlugin {
         lang: RStr<'_>,
     ) -> RResult<RString, RBoxError> {
         if audio_bytes.is_empty() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
+            return RResult::RErr(sdk_io_err(
                 std::io::ErrorKind::InvalidInput,
                 "Brak danych audio do transkrypcji (pusty bufor)",
-            )));
+            ));
         }
-
-        if let Err(e) = self.ensure_engine_loaded() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("[Whistle STT] Inicjalizacja silnika lokalnego nie powiodła się: {}", e),
-            )));
-        }
-
-        let lock = match get_engine_mutex().lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-
-        let engine = match lock.as_ref() {
-            Some(e) => e,
-            None => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "[Whistle STT] Silnik nie został zainicjalizowany",
-                )));
-            }
-        };
 
         // Przygotowanie języka transkrypcji (Whistle obsługuje: pl, en, de, fr, es, it, nl)
         let target_lang = normalize_whistle_lang(lang.as_str(), &self.config.language);
@@ -270,32 +170,36 @@ impl SpeechEngine for WhistleSttPlugin {
         .to_string();
         let options_c = CString::new(options_json).unwrap_or_else(|_| CString::new("{}").unwrap());
 
-        // Bufor wyjściowy dla transkrypcji (64 KB)
-        let mut out_buffer: Vec<u8> = vec![0u8; 65536];
-
-        let res = unsafe {
-            (engine.fn_transcribe)(
-                audio_bytes.as_ptr() as *const c_char,
-                audio_bytes.len() as u64,
-                lang_c.as_ptr(),
-                options_c.as_ptr(),
-                keywords_c.as_ptr(),
-                out_buffer.as_mut_ptr() as *mut c_char,
-                out_buffer.len() as c_int,
-            )
+        let spec = CactusLoadSpec {
+            dll_path: self.find_cactus_dll(),
+            missing_dll_msg: "[Whistle STT] Inicjalizacja silnika lokalnego nie powiodła się: Nie znaleziono biblioteki 'libcactus.dll'. Umieść plik w folderze 'models/whistle/' lub 'plugins/'.",
+            weights_path: self.find_whistle_weights(),
+            missing_weights_msg: "[Whistle STT] Inicjalizacja silnika lokalnego nie powiodła się: Nie znaleziono wag modelu 'whistle.cact' (16.9 MB). Pobierz wagi z https://huggingface.co/Cactus-Compute/whistle i umieść w folderze 'models/whistle/'.",
+            weights_label: "Whistle STT",
+            required_mask_bits: 0,
+            require_nonzero_mask: true,
+            invalid_mask_msg: "[Whistle STT] Inicjalizacja silnika lokalnego nie powiodła się: Załadowane archiwum wag nie jest kompatybilnym modelem ASR Whistle",
+            symbol_name: b"cactus_transcribe\0",
+            symbol_label: "cactus_transcribe",
         };
 
-        if res < 0 {
-            let err_msg = engine.cactus.last_error_message(res);
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("[Whistle STT] Błąd transkrypcji: {}", err_msg),
-            )));
-        }
-
-        // Odczyt z bufora CStr
-        let c_str = unsafe { CStr::from_ptr(out_buffer.as_ptr() as *const c_char) };
-        let json_or_text = c_str.to_string_lossy().to_string();
+        let json_or_text = match ENGINE_SLOT.with_loaded(&spec, |engine| {
+            call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
+                (engine.func)(
+                    audio_bytes.as_ptr() as *const c_char,
+                    audio_bytes.len() as u64,
+                    lang_c.as_ptr(),
+                    options_c.as_ptr(),
+                    keywords_c.as_ptr(),
+                    out_ptr,
+                    out_len,
+                )
+            })
+            .map_err(|err| (std::io::ErrorKind::Other, format!("[Whistle STT] Błąd transkrypcji: {err}")))
+        }) {
+            Ok(s) => s,
+            Err((kind, msg)) => return RResult::RErr(sdk_io_err(kind, msg)),
+        };
 
         // Jeśli Whistle zwrócił sformatowany obiekt JSON z polem 'text'
         if let Ok(parsed) = serde_json::from_str::<WhistleOutput>(&json_or_text) {
