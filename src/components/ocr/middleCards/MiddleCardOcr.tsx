@@ -1,9 +1,10 @@
 import React from 'react';
-import { Layers, Eye, EyeOff, Crop, ShieldCheck } from 'lucide-react';
+import { Layers, Crop, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import type { AppSettings } from '../../../types';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
-import { EngineIcon } from '../../common/EngineIcons';
+import { EngineModeHeaderControls, SelectedEnginePills } from '../EnginePoolControls';
+import { resolveSelectedEnginePillItems } from '../enginePoolHelpers';
 import { getOcrDisplayName, canonicalizeOcrId } from '../../../utils/engineCategories';
 import { syncOcrSettingsForMultiEngines } from '../../../utils/settings';
 import type { OcrModelConfig } from '../../../utils/pluginSchemas';
@@ -63,66 +64,24 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
           <h3>{t('ocr.activeEngines', 'Silniki OCR')}</h3>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {/* Filter Button: Only Configured / All */}
-          <button
-            type="button"
-            onClick={toggleHideUnreadyOcr}
-            className={`px-1.5 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1 transition-all cursor-pointer ${
-              hideUnreadyOcr
-                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35 shadow-xs'
-                : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]'
-            }`}
-            title={
-              hideUnreadyOcr
-                ? t('ocr.hiddenOcrEnginesTooltip', { count: hiddenCount })
-                : t('ocr.hideUnreadyOcrEnginesTooltip')
-            }
-          >
-            {hideUnreadyOcr ? <EyeOff size={11} /> : <Eye size={11} />}
-            <span>{hideUnreadyOcr ? t('ocr.filterReady') : t('ocr.filterAll')}</span>
-            {hideUnreadyOcr && hiddenCount > 0 && (
-              <span className="px-1 py-0 rounded-full bg-emerald-500/25 text-emerald-300 text-[9px] font-bold">
-                -{hiddenCount}
-              </span>
-            )}
-          </button>
-
-          {/* Segmented Mode Switch: Single vs Multi-Engine */}
-          <div className="inline-flex p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[11px]">
-            <button
-              type="button"
-              data-testid="ocr-mode-single"
-              onClick={() => handleToggleMultiOcr(false)}
-              className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
-                !isMultiOcr
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-              title={t('tooltips.singleOcrMode')}
-            >
-              <span>{t('ocr.modeSingle')}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="ocr-mode-multi"
-              onClick={() => handleToggleMultiOcr(true)}
-              className={`px-2 py-0.5 rounded transition-all flex items-center gap-1 font-medium ${
-                isMultiOcr
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-              title={t('tooltips.multiOcrMode')}
-            >
-              <span>{t('ocr.modeMulti')}</span>
-              {isMultiOcr && (
-                <span className="px-1 py-0 rounded-full bg-white/20 text-[9px]">
-                  {selectedMultiOcrEngines.length}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
+        <EngineModeHeaderControls
+          hideUnready={hideUnreadyOcr}
+          hiddenCount={hiddenCount}
+          onToggleHideUnready={toggleHideUnreadyOcr}
+          readyFilterLabel={t('ocr.filterReady')}
+          allFilterLabel={t('ocr.filterAll')}
+          hiddenTooltip={t('ocr.hiddenOcrEnginesTooltip', { count: hiddenCount })}
+          showAllTooltip={t('ocr.hideUnreadyOcrEnginesTooltip')}
+          isMulti={isMultiOcr}
+          selectedCount={selectedMultiOcrEngines.length}
+          onSetMulti={handleToggleMultiOcr}
+          singleLabel={t('ocr.modeSingle')}
+          multiLabel={t('ocr.modeMulti')}
+          singleTooltip={t('tooltips.singleOcrMode')}
+          multiTooltip={t('tooltips.multiOcrMode')}
+          singleTestId="ocr-mode-single"
+          multiTestId="ocr-mode-multi"
+        />
       </div>
 
       <div className="dense-card-body flex-1 flex flex-col gap-1.5 min-w-0">
@@ -152,40 +111,19 @@ export const MiddleCardOcr: React.FC<MiddleCardOcrProps> = React.memo(({
               variant="card-tile"
             />
 
-            {/* Multi-Engine Selected Quick Pills */}
-            {isMultiOcr && selectedMultiOcrEngines.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                <span className="text-[10px] text-[var(--fg-dim)] font-medium mr-0.5">
-                  {t('ocr.activeListLabel')}
-                </span>
-                {selectedMultiOcrEngines.map((oid) => {
-                  const allOpts = ocrGroups.flatMap((g) => g.options);
-                  const opt = allOpts.find((o) => o.value === oid || canonicalizeOcrId(o.value) === canonicalizeOcrId(oid));
-                  const name = opt?.label || getOcrDisplayName(oid);
-                  return (
-                    <span
-                      key={oid}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[10.5px] font-medium text-[var(--fg-heading)]"
-                    >
-                      <EngineIcon id={opt?.iconId || oid} size={11} />
-                      <span className="truncate max-w-[120px]">{name}</span>
-                      {selectedMultiOcrEngines.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleMultiOcrEngine(oid);
-                          }}
-                          className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer ml-0.5 text-xs leading-none font-bold"
-                          title={t('ocr.removeFromOcrPool')}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
-                  );
+            {isMultiOcr && (
+              <SelectedEnginePills
+                items={resolveSelectedEnginePillItems({
+                  selectedIds: selectedMultiOcrEngines,
+                  groups: ocrGroups,
+                  matchOption: (o, oid) =>
+                    o.value === oid || canonicalizeOcrId(o.value) === canonicalizeOcrId(oid),
+                  fallbackLabel: getOcrDisplayName,
                 })}
-              </div>
+                activeListLabel={t('ocr.activeListLabel')}
+                removeTitle={t('ocr.removeFromOcrPool')}
+                onRemove={toggleMultiOcrEngine}
+              />
             )}
           </div>
 
