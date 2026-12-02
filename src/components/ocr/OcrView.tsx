@@ -29,7 +29,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { LocaleFlagIcon, lazyWithRetry, usePathDropTarget } from '../../shared-ui';
+import { LocaleFlagIcon, ProgressBar, lazyWithRetry, usePathDropTarget } from '../../shared-ui';
 import { logger } from '../../services/logger';
 import type {
   AppSettings,
@@ -686,12 +686,7 @@ export const OcrView = memo(({
           {/* Download progress bar if downloading */}
           {isDownloading && progress && (
             <div className="w-full flex flex-col gap-1 mt-0.5">
-              <div className="w-full h-1.5 rounded-full bg-[var(--bg)] overflow-hidden border border-[var(--border)]">
-                <div
-                  className="h-full bg-[var(--accent)] transition-all duration-200"
-                  style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
-                />
-              </div>
+              <ProgressBar variant="bar" percent={progress.percent} />
               <div className="flex items-center justify-between text-[9.5px] text-[var(--fg-dim)] font-mono">
                 <span className="truncate">{progress.file_name}</span>
                 <span className="shrink-0">{progress.percent}%</span>

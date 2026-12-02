@@ -8,7 +8,7 @@ import type {
   TextCleanSettings,
 } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { CollapsibleCard, SettingRow, SettingSection } from '../../../shared-ui';
+import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { canonicalizeOcrId } from '../../../utils/engineCategories';
 import {
@@ -361,15 +361,11 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
                 description={t('settings.ocrFilterMasterDesc')}
                 tooltipText={t('tooltips.textCleanMaster')}
                 control={
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      className="switch-input"
-                      checked={cleanConf.enabled}
-                      onChange={(e) => updateClean({ ...cleanConf, enabled: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                  <Switch
+                    checked={cleanConf.enabled}
+                    ariaLabel={t('settings.ocrFilterMasterLabel')}
+                    onChange={(checked) => updateClean({ ...cleanConf, enabled: checked })}
+                  />
                 }
               />
 
@@ -378,15 +374,11 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
                 description={t('settings.ocrFilterDuplicatesDesc')}
                 tooltipText={t('tooltips.cleanDuplicateChars')}
                 control={
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      className="switch-input"
-                      checked={cleanConf.remove_duplicate_chars}
-                      onChange={(e) => updateClean({ ...cleanConf, remove_duplicate_chars: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                  <Switch
+                    checked={cleanConf.remove_duplicate_chars}
+                    ariaLabel={t('settings.ocrFilterDuplicatesLabel')}
+                    onChange={(checked) => updateClean({ ...cleanConf, remove_duplicate_chars: checked })}
+                  />
                 }
               />
 
@@ -395,15 +387,11 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
                 description={t('settings.ocrFilterNoiseDesc')}
                 tooltipText={t('tooltips.cleanSymbolsNoise')}
                 control={
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      className="switch-input"
-                      checked={cleanConf.trim_symbols_noise}
-                      onChange={(e) => updateClean({ ...cleanConf, trim_symbols_noise: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                  <Switch
+                    checked={cleanConf.trim_symbols_noise}
+                    ariaLabel={t('settings.ocrFilterNoiseLabel')}
+                    onChange={(checked) => updateClean({ ...cleanConf, trim_symbols_noise: checked })}
+                  />
                 }
               />
 
@@ -412,15 +400,11 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
                 description={t('settings.ocrFilterEmptyLinesDesc')}
                 tooltipText={t('tooltips.cleanEmptyLines')}
                 control={
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      className="switch-input"
-                      checked={cleanConf.remove_empty_lines}
-                      onChange={(e) => updateClean({ ...cleanConf, remove_empty_lines: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                  <Switch
+                    checked={cleanConf.remove_empty_lines}
+                    ariaLabel={t('settings.ocrFilterEmptyLinesLabel')}
+                    onChange={(checked) => updateClean({ ...cleanConf, remove_empty_lines: checked })}
+                  />
                 }
               />
 
@@ -429,15 +413,11 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
                 description={t('settings.ocrFilterBracketsDesc')}
                 tooltipText={t('tooltips.cleanDialogueBrackets')}
                 control={
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      className="switch-input"
-                      checked={cleanConf.remove_dialogue_brackets}
-                      onChange={(e) => updateClean({ ...cleanConf, remove_dialogue_brackets: e.target.checked })}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                  <Switch
+                    checked={cleanConf.remove_dialogue_brackets}
+                    ariaLabel={t('settings.ocrFilterBracketsLabel')}
+                    onChange={(checked) => updateClean({ ...cleanConf, remove_dialogue_brackets: checked })}
+                  />
                 }
               />
 

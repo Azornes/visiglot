@@ -44,6 +44,7 @@ import {
   KeepAliveTabPanel,
   SHARED_UI_METADATA,
   SettingsLayout,
+  Switch,
   deepEqualJson,
   lazyWithRetry,
   soundEffects,
@@ -1488,15 +1489,11 @@ export const SettingsView = memo(({
                         {t('settings.audioCuesDesc')}
                       </div>
                     </div>
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        className="switch-input"
-                        checked={formData.ui.sound_cues_enabled ?? true}
-                        onChange={(e) => updateSetting('ui', 'sound_cues_enabled', e.target.checked)}
-                      />
-                      <span className="switch-track" />
-                    </label>
+                    <Switch
+                      checked={formData.ui.sound_cues_enabled ?? true}
+                      ariaLabel={t('settings.audioCuesTitle')}
+                      onChange={(checked) => updateSetting('ui', 'sound_cues_enabled', checked)}
+                    />
                   </div>
 
                   {(formData.ui.sound_cues_enabled ?? true) && (

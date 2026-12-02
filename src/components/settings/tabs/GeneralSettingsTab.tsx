@@ -234,16 +234,13 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             label={t('settings.backupIncludeSecretsLabel')}
             description={t('settings.backupIncludeSecretsDesc')}
             control={
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  data-testid="settings-backup-include-secrets"
-                  className="switch-input"
+              <span data-testid="settings-backup-include-secrets" className="inline-flex">
+                <Switch
                   checked={includeSecretsInExport}
-                  onChange={(e) => setIncludeSecretsInExport(e.target.checked)}
+                  ariaLabel={t('settings.backupIncludeSecretsLabel')}
+                  onChange={setIncludeSecretsInExport}
                 />
-                <span className="switch-track" />
-              </label>
+              </span>
             }
           />
 

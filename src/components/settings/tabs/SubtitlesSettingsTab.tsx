@@ -1,11 +1,12 @@
 import React from 'react';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import {
   normalizeSecondaryAlphaPercent,
   normalizeSecondaryScalePercent,
 } from '../../../services/subtitleOperations';
 import type { AppSettings, DynamicExtensionInfo } from '../../../types';
+import { DualSubStylingFields } from '../../subtitles/DualSubStylingFields';
 import { SubtitlesTestSection } from '../EngineTestSections';
 
 export interface SubtitlesSettingsTabProps {
@@ -112,16 +113,13 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
           label={t('settings.smartCleanupEnabled')}
           description={t('settings.smartCleanupEnabledDesc')}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                data-testid="settings-smart-cleanup-toggle"
-                className="switch-input"
+            <span data-testid="settings-smart-cleanup-toggle" className="inline-flex">
+              <Switch
                 checked={subtitles.smart_cleanup_enabled !== false}
-                onChange={(e) => onUpdateSubtitleSetting('smart_cleanup_enabled', e.target.checked)}
+                ariaLabel={t('settings.smartCleanupEnabled')}
+                onChange={(checked) => onUpdateSubtitleSetting('smart_cleanup_enabled', checked)}
               />
-              <span className="switch-track" />
-            </label>
+            </span>
           }
         />
 
@@ -229,87 +227,22 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
             defaultValue: 'Generate dual-language subtitles (original + translation) by default',
           })}
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                className="switch-input"
-                checked={subtitles.merge_dual_subs}
-                onChange={(e) => onUpdateSubtitleSetting('merge_dual_subs', e.target.checked)}
-              />
-              <span className="switch-track" />
-            </label>
+            <Switch
+              checked={subtitles.merge_dual_subs}
+              ariaLabel={t('settings.mergeDualSubs', { defaultValue: 'Merge dual subtitles' })}
+              onChange={(checked) => onUpdateSubtitleSetting('merge_dual_subs', checked)}
+            />
           }
         />
 
-        <SettingRow
-          label={t('settings.secondaryPosition', {
-            defaultValue: 'Secondary subtitle position (original)',
-          })}
-          description={t('settings.secondaryPositionDesc', {
-            defaultValue: 'Where to place the original text relative to the translation',
-          })}
-          control={
-            <select
-              value={subtitles.secondary_on_top ? 'top' : 'bottom'}
-              onChange={(e) => onUpdateSubtitleSetting('secondary_on_top', e.target.value === 'top')}
-              className="form-input text-xs w-full sm:w-72 cursor-pointer"
-            >
-              <option value="top">
-                {t('settings.secondaryPosTop', { defaultValue: 'Top (original above translation)' })}
-              </option>
-              <option value="bottom">
-                {t('settings.secondaryPosBottom', {
-                  defaultValue: 'Bottom (original below translation)',
-                })}
-              </option>
-            </select>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.secondaryScale', { defaultValue: 'Secondary font size scale' })}
-          description={t('settings.secondaryScaleDesc', {
-            defaultValue: 'Secondary language font size percentage (40% – 120%)',
-          })}
-          control={
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                step={5}
-                min={40}
-                max={120}
-                value={scalePercent}
-                onChange={(e) =>
-                  onUpdateSubtitleSetting('secondary_scale', parseInt(e.target.value, 10) || 80)
-                }
-                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
-              />
-              <span className="font-mono text-xs w-12 text-right">{scalePercent}%</span>
-            </div>
-          }
-        />
-
-        <SettingRow
-          label={t('settings.secondaryAlpha', { defaultValue: 'Secondary text transparency (Alpha)' })}
-          description={t('settings.secondaryAlphaDesc', {
-            defaultValue: 'Transparency of original subtitles (0% = opaque, 90% = semi-transparent)',
-          })}
-          control={
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                step={5}
-                min={0}
-                max={90}
-                value={alphaPercent}
-                onChange={(e) =>
-                  onUpdateSubtitleSetting('secondary_alpha', parseInt(e.target.value, 10) || 0)
-                }
-                className="w-36 sm:w-44 accent-[var(--accent)] cursor-pointer"
-              />
-              <span className="font-mono text-xs w-12 text-right">{alphaPercent}%</span>
-            </div>
-          }
+        <DualSubStylingFields
+          variant="settings"
+          secondaryOnTop={subtitles.secondary_on_top}
+          onChangeSecondaryOnTop={(onTop) => onUpdateSubtitleSetting('secondary_on_top', onTop)}
+          secondaryScale={scalePercent}
+          onChangeSecondaryScale={(val) => onUpdateSubtitleSetting('secondary_scale', val || 80)}
+          secondaryAlpha={alphaPercent}
+          onChangeSecondaryAlpha={(val) => onUpdateSubtitleSetting('secondary_alpha', val || 0)}
         />
       </SettingSection>
     </div>

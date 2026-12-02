@@ -49,6 +49,7 @@ import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
+import { buildModelCenterStatusSummary } from '../settingsSharedHelpers';
 
 const GEMINI_VOICE_SUGGESTIONS = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const;
 const GEMINI_TTS_MODEL_SUGGESTIONS = [
@@ -642,40 +643,20 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               mcStatus.descriptor.backend === 'fish-speech' &&
               formData.tts.fish_use_local === false &&
               Boolean(formData.tts.fish_api_url?.trim());
-            const isReady = isFishHttpMode || (mcStatus.runtimeInstalled && mcStatus.modelDownloaded);
-
-            let statusTitle = t('settings.runtimeCheckingStatus');
-            let statusDesc = t('settings.runtimeModelCenterMissingDesc', {
-              runtime: mcStatus.descriptor.runtimeLabel,
-              model: mcStatus.modelRef,
+            const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+              descriptor: mcStatus.descriptor,
+              modelRef: mcStatus.modelRef,
+              runtimeInstalled: mcStatus.runtimeInstalled,
+              modelDownloaded: mcStatus.modelDownloaded,
+              isLoading: mcStatus.isLoading,
+              readyOverride: isFishHttpMode
+                ? {
+                    title: t('settings.ttsFishHttpReadyTitle'),
+                    description: formData.tts.fish_api_url || '',
+                  }
+                : null,
+              t,
             });
-            let tone: 'ready' | 'warning' | 'neutral' = 'neutral';
-
-            if (!mcStatus.isLoading) {
-              if (isReady) {
-                tone = 'ready';
-                statusTitle = isFishHttpMode
-                  ? t('settings.ttsFishHttpReadyTitle')
-                  : t('settings.runtimeModelCenterReadyTitle', {
-                      runtime: mcStatus.descriptor.runtimeLabel,
-                    });
-                statusDesc = isFishHttpMode
-                  ? formData.tts.fish_api_url || ''
-                  : t('settings.runtimeModelCenterReadyDesc', {
-                      runtime: mcStatus.descriptor.runtimeLabel,
-                      model: mcStatus.modelRef,
-                    });
-              } else {
-                tone = 'warning';
-                statusTitle = !mcStatus.runtimeInstalled
-                  ? t('settings.runtimeBinaryMissingTitle', {
-                      runtime: mcStatus.descriptor.runtimeLabel,
-                    })
-                  : t('settings.runtimeWeightsMissingTitle', {
-                      model: mcStatus.modelRef,
-                    });
-              }
-            }
 
             const currentModel = formData.tts.model || '';
             const isDetectedGguf = isAudiocpp && audiocppModels.includes(currentModel);

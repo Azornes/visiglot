@@ -30,7 +30,7 @@ import type {
 import type { PluginSubTabId, SettingsTabId } from '../../../utils/tabHistory';
 import { api } from '../../../api/tauri';
 import { useTranslation } from '../../../i18n';
-import { lazyWithRetry, soundEffects, useClipboard } from '../../../shared-ui';
+import { Switch, lazyWithRetry, soundEffects, useClipboard } from '../../../shared-ui';
 import { EngineIcon } from '../../common/EngineIcons';
 import { PluginConfigRenderer } from '../../common/PluginConfigRenderer';
 import {
@@ -758,27 +758,26 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                     </div>
                   )}
                 </div>
-                <div>
-                  <label
-                    className="switch"
-                    title={
+                <div
+                  title={
+                    activePluginDetail.enabled
+                      ? t('plugin.detailEnabledTooltip')
+                      : t('plugin.detailDisabledTooltip')
+                  }
+                >
+                  <Switch
+                    checked={activePluginDetail.enabled}
+                    ariaLabel={
                       activePluginDetail.enabled
                         ? t('plugin.detailEnabledTooltip')
                         : t('plugin.detailDisabledTooltip')
                     }
-                  >
-                    <input
-                      type="checkbox"
-                      className="switch-input"
-                      checked={activePluginDetail.enabled}
-                      onChange={(e) => {
-                        if (activePluginDetail.onToggle) {
-                          activePluginDetail.onToggle(e.target.checked);
-                        }
-                      }}
-                    />
-                    <span className="switch-track" />
-                  </label>
+                    onChange={(checked) => {
+                      if (activePluginDetail.onToggle) {
+                        activePluginDetail.onToggle(checked);
+                      }
+                    }}
+                  />
                 </div>
               </div>
 
@@ -1154,26 +1153,28 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                       className="flex items-center gap-3 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <label
-                        className="switch"
+                      <span
                         title={
                           plugin.enabled
                             ? t('plugin.switchEnabledTooltip')
                             : t('plugin.switchDisabledTooltip')
                         }
+                        className="inline-flex"
                       >
-                        <input
-                          type="checkbox"
-                          className="switch-input"
+                        <Switch
                           checked={plugin.enabled}
-                          onChange={(e) => {
+                          ariaLabel={
+                            plugin.enabled
+                              ? t('plugin.switchEnabledTooltip')
+                              : t('plugin.switchDisabledTooltip')
+                          }
+                          onChange={(checked) => {
                             if (plugin.onToggle) {
-                              plugin.onToggle(e.target.checked);
+                              plugin.onToggle(checked);
                             }
                           }}
                         />
-                        <span className="switch-track" />
-                      </label>
+                      </span>
 
                       <button
                         type="button"

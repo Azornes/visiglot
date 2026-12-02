@@ -34,6 +34,7 @@ import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 import { TestFeedbackBanner } from '../EngineTestSections';
+import { buildModelCenterStatusSummary } from '../settingsSharedHelpers';
 import type { TestFeedbackState } from '../engineTestHelpers';
 
 export type SpeechSettingsSubTab = 'engine' | 'behavior' | 'runtime';
@@ -414,35 +415,14 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
 
           if (mcStatus.descriptor) {
-            const isReady = mcStatus.runtimeInstalled && mcStatus.modelDownloaded;
-            let statusTitle = t('settings.runtimeCheckingStatus');
-            let statusDesc = t('settings.runtimeModelCenterMissingDesc', {
-              runtime: mcStatus.descriptor.runtimeLabel,
-              model: mcStatus.modelRef,
+            const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+              descriptor: mcStatus.descriptor,
+              modelRef: mcStatus.modelRef,
+              runtimeInstalled: mcStatus.runtimeInstalled,
+              modelDownloaded: mcStatus.modelDownloaded,
+              isLoading: mcStatus.isLoading,
+              t,
             });
-            let tone: 'ready' | 'warning' | 'neutral' = 'neutral';
-
-            if (!mcStatus.isLoading) {
-              if (isReady) {
-                tone = 'ready';
-                statusTitle = t('settings.runtimeModelCenterReadyTitle', {
-                  runtime: mcStatus.descriptor.runtimeLabel,
-                });
-                statusDesc = t('settings.runtimeModelCenterReadyDesc', {
-                  runtime: mcStatus.descriptor.runtimeLabel,
-                  model: mcStatus.modelRef,
-                });
-              } else {
-                tone = 'warning';
-                statusTitle = !mcStatus.runtimeInstalled
-                  ? t('settings.runtimeBinaryMissingTitle', {
-                      runtime: mcStatus.descriptor.runtimeLabel,
-                    })
-                  : t('settings.runtimeWeightsMissingTitle', {
-                      model: mcStatus.modelRef,
-                    });
-              }
-            }
 
             return renderActiveEngineCard({
               cleanId: mcStatus.descriptor.backend,

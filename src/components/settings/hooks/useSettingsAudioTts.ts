@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { AppSettings } from '../../../types';
 import { api } from '../../../api/tauri';
-import { speakText, cancelSpeech, getWebSpeechVoices } from '../../../utils/speech';
+import { speakText, getWebSpeechVoices } from '../../../utils/speech';
 import { useModelDownloader } from '../../../hooks/useModelDownloader';
+import { useTtsAudioPlayback } from '../../../hooks/useTtsAudioPlayback';
 import {
   type AudioInputDevice,
   checkEdgeModelStatus,
@@ -29,7 +30,6 @@ import {
 } from '../../../utils/pluginSchemas';
 import { logger } from '../../../services/logger';
 import {
-  createTtsAudioPlayer,
   executeSynthesizedTtsTest,
   isWebSpeechTtsProvider,
   runWebSpeechTtsTest,
@@ -74,10 +74,14 @@ export function useSettingsAudioTts({
   });
 
   // TTS Test & Model State
-  const [isTestingTts, setIsTestingTts] = useState(false);
+  const {
+    isPlaying: isTestingTts,
+    setIsPlaying: setIsTestingTts,
+    stopPlayback: stopTtsAudio,
+    playDataUrl: playTtsDataUrl,
+  } = useTtsAudioPlayback();
   const [ttsTestText, setTtsTestText] = useState(() => t('settings.ttsDefaultSampleText'));
   const [ttsFeedback, setTtsFeedback] = useState<TestFeedbackState | null>(null);
-  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const [systemVoices, setSystemVoices] = useState<SpeechSynthesisVoice[]>(() => {
     const v = getWebSpeechVoices();
     return v && v.length > 0 ? v : [];
@@ -203,25 +207,12 @@ export function useSettingsAudioTts({
     });
   };
 
-  const stopTtsAudio = useCallback(() => {
-    cancelSpeech();
-    if (ttsAudioRef.current) {
-      ttsAudioRef.current.onended = null;
-      ttsAudioRef.current.onerror = null;
-      ttsAudioRef.current.pause();
-      ttsAudioRef.current.currentTime = 0;
-      ttsAudioRef.current = null;
-    }
-    setIsTestingTts(false);
-  }, []);
-
   useEffect(() => {
     return () => {
       stopMicTest();
       cancelSttRecording();
-      stopTtsAudio();
     };
-  }, [stopMicTest, cancelSttRecording, stopTtsAudio]);
+  }, [stopMicTest, cancelSttRecording]);
 
   const {
     modelStatuses,
@@ -427,41 +418,23 @@ export function useSettingsAudioTts({
       return;
     }
 
-    const audio = createTtsAudioPlayer(res.dataUrl, formData.tts, {
-      onEnded: () => {
-        if (ttsAudioRef.current === audio) {
-          ttsAudioRef.current = null;
-        }
-        setIsTestingTts(false);
-        setTtsFeedback(res.feedback);
-      },
-      onError: (e) => {
-        if (ttsAudioRef.current === audio) {
-          ttsAudioRef.current = null;
-        }
-        setIsTestingTts(false);
+    await playTtsDataUrl(res.dataUrl, formData.tts, {
+      onEnded: () => setTtsFeedback(res.feedback),
+      onPlaybackError: (e) => {
         setTtsFeedback({
           type: 'error',
           title: t('settings.ttsPlaybackErrorTitle'),
           message: t('settings.ttsPlaybackErrorDesc', { error: String(e) }),
         });
       },
+      onPlayRejected: (err) => {
+        setTtsFeedback({
+          type: 'error',
+          title: t('settings.ttsSynthesisErrorTitle'),
+          message: String(err),
+        });
+      },
     });
-    ttsAudioRef.current = audio;
-
-    try {
-      await audio.play();
-    } catch (err) {
-      if (ttsAudioRef.current === audio) {
-        ttsAudioRef.current = null;
-      }
-      setIsTestingTts(false);
-      setTtsFeedback({
-        type: 'error',
-        title: t('settings.ttsSynthesisErrorTitle'),
-        message: String(err),
-      });
-    }
   };
 
   return {

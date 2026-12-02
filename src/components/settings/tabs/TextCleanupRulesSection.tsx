@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import type { TextCleanupRule, TextCleanupStage } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import {
   BUILT_IN_CLEANUP_PRESETS,
   applyTextCleanupRules,
@@ -144,16 +144,13 @@ export const TextCleanupRulesSection: React.FC<TextCleanupRulesSectionProps> = (
             </span>
           }
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                data-testid="cleanup-rules-enabled-toggle"
-                className="switch-input"
+            <span data-testid="cleanup-rules-enabled-toggle" className="inline-flex">
+              <Switch
                 checked={enabled}
-                onChange={(e) => onToggleEnabled(e.target.checked)}
+                ariaLabel={t('settings.cleanupRulesEnabledLabel')}
+                onChange={onToggleEnabled}
               />
-              <span className="switch-track" />
-            </label>
+            </span>
           }
         />
 

@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection, soundEffects } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch, soundEffects } from '../../../shared-ui';
 import {
   loadTranslationMemoryEnabled,
   saveTranslationMemoryEnabled,
@@ -162,16 +162,13 @@ export const TranslationMemoryManagerSection: React.FC = () => {
             </span>
           }
           control={
-            <label className="switch">
-              <input
-                type="checkbox"
-                data-testid="tm-enabled-toggle"
-                className="switch-input"
+            <span data-testid="tm-enabled-toggle" className="inline-flex">
+              <Switch
                 checked={enabled}
-                onChange={(e) => handleToggleEnabled(e.target.checked)}
+                ariaLabel={t('settings.tmEnableLabel')}
+                onChange={handleToggleEnabled}
               />
-              <span className="switch-track" />
-            </label>
+            </span>
           }
         />
 

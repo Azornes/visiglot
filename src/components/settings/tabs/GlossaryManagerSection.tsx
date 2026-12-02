@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { GlossaryEntry } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { SettingRow, SettingSection } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import {
   applyGlossaryPostProcess,
   formatGlossaryAsCsv,
@@ -190,16 +190,13 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
           </span>
         }
         control={
-          <label className="switch">
-            <input
-              type="checkbox"
-              data-testid="glossary-enabled-toggle"
-              className="switch-input"
+          <span data-testid="glossary-enabled-toggle" className="inline-flex">
+            <Switch
               checked={enabled}
-              onChange={(e) => onToggleEnabled(e.target.checked)}
+              ariaLabel={t('settings.glossaryEnableLabel')}
+              onChange={onToggleEnabled}
             />
-            <span className="switch-track" />
-          </label>
+          </span>
         }
       />
 
