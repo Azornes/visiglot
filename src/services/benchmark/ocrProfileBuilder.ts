@@ -1,6 +1,6 @@
 import type { DynamicExtensionInfo } from '../../types/index.ts';
 import {
-  matchOcrLinesToBlocks,
+  evaluateOcrScene,
   computeOcrCoverageAdjustedScore,
   assessProfileConsistency,
 } from '../benchmarkMetrics.ts';
@@ -32,6 +32,7 @@ import {
   type OcrEngineStaticMeta,
 } from './engineStaticMeta.ts';
 import {
+  buildBaseUntestedEngineFields,
   computeAdaptiveInpaintPad,
   evaluateSceneBlockLayoutCore,
   mergeEngineCatalogMeta,
@@ -156,6 +157,7 @@ export function buildOcrProfilesFromStore(
     if (!isTested || !raw) {
       const untested = resolveUntestedEngineMeta(raw, meta.defaultPendingReason);
       return {
+        ...buildBaseUntestedEngineFields(untested),
         id: meta.id,
         name: meta.name,
         category: meta.category,
@@ -166,13 +168,6 @@ export function buildOcrProfilesFromStore(
         }),
         badge: meta.badge,
         role: meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr',
-        tested: false,
-        failedOnUserPc: untested.testedOnUserPc,
-        testedAt: untested.testedAt,
-        testedInEnvironment: untested.testedInEnvironment,
-        provenanceKind: untested.provenanceKind,
-        provenanceLabel: untested.provenanceLabel,
-        isSimulated: false,
         testedScenesCount: 0,
         totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
         coverageRatio: 0,
@@ -180,7 +175,6 @@ export function buildOcrProfilesFromStore(
         separationScore: 0,
         executionProfile: raw?.executionProfile ?? null,
         stabilityReport: raw?.stabilityReport ?? null,
-        datasetVersion: untested.datasetVersion,
         realismLevel: raw?.realismLevel ?? 'clean',
         profileConsistency: assessProfileConsistency({
           id: meta.id,
@@ -191,20 +185,9 @@ export function buildOcrProfilesFromStore(
           datasetVersion: untested.datasetVersion,
           currentSchemaVersion: BENCHMARK_SCHEMA_VERSION,
         }),
-        pendingReason: untested.pendingReason,
-        errorCategory: untested.errorCategory,
-        errorClassification: untested.errorClassification,
-        avgLatencyMs: 0,
-        p95LatencyMs: 0,
-        p99LatencyMs: 0,
-        warmP50Ms: 0,
-        warmP95Ms: 0,
-        coldStartMs: null,
-        hasColdStartOutlier: false,
         vramOrDiskMb: meta.vramOrDiskMb,
         supportsWordBoxes: meta.supportsWordBoxes,
         hasGeometryData: meta.supportsWordBoxes,
-        overallScore: 0,
         syntheticScore: 0,
         scores: {
           textAccuracy: 0,
@@ -236,10 +219,6 @@ export function buildOcrProfilesFromStore(
         avgPixelPsnrDb: null,
         avgPixelSsimPct: null,
         pixelAuditScenesCount: 0,
-        tailLatencyRatio: 1,
-        isTailUnstable: false,
-        tailSeverityLabel: 'Stabilny (1×)',
-        scoreAttribution: null,
         similarToOcrId: null,
         ocrSimilarityPct: 0,
       };
@@ -270,90 +249,73 @@ export function buildOcrProfilesFromStore(
       testedScenesCount++;
       if (rawScene.durationMs > 0) sceneDurations.push(rawScene.durationMs);
 
-      const hasBoxLines = Array.isArray(rawScene.lines) && rawScene.lines.length > 0;
-      const matchReport = hasBoxLines ? matchOcrLinesToBlocks(scene.blocks, rawScene.lines) : null;
+      const { matchReport, blockEvaluations } = evaluateOcrScene(
+        scene.blocks,
+        rawScene,
+        findBestPlainTextAccuracy
+      );
       if (matchReport) {
         sceneSeparationSum += matchReport.separationScore;
         sceneSeparationCount++;
       }
 
-      const plainLines = !hasBoxLines
-        ? (rawScene.recognizedText || '')
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-        : [];
-
-      for (const gt of scene.blocks) {
+      for (const { block: gt, accuracy: acc, unionRect: matchedRect, match: agg } of blockEvaluations) {
         totalBlocks++;
-        let acc = 0;
-        let hasMatchedAcc = false;
 
-        if (matchReport) {
-          const agg = matchReport.matchesByBlockId[gt.id];
-          if (agg && agg.unionRect) {
-            const cer = computeCer(agg.recognizedText, gt.sourceText);
-            acc = Math.max(0, 100 - cer);
-            hasMatchedAcc = true;
-            boxedBlocks++;
-            const matchedRect = agg.unionRect;
-            const iou = computeBoundingBoxIoU(matchedRect, gt.tightBounds);
-            sumIoU += iou;
-            sumPadX += (matchedRect.w - gt.tightBounds.w) / 2;
-            sumPadY += (matchedRect.h - gt.tightBounds.h) / 2;
+        if (agg && matchedRect) {
+          boxedBlocks++;
+          const iou = computeBoundingBoxIoU(matchedRect, gt.tightBounds);
+          sumIoU += iou;
+          sumPadX += (matchedRect.w - gt.tightBounds.w) / 2;
+          sumPadY += (matchedRect.h - gt.tightBounds.h) / 2;
 
-            const inpaintPad = computeAdaptiveInpaintPad(matchedRect.h, meta.supportsWordBoxes);
-            const mockTranslated =
-              gt.translations.GoogleFree || Object.values(gt.translations)[0] || gt.sourceText;
-            const layoutCore = evaluateSceneBlockLayoutCore({
-              block: gt,
-              baseRect: matchedRect,
-              recognizedText: agg.recognizedText,
-              translatedText: mockTranslated,
-              inpaintPadPx: inpaintPad,
-              fontSizeOffsetPx: 0,
-              realTightBounds: agg.realTightBounds ?? matchedRect,
-              realSafeBounds: agg.realSafeBounds,
-              realInpaintBounds: agg.realInpaintBounds,
-            });
-            const ghostScore = Math.max(
-              0,
-              Math.min(
-                100,
-                100 -
-                  layoutCore.uncoveredOutsideInpaintPct * 1.15 -
-                  (100 - iou) * 0.12 -
-                  agg.overMergedWith.length * 8
-              )
-            );
-            sumEmpiricalGhostingFree += ghostScore;
+          const inpaintPad = computeAdaptiveInpaintPad(matchedRect.h, meta.supportsWordBoxes);
+          const mockTranslated =
+            gt.translations.GoogleFree || Object.values(gt.translations)[0] || gt.sourceText;
+          const layoutCore = evaluateSceneBlockLayoutCore({
+            block: gt,
+            baseRect: matchedRect,
+            recognizedText: agg.recognizedText,
+            translatedText: mockTranslated,
+            inpaintPadPx: inpaintPad,
+            fontSizeOffsetPx: 0,
+            realTightBounds: agg.realTightBounds ?? matchedRect,
+            realSafeBounds: agg.realSafeBounds,
+            realInpaintBounds: agg.realInpaintBounds,
+          });
+          const ghostScore = Math.max(
+            0,
+            Math.min(
+              100,
+              100 -
+                layoutCore.uncoveredOutsideInpaintPct * 1.15 -
+                (100 - iou) * 0.12 -
+                agg.overMergedWith.length * 8
+            )
+          );
+          sumEmpiricalGhostingFree += ghostScore;
 
-            const overMergePenalty = agg.overMergedWith.length * 14;
-            const wrapPenalty =
-              gt.blockKind === 'single_line_widget' && layoutCore.solvedLayout.lines.length > 1
-                ? 18
-                : Math.abs(layoutCore.solvedLayout.lines.length - gt.lineCount) * 5;
-            const fitScore = Math.max(
-              0,
-              Math.min(
-                100,
-                100 -
-                  layoutCore.safeBoundsOverflowPct * 0.7 -
-                  overMergePenalty -
-                  wrapPenalty -
-                  (cer > 8 ? cer * 0.25 : 0)
-              )
-            );
-            sumEmpiricalLayoutFit += fitScore;
-          }
-        } else if (rawScene.recognizedText.trim().length > 0) {
-          acc = findBestPlainTextAccuracy(gt.sourceText, plainLines, rawScene.recognizedText);
-          hasMatchedAcc = true;
+          const overMergePenalty = agg.overMergedWith.length * 14;
+          const wrapPenalty =
+            gt.blockKind === 'single_line_widget' && layoutCore.solvedLayout.lines.length > 1
+              ? 18
+              : Math.abs(layoutCore.solvedLayout.lines.length - gt.lineCount) * 5;
+          const cer = Math.max(0, 100 - acc);
+          const fitScore = Math.max(
+            0,
+            Math.min(
+              100,
+              100 -
+                layoutCore.safeBoundsOverflowPct * 0.7 -
+                overMergePenalty -
+                wrapPenalty -
+                (cer > 8 ? cer * 0.25 : 0)
+            )
+          );
+          sumEmpiricalLayoutFit += fitScore;
         }
 
-        if (hasMatchedAcc) {
-          sumTextAccuracy += acc;
-        }
+        sumTextAccuracy += acc;
         if (gt.lang === 'ja' || gt.lang === 'zh' || gt.lang === 'ko') {
           cjkAccSum += acc;
           cjkCount++;

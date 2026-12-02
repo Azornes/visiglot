@@ -300,6 +300,40 @@ export function parseSnapshotJsonToEnhancedRows(
 /**
  * Computes detailed Before-vs-After diff metrics across OCR and Translator engines.
  */
+function buildUnmatchedEngineDelta(
+  row: EnhancedSnapshotEngineRow,
+  status: 'added' | 'removed'
+): DetailedSnapshotEngineDelta {
+  const isAdded = status === 'added';
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind,
+    baselineScore: isAdded ? 0 : row.overallScore,
+    currentScore: isAdded ? row.overallScore : 0,
+    deltaScore: round1(isAdded ? row.overallScore : -row.overallScore),
+    baselineQuality: isAdded ? 0 : row.qualityScore,
+    currentQuality: isAdded ? row.qualityScore : 0,
+    deltaQuality: round1(isAdded ? row.qualityScore : -row.qualityScore),
+    baselineWarmP50Ms: isAdded ? 0 : row.warmP50Ms,
+    currentWarmP50Ms: isAdded ? row.warmP50Ms : 0,
+    deltaWarmP50Ms: 0,
+    baselineP99Ms: isAdded ? 0 : row.p99Ms,
+    currentP99Ms: isAdded ? row.p99Ms : 0,
+    deltaP99Ms: 0,
+    baselineGhostingPct: isAdded ? null : row.ghostingRiskPct,
+    currentGhostingPct: isAdded ? row.ghostingRiskPct : null,
+    deltaGhostingPct: null,
+    baselineCostUsd: isAdded ? 0 : row.costUnitUsd,
+    currentCostUsd: isAdded ? row.costUnitUsd : 0,
+    deltaCostUsd: 0,
+    baselineValueScore: isAdded ? 0 : row.valueScore,
+    currentValueScore: isAdded ? row.valueScore : 0,
+    deltaValueScore: isAdded ? row.valueScore : -row.valueScore,
+    status,
+  };
+}
+
 export function computeDetailedSnapshotDiff(
   baselineRows: readonly EnhancedSnapshotEngineRow[],
   currentRows: readonly EnhancedSnapshotEngineRow[],
@@ -334,65 +368,13 @@ export function computeDetailedSnapshotDiff(
 
     if (!b && c) {
       addedCount++;
-      deltas.push({
-        id: c.id,
-        name: c.name,
-        kind: c.kind,
-        baselineScore: 0,
-        currentScore: c.overallScore,
-        deltaScore: round1(c.overallScore),
-        baselineQuality: 0,
-        currentQuality: c.qualityScore,
-        deltaQuality: round1(c.qualityScore),
-        baselineWarmP50Ms: 0,
-        currentWarmP50Ms: c.warmP50Ms,
-        deltaWarmP50Ms: 0,
-        baselineP99Ms: 0,
-        currentP99Ms: c.p99Ms,
-        deltaP99Ms: 0,
-        baselineGhostingPct: null,
-        currentGhostingPct: c.ghostingRiskPct,
-        deltaGhostingPct: null,
-        baselineCostUsd: 0,
-        currentCostUsd: c.costUnitUsd,
-        deltaCostUsd: 0,
-        baselineValueScore: 0,
-        currentValueScore: c.valueScore,
-        deltaValueScore: c.valueScore,
-        status: 'added',
-      });
+      deltas.push(buildUnmatchedEngineDelta(c, 'added'));
       continue;
     }
 
     if (b && !c) {
       removedCount++;
-      deltas.push({
-        id: b.id,
-        name: b.name,
-        kind: b.kind,
-        baselineScore: b.overallScore,
-        currentScore: 0,
-        deltaScore: round1(-b.overallScore),
-        baselineQuality: b.qualityScore,
-        currentQuality: 0,
-        deltaQuality: round1(-b.qualityScore),
-        baselineWarmP50Ms: b.warmP50Ms,
-        currentWarmP50Ms: 0,
-        deltaWarmP50Ms: 0,
-        baselineP99Ms: b.p99Ms,
-        currentP99Ms: 0,
-        deltaP99Ms: 0,
-        baselineGhostingPct: b.ghostingRiskPct,
-        currentGhostingPct: null,
-        deltaGhostingPct: null,
-        baselineCostUsd: b.costUnitUsd,
-        currentCostUsd: 0,
-        deltaCostUsd: 0,
-        baselineValueScore: b.valueScore,
-        currentValueScore: 0,
-        deltaValueScore: -b.valueScore,
-        status: 'removed',
-      });
+      deltas.push(buildUnmatchedEngineDelta(b, 'removed'));
       continue;
     }
 
