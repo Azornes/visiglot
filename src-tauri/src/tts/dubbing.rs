@@ -111,7 +111,7 @@ fn reusable_cached_audio(path: &Path, force_regenerate: bool) -> bool {
     !force_regenerate && fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 256)
 }
 
-fn emit_dub_phase(
+pub(crate) fn emit_dub_phase(
     app: &tauri::AppHandle,
     phase: &str,
     model: &str,

@@ -183,7 +183,7 @@ pub fn collect_models_search_dirs(
 
 pub fn format_config_path(path: &Path) -> String {
     let lossy = path.to_string_lossy();
-    let s = lossy.strip_prefix(r"\\?\").unwrap_or(&lossy);
+    let s = crate::runtime_utils::strip_verbatim_path_prefix(&lossy);
     s.replace('\\', "/")
 }
 
@@ -1296,5 +1296,17 @@ mod tests {
             .unwrap()
             .contains("models--openbmb--VoxCPM2"));
         assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
+    }
+
+    #[test]
+    fn format_config_path_strips_verbatim_prefix_and_normalizes_slashes() {
+        assert_eq!(
+            format_config_path(Path::new(r"\\?\C:\Models\VoxCPM\model.gguf")),
+            "C:/Models/VoxCPM/model.gguf"
+        );
+        assert_eq!(
+            format_config_path(Path::new("models/piper/voice.onnx")),
+            "models/piper/voice.onnx"
+        );
     }
 }

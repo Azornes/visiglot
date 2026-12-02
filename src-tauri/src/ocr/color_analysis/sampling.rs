@@ -1,6 +1,37 @@
 use crate::ocr::trait_def::TextColorProfile;
 use image::GenericImageView;
 
+pub(crate) fn rgb_luminance(rgb: (u8, u8, u8)) -> f32 {
+    0.299 * (rgb.0 as f32) + 0.587 * (rgb.1 as f32) + 0.114 * (rgb.2 as f32)
+}
+
+pub(super) fn trimmed_mean_rgb(
+    samples: &mut [(u8, u8, u8)],
+    fallback: (u8, u8, u8),
+) -> (u8, u8, u8) {
+    if samples.is_empty() {
+        return fallback;
+    }
+    samples.sort_by(|a, b| {
+        rgb_luminance(*a)
+            .partial_cmp(&rgb_luminance(*b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let start = samples.len() * 2 / 10;
+    let end = (samples.len() * 8 / 10).max(start + 1);
+    let slice = &samples[start..end];
+    let mut sr: u64 = 0;
+    let mut sg: u64 = 0;
+    let mut sb: u64 = 0;
+    for p in slice {
+        sr += p.0 as u64;
+        sg += p.1 as u64;
+        sb += p.2 as u64;
+    }
+    let len = slice.len() as u64;
+    ((sr / len) as u8, (sg / len) as u8, (sb / len) as u8)
+}
+
 pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
     let img = image::load_from_memory(image_bytes).ok()?;
     let (width, height) = img.dimensions();
@@ -34,30 +65,9 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
         }
     }
 
-    let (avg_bg_r, avg_bg_g, avg_bg_b) = if !bg_samples.is_empty() {
-        bg_samples.sort_by(|a, b| {
-            let la = 0.299 * (a.0 as f32) + 0.587 * (a.1 as f32) + 0.114 * (a.2 as f32);
-            let lb = 0.299 * (b.0 as f32) + 0.587 * (b.1 as f32) + 0.114 * (b.2 as f32);
-            la.partial_cmp(&lb).unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let start = bg_samples.len() * 2 / 10;
-        let end = (bg_samples.len() * 8 / 10).max(start + 1);
-        let slice = &bg_samples[start..end];
-        let mut sr: u64 = 0;
-        let mut sg: u64 = 0;
-        let mut sb: u64 = 0;
-        for p in slice {
-            sr += p.0 as u64;
-            sg += p.1 as u64;
-            sb += p.2 as u64;
-        }
-        let len = slice.len() as u64;
-        ((sr / len) as u8, (sg / len) as u8, (sb / len) as u8)
-    } else {
-        (18, 20, 26)
-    };
+    let (avg_bg_r, avg_bg_g, avg_bg_b) = trimmed_mean_rgb(&mut bg_samples, (18, 20, 26));
 
-    let bg_lum = 0.299 * (avg_bg_r as f32) + 0.587 * (avg_bg_g as f32) + 0.114 * (avg_bg_b as f32);
+    let bg_lum = rgb_luminance((avg_bg_r, avg_bg_g, avg_bg_b));
     let is_dark_bg = bg_lum < 128.0;
 
     // Sample high-contrast text pixels
@@ -74,7 +84,7 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
             if p[3] < 64 {
                 continue;
             }
-            let lum = 0.299 * (p[0] as f32) + 0.587 * (p[1] as f32) + 0.114 * (p[2] as f32);
+            let lum = rgb_luminance((p[0], p[1], p[2]));
             let contrast = (lum - bg_lum).abs();
 
             if (is_dark_bg && lum > bg_lum + 25.0) || (!is_dark_bg && lum < bg_lum - 25.0) {
@@ -135,7 +145,7 @@ pub(super) fn sample_box_text_color(
             if p[3] < 64 {
                 continue;
             }
-            let lum = 0.299 * (p[0] as f32) + 0.587 * (p[1] as f32) + 0.114 * (p[2] as f32);
+            let lum = rgb_luminance((p[0], p[1], p[2]));
             let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
             if contrast > 16.0 {
                 candidates.push((p[0], p[1], p[2], contrast));
@@ -261,8 +271,8 @@ pub(super) fn sample_box_background_color(
                 (dominant.b_sum / dominant.count as u64) as u8,
             );
 
-            let dom_lum = 0.299 * (dom_color.0 as f32) + 0.587 * (dom_color.1 as f32) + 0.114 * (dom_color.2 as f32);
-            let outer_lum = 0.299 * (outer_bg.0 as f32) + 0.587 * (outer_bg.1 as f32) + 0.114 * (outer_bg.2 as f32);
+            let dom_lum = rgb_luminance(dom_color);
+            let outer_lum = rgb_luminance(outer_bg);
 
             // Reject high-contrast text glyph strokes falsely identified as background:
             // (e.g. white text pixels on a dark/metallic surface, or black text on light surface)
@@ -332,7 +342,7 @@ pub fn measure_block_typography_from_image(
             if p[3] < 64 {
                 continue;
             }
-            let lum = 0.299 * (p[0] as f32) + 0.587 * (p[1] as f32) + 0.114 * (p[2] as f32);
+            let lum = rgb_luminance((p[0], p[1], p[2]));
             let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
             if contrast > contrast_threshold {
                 count += 1;

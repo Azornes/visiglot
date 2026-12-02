@@ -558,3 +558,23 @@ fn test_parse_and_enrich_structured_result_plain_and_json() {
     assert_eq!(res_json.lines[0].text, "Line 1");
     assert!(res_json.color_profile.is_some());
 }
+
+#[test]
+fn test_parse_hex_color_and_analyze_image_colors() {
+    assert_eq!(parse_hex_color("#12ab34"), Some((0x12, 0xab, 0x34)));
+    assert_eq!(parse_hex_color("  #ffffff  "), Some((255, 255, 255)));
+    assert_eq!(parse_hex_color("#fff"), None);
+    assert_eq!(parse_hex_color("invalid"), None);
+
+    let mut img = image::RgbaImage::from_pixel(12, 12, image::Rgba([20, 30, 40, 255]));
+    // Single outlier border pixel should be trimmed out by 20..80% trimmed mean
+    img.put_pixel(0, 0, image::Rgba([255, 255, 255, 255]));
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+
+    let profile = analyze_image_colors(&png_bytes).expect("color profile");
+    assert_eq!(profile.bg_color, "#141e28");
+    assert!(profile.is_dark_bg);
+}

@@ -1,6 +1,5 @@
 use crate::plugins::NativePluginManager;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstallPluginResponse {
@@ -16,14 +15,7 @@ pub async fn open_plugins_folder(kind: Option<String>) -> Result<String, String>
         Some("dynamic_translators") => super::resolve_extension_base_dir(false),
         Some("dynamic_ocr") => super::resolve_extension_base_dir(true),
         Some("dynamic") | Some("extensions") => {
-            if PathBuf::from("extensions").exists() {
-                PathBuf::from("extensions")
-            } else if PathBuf::from("../extensions").exists() {
-                PathBuf::from("../extensions")
-            } else {
-                let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-                base.join("visiglot").join("extensions")
-            }
+            crate::dynamic_extensions::loader::resolve_extensions_root_dir()
         }
         _ => NativePluginManager::get_primary_plugin_dir(),
     };
