@@ -417,8 +417,184 @@ pub(super) fn install_console_and_polyfills<'js>(ctx: &Ctx<'js>, log_tag: &str) 
                 throw lastError || new Error("Google Translate fallback failed");
             };
         }
+
+        if (typeof globalThis.translateWithPivotFallback !== "function") {
+            globalThis.translateWithPivotFallback = async function(
+                text,
+                fromLang,
+                rawToLang,
+                nativeToLang,
+                nativeTranslate,
+                context,
+                options
+            ) {
+                const opts = options || {};
+                const ctxObj = context || ((typeof globalThis.context === "object" && globalThis.context) ? globalThis.context : null);
+                const auxOptions = {
+                    fetch: opts.fetch || (ctxObj && ctxObj.fetch),
+                    userAgent: opts.userAgent || (ctxObj && ctxObj.userAgent),
+                    timeout: typeof opts.timeout === "number" ? opts.timeout : 8
+                };
+
+                if (nativeToLang) {
+                    try {
+                        return await nativeTranslate(text, fromLang, nativeToLang);
+                    } catch {
+                        return await globalThis.translateViaGoogleFallback(text, fromLang, nativeToLang, auxOptions);
+                    }
+                }
+
+                const asianSources = Array.isArray(opts.asianSourceCodes)
+                    ? opts.asianSourceCodes
+                    : ["zh", "zh-cn", "zh-tw", "zh-chs", "zh-cht", "ja", "ko"];
+                const normalizedFrom = String(fromLang || "").toLowerCase();
+                if (asianSources.includes(normalizedFrom)) {
+                    try {
+                        const enPivot = await nativeTranslate(text, fromLang, "en");
+                        if (enPivot) {
+                            try {
+                                return await globalThis.translateViaGoogleFallback(enPivot, "en", rawToLang, auxOptions);
+                            } catch {
+                                return enPivot;
+                            }
+                        }
+                    } catch {
+                    }
+                }
+
+                return await globalThis.translateViaGoogleFallback(text, fromLang, rawToLang, auxOptions);
+            };
+        }
         "#,
     )?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{evaluate_module_or_script, setup_common_js_globals};
+    use rquickjs::{Context, Runtime};
+
+    #[test]
+    fn test_transmart_and_youdao_all_fallback_and_pivot_branches() {
+        let rt = Runtime::new().unwrap();
+        let ctx = Context::full(&rt).unwrap();
+        let client = reqwest::Client::new();
+
+        ctx.with(|ctx| {
+            setup_common_js_globals(&ctx, &client, "TestPolyfills", &[], None).unwrap();
+
+            let transmart_src = include_str!("../../../../extensions/translators/transmart/provider.js");
+            let transmart_obj = evaluate_module_or_script(&ctx, transmart_src, "translate").unwrap();
+            ctx.globals().set("__transmart", transmart_obj).unwrap();
+
+            let youdao_src = include_str!("../../../../extensions/translators/youdao/provider.js");
+            let youdao_obj = evaluate_module_or_script(&ctx, youdao_src, "translate").unwrap();
+            ctx.globals().set("__youdao", youdao_obj).unwrap();
+
+            let _: () = ctx
+                .eval(
+                    r#"
+                    globalThis.__polyOut = null;
+                    globalThis.__polyErr = null;
+                    (async () => {
+                        const makeCtx = (handler) => ({
+                            fetch: async (url, opts) => handler(url, opts)
+                        });
+
+                        // 1. Native target supported (zh -> en), native succeeds without hitting Google
+                        let hitGoogle1 = false;
+                        const tmNativeOk = await __transmart.translate("天剑", "zh", "en", makeCtx((url) => {
+                            if (url.includes("google")) hitGoogle1 = true;
+                            return { ok: true, status: 200, body: "{}", json: () => ({ auto_translation: ["Heaven Sword"] }) };
+                        }));
+
+                        let hitGoogle2 = false;
+                        const ydNativeOk = await __youdao.translate("龙印", "zh", "en", makeCtx((url) => {
+                            if (url.includes("google")) hitGoogle2 = true;
+                            return { ok: true, status: 200, body: "{}", json: () => ({ errorCode: "0", translation: ["Dragon Seal"] }) };
+                        }));
+
+                        // 2. Native target supported (zh -> en), native fails -> Google fallback
+                        const tmNativeFail = await __transmart.translate("天剑", "zh", "en", makeCtx((url) => {
+                            if (url.includes("transmart.qq.com")) return { ok: false, status: 503, body: "down" };
+                            return { ok: true, status: 200, body: '["GF Sword"]', json: () => ["GF Sword"] };
+                        }));
+                        const ydNativeFail = await __youdao.translate("龙印", "zh", "en", makeCtx((url) => {
+                            if (url.includes("aidemo.youdao.com")) return { ok: false, status: 411, body: "busy" };
+                            return { ok: true, status: 200, body: '["GF Seal"]', json: () => ["GF Seal"] };
+                        }));
+
+                        // 3. Asian source -> unsupported target (zh -> pl): native en pivot succeeds, Google fails -> returns enPivot silently
+                        const tmPivotGoogleFail = await __transmart.translate("天剑", "zh", "pl", makeCtx((url) => {
+                            if (url.includes("transmart.qq.com")) return { ok: true, status: 200, body: "{}", json: () => ({ auto_translation: ["Sword Pivot"] }) };
+                            return { ok: false, status: 500, body: "err" };
+                        }));
+                        const ydPivotGoogleFail = await __youdao.translate("龙印", "zh", "pl", makeCtx((url) => {
+                            if (url.includes("aidemo.youdao.com")) return { ok: true, status: 200, body: "{}", json: () => ({ errorCode: "0", translation: ["Seal Pivot"] }) };
+                            return { ok: false, status: 500, body: "err" };
+                        }));
+
+                        // 4. Asian source -> unsupported target (ja -> pl): native pivot fails -> direct Google fallback
+                        let directFromJaTm = "";
+                        const tmPivotNativeFail = await __transmart.translate("剣", "ja", "pl", makeCtx((url) => {
+                            if (url.includes("transmart.qq.com")) return { ok: false, status: 502, body: "bad" };
+                            if (url.includes("clients5.google.com")) {
+                                directFromJaTm = url;
+                                return { ok: true, status: 200, body: '["Miecz"]', json: () => ["Miecz"] };
+                            }
+                            return { ok: false, status: 404, body: "" };
+                        }));
+
+                        // 5. Non-Asian source -> unsupported target (en -> pl): skips native pivot completely, calls Google directly
+                        let tmHitNativeForEn = false;
+                        const tmNonAsian = await __transmart.translate("Hello", "en", "pl", makeCtx((url) => {
+                            if (url.includes("transmart.qq.com")) tmHitNativeForEn = true;
+                            return { ok: true, status: 200, body: '["Cześć"]', json: () => ["Cześć"] };
+                        }));
+                        let ydHitNativeForEn = false;
+                        const ydNonAsian = await __youdao.translate("Hello", "en", "pl", makeCtx((url) => {
+                            if (url.includes("aidemo.youdao.com")) ydHitNativeForEn = true;
+                            return { ok: true, status: 200, body: '["Cześć"]', json: () => ["Cześć"] };
+                        }));
+
+                        globalThis.__polyOut = JSON.stringify({
+                            tmNativeOk, hitGoogle1,
+                            ydNativeOk, hitGoogle2,
+                            tmNativeFail, ydNativeFail,
+                            tmPivotGoogleFail, ydPivotGoogleFail,
+                            tmPivotNativeFail, directFromJaTmHasJa: directFromJaTm.includes("sl=ja"),
+                            tmNonAsian, tmHitNativeForEn,
+                            ydNonAsian, ydHitNativeForEn
+                        });
+                    })().catch((e) => {
+                        globalThis.__polyErr = String(e && e.stack ? e.stack : e);
+                    });
+                    "#,
+                )
+                .unwrap();
+
+            while ctx.execute_pending_job() {}
+
+            let err: Option<String> = ctx.globals().get("__polyErr").unwrap();
+            assert!(err.is_none(), "Polyfills test failed: {:?}", err);
+            let out: String = ctx.globals().get("__polyOut").unwrap();
+            let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(v["tmNativeOk"], "Heaven Sword");
+            assert_eq!(v["hitGoogle1"], false);
+            assert_eq!(v["ydNativeOk"], "Dragon Seal");
+            assert_eq!(v["hitGoogle2"], false);
+            assert_eq!(v["tmNativeFail"], "GF Sword");
+            assert_eq!(v["ydNativeFail"], "GF Seal");
+            assert_eq!(v["tmPivotGoogleFail"], "Sword Pivot");
+            assert_eq!(v["ydPivotGoogleFail"], "Seal Pivot");
+            assert_eq!(v["tmPivotNativeFail"], "Miecz");
+            assert_eq!(v["directFromJaTmHasJa"], true);
+            assert_eq!(v["tmNonAsian"], "Cześć");
+            assert_eq!(v["tmHitNativeForEn"], false);
+            assert_eq!(v["ydNonAsian"], "Cześć");
+            assert_eq!(v["ydHitNativeForEn"], false);
+        });
+    }
 }

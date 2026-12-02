@@ -72,41 +72,14 @@ export default {
             throw new Error("Brak pola auto_translation w odpowiedzi Tencent TranSmart");
         };
 
-        const auxOptions = {
-            fetch: context.fetch,
-            userAgent: context.userAgent,
-            timeout: 8
-        };
-
-        // 1. Jeśli język docelowy jest bezpośrednio wspierany przez silnik TranSmart (np. zh, en, ja, ko, fr, de...)
-        if (nativeTo) {
-            try {
-                return await callTranSmart(text, from, nativeTo);
-            } catch {
-                // Fallback na wypadek chwilowej niedostępności lub błędu SSL/sieci
-                return await translateViaGoogleFallback(text, from, nativeTo, auxOptions);
-            }
-        }
-
-        // 2. Jeśli język docelowy to np. 'pl' (niewspierany bezpośrednio przez sieć neuronową Tencent):
-        // Jeśli tekst źródłowy to chiński/japoński/koreański -> najpierw tłumacz TranSmartem do EN (zachowując terminologię Xianxia/Wuxia), a potem do PL
-        const isAsianSource = ["zh", "zh-cn", "zh-tw", "ja", "ko"].includes(from);
-        if (isAsianSource) {
-            try {
-                const enPivot = await callTranSmart(text, from, "en");
-                if (enPivot) {
-                    try {
-                        return await translateViaGoogleFallback(enPivot, "en", rawTo, auxOptions);
-                    } catch {
-                        return enPivot;
-                    }
-                }
-            } catch {
-                // jeśli TranSmart zawiedzie, przejdź do bezpośredniego tłumaczenia pomocniczego
-            }
-        }
-
-        // 3. Bezpośrednie tłumaczenie pomocnicze dla par niewspieranych przez TranSmart (np. en -> pl)
-        return await translateViaGoogleFallback(text, from, rawTo, auxOptions);
+        return await translateWithPivotFallback(
+            text,
+            from,
+            rawTo,
+            nativeTo,
+            callTranSmart,
+            context,
+            { timeout: 8 }
+        );
     }
 };

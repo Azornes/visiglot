@@ -137,12 +137,6 @@ export default {
             return await callYoudaoOfficialApi(text, from, nativeTo || rawTo, appKey, appSecret, context);
         }
 
-        const auxOptions = {
-            fetch: context.fetch,
-            userAgent: context.userAgent,
-            timeout: 8
-        };
-
         const callYoudaoDemo = async (srcText, srcFrom, srcTo) => {
             const url = "https://aidemo.youdao.com/trans";
             const formBody = `q=${encodeURIComponent(srcText)}&from=${encodeURIComponent(srcFrom)}&to=${encodeURIComponent(srcTo)}`;
@@ -173,35 +167,14 @@ export default {
             throw new Error("Brak pola translation w Youdao");
         };
 
-        // 1. Jeśli para jest wspierana natywnie przez Youdao (np. en <-> zh-CHS, ja <-> zh-CHS)
-        if (nativeTo) {
-            try {
-                return await callYoudaoDemo(text, from, nativeTo);
-            } catch {
-                // Jeśli Youdao demo jest przeciążone (kod 411) lub nie powiodło się, przełącz na stabilny fallback
-                return await translateViaGoogleFallback(text, from, nativeTo, auxOptions);
-            }
-        }
-
-        // 2. Jeśli język docelowy nie jest natywnie obsługiwany przez Youdao (np. 'pl'):
-        // Dla chińskiego/japońskiego/koreańskiego: przetłumacz Youdao na EN (słownik ACG/gier), a potem na PL
-        const isAsian = ["zh", "zh-cn", "zh-tw", "zh-chs", "zh-cht", "ja", "ko"].includes(from.toLowerCase());
-        if (isAsian) {
-            try {
-                const enTrans = await callYoudaoDemo(text, from, "en");
-                if (enTrans) {
-                    try {
-                        return await translateViaGoogleFallback(enTrans, "en", rawTo, auxOptions);
-                    } catch {
-                        return enTrans;
-                    }
-                }
-            } catch {
-                // Fallback na bezpośrednie tłumaczenie pomocnicze
-            }
-        }
-
-        // 3. Bezpośrednie tłumaczenie pomocnicze dla innych par (np. en -> pl)
-        return await translateViaGoogleFallback(text, from, rawTo, auxOptions);
+        return await translateWithPivotFallback(
+            text,
+            from,
+            rawTo,
+            nativeTo,
+            callYoudaoDemo,
+            context,
+            { timeout: 8 }
+        );
     }
 };
