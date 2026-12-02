@@ -1,5 +1,5 @@
 import type { DynamicExtensionInfo } from '../../types/index.ts';
-import { computeLatencyBreakdown, detectStubOrEchoTranslation } from '../benchmarkMetrics.ts';
+import { detectStubOrEchoTranslation } from '../benchmarkMetrics.ts';
 import { BUNDLED_DYNAMIC_TRANSLATORS_META } from '../bundledDynamicMeta.ts';
 import {
   computeSplitTranslatorScores,
@@ -8,13 +8,11 @@ import {
   classifyExecutionProvenance,
   analyzeTranslatorCloneOverlap,
 } from '../benchmarkCredibility.ts';
-import { computeP99LatencyMs } from '../benchmarkAdvanced.ts';
 import {
   computeTailLatencyStability,
   buildTranslatorScoreAttribution,
 } from '../benchmarkInsights.ts';
 import { evaluateTranslationSample } from '../benchmarkScoring.ts';
-import { classifyBenchmarkError } from './benchmarkErrorClassifier.ts';
 import type {
   BenchmarkUseCaseId,
   RawMeasuredTranslatorEngine,
@@ -25,9 +23,30 @@ import type {
 } from './benchmarkTypes.ts';
 import {
   TRANSLATOR_ENGINE_STATIC_META,
-  computeSpeedScoreFromLatency,
   type TranslatorEngineStaticMeta,
 } from './engineStaticMeta.ts';
+import {
+  mergeEngineCatalogMeta,
+  resolveMeasuredLatencyStats,
+  resolveUntestedEngineMeta,
+} from './profileBuilderShared.ts';
+
+function deriveDynamicTranslatorCategory(
+  ext: DynamicExtensionInfo
+): { category: TranslatorEngineBenchmarkProfile['category']; hasSecret: boolean } {
+  const hasSecret = Boolean(
+    ext.configSchema?.some(
+      (f) => f.type === 'secret' || f.id.toLowerCase().includes('key') || f.id.toLowerCase().includes('token')
+    )
+  );
+  const category: TranslatorEngineBenchmarkProfile['category'] =
+    ext.executionType === 'llm'
+      ? 'llm'
+      : ext.executionType === 'api' || hasSecret
+        ? 'api_key'
+        : 'web_free';
+  return { category, hasSecret };
+}
 
 export function buildTranslatorProfilesFromStore(
   store: UserMeasuredBenchmarksStore,
@@ -41,72 +60,43 @@ export function buildTranslatorProfilesFromStore(
     sampleByRawKey.set(smp.id, smp);
   }
 
-  // Combine static meta, bundled dynamic defaults, runtime manifests, and any user-measured keys
-  const combinedMeta: TranslatorEngineStaticMeta[] = [
-    ...TRANSLATOR_ENGINE_STATIC_META.map((m) => ({ ...m })),
-  ];
-  const seenIds = new Set(combinedMeta.map((m) => m.id.toLowerCase()));
-
-  for (const bundled of BUNDLED_DYNAMIC_TRANSLATORS_META) {
-    const key = bundled.id.toLowerCase();
-    if (!seenIds.has(key)) {
-      combinedMeta.push({ ...bundled });
-      seenIds.add(key);
-    }
-  }
-
-  for (const ext of registeredDynamicTranslators) {
-    const existing = combinedMeta.find((m) => m.id.toLowerCase() === ext.id.toLowerCase());
-    const hasSecret = Boolean(
-      ext.configSchema?.some(
-        (f) => f.type === 'secret' || f.id.toLowerCase().includes('key') || f.id.toLowerCase().includes('token')
-      )
-    );
-    const derivedCat: TranslatorEngineBenchmarkProfile['category'] =
-      ext.executionType === 'llm'
-        ? 'llm'
-        : ext.executionType === 'api' || hasSecret
-          ? 'api_key'
-          : 'web_free';
-    if (existing) {
+  const combinedMeta = mergeEngineCatalogMeta<TranslatorEngineStaticMeta>({
+    staticMeta: TRANSLATOR_ENGINE_STATIC_META,
+    bundledDynamicMeta: BUNDLED_DYNAMIC_TRANSLATORS_META,
+    registeredDynamic: registeredDynamicTranslators,
+    userMeasured: userTranslators,
+    skipUserId: (key) => key === 'qcri',
+    onMergeDynamic: (existing, ext) => {
       if (ext.specialization) existing.specialization = ext.specialization;
-      if (ext.bestFor && ext.bestFor.length > 0) existing.bestFor = ext.bestFor;
-      if (ext.weaknesses && ext.weaknesses.length > 0) existing.weaknesses = ext.weaknesses;
-      if (ext.name) existing.name = ext.name;
+      const { category, hasSecret } = deriveDynamicTranslatorCategory(ext);
       if (ext.executionType === 'llm' || ext.executionType === 'api' || hasSecret) {
-        existing.category = derivedCat;
+        existing.category = category;
       }
-      if (ext.version) existing.badge = `JS v${ext.version}`;
-    } else {
-      combinedMeta.push({
+    },
+    createFromDynamic: (ext) => {
+      const { category } = deriveDynamicTranslatorCategory(ext);
+      return {
         id: ext.id,
         name: ext.name || ext.id,
-        category: derivedCat,
+        category,
         badge: `JS v${ext.version || '1.0'}`,
         specialization: ext.specialization || 'Dynamiczna wtyczka QuickJS',
         defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
         bestFor: ext.bestFor || ['Tłumaczenie tekstu'],
         weaknesses: ext.weaknesses || ['Wymaga przetestowania na PC'],
-      });
-      seenIds.add(ext.id.toLowerCase());
-    }
-  }
-
-  for (const [id, rawEntry] of Object.entries(userTranslators)) {
-    const key = id.toLowerCase();
-    if (key === 'qcri' || seenIds.has(key)) continue;
-    combinedMeta.push({
+      };
+    },
+    createFromUserMeasured: (id, name) => ({
       id,
-      name: rawEntry?.name || id,
+      name,
       category: 'web_free',
       badge: 'MODUŁ',
       specialization: 'Zewnętrzna lub zapisana wtyczka tłumacza',
       defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
       bestFor: ['Tłumaczenie tekstu'],
       weaknesses: ['Wymaga przetestowania na PC'],
-    });
-    seenIds.add(key);
-  }
+    }),
+  });
 
   const cloneAnalysisInputs: Array<{
     id: string;
@@ -161,15 +151,7 @@ export function buildTranslatorProfilesFromStore(
     const contrastiveTestedPairs = contrastiveRun ? contrastiveRun.passedPairs : 0;
 
     if (!isTested || !raw) {
-      const testedOnUserPc =
-        raw?.testedInEnvironment === 'user_pc_live' ||
-        raw?.testedInEnvironment === 'browser_polyfill_sim';
-      const provenance = classifyExecutionProvenance(raw?.testedInEnvironment, false);
-      const cleanLocalError = raw?.errorReason?.trim() || '';
-      const pendingReason = testedOnUserPc
-        ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
-        : meta.defaultPendingReason;
-      const errorClassification = classifyBenchmarkError(pendingReason, testedOnUserPc);
+      const untested = resolveUntestedEngineMeta(raw, meta.defaultPendingReason);
       const cleanLat = raw?.warmP50Ms ?? 0;
       return {
         id: meta.id,
@@ -179,19 +161,19 @@ export function buildTranslatorProfilesFromStore(
         badge: meta.badge,
         specialization: meta.specialization,
         tested: false,
-        failedOnUserPc: testedOnUserPc,
-        testedAt: raw?.testedAt ?? null,
-        testedInEnvironment: raw?.testedInEnvironment ?? null,
-        provenanceKind: provenance.kind,
-        provenanceLabel: provenance.label,
+        failedOnUserPc: untested.testedOnUserPc,
+        testedAt: untested.testedAt,
+        testedInEnvironment: untested.testedInEnvironment,
+        provenanceKind: untested.provenanceKind,
+        provenanceLabel: untested.provenanceLabel,
         isSimulated: false,
         testedSamplesCount: 0,
         totalSamplesCount: corpus.length,
-        datasetVersion: raw?.datasetVersion ?? null,
+        datasetVersion: untested.datasetVersion,
         burstStressReport: store.burstReports?.[meta.id] ?? raw?.burstStressReport ?? null,
-        pendingReason,
-        errorCategory: errorClassification.category,
-        errorClassification,
+        pendingReason: untested.pendingReason,
+        errorCategory: untested.errorCategory,
+        errorClassification: untested.errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
         p99LatencyMs: 0,
@@ -260,20 +242,20 @@ export function buildTranslatorProfilesFromStore(
     const totalSamples = corpus.length;
     const testedCount = allEvals.length;
     const reliabilityScore = Math.round((testedCount / Math.max(1, totalSamples)) * 100);
-    const latBreakdown = computeLatencyBreakdown(sampleDurations, {
-      coldStartMs: raw.coldStartMs,
+    const {
+      latBreakdown,
+      avgLatencyMs,
+      warmP50Ms,
+      warmP95Ms,
+      p95LatencyMs,
+      p99LatencyMs,
+      speedScore,
+    } = resolveMeasuredLatencyStats({
+      durations: sampleDurations,
+      raw,
+      fallbackAvgMs: 500,
+      fallbackWarmP95Multiplier: 1.3,
     });
-    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? (latBreakdown.avgMs || 500));
-    const warmP50Ms = Math.round(
-      raw.warmP50Ms ?? (sampleDurations.length > 0 ? latBreakdown.warmP50Ms : avgLatencyMs)
-    );
-    const warmP95Ms = Math.round(
-      raw.warmP95Ms ?? (sampleDurations.length > 0 ? latBreakdown.warmP95Ms : Math.round(avgLatencyMs * 1.3))
-    );
-    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? warmP95Ms);
-    const p99LatencyMs =
-      computeP99LatencyMs(sampleDurations) ?? Math.max(p95LatencyMs, Math.round(p95LatencyMs * 1.08));
-    const speedScore = computeSpeedScoreFromLatency(warmP50Ms || avgLatencyMs);
 
     const avgOf = (items: TranslationSampleEvaluation[], pick: (e: TranslationSampleEvaluation) => number): number => {
       if (items.length === 0) return 0;

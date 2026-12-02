@@ -1,7 +1,6 @@
 import { solveBlockLayout } from '../../layoutSolver.ts';
 import type { DynamicExtensionInfo, Rect } from '../../types/index.ts';
 import {
-  computeLatencyBreakdown,
   matchOcrLinesToBlocks,
   computeOcrCoverageAdjustedScore,
   assessProfileConsistency,
@@ -12,7 +11,6 @@ import {
   evaluateRealWorldOcrSceneScores,
   classifyExecutionProvenance,
 } from '../benchmarkCredibility.ts';
-import { computeP99LatencyMs } from '../benchmarkAdvanced.ts';
 import {
   computeTailLatencyStability,
   buildOcrScoreAttribution,
@@ -24,7 +22,6 @@ import {
   computeRectOverflowPct,
 } from './pureMetrics.ts';
 import { VISUAL_BENCHMARK_SCENES } from '../benchmarkCatalogData.ts';
-import { classifyBenchmarkError } from './benchmarkErrorClassifier.ts';
 import {
   BENCHMARK_SCHEMA_VERSION,
   classifyOcrDeviceBucket,
@@ -34,9 +31,13 @@ import {
 } from './benchmarkTypes.ts';
 import {
   OCR_ENGINE_STATIC_META,
-  computeSpeedScoreFromLatency,
   type OcrEngineStaticMeta,
 } from './engineStaticMeta.ts';
+import {
+  mergeEngineCatalogMeta,
+  resolveMeasuredLatencyStats,
+  resolveUntestedEngineMeta,
+} from './profileBuilderShared.ts';
 
 /**
  * Estimates text recognition accuracy (0..100) for plain-text OCR engines (such as
@@ -106,48 +107,25 @@ export function buildOcrProfilesFromStore(
   registeredDynamicOcr: readonly DynamicExtensionInfo[],
   userOcr: Record<string, RawMeasuredOcrEngine>
 ): OcrEngineBenchmarkProfile[] {
-  const combinedMeta: OcrEngineStaticMeta[] = [
-    ...OCR_ENGINE_STATIC_META.map((m) => ({ ...m })),
-  ];
-  const seenIds = new Set(combinedMeta.map((m) => m.id.toLowerCase()));
-
-  for (const bundled of BUNDLED_DYNAMIC_OCR_META) {
-    const key = bundled.id.toLowerCase();
-    if (!seenIds.has(key)) {
-      combinedMeta.push({ ...bundled });
-      seenIds.add(key);
-    }
-  }
-
-  for (const ext of registeredDynamicOcr) {
-    const existing = combinedMeta.find((m) => m.id.toLowerCase() === ext.id.toLowerCase());
-    if (existing) {
-      if (ext.name) existing.name = ext.name;
-      if (ext.bestFor && ext.bestFor.length > 0) existing.bestFor = ext.bestFor;
-      if (ext.weaknesses && ext.weaknesses.length > 0) existing.weaknesses = ext.weaknesses;
-      if (ext.version) existing.badge = `JS v${ext.version}`;
-    } else {
-      combinedMeta.push({
-        id: ext.id,
-        name: ext.name || ext.id,
-        category: 'web_free' as OcrEngineBenchmarkProfile['category'],
-        badge: `JS v${ext.version || '1.0'}`,
-        vramOrDiskMb: 0,
-        supportsWordBoxes: true,
-        defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
-        bestFor: ext.bestFor && ext.bestFor.length > 0 ? ext.bestFor : ['Rozpoznawanie tekstu OCR'],
-        weaknesses: ext.weaknesses || [],
-      });
-      seenIds.add(ext.id.toLowerCase());
-    }
-  }
-
-  for (const [id, rawEntry] of Object.entries(userOcr)) {
-    const key = id.toLowerCase();
-    if (seenIds.has(key)) continue;
-    combinedMeta.push({
+  const combinedMeta = mergeEngineCatalogMeta<OcrEngineStaticMeta>({
+    staticMeta: OCR_ENGINE_STATIC_META,
+    bundledDynamicMeta: BUNDLED_DYNAMIC_OCR_META,
+    registeredDynamic: registeredDynamicOcr,
+    userMeasured: userOcr,
+    createFromDynamic: (ext) => ({
+      id: ext.id,
+      name: ext.name || ext.id,
+      category: 'web_free' as OcrEngineBenchmarkProfile['category'],
+      badge: `JS v${ext.version || '1.0'}`,
+      vramOrDiskMb: 0,
+      supportsWordBoxes: true,
+      defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
+      bestFor: ext.bestFor && ext.bestFor.length > 0 ? ext.bestFor : ['Rozpoznawanie tekstu OCR'],
+      weaknesses: ext.weaknesses || [],
+    }),
+    createFromUserMeasured: (id, name) => ({
       id,
-      name: rawEntry?.name || id,
+      name,
       category: 'web_free',
       badge: 'MODUŁ',
       vramOrDiskMb: 0,
@@ -155,9 +133,8 @@ export function buildOcrProfilesFromStore(
       defaultPendingReason: 'Oczekuje na przetestowanie na Twoim PC',
       bestFor: ['Rozpoznawanie tekstu OCR'],
       weaknesses: [],
-    });
-    seenIds.add(key);
-  }
+    }),
+  });
 
   const ocrSimilarityInputs = combinedMeta.map((meta) => {
     const raw = store.ocr[meta.id];
@@ -177,15 +154,7 @@ export function buildOcrProfilesFromStore(
     const isTested = Boolean(raw && raw.tested && raw.successCount > 0 && raw.avgLatencyMs);
 
     if (!isTested || !raw) {
-      const testedOnUserPc =
-        raw?.testedInEnvironment === 'user_pc_live' ||
-        raw?.testedInEnvironment === 'browser_polyfill_sim';
-      const provenance = classifyExecutionProvenance(raw?.testedInEnvironment, false);
-      const cleanLocalError = raw?.errorReason?.trim() || '';
-      const pendingReason = testedOnUserPc
-        ? cleanLocalError || 'Test na Twoim komputerze nie powiódł się'
-        : meta.defaultPendingReason;
-      const errorClassification = classifyBenchmarkError(pendingReason, testedOnUserPc);
+      const untested = resolveUntestedEngineMeta(raw, meta.defaultPendingReason);
       return {
         id: meta.id,
         name: meta.name,
@@ -198,11 +167,11 @@ export function buildOcrProfilesFromStore(
         badge: meta.badge,
         role: meta.id === 'pp_doclayout' ? 'layout_detector' : 'ocr',
         tested: false,
-        failedOnUserPc: testedOnUserPc,
-        testedAt: raw?.testedAt ?? null,
-        testedInEnvironment: raw?.testedInEnvironment ?? null,
-        provenanceKind: provenance.kind,
-        provenanceLabel: provenance.label,
+        failedOnUserPc: untested.testedOnUserPc,
+        testedAt: untested.testedAt,
+        testedInEnvironment: untested.testedInEnvironment,
+        provenanceKind: untested.provenanceKind,
+        provenanceLabel: untested.provenanceLabel,
         isSimulated: false,
         testedScenesCount: 0,
         totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
@@ -211,7 +180,7 @@ export function buildOcrProfilesFromStore(
         separationScore: 0,
         executionProfile: raw?.executionProfile ?? null,
         stabilityReport: raw?.stabilityReport ?? null,
-        datasetVersion: raw?.datasetVersion ?? null,
+        datasetVersion: untested.datasetVersion,
         realismLevel: raw?.realismLevel ?? 'clean',
         profileConsistency: assessProfileConsistency({
           id: meta.id,
@@ -219,12 +188,12 @@ export function buildOcrProfilesFromStore(
           testedScenesCount: 0,
           totalScenesCount: VISUAL_BENCHMARK_SCENES.length,
           executionProfile: raw?.executionProfile ?? null,
-          datasetVersion: raw?.datasetVersion ?? null,
+          datasetVersion: untested.datasetVersion,
           currentSchemaVersion: BENCHMARK_SCHEMA_VERSION,
         }),
-        pendingReason,
-        errorCategory: errorClassification.category,
-        errorClassification,
+        pendingReason: untested.pendingReason,
+        errorCategory: untested.errorCategory,
+        errorClassification: untested.errorClassification,
         avgLatencyMs: 0,
         p95LatencyMs: 0,
         p99LatencyMs: 0,
@@ -417,21 +386,22 @@ export function buildOcrProfilesFromStore(
       }
     }
 
-    const latBreakdown = computeLatencyBreakdown(sceneDurations, {
-      coldStartMs: raw.coldStartMs,
-      warmLatencies: raw.warmLatencies,
-    });
-    const avgLatencyMs = Math.round(raw.avgLatencyMs ?? (latBreakdown.avgMs || 760));
-    const warmP50Ms = Math.round(
-      raw.warmP50Ms ?? (sceneDurations.length > 0 ? latBreakdown.warmP50Ms : avgLatencyMs)
-    );
-    const warmP95Ms = Math.round(
-      raw.warmP95Ms ?? (sceneDurations.length > 0 ? latBreakdown.warmP95Ms : avgLatencyMs)
-    );
-    const p95LatencyMs = Math.round(raw.p95LatencyMs ?? warmP95Ms);
     const allOcrSamples = raw.warmLatencies && raw.warmLatencies.length > 0 ? raw.warmLatencies : sceneDurations;
-    const p99LatencyMs =
-      computeP99LatencyMs(allOcrSamples) ?? Math.max(p95LatencyMs, Math.round(p95LatencyMs * 1.08));
+    const {
+      latBreakdown,
+      avgLatencyMs,
+      warmP50Ms,
+      warmP95Ms,
+      p95LatencyMs,
+      p99LatencyMs,
+      speedScore,
+    } = resolveMeasuredLatencyStats({
+      durations: sceneDurations,
+      p99Samples: allOcrSamples,
+      raw,
+      warmLatencies: raw.warmLatencies,
+      fallbackAvgMs: 760,
+    });
 
     const hasAnyBoxData = boxedBlocks > 0;
     const hasGeometryData = meta.supportsWordBoxes && hasAnyBoxData;
@@ -482,7 +452,6 @@ export function buildOcrProfilesFromStore(
     const cjkSupport = cjkCount > 0 ? Math.round(cjkAccSum / cjkCount) : textAccuracy;
     const darkUiSmallText = darkUiCount > 0 ? Math.round(darkUiAccSum / darkUiCount) : textAccuracy;
     const stylizedShadowText = shadowCount > 0 ? Math.round(shadowAccSum / shadowCount) : textAccuracy;
-    const speedScore = computeSpeedScoreFromLatency(warmP50Ms || avgLatencyMs);
 
     const rawNonSpeedQuality = hasGeometryData
       ? textAccuracy * 0.26 +

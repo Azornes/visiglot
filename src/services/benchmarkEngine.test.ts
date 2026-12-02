@@ -859,6 +859,64 @@ test('credibility improvements #1-#5: RW/FP scoring, pixel PSNR/SSIM blend, E2E 
   assert.ok((afterE2e?.measuredE2eScenesCount ?? 0) >= 1);
 });
 
+test('profile builders merge dynamic extension metadata and record untested user_pc_live errors consistently', () => {
+  registerDynamicExtensionMetadata(
+    [
+      {
+        id: 'custom_dyn_tr',
+        name: 'Custom Dyn Translator',
+        version: '2.3.0',
+        description: 'Custom test translator',
+        author: 'Test',
+        enabled: true,
+        executionType: 'llm',
+        specialization: 'Custom LLM Spec',
+        bestFor: ['Dialogue'],
+        weaknesses: ['Rate limit'],
+      },
+    ],
+    [
+      {
+        id: 'custom_dyn_ocr',
+        name: 'Custom Dyn OCR',
+        version: '1.4.0',
+        description: 'Custom test OCR',
+        author: 'Test',
+        enabled: true,
+        bestFor: ['Manga'],
+        weaknesses: ['Slow'],
+      },
+    ]
+  );
+
+  saveUserMeasuredOcrEngine({
+    id: 'custom_dyn_ocr',
+    tested: false,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: new Date().toISOString(),
+    successCount: 0,
+    totalScenes: VISUAL_BENCHMARK_SCENES.length,
+    avgLatencyMs: null,
+    p95LatencyMs: null,
+    errorReason: '[custom_dyn_ocr] Brak klucza API testowego',
+    scenes: {},
+  });
+
+  const dynTr = TRANSLATOR_ENGINE_BENCHMARKS.find((e) => e.id === 'custom_dyn_tr');
+  assert.ok(dynTr);
+  assert.equal(dynTr.badge, 'JS v2.3.0');
+  assert.equal(dynTr.category, 'llm');
+  assert.equal(dynTr.tested, false);
+
+  const dynOcr = OCR_ENGINE_BENCHMARKS.find((e) => e.id === 'custom_dyn_ocr');
+  assert.ok(dynOcr);
+  assert.equal(dynOcr.badge, 'JS v1.4.0');
+  assert.equal(dynOcr.tested, false);
+  assert.equal(dynOcr.failedOnUserPc, true);
+  assert.equal(dynOcr.errorCategory, 'missing_config');
+  assert.ok(dynOcr.pendingReason?.includes('Brak klucza API testowego'));
+});
+
 
 
 
