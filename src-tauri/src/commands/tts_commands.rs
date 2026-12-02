@@ -2,7 +2,7 @@ use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::gemini_api::GeminiApiClient;
 use crate::runtime_models::TtsSynthesisOptions;
-use crate::tts::{TtsAudioResult, TtsManager};
+use crate::tts::{TtsAudioResponse, TtsManager};
 use std::sync::Arc;
 use tauri::State;
 
@@ -16,7 +16,7 @@ pub async fn synthesize_speech(
     options: Option<TtsSynthesisOptions>,
     settings_manager: State<'_, Arc<SettingsManager>>,
     audiocpp_state: State<'_, AudioCppState>,
-) -> Result<TtsAudioResult, String> {
+) -> Result<TtsAudioResponse, String> {
     let lang_code = lang.unwrap_or_else(|| "pl".to_string());
     let manager = TtsManager::new(settings_manager.inner().clone())
         .with_runtime_states(Some(audiocpp_state.inner().clone()));

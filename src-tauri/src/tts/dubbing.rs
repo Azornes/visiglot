@@ -649,7 +649,7 @@ pub(crate) async fn generate_dubbing_batch(
     Ok(updated)
 }
 
-fn decode_tts_audio_result(res: crate::tts::TtsAudioResult) -> Result<AudioData, String> {
+fn decode_tts_audio_result(res: crate::tts::TtsAudioResponse) -> Result<AudioData, String> {
     let raw = general_purpose::STANDARD
         .decode(&res.audio_base64)
         .map_err(|e| format!("Failed to decode synthesized audio base64: {e}"))?;
@@ -713,7 +713,7 @@ mod tests {
             .flat_map(i16::to_le_bytes)
             .collect();
         let wav = crate::audio::encode_pcm_s16le_wav_bytes(&pcm_samples, 24_000).unwrap();
-        let res = crate::tts::TtsAudioResult {
+        let res = crate::tts::TtsAudioResponse {
             audio_base64: general_purpose::STANDARD.encode(&wav),
             format: "wav".to_string(),
             sample_rate: 24_000,
