@@ -1,10 +1,27 @@
 use ocr_translator_sdk::{
-    cdp::{self, BrowserLaunchOptions, CdpTarget},
+    cdp::{self, BrowserLaunchOptions},
     detect_browser_path, resolve_grok_profile_dir, GrokWebStatus,
 };
 use serde_json::Value;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+
+const GROK_COOKIE_AND_INPUT_JS: &str = r#"
+const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
+if (cookieBtn) cookieBtn.click();
+const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
+"#;
+
+const GROK_MESSAGE_SELECTORS_JS: &str = r#"[
+    '.response-content-markdown',
+    'div.message-bubble',
+    'div[data-testid="message"]',
+    'div[class*="message"]',
+    'div[class*="text"]',
+    'article',
+    '.prose',
+    'div[class*="response"]'
+]"#;
 
 pub struct CdpBrowserManager;
 
@@ -60,58 +77,11 @@ impl CdpBrowserManager {
 
     /// Pobiera listę kart lub tworzy nową kartę z Grokiem i zwraca adres WebSocket
     pub async fn get_or_create_grok_tab_ws(port: u16, target_url: &str) -> Result<String, String> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(3))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let list_url = format!("http://127.0.0.1:{}/json/list", port);
-        let resp = client
-            .get(&list_url)
-            .send()
-            .await
-            .map_err(|e| format!("Błąd odczytu listy kart z portu {}: {}", port, e))?;
-
-        let targets: Vec<CdpTarget> = resp
-            .json()
-            .await
-            .map_err(|e| format!("Błąd parsowania JSON kart: {}", e))?;
-
-        // 1. Sprawdź czy jest otwarta karta z Grokiem
-        for target in &targets {
-            if target.target_type == "page" {
-                let u = target.url.to_lowercase();
-                if u.contains("grok.com") || u.contains("grok.x.ai") || u.contains("x.ai") {
-                    if let Some(ws) = &target.websocket_debugger_url {
-                        // Aktywuj kartę (przenieś na wierzch)
-                        let act_url = format!("http://127.0.0.1:{}/json/activate/{}", port, target.id);
-                        let _ = client.post(&act_url).send().await;
-                        return Ok(ws.clone());
-                    }
-                }
-            }
-        }
-
-        // 2. Jeśli nie ma, otwórz nową kartę z podanym adresem
-        log::info!("[CDP Grok] Otwieranie nowej karty z Grokiem: {}", target_url);
-        let new_tab_url = format!("http://127.0.0.1:{}/json/new?{}", port, target_url);
-        let new_resp = client
-            .put(&new_tab_url)
-            .send()
-            .await
-            .map_err(|e| format!("Błąd otwierania nowej karty: {}", e))?;
-
-        let target: CdpTarget = new_resp
-            .json()
-            .await
-            .map_err(|e| format!("Błąd parsowania nowej karty: {}", e))?;
-
-        // Daj stronie chwilę na rozpoczęcie ładowania
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-
-        target
-            .websocket_debugger_url
-            .ok_or_else(|| "Nowo utworzona karta nie posiada webSocketDebuggerUrl".to_string())
+        cdp::get_or_create_tab_ws(port, target_url, true, |url| {
+            let u = url.to_lowercase();
+            u.contains("grok.com") || u.contains("grok.x.ai") || u.contains("x.ai")
+        })
+        .await
     }
 
     /// Ewaluuje kod JavaScript na stronie przez protokół CDP WebSocket
@@ -159,29 +129,28 @@ impl CdpBrowserManager {
             }
         };
 
-        let check_script = r#"
-        (() => {
-            const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
-            if (cookieBtn) cookieBtn.click();
-
-            const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
+        let check_script = format!(
+            r#"
+        (() => {{
+            {GROK_COOKIE_AND_INPUT_JS}
             const isStopBtn = !!document.querySelector('button[aria-label*="Stop" i], button[title*="Stop" i], button[aria-label*="Zatrzymaj" i], button[aria-label*="Przerwij" i], button[data-composer-action="stop"]');
             const isThinking = !!document.querySelector('.thinking-container, [class*="thinking"], [class*="thought-process"], details[open]');
             const loginLink = document.querySelector('a[href*="/login" i], a[href*="login" i], button[data-testid*="login" i]');
             const hasInput = !!input;
             const isLoginBtn = !!loginLink && !hasInput;
-            return {
+            return {{
                 hasInput,
                 isStopBtn,
                 isThinking,
                 isLoginBtn,
                 url: window.location.href,
                 title: document.title
-            };
-        })()
-        "#;
+            }};
+        }})()
+        "#
+        );
 
-        match Self::evaluate_js(&ws_url, check_script).await {
+        match Self::evaluate_js(&ws_url, &check_script).await {
             Ok(val) => {
                 let has_input = val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false);
                 let is_login = val.get("isLoginBtn").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -234,24 +203,23 @@ impl CdpBrowserManager {
         let ws_url = Self::get_or_create_grok_tab_ws(port, target_url).await?;
 
         // 3. Sprawdź stan początkowy - czy pole tekstowe jest dostępne (oczekiwanie do 15s na załadowanie strony)
-        let init_check_script = r#"
-        (() => {
-            const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
-            if (cookieBtn) cookieBtn.click();
-
-            const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
-            return { hasInput: !!input };
-        })()
-        "#;
+        let init_check_script = format!(
+            r#"
+        (() => {{
+            {GROK_COOKIE_AND_INPUT_JS}
+            return {{ hasInput: !!input }};
+        }})()
+        "#
+        );
 
         let init_wait_start = Instant::now();
         let mut has_input = false;
         while init_wait_start.elapsed() < Duration::from_secs(15) {
-            if let Ok(init_val) = Self::evaluate_js(&ws_url, init_check_script).await {
-                if init_val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false) {
-                    has_input = true;
-                    break;
-                }
+            if let Ok(init_val) = Self::evaluate_js(&ws_url, &init_check_script).await
+                && init_val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false)
+            {
+                has_input = true;
+                break;
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
@@ -262,41 +230,34 @@ impl CdpBrowserManager {
 
         // Zapamiętaj wiadomości istniejące w czacie przed wysłaniem nowego promptu
         // (zapobiega pomyłkowemu odczytaniu poprzednich odpowiedzi lub echa wysłanego promptu)
-        let snapshot_script = r#"
-        (() => {
-            const selectors = [
-                '.response-content-markdown',
-                'div.message-bubble',
-                'div[data-testid="message"]',
-                'div[class*="message"]',
-                'div[class*="text"]',
-                'article',
-                '.prose',
-                'div[class*="response"]'
-            ];
+        let snapshot_script = format!(
+            r#"
+        (() => {{
+            const selectors = {GROK_MESSAGE_SELECTORS_JS};
             let found = [];
-            for (const sel of selectors) {
+            for (const sel of selectors) {{
                 const els = document.querySelectorAll(sel);
-                if (els.length > 0) {
+                if (els.length > 0) {{
                     found = Array.from(els);
                     break;
-                }
-            }
-            const texts = found.map(el => {
+                }}
+            }}
+            const texts = found.map(el => {{
                 const clone = el.cloneNode(true);
                 const toRemove = clone.querySelectorAll('.thinking-container, [class*="thinking"], [class*="thought"], details');
                 toRemove.forEach(r => r.remove());
                 return (clone.innerText || clone.textContent || "").trim();
-            }).filter(Boolean);
+            }}).filter(Boolean);
 
-            return {
+            return {{
                 count: found.length,
                 texts: texts
-            };
-        })()
-        "#;
+            }};
+        }})()
+        "#
+        );
 
-        let snapshot_val = Self::evaluate_js(&ws_url, snapshot_script).await.ok();
+        let snapshot_val = Self::evaluate_js(&ws_url, &snapshot_script).await.ok();
         let prior_texts = snapshot_val
             .as_ref()
             .and_then(|v| v.get("texts"))
@@ -314,10 +275,7 @@ impl CdpBrowserManager {
             r#"
             ((text) => {{
                 return new Promise((resolve) => {{
-                    const cookieBtn = document.querySelector('#accept-recommended-btn-handler, #onetrust-accept-btn-handler');
-                    if (cookieBtn) cookieBtn.click();
-
-                    const input = document.querySelector('.tiptap.ProseMirror, .ProseMirror, .tiptap, div[contenteditable="true"], div[role="textbox"], textarea:not([aria-hidden="true"]):not([tabindex="-1"])');
+                    {GROK_COOKIE_AND_INPUT_JS}
                     if (!input) return resolve({{ ok: false, error: "Brak pola wprowadzania" }});
 
                     input.focus();
@@ -375,16 +333,7 @@ impl CdpBrowserManager {
         let extract_script = format!(
             r#"
             ((priorTexts, sentPrompt) => {{
-                const selectors = [
-                    '.response-content-markdown',
-                    'div.message-bubble',
-                    'div[data-testid="message"]',
-                    'div[class*="message"]',
-                    'div[class*="text"]',
-                    'article',
-                    '.prose',
-                    'div[class*="response"]'
-                ];
+                const selectors = {GROK_MESSAGE_SELECTORS_JS};
                 let messages = [];
                 for (const sel of selectors) {{
                     const found = document.querySelectorAll(sel);

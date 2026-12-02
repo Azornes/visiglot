@@ -37,6 +37,8 @@ pub use ocr_types::{
 };
 #[cfg(feature = "image_png")]
 pub use ocr_types::rgba_to_png_base64;
+#[cfg(feature = "vision_client")]
+pub use ocr_types::{GoogleVisionCallError, GoogleVisionClient, GoogleVisionRequest};
 #[cfg(feature = "ort_session")]
 pub use ort_helper::commit_ort_session_with_dml_fallback;
 #[cfg(feature = "rapidocr_fallback")]

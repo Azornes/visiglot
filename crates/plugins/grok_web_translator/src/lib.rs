@@ -60,10 +60,10 @@ impl Default for GrokWebTranslatorPlugin {
 
 impl TranslatorEngine for GrokWebTranslatorPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<GrokWebConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
+        if !config_json.is_empty()
+            && let Ok(cfg) = serde_json::from_str::<GrokWebConfig>(config_json.as_str())
+        {
+            self.config = cfg;
         }
         ROk(())
     }
@@ -96,7 +96,7 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
                             let json_str = serde_json::to_string(&st).unwrap_or_default();
                             ROk(RString::from(json_str))
                         }
-                        Err(e) => RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e))),
+                        Err(e) => RResult::RErr(RBoxError::new(std::io::Error::other(e))),
                     };
                 }
                 "status" => {
@@ -149,7 +149,7 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
 
         match res {
             Ok(translated) => ROk(RString::from(translated)),
-            Err(e) => RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e))),
+            Err(e) => RResult::RErr(RBoxError::new(std::io::Error::other(e))),
         }
     }
 }

@@ -1,6 +1,5 @@
 #![allow(clippy::collapsible_if)]
 
-pub mod cdp_browser;
 pub mod script;
 
 use abi_stable::{
@@ -10,10 +9,9 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, ROk, ROption, RResult, RSlice, RStr, RString},
 };
-use cdp_browser::CdpBrowserManager;
+use ocr_translator_sdk::cdp::{self, BrowserLaunchOptions};
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::process::Child;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
@@ -85,14 +83,20 @@ impl CaptchaResolverPlugin {
                     Self::close_active();
 
                     let target_url = script::resolve_url(mode.as_deref());
-                    let port = CdpBrowserManager::find_free_port().await;
+                    let port = cdp::find_free_port(9444).await;
 
-                    let child = CdpBrowserManager::spawn_app_window(
-                        &target_url,
-                        custom_path.as_deref(),
+                    let opts = BrowserLaunchOptions {
+                        target_url: &target_url,
+                        browser_type: "auto",
+                        custom_path: custom_path.as_deref(),
+                        profile_subfolder: "captcha_resolver",
+                        custom_profile_dir: None,
                         port,
-                    )
-                    .await?;
+                        as_app_window: true,
+                        window_size: Some((460, 580)),
+                        extra_args: &[],
+                    };
+                    let child = cdp::spawn_cdp_browser(&opts).await?;
 
                     {
                         let mut cg = ACTIVE_CHILD.lock().unwrap();
@@ -104,11 +108,14 @@ impl CaptchaResolverPlugin {
                     }
 
                     // Połącz przez CDP i wstrzyknij skrypt
-                    let ws_url = CdpBrowserManager::get_tab_ws(port).await?;
+                    let ws_url = cdp::get_tab_ws_by_url_filter(port, Duration::from_secs(8), |url| {
+                        url.contains("vision") || url.contains("cloud.google") || url.starts_with("http")
+                    })
+                    .await?;
                     log::info!("[CaptchaResolver] Karta CDP odnaleziona: {}", ws_url);
 
                     let init_script = script::get_init_script();
-                    let _ = CdpBrowserManager::evaluate_js(&ws_url, init_script).await;
+                    let _ = cdp::evaluate_js(&ws_url, init_script, Duration::from_secs(10)).await;
 
                     // Uruchom asynchroniczny monitor rozwiązania reCAPTCHA w tle
                     let ws_clone = ws_url.clone();
@@ -168,7 +175,7 @@ impl CaptchaResolverPlugin {
                                 })()
                             "#;
 
-                            if let Ok(val) = CdpBrowserManager::evaluate_js(&ws_clone, check_expr).await {
+                            if let Ok(val) = cdp::evaluate_js(&ws_clone, check_expr, Duration::from_secs(10)).await {
                                 consecutive_errors = 0;
                                 if let Some(status) = val.get("status").and_then(|s| s.as_str()) {
                                     if status == "solved" {
@@ -180,7 +187,7 @@ impl CaptchaResolverPlugin {
                                                     *lock = Some(tok.to_string());
                                                 }
                                                 // Próba zamknięcia okna przeglądarki
-                                                let _ = CdpBrowserManager::evaluate_js(&ws_clone, "window.close()").await;
+                                                let _ = cdp::evaluate_js(&ws_clone, "window.close()", Duration::from_secs(10)).await;
                                                 tokio::time::sleep(Duration::from_millis(300)).await;
                                                 Self::close_active();
                                                 break;
@@ -191,7 +198,7 @@ impl CaptchaResolverPlugin {
                                         // Jeśli skrypt nie jest jeszcze wstrzyknięty, wstrzyknij ponownie
                                         if !injected && (i % 3 == 0) {
                                             log::debug!("[CaptchaResolver] Ponowna iniekcja skryptu (krok {})...", i);
-                                            let _ = CdpBrowserManager::evaluate_js(&ws_clone, init_script).await;
+                                            let _ = cdp::evaluate_js(&ws_clone, init_script, Duration::from_secs(10)).await;
                                         }
                                     }
                                 }
@@ -204,7 +211,7 @@ impl CaptchaResolverPlugin {
                                     break;
                                 }
                                 if i % 4 == 0 {
-                                    let _ = CdpBrowserManager::evaluate_js(&ws_clone, init_script).await;
+                                    let _ = cdp::evaluate_js(&ws_clone, init_script, Duration::from_secs(10)).await;
                                 }
                             }
                         }
@@ -266,39 +273,36 @@ impl CaptchaResolverPlugin {
             }
         };
 
-        let b64 = rgba_to_png_base64(rgba_ptr.as_slice(), width, height)?;
         let encoded_service_url = "https%3A%2F%2Fvision.googleapis.com%2Fv1%2Fimages%3Aannotate";
         let url = format!("https://cxl-services.appspot.com/proxy?url={}&token={}", encoded_service_url, urlencoding_encode(&token));
+        let client = GoogleVisionClient::new(Some(15))?;
+        let headers = [
+            ("Content-Type", "text/plain;charset=UTF-8"),
+            ("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"),
+            ("Origin", "https://cloud.google.com"),
+            ("Referer", "https://cloud.google.com/"),
+        ];
 
-        let payload = build_google_vision_annotate_payload(&b64);
-
-        let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let resp = client
-            .post(&url)
-            .header("Content-Type", "text/plain;charset=UTF-8")
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
-            .header("Origin", "https://cloud.google.com")
-            .header("Referer", "https://cloud.google.com/")
-            .body(payload.to_string())
-            .send()
-            .map_err(|e| e.to_string())?;
-
-        if !resp.status().is_success() {
-            let status = resp.status();
-            if status.as_u16() == 502 || status.as_u16() == 401 || status.as_u16() == 403 {
-                return Err(format!("Google Free Vision odrzuciło zapytanie (HTTP {}). Token reCAPTCHA wygasł.\nRozwiąż test reCAPTCHA ponownie w oknie resolvera!", status));
+        let req = GoogleVisionRequest {
+            url: &url,
+            extra_headers: &headers,
+            raw_json_body: true,
+            check_http_status: true,
+        };
+        match client.execute_rgba(&req, rgba_ptr.as_slice(), width, height) {
+            Ok(structured) => Ok(serde_json::to_string(&structured).unwrap_or_default()),
+            Err(GoogleVisionCallError::HttpStatus(status)) => {
+                if status == 502 || status == 401 || status == 403 {
+                    Err(format!("Google Free Vision odrzuciło zapytanie (HTTP {}). Token reCAPTCHA wygasł.\nRozwiąż test reCAPTCHA ponownie w oknie resolvera!", status))
+                } else {
+                    Err(format!("Google Free Vision błąd HTTP {}", status))
+                }
             }
-            return Err(format!("Google Free Vision błąd HTTP {}", status));
+            Err(GoogleVisionCallError::ImageEncode(e))
+            | Err(GoogleVisionCallError::Network(e))
+            | Err(GoogleVisionCallError::JsonParse(e))
+            | Err(GoogleVisionCallError::ApiError(e)) => Err(e),
         }
-
-        let body_json: Value = resp.json().map_err(|e| e.to_string())?;
-
-        let structured = parse_google_vision_response(&body_json);
-        Ok(serde_json::to_string(&structured).unwrap_or_default())
     }
 }
 
@@ -431,5 +435,33 @@ mod tests {
         let parsed = parse_google_vision_response(&json);
         assert_eq!(parsed.text, "Fallback Text");
         assert!(parsed.lines.is_empty());
+    }
+
+    #[test]
+    fn test_perform_ocr_without_token_returns_guidance_error() {
+        if let Ok(mut lock) = SOLVED_TOKEN.write() {
+            *lock = None;
+        }
+        let plugin = CaptchaResolverPlugin::new();
+        let rgba = [255u8; 4 * 4 * 4];
+        let res = plugin.recognize(RSlice::from_slice(&rgba), 4, 4);
+        match res {
+            RResult::RErr(err) => {
+                assert!(err.to_string().contains("reCAPTCHA"));
+            }
+            RResult::ROk(ok) => panic!("expected RErr without token, got ROk({})", ok),
+        }
+    }
+
+    #[test]
+    fn test_handle_command_poll_get_token_and_unknown() {
+        let plugin = CaptchaResolverPlugin::new();
+        let poll_res = plugin
+            .recognize(RSlice::from_slice(br#"{"action":"poll"}"#), 0, 0)
+            .unwrap();
+        assert_eq!(poll_res.as_str(), "");
+
+        let invalid_res = plugin.recognize(RSlice::from_slice(br#"{"action":"nope"}"#), 0, 0);
+        assert!(matches!(invalid_res, RResult::RErr(_)));
     }
 }
