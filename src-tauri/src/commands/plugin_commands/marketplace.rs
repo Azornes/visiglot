@@ -85,7 +85,6 @@ pub async fn update_plugin_from_manifest(
         Some(15),
         "Błąd pobierania manifestu aktualizacji: ",
         "Serwer zwrócił kod HTTP ",
-        "Błąd odczytu danych manifestu: ",
     )
     .await?;
 

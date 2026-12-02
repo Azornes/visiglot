@@ -80,6 +80,22 @@ impl ResilientDownloadClients {
         )
     }
 
+    pub(crate) fn with_user_agent(
+        user_agent: &str,
+        total_timeout: Option<Duration>,
+    ) -> Result<Self, String> {
+        let mut headers = HeaderMap::new();
+        if let Ok(ua) = HeaderValue::from_str(user_agent) {
+            headers.insert(USER_AGENT, ua);
+        }
+        Self::build(
+            Some(headers),
+            Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS),
+            Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS),
+            total_timeout,
+        )
+    }
+
     pub(crate) fn huggingface(user_agent: &str) -> Result<Self, String> {
         let mut headers = HeaderMap::new();
         if let Ok(ua) = HeaderValue::from_str(user_agent) {
@@ -614,6 +630,37 @@ where
     Ok(downloaded_bytes)
 }
 
+/// Resiliently downloads `url` via `download_url_resilient` into a temporary directory and returns its bytes.
+pub(crate) async fn download_url_bytes_resilient(
+    clients: &ResilientDownloadClients,
+    url: &str,
+    label: &str,
+    user_agent: Option<&str>,
+) -> Result<Vec<u8>, DownloadAttemptError> {
+    let temp_dir = tempfile::tempdir().map_err(|e| DownloadAttemptError::FatalForUrl {
+        message: format!("Błąd tworzenia katalogu tymczasowego dla {label}: {e}"),
+        http_status: None,
+    })?;
+    let target_path = temp_dir.path().join("payload.bin");
+    let opts = ResilientDownloadOptions {
+        label,
+        user_agent,
+        cancel: None,
+        max_reconnects: 2,
+        retry_delay: Duration::from_millis(500),
+        progress_interval: None,
+        verify_sidecar_sha256: false,
+        prefer_http1: false,
+    };
+    download_url_resilient(clients, url, &target_path, &opts, |_| {}).await?;
+    tokio::fs::read(&target_path)
+        .await
+        .map_err(|e| DownloadAttemptError::FatalForUrl {
+            message: format!("Błąd odczytu pobranych danych dla {label}: {e}"),
+            http_status: None,
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -856,6 +903,16 @@ mod tests {
             .unwrap();
         assert_eq!(flaky_bytes, 8);
         assert_eq!(std::fs::read(&flaky_path).unwrap(), b"12345678");
+
+        let raw_bytes = download_url_bytes_resilient(
+            &clients,
+            &format!("http://{addr}/ok.gguf"),
+            "ok.gguf",
+            Some("Visiglot-Test/1.0"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(raw_bytes, b"ggufdata");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

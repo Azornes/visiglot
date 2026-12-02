@@ -10,13 +10,11 @@ pub(super) fn build_plugin_http_client(
     user_agent: &str,
     timeout_secs: Option<u64>,
 ) -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder().user_agent(user_agent);
-    if let Some(secs) = timeout_secs {
-        builder = builder.timeout(std::time::Duration::from_secs(secs));
-    }
-    builder
-        .build()
-        .map_err(|e| format!("Błąd klienta HTTP: {}", e))
+    crate::download_stream::ResilientDownloadClients::with_user_agent(
+        user_agent,
+        timeout_secs.map(std::time::Duration::from_secs),
+    )
+    .map(|clients| clients.primary)
 }
 
 pub(super) fn sanitize_plugin_id(raw: &str) -> String {
@@ -59,21 +57,30 @@ pub(super) async fn fetch_plugin_bytes_from_url(
     timeout_secs: Option<u64>,
     send_err_prefix: &str,
     status_err_prefix: &str,
-    read_err_prefix: &str,
 ) -> Result<Vec<u8>, String> {
-    let client = build_plugin_http_client(user_agent, timeout_secs)?;
-    let resp = client
-        .get(url)
-        .send()
+    let clients = crate::download_stream::ResilientDownloadClients::with_user_agent(
+        user_agent,
+        timeout_secs.map(std::time::Duration::from_secs),
+    )?;
+    crate::download_stream::download_url_bytes_resilient(&clients, url, url, Some(user_agent))
         .await
-        .map_err(|e| format!("{}{}", send_err_prefix, e))?;
-    if !resp.status().is_success() {
-        return Err(format!("{}{}", status_err_prefix, resp.status()));
-    }
-    resp.bytes()
-        .await
-        .map(|b| b.to_vec())
-        .map_err(|e| format!("{}{}", read_err_prefix, e))
+        .map_err(|err| match err {
+            crate::download_stream::DownloadAttemptError::Cancelled => {
+                format!("{send_err_prefix}Download cancelled")
+            }
+            crate::download_stream::DownloadAttemptError::Retryable {
+                http_status: Some(status),
+                ..
+            }
+            | crate::download_stream::DownloadAttemptError::FatalForUrl {
+                http_status: Some(status),
+                ..
+            } => format!("{status_err_prefix}{status}"),
+            crate::download_stream::DownloadAttemptError::Retryable { message, .. }
+            | crate::download_stream::DownloadAttemptError::FatalForUrl { message, .. } => {
+                format!("{send_err_prefix}{message}")
+            }
+        })
 }
 
 #[cfg(test)]
@@ -207,7 +214,6 @@ mod tests {
             Some(5),
             "send: ",
             "status: ",
-            "read: ",
         )
         .await
         .unwrap();
@@ -219,10 +225,11 @@ mod tests {
             Some(5),
             "send: ",
             "status: ",
-            "read: ",
         )
         .await
         .unwrap_err();
         assert!(err.starts_with("status: 404"));
+        assert!(build_plugin_http_client("Visiglot-Test/1.0", Some(5)).is_ok());
+        assert!(build_plugin_http_client("Visiglot-Test/1.0", None).is_ok());
     }
 }
