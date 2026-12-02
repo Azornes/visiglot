@@ -1,5 +1,6 @@
 import type { AppSettings, GlossaryEntry } from '../types/index.ts';
 import { normalizeOptionalLanguageCode } from './languages.ts';
+import { generateStableId } from './persistentStore.ts';
 import { escapeCsvCell, escapeRegExp } from './textFormat.ts';
 
 export interface GlossaryMatchOptions {
@@ -277,17 +278,17 @@ export function parseGlossaryTextImport(raw: string): GlossaryEntry[] {
     ) {
       continue;
     }
-    entries.push({
-      id: `gloss-${Date.now()}-${i}`,
+    const entry = createGlossaryEntry({
       source: parts[0],
       target: parts[1],
       source_lang: parts[2] || '',
       target_lang: parts[3] || '',
-      case_sensitive: false,
-      is_regex: false,
-      enabled: true,
       notes: parts[4] || '',
+      normalizeLanguages: false,
     });
+    if (entry) {
+      entries.push(entry);
+    }
   }
   return entries;
 }
@@ -311,24 +312,25 @@ export function formatGlossaryAsTsv(entries: readonly GlossaryEntry[]): string {
 export function sanitizeGlossaryEntries(raw: unknown): GlossaryEntry[] {
   if (!Array.isArray(raw)) return [];
   const valid: GlossaryEntry[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const item = raw[i];
+  for (const item of raw) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const obj = item as Record<string, unknown>;
-    const source = typeof obj.source === 'string' ? obj.source.trim() : '';
-    const target = typeof obj.target === 'string' ? obj.target.trim() : '';
-    if (!source || !target) continue;
-    valid.push({
-      id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `gloss-import-${i}`,
-      source,
-      target,
-      source_lang: typeof obj.source_lang === 'string' ? obj.source_lang.trim() : '',
-      target_lang: typeof obj.target_lang === 'string' ? obj.target_lang.trim() : '',
+    const entry = createGlossaryEntry({
+      id: typeof obj.id === 'string' ? obj.id : undefined,
+      idPrefix: 'gloss-import',
+      source: typeof obj.source === 'string' ? obj.source : '',
+      target: typeof obj.target === 'string' ? obj.target : '',
+      source_lang: typeof obj.source_lang === 'string' ? obj.source_lang : '',
+      target_lang: typeof obj.target_lang === 'string' ? obj.target_lang : '',
       case_sensitive: Boolean(obj.case_sensitive),
       is_regex: Boolean(obj.is_regex),
       enabled: obj.enabled === undefined ? true : Boolean(obj.enabled),
-      notes: typeof obj.notes === 'string' ? obj.notes.trim() : '',
+      notes: typeof obj.notes === 'string' ? obj.notes : '',
+      normalizeLanguages: false,
     });
+    if (entry) {
+      valid.push(entry);
+    }
   }
   return valid;
 }
@@ -341,6 +343,44 @@ export interface QuickGlossaryDraft {
   case_sensitive?: boolean;
   is_regex?: boolean;
   notes?: string;
+}
+
+export interface CreateGlossaryEntryOptions extends QuickGlossaryDraft {
+  id?: string;
+  idPrefix?: string;
+  enabled?: boolean;
+  normalizeLanguages?: boolean;
+  omitEmptyNotes?: boolean;
+}
+
+/**
+ * Normalizes a glossary draft into a full GlossaryEntry with a collision-free stable ID.
+ */
+export function createGlossaryEntry(options: CreateGlossaryEntryOptions): GlossaryEntry | null {
+  const source = options.source.trim();
+  const target = options.target.trim();
+  if (!source || !target) return null;
+
+  const normalizeLang = options.normalizeLanguages ?? true;
+  const sourceLang = normalizeLang
+    ? normalizeOptionalLanguageCode(options.source_lang)
+    : (options.source_lang ?? '').trim();
+  const targetLang = normalizeLang
+    ? normalizeOptionalLanguageCode(options.target_lang)
+    : (options.target_lang ?? '').trim();
+  const notesTrimmed = (options.notes ?? '').trim();
+
+  return {
+    id: options.id?.trim() || generateStableId(options.idPrefix ?? 'gloss'),
+    source,
+    target,
+    source_lang: sourceLang,
+    target_lang: targetLang,
+    case_sensitive: Boolean(options.case_sensitive),
+    is_regex: Boolean(options.is_regex),
+    enabled: options.enabled ?? true,
+    notes: options.omitEmptyNotes ? notesTrimmed || undefined : notesTrimmed,
+  };
 }
 
 export interface UpsertGlossaryResult {
@@ -392,17 +432,8 @@ export function upsertGlossaryEntry(
     return { entries: list, entry: updatedEntry, updated: true };
   }
 
-  const newEntry: GlossaryEntry = {
-    id: `gloss-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    source,
-    target,
-    source_lang: sourceLang,
-    target_lang: targetLang,
-    case_sensitive: Boolean(draft.case_sensitive),
-    is_regex: Boolean(draft.is_regex),
-    enabled: true,
-    notes,
-  };
+  const newEntry = createGlossaryEntry(draft);
+  if (!newEntry) return null;
 
   return {
     entries: [newEntry, ...list],
@@ -583,30 +614,32 @@ export function parseGlossaryCsv(raw: string): GlossaryEntry[] {
     const target = cells[1] || '';
     if (!source || !target) continue;
 
-    if (hasExtendedCols) {
-      entries.push({
-        id: `gloss-csv-${Date.now()}-${i}`,
-        source,
-        target,
-        source_lang: cells[2] || '',
-        target_lang: cells[3] || '',
-        case_sensitive: parseBoolCell(cells[4], false),
-        is_regex: parseBoolCell(cells[5], false),
-        enabled: parseBoolCell(cells[6], true),
-        notes: cells[7] || '',
-      });
-    } else {
-      entries.push({
-        id: `gloss-csv-${Date.now()}-${i}`,
-        source,
-        target,
-        source_lang: cells[2] || '',
-        target_lang: cells[3] || '',
-        case_sensitive: false,
-        is_regex: false,
-        enabled: true,
-        notes: cells[4] || '',
-      });
+    const entry = createGlossaryEntry(
+      hasExtendedCols
+        ? {
+            idPrefix: 'gloss-csv',
+            source,
+            target,
+            source_lang: cells[2] || '',
+            target_lang: cells[3] || '',
+            case_sensitive: parseBoolCell(cells[4], false),
+            is_regex: parseBoolCell(cells[5], false),
+            enabled: parseBoolCell(cells[6], true),
+            notes: cells[7] || '',
+            normalizeLanguages: false,
+          }
+        : {
+            idPrefix: 'gloss-csv',
+            source,
+            target,
+            source_lang: cells[2] || '',
+            target_lang: cells[3] || '',
+            notes: cells[4] || '',
+            normalizeLanguages: false,
+          }
+    );
+    if (entry) {
+      entries.push(entry);
     }
   }
   return entries;
