@@ -29,3 +29,9 @@ cactus_ffi = ["cactus", "dep:libloading"]
 cdp_browser = ["dep:reqwest", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
 rapidocr_fallback = ["dep:rapidocr-core"]
 image_png = ["dep:image", "dep:base64"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+] }

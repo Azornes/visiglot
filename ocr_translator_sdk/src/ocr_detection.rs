@@ -16,6 +16,14 @@ pub const ONE_OCR_PACKAGE_PREFIXES: [&str; 3] = [
     "Microsoft.Paint_",
 ];
 
+/// Resolved Windows OneOCR library and model pair together with its origin/package tag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OneOcrPackageArtifact {
+    pub package_id: String,
+    pub dll_path: PathBuf,
+    pub model_path: PathBuf,
+}
+
 /// Normalizes a path to an absolute clean path without the Windows `\\?\` verbatim prefix.
 pub fn to_clean_abs_path(path: &Path) -> PathBuf {
     let joined = if path.is_absolute() {
@@ -121,6 +129,203 @@ pub fn one_ocr_local_candidate_dirs(local_data_dir: Option<&Path>) -> Vec<PathBu
         local_candidates.push(local_data.join("visiglot").join("models").join("one_ocr"));
     }
     local_candidates
+}
+
+#[cfg(windows)]
+fn to_wide_null(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+fn from_wide_slice(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+#[cfg(windows)]
+fn find_one_ocr_registry_packages() -> Vec<(String, PathBuf)> {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
+        RegQueryValueExW,
+    };
+
+    let mut results = Vec::new();
+    let subkey = to_wide_null(
+        r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages",
+    );
+
+    let mut hkey: HKEY = std::ptr::null_mut();
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) }
+        != ERROR_SUCCESS
+    {
+        return results;
+    }
+
+    let value_name = to_wide_null("PackageRootFolder");
+    let mut index: u32 = 0;
+    loop {
+        let mut name_buf = [0u16; 260];
+        let mut name_len: u32 = name_buf.len() as u32;
+        let enum_status = unsafe {
+            RegEnumKeyExW(
+                hkey,
+                index,
+                name_buf.as_mut_ptr(),
+                &mut name_len,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if enum_status != ERROR_SUCCESS {
+            break;
+        }
+        index += 1;
+
+        let pkg_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+        if !ONE_OCR_PACKAGE_PREFIXES
+            .iter()
+            .any(|p| pkg_name.starts_with(p))
+        {
+            continue;
+        }
+
+        let pkg_wide = to_wide_null(&pkg_name);
+        let mut pkg_key: HKEY = std::ptr::null_mut();
+        if unsafe { RegOpenKeyExW(hkey, pkg_wide.as_ptr(), 0, KEY_READ, &mut pkg_key) }
+            != ERROR_SUCCESS
+        {
+            continue;
+        }
+
+        let mut reg_type: u32 = 0;
+        let mut data_len: u32 = 0;
+        let q1 = unsafe {
+            RegQueryValueExW(
+                pkg_key,
+                value_name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut reg_type,
+                std::ptr::null_mut(),
+                &mut data_len,
+            )
+        };
+        if q1 == ERROR_SUCCESS && reg_type == REG_SZ && data_len >= 2 {
+            let mut buf = vec![0u16; (data_len as usize).div_ceil(2)];
+            let q2 = unsafe {
+                RegQueryValueExW(
+                    pkg_key,
+                    value_name.as_ptr(),
+                    std::ptr::null_mut(),
+                    &mut reg_type,
+                    buf.as_mut_ptr() as *mut u8,
+                    &mut data_len,
+                )
+            };
+            if q2 == ERROR_SUCCESS {
+                let folder = PathBuf::from(from_wide_slice(&buf));
+                if folder.is_dir() {
+                    results.push((pkg_name, folder));
+                }
+            }
+        }
+        unsafe { RegCloseKey(pkg_key) };
+    }
+    unsafe { RegCloseKey(hkey) };
+
+    results.sort_by(|a, b| b.0.cmp(&a.0));
+    results
+}
+
+#[cfg(windows)]
+fn find_one_ocr_windows_apps_packages() -> Vec<(String, PathBuf)> {
+    let mut results = Vec::new();
+    let base = Path::new(r"C:\Program Files\WindowsApps");
+    if let Ok(entries) = std::fs::read_dir(base) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if ONE_OCR_PACKAGE_PREFIXES
+                .iter()
+                .any(|p| name.starts_with(p))
+                && entry.path().is_dir()
+            {
+                results.push((name, entry.path()));
+            }
+        }
+    }
+    results.sort_by(|a, b| b.0.cmp(&a.0));
+    results
+}
+
+/// Locates `oneocr.dll` + `oneocr.onemodel` across explicit paths, configured directory,
+/// standard local directories, and (on Windows) Microsoft Store packages.
+pub fn detect_one_ocr_artifact(
+    explicit_dll: &str,
+    explicit_model: &str,
+    custom_models_dir: &str,
+    local_data_dir: Option<&Path>,
+) -> Option<OneOcrPackageArtifact> {
+    if let Some((dll_path, model_path)) = resolve_one_ocr_explicit_paths(explicit_dll, explicit_model)
+    {
+        return Some(OneOcrPackageArtifact {
+            package_id: "custom_paths".to_string(),
+            dll_path,
+            model_path,
+        });
+    }
+
+    let cfg_dir = custom_models_dir.trim();
+    if !cfg_dir.is_empty()
+        && let Some((dll_path, model_path)) = find_one_ocr_in_dir(Path::new(cfg_dir))
+    {
+        return Some(OneOcrPackageArtifact {
+            package_id: "custom_dir".to_string(),
+            dll_path,
+            model_path,
+        });
+    }
+
+    for dir in one_ocr_local_candidate_dirs(local_data_dir) {
+        if let Some((dll_path, model_path)) = find_one_ocr_in_dir(&dir) {
+            return Some(OneOcrPackageArtifact {
+                package_id: "local".to_string(),
+                dll_path,
+                model_path,
+            });
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        fn find_artifact_in_packages(pkgs: &[(String, PathBuf)]) -> Option<OneOcrPackageArtifact> {
+            for prefix in ONE_OCR_PACKAGE_PREFIXES {
+                for (pkg_id, root) in pkgs.iter().filter(|(id, _)| id.starts_with(prefix)) {
+                    if let Some((dll_path, model_path)) = find_one_ocr_in_dir(root) {
+                        return Some(OneOcrPackageArtifact {
+                            package_id: pkg_id.clone(),
+                            dll_path,
+                            model_path,
+                        });
+                    }
+                }
+            }
+            None
+        }
+
+        let store_pkgs = find_one_ocr_registry_packages();
+        if let Some(artifact) = find_artifact_in_packages(&store_pkgs) {
+            return Some(artifact);
+        }
+
+        let apps_pkgs = find_one_ocr_windows_apps_packages();
+        if let Some(artifact) = find_artifact_in_packages(&apps_pkgs) {
+            return Some(artifact);
+        }
+    }
+
+    None
 }
 
 /// Searches for `tesseract.exe` in extra candidate directories, standard installation paths, or `PATH`.
@@ -295,6 +500,18 @@ mod tests {
         let by_model = resolve_one_ocr_explicit_paths("", &model.to_string_lossy())
             .expect("should infer sibling dll");
         assert_eq!(by_model.0, dll);
+
+        let art_explicit = detect_one_ocr_artifact(&dll.to_string_lossy(), "", "", None)
+            .expect("detect_one_ocr_artifact explicit");
+        assert_eq!(art_explicit.package_id, "custom_paths");
+        assert_eq!(art_explicit.dll_path, dll);
+        assert_eq!(art_explicit.model_path, model);
+
+        let art_dir = detect_one_ocr_artifact("", "", &root.to_string_lossy(), None)
+            .expect("detect_one_ocr_artifact custom dir");
+        assert_eq!(art_dir.package_id, "custom_dir");
+        assert_eq!(art_dir.dll_path, dll);
+        assert_eq!(art_dir.model_path, model);
 
         let _ = std::fs::remove_dir_all(&root);
     }

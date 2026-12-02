@@ -20,9 +20,10 @@ pub use languages::{
     to_english_name, to_google_code, to_tesseract_code,
 };
 pub use ocr_detection::{
-    detect_capture2text_exe, detect_tesseract_exe, find_capture2text_in_candidates,
-    find_capture2text_in_dir, find_exe_in_path, find_one_ocr_in_dir, find_tesseract_in_candidates,
-    one_ocr_local_candidate_dirs, resolve_one_ocr_explicit_paths, to_clean_abs_path,
+    detect_capture2text_exe, detect_one_ocr_artifact, detect_tesseract_exe,
+    find_capture2text_in_candidates, find_capture2text_in_dir, find_exe_in_path,
+    find_one_ocr_in_dir, find_tesseract_in_candidates, one_ocr_local_candidate_dirs,
+    resolve_one_ocr_explicit_paths, to_clean_abs_path, OneOcrPackageArtifact,
     ONE_OCR_PACKAGE_PREFIXES, ONE_OCR_SUBDIRS,
 };
 pub use ocr_types::{
