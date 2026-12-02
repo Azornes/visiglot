@@ -223,41 +223,8 @@ pub(crate) fn import_dubbing_package(path: String) -> Result<DubbingPackageImpor
 
 #[tauri::command]
 pub(crate) fn read_dubbing_audio_data_url(path: String) -> Result<String, String> {
-    use base64::Engine;
-    let trimmed = path.trim();
-    if trimmed.is_empty() {
-        return Err("Audio path is empty".to_string());
-    }
-    let file_path = PathBuf::from(trimmed);
-    let meta = std::fs::metadata(&file_path)
-        .map_err(|e| format!("Audio file unavailable ({}): {e}", file_path.display()))?;
-    if !meta.is_file() {
-        return Err(format!("Path is not a file: {}", file_path.display()));
-    }
     const MAX_PREVIEW_BYTES: u64 = 100 * 1024 * 1024;
-    if meta.len() > MAX_PREVIEW_BYTES {
-        return Err(format!(
-            "Audio file exceeds {} MB playback limit",
-            MAX_PREVIEW_BYTES / (1024 * 1024)
-        ));
-    }
-    let bytes = std::fs::read(&file_path)
-        .map_err(|e| format!("Failed reading audio file ({}): {e}", file_path.display()))?;
-    let mime = match file_path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("wav") => "audio/wav",
-        Some("ogg") => "audio/ogg",
-        Some("flac") => "audio/flac",
-        Some("m4a") | Some("aac") => "audio/mp4",
-        Some("webm") => "audio/webm",
-        _ => "audio/mpeg",
-    };
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(format!("data:{mime};base64,{encoded}"))
+    audio::read_audio_file_data_url(&path, MAX_PREVIEW_BYTES, "audio/mpeg", "Audio path is empty")
 }
 
 fn dubbing_autosave_path(settings_manager: &SettingsManager) -> PathBuf {
@@ -1151,5 +1118,34 @@ mod tests {
 
         let mut missing_cmd = background_command("__visiglot_nonexistent_ffmpeg_binary__");
         assert!(run_ffmpeg_export_command(&mut missing_cmd, "FFmpeg audio export failed").is_err());
+    }
+
+    #[test]
+    fn read_dubbing_audio_data_url_validates_inputs_and_mime_types() {
+        assert_eq!(
+            read_dubbing_audio_data_url("   ".to_string()).unwrap_err(),
+            "Audio path is empty"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let dir_err = read_dubbing_audio_data_url(dir.path().to_string_lossy().to_string()).unwrap_err();
+        assert!(dir_err.contains("Path is not a file"));
+
+        let cases = [
+            ("clip.wav", "audio/wav"),
+            ("clip.OGG", "audio/ogg"),
+            ("clip.flac", "audio/flac"),
+            ("clip.m4a", "audio/mp4"),
+            ("clip.aac", "audio/mp4"),
+            ("clip.webm", "audio/webm"),
+            ("clip.mp3", "audio/mpeg"),
+            ("clip.bin", "audio/mpeg"),
+        ];
+        for (name, expected_mime) in cases {
+            let file_path = dir.path().join(name);
+            std::fs::write(&file_path, b"AB").unwrap();
+            let data_url = read_dubbing_audio_data_url(file_path.to_string_lossy().to_string()).unwrap();
+            assert_eq!(data_url, format!("data:{expected_mime};base64,QUI="));
+        }
     }
 }
