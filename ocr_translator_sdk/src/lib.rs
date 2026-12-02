@@ -32,8 +32,8 @@ pub use ocr_detection::{
 };
 pub use ocr_types::{
     build_google_vision_annotate_payload, build_ocr_structured_json_from_quads,
-    quad_points_to_rect, rgba_to_rgb_white_bg_bytes, DetectedLine, DetectedWord,
-    OcrStructuredResult,
+    parse_google_vision_response, quad_points_to_rect, rgba_to_bgra, rgba_to_rgb_white_bg_bytes,
+    scale_norm1000_bbox, DetectedLine, DetectedWord, OcrStructuredResult,
 };
 #[cfg(feature = "image_png")]
 pub use ocr_types::rgba_to_png_base64;
@@ -157,6 +157,80 @@ pub struct TtsRequestMetadata {
     pub extra_json: Option<String>,
 }
 
+/// Detects a Chromium-based browser executable (`"chrome"`, `"edge"`, `"brave"`, or `"auto"`)
+/// or an explicit custom executable path if it exists on disk.
+pub fn detect_browser_path(browser_type: &str, custom_path: &str) -> Option<std::path::PathBuf> {
+    if !custom_path.trim().is_empty() {
+        let p = std::path::PathBuf::from(custom_path.trim());
+        if p.exists() {
+            return Some(p);
+        }
+    }
+
+    let btype = browser_type.to_lowercase();
+
+    if btype == "chrome" || btype == "auto" {
+        let chrome_candidates = [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ];
+        for c in &chrome_candidates {
+            let p = std::path::Path::new(c);
+            if p.exists() {
+                return Some(p.to_path_buf());
+            }
+        }
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let p = std::path::PathBuf::from(local_app_data)
+                .join(r"Google\Chrome\Application\chrome.exe");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+
+    if btype == "edge" || btype == "auto" {
+        let edge_candidates = [
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ];
+        for c in &edge_candidates {
+            let p = std::path::Path::new(c);
+            if p.exists() {
+                return Some(p.to_path_buf());
+            }
+        }
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let p = std::path::PathBuf::from(local_app_data)
+                .join(r"Microsoft\Edge\Application\msedge.exe");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+
+    if btype == "brave" || btype == "auto" {
+        let brave_candidates = [
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+        ];
+        for c in &brave_candidates {
+            let p = std::path::Path::new(c);
+            if p.exists() {
+                return Some(p.to_path_buf());
+            }
+        }
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let p = std::path::PathBuf::from(local_app_data)
+                .join(r"BraveSoftware\Brave-Browser\Application\brave.exe");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+
+    None
+}
+
 /// Resolves Visiglot's per-provider browser profile directory under `%LOCALAPPDATA%/visiglot/browser_profiles/<subfolder>`.
 pub fn resolve_browser_profile_dir(subfolder: &str) -> std::path::PathBuf {
     let base = if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
@@ -179,6 +253,39 @@ pub fn detect_legacy_grok_profile() -> Option<std::path::PathBuf> {
         .iter()
         .map(std::path::PathBuf::from)
         .find(|p| p.exists() && (p.join("Local State").exists() || p.join("Default").exists()))
+}
+
+/// Resolves the effective Grok browser profile directory:
+/// 1) explicit `custom_path` (when non-empty and, if `require_existing` is true, exists on disk),
+/// 2) legacy `ocrTranslator3` profile, 3) `%LOCALAPPDATA%/visiglot/browser_profiles/grok`.
+pub fn resolve_grok_profile_dir(custom_path: &str, require_existing: bool) -> std::path::PathBuf {
+    let trimmed = custom_path.trim();
+    if !trimmed.is_empty() {
+        let p = std::path::PathBuf::from(trimmed);
+        if !require_existing || p.exists() {
+            return p;
+        }
+    }
+
+    if let Some(legacy_profile) = detect_legacy_grok_profile() {
+        return legacy_profile;
+    }
+
+    resolve_browser_profile_dir("grok")
+}
+
+/// Shared status payload returned by `grok_web_translator` over the C-ABI bridge and Tauri IPC.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GrokWebStatus {
+    pub is_running: bool,
+    pub is_connected: bool,
+    pub is_logged_in: bool,
+    pub current_url: String,
+    pub browser_path: String,
+    #[serde(default)]
+    pub profile_dir: String,
+    pub port: u16,
+    pub error: Option<String>,
 }
 
 /// Word-level forced alignment span returned by aligners and ASR backends.
@@ -284,5 +391,38 @@ mod tests {
             end_time: 0.45,
         };
         assert_eq!(span.text, "hello");
+    }
+
+    #[test]
+    fn test_detect_browser_path_and_grok_status() {
+        let tmp = std::env::temp_dir().join(format!("sdk_browser_test_{}.exe", std::process::id()));
+        std::fs::write(&tmp, b"stub").unwrap();
+        assert_eq!(
+            detect_browser_path("chrome", &tmp.to_string_lossy()),
+            Some(tmp.clone())
+        );
+        let _ = std::fs::remove_file(&tmp);
+
+        let profile_dir = resolve_grok_profile_dir("", true);
+        let normalized = profile_dir.to_string_lossy().replace('\\', "/");
+        assert!(
+            normalized.ends_with("visiglot/browser_profiles/grok")
+                || normalized.ends_with("grok_chrome_profile"),
+            "Unexpected Grok profile path: {normalized}"
+        );
+
+        let status = GrokWebStatus {
+            is_running: true,
+            is_connected: false,
+            is_logged_in: false,
+            current_url: "https://grok.com".to_string(),
+            browser_path: String::new(),
+            profile_dir: normalized,
+            port: 9222,
+            error: Some("Wait".to_string()),
+        };
+        let json = serde_json::to_string(&status).unwrap();
+        let roundtrip: GrokWebStatus = serde_json::from_str(&json).unwrap();
+        assert_eq!(status, roundtrip);
     }
 }

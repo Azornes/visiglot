@@ -76,14 +76,7 @@ impl WindowsOcrPlugin {
         let engine = self.get_engine()?;
 
         // Konwersja RGBA -> BGRA w pamięci RAM (WinRT OcrEngine preferuje Bgra8)
-        let pixel_count = (width as usize) * (height as usize);
-        let mut bgra = Vec::with_capacity(pixel_count * 4);
-        for chunk in rgba_ptr.chunks_exact(4) {
-            bgra.push(chunk[2]); // B
-            bgra.push(chunk[1]); // G
-            bgra.push(chunk[0]); // R
-            bgra.push(chunk[3]); // A
-        }
+        let bgra = rgba_to_bgra(rgba_ptr, width, height, false)?;
 
         let writer = DataWriter::new().map_err(|e| format!("Błąd DataWriter::new: {}", e))?;
         writer

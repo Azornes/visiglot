@@ -1,56 +1,14 @@
-use ocr_translator_sdk::cdp::{self, BrowserLaunchOptions, CdpTarget};
-use serde::{Deserialize, Serialize};
+use ocr_translator_sdk::{
+    cdp::{self, BrowserLaunchOptions, CdpTarget},
+    detect_browser_path, resolve_grok_profile_dir, GrokWebStatus,
+};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GrokWebStatus {
-    pub is_running: bool,
-    pub is_connected: bool,
-    pub is_logged_in: bool,
-    pub current_url: String,
-    pub browser_path: String,
-    #[serde(default)]
-    pub profile_dir: String,
-    pub port: u16,
-    pub error: Option<String>,
-}
-
 pub struct CdpBrowserManager;
 
 impl CdpBrowserManager {
-    /// Wykrywa dostępną ścieżkę do przeglądarki Chrome, Edge, Brave lub własnej
-    pub fn detect_browser_path(browser_type: &str, custom_path: &str) -> Option<PathBuf> {
-        cdp::detect_browser_path(browser_type, custom_path)
-    }
-
-    /// Wykrywa czy istnieje aktywny profil sesji Groka z oryginalnego programu Python ocrTranslator3
-    pub fn detect_python_grok_profile() -> Option<PathBuf> {
-        ocr_translator_sdk::detect_legacy_grok_profile()
-    }
-
-    /// Rozwiązuje efektywną ścieżkę do profilu przeglądarki:
-    /// 1. Jeśli użytkownik podał własną niepustą ścieżkę -> użyj jej.
-    /// 2. Jeśli nie podano -> sprawdź czy istnieje profil z ocrTranslator3 (zalogowana sesja).
-    /// 3. Domyślnie -> dedykowany folder w %LOCALAPPDATA%\visiglot\browser_profiles\grok.
-    pub fn resolve_effective_profile_dir(custom_path: &str) -> PathBuf {
-        let trimmed = custom_path.trim();
-        if !trimmed.is_empty() {
-            let p = PathBuf::from(trimmed);
-            if p.exists() {
-                return p;
-            }
-        }
-
-        if let Some(py_profile) = Self::detect_python_grok_profile() {
-            log::info!("[CDP Grok] Używam wykrytego zalogowanego profilu z ocrTranslator3: {:?}", py_profile);
-            return py_profile;
-        }
-
-        cdp::resolve_profile_dir("grok")
-    }
-
     /// Sprawdza czy port debugowania Chrome nasłuchuje
     pub async fn is_port_open(port: u16) -> bool {
         cdp::is_port_open(port, 700).await
@@ -66,12 +24,12 @@ impl CdpBrowserManager {
     ) -> Result<PathBuf, String> {
         if Self::is_port_open(port).await {
             log::info!("[CDP Grok] Port {} jest już otwarty i aktywny", port);
-            let bpath = Self::detect_browser_path(browser_type, custom_path)
+            let bpath = detect_browser_path(browser_type, custom_path)
                 .unwrap_or_else(|| PathBuf::from("browser.exe"));
             return Ok(bpath);
         }
 
-        let browser_exe = Self::detect_browser_path(browser_type, custom_path)
+        let browser_exe = detect_browser_path(browser_type, custom_path)
             .ok_or_else(|| "Nie odnaleziono wspieranej przeglądarki (Chrome, Edge, Brave). Podaj ścieżkę w Ustawieniach.".to_string())?;
 
         let custom_opt = if custom_path.trim().is_empty() {
@@ -80,7 +38,7 @@ impl CdpBrowserManager {
             Some(custom_path)
         };
 
-        let effective_profile = Self::resolve_effective_profile_dir(custom_profile);
+        let effective_profile = resolve_grok_profile_dir(custom_profile, true);
         let profile_str = effective_profile.to_string_lossy().to_string();
         log::info!("[CDP Grok] Uruchamianie przeglądarki z profilem: {}", profile_str);
 
@@ -163,10 +121,10 @@ impl CdpBrowserManager {
 
     /// Sprawdza stan Groka w przeglądarce
     pub async fn check_status(port: u16, custom_profile: &str, target_url: &str) -> GrokWebStatus {
-        let browser_path = Self::detect_browser_path("auto", "")
+        let browser_path = detect_browser_path("auto", "")
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
-        let profile_dir = Self::resolve_effective_profile_dir(custom_profile)
+        let profile_dir = resolve_grok_profile_dir(custom_profile, true)
             .to_string_lossy()
             .to_string();
 
@@ -575,11 +533,11 @@ mod tests {
     fn test_detect_browser_path_custom_file_and_profile_dir() {
         let tmp = std::env::temp_dir().join(format!("grok_cdp_test_{}.exe", std::process::id()));
         std::fs::write(&tmp, b"stub").unwrap();
-        let detected = CdpBrowserManager::detect_browser_path("chrome", &tmp.to_string_lossy());
+        let detected = detect_browser_path("chrome", &tmp.to_string_lossy());
         assert_eq!(detected, Some(tmp.clone()));
         let _ = std::fs::remove_file(&tmp);
 
-        let profile_dir = CdpBrowserManager::resolve_effective_profile_dir("");
+        let profile_dir = resolve_grok_profile_dir("", true);
         let normalized = profile_dir.to_string_lossy().replace('\\', "/");
         assert!(
             normalized.ends_with("visiglot/browser_profiles/grok")

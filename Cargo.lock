@@ -392,8 +392,6 @@ name = "baidu_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "base64 0.22.1",
- "image",
  "ocr_translator_sdk",
  "reqwest 0.12.28",
  "serde",

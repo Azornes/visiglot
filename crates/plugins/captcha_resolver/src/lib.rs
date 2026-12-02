@@ -297,7 +297,7 @@ impl CaptchaResolverPlugin {
 
         let body_json: Value = resp.json().map_err(|e| e.to_string())?;
 
-        let structured = parse_vision_response(&body_json);
+        let structured = parse_google_vision_response(&body_json);
         Ok(serde_json::to_string(&structured).unwrap_or_default())
     }
 }
@@ -315,87 +315,6 @@ fn urlencoding_encode(s: &str) -> String {
         }
     }
     out
-}
-
-fn parse_vision_response(data: &Value) -> OcrStructuredResult {
-    let mut full_text = String::new();
-    let mut lines = Vec::new();
-
-    if let Some(responses) = data.get("responses").and_then(|r| r.as_array()) {
-        if let Some(first) = responses.first() {
-            if let Some(fta) = first.get("fullTextAnnotation") {
-                if let Some(text) = fta.get("text").and_then(|t| t.as_str()) {
-                    full_text = text.trim().to_string();
-                }
-            }
-
-            if let Some(text_annotations) = first.get("textAnnotations").and_then(|t| t.as_array()) {
-                if full_text.is_empty() {
-                    if let Some(desc) = text_annotations.first().and_then(|a| a.get("description")).and_then(|d| d.as_str()) {
-                        full_text = desc.trim().to_string();
-                    }
-                }
-
-                for ann in text_annotations.iter().skip(1) {
-                    if let Some(wtext) = ann.get("description").and_then(|d| d.as_str()) {
-                        let w = wtext.trim();
-                        if w.is_empty() {
-                            continue;
-                        }
-                        let (x, y, width, height) = extract_poly_box(ann.get("boundingPoly"));
-                        lines.push(DetectedLine {
-                            text: w.to_string(),
-                            x,
-                            y,
-                            width,
-                            height,
-                            words: vec![DetectedWord {
-                                text: w.to_string(),
-                                x,
-                                y,
-                                width,
-                                height,
-                            }],
-                        });
-                    }
-                }
-            }
-        }
-    }
-
-    OcrStructuredResult {
-        text: full_text,
-        lines,
-    }
-}
-
-fn extract_poly_box(poly: Option<&Value>) -> (i32, i32, u32, u32) {
-    let mut min_x = i32::MAX;
-    let mut min_y = i32::MAX;
-    let mut max_x = i32::MIN;
-    let mut max_y = i32::MIN;
-
-    if let Some(vertices) = poly.and_then(|p| p.get("vertices")).and_then(|v| v.as_array()) {
-        for v in vertices {
-            let x = v.get("x").and_then(|n| n.as_i64()).unwrap_or(0) as i32;
-            let y = v.get("y").and_then(|n| n.as_i64()).unwrap_or(0) as i32;
-            min_x = min_x.min(x);
-            min_y = min_y.min(y);
-            max_x = max_x.max(x);
-            max_y = max_y.max(y);
-        }
-    }
-
-    if min_x == i32::MAX {
-        (0, 0, 1, 1)
-    } else {
-        (
-            min_x.max(0),
-            min_y.max(0),
-            (max_x - min_x).max(1) as u32,
-            (max_y - min_y).max(1) as u32,
-        )
-    }
 }
 
 impl Default for CaptchaResolverPlugin {
@@ -447,4 +366,70 @@ pub fn instantiate_root_module() -> PluginModule_Ref {
         create_tts: default_create_tts,
 }
     .leak_into_prefix()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_vision_response_extracts_text_and_boxes() {
+        let json = serde_json::json!({
+            "responses": [{
+                "fullTextAnnotation": { "text": "  Hello World  " },
+                "textAnnotations": [
+                    { "description": "Hello World" },
+                    {
+                        "description": "Hello",
+                        "boundingPoly": {
+                            "vertices": [
+                                { "x": 10, "y": 20 },
+                                { "x": 60, "y": 20 },
+                                { "x": 60, "y": 40 },
+                                { "x": 10, "y": 40 }
+                            ]
+                        }
+                    },
+                    {
+                        "description": "World",
+                        "boundingPoly": {
+                            "vertices": [
+                                { "x": 70, "y": 20 },
+                                { "x": 130, "y": 40 }
+                            ]
+                        }
+                    }
+                ]
+            }]
+        });
+
+        let parsed = parse_google_vision_response(&json);
+        assert_eq!(parsed.text, "Hello World");
+        assert_eq!(parsed.lines.len(), 2);
+        assert_eq!(parsed.lines[0].text, "Hello");
+        assert_eq!(
+            (parsed.lines[0].x, parsed.lines[0].y, parsed.lines[0].width, parsed.lines[0].height),
+            (10, 20, 50, 20)
+        );
+        assert_eq!(parsed.lines[1].text, "World");
+        assert_eq!(
+            (parsed.lines[1].x, parsed.lines[1].y, parsed.lines[1].width, parsed.lines[1].height),
+            (70, 20, 60, 20)
+        );
+    }
+
+    #[test]
+    fn parse_vision_response_falls_back_to_first_annotation_text() {
+        let json = serde_json::json!({
+            "responses": [{
+                "textAnnotations": [
+                    { "description": "  Fallback Text  " }
+                ]
+            }]
+        });
+        let parsed = parse_google_vision_response(&json);
+        assert_eq!(parsed.text, "Fallback Text");
+        assert!(parsed.lines.is_empty());
+    }
 }

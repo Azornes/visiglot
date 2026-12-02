@@ -7,7 +7,7 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, ROk, ROption, RResult, RSome, RStr, RString},
 };
-use cdp_browser::{CdpBrowserManager, GrokWebStatus};
+use cdp_browser::CdpBrowserManager;
 use ocr_translator_sdk::*;
 use serde::Deserialize;
 use std::sync::OnceLock;

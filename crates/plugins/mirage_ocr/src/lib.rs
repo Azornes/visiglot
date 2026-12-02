@@ -261,25 +261,10 @@ impl OcrEngine for MirageOcrPlugin {
             }
 
             let box_coords = item.bbox.or(item.boxes);
-            let (x, y, w, h) = if let Some(b) = box_coords {
-                if b.len() >= 4 {
-                    // Koordynaty Mirage są znormalizowane do 1000x1000: [xmin, ymin, xmax, ymax]
-                    let xmin = b[0];
-                    let ymin = b[1];
-                    let xmax = b[2];
-                    let ymax = b[3];
-
-                    let px_x = (xmin / 1000.0 * width as f32).max(0.0).round() as i32;
-                    let px_y = (ymin / 1000.0 * height as f32).max(0.0).round() as i32;
-                    let px_w = ((xmax - xmin).max(1.0) / 1000.0 * width as f32).round() as u32;
-                    let px_h = ((ymax - ymin).max(1.0) / 1000.0 * height as f32).round() as u32;
-                    (px_x, px_y, px_w, px_h)
-                } else {
-                    (0, 0, width, height)
-                }
-            } else {
-                (0, 0, width, height)
-            };
+            let (x, y, w, h) = box_coords
+                .as_deref()
+                .map(|b| scale_norm1000_bbox(b, width, height))
+                .unwrap_or((0, 0, width, height));
 
             words_collected.push(DetectedWord {
                 text: text_val,
@@ -296,19 +281,11 @@ impl OcrEngine for MirageOcrPlugin {
                 if let Some(name) = obj.name {
                     let lower = name.to_lowercase();
                     if lower.contains("text") || lower.contains("label") || lower.contains("caption") {
-                        let (x, y, w, h) = if let Some(b) = obj.bbox {
-                            if b.len() >= 4 {
-                                let px_x = (b[0] / 1000.0 * width as f32).max(0.0).round() as i32;
-                                let px_y = (b[1] / 1000.0 * height as f32).max(0.0).round() as i32;
-                                let px_w = ((b[2] - b[0]).max(1.0) / 1000.0 * width as f32).round() as u32;
-                                let px_h = ((b[3] - b[1]).max(1.0) / 1000.0 * height as f32).round() as u32;
-                                (px_x, px_y, px_w, px_h)
-                            } else {
-                                (0, 0, width, height)
-                            }
-                        } else {
-                            (0, 0, width, height)
-                        };
+                        let (x, y, w, h) = obj
+                            .bbox
+                            .as_deref()
+                            .map(|b| scale_norm1000_bbox(b, width, height))
+                            .unwrap_or((0, 0, width, height));
                         words_collected.push(DetectedWord {
                             text: name,
                             x,

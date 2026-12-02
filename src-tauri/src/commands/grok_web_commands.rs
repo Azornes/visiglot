@@ -1,24 +1,13 @@
 use crate::config::{SettingsManager, TranslationSettings};
 use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
 use abi_stable::std_types::RStr;
-use ocr_translator_sdk::{detect_legacy_grok_profile, resolve_browser_profile_dir};
-use serde::{Deserialize, Serialize};
+use ocr_translator_sdk::{
+    detect_legacy_grok_profile, resolve_browser_profile_dir, resolve_grok_profile_dir,
+    GrokWebStatus,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::State;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GrokWebStatus {
-    pub is_running: bool,
-    pub is_connected: bool,
-    pub is_logged_in: bool,
-    pub current_url: String,
-    pub browser_path: String,
-    #[serde(default)]
-    pub profile_dir: String,
-    pub port: u16,
-    pub error: Option<String>,
-}
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
@@ -77,13 +66,9 @@ fn build_missing_plugin_status(translation: &TranslationSettings) -> GrokWebStat
     } else {
         translation.grok_port
     };
-    let fallback_dir = if !translation.grok_profile_dir.is_empty() {
-        translation.grok_profile_dir.clone()
-    } else {
-        detect_legacy_grok_profile()
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| resolve_browser_profile_dir("grok").to_string_lossy().to_string())
-    };
+    let fallback_dir = resolve_grok_profile_dir(&translation.grok_profile_dir, false)
+        .to_string_lossy()
+        .to_string();
 
     GrokWebStatus {
         is_running: false,

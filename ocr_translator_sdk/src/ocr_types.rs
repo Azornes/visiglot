@@ -67,6 +67,157 @@ pub fn rgba_to_rgb_white_bg_bytes(
     Ok(rgb_vec)
 }
 
+/// Konwertuje bufor `RGBA8` na `BGRA8`. Gdy `composite_white` ma wartość `true`,
+/// piksele półprzezroczyste są komponowane na białym tle (`255, 255, 255`) z kanałem alfa `255`.
+pub fn rgba_to_bgra(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    composite_white: bool,
+) -> Result<Vec<u8>, String> {
+    let pixel_count = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or_else(|| "Przepełnienie wymiarów obrazu".to_string())?;
+    let expected_bytes = pixel_count
+        .checked_mul(4)
+        .ok_or_else(|| "Przepełnienie rozmiaru bufora RGBA".to_string())?;
+    if rgba.len() < expected_bytes {
+        return Err(format!(
+            "Niekompletny bufor RGBA: oczekiwano {} bajtów, otrzymano {}",
+            expected_bytes,
+            rgba.len()
+        ));
+    }
+
+    let mut bgra = Vec::with_capacity(expected_bytes);
+    for chunk in rgba[..expected_bytes].chunks_exact(4) {
+        let r = chunk[0];
+        let g = chunk[1];
+        let b = chunk[2];
+        let a = chunk[3];
+        if !composite_white || a == 255 {
+            bgra.push(b);
+            bgra.push(g);
+            bgra.push(r);
+            bgra.push(a);
+        } else {
+            let alpha = a as u32;
+            let inv = 255 - alpha;
+            bgra.push(((b as u32 * alpha + 255 * inv) / 255) as u8);
+            bgra.push(((g as u32 * alpha + 255 * inv) / 255) as u8);
+            bgra.push(((r as u32 * alpha + 255 * inv) / 255) as u8);
+            bgra.push(255);
+        }
+    }
+
+    Ok(bgra)
+}
+
+/// Przelicza znormalizowane współrzędne `[xmin, ymin, xmax, ymax]` w skali `0..1000`
+/// na piksele obrazu `(x, y, width, height)`.
+pub fn scale_norm1000_bbox(bbox: &[f32], width: u32, height: u32) -> (i32, i32, u32, u32) {
+    if bbox.len() < 4 {
+        return (0, 0, width, height);
+    }
+    let xmin = bbox[0];
+    let ymin = bbox[1];
+    let xmax = bbox[2];
+    let ymax = bbox[3];
+
+    let px_x = (xmin / 1000.0 * width as f32).max(0.0).round() as i32;
+    let px_y = (ymin / 1000.0 * height as f32).max(0.0).round() as i32;
+    let px_w = ((xmax - xmin).max(1.0) / 1000.0 * width as f32).round() as u32;
+    let px_h = ((ymax - ymin).max(1.0) / 1000.0 * height as f32).round() as u32;
+    (px_x, px_y, px_w, px_h)
+}
+
+fn extract_vision_poly_box(poly: Option<&serde_json::Value>) -> (i32, i32, u32, u32) {
+    let mut min_x = i32::MAX;
+    let mut min_y = i32::MAX;
+    let mut max_x = i32::MIN;
+    let mut max_y = i32::MIN;
+
+    if let Some(vertices) = poly.and_then(|p| p.get("vertices")).and_then(|v| v.as_array()) {
+        for v in vertices {
+            let x = v.get("x").and_then(|n| n.as_i64()).unwrap_or(0) as i32;
+            let y = v.get("y").and_then(|n| n.as_i64()).unwrap_or(0) as i32;
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    }
+
+    if min_x == i32::MAX {
+        (0, 0, 1, 1)
+    } else {
+        (
+            min_x.max(0),
+            min_y.max(0),
+            (max_x - min_x).max(1) as u32,
+            (max_y - min_y).max(1) as u32,
+        )
+    }
+}
+
+/// Parsuje odpowiedź JSON z Google Cloud Vision (`responses[0]`) na `OcrStructuredResult`.
+pub fn parse_google_vision_response(data: &serde_json::Value) -> OcrStructuredResult {
+    let mut full_text = String::new();
+    let mut lines = Vec::new();
+
+    if let Some(responses) = data.get("responses").and_then(|r| r.as_array())
+        && let Some(first) = responses.first()
+    {
+        if let Some(text) = first
+            .get("fullTextAnnotation")
+            .and_then(|fta| fta.get("text"))
+            .and_then(|t| t.as_str())
+        {
+            full_text = text.trim().to_string();
+        }
+
+        if let Some(text_annotations) = first.get("textAnnotations").and_then(|t| t.as_array()) {
+            if full_text.is_empty()
+                && let Some(desc) = text_annotations
+                    .first()
+                    .and_then(|a| a.get("description"))
+                    .and_then(|d| d.as_str())
+            {
+                full_text = desc.trim().to_string();
+            }
+
+            for ann in text_annotations.iter().skip(1) {
+                if let Some(wtext) = ann.get("description").and_then(|d| d.as_str()) {
+                    let w = wtext.trim();
+                    if w.is_empty() {
+                        continue;
+                    }
+                    let (x, y, width, height) = extract_vision_poly_box(ann.get("boundingPoly"));
+                    lines.push(DetectedLine {
+                        text: w.to_string(),
+                        x,
+                        y,
+                        width,
+                        height,
+                        words: vec![DetectedWord {
+                            text: w.to_string(),
+                            x,
+                            y,
+                            width,
+                            height,
+                        }],
+                    });
+                }
+            }
+        }
+    }
+
+    OcrStructuredResult {
+        text: full_text,
+        lines,
+    }
+}
+
 /// Konwertuje czworobok wierzchołków `[x, y]` na osiowo wyrównany prostokąt `(x, y, width, height)`.
 pub fn quad_points_to_rect(pts: &[[f32; 2]]) -> (i32, i32, u32, u32) {
     if pts.is_empty() {
@@ -214,5 +365,42 @@ mod tests {
         let b64 = rgba_to_png_base64(&rgba, 1, 1).unwrap();
         assert!(!b64.is_empty());
         assert!(rgba_to_png_base64(&[0u8; 2], 1, 1).is_err());
+    }
+
+    #[test]
+    fn test_rgba_to_bgra_modes() {
+        let rgba = [10u8, 20, 30, 255, 0, 0, 0, 0];
+        let direct = rgba_to_bgra(&rgba, 2, 1, false).unwrap();
+        assert_eq!(direct, vec![30, 20, 10, 255, 0, 0, 0, 0]);
+
+        let composited = rgba_to_bgra(&rgba, 2, 1, true).unwrap();
+        assert_eq!(composited, vec![30, 20, 10, 255, 255, 255, 255, 255]);
+        assert!(rgba_to_bgra(&rgba[..4], 2, 1, false).is_err());
+    }
+
+    #[test]
+    fn test_scale_norm1000_bbox() {
+        assert_eq!(scale_norm1000_bbox(&[100.0, 200.0, 500.0, 400.0], 1000, 500), (100, 100, 400, 100));
+        assert_eq!(scale_norm1000_bbox(&[10.0, 20.0], 800, 600), (0, 0, 800, 600));
+    }
+
+    #[test]
+    fn test_parse_google_vision_response() {
+        let json = serde_json::json!({
+            "responses": [{
+                "fullTextAnnotation": { "text": "  Line One  " },
+                "textAnnotations": [
+                    { "description": "Line One" },
+                    {
+                        "description": "Line",
+                        "boundingPoly": { "vertices": [{ "x": 5, "y": 10 }, { "x": 45, "y": 30 }] }
+                    }
+                ]
+            }]
+        });
+        let parsed = parse_google_vision_response(&json);
+        assert_eq!(parsed.text, "Line One");
+        assert_eq!(parsed.lines.len(), 1);
+        assert_eq!((parsed.lines[0].x, parsed.lines[0].y, parsed.lines[0].width, parsed.lines[0].height), (5, 10, 40, 20));
     }
 }

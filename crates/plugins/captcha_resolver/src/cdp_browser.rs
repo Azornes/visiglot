@@ -9,7 +9,7 @@ pub struct CdpBrowserManager;
 impl CdpBrowserManager {
     /// Wykrywa dostępną przeglądarkę Chromium (Chrome, Edge, Brave)
     pub fn detect_browser_path(custom_path: Option<&str>) -> Option<PathBuf> {
-        cdp::detect_browser_path("auto", custom_path.unwrap_or_default())
+        ocr_translator_sdk::detect_browser_path("auto", custom_path.unwrap_or_default())
     }
 
     /// Znajduje wolny port TCP dla CDP

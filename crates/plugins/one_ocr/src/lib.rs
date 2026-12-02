@@ -357,34 +357,8 @@ mod win_impl {
             height: u32,
             rgba: &[u8],
         ) -> Result<OcrStructuredResult, String> {
-            let px_count = (width as usize)
-                .checked_mul(height as usize)
-                .ok_or_else(|| "Przepełnienie wymiarów obrazu".to_string())?;
-            let expected_bytes = px_count
-                .checked_mul(4)
-                .ok_or_else(|| "Przepełnienie bufora RGBA".to_string())?;
-            if rgba.len() < expected_bytes {
-                return Err("Niekompletny bufor RGBA dla OneOCR".to_string());
-            }
-
             // Convert RGBA8 -> BGRA8 (img_type = 3), compositing transparent pixels onto white
-            let mut bgra = vec![0u8; expected_bytes];
-            for (i, chunk) in rgba[..expected_bytes].chunks_exact(4).enumerate() {
-                let o = i * 4;
-                let a = chunk[3];
-                if a == 255 {
-                    bgra[o] = chunk[2];
-                    bgra[o + 1] = chunk[1];
-                    bgra[o + 2] = chunk[0];
-                } else {
-                    let alpha = a as u32;
-                    let inv = 255 - alpha;
-                    bgra[o] = ((chunk[2] as u32 * alpha + 255 * inv) / 255) as u8;
-                    bgra[o + 1] = ((chunk[1] as u32 * alpha + 255 * inv) / 255) as u8;
-                    bgra[o + 2] = ((chunk[0] as u32 * alpha + 255 * inv) / 255) as u8;
-                }
-                bgra[o + 3] = 255;
-            }
+            let bgra = rgba_to_bgra(rgba, width, height, true)?;
 
             let img = OcrImg {
                 img_type: 3,
