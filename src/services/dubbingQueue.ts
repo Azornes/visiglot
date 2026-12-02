@@ -1,4 +1,5 @@
 import type { AudioTakeEntry, SubtitleEntry, VoiceProfile } from '../types/index.ts';
+import { getActiveDubbingText } from '../utils/dubbingSettings.ts';
 import { computeWordDiff } from '../utils/wordDiff.ts';
 
 export interface AsyncTaskQueue {
@@ -296,11 +297,7 @@ export function summarizeDubbingAudioQa(
 
   for (const entry of entries) {
     if (!entry.audio_file || !entry.audio_file.trim()) continue;
-    const expectedText = (
-      entry.is_translated && entry.translated_text.trim()
-        ? entry.translated_text
-        : entry.original_text
-    ).trim();
+    const expectedText = getActiveDubbingText(entry).trim();
     const wordDiff =
       entry.transcribed_text && entry.transcribed_text.trim()
         ? computeWordDiff(expectedText, entry.transcribed_text.trim())
