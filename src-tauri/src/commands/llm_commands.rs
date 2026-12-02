@@ -1,6 +1,6 @@
 use crate::llm_client::{
-    apply_bearer_auth, build_http_client, build_openai_endpoint, execute_openai_json,
-    extract_chat_completion_content, get_openai_json, normalize_model_name, OpenAiHttpError,
+    extract_chat_completion_content, get_openai_json, is_local_openai_url, normalize_model_name,
+    post_openai_chat_completions, OpenAiHttpError,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -76,25 +76,36 @@ struct OpenAiModelsResponse {
     data: Vec<OpenAiModelItem>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmJudgeResult {
+    pub content: String,
+    pub model: String,
+    pub duration_ms: u64,
+}
+
+fn validate_llm_judge_request(api_url: &str, api_key: &str) -> Result<String, String> {
+    let raw_url = api_url.trim().trim_end_matches('/');
+    if raw_url.is_empty() {
+        return Err(
+            "Brak skonfigurowanego adresu API LLM. Przejdź do Ustawienia -> AI / LLM i wpisz adres endpointu (np. OpenAI, Groq, OpenRouter lub Ollama).".to_string(),
+        );
+    }
+    if !is_local_openai_url(raw_url) && api_key.trim().is_empty() {
+        return Err(
+            "Brak klucza API LLM dla zewnętrznego dostawcy. Uzupełnij klucz w zakładce Ustawienia -> AI / LLM.".to_string(),
+        );
+    }
+    Ok(raw_url.to_string())
+}
+
 #[tauri::command]
 pub async fn test_llm_connection(
     api_url: String,
     api_key: String,
     model: String,
 ) -> Result<LlmTestResult, String> {
-    let endpoint = build_openai_endpoint(&api_url, "/chat/completions");
     let target_model = normalize_model_name(&model);
-
-    let client = match build_http_client(Duration::from_secs(15)) {
-        Ok(c) => c,
-        Err(e) => {
-            return Ok(LlmTestResult::failure(
-                0,
-                format_openai_http_error(e, CHAT_ERROR_MESSAGES),
-            ));
-        }
-    };
-
     let payload = serde_json::json!({
         "model": target_model,
         "messages": [
@@ -107,9 +118,15 @@ pub async fn test_llm_connection(
         "temperature": 0.1
     });
 
-    let req = apply_bearer_auth(client.post(&endpoint), &api_key).json(&payload);
     let t0 = std::time::Instant::now();
-    let body: serde_json::Value = match execute_openai_json(req).await {
+    let body = match post_openai_chat_completions(
+        &api_url,
+        &api_key,
+        Duration::from_secs(15),
+        &payload,
+    )
+    .await
+    {
         Ok(b) => b,
         Err(e) => {
             let elapsed = t0.elapsed().as_millis() as u64;
@@ -131,6 +148,64 @@ pub async fn test_llm_connection(
         latency_ms: elapsed,
         reply,
         error: None,
+    })
+}
+
+#[tauri::command]
+pub async fn evaluate_llm_judge(
+    prompt: String,
+    api_url: String,
+    api_key: String,
+    model: String,
+) -> Result<LlmJudgeResult, String> {
+    let raw_url = validate_llm_judge_request(&api_url, &api_key)?;
+    let target_model = normalize_model_name(&model);
+    let payload = serde_json::json!({
+        "model": target_model,
+        "messages": [{ "role": "user", "content": prompt }],
+        "temperature": 0.1,
+        "max_tokens": 450
+    });
+
+    let t0 = std::time::Instant::now();
+    let body = post_openai_chat_completions(
+        &raw_url,
+        api_key.trim(),
+        Duration::from_secs(45),
+        &payload,
+    )
+    .await
+    .map_err(|err| match err {
+        OpenAiHttpError::HttpStatus { status, body } => {
+            let trimmed: String = body.chars().take(180).collect();
+            if trimmed.is_empty() {
+                format!("Sędzia LLM zwrócił HTTP {}", status.as_u16())
+            } else {
+                format!("Sędzia LLM zwrócił HTTP {}: {}", status.as_u16(), trimmed)
+            }
+        }
+        other => format_openai_http_error(other, CHAT_ERROR_MESSAGES),
+    })?;
+
+    if let Some(err_msg) = body
+        .get("error")
+        .and_then(|e| e.get("message"))
+        .and_then(|m| m.as_str())
+    {
+        return Err(format!("Błąd API LLM: {err_msg}"));
+    }
+
+    let content = extract_chat_completion_content(&body)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Model LLM-as-a-Judge zwrócił pustą odpowiedź.".to_string())?
+        .to_string();
+
+    let duration_ms = (t0.elapsed().as_millis() as u64).max(1);
+    Ok(LlmJudgeResult {
+        content,
+        model: target_model,
+        duration_ms,
     })
 }
 
@@ -240,5 +315,18 @@ mod tests {
         assert_eq!(failed.latency_ms, 42);
         assert_eq!(failed.reply, "");
         assert_eq!(failed.error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn validate_llm_judge_request_allows_local_endpoints_without_key() {
+        assert!(validate_llm_judge_request("", "").is_err());
+        assert!(validate_llm_judge_request("https://api.openai.com/v1", "").is_err());
+        assert_eq!(
+            validate_llm_judge_request("https://api.openai.com/v1/", "sk-test").unwrap(),
+            "https://api.openai.com/v1"
+        );
+        assert!(validate_llm_judge_request("http://localhost:11434/v1", "").is_ok());
+        assert!(validate_llm_judge_request("http://0.0.0.0:11434/v1", "").is_ok());
+        assert!(validate_llm_judge_request("http://192.168.1.50:1234/v1", "").is_ok());
     }
 }

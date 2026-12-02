@@ -1,6 +1,6 @@
 import { solveBlockLayout, type SolvedLayout } from '../../layoutSolver.ts';
 import type { DetectedLine, DynamicExtensionInfo, Rect } from '../../types/index.ts';
-import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
+import { normalizePluginId, stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
 import { computeLatencyBreakdown } from '../benchmarkMetrics.ts';
 import { classifyExecutionProvenance } from '../benchmarkCredibility.ts';
 import { computeP99LatencyMs } from '../benchmarkAdvanced.ts';
@@ -165,6 +165,8 @@ const BENCHMARK_TRANSLATOR_ALIASES: Record<string, string> = {
   custom_llm: 'CustomLLM',
   custom_llm_translator: 'CustomLLM',
   opus_mt_translator: 'opus_mt',
+  grok_translator: 'Grok',
+  grok_web_translator: 'GrokWeb',
 };
 
 /**
@@ -175,9 +177,16 @@ export function findTranslatorProfileByAlias<T extends { id: string }>(
   profiles: readonly T[]
 ): T | undefined {
   const cleanId = stripPluginPrefixes(translatorId).toLowerCase();
-  const aliasedId = BENCHMARK_TRANSLATOR_ALIASES[cleanId];
+  const direct = profiles.find((e) => e.id.toLowerCase() === cleanId);
+  if (direct) return direct;
+
+  const canonicalId = normalizePluginId(translatorId, 'translator').toLowerCase();
+  const aliasedId =
+    BENCHMARK_TRANSLATOR_ALIASES[cleanId] ?? BENCHMARK_TRANSLATOR_ALIASES[canonicalId];
   return profiles.find(
-    (e) => e.id.toLowerCase() === cleanId || (aliasedId !== undefined && e.id === aliasedId)
+    (e) =>
+      e.id.toLowerCase() === canonicalId ||
+      (aliasedId !== undefined && e.id === aliasedId)
   );
 }
 

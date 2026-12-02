@@ -53,7 +53,6 @@ import type {
   DubbingProjectAssetReport,
   DubbingPackageImport,
 } from '../types';
-import { isLocalLlmEndpoint } from '../utils/engineCategories.ts';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
 export const api = {
@@ -923,74 +922,15 @@ export const api = {
     prompt: string,
     llm: LlmSettings
   ): Promise<{ content: string; model: string; durationMs: number }> {
-    const rawUrl = (llm?.api_url || '').trim().replace(/\/+$/, '');
-    if (!rawUrl) {
-      throw new Error(
-        'Brak skonfigurowanego adresu API LLM. Przejdź do Ustawienia -> AI / LLM i wpisz adres endpointu (np. OpenAI, Groq, OpenRouter lub Ollama).'
-      );
-    }
-
-    const apiKey = (llm?.api_key || '').trim();
-    if (!isLocalLlmEndpoint(rawUrl) && !apiKey) {
-      throw new Error(
-        'Brak klucza API LLM dla zewnętrznego dostawcy. Uzupełnij klucz w zakładce Ustawienia -> AI / LLM.'
-      );
-    }
-
-    const model = (llm?.chat_model || llm?.model || '').trim() || 'gpt-4o-mini';
-    const endpoint = rawUrl.endsWith('/chat/completions')
-      ? rawUrl
-      : `${rawUrl}/chat/completions`;
-
-    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (apiKey) {
-      headers.Authorization = `Bearer ${apiKey}`;
-    }
-
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.1,
-        max_tokens: 450,
-      }),
-    });
-
-    if (!resp.ok) {
-      const errBody = await resp.text().catch(() => '');
-      throw new Error(
-        `Sędzia LLM zwrócił HTTP ${resp.status}${errBody ? `: ${errBody.slice(0, 180)}` : ''}`
-      );
-    }
-
-    const data = (await resp.json()) as {
-      choices?: Array<{ message?: { content?: string }; text?: string }>;
-      error?: { message?: string };
-    };
-    if (data?.error?.message) {
-      throw new Error(`Błąd API LLM: ${data.error.message}`);
-    }
-
-    const content = (
-      data?.choices?.[0]?.message?.content ||
-      data?.choices?.[0]?.text ||
-      ''
-    ).trim();
-    if (!content) {
-      throw new Error('Model LLM-as-a-Judge zwrócił pustą odpowiedź.');
-    }
-
-    const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    return {
-      content,
-      model,
-      durationMs: Math.max(1, Math.round(t1 - t0)),
-    };
+    return await invoke<{ content: string; model: string; durationMs: number }>(
+      'evaluate_llm_judge',
+      {
+        prompt,
+        apiUrl: llm?.api_url || '',
+        apiKey: llm?.api_key || '',
+        model: (llm?.chat_model || llm?.model || '').trim(),
+      }
+    );
   },
 
   // Game Text Hooker

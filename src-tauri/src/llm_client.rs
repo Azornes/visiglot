@@ -52,10 +52,15 @@ pub(crate) async fn send_json_request<T: DeserializeOwned>(
     resp.json::<T>().await.map_err(HttpJsonError::JsonParse)
 }
 
-/// Returns true if the normalized OpenAI-compatible URL targets a local loopback host.
+/// Returns true if the normalized OpenAI-compatible URL targets a local inference server
+/// (`localhost`, loopback, `0.0.0.0`, or default Ollama/LM Studio ports `:11434` / `:1234`).
 pub fn is_local_openai_url(api_url: &str) -> bool {
-    let base_url = normalize_openai_base_url(api_url);
-    base_url.contains("localhost") || base_url.contains("127.0.0.1")
+    let base_url = normalize_openai_base_url(api_url).to_ascii_lowercase();
+    base_url.contains("localhost")
+        || base_url.contains("127.0.0.1")
+        || base_url.contains("0.0.0.0")
+        || base_url.contains(":11434")
+        || base_url.contains(":1234")
 }
 
 /// Builds a configured `reqwest::Client` with the requested timeout.
@@ -160,7 +165,11 @@ mod tests {
         );
 
         assert!(is_local_openai_url("http://localhost:11434/v1"));
+        assert!(is_local_openai_url("HTTP://LOCALHOST:8080/v1"));
         assert!(is_local_openai_url("http://127.0.0.1:8080/v1"));
+        assert!(is_local_openai_url("http://0.0.0.0:11434/v1"));
+        assert!(is_local_openai_url("http://192.168.1.25:1234/v1"));
+        assert!(is_local_openai_url("http://my-ollama:11434/v1"));
         assert!(!is_local_openai_url("https://api.openai.com/v1"));
         assert!(!is_local_openai_url(""));
     }
