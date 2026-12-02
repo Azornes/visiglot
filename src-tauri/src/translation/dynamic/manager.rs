@@ -1,13 +1,22 @@
 use crate::dynamic_extensions::{
     default_extensions_dir as resolve_default_dir,
-    DynamicExtensionInfo, DynamicExtensionManager, LoadedDynamicExtension,
+    DynamicExtensionInfo, DynamicExtensionManager,
 };
 use super::engine::DynamicScriptEngine;
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub struct DynamicTranslatorManager {
     inner: DynamicExtensionManager<DynamicScriptEngine>,
+}
+
+impl Deref for DynamicTranslatorManager {
+    type Target = DynamicExtensionManager<DynamicScriptEngine>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
 }
 
 static MANAGER: OnceLock<DynamicTranslatorManager> = OnceLock::new();
@@ -22,22 +31,6 @@ impl DynamicTranslatorManager {
         Ok(Self { inner })
     }
 
-    pub fn get_translator(&self, id: &str) -> Option<LoadedDynamicExtension> {
-        self.inner.get_provider(id)
-    }
-
-    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
-        self.inner.list()
-    }
-
-    pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
-        self.inner.toggle_enabled(id, enabled)
-    }
-
-    pub fn reload(&self) -> Result<usize, String> {
-        self.inner.reload()
-    }
-
     pub async fn translate_with_config(
         &self,
         id: &str,
@@ -46,13 +39,7 @@ impl DynamicTranslatorManager {
         to_lang: &str,
         plugin_config: Option<serde_json::Value>,
     ) -> Result<String, String> {
-        let provider = self
-            .get_translator(id)
-            .ok_or_else(|| format!("Nie znaleziono wtyczki tłumacza o ID '{id}'"))?;
-
-        if !provider.manifest.enabled {
-            return Err(format!("Wtyczka tłumacza '{}' jest wyłączona", provider.manifest.name));
-        }
+        let provider = self.inner.get_enabled_provider(id, "tłumacza")?;
 
         self.inner
             .engine()
@@ -222,79 +209,79 @@ mod tests {
         let mgr = DynamicTranslatorManager::init_with_dir(temp_dir.clone()).unwrap();
 
         assert!(
-            mgr.get_translator("bing").is_some(),
+            mgr.get_provider("bing").is_some(),
             "Wtyczka 'bing' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("mymemory").is_some(),
+            mgr.get_provider("mymemory").is_some(),
             "Wtyczka 'mymemory' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("lingva").is_some(),
+            mgr.get_provider("lingva").is_some(),
             "Wtyczka 'lingva' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("libretranslate").is_some(),
+            mgr.get_provider("libretranslate").is_some(),
             "Wtyczka 'libretranslate' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("tartunlp").is_some(),
+            mgr.get_provider("tartunlp").is_some(),
             "Wtyczka 'tartunlp' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("yandex").is_some(),
+            mgr.get_provider("yandex").is_some(),
             "Wtyczka 'yandex' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("gemini").is_some(),
+            mgr.get_provider("gemini").is_some(),
             "Wtyczka 'gemini' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("fallback").is_some(),
+            mgr.get_provider("fallback").is_some(),
             "Wtyczka 'fallback' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("papago").is_some(),
+            mgr.get_provider("papago").is_some(),
             "Wtyczka 'papago' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("transmart").is_some(),
+            mgr.get_provider("transmart").is_some(),
             "Wtyczka 'transmart' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("baidu").is_some(),
+            mgr.get_provider("baidu").is_some(),
             "Wtyczka 'baidu' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("caiyun").is_some(),
+            mgr.get_provider("caiyun").is_some(),
             "Wtyczka 'caiyun' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("youdao").is_some(),
+            mgr.get_provider("youdao").is_some(),
             "Wtyczka 'youdao' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("volcengine").is_some(),
+            mgr.get_provider("volcengine").is_some(),
             "Wtyczka 'volcengine' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("niutrans").is_some(),
+            mgr.get_provider("niutrans").is_some(),
             "Wtyczka 'niutrans' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("alibaba").is_some(),
+            mgr.get_provider("alibaba").is_some(),
             "Wtyczka 'alibaba' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("pons").is_some(),
+            mgr.get_provider("pons").is_some(),
             "Wtyczka 'pons' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("linguee").is_some(),
+            mgr.get_provider("linguee").is_some(),
             "Wtyczka 'linguee' powinna zostać odnaleziona w katalogu projektu"
         );
         assert!(
-            mgr.get_translator("cambridge").is_some(),
+            mgr.get_provider("cambridge").is_some(),
             "Wtyczka 'cambridge' powinna zostać odnaleziona w katalogu projektu"
         );
 
@@ -651,6 +638,49 @@ mod tests {
         )
         .await
         .expect("fallback should cascade to lingva when clients5 fails");
-        assert_eq!(res_fallback_lingva, "Fallback lingva");
+        assert!(res_fallback_lingva == "Fallback lingva");
+    }
+
+    #[tokio::test]
+    async fn test_translator_manager_validates_missing_and_disabled_plugin() {
+        let temp_dir = std::env::temp_dir().join(format!("test_tr_ext_val_{}", uuid::Uuid::new_v4()));
+        let plugin_dir = temp_dir.join("disabled_tr");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(
+            plugin_dir.join("manifest.json"),
+            r#"{"id":"disabled_tr","name":"Disabled Tr","version":"1.0.0","description":"desc","author":"test","enabled":false}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            plugin_dir.join("provider.js"),
+            "export default { translate(t) { return t; } };",
+        )
+        .unwrap();
+
+        let mgr = DynamicTranslatorManager::init_with_dir(temp_dir.clone()).unwrap();
+
+        let missing_err = mgr
+            .translate_with_config("nonexistent_tr_id", "hello", "en", "pl", None)
+            .await
+            .unwrap_err();
+        assert!(missing_err.contains("Nie znaleziono wtyczki tłumacza"));
+
+        let disabled_err = mgr
+            .translate_with_config("disabled_tr", "hello", "en", "pl", None)
+            .await
+            .unwrap_err();
+        assert!(disabled_err.contains("jest wyłączona"));
+
+        let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
+    fn test_dynamic_translator_provider_metadata_and_availability() {
+        use super::super::provider::DynamicTranslatorProvider;
+        use crate::translation::trait_def::TranslationProvider;
+
+        let missing = DynamicTranslatorProvider::new("definitely_missing_tr_xyz");
+        assert_eq!(missing.name(), "definitely_missing_tr_xyz");
+        assert!(!missing.is_available());
     }
 }

@@ -35,6 +35,37 @@ impl<E: Default> DynamicExtensionManager<E> {
         self.store.get(id)
     }
 
+    pub fn get_enabled_provider(
+        &self,
+        id: &str,
+        kind_label: &str,
+    ) -> Result<LoadedDynamicExtension, String> {
+        let provider = self
+            .get_provider(id)
+            .ok_or_else(|| format!("Nie znaleziono wtyczki {kind_label} o ID '{id}'"))?;
+
+        if !provider.manifest.enabled {
+            return Err(format!(
+                "Wtyczka {kind_label} '{}' jest wyłączona",
+                provider.manifest.name
+            ));
+        }
+
+        Ok(provider)
+    }
+
+    pub fn resolve_provider_name(&self, id: &str) -> String {
+        self.get_provider(id)
+            .map(|p| p.manifest.name)
+            .unwrap_or_else(|| id.to_string())
+    }
+
+    pub fn is_provider_enabled(&self, id: &str) -> bool {
+        self.get_provider(id)
+            .map(|p| p.manifest.enabled)
+            .unwrap_or(false)
+    }
+
     pub fn get_enabled_providers(&self) -> Vec<LoadedDynamicExtension> {
         self.store.get_enabled()
     }

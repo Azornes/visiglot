@@ -1,11 +1,18 @@
 use crate::dynamic_extensions::{
-    call_exported_entrypoint, evaluate_module_or_script, execute_quickjs_task,
-    extract_text_or_fields, inject_plugin_config,
+    call_exported_entrypoint, execute_js_plugin_call, JsPluginCallSpec,
 };
-use rquickjs::{Ctx, Result as QResult, Value};
 
 #[derive(Clone, Default)]
 pub struct DynamicOcrScriptEngine;
+
+const OCR_CALL_SPEC: JsPluginCallSpec = JsPluginCallSpec {
+    log_tag: "DynamicOcrJS",
+    error_label: "OCR",
+    fallback_fn_name: "recognize",
+    result_fields: &["recognizedText", "recognized_text", "text", "content"],
+    serialize_if_key: Some("lines"),
+    missing_result_err: "Metoda 'recognize' musi zwrócić string lub obiekt z polem 'recognizedText' / 'text'",
+};
 
 impl DynamicOcrScriptEngine {
     pub fn new() -> Self {
@@ -22,46 +29,24 @@ impl DynamicOcrScriptEngine {
     ) -> Result<String, String> {
         let captcha_token = super::get_captcha_token();
         let lang_clone = lang.clone();
-        execute_quickjs_task(
+        execute_js_plugin_call(
             client,
-            "DynamicOcrJS",
-            "OCR",
+            script_code,
             vec![("lang", lang_clone)],
             captcha_token,
-            move |ctx| {
-                if let Some(cfg) = plugin_config.as_ref() {
-                    inject_plugin_config(ctx, cfg)?;
-                }
-                evaluate_ocr_script(ctx, &script_code, &image_base64, &lang)
+            plugin_config,
+            OCR_CALL_SPEC,
+            move |ctx, ocr_val, context_obj| {
+                call_exported_entrypoint(
+                    ctx,
+                    ocr_val,
+                    &["recognize", "ocr"],
+                    (image_base64.as_str(), lang.as_str(), context_obj),
+                )
             },
         )
         .await
     }
-}
-
-fn evaluate_ocr_script<'js>(
-    ctx: &Ctx<'js>,
-    script: &str,
-    image_base64: &str,
-    lang: &str,
-) -> QResult<String> {
-    let ocr_val = evaluate_module_or_script(ctx, script, "recognize")?;
-    let context_obj: Value<'js> = ctx.globals().get("context")?;
-
-    let final_val = call_exported_entrypoint(
-        ctx,
-        ocr_val,
-        &["recognize", "ocr"],
-        (image_base64, lang, context_obj),
-    )?;
-
-    extract_text_or_fields(
-        ctx,
-        final_val,
-        &["recognizedText", "recognized_text", "text", "content"],
-        Some("lines"),
-        "Metoda 'recognize' musi zwrócić string lub obiekt z polem 'recognizedText' / 'text'",
-    )
 }
 
 #[cfg(test)]
@@ -121,5 +106,50 @@ mod tests {
             .await;
         assert!(res.is_ok());
         assert_eq!(res.unwrap(), "Key: custom_key_123, img: imgdata");
+    }
+
+    #[tokio::test]
+    async fn test_ocr_engine_extracts_object_and_lines() {
+        let engine = DynamicOcrScriptEngine::new();
+        let client = reqwest::Client::new();
+
+        let obj_script = r#"
+        export default {
+            async recognize() {
+                return { recognizedText: "Object text" };
+            }
+        };
+        "#;
+        let obj_res = engine
+            .execute_recognize_with_config(
+                obj_script.to_string(),
+                "b64".to_string(),
+                "en".to_string(),
+                client.clone(),
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(obj_res, "Object text");
+
+        let lines_script = r#"
+        export default {
+            async ocr() {
+                return { lines: [{ text: "Line 1" }] };
+            }
+        };
+        "#;
+        let lines_res = engine
+            .execute_recognize_with_config(
+                lines_script.to_string(),
+                "b64".to_string(),
+                "en".to_string(),
+                client,
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(lines_res.contains("\"lines\""));
+        assert!(lines_res.contains("Line 1"));
     }
 }

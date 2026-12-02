@@ -237,7 +237,7 @@ impl TranslationManager {
             }
             other => {
                 let lower = other.to_ascii_lowercase();
-                if dynamic::get_manager().get_translator(&lower).is_some() {
+                if dynamic::get_manager().get_provider(&lower).is_some() {
                     let dyn_cfg = Self::resolve_dynamic_translator_config_with_context(
                         app_settings,
                         settings,

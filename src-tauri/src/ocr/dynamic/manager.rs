@@ -4,11 +4,20 @@ use crate::dynamic_extensions::{
 };
 use super::engine::DynamicOcrScriptEngine;
 use base64::Engine;
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub struct DynamicOcrManager {
     inner: DynamicExtensionManager<DynamicOcrScriptEngine>,
+}
+
+impl Deref for DynamicOcrManager {
+    type Target = DynamicExtensionManager<DynamicOcrScriptEngine>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
 }
 
 static MANAGER: OnceLock<DynamicOcrManager> = OnceLock::new();
@@ -23,26 +32,6 @@ impl DynamicOcrManager {
         Ok(Self { inner })
     }
 
-    pub fn get_provider(&self, id: &str) -> Option<LoadedDynamicExtension> {
-        self.inner.get_provider(id)
-    }
-
-    pub fn get_enabled_providers(&self) -> Vec<LoadedDynamicExtension> {
-        self.inner.get_enabled_providers()
-    }
-
-    pub fn list(&self) -> Vec<DynamicExtensionInfo> {
-        self.inner.list()
-    }
-
-    pub fn toggle_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
-        self.inner.toggle_enabled(id, enabled)
-    }
-
-    pub fn reload(&self) -> Result<usize, String> {
-        self.inner.reload()
-    }
-
     pub async fn recognize_with_config(
         &self,
         id: &str,
@@ -50,14 +39,7 @@ impl DynamicOcrManager {
         lang: &str,
         plugin_config: Option<serde_json::Value>,
     ) -> Result<String, String> {
-        let provider = self
-            .get_provider(id)
-            .ok_or_else(|| format!("Nie znaleziono wtyczki OCR o ID '{id}'"))?;
-
-        if !provider.manifest.enabled {
-            return Err(format!("Wtyczka OCR '{}' jest wyłączona", provider.manifest.name));
-        }
-
+        let provider = self.inner.get_enabled_provider(id, "OCR")?;
         let base64_image = prepare_image_for_ocr(image_bytes);
 
         self.inner
@@ -146,5 +128,48 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    #[tokio::test]
+    async fn test_ocr_manager_validates_missing_and_disabled_plugin() {
+        let temp_dir = std::env::temp_dir().join(format!("test_ocr_ext_val_{}", uuid::Uuid::new_v4()));
+        let plugin_dir = temp_dir.join("disabled_ocr");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(
+            plugin_dir.join("manifest.json"),
+            r#"{"id":"disabled_ocr","name":"Disabled OCR","version":"1.0.0","description":"desc","author":"test","enabled":false}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            plugin_dir.join("provider.js"),
+            "export default { recognize() { return 'ok'; } };",
+        )
+        .unwrap();
+
+        let mgr = DynamicOcrManager::init_with_dir(temp_dir.clone()).unwrap();
+
+        let missing_err = mgr
+            .recognize_with_config("nonexistent_ocr_id", b"img", "en", None)
+            .await
+            .unwrap_err();
+        assert!(missing_err.contains("Nie znaleziono wtyczki OCR"));
+
+        let disabled_err = mgr
+            .recognize_with_config("disabled_ocr", b"img", "en", None)
+            .await
+            .unwrap_err();
+        assert!(disabled_err.contains("jest wyłączona"));
+
+        let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
+    fn test_dynamic_ocr_provider_metadata_and_availability() {
+        use super::super::provider::DynamicOcrProvider;
+        use crate::ocr::trait_def::OcrProvider;
+
+        let missing = DynamicOcrProvider::new("definitely_missing_ocr_xyz");
+        assert_eq!(missing.name(), "definitely_missing_ocr_xyz");
+        assert!(!missing.is_available());
     }
 }
