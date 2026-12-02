@@ -1,26 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeftRight,
-  ArrowRight,
-  CheckCircle2,
   Crop,
-  Download,
   FileAudio,
   FlaskConical,
   ImagePlus,
-  Info,
   Loader2,
   Mic,
   Play,
   Square,
   Volume2,
-  XCircle,
 } from 'lucide-react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
-import { CopyButton, soundEffects } from '../../shared-ui';
+import { soundEffects } from '../../shared-ui';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { cancelSpeech, speakText } from '../../utils/speech';
@@ -32,20 +26,17 @@ import { createAppSttCaptureController } from '../../utils/audioCaptureRuntime';
 import { logger } from '../../services/logger';
 import { formatModelBytes } from '../../utils/modelCenter';
 import { readImageFileAsDataUrl, stripDataUrlPrefix } from '../../utils/imageClipboard';
-import { renderOcrTestImageBase64, timed } from './engineTestHelpers';
+import {
+  executeOcrBase64Test,
+  executeOcrSnipTest,
+  executeTranslatorSingleTest,
+  renderOcrTestImageBase64,
+  timed,
+  type TestFeedbackState,
+} from './engineTestHelpers';
+import { ModelMissingNotice, TestFeedbackBanner } from './EngineTestSections';
 import type { UnifiedPluginItem } from './settingsPluginMetadata';
 import type { PluginReadinessInfo } from './tabs/PluginsSettingsTab';
-
-interface InteractiveTestFeedback {
-  type: 'success' | 'error' | 'info';
-  title: string;
-  message: string;
-  durationMs?: number;
-  copyText?: string;
-  previewImageUrl?: string;
-  audioUrl?: string;
-  audioMeta?: string;
-}
 
 export interface PluginInteractiveTestSectionProps {
   plugin: UnifiedPluginItem;
@@ -76,7 +67,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
 
   // Common state
   const [isRunning, setIsRunning] = useState(false);
-  const [feedback, setFeedback] = useState<InteractiveTestFeedback | null>(null);
+  const [feedback, setFeedback] = useState<TestFeedbackState | null>(null);
 
   // Translator inputs
   const [transText, setTransText] = useState(
@@ -170,52 +161,27 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
   // ---------------- Translator handler ----------------
   const handleRunTranslatorTest = async () => {
     if (isRunning) return;
-    const sample = transText.trim();
-    if (!sample) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.translationTestEmptyInputTitle'),
-        message: t('settings.translationTestEmptyInputDesc'),
-      });
-      return;
-    }
-
     setIsRunning(true);
     setFeedback(null);
 
     try {
-      await syncSettingsToBackend();
       const providerId = plugin.type === 'dynamic' ? `dynamic:${plugin.id}` : plugin.id;
-      const { value: translated, elapsedMs } = await timed(() =>
-        api.translateText(sample, transFromLang, transToLang, providerId)
-      );
-      const trimmed = translated.trim();
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setFeedback({
-          type: 'error',
-          title: t('settings.translationTestEmptyOutputTitle', { provider: plugin.name }),
-          message: t('settings.translationTestEmptyOutputDesc'),
-          durationMs: elapsedMs,
-        });
-      } else {
-        soundEffects.playSuccessChime();
-        setFeedback({
-          type: 'success',
-          title: t('settings.translationTestSuccessTitle', { provider: plugin.name }),
-          message: trimmed,
-          durationMs: elapsedMs,
-          copyText: trimmed,
-        });
-      }
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.translationTestErrorTitle', { provider: plugin.name }),
-        message: String(err),
+      const next = await executeTranslatorSingleTest({
+        sample: transText,
+        fromLang: transFromLang,
+        toLang: transToLang,
+        providerId,
+        providerName: plugin.name,
+        includeCopyText: true,
+        beforeRun: syncSettingsToBackend,
+        deps: {
+          translateText: api.translateText,
+          playSuccess: () => soundEffects.playSuccessChime(),
+          playError: () => soundEffects.playErrorTone(),
+          t,
+        },
       });
+      setFeedback(next);
     } finally {
       setIsRunning(false);
     }
@@ -234,39 +200,22 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     setFeedback(null);
 
     try {
-      await syncSettingsToBackend();
-      const { value: recognized, elapsedMs } = await timed(() =>
-        api.ocrImageBase64(base64, ocrLang, targetOcrEngineId)
-      );
-      const trimmed = recognized.trim();
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setFeedback({
-          type: 'error',
-          title: t('settings.ocrTestEmptyTitle', { engine: plugin.name }),
-          message: t('settings.ocrTestEmptyDesc'),
-          durationMs: elapsedMs,
-          previewImageUrl: previewUrl,
-        });
-      } else {
-        soundEffects.playSuccessChime();
-        setFeedback({
-          type: 'success',
-          title: t('settings.ocrTestSuccessTitle', { engine: plugin.name }),
-          message: trimmed,
-          durationMs: elapsedMs,
-          copyText: trimmed,
-          previewImageUrl: previewUrl,
-        });
-      }
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.ocrTestErrorTitle', { engine: plugin.name }),
-        message: String(err),
+      const next = await executeOcrBase64Test({
+        base64,
         previewImageUrl: previewUrl,
+        lang: ocrLang,
+        engineId: targetOcrEngineId,
+        engineName: plugin.name,
+        includeCopyText: true,
+        beforeRun: syncSettingsToBackend,
+        deps: {
+          ocrImageBase64: api.ocrImageBase64,
+          playSuccess: () => soundEffects.playSuccessChime(),
+          playError: () => soundEffects.playErrorTone(),
+          t,
+        },
       });
+      setFeedback(next);
     } finally {
       setIsRunning(false);
       setOcrMode(null);
@@ -299,50 +248,20 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     });
 
     try {
-      await syncSettingsToBackend();
-      const { value: res, elapsedMs } = await timed(() =>
-        api.startInteractiveSnipping(ocrLang, targetOcrEngineId)
-      );
-      if (!res) {
-        setFeedback({
-          type: 'info',
-          title: t('settings.ocrTestSnipCancelledTitle'),
-          message: t('settings.ocrTestSnipCancelledDesc'),
-        });
-        return;
-      }
-
-      const previewImageUrl = res.image_base64
-        ? `data:image/png;base64,${res.image_base64}`
-        : undefined;
-      const trimmed = (res.recognized_text || '').trim();
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setFeedback({
-          type: 'error',
-          title: t('settings.ocrTestEmptyTitle', { engine: plugin.name }),
-          message: t('settings.ocrTestEmptyDesc'),
-          durationMs: elapsedMs,
-          previewImageUrl,
-        });
-      } else {
-        soundEffects.playSuccessChime();
-        setFeedback({
-          type: 'success',
-          title: t('settings.ocrTestSuccessTitle', { engine: plugin.name }),
-          message: trimmed,
-          durationMs: elapsedMs,
-          copyText: trimmed,
-          previewImageUrl,
-        });
-      }
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.ocrTestErrorTitle', { engine: plugin.name }),
-        message: String(err),
+      const next = await executeOcrSnipTest({
+        lang: ocrLang,
+        engineId: targetOcrEngineId,
+        engineName: plugin.name,
+        includeCopyText: true,
+        beforeRun: syncSettingsToBackend,
+        deps: {
+          startInteractiveSnipping: api.startInteractiveSnipping,
+          playSuccess: () => soundEffects.playSuccessChime(),
+          playError: () => soundEffects.playErrorTone(),
+          t,
+        },
       });
+      setFeedback(next);
     } finally {
       setIsRunning(false);
       setOcrMode(null);
@@ -813,53 +732,26 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
 
       <div className="chatgpt-card">
         {showReadinessNotice && (
-          <div className="px-4 py-3 border-b border-[var(--border)]/45">
-            <div className="p-2.5 rounded-lg border border-amber-500/35 bg-amber-500/[0.08] text-xs flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <AlertTriangle size={14} className="text-amber-500 shrink-0" />
-                <div className="min-w-0">
-                  <span className="font-semibold text-[var(--fg-heading)]">
-                    {readiness.label}
-                  </span>
-                  {readiness.hint && (
-                    <span className="text-[11px] text-[var(--fg-dim)] ms-2">
-                      — {readiness.hint}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {readiness.status === 'needs_model' && modelReq && onDownloadModel && (
-                  <button
-                    type="button"
-                    onClick={() => onDownloadModel(modelReq.engine, modelReq.modelId)}
-                    disabled={isDownloadingModel}
-                    className="btn-accent text-xs !py-1 !px-2.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {isDownloadingModel ? (
-                      <Loader2 size={12} className="animate-spin" />
-                    ) : (
-                      <Download size={12} />
-                    )}
-                    <span>
-                      {isDownloadingModel
-                        ? t('settings.downloadingModel')
-                        : t('settings.downloadModel')}
-                    </span>
-                  </button>
-                )}
-                {onJumpToConfig && (
-                  <button
-                    type="button"
-                    onClick={onJumpToConfig}
-                    className="btn-secondary text-xs !py-1 !px-2.5 cursor-pointer"
-                  >
-                    {t('plugin.interactiveTestGoToConfig')}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <ModelMissingNotice
+            title={readiness.label}
+            description={readiness.hint}
+            inlineDescription
+            containerClassName="px-4 py-3 border-b border-[var(--border)]/45"
+            onDownloadModel={
+              readiness.status === 'needs_model' && modelReq && onDownloadModel
+                ? () => onDownloadModel(modelReq.engine, modelReq.modelId)
+                : undefined
+            }
+            isDownloadingModel={isDownloadingModel}
+            secondaryAction={
+              onJumpToConfig
+                ? {
+                    label: t('plugin.interactiveTestGoToConfig'),
+                    onClick: onJumpToConfig,
+                  }
+                : undefined
+            }
+          />
         )}
 
         {/* TRANSLATOR SANDBOX */}
@@ -1185,73 +1077,11 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
 
         {/* RESULT BANNER */}
         {feedback && (
-          <div className="px-4 py-3 border-t border-[var(--border)]/45">
-            <div
-              className={`p-3 rounded-lg border text-xs space-y-2 ${
-                feedback.type === 'success'
-                  ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
-                  : feedback.type === 'error'
-                  ? 'border-rose-500/35 bg-rose-500/[0.06]'
-                  : 'border-[var(--border)] bg-[var(--control-bg)]/45'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2 min-w-0">
-                  {feedback.type === 'success' ? (
-                    <CheckCircle2 size={14} className="text-emerald-400 shrink-0 mt-0.5" />
-                  ) : feedback.type === 'error' ? (
-                    <XCircle size={14} className="text-rose-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <Info size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
-                  )}
-                  <span className="font-semibold text-[var(--fg-heading)] leading-snug">
-                    {feedback.title}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {feedback.durationMs !== undefined && (
-                    <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                      {feedback.durationMs} ms
-                    </span>
-                  )}
-                  {feedback.copyText && (
-                    <CopyButton text={feedback.copyText} size={13} />
-                  )}
-                </div>
-              </div>
-
-              <div className="text-[var(--fg)] whitespace-pre-wrap break-words select-text leading-relaxed ps-5">
-                {feedback.message}
-              </div>
-
-              {feedback.previewImageUrl && (
-                <div className="ps-5 pt-0.5">
-                  <img
-                    src={feedback.previewImageUrl}
-                    alt="OCR test sample"
-                    className="max-h-24 max-w-full rounded border border-[var(--border)] bg-white object-contain"
-                  />
-                </div>
-              )}
-
-              {feedback.audioUrl && (
-                <div className="ps-5 pt-1 space-y-1">
-                  <audio
-                    controls
-                    src={feedback.audioUrl}
-                    className="w-full max-w-md h-8"
-                  />
-                  {feedback.audioMeta && (
-                    <div className="text-[10.5px] font-mono text-[var(--fg-dim)] flex items-center gap-1.5">
-                      <ArrowRight size={10} />
-                      <span>{feedback.audioMeta}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+          <TestFeedbackBanner
+            feedback={feedback}
+            containerClassName="px-4 py-3 border-t border-[var(--border)]/45"
+            previewMaxHeightClass="max-h-24"
+          />
         )}
       </div>
     </div>

@@ -32,22 +32,10 @@ import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
+import { TestFeedbackBanner } from '../EngineTestSections';
+import type { TestFeedbackState } from '../engineTestHelpers';
 
 export type SpeechSettingsSubTab = 'engine' | 'behavior' | 'runtime';
-
-export interface EngineTestFeedback {
-  type: 'success' | 'error' | 'info';
-  title: string;
-  message: string;
-  action?: {
-    label: string;
-    onClick: () => void;
-  };
-  secondaryAction?: {
-    label: string;
-    onClick: () => void;
-  };
-}
 
 export interface SpeechSettingsTabProps {
   formData: AppSettings;
@@ -67,7 +55,7 @@ export interface SpeechSettingsTabProps {
   isTestingStt: boolean;
   sttTestSeconds: number;
   onToggleSttTest: () => void;
-  sttFeedback: EngineTestFeedback | null;
+  sttFeedback: TestFeedbackState | null;
   updateSetting: <S extends 'speech', F extends keyof AppSettings[S]>(
     section: S,
     field: F,
@@ -564,25 +552,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         />
 
         {sttFeedback && (
-          <div
-            className={`p-3 rounded-md border text-xs mt-2 ${
-              sttFeedback.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
-          >
-            <div className="font-semibold mb-0.5">{sttFeedback.title}</div>
-            <div>{sttFeedback.message}</div>
-            {sttFeedback.action && (
-              <button
-                type="button"
-                onClick={sttFeedback.action.onClick}
-                className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-              >
-                {sttFeedback.action.label}
-              </button>
-            )}
-          </div>
+          <TestFeedbackBanner feedback={sttFeedback} containerClassName="mt-2" />
         )}
       </SettingSection>
 

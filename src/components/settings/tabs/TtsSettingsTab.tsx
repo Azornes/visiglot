@@ -43,7 +43,8 @@ import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAs
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
-import type { EngineTestFeedback } from './SpeechSettingsTab';
+import { TestFeedbackBanner } from '../EngineTestSections';
+import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
@@ -67,7 +68,7 @@ export interface TtsSettingsTabProps {
   onTtsTestTextChange: (val: string) => void;
   isTestingTts: boolean;
   onToggleTtsTest: () => void;
-  ttsFeedback: EngineTestFeedback | null;
+  ttsFeedback: TestFeedbackState | null;
   updateSetting: <S extends 'tts', F extends keyof AppSettings[S]>(
     section: S,
     field: F,
@@ -858,38 +859,19 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
           </p>
 
           {ttsFeedback && (
-            <div
-              className={`p-3 rounded-md border text-xs ${
-                ttsFeedback.type === 'success'
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-red-500/10 border-red-500/30 text-red-300'
-              }`}
-            >
-              <div className="font-semibold mb-0.5">{ttsFeedback.title}</div>
-              <div>{ttsFeedback.message}</div>
-              {ttsFeedback.action ? (
-                <button
-                  type="button"
-                  onClick={ttsFeedback.action.onClick}
-                  className="btn-secondary !py-1 !px-2 mt-2 text-xs"
-                >
-                  {ttsFeedback.action.label}
-                </button>
-              ) : (
-                ttsFeedback.type === 'error' &&
-                onOpenModelCenter &&
-                mcStatus.descriptor && (
-                  <button
-                    type="button"
-                    onClick={onOpenModelCenter}
-                    className="btn-secondary !py-1 !px-2 mt-2 text-xs inline-flex items-center gap-1.5"
-                  >
-                    <HardDrive size={12} />
-                    <span>{t('settings.openModelCenterBtn')}</span>
-                  </button>
-                )
-              )}
-            </div>
+            <TestFeedbackBanner
+              feedback={ttsFeedback}
+              containerClassName=""
+              fallbackAction={
+                ttsFeedback.type === 'error' && onOpenModelCenter && mcStatus.descriptor
+                  ? {
+                      label: t('settings.openModelCenterBtn'),
+                      onClick: onOpenModelCenter,
+                      icon: 'hard-drive',
+                    }
+                  : undefined
+              }
+            />
           )}
         </div>
       </SettingSection>
