@@ -11,14 +11,13 @@ pub(crate) fn is_polish_target_language(target_language: Option<&str>) -> bool {
 }
 
 pub(crate) fn entry_dub_text(entry: &SubtitleEntry, use_translated: bool) -> &str {
-    let candidate = if use_translated && entry.is_translated && !entry.translated_text.trim().is_empty() {
+    if use_translated && !entry.translated_text.trim().is_empty() {
         entry.translated_text.as_str()
-    } else if !entry.translated_text.trim().is_empty() {
-        entry.translated_text.as_str()
-    } else {
+    } else if !entry.original_text.trim().is_empty() {
         entry.original_text.as_str()
-    };
-    candidate
+    } else {
+        entry.translated_text.as_str()
+    }
 }
 
 pub(crate) fn combine_texts_with_silence_options(
@@ -536,5 +535,21 @@ mod tests {
             format_audiocpp_prompt("[whispers] Bądź cicho.", "male, deep voice"),
             "[whispers] Bądź cicho."
         );
+    }
+
+    #[test]
+    fn entry_dub_text_honors_use_translated_flag() {
+        let mut entry = SubtitleEntry::new(
+            1,
+            "00:00:01,000".to_string(),
+            "00:00:03,000".to_string(),
+            1000,
+            3000,
+            "Hello world".to_string(),
+        );
+        entry.translated_text = "Witaj świecie".to_string();
+        entry.is_translated = true;
+        assert_eq!(entry_dub_text(&entry, true), "Witaj świecie");
+        assert_eq!(entry_dub_text(&entry, false), "Hello world");
     }
 }

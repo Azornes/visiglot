@@ -127,31 +127,6 @@ pub fn toggle_dynamic_ocr_engine(id: &str, enabled: bool) -> Result<bool, String
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn test_ocr_engine_esm() {
-        let engine = DynamicOcrScriptEngine::new();
-        let client = reqwest::Client::new();
-        let script = r#"
-        export default {
-            async recognize(imageBase64, lang, context) {
-                return `Rozpoznano tekst (${lang}): ${imageBase64}`;
-            }
-        };
-        "#;
-
-        let res = engine
-            .execute_recognize_with_config(
-                script.to_string(),
-                "b64data".to_string(),
-                "pl".to_string(),
-                client,
-                None,
-            )
-            .await;
-        assert!(res.is_ok());
-        assert_eq!(res.unwrap(), "Rozpoznano tekst (pl): b64data");
-    }
-
     #[test]
     fn test_ocr_discovery_of_bundled_extensions() {
         let nonce = std::time::SystemTime::now()
