@@ -39,14 +39,84 @@ export interface OcrStructuredLineInput {
   height: number;
 }
 
-export type StructuredOcrInvoker = (
+export interface StructuredOcrPayload<
+  TLine extends OcrStructuredLineInput = OcrStructuredLineInput,
+> {
+  recognized_text?: string;
+  lines?: TLine[];
+}
+
+export type StructuredOcrInvoker<
+  TLine extends OcrStructuredLineInput = OcrStructuredLineInput,
+> = (
   imageBase64: string,
   lang: string,
   engine?: string
-) => Promise<{
-  recognized_text?: string;
-  lines?: OcrStructuredLineInput[];
-}>;
+) => Promise<StructuredOcrPayload<TLine>>;
+
+export interface MeasureStructuredOcrCallParams<
+  TLine extends OcrStructuredLineInput = OcrStructuredLineInput,
+> {
+  imageBase64: string;
+  lang: string;
+  engineId?: string;
+  ocrImageStructured: StructuredOcrInvoker<TLine>;
+  lineSeparator?: string;
+  nowMs?: () => number;
+}
+
+export interface MeasuredStructuredOcrCallResult<
+  TLine extends OcrStructuredLineInput = OcrStructuredLineInput,
+> {
+  durationMs: number;
+  rawLines: TLine[];
+  normalizedLines: OcrStructuredLineInput[];
+  rawRecognizedText: string;
+  recognizedText: string;
+}
+
+/**
+ * Executes a structured OCR call with consistent elapsed timing (>= 1 ms),
+ * line array normalization, and trimmed text fallback.
+ */
+export async function measureStructuredOcrCall<
+  TLine extends OcrStructuredLineInput = OcrStructuredLineInput,
+>(
+  params: MeasureStructuredOcrCallParams<TLine>
+): Promise<MeasuredStructuredOcrCallResult<TLine>> {
+  const {
+    imageBase64,
+    lang,
+    engineId,
+    ocrImageStructured,
+    lineSeparator = '\n',
+    nowMs = () => performance.now(),
+  } = params;
+
+  const t0 = nowMs();
+  const res = await ocrImageStructured(imageBase64, lang, engineId);
+  const durationMs = Math.max(1, Math.round(nowMs() - t0));
+  const rawLines = Array.isArray(res.lines) ? res.lines : [];
+  const normalizedLines: OcrStructuredLineInput[] = rawLines.map((l) => ({
+    text: l.text,
+    x: l.x,
+    y: l.y,
+    width: l.width,
+    height: l.height,
+  }));
+  const rawRecognizedText = res.recognized_text || '';
+  const recognizedText = (
+    rawRecognizedText || rawLines.map((l) => l.text).join(lineSeparator)
+  ).trim();
+
+  return {
+    durationMs,
+    rawLines,
+    normalizedLines,
+    rawRecognizedText,
+    recognizedText,
+  };
+}
 
 export interface RunOcrFrameStabilityCheckParams {
   ocrId: string;
@@ -88,16 +158,13 @@ export async function runOcrFrameStabilityCheck(
     }
     onFrameProgress?.(f, perturbations.length);
     const png = renderFrame(scene, perturbations[f]);
-    const res = await ocrImageStructured(png, ocrLang, ocrId);
-    frameLineSets.push(
-      (res.lines || []).map((l) => ({
-        text: l.text,
-        x: l.x,
-        y: l.y,
-        width: l.width,
-        height: l.height,
-      }))
-    );
+    const { normalizedLines } = await measureStructuredOcrCall({
+      imageBase64: png,
+      lang: ocrLang,
+      engineId: ocrId,
+      ocrImageStructured,
+    });
+    frameLineSets.push(normalizedLines);
   }
 
   if (isCancelled?.() || frameLineSets.length !== perturbations.length) {
@@ -152,9 +219,15 @@ export async function runTwoStageHybridEvaluation(
   let detectorMs = 0;
   let detectedCount = 0;
   try {
-    const detRes = await ocrImageStructured(fullPng, ocrLang, detectorId);
-    detectorMs = Math.max(1, Math.round(nowMs() - tDet0));
-    detectedCount = Array.isArray(detRes.lines) ? detRes.lines.length : 0;
+    const det = await measureStructuredOcrCall({
+      imageBase64: fullPng,
+      lang: ocrLang,
+      engineId: detectorId,
+      ocrImageStructured,
+      nowMs,
+    });
+    detectorMs = det.durationMs;
+    detectedCount = det.rawLines.length;
   } catch {
     detectorMs = Math.max(1, Math.round(nowMs() - tDet0));
   }
@@ -166,12 +239,14 @@ export async function runTwoStageHybridEvaluation(
     const cropPng = await renderCrop(blk, i);
     const tCrop0 = nowMs();
     try {
-      const cropRes = await ocrImageStructured(cropPng, ocrLang, recognizerId);
-      const dur = Math.max(1, Math.round(nowMs() - tCrop0));
-      const recognizedText = (
-        cropRes.recognized_text ||
-        (cropRes.lines || []).map((l) => l.text).join(' ')
-      ).trim();
+      const { durationMs: dur, recognizedText } = await measureStructuredOcrCall({
+        imageBase64: cropPng,
+        lang: ocrLang,
+        engineId: recognizerId,
+        ocrImageStructured,
+        lineSeparator: ' ',
+        nowMs,
+      });
       crops.push({
         blockId: blk.id,
         referenceText: blk.sourceText,

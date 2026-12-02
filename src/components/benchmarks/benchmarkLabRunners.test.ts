@@ -3,6 +3,7 @@ import test from 'node:test';
 import { VISUAL_BENCHMARK_SCENES } from '../../services/benchmarkEngine.ts';
 import {
   OCR_STABILITY_PERTURBATIONS,
+  measureStructuredOcrCall,
   runManagedLabTask,
   runOcrFrameStabilityCheck,
   runTranslatorCorpusEvaluation,
@@ -321,4 +322,52 @@ test('runTranslatorCorpusEvaluation stops when cancelled and preserves completed
   assert.equal(result.wasCancelled, true);
   assert.equal(result.newSuccessCount, 0);
   assert.deepEqual(result.newSamples, {});
+});
+
+test('measureStructuredOcrCall measures duration, normalizes lines, and falls back to joined line text', async () => {
+  let tick = 100;
+  const measured = await measureStructuredOcrCall({
+    imageBase64: 'png-bytes',
+    lang: 'en',
+    engineId: 'paddle_ocr',
+    lineSeparator: ' ',
+    ocrImageStructured: async () => {
+      tick += 42;
+      return {
+        lines: [
+          { text: 'HP', x: 1, y: 2, width: 10, height: 8, extraField: 'keep-me' },
+          { text: '100/100', x: 12, y: 2, width: 30, height: 8, extraField: 'keep-too' },
+        ],
+      };
+    },
+    nowMs: () => tick,
+  });
+
+  assert.equal(measured.durationMs, 42);
+  assert.equal(measured.rawRecognizedText, '');
+  assert.equal(measured.recognizedText, 'HP 100/100');
+  assert.equal(measured.rawLines.length, 2);
+  assert.equal(measured.rawLines[0].extraField, 'keep-me');
+  assert.deepEqual(measured.normalizedLines, [
+    { text: 'HP', x: 1, y: 2, width: 10, height: 8 },
+    { text: '100/100', x: 12, y: 2, width: 30, height: 8 },
+  ]);
+});
+
+test('measureStructuredOcrCall prefers trimmed recognized_text and clamps sub-millisecond durations to 1ms', async () => {
+  const measured = await measureStructuredOcrCall({
+    imageBase64: 'png-bytes',
+    lang: 'ja',
+    ocrImageStructured: async () => ({
+      recognized_text: '  こんにちは  ',
+      lines: undefined,
+    }),
+    nowMs: () => 50,
+  });
+
+  assert.equal(measured.durationMs, 1);
+  assert.equal(measured.rawRecognizedText, '  こんにちは  ');
+  assert.equal(measured.recognizedText, 'こんにちは');
+  assert.deepEqual(measured.rawLines, []);
+  assert.deepEqual(measured.normalizedLines, []);
 });

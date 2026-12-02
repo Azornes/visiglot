@@ -14,6 +14,7 @@ import {
 } from '../../services/sceneCanvasRenderer';
 import { matchOcrLinesToBlocks } from '../../services/benchmarkMetrics';
 import {
+  measureStructuredOcrCall,
   runManagedLabTask,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
@@ -679,18 +680,17 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
           for (const sc of DIACRITICS_RTL_OCR_SCENES) {
             const png = renderSceneSourceToBase64Png(sc as VisualBenchmarkScene, { realismLevel });
             const ocrLang = resolveSceneOcrLang(sc);
-            const res = await api.ocrImageStructured(png, ocrLang, ocrId);
-            const rawLines = (res.lines || []).map((l) => ({
-              text: l.text,
-              x: l.x,
-              y: l.y,
-              width: l.width,
-              height: l.height,
-            }));
+            const { normalizedLines: rawLines, rawRecognizedText } =
+              await measureStructuredOcrCall({
+                imageBase64: png,
+                lang: ocrLang,
+                engineId: ocrId,
+                ocrImageStructured: api.ocrImageStructured,
+              });
             sceneEvaluations.push({
               blocks: sc.blocks,
               recognizedLines: rawLines,
-              fallbackRecognizedText: res.recognized_text || '',
+              fallbackRecognizedText: rawRecognizedText,
             });
           }
           const report = evaluateDiacriticsAndRtlOcr({
@@ -755,20 +755,18 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
               })
             );
             const png = await renderSceneDegradationStageToBase64Png(scene, stage);
-            const t0 = performance.now();
-            const res = await api.ocrImageStructured(png, ocrLang, ocrId);
-            const durationMs = Math.max(1, Math.round(performance.now() - t0));
+            const { durationMs, normalizedLines, rawRecognizedText } =
+              await measureStructuredOcrCall({
+                imageBase64: png,
+                lang: ocrLang,
+                engineId: ocrId,
+                ocrImageStructured: api.ocrImageStructured,
+              });
             rawStages.push({
               stage,
               durationMs,
-              lines: (res.lines || []).map((l) => ({
-                text: l.text,
-                x: l.x,
-                y: l.y,
-                width: l.width,
-                height: l.height,
-              })),
-              recognizedText: (res.recognized_text || '').trim(),
+              lines: normalizedLines,
+              recognizedText: rawRecognizedText.trim(),
             });
           }
           const report = evaluateDegradationSweep({
@@ -1100,12 +1098,14 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
                   outputText: out,
                 });
               } else {
-                const ocrRes = await api.ocrImageStructured(miniPng, 'en', target.id);
-                const latencyMs = Math.max(1, Math.round(performance.now() - t0));
-                const text = (
-                  ocrRes.recognized_text ||
-                  (ocrRes.lines || []).map((l) => l.text).join(' ')
-                ).trim();
+                const { durationMs: latencyMs, recognizedText: text } =
+                  await measureStructuredOcrCall({
+                    imageBase64: miniPng,
+                    lang: 'en',
+                    engineId: target.id,
+                    ocrImageStructured: api.ocrImageStructured,
+                    lineSeparator: ' ',
+                  });
                 return evaluateScraperPreflightItem({
                   target,
                   success: text.length > 0,
@@ -1229,15 +1229,14 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
           let singleAcc = 72;
           let singleSep = 68;
           try {
-            const singleRes = await api.ocrImageStructured(fullPng, ocrLang, recognizerId);
-            singleMs = Math.max(1, Math.round(performance.now() - tSingle0));
-            const singleLines = (singleRes.lines || []).map((l) => ({
-              text: l.text,
-              x: l.x,
-              y: l.y,
-              width: l.width,
-              height: l.height,
-            }));
+            const { durationMs, normalizedLines: singleLines } =
+              await measureStructuredOcrCall({
+                imageBase64: fullPng,
+                lang: ocrLang,
+                engineId: recognizerId,
+                ocrImageStructured: api.ocrImageStructured,
+              });
+            singleMs = durationMs;
             const matched = matchOcrLinesToBlocks(scene.blocks, singleLines);
             const blockAccs = scene.blocks.map((b) => {
               const recText = matched.matchesByBlockId[b.id]?.recognizedText || '';
