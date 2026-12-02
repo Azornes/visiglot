@@ -63,6 +63,7 @@ import {
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import {
+  measureStructuredOcrCall,
   runManagedLabTask,
   runOcrFrameStabilityCheck,
   runTranslatorCorpusEvaluation,
@@ -275,17 +276,16 @@ export function useBenchmarkCoreLabs({
           defaultValue: 'OCR error on screenshot ({{engine}}): {{error}}',
         }),
       run: async () => {
-        const t0 = performance.now();
-        const structured = await api.ocrImageStructured(
-          customShotBase64,
-          customShotLang,
-          customShotOcrId
-        );
-        const durationMs = Math.max(1, Math.round(performance.now() - t0));
-        const lines = Array.isArray(structured.lines) ? structured.lines : [];
-        const recognizedText = (
-          structured.recognized_text || lines.map((l) => l.text).join('\n')
-        ).trim();
+        const {
+          durationMs,
+          rawLines: lines,
+          recognizedText,
+        } = await measureStructuredOcrCall({
+          imageBase64: customShotBase64,
+          lang: customShotLang,
+          engineId: customShotOcrId,
+          ocrImageStructured: api.ocrImageStructured,
+        });
         const cleaned = cleanOcrTextVisiglot(recognizedText);
         const rustInpaintCount = lines.filter((l) => Boolean(l.inpaint_bounds)).length;
         const gt = customShotGroundTruth.trim();
@@ -434,19 +434,24 @@ export function useBenchmarkCoreLabs({
               scale: item.scale,
               realismLevel,
             });
-            const t0 = performance.now();
-            const res = await api.ocrImageStructured(png, ocrLang, ocrId);
-            const durationMs = Math.max(1, Math.round(performance.now() - t0));
-            const recognized = (
-              res.recognized_text || (res.lines || []).map((l) => l.text).join(' ')
-            ).trim();
+            const {
+              durationMs,
+              rawLines,
+              recognizedText: recognized,
+            } = await measureStructuredOcrCall({
+              imageBase64: png,
+              lang: ocrLang,
+              engineId: ocrId,
+              ocrImageStructured: api.ocrImageStructured,
+              lineSeparator: ' ',
+            });
             const cer = computeCer(recognized, expectedText);
             rows.push({
               scale: item.scale,
               label: item.label,
               durationMs,
               cerAccuracyPct: Math.max(0, Math.round(100 - cer)),
-              linesCount: Array.isArray(res.lines) ? res.lines.length : 0,
+              linesCount: rawLines.length,
             });
           }
           setDpiScaleReport(rows);
@@ -718,12 +723,19 @@ export function useBenchmarkCoreLabs({
         run: async () => {
           const png = await renderSceneSourceToBase64PngAsync(scene, { realismLevel });
           const ocrLang = resolveSceneOcrLang(scene);
-          const tOcr0 = performance.now();
-          const ocrRes = await api.ocrImageStructured(png, ocrLang, ocrId);
-          const ocrDurationMs = Math.max(1, Math.round(performance.now() - tOcr0));
+          const {
+            durationMs: ocrDurationMs,
+            rawLines,
+            rawRecognizedText,
+            recognizedText,
+          } = await measureStructuredOcrCall({
+            imageBase64: png,
+            lang: ocrLang,
+            engineId: ocrId,
+            ocrImageStructured: api.ocrImageStructured,
+          });
 
-          const rawLines = Array.isArray(ocrRes.lines) ? ocrRes.lines : [];
-          if (rawLines.length === 0 && !(ocrRes.recognized_text || '').trim()) {
+          if (rawLines.length === 0 && !recognizedText) {
             throw new Error(
               t('benchmarks.view.ocrNoTextDetected', {
                 engine: ocrId,
@@ -745,7 +757,7 @@ export function useBenchmarkCoreLabs({
                   ...(l.tight_bounds ? { tight_bounds: l.tight_bounds } : {}),
                 }))
               : scene.blocks.map((b) => ({
-                  text: ocrRes.recognized_text || '',
+                  text: rawRecognizedText,
                   x: b.tightBounds.x,
                   y: b.tightBounds.y,
                   width: b.tightBounds.w,
@@ -1095,17 +1107,21 @@ export function useBenchmarkCoreLabs({
               })
             );
             const png = renderHudChurnFrameToBase64Png(scene, f, { realismLevel });
-            const t0 = performance.now();
-            const res = await api.ocrImageStructured(png, ocrLang, ocrId);
-            const durationMs = Math.max(1, Math.round(performance.now() - t0));
-            const text = (
-              res.recognized_text || (res.lines || []).map((l) => l.text).join('\n')
-            ).trim();
+            const {
+              durationMs,
+              rawLines,
+              recognizedText: text,
+            } = await measureStructuredOcrCall({
+              imageBase64: png,
+              lang: ocrLang,
+              engineId: ocrId,
+              ocrImageStructured: api.ocrImageStructured,
+            });
             frameInputs.push({
               frameIndex: f,
               text,
               durationMs,
-              lineCount: Array.isArray(res.lines) ? res.lines.length : 0,
+              lineCount: rawLines.length,
             });
           }
           const report = evaluateHudChurnSequence(ocrId, frameInputs);

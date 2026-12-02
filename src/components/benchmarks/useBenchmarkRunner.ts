@@ -44,6 +44,7 @@ import {
 import { summarizeLatencySample } from '../../services/benchmarkMetrics';
 import { resolveActiveOcrExecutionProfile } from './benchmarkApplyConfig';
 import {
+  measureStructuredOcrCall,
   runOcrFrameStabilityCheck,
   runTranslatorCorpusEvaluation,
 } from './benchmarkLabRunners';
@@ -436,15 +437,18 @@ export function useBenchmarkRunner({
             realismLevel: effectiveRealism,
           });
           const warmLang = resolveSceneOcrLang(warmScene);
-          const wt0 = performance.now();
           try {
-            const warmStructured = await api.ocrImageStructured(warmPng, warmLang, engineId);
-            const wDur = Math.max(1, Math.round(performance.now() - wt0));
+            const {
+              durationMs: wDur,
+              rawLines: wLines,
+              recognizedText: wText,
+            } = await measureStructuredOcrCall({
+              imageBase64: warmPng,
+              lang: warmLang,
+              engineId,
+              ocrImageStructured: api.ocrImageStructured,
+            });
             coldStartMs = wDur;
-            const wLines = Array.isArray(warmStructured.lines) ? warmStructured.lines : [];
-            const wText = (
-              warmStructured.recognized_text || wLines.map((l) => l.text).join('\n')
-            ).trim();
             if ((wLines.length > 0 || wText) && wDur < 1200) {
               existingScenes[warmScene.id] = {
                 success: true,
@@ -485,13 +489,17 @@ export function useBenchmarkRunner({
             if (cancelBatchRef.current) break;
             const t0 = performance.now();
             try {
-              const structured = await api.ocrImageStructured(base64Png, ocrLang, engineId);
+              const {
+                durationMs: dur,
+                rawLines,
+                recognizedText,
+              } = await measureStructuredOcrCall({
+                imageBase64: base64Png,
+                lang: ocrLang,
+                engineId,
+                ocrImageStructured: api.ocrImageStructured,
+              });
               if (cancelBatchRef.current) break;
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              const rawLines = Array.isArray(structured.lines) ? structured.lines : [];
-              const recognizedText = (
-                structured.recognized_text || rawLines.map((l) => l.text).join('\n')
-              ).trim();
 
               if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
                 throw new Error(
