@@ -248,3 +248,58 @@ export function buildModelCenterStatusSummary({
 
   return { isReady, tone, statusTitle, statusDesc };
 }
+
+export interface ModelCenterActiveCardInput {
+  descriptor?: { backend: string; displayName: string; runtimeLabel: string } | null;
+  modelRef: string;
+  runtimeInstalled: boolean;
+  modelDownloaded: boolean;
+  isLoading: boolean;
+  readyOverride?: { title: string; description: string } | null;
+  icon: ReactNode;
+  renderActions: (ctx: { isReady: boolean; isLoading: boolean }) => ReactNode;
+  children?: ReactNode;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}
+
+/**
+ * Builds unified `RenderActiveEngineCardArgs` for a Model Center-backed Speech or TTS engine.
+ */
+export function buildModelCenterActiveCardArgs({
+  descriptor,
+  modelRef,
+  runtimeInstalled,
+  modelDownloaded,
+  isLoading,
+  readyOverride,
+  icon,
+  renderActions,
+  children,
+  t,
+}: ModelCenterActiveCardInput): RenderActiveEngineCardArgs | null {
+  if (!descriptor) return null;
+  const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+    descriptor,
+    modelRef,
+    runtimeInstalled,
+    modelDownloaded,
+    isLoading,
+    readyOverride,
+    t,
+  });
+
+  return {
+    cleanId: descriptor.backend,
+    titleName: descriptor.displayName,
+    icon,
+    openCardId: null,
+    statusSummary: {
+      sectionTitle: descriptor.displayName,
+      sectionDescription: statusDesc,
+      title: statusTitle,
+      tone,
+      actions: renderActions({ isReady, isLoading }),
+    },
+    ...(children !== undefined ? { children } : {}),
+  };
+}

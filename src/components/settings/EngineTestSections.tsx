@@ -9,6 +9,7 @@ import {
   Info,
   Loader2,
   Play,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
@@ -68,6 +69,8 @@ export interface TestFeedbackBannerProps {
   containerClassName?: string;
   fallbackAction?: TestFeedbackAction;
   previewMaxHeightClass?: string;
+  onDismiss?: () => void;
+  dismissTitle?: string;
 }
 
 export function TestFeedbackBanner({
@@ -75,6 +78,8 @@ export function TestFeedbackBanner({
   containerClassName = 'px-4 py-3',
   fallbackAction,
   previewMaxHeightClass = 'max-h-14',
+  onDismiss,
+  dismissTitle,
 }: TestFeedbackBannerProps) {
   const boxClass =
     feedback.type === 'success'
@@ -104,20 +109,47 @@ export function TestFeedbackBanner({
               {feedback.title}
             </span>
           </div>
-          {(feedback.durationMs !== undefined || feedback.copyText) && (
+          {(feedback.durationMs !== undefined ||
+            feedback.headerBadge ||
+            feedback.copyText ||
+            onDismiss) && (
             <div className="flex items-center gap-1.5 shrink-0">
+              {feedback.headerBadge && (
+                <span className="text-[11px] opacity-80 font-mono text-[var(--fg-dim)]">
+                  {feedback.headerBadge}
+                </span>
+              )}
               {feedback.durationMs !== undefined && (
                 <span className="text-[11px] font-mono text-[var(--fg-dim)]">
                   {feedback.durationMs} ms
                 </span>
               )}
               {feedback.copyText && <CopyButton text={feedback.copyText} size={13} />}
+              {onDismiss && (
+                <button
+                  type="button"
+                  onClick={onDismiss}
+                  className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
+                  title={dismissTitle}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           )}
         </div>
-        <div className="text-[var(--fg)] whitespace-pre-wrap break-words select-text leading-relaxed ps-5">
-          {feedback.message}
-        </div>
+        {feedback.message && (
+          <div className="text-[var(--fg)] whitespace-pre-wrap break-words select-text leading-relaxed ps-5">
+            {feedback.message}
+          </div>
+        )}
+        {feedback.details && (
+          <div className="ps-5">
+            <div className="p-2 rounded bg-[var(--control-bg)]/80 border border-[var(--border)]/50 font-mono text-[11px] text-[var(--fg-dim)] select-text break-all">
+              {feedback.details}
+            </div>
+          </div>
+        )}
         {feedback.previewImageUrl && (
           <div className="ps-5 pt-1">
             <img
@@ -163,6 +195,36 @@ export function TestFeedbackBanner({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+export interface ModelCenterCardActionsProps {
+  onOpenModelCenter?: () => void;
+  openLabel: string;
+  showFallback: boolean;
+  fallbackAction?: ReactNode;
+}
+
+export function ModelCenterCardActions({
+  onOpenModelCenter,
+  openLabel,
+  showFallback,
+  fallbackAction,
+}: ModelCenterCardActionsProps) {
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      {onOpenModelCenter && (
+        <button
+          type="button"
+          onClick={onOpenModelCenter}
+          className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+        >
+          <HardDrive size={12} />
+          <span>{openLabel}</span>
+        </button>
+      )}
+      {showFallback && fallbackAction}
     </div>
   );
 }

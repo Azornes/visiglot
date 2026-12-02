@@ -18,6 +18,7 @@ import {
 import { OcrTestSection } from '../EngineTestSections';
 import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useControlledSubTab } from '../hooks/useControlledSubTab';
 import {
   resolveActiveEngineCardArgs,
   type RenderActiveEngineCardArgs,
@@ -63,13 +64,12 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
   onSubTabChange,
 }) => {
   const { t } = useTranslation();
-  const [localSubTab, setLocalSubTab] = useState<OcrSettingsSubTab>('engine');
+  const [subTab, setSubTab] = useControlledSubTab<OcrSettingsSubTab>(
+    activeSubTabProp,
+    onSubTabChange,
+    'engine'
+  );
   const [pluginsOpen, setPluginsOpen] = useState(false);
-  const subTab = activeSubTabProp ?? localSubTab;
-  const setSubTab = (next: OcrSettingsSubTab) => {
-    if (onSubTabChange) onSubTabChange(next);
-    else setLocalSubTab(next);
-  };
 
   return (
     <div className="space-y-6">

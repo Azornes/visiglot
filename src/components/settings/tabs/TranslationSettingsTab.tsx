@@ -19,6 +19,7 @@ import {
 import { TranslationTestSection } from '../EngineTestSections';
 import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useControlledSubTab } from '../hooks/useControlledSubTab';
 import { GlossaryManagerSection } from './GlossaryManagerSection';
 import { TextCleanupRulesSection } from './TextCleanupRulesSection';
 import { TranslationMemoryManagerSection } from './TranslationMemoryManagerSection';
@@ -73,13 +74,12 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
   onSubTabChange,
 }) => {
   const { t } = useTranslation();
-  const [localSubTab, setLocalSubTab] = useState<TranslationSettingsSubTab>('engine');
+  const [subTab, setSubTab] = useControlledSubTab<TranslationSettingsSubTab>(
+    activeSubTabProp,
+    onSubTabChange,
+    'engine'
+  );
   const [pluginsOpen, setPluginsOpen] = useState(false);
-  const subTab = activeSubTabProp ?? localSubTab;
-  const setSubTab = (next: TranslationSettingsSubTab) => {
-    if (onSubTabChange) onSubTabChange(next);
-    else setLocalSubTab(next);
-  };
 
   return (
     <div className="space-y-6">
