@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getAllPluginDescriptors,
   normalizePluginId,
+  arePluginIdsEquivalent,
   getPluginDescriptor,
   getPluginDisplayMeta,
   getPluginFieldValue,
@@ -420,5 +421,34 @@ test('resolvePluginModelState resolves statusKey, missing model, missing binary 
   assert.equal(dynTranslator.cleanId, 'baidu');
   assert.equal(dynTranslator.statusKey, '');
   assert.equal(dynTranslator.isModelMissing, false);
+});
+
+test('normalizePluginId resolves TTS aliases and translator google_free without breaking OCR google_free', () => {
+  assert.equal(normalizePluginId('openai', 'tts'), 'openai_tts');
+  assert.equal(normalizePluginId('plugin:openai', 'tts'), 'openai_tts');
+  assert.equal(normalizePluginId('custom_http', 'tts'), 'custom_http_tts');
+  assert.equal(normalizePluginId('piper', 'tts'), 'piper_tts');
+  assert.equal(normalizePluginId('pocket', 'tts'), 'pocket_tts');
+  assert.equal(normalizePluginId('openai'), 'openai');
+  assert.equal(normalizePluginId('custom_http'), 'custom_http');
+
+  assert.equal(normalizePluginId('GoogleFree', 'translator'), 'google_free_translator');
+  assert.equal(normalizePluginId('google_free', 'translator'), 'google_free_translator');
+  assert.equal(normalizePluginId('google_free'), 'google_free');
+  assert.equal(normalizePluginId('google_free', 'ocr'), 'google_free');
+});
+
+test('arePluginIdsEquivalent compares legacy UI names, native plugin IDs, and prefixed IDs', () => {
+  assert.equal(arePluginIdsEquivalent('GoogleFree', 'google_free_translator', 'translator'), true);
+  assert.equal(arePluginIdsEquivalent('plugin:deepl_translator', 'DeepL', 'translator'), true);
+  assert.equal(arePluginIdsEquivalent('Grok', 'grok_translator_plugin', 'translator'), true);
+  assert.equal(arePluginIdsEquivalent('GroqWhisper', 'plugin:groq_whisper', 'speech'), true);
+  assert.equal(arePluginIdsEquivalent('OpenAIWhisper', 'openai_whisper', 'speech'), true);
+  assert.equal(arePluginIdsEquivalent('CustomWhisper', 'custom_whisper', 'speech'), true);
+  assert.equal(arePluginIdsEquivalent('openai', 'openai_tts', 'tts'), true);
+  assert.equal(arePluginIdsEquivalent('plugin:custom_http', 'custom_http_tts', 'tts'), true);
+
+  assert.equal(arePluginIdsEquivalent('DeepL', 'GoogleFree', 'translator'), false);
+  assert.equal(arePluginIdsEquivalent('', 'openai_tts', 'tts'), false);
 });
 

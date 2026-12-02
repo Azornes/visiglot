@@ -1,7 +1,7 @@
 import type { DynamicExtensionInfo, NativePluginInfo } from '../types';
 import type { SearchableSelectGroup, SearchableSelectOption } from '../components/common/SearchableSelect';
 import { getTranslatorInfo, getRegisteredDynamicTranslator, getRegisteredDynamicOcr } from './translatorDetails.ts';
-import { stripPluginPrefixes } from './pluginSchemas.ts';
+import { stripPluginPrefixes, normalizePluginId } from './pluginSchemas.ts';
 import i18n from '../i18n/index.ts';
 
 const t = (key: string, opts?: Record<string, unknown>): string => String(i18n.t(key, opts));
@@ -39,6 +39,83 @@ export function createReadiness(
     case 'disabled':
       return { status, dotColor: 'bg-zinc-500', title: title || t('engineMeta.readiness.disabledDefault') };
   }
+}
+
+export interface TranslationReadinessOptions {
+  disabledPlugins?: string[];
+  deeplApiKey?: string;
+  openaiApiKey?: string;
+  llmApiKey?: string;
+  openaiApiUrl?: string;
+  hideUnready?: boolean;
+}
+
+/**
+ * Returns true if the given OpenAI-compatible URL targets a local inference server
+ * (localhost, loopback, 0.0.0.0, or default Ollama/LM Studio ports).
+ */
+export function isLocalLlmEndpoint(url?: string | null): boolean {
+  const normalized = (url || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized.includes('localhost') ||
+    normalized.includes('127.0.0.1') ||
+    normalized.includes('0.0.0.0') ||
+    normalized.includes('11434') ||
+    normalized.includes('1234')
+  );
+}
+
+/**
+ * Checks whether a translation provider is enabled and has required credentials/endpoints ready.
+ */
+export function isTranslationProviderReady(
+  providerId: string,
+  options: TranslationReadinessOptions = {}
+): boolean {
+  const {
+    disabledPlugins = [],
+    deeplApiKey = '',
+    openaiApiKey = '',
+    llmApiKey = '',
+    openaiApiUrl = '',
+    hideUnready = false,
+  } = options;
+
+  const raw = providerId.trim();
+  const stripped = stripPluginPrefixes(raw);
+  const lower = stripped.toLowerCase();
+  const canonical = normalizePluginId(raw, 'translator');
+
+  const isDisabled = disabledPlugins.some((disabledId) => {
+    const disabledLower = stripPluginPrefixes(disabledId).toLowerCase();
+    return (
+      raw === disabledId ||
+      raw === `plugin:${disabledId}` ||
+      raw === `dynamic:${disabledId}` ||
+      disabledLower === lower ||
+      disabledLower === `${lower}_translator` ||
+      normalizePluginId(disabledId, 'translator').toLowerCase() === canonical.toLowerCase()
+    );
+  });
+
+  if (isDisabled) return false;
+  if (lower === 'disabled') return true;
+  if (lower === 'grokweb') return true;
+  if (canonical === 'deepl_translator') {
+    return !hideUnready || Boolean(deeplApiKey.trim());
+  }
+  if (canonical === 'custom_llm_translator') {
+    return (
+      !hideUnready ||
+      isLocalLlmEndpoint(openaiApiUrl) ||
+      Boolean(openaiApiKey.trim() || llmApiKey.trim())
+    );
+  }
+  if (canonical === 'grok_translator') {
+    return !hideUnready;
+  }
+  return true;
 }
 
 export interface BuildTranslationGroupsOptions {
@@ -83,18 +160,19 @@ export function buildTranslationSelectGroups(
     dynamicTranslators.filter((d) => d.enabled && !isPluginDisabled(d.id))
   );
 
-  const isDeeplReady = !isPluginDisabled('deepl_translator') && (!hideUnready || Boolean(deeplApiKey?.trim()));
-  const isGrokReady = !isPluginDisabled('grok_translator') && !isPluginDisabled('grok_translator_plugin') && !hideUnready;
-  const isLocalLlm = Boolean(
-    openaiApiUrl &&
-      (openaiApiUrl.includes('localhost') ||
-        openaiApiUrl.includes('127.0.0.1') ||
-        openaiApiUrl.includes('11434') ||
-        openaiApiUrl.includes('1234'))
-  );
-  const isCustomLlmReady = !isPluginDisabled('custom_llm_translator') && (!hideUnready || isLocalLlm || Boolean(openaiApiKey?.trim()));
-  const isGrokWebReady = !isPluginDisabled('grok_translator') && !isPluginDisabled('grok_translator_plugin');
-  const isGoogleFreeReady = !isPluginDisabled('google_free_translator');
+  const readinessOpts: TranslationReadinessOptions = {
+    disabledPlugins,
+    deeplApiKey,
+    openaiApiKey,
+    openaiApiUrl,
+    hideUnready,
+  };
+  const isDeeplReady = isTranslationProviderReady('deepl_translator', readinessOpts);
+  const isGrokReady = isTranslationProviderReady('grok_translator', readinessOpts);
+  const isLocalLlm = isLocalLlmEndpoint(openaiApiUrl);
+  const isCustomLlmReady = isTranslationProviderReady('custom_llm_translator', readinessOpts);
+  const isGrokWebReady = isTranslationProviderReady('GrokWeb', readinessOpts);
+  const isGoogleFreeReady = isTranslationProviderReady('google_free_translator', readinessOpts);
 
   const groups: SearchableSelectGroup[] = [];
 

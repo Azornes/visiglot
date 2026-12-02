@@ -53,6 +53,7 @@ import type {
   DubbingProjectAssetReport,
   DubbingPackageImport,
 } from '../types';
+import { isLocalLlmEndpoint } from '../utils/engineCategories.ts';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
 export const api = {
@@ -929,11 +930,8 @@ export const api = {
       );
     }
 
-    const isLocalEndpoint = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(
-      rawUrl
-    );
     const apiKey = (llm?.api_key || '').trim();
-    if (!isLocalEndpoint && !apiKey) {
+    if (!isLocalLlmEndpoint(rawUrl) && !apiKey) {
       throw new Error(
         'Brak klucza API LLM dla zewnętrznego dostawcy. Uzupełnij klucz w zakładce Ustawienia -> AI / LLM.'
       );

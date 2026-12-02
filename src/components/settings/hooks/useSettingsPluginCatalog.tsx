@@ -14,6 +14,7 @@ import { soundEffects } from '../../../shared-ui';
 import { EngineIcon } from '../../common/EngineIcons';
 import { areOcrIdsEquivalent } from '../../../utils/engineCategories';
 import {
+  arePluginIdsEquivalent,
   getPluginFieldValue,
   resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
@@ -34,8 +35,6 @@ export interface UseSettingsPluginCatalogOptions {
   nativeTtsPlugins: NativePluginInfo[];
   dynamicTranslators: DynamicExtensionInfo[];
   dynamicOcrEngines: DynamicExtensionInfo[];
-  normalizedTranslationProvider: string;
-  normalizedSpeechProvider: string;
   modelStatuses: Record<string, ModelStatus | null>;
   updateSetting: <S extends SettingsSectionKey, K extends keyof AppSettings[S]>(
     section: S,
@@ -75,8 +74,6 @@ export function useSettingsPluginCatalog({
   nativeTtsPlugins,
   dynamicTranslators,
   dynamicOcrEngines,
-  normalizedTranslationProvider,
-  normalizedSpeechProvider,
   modelStatuses,
   updateSetting,
   handleToggleNativePlugin,
@@ -212,27 +209,14 @@ export function useSettingsPluginCatalog({
 
   const isTtsPluginSelected = useCallback(
     (plugin: NativePluginInfo) =>
-      formData.tts.active_provider === plugin.id ||
-      formData.tts.active_provider === `plugin:${plugin.id}` ||
-      (plugin.id === 'openai_tts' &&
-        (formData.tts.active_provider === 'openai' ||
-          formData.tts.active_provider === 'openai_tts')) ||
-      (plugin.id === 'custom_http_tts' &&
-        (formData.tts.active_provider === 'custom_http' ||
-          formData.tts.active_provider === 'custom_http_tts')),
+      arePluginIdsEquivalent(formData.tts.active_provider, plugin.id, 'tts'),
     [formData.tts.active_provider]
   );
 
   const isTranslatorPluginSelected = useCallback(
     (plugin: NativePluginInfo) =>
-      formData.translation.active_provider === `plugin:${plugin.id}` ||
-      formData.translation.active_provider === plugin.id ||
-      (plugin.id === 'google_free_translator' && normalizedTranslationProvider === 'GoogleFree') ||
-      (plugin.id === 'deepl_translator' && normalizedTranslationProvider === 'DeepL') ||
-      (plugin.id === 'custom_llm_translator' && normalizedTranslationProvider === 'CustomLLM') ||
-      ((plugin.id === 'grok_translator' || plugin.id === 'grok_translator_plugin') &&
-        normalizedTranslationProvider === 'Grok'),
-    [formData.translation.active_provider, normalizedTranslationProvider]
+      arePluginIdsEquivalent(formData.translation.active_provider, plugin.id, 'translator'),
+    [formData.translation.active_provider]
   );
 
   const isOcrPluginSelected = useCallback(
@@ -245,12 +229,8 @@ export function useSettingsPluginCatalog({
 
   const isSpeechPluginSelected = useCallback(
     (plugin: NativePluginInfo) =>
-      (plugin.id === 'groq_whisper' && normalizedSpeechProvider === 'GroqWhisper') ||
-      (plugin.id === 'openai_whisper' && normalizedSpeechProvider === 'OpenAIWhisper') ||
-      (plugin.id === 'custom_whisper' && normalizedSpeechProvider === 'CustomWhisper') ||
-      formData.speech.active_provider === `plugin:${plugin.id}` ||
-      formData.speech.active_provider === plugin.id,
-    [formData.speech.active_provider, normalizedSpeechProvider]
+      arePluginIdsEquivalent(formData.speech.active_provider, plugin.id, 'speech'),
+    [formData.speech.active_provider]
   );
 
   const getPluginReadiness = useCallback(

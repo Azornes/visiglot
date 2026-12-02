@@ -11,6 +11,8 @@ import {
   buildLlmPresetSelectGroups,
   cleanPluginName,
   getPluginExecutionMethod,
+  isLocalLlmEndpoint,
+  isTranslationProviderReady,
 } from './engineCategories.ts';
 import { getTranslatorInfo, normalizeTranslatorId, registerDynamicTranslatorDetails, registerDynamicOcrDetails } from './translatorDetails.ts';
 import { changeLanguage, DEFAULT_LOCALE } from '../i18n/index.ts';
@@ -802,4 +804,64 @@ test('engineCategories and translatorDetails dynamically switch across EN, PL, D
   } finally {
     await changeLanguage(DEFAULT_LOCALE);
   }
+});
+
+test('isLocalLlmEndpoint identifies localhost, loopback, 0.0.0.0 and local Ollama/LM Studio ports', () => {
+  assert.equal(isLocalLlmEndpoint('http://localhost:11434/v1'), true);
+  assert.equal(isLocalLlmEndpoint('HTTP://LOCALHOST:8080/v1'), true);
+  assert.equal(isLocalLlmEndpoint('http://127.0.0.1:8080/v1'), true);
+  assert.equal(isLocalLlmEndpoint('http://0.0.0.0:11434/v1'), true);
+  assert.equal(isLocalLlmEndpoint('http://192.168.1.25:1234/v1'), true);
+  assert.equal(isLocalLlmEndpoint('http://my-ollama:11434/v1'), true);
+  assert.equal(isLocalLlmEndpoint('https://api.openai.com/v1'), false);
+  assert.equal(isLocalLlmEndpoint(''), false);
+  assert.equal(isLocalLlmEndpoint(undefined), false);
+});
+
+test('isTranslationProviderReady checks API keys, local LLM endpoints, and disabled plugins consistently', () => {
+  assert.equal(isTranslationProviderReady('GoogleFree', { hideUnready: true }), true);
+  assert.equal(
+    isTranslationProviderReady('GoogleFree', { disabledPlugins: ['google_free_translator'] }),
+    false
+  );
+  assert.equal(
+    isTranslationProviderReady('plugin:deepl_translator', { hideUnready: true, deeplApiKey: '' }),
+    false
+  );
+  assert.equal(
+    isTranslationProviderReady('DeepL', { hideUnready: true, deeplApiKey: 'deepl-key' }),
+    true
+  );
+  assert.equal(
+    isTranslationProviderReady('CustomLLM', {
+      hideUnready: true,
+      openaiApiUrl: 'http://localhost:11434/v1',
+      openaiApiKey: '',
+    }),
+    true
+  );
+  assert.equal(
+    isTranslationProviderReady('plugin:custom_llm_translator', {
+      hideUnready: true,
+      openaiApiUrl: 'https://api.openai.com/v1',
+      openaiApiKey: '',
+      llmApiKey: '',
+    }),
+    false
+  );
+  assert.equal(
+    isTranslationProviderReady('CustomLLM', {
+      hideUnready: true,
+      openaiApiUrl: 'https://api.openai.com/v1',
+      llmApiKey: 'llm-fallback-key',
+    }),
+    true
+  );
+  assert.equal(isTranslationProviderReady('Grok', { hideUnready: true }), false);
+  assert.equal(isTranslationProviderReady('Grok', { hideUnready: false }), true);
+  assert.equal(isTranslationProviderReady('GrokWeb', { hideUnready: true }), true);
+  assert.equal(
+    isTranslationProviderReady('dynamic:my_ext', { disabledPlugins: ['my_ext'] }),
+    false
+  );
 });
