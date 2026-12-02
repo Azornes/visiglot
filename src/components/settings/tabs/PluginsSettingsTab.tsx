@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useMemo, useState } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,20 +38,12 @@ import {
   resolvePluginModelState,
   setPluginFieldValue,
 } from '../../../utils/pluginSchemas';
-import { getMethodBadgeClass, type UnifiedPluginItem } from '../settingsPluginMetadata';
+import { type UnifiedPluginItem } from '../settingsPluginMetadata';
 import { PluginHeaderDropzone } from '../PluginDropzoneCard';
 import { PluginInteractiveTestSection } from '../PluginInteractiveTestSection';
 import { PluginCatalogFilterBar } from '../PluginCatalogFilterBar';
-import {
-  computeFormatCounts,
-  computeMethodCounts,
-  isAnyCatalogFilterActive,
-  matchesPluginSearchFields,
-  resolveEffectiveFormatFilter,
-  resolveEffectiveMethodFilter,
-  type PluginCatalogFormatFilter,
-  type PluginCatalogMethodFilter,
-} from '../pluginCatalogFilters';
+import { PluginMethodBadges } from '../PluginMethodBadges';
+import { usePluginCatalogFilters } from '../hooks/usePluginCatalogFilters';
 
 const loadMarketplaceView = () =>
   import('../MarketplaceView').then((m) => ({ default: m.MarketplaceView }));
@@ -168,96 +160,53 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const [pluginCategoryFilter, setPluginCategoryFilter] = useState<PluginCategoryFilter>('all');
-  const [pluginFormatFilter, setPluginFormatFilter] = useState<PluginCatalogFormatFilter>('all');
-  const [pluginMethodFilter, setPluginMethodFilter] = useState<PluginCatalogMethodFilter>('all');
-  const [onlyEnabledPlugins, setOnlyEnabledPlugins] = useState(false);
-  const [pluginSearchQuery, setPluginSearchQuery] = useState('');
   const { copy: copyPluginId, isCopied: isPluginIdCopied } = useClipboard({ timeout: 2000 });
 
-  const pluginCounts = useMemo(() => {
-    const total = allPluginItems.length;
-    const ocr = allPluginItems.filter((p) => p.category === 'ocr').length;
-    const translator = allPluginItems.filter((p) => p.category === 'translator').length;
-    const speech = allPluginItems.filter((p) => p.category === 'speech').length;
-    const tts = allPluginItems.filter((p) => p.category === 'tts').length;
-    return { total, ocr, translator, speech, tts };
-  }, [allPluginItems]);
-
-  const categoryFilteredItems = useMemo(() => {
-    return allPluginItems.filter((item) => {
-      if (pluginCategoryFilter === 'ocr' && item.category !== 'ocr') return false;
-      if (pluginCategoryFilter === 'translator' && item.category !== 'translator') return false;
-      if (pluginCategoryFilter === 'speech' && item.category !== 'speech') return false;
-      if (pluginCategoryFilter === 'tts' && item.category !== 'tts') return false;
-      return true;
-    });
-  }, [allPluginItems, pluginCategoryFilter]);
-
-  const methodCounts = useMemo(
-    () =>
-      computeMethodCounts(categoryFilteredItems, (p) =>
-        p.isLocal ? 'local' : p.isCloudApi ? 'api' : p.isScraper ? 'scraper' : 'llm'
-      ),
-    [categoryFilteredItems]
-  );
-
-  const formatCounts = useMemo(
-    () => computeFormatCounts(categoryFilteredItems, (p) => p.type),
-    [categoryFilteredItems]
-  );
-
-  const enabledPluginCount = useMemo(() => {
-    return categoryFilteredItems.filter((p) => p.enabled).length;
-  }, [categoryFilteredItems]);
-
-  const effectiveMethodFilter = resolveEffectiveMethodFilter(pluginMethodFilter, methodCounts);
-  const effectiveFormatFilter = resolveEffectiveFormatFilter(pluginFormatFilter, formatCounts);
-
-  const filteredPluginItems = useMemo(() => {
-    return categoryFilteredItems.filter((item) => {
-      if (effectiveFormatFilter !== 'all' && item.type !== effectiveFormatFilter) return false;
-
-      if (effectiveMethodFilter === 'local' && !item.isLocal) return false;
-      if (effectiveMethodFilter === 'api' && !item.isCloudApi) return false;
-      if (effectiveMethodFilter === 'scraper' && !item.isScraper) return false;
-      if (effectiveMethodFilter === 'llm' && !item.isAi) return false;
-
-      if (onlyEnabledPlugins && !item.enabled) return false;
-
-      return matchesPluginSearchFields(pluginSearchQuery, [
-        item.name,
-        item.description,
-        item.id,
-        item.originBadge,
-        item.categoryBadge,
-        ...(item.badges?.flatMap((b) => [b.text, b.title]) ?? []),
-        item.methodBadge.label,
-        item.methodBadge.tooltip,
-        item.methodBadge.type,
-      ]);
-    });
-  }, [categoryFilteredItems, effectiveFormatFilter, effectiveMethodFilter, onlyEnabledPlugins, pluginSearchQuery]);
-
-  const isAnyPluginFilterActive = useMemo(
-    () =>
-      isAnyCatalogFilterActive({
-        categoryFilter: pluginCategoryFilter,
-        methodFilter: effectiveMethodFilter,
-        formatFilter: effectiveFormatFilter,
-        statusToggleActive: onlyEnabledPlugins,
-        searchQuery: pluginSearchQuery,
-      }),
-    [pluginCategoryFilter, effectiveMethodFilter, effectiveFormatFilter, onlyEnabledPlugins, pluginSearchQuery]
-  );
-
-  const handleClearPluginFilters = useCallback(() => {
-    setPluginCategoryFilter('all');
-    setPluginMethodFilter('all');
-    setPluginFormatFilter('all');
-    setOnlyEnabledPlugins(false);
-    setPluginSearchQuery('');
-  }, []);
+  const {
+    categoryFilter: pluginCategoryFilter,
+    setCategoryFilter: setPluginCategoryFilter,
+    setFormatFilter: setPluginFormatFilter,
+    setMethodFilter: setPluginMethodFilter,
+    statusToggleActive: onlyEnabledPlugins,
+    setStatusToggleActive: setOnlyEnabledPlugins,
+    searchQuery: pluginSearchQuery,
+    setSearchQuery: setPluginSearchQuery,
+    clearFilters: handleClearPluginFilters,
+    categoryCounts: pluginCounts,
+    categoryFilteredItems,
+    methodCounts,
+    formatCounts,
+    statusActiveCount: enabledPluginCount,
+    effectiveMethodFilter,
+    effectiveFormatFilter,
+    filteredItems: filteredPluginItems,
+    isAnyFilterActive: isAnyPluginFilterActive,
+  } = usePluginCatalogFilters<UnifiedPluginItem, PluginCategoryFilter>({
+    items: allPluginItems,
+    getCategory: (p) => p.category,
+    getMethod: (p) => (p.isLocal ? 'local' : p.isCloudApi ? 'api' : p.isScraper ? 'scraper' : 'llm'),
+    matchesMethod: (item, method) =>
+      method === 'local'
+        ? item.isLocal
+        : method === 'api'
+          ? item.isCloudApi
+          : method === 'scraper'
+            ? item.isScraper
+            : item.isAi,
+    getFormat: (p) => p.type,
+    getStatusActive: (p) => p.enabled,
+    getSearchFields: (item) => [
+      item.name,
+      item.description,
+      item.id,
+      item.originBadge,
+      item.categoryBadge,
+      ...(item.badges?.flatMap((b) => [b.text, b.title]) ?? []),
+      item.methodBadge.label,
+      item.methodBadge.tooltip,
+      item.methodBadge.type,
+    ],
+  });
 
   const detailConfigMeta = useMemo(() => {
     if (!activePluginDetail) return null;
@@ -444,26 +393,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                     <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
                     <span>{activePluginDetail.categoryBadge}</span>
                     <span className="w-px h-3 bg-[var(--border)] shrink-0" aria-hidden="true" />
-                    {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
-                      activePluginDetail.badges.map((b, idx) => (
-                        <span
-                          key={idx}
-                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${getMethodBadgeClass(b.type)}`}
-                          title={b.title || activePluginDetail.methodBadge.tooltip}
-                        >
-                          {getMethodIcon(b.type)}
-                          <span>{b.text}</span>
-                        </span>
-                      ))
-                    ) : (
-                      <span
-                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${activePluginDetail.methodBadge.badgeClass}`}
-                        title={activePluginDetail.methodBadge.tooltip}
-                      >
-                        {activePluginDetail.methodBadge.icon}
-                        <span>{activePluginDetail.methodBadge.label}</span>
-                      </span>
-                    )}
+                    <PluginMethodBadges plugin={activePluginDetail} getMethodIcon={getMethodIcon} />
                   </div>
                 </div>
               </div>
@@ -685,25 +615,11 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
               <div className="grid grid-cols-[220px_1fr] py-3.5 px-4.5 items-center">
                 <span className="text-[var(--fg-dim)]">{t('plugin.detailExecutionMethod')}</span>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {activePluginDetail.badges && activePluginDetail.badges.length > 0 ? (
-                    activePluginDetail.badges.map((b, idx) => (
-                      <span
-                        key={idx}
-                        className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${getMethodBadgeClass(b.type)}`}
-                        title={b.title}
-                      >
-                        {getMethodIcon(b.type)}
-                        <span>{b.text}</span>
-                      </span>
-                    ))
-                  ) : (
-                    <span
-                      className={`text-[10.5px] font-medium px-2 py-0.5 rounded border flex items-center gap-1.5 shadow-2xs ${activePluginDetail.methodBadge.badgeClass}`}
-                    >
-                      {activePluginDetail.methodBadge.icon}
-                      <span>{activePluginDetail.methodBadge.label}</span>
-                    </span>
-                  )}
+                  <PluginMethodBadges
+                    plugin={activePluginDetail}
+                    getMethodIcon={getMethodIcon}
+                    variant="detail"
+                  />
                   <span className="text-[var(--fg-dim)] text-xs">
                     — {activePluginDetail.methodBadge.tooltip}
                   </span>
@@ -1123,26 +1039,7 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0 flex-wrap @[640px]:justify-end">
-                            {plugin.badges && plugin.badges.length > 0 ? (
-                              plugin.badges.map((b, idx) => (
-                                <span
-                                  key={idx}
-                                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${getMethodBadgeClass(b.type)}`}
-                                  title={b.title || plugin.methodBadge.tooltip}
-                                >
-                                  {getMethodIcon(b.type)}
-                                  <span>{b.text}</span>
-                                </span>
-                              ))
-                            ) : plugin.methodBadge ? (
-                              <span
-                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${plugin.methodBadge.badgeClass}`}
-                                title={plugin.methodBadge.tooltip}
-                              >
-                                {plugin.methodBadge.icon}
-                                <span>{plugin.methodBadge.label}</span>
-                              </span>
-                            ) : null}
+                            <PluginMethodBadges plugin={plugin} getMethodIcon={getMethodIcon} />
                           </div>
                         </div>
                       </div>

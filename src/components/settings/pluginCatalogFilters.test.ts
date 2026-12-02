@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   computeFormatCounts,
   computeMethodCounts,
+  computePluginCategoryCounts,
+  evaluatePluginCatalog,
   isAnyCatalogFilterActive,
   matchesPluginSearchFields,
   resolveEffectiveFormatFilter,
@@ -63,4 +65,56 @@ test('matchesPluginSearchFields handles empty queries and case-insensitive match
   assert.equal(matchesPluginSearchFields('   ', ['DeepL', null]), true);
   assert.equal(matchesPluginSearchFields('deep', ['GoogleFree', 'DeepL Pro']), true);
   assert.equal(matchesPluginSearchFields('missing', ['GoogleFree', undefined, null]), false);
+});
+
+test('computePluginCategoryCounts and evaluatePluginCatalog compute counts, effective fallbacks, and filtered items', () => {
+  const sampleItems = [
+    { id: 'pp_ocrv6', name: 'PP-OCRv6', cat: 'ocr' as const, method: 'local' as const, fmt: 'native' as const, active: true },
+    { id: 'deepl', name: 'DeepL', cat: 'translator' as const, method: 'api' as const, fmt: 'native' as const, active: false },
+    { id: 'lingva', name: 'Lingva', cat: 'translator' as const, method: 'scraper' as const, fmt: 'dynamic' as const, active: true },
+    { id: 'custom_x', name: 'Custom', cat: 'custom' as const, method: 'llm' as const, fmt: 'dynamic' as const, active: false },
+  ];
+
+  assert.deepEqual(
+    computePluginCategoryCounts(sampleItems, (i) => i.cat),
+    { total: 4, ocr: 1, translator: 2, speech: 0, tts: 0, custom: 1 }
+  );
+
+  // When category='ocr', methodFilter='api' has count 0 in OCR -> falls back to 'all'
+  const evaluated = evaluatePluginCatalog({
+    items: sampleItems,
+    categoryFilter: 'ocr',
+    methodFilter: 'api',
+    formatFilter: 'all',
+    statusToggleActive: false,
+    searchQuery: '',
+    getCategory: (i) => i.cat,
+    getMethod: (i) => i.method,
+    getFormat: (i) => i.fmt,
+    getStatusActive: (i) => i.active,
+    getSearchFields: (i) => [i.name, i.id],
+  });
+
+  assert.equal(evaluated.effectiveMethodFilter, 'all');
+  assert.equal(evaluated.statusActiveCount, 1);
+  assert.deepEqual(evaluated.filteredItems.map((i) => i.id), ['pp_ocrv6']);
+  assert.equal(evaluated.isAnyFilterActive, true);
+
+  const extraEvaluated = evaluatePluginCatalog({
+    items: sampleItems,
+    categoryFilter: 'all',
+    methodFilter: 'all',
+    formatFilter: 'all',
+    statusToggleActive: true,
+    searchQuery: 'ling',
+    extraFilter: 'missing_opt',
+    extraOptions: [{ id: 'missing_opt', matches: () => false }],
+    getCategory: (i) => i.cat,
+    getMethod: (i) => i.method,
+    getFormat: (i) => i.fmt,
+    getStatusActive: (i) => i.active,
+    getSearchFields: (i) => [i.name, i.id],
+  });
+  assert.equal(extraEvaluated.effectiveExtraFilter, 'all');
+  assert.deepEqual(extraEvaluated.filteredItems.map((i) => i.id), ['lingva']);
 });
