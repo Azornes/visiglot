@@ -14,8 +14,7 @@ use strsim::levenshtein;
 
 use crate::config::settings::LlmSettings;
 use crate::llm_client::{
-    extract_chat_completion_content, is_local_openai_url, normalize_model_name,
-    post_openai_chat_completions,
+    request_chat_completion, validate_openai_endpoint, OpenAiChatRequest, DEFAULT_OPENAI_BASE_URL,
 };
 
 fn build_match_key(word: &str) -> String {
@@ -527,11 +526,14 @@ pub async fn run_llm_speech_post_process(
         return transcription.to_string();
     }
 
-    let model = normalize_model_name(&llm.model);
-    let is_local = is_local_openai_url(&llm.api_url);
-    if llm.api_key.trim().is_empty() && !is_local {
+    let base_url = if llm.api_url.trim().is_empty() {
+        DEFAULT_OPENAI_BASE_URL
+    } else {
+        llm.api_url.as_str()
+    };
+    let Ok(raw_url) = validate_openai_endpoint(base_url, &llm.api_key) else {
         return transcription.to_string();
-    }
+    };
 
     let system_prompt = if custom_prompt.trim().is_empty() {
         "Clean up the speech-to-text transcription: fix punctuation, capitalization, and obvious grammar errors without changing the meaning, language, or adding commentary. Output only the cleaned text."
@@ -539,23 +541,21 @@ pub async fn run_llm_speech_post_process(
         custom_prompt.trim()
     };
 
-    let payload = serde_json::json!({
-        "model": model,
-        "messages": [
-            { "role": "system", "content": system_prompt },
-            { "role": "user", "content": transcription }
-        ],
-        "temperature": 0.1,
-        "max_tokens": llm.max_tokens.clamp(128, 4096),
-    });
-
-    let Ok(body) =
-        post_openai_chat_completions(&llm.api_url, &llm.api_key, Duration::from_secs(20), &payload)
-            .await
+    let Ok(response) = request_chat_completion(OpenAiChatRequest {
+        api_url: &raw_url,
+        api_key: &llm.api_key,
+        model: &llm.model,
+        system_prompt: Some(system_prompt),
+        user_prompt: transcription,
+        temperature: 0.1,
+        max_tokens: llm.max_tokens.clamp(128, 4096),
+        timeout: Duration::from_secs(20),
+    })
+    .await
     else {
         return transcription.to_string();
     };
-    let Some(content) = extract_chat_completion_content(&body) else {
+    let Some(content) = response.content.as_deref() else {
         return transcription.to_string();
     };
 
@@ -635,5 +635,18 @@ mod tests {
         assert_eq!(apply_chinese_script("繁體字測試", "zh", "simplified"), "繁体字测试");
         assert_eq!(apply_chinese_script("日本語の漢字", "ja", "simplified"), "日本語の漢字");
         assert_eq!(apply_chinese_script("テスト漢字", "auto", "simplified"), "テスト漢字");
+    }
+
+    #[tokio::test]
+    async fn run_llm_speech_post_process_returns_original_when_blank_or_missing_remote_key() {
+        let mut llm = LlmSettings::default();
+        llm.api_url = "https://api.openai.com/v1".to_string();
+        llm.api_key.clear();
+
+        assert_eq!(run_llm_speech_post_process(&llm, "   ", "").await, "   ");
+        assert_eq!(
+            run_llm_speech_post_process(&llm, "raw speech text", "").await,
+            "raw speech text"
+        );
     }
 }

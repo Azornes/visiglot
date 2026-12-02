@@ -103,6 +103,67 @@ pub async fn get_openai_json<T: DeserializeOwned>(
     execute_openai_json(req).await
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenAiEndpointError {
+    MissingUrl,
+    MissingApiKey,
+}
+
+/// Validates and normalizes an OpenAI-compatible base URL and checks that external endpoints have an API key.
+pub fn validate_openai_endpoint(
+    api_url: &str,
+    api_key: &str,
+) -> Result<String, OpenAiEndpointError> {
+    let raw_url = api_url.trim().trim_end_matches('/');
+    if raw_url.is_empty() {
+        return Err(OpenAiEndpointError::MissingUrl);
+    }
+    if !is_local_openai_url(raw_url) && api_key.trim().is_empty() {
+        return Err(OpenAiEndpointError::MissingApiKey);
+    }
+    Ok(raw_url.to_string())
+}
+
+pub struct OpenAiChatRequest<'a> {
+    pub api_url: &'a str,
+    pub api_key: &'a str,
+    pub model: &'a str,
+    pub system_prompt: Option<&'a str>,
+    pub user_prompt: &'a str,
+    pub temperature: f32,
+    pub max_tokens: u32,
+    pub timeout: Duration,
+}
+
+pub struct OpenAiChatCompletionResponse {
+    pub model: String,
+    pub body: serde_json::Value,
+    pub content: Option<String>,
+}
+
+/// Normalizes the model name and builds a standard `/chat/completions` JSON payload.
+pub fn build_chat_completion_payload(
+    model: &str,
+    system_prompt: Option<&str>,
+    user_prompt: &str,
+    temperature: f32,
+    max_tokens: u32,
+) -> (String, serde_json::Value) {
+    let target_model = normalize_model_name(model);
+    let mut messages = Vec::with_capacity(2);
+    if let Some(sys) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        messages.push(serde_json::json!({ "role": "system", "content": sys }));
+    }
+    messages.push(serde_json::json!({ "role": "user", "content": user_prompt }));
+    let payload = serde_json::json!({
+        "model": target_model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    });
+    (target_model, payload)
+}
+
 /// Sends a POST request to an OpenAI-compatible `/chat/completions` endpoint.
 pub async fn post_openai_chat_completions(
     api_url: &str,
@@ -114,6 +175,32 @@ pub async fn post_openai_chat_completions(
     let client = build_http_client(timeout)?;
     let req = apply_bearer_auth(client.post(&endpoint), api_key).json(payload);
     execute_openai_json(req).await
+}
+
+/// Executes an OpenAI-compatible chat completion request and extracts the first choice text.
+pub async fn request_chat_completion(
+    req: OpenAiChatRequest<'_>,
+) -> Result<OpenAiChatCompletionResponse, OpenAiHttpError> {
+    let (model, payload) = build_chat_completion_payload(
+        req.model,
+        req.system_prompt,
+        req.user_prompt,
+        req.temperature,
+        req.max_tokens,
+    );
+    let body = post_openai_chat_completions(
+        req.api_url,
+        req.api_key.trim(),
+        req.timeout,
+        &payload,
+    )
+    .await?;
+    let content = extract_chat_completion_content(&body).map(str::to_string);
+    Ok(OpenAiChatCompletionResponse {
+        model,
+        body,
+        content,
+    })
 }
 
 #[cfg(test)]
@@ -202,5 +289,48 @@ mod tests {
                 body: "rate limit".to_string(),
             }
         );
+    }
+
+    #[test]
+    fn validates_openai_endpoints_and_builds_chat_payload() {
+        assert_eq!(
+            validate_openai_endpoint("  ", "sk-test"),
+            Err(OpenAiEndpointError::MissingUrl)
+        );
+        assert_eq!(
+            validate_openai_endpoint("https://api.openai.com/v1", "  "),
+            Err(OpenAiEndpointError::MissingApiKey)
+        );
+        assert_eq!(
+            validate_openai_endpoint("https://api.openai.com/v1/", "sk-test"),
+            Ok("https://api.openai.com/v1".to_string())
+        );
+        assert_eq!(
+            validate_openai_endpoint("http://localhost:11434/v1/", ""),
+            Ok("http://localhost:11434/v1".to_string())
+        );
+        assert_eq!(
+            validate_openai_endpoint("http://192.168.1.50:1234/v1", ""),
+            Ok("http://192.168.1.50:1234/v1".to_string())
+        );
+
+        let (model_only, payload_user) =
+            build_chat_completion_payload("  ", None, "hello", 0.1, 450);
+        assert_eq!(model_only, "gpt-4o-mini");
+        assert_eq!(payload_user["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(payload_user["messages"][0]["role"], "user");
+        assert_eq!(payload_user["max_tokens"], 450);
+
+        let (custom_model, payload_with_sys) = build_chat_completion_payload(
+            " gpt-4o ",
+            Some("  system rule "),
+            "raw",
+            0.1,
+            256,
+        );
+        assert_eq!(custom_model, "gpt-4o");
+        assert_eq!(payload_with_sys["messages"].as_array().unwrap().len(), 2);
+        assert_eq!(payload_with_sys["messages"][0]["role"], "system");
+        assert_eq!(payload_with_sys["messages"][0]["content"], "system rule");
     }
 }
