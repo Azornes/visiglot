@@ -24,6 +24,10 @@ import {
   type DropzoneStatusMessage,
 } from '../../shared-ui';
 import { exportPluginConfigs, parsePluginConfigsBackup } from '../../utils/pluginSchemas';
+import {
+  processPluginDropEntries,
+  type DroppedPluginDescriptor,
+} from './pluginDropzoneHelpers';
 
 export interface PluginHeaderDropzoneProps {
   settings: AppSettings;
@@ -139,95 +143,51 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
       }),
     })}`;
 
-  const processFiles = async (files: File[]) => {
+  const runDropPipeline = async (entries: DroppedPluginDescriptor[]) => {
     setIsProcessing(true);
     setStatusMessage(null);
 
-    const installedNames: string[] = [];
-    let importedConfigsCount = 0;
-    const errors: string[] = [];
-
-    for (const file of files) {
-      const lowerName = file.name.toLowerCase();
-
-      if (lowerName.endsWith('.json')) {
-        try {
-          const text = await file.text();
-          importedConfigsCount += applyConfigJsonText(file.name, text, errors);
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`${file.name}: ${msg}`);
-        }
-        continue;
+    const { installedNames, importedConfigsCount, errors } = await processPluginDropEntries(
+      entries,
+      {
+        applyConfigJsonText,
+        installPluginFile: (fileName, fileBytes, localPath) =>
+          api.installPluginFile(fileName, fileBytes, localPath),
+        unsupportedExtensionError,
+        logInfo: (msg) => logger.info('PluginDropzone', msg),
+        logError: (msg, details) => logger.error('PluginDropzone', msg, details),
       }
-
-      if (lowerName.endsWith('.dll') || lowerName.endsWith('.js')) {
-        try {
-          const localPath = (file as unknown as { path?: string }).path;
-          let fileBytes: number[] | undefined;
-
-          if (!localPath) {
-            const buffer = await file.arrayBuffer();
-            fileBytes = Array.from(new Uint8Array(buffer));
-          }
-
-          const res = await api.installPluginFile(file.name, fileBytes, localPath);
-          installedNames.push(res.file_name);
-          logger.info('PluginDropzone', `Installed plugin: ${res.file_name} -> ${res.destination_path}`);
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`${file.name}: ${msg}`);
-          logger.error('PluginDropzone', `Plugin installation failed: ${file.name}`, msg);
-        }
-      } else {
-        errors.push(unsupportedExtensionError(file.name));
-      }
-    }
+    );
 
     finalizeDropResult(installedNames, importedConfigsCount, errors);
   };
 
+  const processFiles = async (files: File[]) => {
+    const entries: DroppedPluginDescriptor[] = files.map((file) => {
+      const localPath = (file as unknown as { path?: string }).path;
+      return {
+        fileName: file.name,
+        localPath,
+        readText: () => file.text(),
+        readBytes: localPath
+          ? undefined
+          : async () => Array.from(new Uint8Array(await file.arrayBuffer())),
+      };
+    });
+    await runDropPipeline(entries);
+  };
+
   const processDroppedPaths = async (paths: string[]) => {
     if (paths.length === 0) return;
-    setIsProcessing(true);
-    setStatusMessage(null);
-
-    const installedNames: string[] = [];
-    let importedConfigsCount = 0;
-    const errors: string[] = [];
-
-    for (const filePath of paths) {
-      const fileName = filePath.split(/[\\/]/).pop() || filePath;
-      const lowerName = fileName.toLowerCase();
-
-      if (lowerName.endsWith('.json')) {
-        try {
-          const { readTextFile } = await import('@tauri-apps/plugin-fs');
-          const text = await readTextFile(filePath);
-          importedConfigsCount += applyConfigJsonText(fileName, text, errors);
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`${fileName}: ${msg}`);
-        }
-        continue;
-      }
-
-      if (lowerName.endsWith('.dll') || lowerName.endsWith('.js')) {
-        try {
-          const res = await api.installPluginFile(fileName, undefined, filePath);
-          installedNames.push(res.file_name);
-          logger.info('PluginDropzone', `Installed plugin: ${res.file_name} -> ${res.destination_path}`);
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(`${fileName}: ${msg}`);
-          logger.error('PluginDropzone', `Plugin installation failed: ${fileName}`, msg);
-        }
-      } else {
-        errors.push(unsupportedExtensionError(fileName));
-      }
-    }
-
-    finalizeDropResult(installedNames, importedConfigsCount, errors);
+    const entries: DroppedPluginDescriptor[] = paths.map((filePath) => ({
+      fileName: filePath.split(/[\\/]/).pop() || filePath,
+      localPath: filePath,
+      readText: async () => {
+        const { readTextFile } = await import('@tauri-apps/plugin-fs');
+        return readTextFile(filePath);
+      },
+    }));
+    await runDropPipeline(entries);
   };
 
   const { dropRef: nativeDropRef, isDragOver: isNativeDragOver } = usePathDropTarget({

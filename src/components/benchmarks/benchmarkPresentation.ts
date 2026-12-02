@@ -264,6 +264,12 @@ export function getScoreTextClass(score: number): string {
   return 'text-red-400';
 }
 
+export function getScoreBadgeClass(score: number): string {
+  if (score >= 88) return 'bg-emerald-500/15 text-emerald-400';
+  if (score >= 75) return 'bg-sky-500/15 text-sky-400';
+  return 'bg-amber-500/15 text-amber-400';
+}
+
 export interface MeasuredSceneStatusMap {
   [sceneId: string]: { success?: boolean } | undefined;
 }
