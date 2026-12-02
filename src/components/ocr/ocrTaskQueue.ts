@@ -1,4 +1,10 @@
 import { normalizeSearchText } from '../../shared-ui/utils/quickSearch.ts';
+import type {
+  DetectedLine,
+  MultiOcrResult,
+  OcrResultPayload,
+  TextColorProfile,
+} from '../../types/index.ts';
 
 export type OcrTaskKind = 'ocr_capture' | 'ocr_rerun' | 'translate' | 'clipboard';
 
@@ -154,4 +160,100 @@ export function isOcrStatusError(message: string): boolean {
     /^خطأ(?:\s|:|$)/.test(trimmed) ||
     trimmed.includes('خطأ:')
   );
+}
+
+export interface RunBase64OcrPipelineOptions {
+  imageBase64: string;
+  sourceLanguage: string;
+  isMultiOcr: boolean;
+  activeSingleOcrEngine: string;
+  multiEngines: string[];
+  structuredSingle?: boolean;
+  skipEmptySingleResult?: boolean;
+  startedAtMs?: number;
+  nowFn?: () => number;
+  ocrImageMulti: (img: string, lang: string, engines: string[]) => Promise<MultiOcrResult[]>;
+  ocrImageStructured: (img: string, lang: string, engine: string) => Promise<OcrResultPayload>;
+  ocrImageBase64: (img: string, lang: string, engine: string) => Promise<string>;
+  onMultiResults: (results: MultiOcrResult[]) => void;
+  onPerfOcrMs: (ocrMs: number) => void;
+  onResult: (params: {
+    recognized: string;
+    imageBase64: string;
+    ocrMs: number;
+    multiResults?: MultiOcrResult[];
+    lines?: DetectedLine[];
+    colorProfile?: TextColorProfile;
+  }) => Promise<void>;
+  onEmptyMultiResult: (ocrMs: number) => void;
+  onEmptySingleResult?: (ocrMs: number) => void;
+}
+
+/**
+ * Shared single/multi OCR runner for already-captured base64 images (re-run OCR & pasted/dropped images).
+ */
+export async function runBase64OcrPipeline(opts: RunBase64OcrPipelineOptions): Promise<void> {
+  const now = opts.nowFn ?? (() => performance.now());
+  const t0 = opts.startedAtMs ?? now();
+
+  if (opts.isMultiOcr) {
+    const results = await opts.ocrImageMulti(
+      opts.imageBase64,
+      opts.sourceLanguage,
+      opts.multiEngines
+    );
+    const ocrMs = Math.round(now() - t0);
+    opts.onMultiResults(results);
+
+    const firstSuccess = results.find((r) => r.success && r.text.trim());
+    if (firstSuccess) {
+      opts.onPerfOcrMs(ocrMs);
+      await opts.onResult({
+        recognized: firstSuccess.text,
+        imageBase64: opts.imageBase64,
+        ocrMs,
+        multiResults: results,
+      });
+    } else {
+      opts.onPerfOcrMs(ocrMs);
+      opts.onEmptyMultiResult(ocrMs);
+    }
+    return;
+  }
+
+  if (opts.structuredSingle) {
+    const ocrRes = await opts.ocrImageStructured(
+      opts.imageBase64,
+      opts.sourceLanguage,
+      opts.activeSingleOcrEngine
+    );
+    const ocrMs = Math.round(now() - t0);
+    const recognized = (ocrRes.recognized_text || '').trim();
+    opts.onPerfOcrMs(ocrMs);
+    if (!recognized && opts.skipEmptySingleResult) {
+      opts.onEmptySingleResult?.(ocrMs);
+      return;
+    }
+    await opts.onResult({
+      recognized,
+      imageBase64: opts.imageBase64,
+      ocrMs,
+      lines: ocrRes.lines,
+      colorProfile: ocrRes.color_profile,
+    });
+    return;
+  }
+
+  const recognized = await opts.ocrImageBase64(
+    opts.imageBase64,
+    opts.sourceLanguage,
+    opts.activeSingleOcrEngine
+  );
+  const ocrMs = Math.round(now() - t0);
+  opts.onPerfOcrMs(ocrMs);
+  await opts.onResult({
+    recognized,
+    imageBase64: opts.imageBase64,
+    ocrMs,
+  });
 }

@@ -103,8 +103,6 @@ import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 import {
   extractImageFilesFromTransfer,
   loadImageFilesFromPaths,
-  readImageFileAsDataUrl,
-  stripDataUrlPrefix,
 } from '../../utils/imageClipboard';
 import type { ExplainNuanceRequest } from '../../utils/chatSessions';
 
@@ -1006,6 +1004,7 @@ export const OcrView = memo(({
   const {
     handleStart,
     handleReRunOcr,
+    processPastedImageFile,
     runTranslation,
     handleTranslateClipboardNow,
     tmEnabled,
@@ -1184,56 +1183,9 @@ export const OcrView = memo(({
         return;
       }
 
-      const file = files[0];
-      setIsLoading(true);
-      setStatusMessage(
-        t('ocr.pastedImageProcessing', { name: file.name || 'clipboard.png' })
-      );
-      soundEffects.playShutterSound();
-      const t0 = performance.now();
-
-      try {
-        const dataUrl = await readImageFileAsDataUrl(file);
-        const base64Payload = stripDataUrlPrefix(dataUrl);
-        setLastCapturedImage(base64Payload);
-
-        const ocrRes = await api.ocrImageStructured(
-          base64Payload,
-          settings.translation.source_language,
-          activeSingleOcrEngine
-        );
-        const ocrMs = Math.round(performance.now() - t0);
-        const recognized = (ocrRes.recognized_text || '').trim();
-        setOcrText(recognized);
-        setPerfMetrics({ ocrMs });
-
-        if (recognized) {
-          soundEffects.playSuccessChime();
-          setStatusMessage(t('ocr.pastedImageDone'));
-          if (settings.translation.active_provider !== 'Disabled') {
-            await runTranslation(recognized, undefined, ocrRes.lines, ocrRes.color_profile);
-          }
-        } else {
-          setStatusMessage(t('ocr.pastedImageDone'));
-        }
-      } catch (err) {
-        logger.error('OCR', 'Failed to run OCR on pasted/dropped image', err);
-        soundEffects.playErrorTone();
-        setStatusMessage(t('ocr.pastedImageError', { error: String(err) }));
-      } finally {
-        setIsLoading(false);
-      }
+      await processPastedImageFile(files[0]);
     },
-    [
-      activeSingleOcrEngine,
-      runTranslation,
-      setLastCapturedImage,
-      setPerfMetrics,
-      settings.translation.active_provider,
-      settings.translation.source_language,
-      setStatusMessage,
-      t,
-    ]
+    [processPastedImageFile]
   );
 
   // Global Ctrl+V image paste handler while OCR view is visible (and Batch modal is closed)

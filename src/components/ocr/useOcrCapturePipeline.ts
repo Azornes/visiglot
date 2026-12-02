@@ -8,8 +8,10 @@ import {
 } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { api } from '../../api/tauri';
+import { logger } from '../../services/logger';
 import { translateLineSmart } from '../../services/smartLineFilter';
 import { soundEffects, readTextFromClipboard } from '../../shared-ui';
+import { readImageFileAsDataUrl, stripDataUrlPrefix } from '../../utils/imageClipboard';
 import { computeCleanupRulesFingerprint } from '../../utils/textCleanupRules';
 import {
   prepareTextForTranslation,
@@ -49,7 +51,7 @@ import type {
   TextColorProfile,
 } from '../../types';
 import type { OcrInputMode } from './OcrSourceCard';
-import type { OcrTaskKind } from './ocrTaskQueue';
+import { runBase64OcrPipeline, type OcrTaskKind } from './ocrTaskQueue';
 import type { OcrItemHistory } from './OcrView';
 
 export interface UseOcrCapturePipelineParams {
@@ -736,64 +738,146 @@ export function useOcrCapturePipeline({
     await enqueueTask('ocr_rerun', t('ocr.taskLabelRerunOcr'), async () => {
       setIsLoading(true);
       const t0 = performance.now();
-
-      if (isMultiOcr) {
-        try {
-          const activeList = resolveSelectedMultiOcrEngines(selectedMultiOcrEngines);
-          setStatusMessage(t('ocr.statusRerunningMultiOcr', { count: activeList.length }));
-          const results = await api.ocrImageMulti(
-            lastCapturedImage,
-            settings.translation.source_language,
-            activeList
-          );
-          const ocrMs = Math.round(performance.now() - t0);
-          setMultiOcrResults(results);
-
-          const firstSuccess = results.find((r) => r.success && r.text.trim());
-          if (firstSuccess) {
-            await handleOcrResult(firstSuccess.text, lastCapturedImage, ocrMs, results);
-          } else {
-            setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-            setStatusMessage(t('ocr.statusMultiOcrNoText', { ms: ocrMs }));
-          }
-        } catch (err: unknown) {
-          setStatusMessage(t('ocr.statusRerunMultiOcrError', { error: String(err) }));
-        } finally {
-          setIsLoading(false);
-        }
-        return;
-      }
+      const activeList = isMultiOcr
+        ? resolveSelectedMultiOcrEngines(selectedMultiOcrEngines)
+        : [];
+      setStatusMessage(
+        isMultiOcr
+          ? t('ocr.statusRerunningMultiOcr', { count: activeList.length })
+          : t('ocr.statusRerunningSingleOcr', {
+              engine: getOcrDisplayName(activeSingleOcrEngine),
+            })
+      );
 
       try {
-        setStatusMessage(
-          t('ocr.statusRerunningSingleOcr', { engine: getOcrDisplayName(activeSingleOcrEngine) })
-        );
-        const recognized = await api.ocrImageBase64(
-          lastCapturedImage,
-          settings.translation.source_language,
-          activeSingleOcrEngine
-        );
-        const ocrMs = Math.round(performance.now() - t0);
-        setPerfMetrics((prev) => ({ ...prev, ocrMs }));
-        await handleOcrResult(recognized, lastCapturedImage, ocrMs);
+        await runBase64OcrPipeline({
+          imageBase64: lastCapturedImage,
+          sourceLanguage: settings.translation.source_language,
+          isMultiOcr,
+          activeSingleOcrEngine,
+          multiEngines: activeList,
+          structuredSingle: false,
+          startedAtMs: t0,
+          ocrImageMulti: api.ocrImageMulti,
+          ocrImageStructured: api.ocrImageStructured,
+          ocrImageBase64: api.ocrImageBase64,
+          onMultiResults: setMultiOcrResults,
+          onPerfOcrMs: (ocrMs) => setPerfMetrics((prev) => ({ ...prev, ocrMs })),
+          onResult: async ({ recognized, imageBase64, ocrMs, multiResults }) => {
+            await handleOcrResult(recognized, imageBase64, ocrMs, multiResults);
+          },
+          onEmptyMultiResult: (ocrMs) => {
+            setStatusMessage(t('ocr.statusMultiOcrNoText', { ms: ocrMs }));
+          },
+        });
       } catch (err: unknown) {
-        setStatusMessage(t('ocr.statusRerunOcrError', { error: String(err) }));
+        setStatusMessage(
+          t(isMultiOcr ? 'ocr.statusRerunMultiOcrError' : 'ocr.statusRerunOcrError', {
+            error: String(err),
+          })
+        );
       } finally {
         setIsLoading(false);
       }
     });
   };
 
-  // Global hotkey trigger listener
   const handleStartRef = useRef(handleStart);
   const executeTranslationRef = useRef(executeTranslation);
   const runTranslationRef = useRef(runTranslation);
+  const handleOcrResultRef = useRef(handleOcrResult);
   useEffect(() => {
     handleStartRef.current = handleStart;
     executeTranslationRef.current = executeTranslation;
     runTranslationRef.current = runTranslation;
+    handleOcrResultRef.current = handleOcrResult;
   });
 
+  const processPastedImageFile = useCallback(
+    async (file: File) => {
+      const fileLabel = file.name || 'clipboard.png';
+      await enqueueTask('ocr_capture', fileLabel, async () => {
+        setIsLoading(true);
+        setStatusMessage(t('ocr.pastedImageProcessing', { name: fileLabel }));
+        soundEffects.playShutterSound();
+        const t0 = performance.now();
+
+        try {
+          const dataUrl = await readImageFileAsDataUrl(file);
+          const base64Payload = stripDataUrlPrefix(dataUrl);
+          setLastCapturedImage(base64Payload);
+
+          const activeList = isMultiOcr
+            ? resolveSelectedMultiOcrEngines(selectedMultiOcrEngines)
+            : [];
+
+          await runBase64OcrPipeline({
+            imageBase64: base64Payload,
+            sourceLanguage: settings.translation.source_language,
+            isMultiOcr,
+            activeSingleOcrEngine,
+            multiEngines: activeList,
+            structuredSingle: true,
+            skipEmptySingleResult: true,
+            startedAtMs: t0,
+            ocrImageMulti: api.ocrImageMulti,
+            ocrImageStructured: api.ocrImageStructured,
+            ocrImageBase64: api.ocrImageBase64,
+            onMultiResults: setMultiOcrResults,
+            onPerfOcrMs: (ocrMs) => setPerfMetrics((prev) => ({ ...prev, ocrMs })),
+            onResult: async ({
+              recognized,
+              imageBase64,
+              ocrMs,
+              multiResults,
+              lines,
+              colorProfile,
+            }) => {
+              await handleOcrResultRef.current(
+                recognized,
+                imageBase64,
+                ocrMs,
+                multiResults,
+                undefined,
+                lines,
+                colorProfile
+              );
+            },
+            onEmptyMultiResult: (ocrMs) => {
+              setOcrText('');
+              setStatusMessage(t('ocr.statusMultiOcrNoText', { ms: ocrMs }));
+            },
+            onEmptySingleResult: () => {
+              setOcrText('');
+              setStatusMessage(t('ocr.pastedImageDone'));
+            },
+          });
+        } catch (err: unknown) {
+          logger.error('OCR', 'Failed to run OCR on pasted/dropped image', err);
+          soundEffects.playErrorTone();
+          setStatusMessage(t('ocr.pastedImageError', { error: String(err) }));
+        } finally {
+          setIsLoading(false);
+        }
+      });
+    },
+    [
+      activeSingleOcrEngine,
+      enqueueTask,
+      isMultiOcr,
+      selectedMultiOcrEngines,
+      setIsLoading,
+      setLastCapturedImage,
+      setMultiOcrResults,
+      setOcrText,
+      setPerfMetrics,
+      setStatusMessage,
+      settings.translation.source_language,
+      t,
+    ]
+  );
+
+  // Global hotkey trigger listener
   useEffect(() => {
     let unlistenFn: (() => void) | null = null;
     listen('trigger-global-capture', () => {
@@ -903,11 +987,6 @@ export function useOcrCapturePipeline({
   }, [settings.translation, setOcrText, setStatusMessage, t]);
 
   // Stable ROI Change Detection polling loop
-  const handleOcrResultRef = useRef(handleOcrResult);
-  useEffect(() => {
-    handleOcrResultRef.current = handleOcrResult;
-  });
-
   useEffect(() => {
     if (!isWatchingRoi) return;
     if (inputMode !== 'screen') {
@@ -999,6 +1078,7 @@ export function useOcrCapturePipeline({
   return {
     handleStart,
     handleReRunOcr,
+    processPastedImageFile,
     runTranslation,
     handleTranslateClipboardNow,
     tmEnabled,
