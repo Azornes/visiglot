@@ -594,8 +594,6 @@ export function installTauriBrowserPolyfill(): void {
           };
           return status;
         }
-        case 'get_system_fonts':
-          return DEFAULT_SYSTEM_FONT_FAMILIES.map((f) => f.name);
         case 'get_system_font_families':
           return DEFAULT_SYSTEM_FONT_FAMILIES;
         case 'get_system_diagnostics': {

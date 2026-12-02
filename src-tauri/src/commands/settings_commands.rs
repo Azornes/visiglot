@@ -509,11 +509,6 @@ pub fn get_system_font_families() -> Vec<SystemFontFamily> {
     }
 }
 
-#[tauri::command]
-pub fn get_system_fonts() -> Vec<String> {
-    get_system_font_families().into_iter().map(|f| f.name).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
