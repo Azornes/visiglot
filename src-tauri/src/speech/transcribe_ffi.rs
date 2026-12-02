@@ -737,6 +737,43 @@ impl TranscribeHandle {
         None
     }
 
+    fn with_run_params<R>(
+        &self,
+        lang: &str,
+        vocabulary: &[String],
+        prompt: &str,
+        f: impl FnOnce(&transcribe_run_params) -> R,
+    ) -> R {
+        let eff_lang = self.effective_language(lang);
+        let prepared = prepare_run_inputs(
+            eff_lang.as_deref(),
+            self.meta.supports_vocabulary,
+            vocabulary,
+            self.meta.supports_context_prompt,
+            prompt,
+        );
+        let ptr_vocab: Vec<*const c_char> = prepared.c_vocab.iter().map(|s| s.as_ptr()).collect();
+
+        unsafe {
+            let mut params = std::mem::zeroed::<transcribe_run_params>();
+            (self.syms.run_params_init)(&mut params);
+            params.task = TRANSCRIBE_TASK_TRANSCRIBE;
+            params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
+            params.language = prepared
+                .c_lang
+                .as_ref()
+                .map_or(std::ptr::null(), |s| s.as_ptr());
+            if !ptr_vocab.is_empty() {
+                params.vocabulary = ptr_vocab.as_ptr();
+                params.n_vocabulary = ptr_vocab.len() as i32;
+            }
+            if let Some(ref p) = prepared.c_prompt {
+                params.prompt = p.as_ptr();
+            }
+            f(&params)
+        }
+    }
+
     pub fn run_batch(
         &mut self,
         pcm: &[f32],
@@ -748,52 +785,12 @@ impl TranscribeHandle {
             return Ok((String::new(), None));
         }
 
-        let eff_lang = self.effective_language(lang);
-        let c_lang = eff_lang
-            .as_deref()
-            .and_then(|s| CString::new(s).ok());
-        let c_vocab: Vec<CString> = if self.meta.supports_vocabulary {
-            vocabulary
-                .iter()
-                .filter_map(|w| {
-                    let t = w.trim();
-                    if t.is_empty() { None } else { CString::new(t).ok() }
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let ptr_vocab: Vec<*const c_char> = c_vocab.iter().map(|s| s.as_ptr()).collect();
-        let c_prompt = if self.meta.supports_context_prompt {
-            let trimmed = prompt.trim();
-            if trimmed.is_empty() {
-                None
-            } else {
-                CString::new(trimmed).ok()
-            }
-        } else {
-            None
-        };
-
-        unsafe {
-            let mut params = std::mem::zeroed::<transcribe_run_params>();
-            (self.syms.run_params_init)(&mut params);
-            params.task = TRANSCRIBE_TASK_TRANSCRIBE;
-            params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
-            params.language = c_lang.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-            if !ptr_vocab.is_empty() {
-                params.vocabulary = ptr_vocab.as_ptr();
-                params.n_vocabulary = ptr_vocab.len() as i32;
-            }
-            if let Some(ref p) = c_prompt {
-                params.prompt = p.as_ptr();
-            }
-
+        self.with_run_params(lang, vocabulary, prompt, |params| unsafe {
             let st = (self.syms.run)(
                 self.session,
                 pcm.as_ptr(),
                 pcm.len() as c_int,
-                &params,
+                params,
             );
             if st != TRANSCRIBE_OK {
                 return Err(format!(
@@ -810,7 +807,7 @@ impl TranscribeHandle {
                 Some(detected)
             };
             Ok((text, detected_opt))
-        }
+        })
     }
 
     pub fn stream_begin(
@@ -822,50 +819,13 @@ impl TranscribeHandle {
         if !self.meta.supports_streaming {
             return Err("Ten model nie obsługuje streamingu".to_string());
         }
-        let eff_lang = self.effective_language(lang);
-        let c_lang = eff_lang.as_deref().and_then(|s| CString::new(s).ok());
-        let c_vocab: Vec<CString> = if self.meta.supports_vocabulary {
-            vocabulary
-                .iter()
-                .filter_map(|w| {
-                    let t = w.trim();
-                    if t.is_empty() { None } else { CString::new(t).ok() }
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let ptr_vocab: Vec<*const c_char> = c_vocab.iter().map(|s| s.as_ptr()).collect();
-        let c_prompt = if self.meta.supports_context_prompt {
-            let trimmed = prompt.trim();
-            if trimmed.is_empty() {
-                None
-            } else {
-                CString::new(trimmed).ok()
-            }
-        } else {
-            None
-        };
 
-        unsafe {
-            let mut run_params = std::mem::zeroed::<transcribe_run_params>();
-            (self.syms.run_params_init)(&mut run_params);
-            run_params.task = TRANSCRIBE_TASK_TRANSCRIBE;
-            run_params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
-            run_params.language = c_lang.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-            if !ptr_vocab.is_empty() {
-                run_params.vocabulary = ptr_vocab.as_ptr();
-                run_params.n_vocabulary = ptr_vocab.len() as i32;
-            }
-            if let Some(ref p) = c_prompt {
-                run_params.prompt = p.as_ptr();
-            }
-
+        self.with_run_params(lang, vocabulary, prompt, |run_params| unsafe {
             let mut stream_params = std::mem::zeroed::<transcribe_stream_params>();
             (self.syms.stream_params_init)(&mut stream_params);
             stream_params.commit_policy = TRANSCRIBE_STREAM_COMMIT_AUTO;
 
-            let st = (self.syms.stream_begin)(self.session, &run_params, &stream_params);
+            let st = (self.syms.stream_begin)(self.session, run_params, &stream_params);
             if st != TRANSCRIBE_OK {
                 return Err(format!(
                     "transcribe_stream_begin błąd: {}",
@@ -873,7 +833,7 @@ impl TranscribeHandle {
                 ));
             }
             Ok(())
-        }
+        })
     }
 
     pub fn stream_feed(&mut self, pcm: &[f32]) -> Result<Option<(String, String)>, String> {
@@ -1352,5 +1312,71 @@ impl LangIdHandle {
             }
             Ok(None)
         }
+    }
+}
+
+struct PreparedRunInputs {
+    c_lang: Option<CString>,
+    c_vocab: Vec<CString>,
+    c_prompt: Option<CString>,
+}
+
+fn prepare_run_inputs(
+    eff_lang: Option<&str>,
+    supports_vocabulary: bool,
+    vocabulary: &[String],
+    supports_context_prompt: bool,
+    prompt: &str,
+) -> PreparedRunInputs {
+    let c_lang = eff_lang.and_then(|s| CString::new(s).ok());
+    let c_vocab = if supports_vocabulary {
+        vocabulary
+            .iter()
+            .filter_map(|w| {
+                let t = w.trim();
+                if t.is_empty() { None } else { CString::new(t).ok() }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let c_prompt = if supports_context_prompt {
+        let trimmed = prompt.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            CString::new(trimmed).ok()
+        }
+    } else {
+        None
+    };
+
+    PreparedRunInputs {
+        c_lang,
+        c_vocab,
+        c_prompt,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepare_run_inputs_filters_and_gates_vocabulary_and_prompt() {
+        let vocab = vec!["  Visiglot ".to_string(), "".to_string(), "   ".to_string(), "Tauri".to_string()];
+        let enabled = prepare_run_inputs(Some("pl"), true, &vocab, true, "  hello context  ");
+        assert_eq!(enabled.c_lang.as_ref().unwrap().to_str().unwrap(), "pl");
+        let vocab_strs: Vec<&str> = enabled.c_vocab.iter().map(|s| s.to_str().unwrap()).collect();
+        assert_eq!(vocab_strs, vec!["Visiglot", "Tauri"]);
+        assert_eq!(enabled.c_prompt.as_ref().unwrap().to_str().unwrap(), "hello context");
+
+        let gated_off = prepare_run_inputs(None, false, &vocab, false, "  hello context  ");
+        assert!(gated_off.c_lang.is_none());
+        assert!(gated_off.c_vocab.is_empty());
+        assert!(gated_off.c_prompt.is_none());
+
+        let blank_prompt = prepare_run_inputs(Some("en"), true, &[], true, "   \t\n ");
+        assert!(blank_prompt.c_prompt.is_none());
     }
 }

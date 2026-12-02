@@ -18,16 +18,15 @@ use tauri::{Emitter, Manager};
 
 use crate::config::settings::SpeechSettings;
 use crate::speech::chunking::{join_transcripts, Chunker};
-use crate::speech::transcribe_ffi::{
-    find_runtime_dll, find_silero_vad_model, SileroVadLease,
-};
+use crate::speech::transcribe_ffi::{find_runtime_dll, find_silero_vad_model};
 use crate::speech::transcribe_worker::{
-    encode_16khz_mono_wav, get_transcribe_supervisor, TranscribeSupervisor,
+    encode_16khz_mono_wav, get_transcribe_supervisor, make_vad_scorer_factory, open_vad_scorer,
+    TranscribeSupervisor,
 };
 use crate::speech::vad::{
-    frames_for_duration_ms, EarshotVad, SmoothedVad, SpeechScorer, VadFrame,
-    VoiceActivityDetector, SAMPLE_RATE, VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS,
-    VAD_ONSET_MS, VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS,
+    frames_for_duration_ms, SmoothedVad, VadFrame, VoiceActivityDetector, SAMPLE_RATE,
+    VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS, VAD_PREFILL_MS,
+    VAD_STREAMING_HANGOVER_MS,
 };
 
 const SILERO_VAD_DEFAULT_THRESHOLD: f32 = 0.30;
@@ -255,42 +254,25 @@ fn build_smoothed_vad(
         None
     };
 
-    let backend_pref = settings.vad_backend.trim().to_ascii_lowercase();
-    let want_silero = backend_pref != "earshot";
-
-    if want_silero {
-        if let (Some(dll_path), Some(model_path)) = (
+    let want_silero = !settings.vad_backend.trim().eq_ignore_ascii_case("earshot");
+    let (dll_path, silero_path) = if want_silero {
+        (
             find_runtime_dll(explicit_dir.as_deref()),
             find_silero_vad_model(explicit_dir.as_deref()),
-        ) {
-            let threshold = resolve_silero_vad_threshold(settings.vad_threshold);
-            match SileroVadLease::borrow(&dll_path, &model_path, threshold) {
-                Ok(silero) => {
-                    let frame_samples = silero.frame_samples();
-                    let smoothed = SmoothedVad::new(
-                        Box::new(silero),
-                        frames_for_duration_ms(VAD_PREFILL_MS, frame_samples),
-                        frames_for_duration_ms(hangover_ms, frame_samples),
-                        frames_for_duration_ms(
-                            if continuous_mode { 96 } else { VAD_ONSET_MS },
-                            frame_samples,
-                        ),
-                    );
-                    return (smoothed, "silero");
-                }
-                Err(err) => {
-                    log::warn!(
-                        "[NativeAudio] SileroVad init failed, falling back to EarshotVad: {err}"
-                    );
-                }
-            }
-        }
-    }
-
-    let earshot = EarshotVad::new(EARSHOT_VAD_DEFAULT_THRESHOLD);
-    let frame_samples = earshot.frame_samples();
+        )
+    } else {
+        (None, None)
+    };
+    let threshold = resolve_silero_vad_threshold(settings.vad_threshold);
+    let (scorer, backend_name) = open_vad_scorer(
+        dll_path.as_deref(),
+        silero_path.as_deref(),
+        threshold,
+        EARSHOT_VAD_DEFAULT_THRESHOLD,
+    );
+    let frame_samples = scorer.frame_samples();
     let smoothed = SmoothedVad::new(
-        Box::new(earshot),
+        scorer,
         frames_for_duration_ms(VAD_PREFILL_MS, frame_samples),
         frames_for_duration_ms(hangover_ms, frame_samples),
         frames_for_duration_ms(
@@ -298,7 +280,7 @@ fn build_smoothed_vad(
             frame_samples,
         ),
     );
-    (smoothed, "earshot")
+    (smoothed, backend_name)
 }
 
 struct LiveFinalizeResult {
@@ -974,22 +956,58 @@ impl NativeAudioManager {
             let mark = supervisor.cancel_mark();
 
             std::thread::spawn(move || {
-                let dll_for_vad = dll_path.clone();
-                let silero_for_vad = silero_path.clone();
-                let mut chunker = Chunker::new(Box::new(move || {
-                    if let Some(sp) = silero_for_vad.as_deref()
-                        && let Ok(vad) = SileroVadLease::borrow(&dll_for_vad, sp, vad_threshold)
-                    {
-                        return Ok(Box::new(vad) as Box<dyn SpeechScorer>);
-                    }
-                    Ok(Box::new(EarshotVad::new(EARSHOT_VAD_DEFAULT_THRESHOLD))
-                        as Box<dyn SpeechScorer>)
-                }));
+                let mut chunker = Chunker::new(make_vad_scorer_factory(
+                    Some(dll_path.clone()),
+                    silero_path.clone(),
+                    vad_threshold,
+                    EARSHOT_VAD_DEFAULT_THRESHOLD,
+                ));
 
                 let mut parts: Vec<String> = Vec::new();
                 let mut decoded_while_recording = 0usize;
                 let mut any_vocab_prompted = false;
                 let mut resolved_lang: Option<String> = None;
+
+                let mut process_chunk = |chunk: Vec<f32>, emit_stream: bool| -> Result<(), String> {
+                    let eff_lang = resolved_lang.get_or_insert_with(|| {
+                        supervisor.resolve_effective_language(
+                            explicit_dir.as_deref(),
+                            silero_path.as_deref(),
+                            Some(&caps),
+                            &chunk,
+                            &lang_owned,
+                            &preferred_languages,
+                        )
+                    });
+                    let res = supervisor.transcribe_chunk_with_device_and_mark(
+                        &dll_path,
+                        &model_path,
+                        &chunk,
+                        eff_lang,
+                        force_cpu,
+                        device_index,
+                        &custom_words,
+                        &prompt,
+                        mark,
+                    )?;
+                    any_vocab_prompted |= res.vocabulary_prompted;
+                    if !res.text.trim().is_empty() {
+                        parts.push(res.text);
+                        if emit_stream {
+                            let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
+                            let committed = join_transcripts(&refs);
+                            let _ = app_clone.emit(
+                                "native-stt-stream-text",
+                                NativeStreamTextEvent {
+                                    committed: committed.clone(),
+                                    tentative: String::new(),
+                                    text: committed,
+                                },
+                            );
+                        }
+                    }
+                    Ok(())
+                };
 
                 while let Ok(frame) = rx.recv() {
                     if supervisor.is_cancelled_since(mark) {
@@ -997,49 +1015,11 @@ impl NativeAudioManager {
                         return;
                     }
                     for chunk in chunker.push(frame) {
-                        let eff_lang = resolved_lang.get_or_insert_with(|| {
-                            supervisor.resolve_effective_language(
-                                explicit_dir.as_deref(),
-                                silero_path.as_deref(),
-                                Some(&caps),
-                                &chunk,
-                                &lang_owned,
-                                &preferred_languages,
-                            )
-                        });
-                        match supervisor.transcribe_chunk_with_device_and_mark(
-                            &dll_path,
-                            &model_path,
-                            &chunk,
-                            eff_lang,
-                            force_cpu,
-                            device_index,
-                            &custom_words,
-                            &prompt,
-                            mark,
-                        ) {
-                            Ok(res) => {
-                                decoded_while_recording += 1;
-                                any_vocab_prompted |= res.vocabulary_prompted;
-                                if !res.text.trim().is_empty() {
-                                    parts.push(res.text);
-                                    let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
-                                    let committed = join_transcripts(&refs);
-                                    let _ = app_clone.emit(
-                                        "native-stt-stream-text",
-                                        NativeStreamTextEvent {
-                                            committed: committed.clone(),
-                                            tentative: String::new(),
-                                            text: committed,
-                                        },
-                                    );
-                                }
-                            }
-                            Err(err) => {
-                                let _ = res_tx.send(Err(err));
-                                return;
-                            }
+                        if let Err(err) = process_chunk(chunk, true) {
+                            let _ = res_tx.send(Err(err));
+                            return;
                         }
+                        decoded_while_recording += 1;
                     }
                 }
 
@@ -1051,37 +1031,9 @@ impl NativeAudioManager {
                 }
 
                 for chunk in chunker.finish() {
-                    let eff_lang = resolved_lang.get_or_insert_with(|| {
-                        supervisor.resolve_effective_language(
-                            explicit_dir.as_deref(),
-                            silero_path.as_deref(),
-                            Some(&caps),
-                            &chunk,
-                            &lang_owned,
-                            &preferred_languages,
-                        )
-                    });
-                    match supervisor.transcribe_chunk_with_device_and_mark(
-                        &dll_path,
-                        &model_path,
-                        &chunk,
-                        eff_lang,
-                        force_cpu,
-                        device_index,
-                        &custom_words,
-                        &prompt,
-                        mark,
-                    ) {
-                        Ok(res) => {
-                            any_vocab_prompted |= res.vocabulary_prompted;
-                            if !res.text.trim().is_empty() {
-                                parts.push(res.text);
-                            }
-                        }
-                        Err(err) => {
-                            let _ = res_tx.send(Err(err));
-                            return;
-                        }
+                    if let Err(err) = process_chunk(chunk, false) {
+                        let _ = res_tx.send(Err(err));
+                        return;
                     }
                 }
 
@@ -1419,5 +1371,23 @@ impl NativeAudioManager {
             log::debug!("[NativeAudio] Cancel cleanup note: {e}");
         }
         get_transcribe_supervisor().cancel();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_smoothed_vad_respects_earshot_and_falls_back_without_dll() {
+        let mut settings = SpeechSettings::default();
+        settings.local_asr_models_dir = "__nonexistent_speech_dir_for_test__".to_string();
+        settings.vad_backend = "earshot".to_string();
+        let (_vad_earshot, label_earshot) = build_smoothed_vad(&settings, 250, false);
+        assert_eq!(label_earshot, "earshot");
+
+        settings.vad_backend = "silero".to_string();
+        let (_vad_fallback, label_fallback) = build_smoothed_vad(&settings, 250, true);
+        assert_eq!(label_fallback, "earshot");
     }
 }
