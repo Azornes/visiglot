@@ -15,6 +15,7 @@ import {
   prepareTextForTranslation,
   finalizeTranslatedText,
   executeConfiguredTranslation,
+  splitNonEmptyLines,
 } from '../../utils/translationTextPipeline';
 import { createCompressedThumbnailDataUrl } from '../../utils/persistentStore';
 import {
@@ -220,10 +221,7 @@ export function useOcrCapturePipeline({
   ) => {
     if (!settings.translation.game_mode) return;
 
-    const transLines = translated
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
+    const transLines = splitNonEmptyLines(translated);
     let enrichedLines = linesToUse;
     if (linesToUse && linesToUse.length > 1) {
       if (transLines.length === linesToUse.length) {

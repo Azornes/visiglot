@@ -38,6 +38,8 @@ import {
 import {
   executeConfiguredTranslation,
   prepareTextForTranslation,
+  resolveLineTranslation,
+  splitNonEmptyLines,
 } from '../../utils/translationTextPipeline';
 import {
   buildComicArchiveFilename,
@@ -102,16 +104,18 @@ async function renderInpaintedCanvasDataUrl(
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-        const transLines = translatedText
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean);
+        const transLines = splitNonEmptyLines(translatedText);
 
         if (lines && lines.length > 0) {
           lines.forEach((line, idx) => {
-            const lineTrans = preferEditedText
-              ? transLines[idx] || (lines.length === 1 ? translatedText : line.translated_text || line.text)
-              : line.translated_text || transLines[idx] || (lines.length === 1 ? translatedText : line.text);
+            const lineTrans = resolveLineTranslation(
+              line,
+              idx,
+              lines.length,
+              translatedText,
+              transLines,
+              { preferSplitOverLineField: preferEditedText }
+            );
             if (!lineTrans.trim()) return;
             const pad = 4;
             const rx = Math.max(0, line.x - pad);

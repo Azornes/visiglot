@@ -10,6 +10,8 @@ import {
   prepareTextForTranslation,
   finalizeTranslatedText,
   executeConfiguredTranslation,
+  splitNonEmptyLines,
+  resolveLineTranslation,
 } from './translationTextPipeline.ts';
 
 test('prepareTextForTranslation applies enabled pre-cleanup rules and falls back to raw text when emptied', () => {
@@ -253,4 +255,44 @@ test('executeConfiguredTranslation unifies pre-cleanup, glossary shielding/resto
   });
   assert.equal(llmPayload, 'Collect Spirit Qi!!');
   assert.equal(llmResult, 'Zbierz Duchowa Qi!');
+});
+
+test('splitNonEmptyLines and resolveLineTranslation handle single-line, multi-line, edited override, and fallbacks', () => {
+  assert.deepEqual(splitNonEmptyLines(''), []);
+  assert.deepEqual(splitNonEmptyLines('  Alpha \r\n\n Beta  \n'), ['Alpha', 'Beta']);
+
+  // Single line in HUD mode preserves empty full text
+  const singleLine = { text: 'Original', translated_text: '' };
+  assert.equal(
+    resolveLineTranslation(singleLine, 0, 1, '', [], { singleLineUsesFullText: true }),
+    ''
+  );
+  assert.equal(
+    resolveLineTranslation(singleLine, 0, 1, 'Translated single', ['Translated single'], {
+      singleLineUsesFullText: true,
+    }),
+    'Translated single'
+  );
+
+  // Batch modal preferEditedText=true prefers split line over existing translated_text
+  const lineWithOld = { text: 'Src1', translated_text: 'Old1' };
+  const edited = splitNonEmptyLines('New1\nNew2');
+  assert.equal(
+    resolveLineTranslation(lineWithOld, 0, 2, 'New1\nNew2', edited, {
+      preferSplitOverLineField: true,
+    }),
+    'New1'
+  );
+
+  // When preferSplitOverLineField is false, existing translated_text takes priority
+  assert.equal(
+    resolveLineTranslation(lineWithOld, 0, 2, 'New1\nNew2', edited),
+    'Old1'
+  );
+
+  // Missing split index falls back to line.text
+  assert.equal(
+    resolveLineTranslation({ text: 'Src3' }, 2, 3, 'New1\nNew2', edited),
+    'Src3'
+  );
 });

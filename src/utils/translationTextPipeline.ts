@@ -129,3 +129,53 @@ export async function executeConfiguredTranslation(
     cleanupRules: options.cleanupRules,
   });
 }
+
+export interface ResolveLineTranslationOptions {
+  /** Prefer indexed lines split from the full translated block over `line.translated_text`. */
+  preferSplitOverLineField?: boolean;
+  /** For a single detected line, prefer `fullTranslatedText` verbatim over `splitLines[0]`. */
+  singleLineUsesFullText?: boolean;
+}
+
+/**
+ * Splits a multi-line translated string into trimmed non-empty lines.
+ */
+export function splitNonEmptyLines(text: string): string[] {
+  if (!text) return [];
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Resolves the translated text for a specific OCR detected line from pre-populated line data,
+ * split line array, or single-line full text fallback.
+ */
+export function resolveLineTranslation(
+  line: { text: string; translated_text?: string },
+  index: number,
+  totalLines: number,
+  fullTranslatedText: string,
+  splitLines: readonly string[],
+  options: ResolveLineTranslationOptions = {}
+): string {
+  const { preferSplitOverLineField = false, singleLineUsesFullText = false } = options;
+
+  if (preferSplitOverLineField) {
+    return (
+      splitLines[index] ||
+      (totalLines === 1 ? fullTranslatedText : line.translated_text || line.text)
+    );
+  }
+
+  if (line.translated_text) {
+    return line.translated_text;
+  }
+
+  if (singleLineUsesFullText && totalLines === 1) {
+    return fullTranslatedText;
+  }
+
+  return splitLines[index] || (totalLines === 1 ? fullTranslatedText : line.text);
+}
