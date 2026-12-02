@@ -124,6 +124,81 @@ fn resolve_used_speech_model_label(
     speech.whisper_model_tier.clone()
 }
 
+struct SettingsRestoreGuard<'a> {
+    settings_manager: &'a SettingsManager,
+    original: Option<crate::config::AppSettings>,
+}
+
+impl Drop for SettingsRestoreGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(orig) = self.original.take() {
+            let _ = self.settings_manager.save(orig);
+        }
+    }
+}
+
+struct ManagedTranscriptionCtx<'a> {
+    app_handle: &'a AppHandle,
+    settings_manager: &'a Arc<SettingsManager>,
+    audiocpp_state: &'a AudioCppState,
+    hk_mgr: &'a DictationHotkeyManager,
+}
+
+async fn execute_managed_transcription(
+    ctx: ManagedTranscriptionCtx<'_>,
+    audio_bytes: &[u8],
+    format: &str,
+    lang: &str,
+    provider: Option<&str>,
+) -> Result<String, String> {
+    crate::tray::set_tray_phase(ctx.app_handle, crate::tray::TrayPhase::Transcribing);
+    ctx.hk_mgr.set_processing_busy(true);
+    let manager = SpeechManager::new(ctx.settings_manager.clone())
+        .with_runtime_states(Some(ctx.audiocpp_state.clone()));
+    let res = manager.transcribe(audio_bytes, format, lang, provider).await;
+    ctx.hk_mgr.set_processing_busy(false);
+    crate::tray::set_tray_phase(ctx.app_handle, crate::tray::TrayPhase::Idle);
+    res
+}
+
+struct TranscriptionHistoryInput<'a> {
+    stored_bytes: Option<&'a [u8]>,
+    source_bytes: &'a [u8],
+    format: &'a str,
+    source_path: Option<String>,
+    lang: &'a str,
+    provider: Option<String>,
+    text: &'a str,
+}
+
+fn record_transcription_if_nonempty(
+    app_handle: &AppHandle,
+    settings_manager: &SettingsManager,
+    rec_mgr: &SpeechRecordingsManager,
+    input: TranscriptionHistoryInput<'_>,
+) {
+    if input.text.trim().is_empty() {
+        return;
+    }
+    let speech = settings_manager.get().speech;
+    let used_provider = input.provider.unwrap_or_else(|| speech.active_provider.clone());
+    let used_model = resolve_used_speech_model_label(&speech, &used_provider);
+    let duration_ms = wav_duration_ms(input.source_bytes);
+    let _ = rec_mgr.record_entry(
+        input.stored_bytes,
+        input.format,
+        input.source_path,
+        duration_ms,
+        &used_provider,
+        &used_model,
+        input.lang,
+        input.text,
+        speech.save_recordings_history,
+        &speech.recording_retention,
+    );
+    crate::tray::refresh_tray(app_handle);
+}
+
 #[tauri::command]
 pub async fn transcribe_audio(
     audio_base64: String,
@@ -142,36 +217,35 @@ pub async fn transcribe_audio(
         return Err("Przesłane dane audio są puste".to_string());
     }
 
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
-    hk_mgr.set_processing_busy(true);
-    let manager = SpeechManager::new(settings_manager.inner().clone())
-        .with_runtime_states(Some(audiocpp_state.inner().clone()));
-    let res = manager
-        .transcribe(&audio_bytes, &format, &lang, provider.as_deref())
-        .await;
-    hk_mgr.set_processing_busy(false);
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
+    let res = execute_managed_transcription(
+        ManagedTranscriptionCtx {
+            app_handle: &app_handle,
+            settings_manager: settings_manager.inner(),
+            audiocpp_state: audiocpp_state.inner(),
+            hk_mgr: hk_mgr.inner(),
+        },
+        &audio_bytes,
+        &format,
+        &lang,
+        provider.as_deref(),
+    )
+    .await;
 
-    if let Ok(ref text) = res
-        && !text.trim().is_empty()
-    {
-        let speech = settings_manager.get().speech;
-        let used_provider = provider.unwrap_or_else(|| speech.active_provider.clone());
-        let used_model = resolve_used_speech_model_label(&speech, &used_provider);
-        let duration_ms = wav_duration_ms(&audio_bytes);
-        let _ = rec_mgr.record_entry(
-            Some(&audio_bytes),
-            &format,
-            None,
-            duration_ms,
-            &used_provider,
-            &used_model,
-            &lang,
-            text,
-            speech.save_recordings_history,
-            &speech.recording_retention,
+    if let Ok(ref text) = res {
+        record_transcription_if_nonempty(
+            &app_handle,
+            settings_manager.inner(),
+            rec_mgr.inner(),
+            TranscriptionHistoryInput {
+                stored_bytes: Some(&audio_bytes),
+                source_bytes: &audio_bytes,
+                format: &format,
+                source_path: None,
+                lang: &lang,
+                provider,
+                text,
+            },
         );
-        crate::tray::refresh_tray(&app_handle);
     }
 
     res
@@ -458,36 +532,35 @@ pub async fn transcribe_audio_file(
         .unwrap_or("wav")
         .to_ascii_lowercase();
 
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
-    hk_mgr.set_processing_busy(true);
-    let manager = SpeechManager::new(settings_manager.inner().clone())
-        .with_runtime_states(Some(audiocpp_state.inner().clone()));
-    let res = manager
-        .transcribe(&audio_bytes, &format_hint, &lang, provider.as_deref())
-        .await;
-    hk_mgr.set_processing_busy(false);
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
+    let res = execute_managed_transcription(
+        ManagedTranscriptionCtx {
+            app_handle: &app_handle,
+            settings_manager: settings_manager.inner(),
+            audiocpp_state: audiocpp_state.inner(),
+            hk_mgr: hk_mgr.inner(),
+        },
+        &audio_bytes,
+        &format_hint,
+        &lang,
+        provider.as_deref(),
+    )
+    .await;
 
-    if let Ok(ref text) = res
-        && !text.trim().is_empty()
-    {
-        let speech = settings_manager.get().speech;
-        let used_provider = provider.unwrap_or_else(|| speech.active_provider.clone());
-        let used_model = resolve_used_speech_model_label(&speech, &used_provider);
-        let duration_ms = wav_duration_ms(&audio_bytes);
-        let _ = rec_mgr.record_entry(
-            None,
-            &format_hint,
-            Some(trimmed.to_string()),
-            duration_ms,
-            &used_provider,
-            &used_model,
-            &lang,
-            text,
-            speech.save_recordings_history,
-            &speech.recording_retention,
+    if let Ok(ref text) = res {
+        record_transcription_if_nonempty(
+            &app_handle,
+            settings_manager.inner(),
+            rec_mgr.inner(),
+            TranscriptionHistoryInput {
+                stored_bytes: None,
+                source_bytes: &audio_bytes,
+                format: &format_hint,
+                source_path: Some(trimmed.to_string()),
+                lang: &lang,
+                provider,
+                text,
+            },
         );
-        crate::tray::refresh_tray(&app_handle);
     }
 
     res
@@ -584,17 +657,7 @@ pub fn get_speech_recording_audio(
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Result<String, String> {
     let (bytes, ext) = rec_mgr.read_audio_bytes(&id)?;
-    let mime = match ext.as_str() {
-        "mp3" => "audio/mpeg",
-        "m4a" | "aac" => "audio/mp4",
-        "ogg" | "oga" => "audio/ogg",
-        "opus" => "audio/opus",
-        "flac" => "audio/flac",
-        "webm" => "audio/webm",
-        _ => "audio/wav",
-    };
-    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(format!("data:{mime};base64,{encoded}"))
+    Ok(crate::audio::encode_audio_data_url(&bytes, &ext, "audio/wav"))
 }
 
 #[tauri::command]
@@ -624,23 +687,31 @@ pub async fn retranscribe_speech_recording(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| orig_settings.speech.active_provider.clone());
 
-    if model_override.is_some() {
+    let _restore_guard = if model_override.is_some() {
         let _ = settings_manager.save(override_settings.clone());
-    }
+        Some(SettingsRestoreGuard {
+            settings_manager: settings_manager.inner(),
+            original: Some(orig_settings),
+        })
+    } else {
+        None
+    };
 
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
-    hk_mgr.set_processing_busy(true);
-    let manager = SpeechManager::new(settings_manager.inner().clone())
-        .with_runtime_states(Some(audiocpp_state.inner().clone()));
-    let res = manager
-        .transcribe(&bytes, &ext, &effective_lang, Some(&effective_provider))
-        .await;
-    hk_mgr.set_processing_busy(false);
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
+    let res = execute_managed_transcription(
+        ManagedTranscriptionCtx {
+            app_handle: &app_handle,
+            settings_manager: settings_manager.inner(),
+            audiocpp_state: audiocpp_state.inner(),
+            hk_mgr: hk_mgr.inner(),
+        },
+        &bytes,
+        &ext,
+        &effective_lang,
+        Some(&effective_provider),
+    )
+    .await;
 
-    if model_override.is_some() {
-        let _ = settings_manager.save(orig_settings);
-    }
+    drop(_restore_guard);
 
     let text = res?;
     let used_model = model_override
@@ -677,26 +748,61 @@ pub fn clear_speech_recordings(
 
 #[tauri::command]
 pub fn read_audio_cue_data_url(file_path: String) -> Result<String, String> {
-    let trimmed = file_path.trim();
-    if trimmed.is_empty() {
-        return Err("Ścieżka pliku dźwiękowego jest pusta".to_string());
+    const MAX_CUE_BYTES: u64 = 10 * 1024 * 1024;
+    crate::audio::read_audio_file_data_url(
+        &file_path,
+        MAX_CUE_BYTES,
+        "audio/wav",
+        "Ścieżka pliku dźwiękowego jest pusta",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{read_audio_cue_data_url, SettingsRestoreGuard};
+    use crate::config::SettingsManager;
+
+    #[test]
+    fn settings_restore_guard_restores_original_on_drop() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = SettingsManager::new(dir.path().to_path_buf());
+        let mut orig = mgr.get();
+        orig.speech.runtime_model = "base".to_string();
+        mgr.save(orig.clone()).unwrap();
+
+        let mut modified = orig.clone();
+        modified.speech.runtime_model = "large-v3".to_string();
+        mgr.save(modified).unwrap();
+
+        {
+            let _guard = SettingsRestoreGuard {
+                settings_manager: &mgr,
+                original: Some(orig),
+            };
+            assert_eq!(mgr.get().speech.runtime_model, "large-v3");
+        }
+
+        assert_eq!(mgr.get().speech.runtime_model, "base");
     }
-    let path = PathBuf::from(trimmed);
-    let meta = std::fs::metadata(&path).map_err(|e| format!("Nie można odczytać pliku: {e}"))?;
-    if !meta.is_file() || meta.len() > 10 * 1024 * 1024 {
-        return Err("Plik dźwiękowy jest nieprawidłowy lub przekracza 10 MB".to_string());
+
+    #[test]
+    fn read_audio_cue_data_url_validates_and_maps_mimes() {
+        assert!(read_audio_cue_data_url("  ".to_string()).is_err());
+
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.wav");
+        assert!(read_audio_cue_data_url(missing.to_string_lossy().to_string()).is_err());
+
+        for (name, expected_mime) in [
+            ("cue.mp3", "audio/mpeg"),
+            ("cue.OGG", "audio/ogg"),
+            ("cue.wav", "audio/wav"),
+            ("cue.unknown", "audio/wav"),
+        ] {
+            let p = dir.path().join(name);
+            std::fs::write(&p, b"AB").unwrap();
+            let url = read_audio_cue_data_url(p.to_string_lossy().to_string()).unwrap();
+            assert_eq!(url, format!("data:{expected_mime};base64,QUI="));
+        }
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("Błąd odczytu pliku: {e}"))?;
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("wav")
-        .to_ascii_lowercase();
-    let mime = match ext.as_str() {
-        "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
-        _ => "audio/wav",
-    };
-    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(format!("data:{mime};base64,{encoded}"))
 }

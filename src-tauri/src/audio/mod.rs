@@ -281,9 +281,69 @@ pub(crate) fn trim_leading_trailing_silence(path: &Path) -> Result<(), Box<dyn E
     Ok(())
 }
 
+/// Maps an audio file extension (case-insensitive) to a browser-playable MIME type,
+/// falling back to `default_mime` when the extension is missing or unrecognized.
+pub(crate) fn audio_mime_for_ext(ext: &str, default_mime: &'static str) -> &'static str {
+    match ext
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/opus",
+        "flac" => "audio/flac",
+        "m4a" | "aac" => "audio/mp4",
+        "webm" => "audio/webm",
+        _ => default_mime,
+    }
+}
+
+/// Encodes raw audio bytes into a `data:<mime>;base64,...` URL using the resolved MIME type.
+pub(crate) fn encode_audio_data_url(bytes: &[u8], ext: &str, default_mime: &'static str) -> String {
+    use base64::Engine;
+    let mime = audio_mime_for_ext(ext, default_mime);
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    format!("data:{mime};base64,{encoded}")
+}
+
+/// Validates and reads a local audio file up to `max_bytes`, returning its Base64 data URL.
+pub(crate) fn read_audio_file_data_url(
+    raw_path: &str,
+    max_bytes: u64,
+    default_mime: &'static str,
+    empty_err: &str,
+) -> Result<String, String> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err(empty_err.to_string());
+    }
+    let file_path = Path::new(trimmed);
+    let meta = std::fs::metadata(file_path)
+        .map_err(|e| format!("Audio file unavailable ({}): {e}", file_path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("Path is not a file: {}", file_path.display()));
+    }
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "Audio file exceeds {} MB playback limit",
+            max_bytes / (1024 * 1024)
+        ));
+    }
+    let bytes = std::fs::read(file_path)
+        .map_err(|e| format!("Failed reading audio file ({}): {e}", file_path.display()))?;
+    let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    Ok(encode_audio_data_url(&bytes, ext, default_mime))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{encode_pcm_s16le_wav_bytes, read_pcm_s16le_wav, write_pcm_s16le_wav};
+    use super::{
+        audio_mime_for_ext, encode_audio_data_url, encode_pcm_s16le_wav_bytes,
+        read_audio_file_data_url, read_pcm_s16le_wav, write_pcm_s16le_wav,
+    };
 
     #[test]
     fn parses_and_roundtrips_pcm_s16le_wav() {
@@ -300,5 +360,30 @@ mod tests {
         let (pcm2, sr2) = read_pcm_s16le_wav(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(sr2, sample_rate);
         assert_eq!(pcm2, test_pcm);
+    }
+
+    #[test]
+    fn encodes_audio_data_urls_and_enforces_size_limit() {
+        assert_eq!(audio_mime_for_ext(".OGA", "audio/wav"), "audio/ogg");
+        assert_eq!(audio_mime_for_ext("opus", "audio/mpeg"), "audio/opus");
+        assert_eq!(audio_mime_for_ext("bin", "audio/mpeg"), "audio/mpeg");
+        assert_eq!(audio_mime_for_ext("bin", "audio/wav"), "audio/wav");
+
+        assert_eq!(
+            encode_audio_data_url(b"AB", "aac", "audio/wav"),
+            "data:audio/mp4;base64,QUI="
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("big.wav");
+        std::fs::write(&file, [1u8; 32]).unwrap();
+        let err = read_audio_file_data_url(
+            &file.to_string_lossy(),
+            16,
+            "audio/wav",
+            "empty",
+        )
+        .unwrap_err();
+        assert!(err.contains("playback limit"));
     }
 }
