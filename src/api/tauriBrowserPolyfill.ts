@@ -15,6 +15,7 @@ import {
   BUNDLED_DYNAMIC_OCR_META,
   BUNDLED_DYNAMIC_TRANSLATORS_META,
 } from '../services/bundledDynamicMeta.ts';
+import { bytesToBase64, encodePcm16MonoWavBuffer } from '../utils/wavCodec.ts';
 
 const BROWSER_SETTINGS_KEY = 'visiglot_browser_settings_v1';
 
@@ -841,29 +842,9 @@ export function installTauriBrowserPolyfill(): void {
           const sampleRate = 22050;
           const durationSec = Math.max(0.4, Math.min(3.0, text.length * 0.055));
           const numSamples = Math.floor(sampleRate * durationSec);
-          const dataSize = numSamples * 2;
-          const buf = new ArrayBuffer(44 + dataSize);
-          const view = new DataView(buf);
-          const writeStr = (off: number, s: string) => {
-            for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
-          };
-          writeStr(0, 'RIFF');
-          view.setUint32(4, 36 + dataSize, true);
-          writeStr(8, 'WAVEfmt ');
-          view.setUint32(16, 16, true);
-          view.setUint16(20, 1, true);
-          view.setUint16(22, 1, true);
-          view.setUint32(24, sampleRate, true);
-          view.setUint32(28, sampleRate * 2, true);
-          view.setUint16(32, 2, true);
-          view.setUint16(34, 16, true);
-          writeStr(36, 'data');
-          view.setUint32(40, dataSize, true);
-          const bytes = new Uint8Array(buf);
-          let bin = '';
-          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          const buf = encodePcm16MonoWavBuffer(new Int16Array(numSamples), sampleRate);
           return {
-            audio_base64: btoa(bin),
+            audio_base64: bytesToBase64(new Uint8Array(buf)),
             format: 'wav',
             sample_rate: sampleRate,
             channels: 1,

@@ -8,6 +8,7 @@ import type { HybridCropEvaluation } from './benchmarkMetrics.ts';
 import { levenshteinDistance } from './benchmark/pureMetrics.ts';
 import { classifyBenchmarkError } from './benchmark/benchmarkErrorClassifier.ts';
 import { parseHexRgba } from '../layoutSolver.ts';
+import { bytesToBase64, encodePcm16MonoWavBuffer } from '../utils/wavCodec.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Real Process RAM & CPU Telemetry (Point 1)
@@ -378,14 +379,6 @@ export const TTS_BENCHMARK_PROMPTS: TtsBenchmarkPrompt[] = [
   },
 ];
 
-function encodeBytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return typeof btoa === 'function' ? btoa(binary) : '';
-}
-
 /**
  * Generates a valid, deterministic 16-bit PCM mono RIFF/WAVE audio payload (base64)
  * with harmonic voice-band modulation so STT pipelines (`transcribe_audio`) can benchmark
@@ -400,32 +393,7 @@ export function synthesizeBenchmarkWavBase64(opts?: {
   const durationSec = Math.max(0.2, Math.min(4.0, opts?.durationSec ?? 0.6));
   const freqHz = opts?.freqHz ?? 440;
   const numSamples = Math.max(160, Math.floor(sampleRate * durationSec));
-  const dataBytes = numSamples * 2;
-  const totalBytes = 44 + dataBytes;
-
-  const buffer = new ArrayBuffer(totalBytes);
-  const view = new DataView(buffer);
-
-  const writeAscii = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
-  };
-
-  // RIFF/WAVE header (44 bytes)
-  writeAscii(0, 'RIFF');
-  view.setUint32(4, totalBytes - 8, true);
-  writeAscii(8, 'WAVE');
-  writeAscii(12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // AudioFormat = 1 (PCM)
-  view.setUint16(22, 1, true); // NumChannels = 1 (Mono)
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true); // ByteRate
-  view.setUint16(32, 2, true); // BlockAlign
-  view.setUint16(34, 16, true); // BitsPerSample = 16
-  writeAscii(36, 'data');
-  view.setUint32(40, dataBytes, true);
+  const pcmSamples = new Int16Array(numSamples);
 
   for (let i = 0; i < numSamples; i++) {
     const t = i / sampleRate;
@@ -433,11 +401,10 @@ export function synthesizeBenchmarkWavBase64(opts?: {
     const wave =
       0.65 * Math.sin(2 * Math.PI * freqHz * t) +
       0.25 * Math.sin(2 * Math.PI * (freqHz * 1.5) * t);
-    const pcm16 = Math.max(-32767, Math.min(32767, Math.round(wave * envelope * 14000)));
-    view.setInt16(44 + i * 2, pcm16, true);
+    pcmSamples[i] = Math.max(-32767, Math.min(32767, Math.round(wave * envelope * 14000)));
   }
 
-  return encodeBytesToBase64(new Uint8Array(buffer));
+  return bytesToBase64(new Uint8Array(encodePcm16MonoWavBuffer(pcmSamples, sampleRate)));
 }
 
 export function computeSpeechWerPct(recognized: string, reference: string): number {
