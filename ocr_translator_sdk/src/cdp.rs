@@ -67,6 +67,15 @@ pub async fn wait_for_cdp_port(port: u16, timeout: Duration, poll_interval: Dura
     false
 }
 
+/// Wyciąga wartość zwrotną `Runtime.evaluate` z obiektu `result` odpowiedzi CDP.
+pub fn parse_cdp_eval_value(res: &Value) -> Value {
+    res.get("result")
+        .and_then(|r| r.get("value"))
+        .or_else(|| res.get("value"))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
 /// Ewaluuje kod JavaScript na stronie przez protokół CDP WebSocket.
 pub async fn evaluate_js(ws_url: &str, js_code: &str, timeout: Duration) -> Result<Value, String> {
     let (mut ws_stream, _) = connect_async(ws_url)
@@ -106,12 +115,7 @@ pub async fn evaluate_js(ws_url: &str, js_code: &str, timeout: Duration) -> Resu
                             if let Some(exc) = res.get("exceptionDetails") {
                                 return Err(format!("Wyjątek JS: {}", exc));
                             }
-                            let val = res
-                                .get("result")
-                                .and_then(|r| r.get("value"))
-                                .or_else(|| res.get("value"))
-                                .cloned()
-                                .unwrap_or(Value::Null);
+                            let val = parse_cdp_eval_value(&res);
                             return Ok(val);
                         }
                         return Ok(Value::Null);
@@ -238,10 +242,11 @@ where
             && let Ok(targets) = resp.json::<Vec<CdpTarget>>().await
         {
             for target in &targets {
-                if target.target_type == "page" && filter(&target.url) {
-                    if let Some(ws) = &target.websocket_debugger_url {
-                        return Ok(ws.clone());
-                    }
+                if target.target_type == "page"
+                    && filter(&target.url)
+                    && let Some(ws) = &target.websocket_debugger_url
+                {
+                    return Ok(ws.clone());
                 }
             }
         }
@@ -253,15 +258,75 @@ where
         && let Ok(targets) = resp.json::<Vec<CdpTarget>>().await
     {
         for target in targets {
-            if target.target_type == "page" && (target.url.starts_with("http") || target.url.starts_with("data:")) {
-                if let Some(ws) = target.websocket_debugger_url {
-                    return Ok(ws);
-                }
+            if target.target_type == "page"
+                && (target.url.starts_with("http") || target.url.starts_with("data:"))
+                && let Some(ws) = target.websocket_debugger_url
+            {
+                return Ok(ws);
             }
         }
     }
 
     Err(format!("Błąd: brak aktywnej karty z debuggerem na porcie {}", port))
+}
+
+/// Znajduje pasującą kartę CDP (opcjonalnie ją aktywując) albo otwiera nową z `target_url` i zwraca jej WebSocket URL.
+pub async fn get_or_create_tab_ws<F>(
+    port: u16,
+    target_url: &str,
+    activate_existing: bool,
+    matcher: F,
+) -> Result<String, String>
+where
+    F: Fn(&str) -> bool,
+{
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let list_url = format!("http://127.0.0.1:{}/json/list", port);
+    let resp = client
+        .get(&list_url)
+        .send()
+        .await
+        .map_err(|e| format!("Błąd odczytu listy kart z portu {}: {}", port, e))?;
+
+    let targets: Vec<CdpTarget> = resp
+        .json()
+        .await
+        .map_err(|e| format!("Błąd parsowania JSON kart: {}", e))?;
+
+    for target in &targets {
+        if target.target_type == "page"
+            && matcher(&target.url)
+            && let Some(ws) = &target.websocket_debugger_url
+        {
+            if activate_existing {
+                let act_url = format!("http://127.0.0.1:{}/json/activate/{}", port, target.id);
+                let _ = client.post(&act_url).send().await;
+            }
+            return Ok(ws.clone());
+        }
+    }
+
+    let new_tab_url = format!("http://127.0.0.1:{}/json/new?{}", port, target_url);
+    let new_resp = client
+        .put(&new_tab_url)
+        .send()
+        .await
+        .map_err(|e| format!("Błąd otwierania nowej karty: {}", e))?;
+
+    let target: CdpTarget = new_resp
+        .json()
+        .await
+        .map_err(|e| format!("Błąd parsowania nowej karty: {}", e))?;
+
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    target
+        .websocket_debugger_url
+        .ok_or_else(|| "Nowo utworzona karta nie posiada webSocketDebuggerUrl".to_string())
 }
 
 #[cfg(test)]
@@ -287,5 +352,43 @@ mod tests {
         assert_eq!(opt.browser_type, "auto");
         assert_eq!(opt.port, 9222);
         assert_eq!(opt.as_app_window, false);
+    }
+
+    #[test]
+    fn test_cdp_response_parsing_nested_result() {
+        let json_str = r#"{
+            "id": 1,
+            "result": {
+                "result": {
+                    "type": "object",
+                    "value": {
+                        "status": "solved",
+                        "token": "test_token_12345678901234567890"
+                    }
+                }
+            }
+        }"#;
+        let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
+        assert_eq!(resp.id, 1);
+        let val = parse_cdp_eval_value(&resp.result.unwrap());
+        assert_eq!(val.get("status").unwrap(), "solved");
+        assert_eq!(val.get("token").unwrap(), "test_token_12345678901234567890");
+    }
+
+    #[test]
+    fn test_cdp_response_parsing_primitive_string() {
+        let json_str = r#"{
+            "id": 2,
+            "result": {
+                "result": {
+                    "type": "string",
+                    "value": "VISIGLOT_SOLVED:tok_abc"
+                }
+            }
+        }"#;
+        let resp: CdpResponse = serde_json::from_str(json_str).unwrap();
+        assert_eq!(resp.id, 2);
+        let val = parse_cdp_eval_value(&resp.result.unwrap());
+        assert_eq!(val.as_str().unwrap(), "VISIGLOT_SOLVED:tok_abc");
     }
 }

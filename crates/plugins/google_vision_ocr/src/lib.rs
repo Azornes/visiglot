@@ -6,9 +6,7 @@ use abi_stable::{
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
 use ocr_translator_sdk::*;
-use reqwest::blocking::Client;
 use serde::Deserialize;
-use serde_json::Value;
 
 #[derive(Default, Deserialize)]
 struct GoogleVisionConfig {
@@ -17,14 +15,20 @@ struct GoogleVisionConfig {
 }
 
 pub struct GoogleVisionOcrPlugin {
-    client: Client,
+    client: GoogleVisionClient,
     config: GoogleVisionConfig,
+}
+
+impl Default for GoogleVisionOcrPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl GoogleVisionOcrPlugin {
     pub fn new() -> Self {
         Self {
-            client: Client::new(),
+            client: GoogleVisionClient::new(None).expect("Failed to initialize GoogleVisionClient"),
             config: GoogleVisionConfig::default(),
         }
     }
@@ -32,10 +36,10 @@ impl GoogleVisionOcrPlugin {
 
 impl OcrEngine for GoogleVisionOcrPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
-        if !config_json.is_empty() {
-            if let Ok(cfg) = serde_json::from_str::<GoogleVisionConfig>(config_json.as_str()) {
-                self.config = cfg;
-            }
+        if !config_json.is_empty()
+            && let Ok(cfg) = serde_json::from_str::<GoogleVisionConfig>(config_json.as_str())
+        {
+            self.config = cfg;
         }
         ROk(())
     }
@@ -49,38 +53,38 @@ impl OcrEngine for GoogleVisionOcrPlugin {
             )));
         }
 
-        let b64 = match rgba_to_png_base64(rgba_ptr.as_slice(), width, height) {
-            Ok(encoded) => encoded,
-            Err(err) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
+        let url = format!("https://vision.googleapis.com/v1/images:annotate?key={}", key);
+        let req = GoogleVisionRequest {
+            url: &url,
+            extra_headers: &[],
+            raw_json_body: false,
+            check_http_status: false,
+        };
+        match self.client.execute_rgba(&req, rgba_ptr.as_slice(), width, height) {
+            Ok(parsed) => ROk(RString::from(parsed.text)),
+            Err(GoogleVisionCallError::ImageEncode(err)) => {
+                RResult::RErr(RBoxError::new(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     err,
-                )));
+                )))
             }
-        };
-        let url = format!("https://vision.googleapis.com/v1/images:annotate?key={}", key);
-
-        let payload = build_google_vision_annotate_payload(&b64);
-
-        let res = match self.client.post(&url).json(&payload).send() {
-            Ok(r) => r,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
-        };
-
-        let json: Value = match res.json() {
-            Ok(j) => j,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
-        };
-
-        if let Some(err) = json.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Google Vision API error: {}", err),
-            )));
+            Err(GoogleVisionCallError::ApiError(err)) => {
+                RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                    "Google Vision API error: {}",
+                    err
+                ))))
+            }
+            Err(GoogleVisionCallError::Network(err))
+            | Err(GoogleVisionCallError::JsonParse(err)) => {
+                RResult::RErr(RBoxError::new(std::io::Error::other(err)))
+            }
+            Err(GoogleVisionCallError::HttpStatus(status)) => {
+                RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                    "Google Vision HTTP error: {}",
+                    status
+                ))))
+            }
         }
-
-        let parsed = parse_google_vision_response(&json);
-        ROk(RString::from(parsed.text))
     }
 }
 
@@ -110,4 +114,32 @@ pub fn create_ocr() -> ROption<OcrEngineBox> {
 #[sabi_extern_fn]
 pub fn create_translator() -> ROption<TranslatorEngineBox> {
     RNone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_google_vision_missing_api_key_returns_error() {
+        let plugin = GoogleVisionOcrPlugin::new();
+        let rgba = [255u8; 4 * 4 * 4];
+        let res = plugin.recognize(RSlice::from_slice(&rgba), 4, 4);
+        match res {
+            RResult::RErr(err) => {
+                assert!(err.to_string().contains("Google Cloud Vision"));
+            }
+            RResult::ROk(ok) => panic!("expected RErr without API key, got ROk({})", ok),
+        }
+    }
+
+    #[test]
+    fn test_google_vision_invalid_rgba_returns_error() {
+        let mut plugin = GoogleVisionOcrPlugin::new();
+        plugin
+            .init(RStr::from(r#"{"google_vision_creds_path":"test-key"}"#))
+            .unwrap();
+        let res = plugin.recognize(RSlice::from_slice(&[0u8; 4]), 2, 2);
+        assert!(matches!(res, RResult::RErr(_)));
+    }
 }

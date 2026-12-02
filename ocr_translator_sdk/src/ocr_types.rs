@@ -319,6 +319,85 @@ pub fn rgba_to_png_base64(rgba: &[u8], width: u32, height: u32) -> Result<String
     Ok(base64::engine::general_purpose::STANDARD.encode(&png_bytes))
 }
 
+#[cfg(feature = "vision_client")]
+#[derive(Debug)]
+pub enum GoogleVisionCallError {
+    ImageEncode(String),
+    Network(String),
+    HttpStatus(u16),
+    JsonParse(String),
+    ApiError(String),
+}
+
+#[cfg(feature = "vision_client")]
+pub struct GoogleVisionRequest<'a> {
+    pub url: &'a str,
+    pub extra_headers: &'a [(&'a str, &'a str)],
+    pub raw_json_body: bool,
+    pub check_http_status: bool,
+}
+
+#[cfg(feature = "vision_client")]
+pub struct GoogleVisionClient {
+    client: reqwest::blocking::Client,
+}
+
+#[cfg(feature = "vision_client")]
+impl GoogleVisionClient {
+    pub fn new(timeout_secs: Option<u64>) -> Result<Self, String> {
+        let mut builder = reqwest::blocking::Client::builder();
+        if let Some(secs) = timeout_secs {
+            builder = builder.timeout(std::time::Duration::from_secs(secs));
+        }
+        let client = builder.build().map_err(|e| e.to_string())?;
+        Ok(Self { client })
+    }
+
+    pub fn execute_rgba(
+        &self,
+        request: &GoogleVisionRequest<'_>,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<OcrStructuredResult, GoogleVisionCallError> {
+        let b64 = rgba_to_png_base64(rgba, width, height)
+            .map_err(GoogleVisionCallError::ImageEncode)?;
+        let payload = build_google_vision_annotate_payload(&b64);
+
+        let mut req = self.client.post(request.url);
+        for (name, val) in request.extra_headers {
+            req = req.header(*name, *val);
+        }
+        req = if request.raw_json_body {
+            req.body(payload.to_string())
+        } else {
+            req.json(&payload)
+        };
+
+        let resp = req
+            .send()
+            .map_err(|e| GoogleVisionCallError::Network(e.to_string()))?;
+
+        if request.check_http_status && !resp.status().is_success() {
+            return Err(GoogleVisionCallError::HttpStatus(resp.status().as_u16()));
+        }
+
+        let json: serde_json::Value = resp
+            .json()
+            .map_err(|e| GoogleVisionCallError::JsonParse(e.to_string()))?;
+
+        if let Some(err) = json
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+        {
+            return Err(GoogleVisionCallError::ApiError(err.to_string()));
+        }
+
+        Ok(parse_google_vision_response(&json))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

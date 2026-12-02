@@ -30,6 +30,7 @@ cactus_ffi = ["cactus", "dep:libloading"]
 cdp_browser = ["dep:reqwest", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
 rapidocr_fallback = ["dep:rapidocr-core", "dep:image"]
 image_png = ["dep:image", "dep:base64"]
+vision_client = ["image_png", "dep:reqwest"]
 ort_session = ["dep:ort"]
 
 [target.'cfg(windows)'.dependencies]
