@@ -50,8 +50,24 @@ export interface SubtitleCleanupAnalysis {
 
 export const MAX_LEARNED_CLEANUP_RULES = 300;
 
-const ASS_TAG_RE = /\{\\[^}]*\}/g;
-const HTML_TAG_RE = /<\/?(?:i|b|u|s|font(?:\s+[^>]*)?)>/gi;
+export const ASS_TAG_RE = /\{\\[^}]*\}/g;
+export const HTML_TAG_RE = /<\/?(?:i|b|u|s|font(?:\s+[^>]*)?)>/gi;
+
+export interface StripSubtitleTagsOptions {
+  tagReplacement?: string;
+  lineBreakReplacement?: string;
+}
+
+export function stripSubtitleTags(
+  text: string,
+  options: StripSubtitleTagsOptions = {}
+): string {
+  const { tagReplacement = '', lineBreakReplacement = '\n' } = options;
+  return (text || '')
+    .replace(ASS_TAG_RE, tagReplacement)
+    .replace(HTML_TAG_RE, tagReplacement)
+    .replace(/\\N|\\n/g, lineBreakReplacement);
+}
 const TECH_TAG_RE =
   /^(?:\d{3,4}p|4k|8k|10bit|8bit|hi10p|hevc|x265|x264|h\.?264|h\.?265|av1|aac|flac|opus|ac3|eac3|dts|web-?dl|webrip|bdrip|blu-?ray|remux|hdr|dv|multi|dual|sub|subs|raw|v\d+|en|eng|pl|pol|zh|chs|cht|jp|jpn|[0-9a-f]{8})$/i;
 
@@ -73,10 +89,10 @@ const PROMO_CREDIT_RE =
   /(?:https?:\/\/|discord\.gg\/|t\.me\/|translated\s+by|subbed\s+by|subtitles?\s+by|typeset(?:ting)?\s+by|timed\s+by|encoded\s+by|tłumaczenie\s*:|korekta\s*:|korekcja\s*:|dopasowanie\s*:)/i;
 
 export function normalizeCleanupText(text: string): string {
-  return (text || '')
-    .replace(ASS_TAG_RE, ' ')
-    .replace(HTML_TAG_RE, ' ')
-    .replace(/\\N|\\n/g, ' ')
+  return stripSubtitleTags(text, {
+    tagReplacement: ' ',
+    lineBreakReplacement: ' ',
+  })
     .normalize('NFKC')
     .replace(/\s+/g, ' ')
     .trim()

@@ -1,5 +1,6 @@
 import type { DynamicExtensionInfo } from '../types/index.ts';
 import { stripPluginPrefixes } from '../utils/pluginSchemas.ts';
+import { findTranslatorProfileByAlias } from './benchmark/profileBuilderShared.ts';
 import {
   cleanOcrTextVisiglot,
   resolveSceneOcrLang,
@@ -1136,18 +1137,9 @@ export function getOcrBenchmarkById(id: string): OcrEngineBenchmarkProfile {
 }
 
 export function getTranslatorBenchmarkById(id: string): TranslatorEngineBenchmarkProfile {
-  const clean = stripPluginPrefixes(id).toLowerCase();
   return (
-    TRANSLATOR_ENGINE_BENCHMARKS.find(
-      (e) =>
-        e.id.toLowerCase() === clean ||
-        (clean === 'google' && e.id === 'GoogleFree') ||
-        (clean === 'google_free_translator' && e.id === 'GoogleFree') ||
-        (clean === 'deepl_translator' && e.id === 'DeepL') ||
-        (clean === 'custom_llm' && e.id === 'CustomLLM') ||
-        (clean === 'custom_llm_translator' && e.id === 'CustomLLM') ||
-        (clean === 'opus_mt_translator' && e.id === 'opus_mt')
-    ) || TRANSLATOR_ENGINE_BENCHMARKS[0]
+    findTranslatorProfileByAlias(id, TRANSLATOR_ENGINE_BENCHMARKS) ||
+    TRANSLATOR_ENGINE_BENCHMARKS[0]
   );
 }
 

@@ -1,5 +1,6 @@
 import type { Rect } from '../types/index.ts';
 import { escapeRegExp } from '../utils/textFormat.ts';
+import { ASS_TAG_RE } from './subtitleCleanup.ts';
 import {
   computeCer,
   computeRectIntersectionArea,
@@ -711,7 +712,7 @@ export function evaluateSubtitleChunkBatch(
       }
     }
 
-    const strippedHyp = hyp.replace(/\{\\[^}]+\}/g, '').trim();
+    const strippedHyp = hyp.replace(ASS_TAG_RE, '').trim();
     if (hyp.length > 0 && strippedHyp.length <= lineCharLimit) {
       withinCharLimit++;
     }

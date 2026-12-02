@@ -7,6 +7,7 @@ import {
   analyzeSubtitleCleanup,
   ignoreCleanupCandidate,
   detectOutroTimeJumpIndices,
+  normalizeCleanupText,
 } from './subtitleCleanup.ts';
 
 function makeEntry(
@@ -248,4 +249,12 @@ test('catches part-1 ending song (♪) + 0:01:13 short sign block inside a 2-par
   }
   // None of Part 1 (1..207) or Part 2 (240..492) dialogue may be flagged
   assert.equal(flaggedIndices.filter((idx) => idx <= 207 || idx >= 240).length, 0);
+});
+
+test('normalizeCleanupText strips ASS/HTML tags, line breaks, and normalizes case/NFKC', () => {
+  assert.equal(
+    normalizeCleanupText('{\\an8}<i>Hello\\NWorld</i>   ＦＩＮ'),
+    'hello world fin'
+  );
+  assert.equal(normalizeCleanupText(''), '');
 });
