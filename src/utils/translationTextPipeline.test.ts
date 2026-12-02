@@ -2,8 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GlossaryEntry, TextCleanupRule } from '../types/index.ts';
 import {
+  applyGlossaryPreProcess,
+  restoreGlossaryPlaceholders,
+} from './glossary.ts';
+import { isLlmTranslatorProvider } from './translationResilience.ts';
+import {
   prepareTextForTranslation,
   finalizeTranslatedText,
+  executeConfiguredTranslation,
 } from './translationTextPipeline.ts';
 
 test('prepareTextForTranslation applies enabled pre-cleanup rules and falls back to raw text when emptied', () => {
@@ -105,4 +111,146 @@ test('finalizeTranslatedText runs glossary post-processing before post-cleanup r
     cleanupRules,
   });
   assert.equal(verbatim, 'Zebrano Qi!!!');
+});
+
+test('single-text translation pipeline shields glossary for non-LLM providers and skips shielding for LLM providers', () => {
+  const glossaryEntries: GlossaryEntry[] = [
+    {
+      id: 'g-qi',
+      source: 'Spirit Qi',
+      target: 'Duchowa Qi',
+      enabled: true,
+      source_lang: 'en',
+      target_lang: 'pl',
+    },
+  ];
+  const cleanupRules: TextCleanupRule[] = [
+    {
+      id: 'pre-tag',
+      name: 'Pre tag',
+      pattern: '<[^>]+>',
+      replacement: '',
+      is_regex: true,
+      case_sensitive: false,
+      stage: 'pre',
+      enabled: true,
+    },
+    {
+      id: 'post-bangs',
+      name: 'Post bangs',
+      pattern: '!{2,}',
+      replacement: '!',
+      is_regex: true,
+      case_sensitive: false,
+      stage: 'post',
+      enabled: true,
+    },
+  ];
+
+  // Non-LLM flow (GoogleFree)
+  const prepared = prepareTextForTranslation('<b>Collect Spirit Qi!!</b>', {
+    cleanupEnabled: true,
+    cleanupRules,
+  });
+  assert.equal(prepared, 'Collect Spirit Qi!!');
+  assert.equal(isLlmTranslatorProvider('GoogleFree'), false);
+  const preMt = applyGlossaryPreProcess(prepared, glossaryEntries, {
+    sourceLang: 'en',
+    targetLang: 'pl',
+  });
+  assert.equal(preMt.shieldedText, 'Collect [[VG0]]!!');
+  const mtTranslated = preMt.shieldedText.replace('Collect', 'Zbierz');
+  const restoredMt = restoreGlossaryPlaceholders(mtTranslated, preMt.tokenMap);
+  const finalMt = finalizeTranslatedText(restoredMt, {
+    sourceLang: 'en',
+    targetLang: 'pl',
+    glossaryEnabled: true,
+    glossaryEntries,
+    cleanupEnabled: true,
+    cleanupRules,
+  });
+  assert.equal(finalMt, 'Zbierz Duchowa Qi!');
+
+  // LLM flow (OpenAI) skips placeholder shielding
+  assert.equal(isLlmTranslatorProvider('OpenAI'), true);
+  const llmFinal = finalizeTranslatedText('Zbierz Spirit Qi!!', {
+    sourceLang: 'en',
+    targetLang: 'pl',
+    glossaryEnabled: true,
+    glossaryEntries,
+    cleanupEnabled: true,
+    cleanupRules,
+  });
+  assert.equal(llmFinal, 'Zbierz Duchowa Qi!');
+});
+
+test('executeConfiguredTranslation unifies pre-cleanup, glossary shielding/restore, and post-cleanup', async () => {
+  const glossaryEntries: GlossaryEntry[] = [
+    {
+      id: 'g-qi',
+      source: 'Spirit Qi',
+      target: 'Duchowa Qi',
+      enabled: true,
+      source_lang: 'en',
+      target_lang: 'pl',
+    },
+  ];
+  const cleanupRules: TextCleanupRule[] = [
+    {
+      id: 'pre-tag',
+      name: 'Pre tag',
+      pattern: '<[^>]+>',
+      replacement: '',
+      is_regex: true,
+      case_sensitive: false,
+      stage: 'pre',
+      enabled: true,
+    },
+    {
+      id: 'post-bangs',
+      name: 'Post bangs',
+      pattern: '!{2,}',
+      replacement: '!',
+      is_regex: true,
+      case_sensitive: false,
+      stage: 'post',
+      enabled: true,
+    },
+  ];
+
+  let mtPayload = '';
+  const mtResult = await executeConfiguredTranslation({
+    text: '<b>Collect Spirit Qi!!</b>',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    provider: 'GoogleFree',
+    glossaryEnabled: true,
+    glossaryEntries,
+    cleanupEnabled: true,
+    cleanupRules,
+    translateFn: async (payloadText) => {
+      mtPayload = payloadText;
+      return payloadText.replace('Collect', 'Zbierz');
+    },
+  });
+  assert.equal(mtPayload, 'Collect [[VG0]]!!');
+  assert.equal(mtResult, 'Zbierz Duchowa Qi!');
+
+  let llmPayload = '';
+  const llmResult = await executeConfiguredTranslation({
+    text: '<b>Collect Spirit Qi!!</b>',
+    sourceLang: 'en',
+    targetLang: 'pl',
+    provider: 'OpenAI',
+    glossaryEnabled: true,
+    glossaryEntries,
+    cleanupEnabled: true,
+    cleanupRules,
+    translateFn: async (payloadText) => {
+      llmPayload = payloadText;
+      return 'Zbierz Spirit Qi!!';
+    },
+  });
+  assert.equal(llmPayload, 'Collect Spirit Qi!!');
+  assert.equal(llmResult, 'Zbierz Duchowa Qi!');
 });
