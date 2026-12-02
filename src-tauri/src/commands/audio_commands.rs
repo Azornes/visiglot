@@ -420,6 +420,78 @@ pub(crate) fn validate_optional_max_speedup(
     Ok(Some(value))
 }
 
+struct DubExportFilterConfig {
+    smart_placement: bool,
+    normalize_loudness: bool,
+    target_lufs: f32,
+    max_speedup: Option<f32>,
+    normalize_per_clip: bool,
+    clip_fade_ms: u32,
+}
+
+fn ensure_export_parent_dir(path: &str) -> Result<(), String> {
+    if let Some(parent) = Path::new(path).parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+fn prepare_dub_export_filter(
+    entries: &[SubtitleEntry],
+    total_duration: f32,
+    config: &DubExportFilterConfig,
+) -> Result<String, String> {
+    let clips = collect_export_clips(entries, total_duration, config.smart_placement)?;
+    let target_lufs = if config.normalize_loudness {
+        Some(validate_export_target_lufs(config.target_lufs)?)
+    } else {
+        None
+    };
+    let max_speedup = validate_optional_max_speedup(config.max_speedup)?;
+    let filter_options = AudioExportFilterOptions {
+        target_lufs,
+        max_speedup,
+        normalize_per_clip: config.normalize_per_clip,
+        clip_fade_ms: config.clip_fade_ms.min(200),
+    };
+    Ok(build_audio_export_filter_with_config(
+        &clips,
+        total_duration,
+        filter_options,
+    ))
+}
+
+fn write_temp_filter_script(
+    file_name: &str,
+    contents: &str,
+) -> Result<(tempfile::TempDir, PathBuf), String> {
+    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let filter_path = temp.path().join(file_name);
+    std::fs::write(&filter_path, contents).map_err(|error| error.to_string())?;
+    Ok((temp, filter_path))
+}
+
+fn run_ffmpeg_export_command(
+    command: &mut std::process::Command,
+    failure_prefix: &str,
+) -> Result<(), String> {
+    let output = command.output().map_err(|error| {
+        if error.raw_os_error() == Some(206) {
+            "FFmpeg could not start because the export command is too long for Windows (error 206)."
+                .to_string()
+        } else {
+            error.to_string()
+        }
+    })?;
+    if !output.status.success() {
+        return Err(format!(
+            "{failure_prefix}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(())
+}
+
 fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String> {
     validate_audio_export_path(&request.path)?;
     let total_duration = request
@@ -431,28 +503,22 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
         return Err("Cannot export audio without a valid subtitle duration".to_string());
     }
 
-    if let Some(parent) = Path::new(&request.path).parent() {
-        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
+    ensure_export_parent_dir(&request.path)?;
 
-    let clips = collect_export_clips(&request.entries, total_duration, request.smart_placement)?;
-    let target_lufs = if request.normalize_loudness {
-        Some(validate_export_target_lufs(request.target_lufs)?)
-    } else {
-        None
-    };
-    let max_speedup = validate_optional_max_speedup(request.max_speedup)?;
-    let filter_options = AudioExportFilterOptions {
-        target_lufs,
-        max_speedup,
-        normalize_per_clip: request.normalize_per_clip,
-        clip_fade_ms: request.clip_fade_ms.min(200),
-    };
-    let filter = build_audio_export_filter_with_config(&clips, total_duration, filter_options);
+    let filter = prepare_dub_export_filter(
+        &request.entries,
+        total_duration,
+        &DubExportFilterConfig {
+            smart_placement: request.smart_placement,
+            normalize_loudness: request.normalize_loudness,
+            target_lufs: request.target_lufs,
+            max_speedup: request.max_speedup,
+            normalize_per_clip: request.normalize_per_clip,
+            clip_fade_ms: request.clip_fade_ms,
+        },
+    )?;
 
-    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let filter_path = temp.path().join("audio-export-filter.txt");
-    std::fs::write(&filter_path, filter).map_err(|error| error.to_string())?;
+    let (_temp, filter_path) = write_temp_filter_script("audio-export-filter.txt", &filter)?;
 
     let (codec, bitrate) = audio_codec_args_for_path(&request.path);
     let mut command = background_command("ffmpeg");
@@ -471,21 +537,7 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
     }
     command.arg(&request.path);
 
-    let output = command.output().map_err(|error| {
-        if error.raw_os_error() == Some(206) {
-            "FFmpeg could not start because the export command is too long for Windows (error 206)."
-                .to_string()
-        } else {
-            error.to_string()
-        }
-    })?;
-    if !output.status.success() {
-        return Err(format!(
-            "FFmpeg audio export failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(())
+    run_ffmpeg_export_command(&mut command, "FFmpeg audio export failed")
 }
 
 fn fit_row_audio_to_slot_blocking(
@@ -560,13 +612,7 @@ fn fit_row_audio_to_slot_blocking(
     }
     command.arg(&fitted_path);
 
-    let output = command.output().map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err(format!(
-            "FFmpeg row time-stretch failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
+    run_ffmpeg_export_command(&mut command, "FFmpeg row time-stretch failed")?;
 
     entry.audio_file = Some(fitted_path.to_string_lossy().to_string());
     postprocess_generated_entry_with_options(entry, false).map_err(|error| error.to_string())
@@ -634,24 +680,20 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         return Err("Cannot export video without a valid duration".to_string());
     }
 
-    if let Some(parent) = Path::new(&request.output_path).parent() {
-        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
+    ensure_export_parent_dir(&request.output_path)?;
 
-    let clips = collect_export_clips(&request.entries, total_duration, request.smart_placement)?;
-    let target_lufs = if request.normalize_loudness {
-        Some(validate_export_target_lufs(request.target_lufs)?)
-    } else {
-        None
-    };
-    let max_speedup = validate_optional_max_speedup(request.max_speedup)?;
-    let filter_options = AudioExportFilterOptions {
-        target_lufs,
-        max_speedup,
-        normalize_per_clip: request.normalize_per_clip,
-        clip_fade_ms: request.clip_fade_ms.min(200),
-    };
-    let dub_filter = build_audio_export_filter_with_config(&clips, total_duration, filter_options);
+    let dub_filter = prepare_dub_export_filter(
+        &request.entries,
+        total_duration,
+        &DubExportFilterConfig {
+            smart_placement: request.smart_placement,
+            normalize_loudness: request.normalize_loudness,
+            target_lufs: request.target_lufs,
+            max_speedup: request.max_speedup,
+            normalize_per_clip: request.normalize_per_clip,
+            clip_fade_ms: request.clip_fade_ms,
+        },
+    )?;
     let has_original_audio = video_has_audio_stream(video_path);
     let full_filter = build_video_mux_filter(
         &dub_filter,
@@ -660,9 +702,7 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         request.original_audio_volume,
     );
 
-    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let filter_path = temp.path().join("video-dub-filter.txt");
-    std::fs::write(&filter_path, full_filter).map_err(|error| error.to_string())?;
+    let (_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
 
     let mut command = background_command("ffmpeg");
     command
@@ -684,14 +724,7 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         .arg("-shortest")
         .arg(&request.output_path);
 
-    let output = command.output().map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err(format!(
-            "FFmpeg video dubbing export failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(())
+    run_ffmpeg_export_command(&mut command, "FFmpeg video dubbing export failed")
 }
 
 fn normalize_audio_ref_key(path: &Path) -> String {
@@ -1030,5 +1063,93 @@ mod tests {
         assert!(kept.is_file());
         assert!(!orphan_mp3.exists());
         assert!(note.is_file());
+    }
+
+    #[test]
+    fn export_blocking_validates_empty_duration_and_missing_video() {
+        let dir = tempfile::tempdir().unwrap();
+        let audio_out = dir.path().join("out.mp3");
+        let audio_req = ExportDubbedAudioRequest {
+            path: audio_out.to_string_lossy().to_string(),
+            entries: vec![],
+            smart_placement: true,
+            normalize_loudness: false,
+            target_lufs: -16.0,
+            max_speedup: None,
+            normalize_per_clip: false,
+            clip_fade_ms: 10,
+        };
+        let audio_err = export_audio_blocking(audio_req).unwrap_err();
+        assert!(audio_err.contains("valid subtitle duration"));
+
+        let missing_video = dir.path().join("missing.mp4");
+        let video_out = dir.path().join("out.mp4");
+        let video_req = ExportDubbedVideoRequest {
+            video_path: missing_video.to_string_lossy().to_string(),
+            output_path: video_out.to_string_lossy().to_string(),
+            entries: vec![],
+            audio_mix_mode: "duck".to_string(),
+            original_audio_volume: 0.7,
+            smart_placement: true,
+            normalize_loudness: false,
+            target_lufs: -16.0,
+            max_speedup: None,
+            normalize_per_clip: false,
+            clip_fade_ms: 10,
+        };
+        let video_err = export_video_blocking(video_req).unwrap_err();
+        assert!(video_err.contains("Source video file does not exist"));
+    }
+
+    #[test]
+    fn prepare_dub_export_filter_validates_lufs_and_clamps_fade() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip_file = dir.path().join("line.wav");
+        std::fs::write(&clip_file, b"RIFF").unwrap();
+
+        let mut entry = SubtitleEntry::new(
+            1,
+            "00:00:00,000".into(),
+            "00:00:01,500".into(),
+            0,
+            1500,
+            "hi".into(),
+        );
+        entry.translated_text = "czesc".into();
+        entry.is_translated = true;
+        entry.audio_file = Some(clip_file.to_string_lossy().to_string());
+        entry.audio_duration = Some(1.0);
+
+        let ok_filter = prepare_dub_export_filter(
+            &[entry.clone()],
+            2.0,
+            &DubExportFilterConfig {
+                smart_placement: false,
+                normalize_loudness: true,
+                target_lufs: -14.0,
+                max_speedup: None,
+                normalize_per_clip: true,
+                clip_fade_ms: 999,
+            },
+        )
+        .unwrap();
+        assert!(ok_filter.contains("d=0.200"));
+
+        let bad_lufs = prepare_dub_export_filter(
+            &[entry],
+            2.0,
+            &DubExportFilterConfig {
+                smart_placement: false,
+                normalize_loudness: true,
+                target_lufs: -90.0,
+                max_speedup: None,
+                normalize_per_clip: false,
+                clip_fade_ms: 10,
+            },
+        );
+        assert!(bad_lufs.is_err());
+
+        let mut missing_cmd = background_command("__visiglot_nonexistent_ffmpeg_binary__");
+        assert!(run_ffmpeg_export_command(&mut missing_cmd, "FFmpeg audio export failed").is_err());
     }
 }

@@ -347,6 +347,21 @@ test('resolveSuggestedExportPath resolves to original video directory when extra
     format: 'ass',
   });
   assert.equal(path5, '/home/user/videos/movie_EN.ass');
+
+  // Scenario 6: Case-insensitive .ASS extension and full language name normalization without originVideoFile
+  const path6 = resolveSuggestedExportPath({
+    projectSourceFile: 'D:\\Shows\\Episode02.ASS',
+    targetLanguage: 'Polish',
+    mergeDualSubs: false,
+  });
+  assert.equal(path6, 'D:\\Shows\\Episode02_PL.ass');
+
+  const path7 = resolveSuggestedExportPath({
+    projectSourceFile: 'D:\\Shows\\Episode02.SRT',
+    targetLanguage: 'German',
+    mergeDualSubs: true,
+  });
+  assert.equal(path7, 'D:\\Shows\\Episode02_DE.ass');
 });
 
 test('parseSubtitleInputBlock preserves gaps in numbered lines when preserveNumberedGaps is enabled', () => {

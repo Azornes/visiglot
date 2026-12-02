@@ -2,7 +2,10 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../shared-ui';
-import { extractFileNameFromPath } from '../../services/subtitleOperations';
+import {
+  extractFileNameFromPath,
+  resolveSuggestedExportPath,
+} from '../../services/subtitleOperations';
 import type {
   AppSettings,
   QueueItem,
@@ -380,10 +383,14 @@ export function useSubtitleTranslation({
 
       if (!hasFailedChunk && currentProject.entries.every((e) => e.is_translated)) {
         try {
-          const targetCode = (settings.translation.target_language || 'pl').toUpperCase();
           const isDual = settings.subtitles.merge_dual_subs;
-          const ext = isDual || currentItem.filePath.toLowerCase().endsWith('.ass') ? '.ass' : '.srt';
-          const outputPath = currentItem.filePath.replace(/\.[^.]+$/, `_${targetCode}${ext}`);
+          const outputPath = resolveSuggestedExportPath({
+            projectSourceFile: currentItem.filePath,
+            originVideoFile: currentProject.origin_video_file,
+            targetLanguage: settings.translation.target_language,
+            format: currentProject.format,
+            mergeDualSubs: isDual,
+          });
 
           await api.exportSubtitles({
             outputPath,
