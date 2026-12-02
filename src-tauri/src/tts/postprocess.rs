@@ -154,9 +154,7 @@ pub(crate) fn annotate_audio(
                             "[QUALITY][subtitle {}][duration:failed] error={duration_error}",
                             entry.index + 1
                         );
-                        entry.audio_duration = None;
-                        entry.timing_quality = None;
-                        clear_audio_quality(entry);
+                        clear_audio_metadata(entry);
                     }
                 }
             }
@@ -195,6 +193,12 @@ pub(crate) fn clear_audio_quality(entry: &mut SubtitleEntry) {
     entry.audio_silence_ratio = None;
     entry.audio_lufs = None;
     entry.audio_true_peak_db = None;
+}
+
+pub(crate) fn clear_audio_metadata(entry: &mut SubtitleEntry) {
+    entry.audio_duration = None;
+    entry.timing_quality = None;
+    clear_audio_quality(entry);
 }
 
 pub(crate) fn subtitle_slot_duration(entry: &SubtitleEntry) -> Option<f32> {
@@ -236,5 +240,44 @@ mod tests {
         assert_eq!(timing_quality_for_duration(2.0, 2.0, rules), Some("fits"));
         assert_eq!(timing_quality_for_duration(2.4, 2.0, rules), Some("needs-speedup"));
         assert_eq!(timing_quality_for_duration(4.0, 2.0, rules), Some("too-long"));
+    }
+
+    #[test]
+    fn clear_audio_quality_resets_quality_metrics() {
+        let mut entry = SubtitleEntry::new(
+            1,
+            "00:00:00,000".to_string(),
+            "00:00:02,000".to_string(),
+            0,
+            2000,
+            "Hello".to_string(),
+        );
+        entry.audio_quality = Some("warning".to_string());
+        entry.audio_quality_issues = vec!["clipping".to_string()];
+        entry.audio_peak_db = Some(-0.5);
+        entry.audio_mean_db = Some(-14.0);
+        entry.audio_silence_ratio = Some(0.2);
+        entry.audio_lufs = Some(-16.0);
+        entry.audio_true_peak_db = Some(-0.2);
+
+        clear_audio_quality(&mut entry);
+
+        assert!(entry.audio_quality.is_none());
+        assert!(entry.audio_quality_issues.is_empty());
+        assert!(entry.audio_peak_db.is_none());
+        assert!(entry.audio_mean_db.is_none());
+        assert!(entry.audio_silence_ratio.is_none());
+        assert!(entry.audio_lufs.is_none());
+        assert!(entry.audio_true_peak_db.is_none());
+
+        entry.audio_duration = Some(1.75);
+        entry.timing_quality = Some("fits".to_string());
+        entry.audio_quality = Some("ok".to_string());
+        entry.audio_quality_issues = vec!["silence".to_string()];
+        clear_audio_metadata(&mut entry);
+        assert!(entry.audio_duration.is_none());
+        assert!(entry.timing_quality.is_none());
+        assert!(entry.audio_quality.is_none());
+        assert!(entry.audio_quality_issues.is_empty());
     }
 }

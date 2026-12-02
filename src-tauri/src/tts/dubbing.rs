@@ -14,19 +14,20 @@ use crate::{
         trim_leading_trailing_silence, write_pcm_s16le_wav, PcmFormat,
     },
     audiocpp::AudioCppState,
-    config::SettingsManager,
+    config::{AppSettings, SettingsManager},
     subtitles::models::{
         DubbingRequestSettings, DubbingTtsOptions, SubtitleEntry, TtsGenerationPhaseEvent,
     },
     tts::{
         postprocess::{
-            annotate_audio, annotate_audio_timing_with_duration, clear_audio_quality,
+            annotate_audio, annotate_audio_timing_with_duration, clear_audio_metadata,
             AudioAnnotationPolicy,
         },
         prompt::{
             build_tts_prompt, combine_texts_with_silence_options, entry_dub_text,
             format_audiocpp_prompt, prepare_speech_text_for_language, text_for_speech,
         },
+        resolve_gemini_tts_config,
         segments::{split_audio_by_silence, split_audio_by_text_weights},
         synthesize_gemini_tts_audio, TtsManager, TtsSynthesisOptions,
     },
@@ -137,37 +138,35 @@ pub(crate) fn emit_dub_phase(
     }
 }
 
-pub(crate) async fn generate_dubbing_for_entry(
-    app: &tauri::AppHandle,
-    settings_manager: &std::sync::Arc<SettingsManager>,
-    audiocpp_backend: &AudioCppState,
-    mut entry: SubtitleEntry,
-    settings: DubbingRequestSettings,
-) -> Result<SubtitleEntry, String> {
-    let app_settings = settings_manager.get();
-    let tts_cfg = &app_settings.tts;
-    let opts = settings.tts_options.clone().unwrap_or_default();
+struct ResolvedDubbingContext {
+    backend: String,
+    voice: String,
+    model: String,
+    target_language: Option<String>,
+    use_translated: bool,
+}
 
+fn resolve_dubbing_context(
+    app_settings: &AppSettings,
+    settings: &DubbingRequestSettings,
+    opts: &DubbingTtsOptions,
+    entry_voice_hint: Option<&str>,
+) -> ResolvedDubbingContext {
+    let tts_cfg = &app_settings.tts;
     let raw_backend = opts
         .backend
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| tts_cfg.active_provider.as_str());
+        .unwrap_or(tts_cfg.active_provider.as_str());
     let backend = TtsManager::canonical_tts_provider(raw_backend);
-    if backend == "web_speech" {
-        return Err(
-            "Web Speech API does not produce exportable audio files for dubbing. Select a file-producing TTS engine."
-                .to_string(),
-        );
-    }
 
     let voice = settings
         .voice
         .as_deref()
         .map(str::trim)
         .filter(|v| !v.is_empty())
-        .or_else(|| entry.voice_name.as_deref().map(str::trim).filter(|v| !v.is_empty()))
+        .or_else(|| entry_voice_hint.map(str::trim).filter(|v| !v.is_empty()))
         .unwrap_or_else(|| {
             if tts_cfg.voice.trim().is_empty() {
                 "Kore"
@@ -200,12 +199,47 @@ pub(crate) async fn generate_dubbing_for_entry(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
         .or_else(|| {
             let lang = app_settings.translation.target_language.trim();
-            (!lang.is_empty()).then_some(lang)
+            (!lang.is_empty()).then(|| lang.to_string())
         });
 
     let use_translated = opts.use_translated_text.unwrap_or(true);
+
+    ResolvedDubbingContext {
+        backend,
+        voice,
+        model,
+        target_language,
+        use_translated,
+    }
+}
+
+pub(crate) async fn generate_dubbing_for_entry(
+    app: &tauri::AppHandle,
+    settings_manager: &std::sync::Arc<SettingsManager>,
+    audiocpp_backend: &AudioCppState,
+    mut entry: SubtitleEntry,
+    settings: DubbingRequestSettings,
+) -> Result<SubtitleEntry, String> {
+    let app_settings = settings_manager.get();
+    let opts = settings.tts_options.clone().unwrap_or_default();
+    let ResolvedDubbingContext {
+        backend,
+        voice,
+        model,
+        target_language,
+        use_translated,
+    } = resolve_dubbing_context(&app_settings, &settings, &opts, entry.voice_name.as_deref());
+    let target_language = target_language.as_deref();
+    if backend == "web_speech" {
+        return Err(
+            "Web Speech API does not produce exportable audio files for dubbing. Select a file-producing TTS engine."
+                .to_string(),
+        );
+    }
+
     let raw_text = entry_dub_text(&entry, use_translated);
     let speech_text = prepare_speech_text_for_language(
         raw_text,
@@ -369,10 +403,18 @@ pub(crate) async fn generate_dubbing_for_entry(
             .as_deref()
             .is_some_and(|k| !k.trim().is_empty())
     {
+        let gem = resolve_gemini_tts_config(
+            &app_settings,
+            settings.api_url.as_deref(),
+            settings.api_key.as_deref(),
+            Some(&model),
+            Some(&voice),
+            false,
+        );
         synthesize_gemini_tts_audio(
-            settings.api_url.as_deref().unwrap_or(&tts_cfg.gemini_api_url),
-            settings.api_key.as_deref().unwrap_or_default(),
-            &model,
+            &gem.api_url,
+            &gem.api_key,
+            &gem.model,
             &voice,
             &prompt,
             opts.language_code.as_deref(),
@@ -483,15 +525,20 @@ pub(crate) async fn generate_dubbing_batch(
         return Ok(Vec::new());
     }
     let app_settings = settings_manager.get();
-    let tts_cfg = &app_settings.tts;
     let opts = settings.tts_options.clone().unwrap_or_default();
-    let raw_backend = opts
-        .backend
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| tts_cfg.active_provider.as_str());
-    let backend = TtsManager::canonical_tts_provider(raw_backend);
+    let ResolvedDubbingContext {
+        backend,
+        voice,
+        model,
+        target_language,
+        use_translated,
+    } = resolve_dubbing_context(
+        &app_settings,
+        &settings,
+        &opts,
+        entries.first().and_then(|e| e.voice_name.as_deref()),
+    );
+    let target_language = target_language.as_deref();
     if backend != "gemini-tts" {
         return Err(
             "Batch single-pass dubbing is supported only for gemini-tts; generate row-by-row for local backends"
@@ -499,44 +546,6 @@ pub(crate) async fn generate_dubbing_batch(
         );
     }
 
-    let voice = settings
-        .voice
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .or_else(|| entries.first().and_then(|e| e.voice_name.as_deref()))
-        .unwrap_or_else(|| {
-            if tts_cfg.voice.trim().is_empty() {
-                "Kore"
-            } else {
-                tts_cfg.voice.as_str()
-            }
-        })
-        .to_string();
-    let model = settings
-        .model
-        .as_deref()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| {
-            if tts_cfg.gemini_model.trim().is_empty() {
-                "gemini-2.5-flash-preview-tts"
-            } else {
-                tts_cfg.gemini_model.as_str()
-            }
-        })
-        .to_string();
-
-    let target_language = opts
-        .target_language
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            let lang = app_settings.translation.target_language.trim();
-            (!lang.is_empty()).then_some(lang)
-        });
-    let use_translated = opts.use_translated_text.unwrap_or(true);
     let combined_text = combine_texts_with_silence_options(
         &entries,
         silence_seconds,
@@ -578,20 +587,18 @@ pub(crate) async fn generate_dubbing_batch(
     let force_regenerate = opts.force_regenerate.unwrap_or(false);
 
     if !reusable_cached_audio(&batch_path, force_regenerate) {
-        let api_url = settings
-            .api_url
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(&tts_cfg.gemini_api_url);
-        let api_key = settings
-            .api_key
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(&tts_cfg.gemini_api_key);
+        let gem = resolve_gemini_tts_config(
+            &app_settings,
+            settings.api_url.as_deref(),
+            settings.api_key.as_deref(),
+            Some(&model),
+            Some(&voice),
+            false,
+        );
         let (bytes, sample_rate) = synthesize_gemini_tts_audio(
-            api_url,
-            api_key,
-            &model,
+            &gem.api_url,
+            &gem.api_key,
+            &gem.model,
             &voice,
             &prompt,
             opts.language_code.as_deref(),
@@ -627,9 +634,7 @@ pub(crate) async fn generate_dubbing_batch(
             entry.dub_status = Some("completed".to_string());
             entry.dub_error = None;
         } else {
-            entry.audio_duration = None;
-            entry.timing_quality = None;
-            clear_audio_quality(&mut entry);
+            clear_audio_metadata(&mut entry);
             entry.dub_status = Some("failed".to_string());
             entry.dub_error = Some("No audio segment mapped from batch synthesis".to_string());
         }
@@ -723,5 +728,38 @@ mod tests {
         let decoded = decode_tts_audio_result(res).unwrap();
         assert_eq!(decoded.sample_rate, 24_000);
         assert_eq!(decoded.bytes, pcm_samples);
+    }
+
+    #[test]
+    fn resolve_dubbing_context_unifies_single_and_batch_fallbacks() {
+        let mut app = AppSettings::default();
+        app.tts.active_provider = "audio.cpp".to_string();
+        app.tts.voice = "Fenrir".to_string();
+        app.tts.gemini_model = "gemini-2.5-pro-preview-tts".to_string();
+        app.translation.target_language = "pl".to_string();
+
+        let req = DubbingRequestSettings::default();
+        let opts = DubbingTtsOptions::default();
+
+        let ctx = resolve_dubbing_context(&app, &req, &opts, Some("  "));
+        assert_eq!(ctx.backend, "audiocpp");
+        assert_eq!(ctx.voice, "Fenrir");
+        assert_eq!(ctx.model, "drama-3");
+        assert_eq!(ctx.target_language.as_deref(), Some("pl"));
+        assert!(ctx.use_translated);
+
+        let mut req2 = DubbingRequestSettings::default();
+        req2.voice = Some(" Puck ".to_string());
+        let mut opts2 = DubbingTtsOptions::default();
+        opts2.backend = Some("gemini".to_string());
+        opts2.target_language = Some(" de ".to_string());
+        opts2.use_translated_text = Some(false);
+
+        let ctx2 = resolve_dubbing_context(&app, &req2, &opts2, Some("HintVoice"));
+        assert_eq!(ctx2.backend, "gemini-tts");
+        assert_eq!(ctx2.voice, "Puck");
+        assert_eq!(ctx2.model, "gemini-2.5-pro-preview-tts");
+        assert_eq!(ctx2.target_language.as_deref(), Some("de"));
+        assert!(!ctx2.use_translated);
     }
 }
