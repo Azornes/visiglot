@@ -6,6 +6,7 @@ pub mod commands;
 pub mod config;
 pub mod dynamic_extensions;
 pub mod gemini_api;
+pub mod llm_client;
 pub mod ocr;
 pub mod plugins;
 pub mod project;
