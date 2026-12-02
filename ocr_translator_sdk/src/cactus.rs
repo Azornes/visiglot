@@ -113,6 +113,29 @@ pub fn find_cactus_dll(explicit_path: &str, subdirs: &[&str]) -> Option<PathBuf>
     find_file_in_candidates(explicit_path, "libcactus.dll", subdirs)
 }
 
+/// Wyszukuje plik wag Cactus kolejno przez zmienną środowiskową oraz listę nazw plików w kandydatach.
+pub fn find_cactus_weights(
+    env_var: &str,
+    explicit_path: &str,
+    filenames: &[&str],
+    subdirs: &[&str],
+) -> Option<PathBuf> {
+    if let Ok(env_path) = std::env::var(env_var) {
+        let p = PathBuf::from(env_path.trim());
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+
+    for name in filenames {
+        if let Some(p) = find_file_in_candidates(explicit_path, name, subdirs) {
+            return Some(p);
+        }
+    }
+
+    None
+}
+
 #[cfg(feature = "cactus_ffi")]
 pub type CactusLoadFn = unsafe extern "C" fn(data: *const std::ffi::c_char, size: u64) -> std::ffi::c_int;
 #[cfg(feature = "cactus_ffi")]
@@ -214,6 +237,137 @@ impl CactusLoadedLibrary {
     }
 }
 
+#[cfg(feature = "cactus_ffi")]
+pub struct CactusLoadSpec<'a> {
+    pub dll_path: Option<PathBuf>,
+    pub missing_dll_msg: &'a str,
+    pub weights_path: Option<PathBuf>,
+    pub missing_weights_msg: &'a str,
+    pub weights_label: &'a str,
+    pub required_mask_bits: std::ffi::c_int,
+    pub require_nonzero_mask: bool,
+    pub invalid_mask_msg: &'a str,
+    pub symbol_name: &'a [u8],
+    pub symbol_label: &'a str,
+}
+
+#[cfg(feature = "cactus_ffi")]
+pub struct CachedCactusEngine<F: Copy> {
+    pub cactus: CactusLoadedLibrary,
+    pub func: F,
+}
+
+#[cfg(feature = "cactus_ffi")]
+unsafe impl<F: Copy + Send> Send for CachedCactusEngine<F> {}
+#[cfg(feature = "cactus_ffi")]
+unsafe impl<F: Copy + Sync> Sync for CachedCactusEngine<F> {}
+
+#[cfg(feature = "cactus_ffi")]
+pub struct CactusEngineSlot<F: Copy> {
+    inner: std::sync::OnceLock<std::sync::Mutex<Option<CachedCactusEngine<F>>>>,
+}
+
+#[cfg(feature = "cactus_ffi")]
+impl<F: Copy> CactusEngineSlot<F> {
+    pub const fn new() -> Self {
+        Self {
+            inner: std::sync::OnceLock::new(),
+        }
+    }
+
+    pub fn with_loaded<R>(
+        &self,
+        spec: &CactusLoadSpec<'_>,
+        run: impl FnOnce(&CachedCactusEngine<F>) -> Result<R, (std::io::ErrorKind, String)>,
+    ) -> Result<R, (std::io::ErrorKind, String)> {
+        let mutex = self.inner.get_or_init(|| std::sync::Mutex::new(None));
+        let mut lock = match mutex.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+
+        let dll_path = spec
+            .dll_path
+            .as_ref()
+            .ok_or_else(|| (std::io::ErrorKind::NotFound, spec.missing_dll_msg.to_string()))?;
+        let weights_path = spec
+            .weights_path
+            .as_ref()
+            .ok_or_else(|| (std::io::ErrorKind::NotFound, spec.missing_weights_msg.to_string()))?;
+
+        let needs_load = lock
+            .as_ref()
+            .map(|e| &e.cactus.loaded_weights_path != weights_path)
+            .unwrap_or(true);
+
+        if needs_load {
+            let cactus = CactusLoadedLibrary::load_with_weights(
+                dll_path,
+                weights_path,
+                spec.weights_label,
+                spec.required_mask_bits,
+                spec.invalid_mask_msg,
+            )
+            .map_err(|msg| (std::io::ErrorKind::NotFound, msg))?;
+
+            if spec.require_nonzero_mask && cactus.models_mask == 0 {
+                return Err((std::io::ErrorKind::NotFound, spec.invalid_mask_msg.to_string()));
+            }
+
+            let func: F = unsafe {
+                *cactus.lib.get::<F>(spec.symbol_name).map_err(|e| {
+                    (
+                        std::io::ErrorKind::NotFound,
+                        format!(
+                            "Brak symbolu {} w {}: {}",
+                            spec.symbol_label,
+                            dll_path.display(),
+                            e
+                        ),
+                    )
+                })?
+            };
+
+            *lock = Some(CachedCactusEngine { cactus, func });
+        }
+
+        let engine = lock.as_ref().ok_or_else(|| {
+            (
+                std::io::ErrorKind::Other,
+                "Silnik Cactus nie jest zainicjalizowany".to_string(),
+            )
+        })?;
+        run(engine)
+    }
+}
+
+#[cfg(feature = "cactus_ffi")]
+impl<F: Copy> Default for CactusEngineSlot<F> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Wywołuje funkcję C Cactus zapisującą wynik do bufora CStr, konwertując błędy `code < 0`
+/// przez `cactus_last_error`.
+#[cfg(feature = "cactus_ffi")]
+pub fn call_cactus_cstring(
+    out_buffer_len: usize,
+    cactus: &CactusLoadedLibrary,
+    invoke: impl FnOnce(*mut std::ffi::c_char, std::ffi::c_int) -> std::ffi::c_int,
+) -> Result<String, String> {
+    let mut out_buffer = vec![0u8; out_buffer_len];
+    let code = invoke(
+        out_buffer.as_mut_ptr() as *mut std::ffi::c_char,
+        out_buffer.len() as std::ffi::c_int,
+    );
+    if code < 0 {
+        return Err(cactus.last_error_message(code));
+    }
+    let c_str = unsafe { std::ffi::CStr::from_ptr(out_buffer.as_ptr() as *const std::ffi::c_char) };
+    Ok(c_str.to_string_lossy().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,6 +382,15 @@ mod tests {
 
         assert_eq!(
             find_file_in_candidates(&target.to_string_lossy(), "LibCactus.dll", &[]),
+            Some(target.clone())
+        );
+        assert_eq!(
+            find_cactus_weights(
+                "VISIGLOT_TEST_NONEXISTENT_CACTUS_ENV",
+                &target.to_string_lossy(),
+                &["missing.cact", "LibCactus.dll"],
+                &[],
+            ),
             Some(target.clone())
         );
         assert_eq!(

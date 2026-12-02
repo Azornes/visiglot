@@ -1,8 +1,7 @@
-use abi_stable::std_types::{RBoxError, RResult, RSlice, RStr, RString, ROk};
+use abi_stable::std_types::{RBoxError, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[derive(Default, Deserialize, Clone)]
 struct Capture2TextConfig {
@@ -62,77 +61,50 @@ impl OcrEngine for Capture2TextOcrPlugin {
     fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
         let exe = self.exe_path();
         if !exe.is_file() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
+            return RResult::RErr(sdk_io_err(
                 std::io::ErrorKind::NotFound,
                 format!("Nie znaleziono pliku Capture2Text pod ścieżką: {}", exe.display()),
-            )));
+            ));
         }
-
-        let temp_dir = std::env::temp_dir();
-        let temp_img = temp_dir.join(format!("c2t_ocr_{}.png", uuid::Uuid::new_v4()));
 
         // Konwersja RGBA do RGB na białym tle dla maksymalnej zgodności z silnikiem Leptonica
         let rgb_bytes = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
             Ok(bytes) => bytes,
             Err(err) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    err,
-                )));
+                return RResult::RErr(sdk_io_err(std::io::ErrorKind::InvalidData, err));
             }
         };
         let rgb_img = match image::RgbImage::from_raw(width, height, rgb_bytes) {
             Some(b) => b,
             None => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                return RResult::RErr(sdk_io_err(
                     std::io::ErrorKind::InvalidData,
                     "Niepoprawny bufor obrazu RGBA",
-                )));
+                ));
             }
         };
 
-        if let Err(e) = rgb_img.save(&temp_img) {
-            return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
-                "Błąd zapisu PNG na potrzeby Capture2Text: {}",
-                e
-            ))));
-        }
-
-        let mut cmd = Command::new(&exe);
-        if let Some(parent) = exe.parent() {
-            cmd.current_dir(parent);
-        }
-        cmd.arg("-b").arg("--image").arg(&temp_img);
-
-        if !self.config.language.trim().is_empty() {
-            cmd.arg("-l").arg(Self::map_language(&self.config.language));
-        }
-
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        }
-
-        let output = cmd.output();
-        let _ = std::fs::remove_file(&temp_img);
-
-        match output {
-            Ok(out) if out.status.success() => {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                ROk(RString::from(text))
-            }
-            Ok(out) => {
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                let msg = if err.is_empty() {
-                    String::from_utf8_lossy(&out.stdout).trim().to_string()
-                } else {
-                    err
-                };
-                RResult::RErr(RBoxError::new(std::io::Error::other(msg)))
-            }
-            Err(e) => RResult::RErr(RBoxError::new(e)),
-        }
+        run_cli_ocr_temp_png(
+            "c2t_ocr",
+            &exe,
+            |temp_img| {
+                rgb_img.save(temp_img).map_err(|e| {
+                    (
+                        std::io::ErrorKind::Other,
+                        format!("Błąd zapisu PNG na potrzeby Capture2Text: {}", e),
+                    )
+                })
+            },
+            |cmd, temp_img| {
+                if let Some(parent) = exe.parent() {
+                    cmd.current_dir(parent);
+                }
+                cmd.arg("-b").arg("--image").arg(temp_img);
+                if !self.config.language.trim().is_empty() {
+                    cmd.arg("-l").arg(Self::map_language(&self.config.language));
+                }
+            },
+        )
     }
 }
 
