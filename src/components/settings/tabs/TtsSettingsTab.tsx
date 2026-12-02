@@ -426,13 +426,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         {/* Contextual Text-to-Speech Status & Configuration Panel */}
         {(() => {
           const p = formData.tts.active_provider || 'web_speech';
-          const mappedId =
-            p === 'openai'
-              ? 'openai_tts'
-              : p === 'custom_http'
-                ? 'custom_http_tts'
-                : p.replace(/^plugin:/, '');
-          const cleanTtsId = normalizePluginId(mappedId);
+          const cleanTtsId = normalizePluginId(p, 'tts');
           const ttsDesc = getPluginDescriptor(cleanTtsId);
           const hasSchemaOrModel = ttsDesc.schema.length > 0 || Boolean(ttsDesc.capabilities?.modelRequirement);
 

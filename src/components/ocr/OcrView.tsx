@@ -55,7 +55,13 @@ import {
   syncOcrSettingsForMultiEngines,
   syncOcrSettingsForSingleEngine,
 } from '../../utils/settings';
-import { getOcrDisplayName, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
+import {
+  getOcrDisplayName,
+  buildTranslationSelectGroups,
+  buildOcrSelectGroups,
+  canonicalizeOcrId,
+  isTranslationProviderReady,
+} from '../../utils/engineCategories';
 import {
   getOcrModelConfig,
   setPluginFieldValue,
@@ -881,30 +887,16 @@ export const OcrView = memo(({
   // Fallback if currently active translation provider is unready / hidden
   useEffect(() => {
     if (!hideUnreadyTranslation) return;
-    const active = settings.translation.active_provider;
-    const isDeeplSelected =
-      active === 'DeepL' || active === 'deepl_translator' || active === 'plugin:deepl_translator';
-    const isCustomLlmSelected =
-      active === 'CustomLLM' ||
-      active === 'custom_llm_translator' ||
-      active === 'plugin:custom_llm_translator';
-    const isDeeplMissingKey = isDeeplSelected && !settings.translation.deepl_api_key?.trim();
-    const isLocalLlm = Boolean(
-      settings.translation.openai_api_url &&
-        (settings.translation.openai_api_url.includes('localhost') ||
-          settings.translation.openai_api_url.includes('127.0.0.1') ||
-          settings.translation.openai_api_url.includes('11434') ||
-          settings.translation.openai_api_url.includes('1234'))
-    );
-    const isLlmMissingKey =
-      isCustomLlmSelected &&
-      !isLocalLlm &&
-      !(settings.translation.openai_api_key?.trim() || settings.llm?.api_key?.trim());
-    const isPluginDisabled = (settings.disabled_plugins || []).some(
-      (p) => active === p || active === `plugin:${p}` || active === `dynamic:${p}`
-    );
-
-    if (isDeeplMissingKey || isLlmMissingKey || isPluginDisabled) {
+    if (
+      !isTranslationProviderReady(settings.translation.active_provider, {
+        hideUnready: true,
+        disabledPlugins: settings.disabled_plugins,
+        deeplApiKey: settings.translation.deepl_api_key,
+        openaiApiKey: settings.translation.openai_api_key,
+        llmApiKey: settings.llm?.api_key,
+        openaiApiUrl: settings.translation.openai_api_url,
+      })
+    ) {
       onUpdateSettings({
         ...settings,
         translation: {

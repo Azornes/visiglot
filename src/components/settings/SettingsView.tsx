@@ -62,9 +62,11 @@ const VISIGLOT_APP_VERSION =
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
   getPluginDisplayMeta,
-  setPluginFieldValue,
+  normalizePluginId,
   resetPluginConfig,
   resolvePluginModelState,
+  setPluginFieldValue,
+  stripPluginPrefixes,
 } from '../../utils/pluginSchemas';
 import type { BackupExportOptions, BackupFeedbackState } from './tabs/GeneralSettingsTab';
 import { SettingsQuickSearch } from './SettingsQuickSearch';
@@ -419,10 +421,11 @@ export const SettingsView = memo(({
   );
 
   const normalizedSpeechProvider = (() => {
-    const p = formData.speech.active_provider;
-    if (p === 'plugin:groq_whisper' || p === 'groq_whisper') return 'GroqWhisper';
-    if (p === 'plugin:openai_whisper' || p === 'openai_whisper') return 'OpenAIWhisper';
-    if (p === 'plugin:custom_whisper' || p === 'custom_whisper') return 'CustomWhisper';
+    const p = formData.speech.active_provider || '';
+    const norm = normalizePluginId(p, 'speech');
+    if (norm === 'groq_whisper') return 'GroqWhisper';
+    if (norm === 'openai_whisper') return 'OpenAIWhisper';
+    if (norm === 'custom_whisper') return 'CustomWhisper';
     return p;
   })();
 
@@ -451,13 +454,13 @@ export const SettingsView = memo(({
   }, [ttsActiveProvider]);
 
   const normalizedTranslationProvider = (() => {
-    const p = formData.translation.active_provider;
-    if (p === 'plugin:google_free_translator' || p === 'google_free_translator') return 'GoogleFree';
-    if (p === 'plugin:deepl_translator' || p === 'deepl_translator') return 'DeepL';
-    if (p === 'plugin:custom_llm_translator' || p === 'custom_llm_translator') return 'CustomLLM';
-    if (p === 'plugin:grok_translator' || p === 'plugin:grok_translator_plugin' || p === 'grok_translator_plugin') {
-      return 'Grok';
-    }
+    const p = formData.translation.active_provider || '';
+    if (stripPluginPrefixes(p).toLowerCase() === 'grokweb') return 'GrokWeb';
+    const norm = normalizePluginId(p, 'translator');
+    if (norm === 'google_free_translator') return 'GoogleFree';
+    if (norm === 'deepl_translator') return 'DeepL';
+    if (norm === 'custom_llm_translator') return 'CustomLLM';
+    if (norm === 'grok_translator') return 'Grok';
     return p;
   })();
 
@@ -740,8 +743,6 @@ export const SettingsView = memo(({
     nativeTtsPlugins,
     dynamicTranslators,
     dynamicOcrEngines,
-    normalizedTranslationProvider,
-    normalizedSpeechProvider,
     modelStatuses,
     updateSetting,
     handleToggleNativePlugin,

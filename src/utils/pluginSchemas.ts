@@ -34,6 +34,13 @@ export function normalizePluginId(
     }
     return 'baidu_ocr';
   }
+  if (lower === 'googlefree' || (lower === 'google_free' && kind === 'translator')) {
+    return 'google_free_translator';
+  }
+  if (kind === 'tts') {
+    if (lower === 'openai') return 'openai_tts';
+    if (lower === 'custom_http' || lower === 'customhttp') return 'custom_http_tts';
+  }
   switch (lower) {
     case 'deepl':
       return 'deepl_translator';
@@ -81,6 +88,21 @@ export function normalizePluginId(
     default:
       return base;
   }
+}
+
+/**
+ * Compares two plugin/engine IDs semantically across legacy UI names, native IDs, and prefixes.
+ */
+export function arePluginIdsEquivalent(
+  leftId: string,
+  rightId: string,
+  kind?: 'ocr' | 'translator' | 'speech' | 'tts'
+): boolean {
+  if (!leftId || !rightId) return false;
+  return (
+    normalizePluginId(leftId, kind).toLowerCase() ===
+    normalizePluginId(rightId, kind).toLowerCase()
+  );
 }
 
 function buildPluginDescriptors(): Record<string, PluginDescriptor> {
