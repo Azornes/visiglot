@@ -76,6 +76,7 @@ import {
 } from '../../services/benchmarkEngine';
 import type { InspectorLayerMode } from './OverlayInspectorCanvas';
 import {
+  buildPendingEnginesViewModel,
   computeMissingBenchmarksSummary,
   getSeriesColor,
   resolveDefaultComparedIds,
@@ -453,95 +454,35 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
     [testedTranslatorIds, comparedTranslatorIds]
   );
 
-  // Memoized categorized OCR pending items with diagnosis & counts
-  const ocrPendingCategorized = useMemo(() => {
-    return useCaseRanking.ocrPending.map((eng) => {
-      const classification =
-        eng.errorClassification ||
-        classifyBenchmarkError(eng.pendingReason, eng.failedOnUserPc);
-      return {
-        engine: eng,
-        classification,
-      };
-    });
-  }, [useCaseRanking.ocrPending]);
+  // Memoized categorized OCR pending items with diagnosis, counts, and filtering
+  const {
+    categoryCounts: ocrCategoryCounts,
+    effectiveFilter: effectiveOcrPendingFilter,
+    filtered: filteredOcrPending,
+  } = useMemo(
+    () =>
+      buildPendingEnginesViewModel(
+        useCaseRanking.ocrPending,
+        ocrPendingFilter,
+        ocrSearchQuery
+      ),
+    [useCaseRanking.ocrPending, ocrPendingFilter, ocrSearchQuery]
+  );
 
-  const ocrCategoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: ocrPendingCategorized.length };
-    for (const item of ocrPendingCategorized) {
-      const cat = item.classification.category;
-      counts[cat] = (counts[cat] || 0) + 1;
-    }
-    return counts;
-  }, [ocrPendingCategorized]);
-
-  const effectiveOcrPendingFilter: 'all' | BenchmarkErrorCategory =
-    ocrPendingFilter !== 'all' && (ocrCategoryCounts[ocrPendingFilter] || 0) === 0
-      ? 'all'
-      : ocrPendingFilter;
-
-  const filteredOcrPending = useMemo(() => {
-    return ocrPendingCategorized.filter(({ engine, classification }) => {
-      if (effectiveOcrPendingFilter !== 'all' && classification.category !== effectiveOcrPendingFilter) {
-        return false;
-      }
-      if (ocrSearchQuery.trim()) {
-        const q = ocrSearchQuery.toLowerCase();
-        const matchName = engine.name.toLowerCase().includes(q);
-        const matchReason = (engine.pendingReason || '').toLowerCase().includes(q);
-        const matchCat = classification.label.toLowerCase().includes(q);
-        if (!matchName && !matchReason && !matchCat) return false;
-      }
-      return true;
-    });
-  }, [ocrPendingCategorized, effectiveOcrPendingFilter, ocrSearchQuery]);
-
-  // Memoized categorized Translator pending items with diagnosis & counts
-  const translatorPendingCategorized = useMemo(() => {
-    return useCaseRanking.translatorPending.map((eng) => {
-      const classification =
-        eng.errorClassification ||
-        classifyBenchmarkError(eng.pendingReason, eng.failedOnUserPc);
-      return {
-        engine: eng,
-        classification,
-      };
-    });
-  }, [useCaseRanking.translatorPending]);
-
-  const translatorCategoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: translatorPendingCategorized.length };
-    for (const item of translatorPendingCategorized) {
-      const cat = item.classification.category;
-      counts[cat] = (counts[cat] || 0) + 1;
-    }
-    return counts;
-  }, [translatorPendingCategorized]);
-
-  const effectiveTranslatorPendingFilter: 'all' | BenchmarkErrorCategory =
-    translatorPendingFilter !== 'all' &&
-    (translatorCategoryCounts[translatorPendingFilter] || 0) === 0
-      ? 'all'
-      : translatorPendingFilter;
-
-  const filteredTranslatorPending = useMemo(() => {
-    return translatorPendingCategorized.filter(({ engine, classification }) => {
-      if (
-        effectiveTranslatorPendingFilter !== 'all' &&
-        classification.category !== effectiveTranslatorPendingFilter
-      ) {
-        return false;
-      }
-      if (translatorSearchQuery.trim()) {
-        const q = translatorSearchQuery.toLowerCase();
-        const matchName = engine.name.toLowerCase().includes(q);
-        const matchReason = (engine.pendingReason || '').toLowerCase().includes(q);
-        const matchCat = classification.label.toLowerCase().includes(q);
-        if (!matchName && !matchReason && !matchCat) return false;
-      }
-      return true;
-    });
-  }, [translatorPendingCategorized, effectiveTranslatorPendingFilter, translatorSearchQuery]);
+  // Memoized categorized Translator pending items with diagnosis, counts, and filtering
+  const {
+    categoryCounts: translatorCategoryCounts,
+    effectiveFilter: effectiveTranslatorPendingFilter,
+    filtered: filteredTranslatorPending,
+  } = useMemo(
+    () =>
+      buildPendingEnginesViewModel(
+        useCaseRanking.translatorPending,
+        translatorPendingFilter,
+        translatorSearchQuery
+      ),
+    [useCaseRanking.translatorPending, translatorPendingFilter, translatorSearchQuery]
+  );
 
   const selectedScene = useMemo(() => {
     void catalogRevision;

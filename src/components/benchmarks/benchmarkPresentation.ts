@@ -1,5 +1,10 @@
 import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
 import { summarizeLatencySample } from '../../services/benchmarkMetrics.ts';
+import { classifyBenchmarkError } from '../../services/benchmark/benchmarkErrorClassifier.ts';
+import type {
+  BenchmarkErrorCategory,
+  BenchmarkErrorClassification,
+} from '../../services/benchmark/benchmarkTypes.ts';
 
 export type SpeedTier = 'instant' | 'fast' | 'medium' | 'slow' | 'unknown';
 export type AccuracyTier = 'high' | 'good' | 'fair' | 'low';
@@ -487,4 +492,70 @@ export function formatSignedDelta(value: number | null, suffix = ''): string {
   if (value === null) return '—';
   const sign = value > 0 ? '+' : '';
   return `${sign}${value}${suffix}`;
+}
+
+export interface PendingEngineLike {
+  name: string;
+  pendingReason?: string | null;
+  failedOnUserPc?: boolean;
+  errorClassification?: BenchmarkErrorClassification;
+}
+
+export interface CategorizedPendingEngine<T extends PendingEngineLike> {
+  engine: T;
+  classification: BenchmarkErrorClassification;
+}
+
+export interface PendingEnginesViewModel<T extends PendingEngineLike> {
+  categorized: Array<CategorizedPendingEngine<T>>;
+  categoryCounts: Record<string, number>;
+  effectiveFilter: 'all' | BenchmarkErrorCategory;
+  filtered: Array<CategorizedPendingEngine<T>>;
+}
+
+/**
+ * Classifies pending engines, counts items per category, resets stale filters to `'all'`,
+ * and applies category + case-insensitive search filtering across name, reason, and label.
+ */
+export function buildPendingEnginesViewModel<T extends PendingEngineLike>(
+  engines: T[],
+  filter: 'all' | BenchmarkErrorCategory,
+  searchQuery: string
+): PendingEnginesViewModel<T> {
+  const categorized: Array<CategorizedPendingEngine<T>> = engines.map((eng) => ({
+    engine: eng,
+    classification:
+      eng.errorClassification ||
+      classifyBenchmarkError(eng.pendingReason, eng.failedOnUserPc),
+  }));
+
+  const categoryCounts: Record<string, number> = { all: categorized.length };
+  for (const item of categorized) {
+    const cat = item.classification.category;
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+  }
+
+  const effectiveFilter: 'all' | BenchmarkErrorCategory =
+    filter !== 'all' && (categoryCounts[filter] || 0) === 0 ? 'all' : filter;
+
+  const query = searchQuery.trim() ? searchQuery.toLowerCase() : '';
+  const filtered = categorized.filter(({ engine, classification }) => {
+    if (effectiveFilter !== 'all' && classification.category !== effectiveFilter) {
+      return false;
+    }
+    if (query) {
+      const matchName = engine.name.toLowerCase().includes(query);
+      const matchReason = (engine.pendingReason || '').toLowerCase().includes(query);
+      const matchCat = classification.label.toLowerCase().includes(query);
+      if (!matchName && !matchReason && !matchCat) return false;
+    }
+    return true;
+  });
+
+  return {
+    categorized,
+    categoryCounts,
+    effectiveFilter,
+    filtered,
+  };
 }
