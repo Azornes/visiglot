@@ -148,6 +148,18 @@ export function computeTextSimilarity(a: string, b: string): number {
   return (2 * intersection) / (na.length - 1 + (nb.length - 1));
 }
 
+export function isValidTranslationMemoryEntry(item: unknown): item is TranslationMemoryEntry {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const obj = item as Record<string, unknown>;
+  return (
+    typeof obj.key === 'string' &&
+    typeof obj.contextKey === 'string' &&
+    typeof obj.sourceText === 'string' &&
+    typeof obj.normalizedSource === 'string' &&
+    typeof obj.translatedText === 'string'
+  );
+}
+
 export class TranslationMemoryCache {
   private entries: TranslationMemoryEntry[] = [];
   private maxEntries: number;
@@ -165,17 +177,7 @@ export class TranslationMemoryCache {
 
   private filterValid(parsed: unknown): TranslationMemoryEntry[] {
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (item): item is TranslationMemoryEntry =>
-          Boolean(item) &&
-          typeof item.key === 'string' &&
-          typeof item.contextKey === 'string' &&
-          typeof item.sourceText === 'string' &&
-          typeof item.normalizedSource === 'string' &&
-          typeof item.translatedText === 'string'
-      )
-      .slice(0, this.maxEntries);
+    return parsed.filter(isValidTranslationMemoryEntry).slice(0, this.maxEntries);
   }
 
   private hydrateSyncFallback(): void {

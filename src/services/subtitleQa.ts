@@ -2,6 +2,7 @@ import type { GlossaryEntry, SubtitleEntry } from '../types/index.ts';
 import { findGlossaryViolations } from '../utils/glossary.ts';
 import type { TranslationMemoryCache } from '../utils/translationMemory.ts';
 import { formatSubtitleTimestampMs } from './dubbingQualityReview.ts';
+import { ASS_TAG_RE, HTML_TAG_RE, stripSubtitleTags } from './subtitleCleanup.ts';
 
 export type SubtitleQaKind =
   | 'untranslated'
@@ -46,8 +47,6 @@ export interface SubtitleQaSummary {
   affectedIndices: Set<number>;
 }
 
-const ASS_TAG_RE = /\{\\[^}]*\}/g;
-const HTML_TAG_RE = /<\/?(?:i|b|u|s|font(?:\s+[^>]*)?)>/gi;
 const BATCH_PREFIX_RE = /^\s*(?:\d{1,4}\.\s+|\[\d{1,4}\]\s+)/;
 const LEADING_ASS_TAGS_RE = /^((?:\{\\[^}]*\})+)/;
 const ASS_EXPLICIT_POS_TAG_RE = /\\(?:pos|move|org)\([^)]*\)/gi;
@@ -135,11 +134,10 @@ function findNextCueForCpsGap(
 }
 
 export function stripSubtitleFormatting(text: string): string {
-  return text
-    .replace(ASS_TAG_RE, '')
-    .replace(HTML_TAG_RE, '')
-    .replace(/\\N|\\n/g, '\n')
-    .trim();
+  return stripSubtitleTags(text, {
+    tagReplacement: '',
+    lineBreakReplacement: '\n',
+  }).trim();
 }
 
 export function extractInlineTags(text: string): {

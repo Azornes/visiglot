@@ -1,4 +1,5 @@
 import type { DynamicExtensionInfo } from '../../types/index.ts';
+import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
 import { computeLatencyBreakdown } from '../benchmarkMetrics.ts';
 import { classifyExecutionProvenance } from '../benchmarkCredibility.ts';
 import { computeP99LatencyMs } from '../benchmarkAdvanced.ts';
@@ -153,4 +154,27 @@ export function resolveMeasuredLatencyStats(params: {
     p99LatencyMs,
     speedScore,
   };
+}
+
+const BENCHMARK_TRANSLATOR_ALIASES: Record<string, string> = {
+  google: 'GoogleFree',
+  google_free_translator: 'GoogleFree',
+  deepl_translator: 'DeepL',
+  custom_llm: 'CustomLLM',
+  custom_llm_translator: 'CustomLLM',
+  opus_mt_translator: 'opus_mt',
+};
+
+/**
+ * Resolves a translator benchmark profile from a raw engine/plugin ID or legacy alias.
+ */
+export function findTranslatorProfileByAlias<T extends { id: string }>(
+  translatorId: string,
+  profiles: readonly T[]
+): T | undefined {
+  const cleanId = stripPluginPrefixes(translatorId).toLowerCase();
+  const aliasedId = BENCHMARK_TRANSLATOR_ALIASES[cleanId];
+  return profiles.find(
+    (e) => e.id.toLowerCase() === cleanId || (aliasedId !== undefined && e.id === aliasedId)
+  );
 }

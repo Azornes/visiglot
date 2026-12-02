@@ -1,7 +1,7 @@
 import type { AppSettings, HistoryItem, LlmProviderProfile } from '../types/index.ts';
 import type { LanguagePreset } from './languages.ts';
-import type { GameSceneProfile } from './gameProfiles.ts';
-import type { TranslationMemoryEntry } from './translationMemory.ts';
+import { sanitizeGameProfile, type GameSceneProfile } from './gameProfiles.ts';
+import { isValidTranslationMemoryEntry, type TranslationMemoryEntry } from './translationMemory.ts';
 import { sanitizeGlossaryEntries } from './glossary.ts';
 
 export const SETTINGS_BACKUP_SCHEMA_VERSION = 2;
@@ -227,11 +227,10 @@ function sanitizeGameProfiles(raw: unknown): GameSceneProfile[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const valid: GameSceneProfile[] = [];
   for (const item of raw) {
-    if (!isPlainObject(item)) continue;
-    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : '';
-    const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : '';
-    if (!id || !name) continue;
-    valid.push(deepClone(item as unknown as GameSceneProfile));
+    const profile = sanitizeGameProfile(item);
+    if (profile) {
+      valid.push(deepClone(profile));
+    }
   }
   return valid.length > 0 ? valid : undefined;
 }
@@ -240,15 +239,8 @@ function sanitizeTranslationMemory(raw: unknown): TranslationMemoryEntry[] | und
   if (!Array.isArray(raw)) return undefined;
   const valid: TranslationMemoryEntry[] = [];
   for (const item of raw) {
-    if (!isPlainObject(item)) continue;
-    if (
-      typeof item.key === 'string' &&
-      typeof item.contextKey === 'string' &&
-      typeof item.sourceText === 'string' &&
-      typeof item.normalizedSource === 'string' &&
-      typeof item.translatedText === 'string'
-    ) {
-      valid.push(deepClone(item as unknown as TranslationMemoryEntry));
+    if (isValidTranslationMemoryEntry(item)) {
+      valid.push(deepClone(item));
     }
   }
   return valid.length > 0 ? valid : undefined;

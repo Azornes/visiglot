@@ -329,3 +329,35 @@ test('redactSettingsSecrets and parseAndMergeSettingsBackup cover all 9 core sec
   assert.equal((restored.settings.tts as unknown as Record<string, unknown>).gemini_api_key, 'gm-tts-secret-key');
 });
 
+test('schema v2 backup ignores malformed gameProfiles and translationMemory entries', () => {
+  const current = makeSampleSettings();
+  const rawPayload = JSON.stringify({
+    app: 'visiglot',
+    schemaVersion: 2,
+    exportedAt: '2026-12-01T00:00:00.000Z',
+    redactedSecrets: true,
+    settings: { subtitles: { default_chunk_size: 50 } },
+    gameProfiles: [
+      { id: '', name: 'Missing ID' },
+      { id: 'ok-1', name: 'Valid Game' },
+    ],
+    translationMemory: [
+      { key: 'only-key' },
+      {
+        key: 'en|pl::hi',
+        contextKey: 'en|pl',
+        sourceText: 'Hi',
+        normalizedSource: 'hi',
+        translatedText: 'Cześć',
+      },
+    ],
+  });
+
+  const restored = parseAndMergeSettingsBackup(rawPayload, current);
+  assert.equal(restored.gameProfiles?.length, 1);
+  assert.equal(restored.gameProfiles?.[0].id, 'ok-1');
+  assert.equal(restored.gameProfiles?.[0].name, 'Valid Game');
+  assert.equal(restored.translationMemory?.length, 1);
+  assert.equal(restored.translationMemory?.[0].translatedText, 'Cześć');
+});
+

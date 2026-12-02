@@ -1,9 +1,9 @@
 import { solveBlockLayout, getTopTrimOffsetPx } from '../../layoutSolver.ts';
-import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
 import type { DetectedLine, Rect } from '../../types/index.ts';
 import { matchOcrLinesToBlocks } from '../benchmarkMetrics.ts';
 import { evaluateEmptyFrameFalsePositives } from '../benchmarkCredibility.ts';
 import { evaluateReadingOrderAccuracy } from '../benchmarkAdvanced.ts';
+import { findTranslatorProfileByAlias } from './profileBuilderShared.ts';
 import {
   computeCer,
   computeBoundingBoxIoU,
@@ -43,17 +43,7 @@ export function resolveBlockTranslationWithProvenanceWithContext(
   translatorId: string,
   sceneId?: string
 ): ResolvedBlockTranslation {
-  const cleanId = stripPluginPrefixes(translatorId).toLowerCase();
-  const matchedProfile = ctx.translatorBenchmarks.find(
-    (e) =>
-      e.id.toLowerCase() === cleanId ||
-      (cleanId === 'google' && e.id === 'GoogleFree') ||
-      (cleanId === 'google_free_translator' && e.id === 'GoogleFree') ||
-      (cleanId === 'deepl_translator' && e.id === 'DeepL') ||
-      (cleanId === 'custom_llm' && e.id === 'CustomLLM') ||
-      (cleanId === 'custom_llm_translator' && e.id === 'CustomLLM') ||
-      (cleanId === 'opus_mt_translator' && e.id === 'opus_mt')
-  );
+  const matchedProfile = findTranslatorProfileByAlias(translatorId, ctx.translatorBenchmarks);
   const requestedId = matchedProfile?.id || translatorId;
   const store = ctx.getMergedStore();
   const rawEngine = store.translators[requestedId] || store.translators[translatorId];

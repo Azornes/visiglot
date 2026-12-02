@@ -11,6 +11,7 @@ import {
   shiftSubtitleTimings,
   discoverGlossaryCandidates,
   applyTranslationMemoryToSubtitles,
+  stripSubtitleFormatting,
 } from './subtitleQa.ts';
 import { TranslationMemoryCache, computeGlossaryFingerprint } from '../utils/translationMemory.ts';
 import type { GlossaryEntry, SubtitleEntry } from '../types/index.ts';
@@ -360,4 +361,11 @@ test('applyTranslationMemoryToSubtitles pre-fills only untranslated rows from sh
   assert.equal(updatedEntries[0].is_translated, true);
   assert.equal(updatedEntries[1].translated_text, 'Już przetłumaczone');
   assert.equal(updatedEntries[2].translated_text, '');
+});
+
+test('stripSubtitleFormatting strips ASS/HTML tags and converts \\N/\\n to newlines', () => {
+  assert.equal(
+    stripSubtitleFormatting('  {\\an8}<b>Line 1</b>\\NLine 2\\nLine 3  '),
+    'Line 1\nLine 2\nLine 3'
+  );
 });

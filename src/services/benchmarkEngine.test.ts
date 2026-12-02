@@ -40,6 +40,7 @@ import {
   getMergedEmpiricalStore,
   ensureMeasuredBenchmarkDataLoaded,
   isMeasuredBenchmarkDataLoaded,
+  getTranslatorBenchmarkById,
 } from './benchmarkEngine.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -915,6 +916,15 @@ test('profile builders merge dynamic extension metadata and record untested user
   assert.equal(dynOcr.failedOnUserPc, true);
   assert.equal(dynOcr.errorCategory, 'missing_config');
   assert.ok(dynOcr.pendingReason?.includes('Brak klucza API testowego'));
+});
+
+test('getTranslatorBenchmarkById resolves legacy aliases and prefixed plugin IDs', () => {
+  assert.equal(getTranslatorBenchmarkById('google').id, 'GoogleFree');
+  assert.equal(getTranslatorBenchmarkById('google_free_translator').id, 'GoogleFree');
+  assert.equal(getTranslatorBenchmarkById('plugin:deepl_translator').id, 'DeepL');
+  assert.equal(getTranslatorBenchmarkById('custom_llm').id, 'CustomLLM');
+  assert.equal(getTranslatorBenchmarkById('custom_llm_translator').id, 'CustomLLM');
+  assert.equal(getTranslatorBenchmarkById('opus_mt_translator').id, 'opus_mt');
 });
 
 

@@ -130,7 +130,7 @@ function sanitizeRoiSlots(raw: unknown): GameProfileRoiSlot[] | undefined {
   return slots.length > 0 ? slots : undefined;
 }
 
-function sanitizeProfile(raw: unknown): GameSceneProfile | null {
+export function sanitizeGameProfile(raw: unknown): GameSceneProfile | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
   const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : '';
@@ -193,7 +193,7 @@ export function loadGameProfiles(): GameSceneProfile[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [...BUILTIN_GAME_PROFILES];
     const custom = parsed
-      .map(sanitizeProfile)
+      .map(sanitizeGameProfile)
       .filter((p): p is GameSceneProfile => p !== null);
     if (custom.length === 0) return [...BUILTIN_GAME_PROFILES];
     return custom;
