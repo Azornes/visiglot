@@ -3,8 +3,10 @@ import test from 'node:test';
 import { VISUAL_BENCHMARK_SCENES } from '../../services/benchmarkEngine.ts';
 import {
   OCR_STABILITY_PERTURBATIONS,
+  mapRawOcrLines,
   measureStructuredOcrCall,
   runManagedLabTask,
+  runOcrCorpusEvaluation,
   runOcrFrameStabilityCheck,
   runTranslatorCorpusEvaluation,
   runTranslatorPackBenchmark,
@@ -370,4 +372,134 @@ test('measureStructuredOcrCall prefers trimmed recognized_text and clamps sub-mi
   assert.equal(measured.recognizedText, 'こんにちは');
   assert.deepEqual(measured.rawLines, []);
   assert.deepEqual(measured.normalizedLines, []);
+});
+
+test('mapRawOcrLines preserves geometry/color metadata and defaults words safely', () => {
+  const mapped = mapRawOcrLines([
+    {
+      text: 'HP 100',
+      x: 5,
+      y: 10,
+      width: 40,
+      height: 16,
+      inpaint_bounds: { x: 4, y: 9, w: 42, h: 18 },
+      text_color: '#ffffff',
+      bg_color: '#000000',
+    },
+  ]);
+
+  assert.deepEqual(mapped, [
+    {
+      text: 'HP 100',
+      x: 5,
+      y: 10,
+      width: 40,
+      height: 16,
+      inpaint_bounds: { x: 4, y: 9, w: 42, h: 18 },
+      text_color: '#ffffff',
+      bg_color: '#000000',
+      words: [],
+    },
+  ]);
+});
+
+test('runOcrCorpusEvaluation aggregates repeat medians, merges prior scenes, and computes multiRunStats', async () => {
+  const s1 = pickTestScene('scene_fps_tactical_hud');
+  const s2 = pickTestScene('scene_dark_ui_cards');
+  const durations = [20, 40, 60, 10, 30, 50];
+  let durIdx = 0;
+  let tick = 0;
+  const progressLog: string[] = [];
+
+  const result = await runOcrCorpusEvaluation({
+    engineId: 'one_ocr',
+    scenes: [s1, s2],
+    existingScenes: {
+      prior_scene: {
+        success: true,
+        durationMs: 12,
+        recognizedText: 'Prior',
+        lines: [],
+      },
+    },
+    realismLevel: 'clean',
+    repeatCount: 3,
+    renderSceneBase64: (sc) => `png_${sc.id}`,
+    onSceneProgress: (sc, idx, total) => progressLog.push(`${sc.id}:${idx + 1}/${total}`),
+    ocrImageStructured: async (png) => {
+      tick += durations[durIdx++] ?? 15;
+      return {
+        recognized_text: png,
+        lines: [{ text: png, x: 1, y: 2, width: 10, height: 10 }],
+      };
+    },
+    nowMs: () => tick,
+  });
+
+  assert.deepEqual(progressLog, [`${s1.id}:1/2`, `${s2.id}:2/2`]);
+  assert.equal(result.newSuccessCount, 2);
+  assert.equal(result.lastError, null);
+  assert.equal(result.wasCancelled, false);
+  assert.deepEqual(result.warmLatencies, [40, 30]);
+  assert.equal(result.mergedScenes.prior_scene.durationMs, 12);
+  assert.equal(result.mergedScenes[s1.id].durationMs, 40);
+  assert.equal(result.mergedScenes[s2.id].durationMs, 30);
+  assert.ok(result.multiRunStats);
+  assert.equal(result.multiRunStats.runs, 6);
+});
+
+test('runOcrCorpusEvaluation allows empty-frame scenes, reports pp_doclayout empty error, and honours early fatal abort', async () => {
+  const s1 = pickTestScene('scene_fps_tactical_hud');
+  const emptyScene = { ...s1, id: 'empty_frame_1', isEmptyFrame: true };
+
+  const emptyRes = await runOcrCorpusEvaluation({
+    engineId: 'windows_ocr',
+    scenes: [emptyScene],
+    realismLevel: 'clean',
+    renderSceneBase64: () => 'png',
+    ocrImageStructured: async () => ({ recognized_text: '', lines: [] }),
+  });
+  assert.equal(emptyRes.newSuccessCount, 1);
+  assert.equal(emptyRes.mergedScenes.empty_frame_1.success, true);
+
+  let secondCalled = false;
+  const fatalRes = await runOcrCorpusEvaluation({
+    engineId: 'pp_doclayout',
+    scenes: [s1, { ...s1, id: 'scene_2' }],
+    realismLevel: 'clean',
+    allowEarlyFatalAbort: true,
+    isFatalError: (msg) => msg.includes('PP-DocLayout-S'),
+    renderSceneBase64: () => 'png',
+    ocrImageStructured: async (png) => {
+      if (png !== 'png') secondCalled = true;
+      return { recognized_text: '', lines: [] };
+    },
+  });
+  assert.equal(fatalRes.newSuccessCount, 0);
+  assert.equal(fatalRes.lastError, 'PP-DocLayout-S detected no layout regions on this scene');
+  assert.equal(fatalRes.mergedScenes[s1.id].success, false);
+  assert.equal(fatalRes.mergedScenes.scene_2, undefined);
+  assert.equal(secondCalled, false);
+});
+
+test('runOcrCorpusEvaluation aborts cleanly on cancellation', async () => {
+  const s1 = pickTestScene('scene_fps_tactical_hud');
+  const s2 = pickTestScene('scene_dark_ui_cards');
+  let cancelled = false;
+
+  const result = await runOcrCorpusEvaluation({
+    engineId: 'one_ocr',
+    scenes: [s1, s2],
+    realismLevel: 'clean',
+    isCancelled: () => cancelled,
+    renderSceneBase64: () => 'png',
+    ocrImageStructured: async () => {
+      cancelled = true;
+      return { recognized_text: 'ok', lines: [{ text: 'ok', x: 0, y: 0, width: 5, height: 5 }] };
+    },
+  });
+
+  assert.equal(result.wasCancelled, true);
+  assert.equal(result.newSuccessCount, 0);
+  assert.equal(result.mergedScenes[s1.id], undefined);
 });

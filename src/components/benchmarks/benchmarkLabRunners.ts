@@ -2,13 +2,16 @@ import {
   detectStubOrEchoTranslation,
   evaluateFrameStability,
   evaluateHybridCropMetrics,
+  resolveSceneOcrLang,
   type FrameStabilityReport,
   type GroundTruthBlock,
   type HybridCropEvaluation,
   type HybridCropTrial,
+  type RawMeasuredOcrScene,
   type RawMeasuredTranslatorSample,
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine.ts';
+import type { RawMeasuredOcrLine } from '../../services/benchmark/benchmarkTypes.ts';
 import {
   computeMultiRunStats,
   type MultiRunStats,
@@ -16,6 +19,7 @@ import {
 import {
   renderSceneCropToBase64Png,
   renderSceneSourceToBase64Png,
+  renderSceneSourceToBase64PngAsync,
 } from '../../services/sceneCanvasRenderer.ts';
 import { mergeTranslatorSampleMaps } from './benchmarkPresentation.ts';
 
@@ -576,6 +580,194 @@ export async function runTranslatorCorpusEvaluation<
   return {
     newSamples,
     merged,
+    newSuccessCount,
+    lastError,
+    wasCancelled,
+    multiRunStats,
+  };
+}
+
+export interface RawOcrDetectedLineInput extends OcrStructuredLineInput {
+  inpaint_bounds?: { x: number; y: number; w: number; h: number };
+  safe_bounds?: { x: number; y: number; w: number; h: number };
+  tight_bounds?: { x: number; y: number; w: number; h: number };
+  text_color?: string;
+  bg_color?: string;
+  words?: Array<{ text: string; x: number; y: number; width: number; height: number }>;
+}
+
+/**
+ * Normalizes backend OCR line payloads into `RawMeasuredOcrLine[]` for benchmark storage.
+ */
+export function mapRawOcrLines<TLine extends RawOcrDetectedLineInput>(
+  rawLines: ReadonlyArray<TLine>
+): RawMeasuredOcrLine[] {
+  return rawLines.map((l) => ({
+    text: l.text,
+    x: l.x,
+    y: l.y,
+    width: l.width,
+    height: l.height,
+    ...(l.inpaint_bounds ? { inpaint_bounds: l.inpaint_bounds } : {}),
+    ...(l.safe_bounds ? { safe_bounds: l.safe_bounds } : {}),
+    ...(l.tight_bounds ? { tight_bounds: l.tight_bounds } : {}),
+    ...(l.text_color ? { text_color: l.text_color } : {}),
+    ...(l.bg_color ? { bg_color: l.bg_color } : {}),
+    words: (l.words || []).map((w) => ({
+      text: w.text,
+      x: w.x,
+      y: w.y,
+      width: w.width,
+      height: w.height,
+    })),
+  }));
+}
+
+export interface RunOcrCorpusEvaluationParams<
+  TLine extends RawOcrDetectedLineInput = RawOcrDetectedLineInput,
+> {
+  engineId: string;
+  scenes: ReadonlyArray<VisualBenchmarkScene>;
+  existingScenes?: Record<string, RawMeasuredOcrScene>;
+  realismLevel: 'clean' | 'compressed_hud';
+  repeatCount?: number;
+  allowEarlyFatalAbort?: boolean;
+  isFatalError?: (msg: string) => boolean;
+  isCancelled?: () => boolean;
+  onSceneProgress?: (scene: VisualBenchmarkScene, index: number, total: number) => void;
+  renderSceneBase64?: (scene: VisualBenchmarkScene) => Promise<string> | string;
+  ocrImageStructured: StructuredOcrInvoker<TLine>;
+  nowMs?: () => number;
+}
+
+export interface RunOcrCorpusEvaluationResult {
+  mergedScenes: Record<string, RawMeasuredOcrScene>;
+  warmLatencies: number[];
+  newSuccessCount: number;
+  lastError: string | null;
+  wasCancelled: boolean;
+  multiRunStats: MultiRunStats | null;
+}
+
+/**
+ * Executes OCR scene corpus evaluation with optional repeat median aggregation,
+ * empty-frame guard, early fatal abort, and multi-run statistics.
+ */
+export async function runOcrCorpusEvaluation<
+  TLine extends RawOcrDetectedLineInput = RawOcrDetectedLineInput,
+>(
+  params: RunOcrCorpusEvaluationParams<TLine>
+): Promise<RunOcrCorpusEvaluationResult> {
+  const {
+    engineId,
+    scenes,
+    existingScenes = {},
+    realismLevel,
+    repeatCount = 1,
+    allowEarlyFatalAbort = false,
+    isFatalError,
+    isCancelled,
+    onSceneProgress,
+    renderSceneBase64 = (scene) => renderSceneSourceToBase64PngAsync(scene, { realismLevel }),
+    ocrImageStructured,
+    nowMs = () => performance.now(),
+  } = params;
+
+  const effectiveRepeats = Math.max(1, repeatCount);
+  const mergedScenes: Record<string, RawMeasuredOcrScene> = { ...existingScenes };
+  const warmLatencies: number[] = [];
+  const multiRunDurations: number[] = [];
+  let newSuccessCount = 0;
+  let lastError: string | null = null;
+
+  for (let i = 0; i < scenes.length; i++) {
+    if (isCancelled?.()) break;
+    const scene = scenes[i];
+    onSceneProgress?.(scene, i, scenes.length);
+
+    const base64Png = await renderSceneBase64(scene);
+    const ocrLang = resolveSceneOcrLang(scene);
+    const sceneRunDurations: number[] = [];
+    let lastLines: RawMeasuredOcrLine[] = [];
+    let lastRecognizedText = '';
+    let failedMsg: string | null = null;
+
+    for (let r = 0; r < effectiveRepeats; r++) {
+      if (isCancelled?.()) break;
+      const t0 = nowMs();
+      try {
+        const {
+          durationMs: dur,
+          rawLines,
+          recognizedText,
+        } = await measureStructuredOcrCall({
+          imageBase64: base64Png,
+          lang: ocrLang,
+          engineId,
+          ocrImageStructured,
+          nowMs,
+        });
+        if (isCancelled?.()) break;
+
+        if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
+          throw new Error(
+            engineId === 'pp_doclayout'
+              ? 'PP-DocLayout-S detected no layout regions on this scene'
+              : 'OCR engine returned no text or bounding lines'
+          );
+        }
+
+        sceneRunDurations.push(dur);
+        multiRunDurations.push(dur);
+        lastLines = mapRawOcrLines(rawLines);
+        lastRecognizedText = recognizedText;
+      } catch (err) {
+        const dur = Math.max(1, Math.round(nowMs() - t0));
+        failedMsg = err instanceof Error ? err.message : String(err);
+        if (sceneRunDurations.length === 0) {
+          sceneRunDurations.push(dur);
+        }
+        break;
+      }
+    }
+
+    if (isCancelled?.()) break;
+    if (!failedMsg && sceneRunDurations.length > 0) {
+      const stats = computeMultiRunStats(sceneRunDurations);
+      warmLatencies.push(stats.median);
+      mergedScenes[scene.id] = {
+        success: true,
+        durationMs: stats.median,
+        recognizedText: lastRecognizedText,
+        lines: lastLines,
+      };
+      newSuccessCount++;
+    } else {
+      const msg = failedMsg || 'OCR error';
+      lastError = msg;
+      mergedScenes[scene.id] = {
+        success: false,
+        durationMs: sceneRunDurations[0] ?? 1,
+        recognizedText: '',
+        lines: [],
+        error: msg,
+      };
+
+      if (i === 0 && allowEarlyFatalAbort && isFatalError?.(msg)) {
+        break;
+      }
+    }
+  }
+
+  const wasCancelled = Boolean(isCancelled?.());
+  const multiRunStats =
+    effectiveRepeats > 1 && multiRunDurations.length >= 2
+      ? computeMultiRunStats(multiRunDurations)
+      : null;
+
+  return {
+    mergedScenes,
+    warmLatencies,
     newSuccessCount,
     lastError,
     wasCancelled,
