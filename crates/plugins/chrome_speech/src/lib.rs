@@ -21,6 +21,22 @@ use tokio::sync::broadcast;
 static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
 static CHROME_SERVICE: OnceLock<Arc<ChromeSpeechCore>> = OnceLock::new();
 
+fn resolve_chrome_speech_lang(lang: &str) -> String {
+    let trimmed = lang.trim();
+    if trimmed.is_empty() || normalize_canonical_code(trimmed) == "auto" {
+        return "pl-PL".to_string();
+    }
+    if trimmed.contains('-') || trimmed.contains('_') {
+        return trimmed.replace('_', "-");
+    }
+    let mapped = to_bcp47_code(trimmed);
+    if mapped.is_empty() {
+        trimmed.to_string()
+    } else {
+        mapped.to_string()
+    }
+}
+
 fn get_runtime() -> &'static Runtime {
     TOKIO_RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -303,15 +319,7 @@ impl ChromeSpeechCore {
         self.idle_generation.fetch_add(1, Ordering::SeqCst);
         let _ = self.ensure_chrome_running()?;
 
-        let lang_code = if lang.trim().is_empty() || lang == "auto" {
-            "pl-PL".to_string()
-        } else if lang == "pl" {
-            "pl-PL".to_string()
-        } else if lang == "en" {
-            "en-US".to_string()
-        } else {
-            lang.to_string()
-        };
+        let lang_code = resolve_chrome_speech_lang(lang);
 
         let cmd = ChromeCommand {
             action: "start".to_string(),
@@ -468,4 +476,20 @@ pub fn create_speech() -> ROption<SpeechEngineBox> {
         ChromeSpeechPlugin::new(),
         TD_Opaque,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_bcp47_codes_via_sdk() {
+        assert_eq!(resolve_chrome_speech_lang(""), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("auto"), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("pl"), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("en"), "en-US");
+        assert_eq!(resolve_chrome_speech_lang("de"), "de-DE");
+        assert_eq!(resolve_chrome_speech_lang("en-GB"), "en-GB");
+        assert_eq!(resolve_chrome_speech_lang("pt_BR"), "pt-BR");
+    }
 }

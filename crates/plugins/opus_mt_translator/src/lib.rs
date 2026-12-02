@@ -97,23 +97,21 @@ impl OpusMtTranslatorPlugin {
         PathBuf::from("models/opus_mt")
     }
 
-    /// Normalizuje kody języków (np. "pol", "pl_PL" -> "pl", "eng", "en_US" -> "en")
+    /// Normalizuje kody języków za pomocą kanonicznego adaptera SDK (np. "pol", "pl_PL" -> "pl", "eng", "en-US" -> "en")
     pub fn normalize_lang(code: &str) -> String {
-        let clean = code.trim().to_lowercase();
-        if clean.starts_with("pl") || clean == "pol" {
-            "pl".to_string()
-        } else if clean.starts_with("en") || clean == "eng" {
-            "en".to_string()
-        } else if clean.starts_with("de") || clean == "ger" {
-            "de".to_string()
-        } else if clean.starts_with("fr") || clean == "fra" {
-            "fr".to_string()
-        } else if clean.starts_with("es") || clean == "spa" {
-            "es".to_string()
-        } else if clean.starts_with("zh") || clean == "chi" {
-            "zh".to_string()
-        } else if clean.starts_with("ja") || clean == "jpn" {
-            "ja".to_string()
+        let clean = code.trim().to_lowercase().replace('_', "-");
+        if clean.is_empty() {
+            return clean;
+        }
+        let canonical = normalize_canonical_code(&clean);
+        if canonical != "en"
+            || clean == "en"
+            || clean.starts_with("en-")
+            || clean == "eng"
+            || clean == "english"
+            || clean == "angielski"
+        {
+            canonical.to_string()
         } else {
             clean
         }
@@ -462,6 +460,9 @@ mod tests {
         assert_eq!(OpusMtTranslatorPlugin::normalize_lang("en-US"), "en");
         assert_eq!(OpusMtTranslatorPlugin::normalize_lang("eng"), "en");
         assert_eq!(OpusMtTranslatorPlugin::normalize_lang("de_DE"), "de");
+        assert_eq!(OpusMtTranslatorPlugin::normalize_lang("ru_RU"), "ru");
+        assert_eq!(OpusMtTranslatorPlugin::normalize_lang("uk"), "uk");
+        assert_eq!(OpusMtTranslatorPlugin::normalize_lang("fi"), "fi");
     }
 
     #[test]

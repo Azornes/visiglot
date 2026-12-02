@@ -197,7 +197,6 @@ pub fn show_dictation_overlay_window(
                 let _ = overlay_clone.show();
             }
         });
-        return;
     }
 
     #[cfg(not(target_os = "windows"))]
