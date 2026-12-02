@@ -1,4 +1,157 @@
-import type { CudaGpuInfo } from '../../types';
+import type { ReactNode } from 'react';
+import type { CudaGpuInfo, DynamicExtensionInfo, PluginConfigField } from '../../types/index.ts';
+import type { ActiveEngineStatusSummary } from '../common/ActiveEngineConfigCard.tsx';
+import {
+  getPluginDescriptor,
+  normalizePluginId,
+  stripPluginPrefixes,
+} from '../../utils/pluginSchemas.ts';
+
+export interface RenderActiveEngineCardArgs {
+  cleanId: string;
+  titleName?: string;
+  icon?: ReactNode;
+  dynamicSchema?: PluginConfigField[];
+  statusSummary?: ActiveEngineStatusSummary | null;
+  statusActions?: ReactNode;
+  openCardId?: string | null;
+  children?: ReactNode;
+  rendererFooter?: ReactNode;
+  cardFooter?: ReactNode;
+}
+
+export interface ResolveActiveEngineCardInput {
+  rawEngineId?: string | null;
+  defaultEngineId: string;
+  category?: 'ocr' | 'translator' | 'speech' | 'tts';
+  canonicalizeId?: (id: string) => string;
+  dynamicExtensions?: readonly DynamicExtensionInfo[];
+  matchDynamicExtension?: (
+    ext: DynamicExtensionInfo,
+    strippedRawId: string,
+    normalizedId: string
+  ) => boolean;
+  useDynamicIdAsNormalized?: boolean;
+  keepDynamicPrefixWhenConfigured?: boolean;
+  specialCards?: Record<string, RenderActiveEngineCardArgs>;
+  customMatch?: (ctx: {
+    rawId: string;
+    normalizedId: string;
+    hasConfig: boolean;
+    dynamicMatch?: DynamicExtensionInfo;
+  }) => RenderActiveEngineCardArgs | null | undefined;
+  configIcon: ReactNode;
+  getConfiguredExtras?: (normalizedId: string) => {
+    statusActions?: ReactNode;
+    rendererFooter?: ReactNode;
+  };
+  fallback: {
+    icon: ReactNode;
+    statusIcon?: ReactNode;
+    defaultDescription: string;
+    readyTitle: string;
+    actions?: ReactNode;
+    resolveTitleAndDesc?: (ctx: {
+      rawId: string;
+      normalizedId: string;
+      dynamicMatch?: DynamicExtensionInfo;
+    }) => {
+      cardTitle?: string;
+      sectionTitle?: string;
+      sectionDescription?: string;
+    };
+  };
+}
+
+/**
+ * Resolves the unified props for `renderActiveEngineCard` across Translation, OCR, Speech, and TTS tabs.
+ */
+export function resolveActiveEngineCardArgs({
+  rawEngineId,
+  defaultEngineId,
+  category,
+  canonicalizeId,
+  dynamicExtensions = [],
+  matchDynamicExtension,
+  useDynamicIdAsNormalized = false,
+  keepDynamicPrefixWhenConfigured = false,
+  specialCards,
+  customMatch,
+  configIcon,
+  getConfiguredExtras,
+  fallback,
+}: ResolveActiveEngineCardInput): RenderActiveEngineCardArgs {
+  const baseRaw = rawEngineId || defaultEngineId;
+  const rawId = canonicalizeId ? canonicalizeId(baseRaw) : baseRaw;
+  const strippedRawId = stripPluginPrefixes(rawId);
+  const baseNormalized = normalizePluginId(rawId.replace(/^plugin:/, ''), category);
+  const dynamicMatch = dynamicExtensions.find((ext) =>
+    matchDynamicExtension
+      ? matchDynamicExtension(ext, strippedRawId, baseNormalized)
+      : ext.id.toLowerCase() === strippedRawId.toLowerCase()
+  );
+  const normalizedId =
+    useDynamicIdAsNormalized && dynamicMatch ? dynamicMatch.id : baseNormalized;
+
+  const special = specialCards?.[rawId] ?? specialCards?.[normalizedId];
+  if (special) {
+    return special;
+  }
+
+  const descriptor = getPluginDescriptor(normalizedId, dynamicMatch?.configSchema);
+  const hasConfig =
+    descriptor.schema.length > 0 || Boolean(descriptor.capabilities?.modelRequirement);
+
+  if (hasConfig) {
+    const extras = getConfiguredExtras?.(normalizedId);
+    return {
+      cleanId:
+        keepDynamicPrefixWhenConfigured && dynamicMatch
+          ? `dynamic:${dynamicMatch.id}`
+          : normalizedId,
+      titleName: dynamicMatch?.name,
+      icon: configIcon,
+      dynamicSchema: dynamicMatch?.configSchema,
+      ...(extras?.statusActions !== undefined ? { statusActions: extras.statusActions } : {}),
+      ...(extras?.rendererFooter !== undefined ? { rendererFooter: extras.rendererFooter } : {}),
+    };
+  }
+
+  const customCard = customMatch?.({
+    rawId,
+    normalizedId,
+    hasConfig,
+    dynamicMatch,
+  });
+  if (customCard) {
+    return customCard;
+  }
+
+  const resolvedMeta = fallback.resolveTitleAndDesc?.({
+    rawId,
+    normalizedId,
+    dynamicMatch,
+  });
+  const cardTitle = resolvedMeta?.cardTitle ?? (dynamicMatch?.name || rawId);
+  const sectionTitle = resolvedMeta?.sectionTitle ?? (dynamicMatch?.name || rawId);
+  const sectionDescription =
+    resolvedMeta?.sectionDescription ?? (dynamicMatch?.description || fallback.defaultDescription);
+
+  return {
+    cleanId: normalizedId,
+    titleName: cardTitle,
+    icon: fallback.icon,
+    openCardId: rawId,
+    statusSummary: {
+      sectionTitle,
+      sectionDescription,
+      title: fallback.readyTitle,
+      tone: 'neutral',
+      icon: fallback.statusIcon,
+      ...(fallback.actions !== undefined ? { actions: fallback.actions } : {}),
+    },
+  };
+}
 
 export type PluginBadgeTone = 'success' | 'warning' | 'info' | 'blue' | 'purple' | 'accent';
 

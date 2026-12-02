@@ -29,7 +29,6 @@ import {
   Switch,
 } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
-import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
 import {
   ACCENT_PRESETS,
   AUDIOCPP_VOICE_PRESETS,
@@ -42,13 +41,16 @@ import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample';
-import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { TestFeedbackBanner } from '../EngineTestSections';
 import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
-import { buildModelCenterStatusSummary } from '../settingsSharedHelpers';
+import {
+  buildModelCenterStatusSummary,
+  resolveActiveEngineCardArgs,
+  type RenderActiveEngineCardArgs,
+} from '../settingsSharedHelpers';
 
 const GEMINI_VOICE_SUGGESTIONS = ['Kore', 'Puck', 'Charon', 'Fenrir', 'Aoede', 'Zephyr'] as const;
 const GEMINI_TTS_MODEL_SUGGESTIONS = [
@@ -425,335 +427,312 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
 
         {/* Contextual Text-to-Speech Status & Configuration Panel */}
         {(() => {
-          const p = formData.tts.active_provider || 'web_speech';
-          const cleanTtsId = normalizePluginId(p, 'tts');
-          const ttsDesc = getPluginDescriptor(cleanTtsId);
-          const hasSchemaOrModel = ttsDesc.schema.length > 0 || Boolean(ttsDesc.capabilities?.modelRequirement);
+          const switchToWebSpeechButton = (
+            <button
+              type="button"
+              onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
+              className="btn-secondary !py-1.5 !px-3 text-xs"
+            >
+              {t('settings.ttsSwitchToWebSpeechBtn')}
+            </button>
+          );
 
-          if (cleanTtsId === 'web_speech') {
-            return renderActiveEngineCard({
-              cleanId: 'web_speech',
-              icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-              statusSummary: {
-                sectionTitle: t('settings.ttsWebSpeechTitle'),
-                sectionDescription: t('settings.ttsWebSpeechDesc'),
-                title: t('settings.engineReadyNoKeysOrModels'),
-                tone: 'ready',
+          return renderActiveEngineCard(
+            resolveActiveEngineCardArgs({
+              rawEngineId: formData.tts.active_provider,
+              defaultEngineId: 'web_speech',
+              category: 'tts',
+              configIcon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+              specialCards: {
+                web_speech: {
+                  cleanId: 'web_speech',
+                  icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+                  statusSummary: {
+                    sectionTitle: t('settings.ttsWebSpeechTitle'),
+                    sectionDescription: t('settings.ttsWebSpeechDesc'),
+                    title: t('settings.engineReadyNoKeysOrModels'),
+                    tone: 'ready',
+                  },
+                },
               },
-            });
-          }
-
-          if (hasSchemaOrModel) {
-            const needsKey =
-              cleanTtsId === 'openai_tts' && !(formData.tts.openai_api_key || formData.llm?.api_key);
-            const needsServer = cleanTtsId === 'custom_http_tts' && !formData.tts.custom_endpoint;
-
-            return renderActiveEngineCard({
-              cleanId: cleanTtsId,
-              icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-              statusActions:
-                needsKey || needsServer ? (
-                  <button
-                    type="button"
-                    onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                    className="btn-secondary !py-1.5 !px-3 text-xs"
-                  >
-                    {t('settings.ttsSwitchToWebSpeechBtn')}
-                  </button>
-                ) : undefined,
-            });
-          }
-
-          if (cleanTtsId === 'gemini-tts') {
-            const hasGeminiKey = Boolean(
-              formData.tts.gemini_api_key?.trim() ||
-                (formData.llm?.provider_preset?.toLowerCase().includes('gemini') &&
-                  formData.llm?.api_key?.trim())
-            );
-            return renderActiveEngineCard({
-              cleanId: 'gemini-tts',
-              titleName: 'Gemini TTS API',
-              icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-              openCardId: null,
-              statusSummary: {
-                sectionTitle: 'Gemini TTS API',
-                sectionDescription: t('settings.ttsGeminiCardDesc'),
-                title: hasGeminiKey
-                  ? t('settings.ttsGeminiReadyTitle')
-                  : t('settings.ttsGeminiMissingKeyTitle'),
-                tone: hasGeminiKey ? 'ready' : 'warning',
-                actions: !hasGeminiKey ? (
-                  <button
-                    type="button"
-                    onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                    className="btn-secondary !py-1.5 !px-3 text-xs"
-                  >
-                    {t('settings.ttsSwitchToWebSpeechBtn')}
-                  </button>
-                ) : undefined,
+              getConfiguredExtras: (cleanTtsId) => {
+                const needsKey =
+                  cleanTtsId === 'openai_tts' && !(formData.tts.openai_api_key || formData.llm?.api_key);
+                const needsServer = cleanTtsId === 'custom_http_tts' && !formData.tts.custom_endpoint;
+                return {
+                  statusActions: needsKey || needsServer ? switchToWebSpeechButton : undefined,
+                };
               },
-              children: (
-                <div>
-                  <SettingRow
-                    label={t('settings.ttsGeminiApiKeyLabel')}
-                    description={t('settings.ttsGeminiConfigDesc')}
-                    tooltipText={t('settings.ttsGeminiApiKeyHelp')}
-                    control={
-                      <SecretInput
-                        value={formData.tts.gemini_api_key || ''}
-                        onChange={(val) => updateSetting('tts', 'gemini_api_key', val)}
-                        placeholder="Gemini API key"
-                        className="w-full sm:w-72"
-                      />
-                    }
-                  />
-                  <SettingRow
-                    label={t('settings.ttsGeminiModelLabel')}
-                    description={t('settings.ttsGeminiModelDesc')}
-                    control={
-                      <div className="w-full sm:w-72 flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          list="tts-gemini-model-suggestions"
-                          value={formData.tts.gemini_model || 'gemini-2.5-flash-preview-tts'}
-                          onChange={(e) => updateSetting('tts', 'gemini_model', e.target.value)}
-                          placeholder="gemini-2.5-flash-preview-tts"
-                          className="form-input text-xs flex-1 min-w-0 font-mono"
-                        />
-                        <datalist id="tts-gemini-model-suggestions">
-                          {Array.from(
-                            new Set([...GEMINI_TTS_MODEL_SUGGESTIONS, ...geminiTtsModels])
-                          ).map((modelName) => (
-                            <option key={modelName} value={modelName} />
-                          ))}
-                        </datalist>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void handleFetchGeminiTtsModels();
-                          }}
-                          disabled={!hasGeminiKey || isFetchingGeminiModels}
-                          className="btn-secondary !px-2.5 !py-1.5 shrink-0"
-                          title={t('settings.ttsGeminiFetchModelsTitle')}
-                        >
-                          <RefreshCw
-                            size={13}
-                            className={isFetchingGeminiModels ? 'animate-spin' : ''}
-                          />
-                        </button>
-                      </div>
-                    }
-                  />
-                  <SettingRow
-                    label={t('settings.ttsGeminiVoiceLabel')}
-                    description={t('settings.ttsGeminiLanguageCodeLabel')}
-                    control={
-                      <div className="w-full sm:w-72 grid grid-cols-2 gap-2">
-                        <label className="flex flex-col gap-0.5">
-                          <span className="text-[10px] text-[var(--fg-dim)]">
-                            {t('settings.ttsGeminiVoiceLabel')}
-                          </span>
-                          <input
-                            type="text"
-                            list="tts-gemini-voice-suggestions"
-                            value={formData.tts.gemini_voice || 'Kore'}
-                            onChange={(e) => updateSetting('tts', 'gemini_voice', e.target.value)}
-                            placeholder="Kore"
-                            className="form-input text-xs w-full"
-                          />
-                          <datalist id="tts-gemini-voice-suggestions">
-                            {GEMINI_VOICE_SUGGESTIONS.map((voiceName) => (
-                              <option key={voiceName} value={voiceName} />
-                            ))}
-                          </datalist>
-                        </label>
-                        <label className="flex flex-col gap-0.5">
-                          <span className="text-[10px] text-[var(--fg-dim)]">BCP-47</span>
-                          <input
-                            type="text"
-                            value={formData.tts.gemini_language_code ?? ''}
-                            onChange={(e) =>
-                              updateSetting('tts', 'gemini_language_code', e.target.value)
-                            }
-                            placeholder="pl-PL / en-US"
-                            className="form-input text-xs w-full font-mono"
-                          />
-                        </label>
-                      </div>
-                    }
-                  />
-                </div>
-              ),
-            });
-          }
-
-          if (mcStatus.descriptor) {
-            const isFishHttpMode =
-              mcStatus.descriptor.backend === 'fish-speech' &&
-              formData.tts.fish_use_local === false &&
-              Boolean(formData.tts.fish_api_url?.trim());
-            const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
-              descriptor: mcStatus.descriptor,
-              modelRef: mcStatus.modelRef,
-              runtimeInstalled: mcStatus.runtimeInstalled,
-              modelDownloaded: mcStatus.modelDownloaded,
-              isLoading: mcStatus.isLoading,
-              readyOverride: isFishHttpMode
-                ? {
-                    title: t('settings.ttsFishHttpReadyTitle'),
-                    description: formData.tts.fish_api_url || '',
-                  }
-                : null,
-              t,
-            });
-
-            const currentModel = formData.tts.model || '';
-            const isDetectedGguf = isAudiocpp && audiocppModels.includes(currentModel);
-            const showCustomModelInput =
-              !isAudiocpp ||
-              audiocppModels.length === 0 ||
-              customModelInputVisible ||
-              (Boolean(currentModel.trim()) && !isDetectedGguf);
-
-            return renderActiveEngineCard({
-              cleanId: mcStatus.descriptor.backend,
-              titleName: mcStatus.descriptor.displayName,
-              icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
-              openCardId: null,
-              statusSummary: {
-                sectionTitle: mcStatus.descriptor.displayName,
-                sectionDescription: statusDesc,
-                title: statusTitle,
-                tone,
-                actions: (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {onOpenModelCenter && (
-                      <button
-                        type="button"
-                        onClick={onOpenModelCenter}
-                        className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <HardDrive size={12} />
-                        <span>{t('settings.openModelCenterBtn')}</span>
-                      </button>
-                    )}
-                    {!isReady && !mcStatus.isLoading && (
-                      <button
-                        type="button"
-                        onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                        className="btn-secondary !py-1.5 !px-3 text-xs"
-                      >
-                        {t('settings.ttsSwitchToWebSpeechBtn')}
-                      </button>
-                    )}
-                  </div>
-                ),
-              },
-              children: (
-                <div>
-                  <SettingRow
-                    label={t('settings.ttsModelOverrideLabel')}
-                    description={t('settings.ttsModelOverrideDesc')}
-                    control={
-                      <div className="flex flex-col items-end gap-1.5">
-                        {isAudiocpp && audiocppModels.length > 0 && (
-                          <select
-                            value={
-                              customModelInputVisible ||
-                              (Boolean(currentModel.trim()) && !isDetectedGguf)
-                                ? '__custom__'
-                                : currentModel
-                            }
-                            onChange={(e) => {
-                              if (e.target.value === '__custom__') {
-                                setCustomModelInputVisible(true);
-                              } else {
-                                setCustomModelInputVisible(false);
-                                updateSetting('tts', 'model', e.target.value);
-                              }
-                            }}
-                            className="form-input text-xs w-full sm:w-72 cursor-pointer"
-                          >
-                            <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
-                            {audiocppModels.map((modelPath) => (
-                              <option key={modelPath} value={modelPath}>
-                                {modelPath.split(/[/\\]/).pop() || modelPath}
-                              </option>
-                            ))}
-                            <option value="__custom__">{t('settings.ttsCustomModelOption')}</option>
-                          </select>
-                        )}
-                        {showCustomModelInput && (
-                          <input
-                            type="text"
-                            value={currentModel}
-                            onChange={(e) => updateSetting('tts', 'model', e.target.value)}
-                            placeholder={mcStatus.descriptor.defaultModelRef}
-                            className="form-input text-xs w-full sm:w-72 font-mono"
-                          />
-                        )}
-                      </div>
-                    }
-                  />
-                  {isFishSpeech && (
-                    <>
-                      <SettingRow
-                        label={t('settings.ttsFishUseLocalLabel')}
-                        control={
-                          <Switch
-                            checked={formData.tts.fish_use_local ?? true}
-                            onChange={(val) => updateSetting('tts', 'fish_use_local', val)}
-                          />
-                        }
-                      />
-                      {!(formData.tts.fish_use_local ?? true) && (
+              customMatch: ({ normalizedId: cleanTtsId }): RenderActiveEngineCardArgs | null => {
+                if (cleanTtsId === 'gemini-tts') {
+                  const hasGeminiKey = Boolean(
+                    formData.tts.gemini_api_key?.trim() ||
+                      (formData.llm?.provider_preset?.toLowerCase().includes('gemini') &&
+                        formData.llm?.api_key?.trim())
+                  );
+                  return {
+                    cleanId: 'gemini-tts',
+                    titleName: 'Gemini TTS API',
+                    icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+                    openCardId: null,
+                    statusSummary: {
+                      sectionTitle: 'Gemini TTS API',
+                      sectionDescription: t('settings.ttsGeminiCardDesc'),
+                      title: hasGeminiKey
+                        ? t('settings.ttsGeminiReadyTitle')
+                        : t('settings.ttsGeminiMissingKeyTitle'),
+                      tone: hasGeminiKey ? 'ready' : 'warning',
+                      actions: !hasGeminiKey ? switchToWebSpeechButton : undefined,
+                    },
+                    children: (
+                      <div>
                         <SettingRow
-                          label="Fish Server API URL"
+                          label={t('settings.ttsGeminiApiKeyLabel')}
+                          description={t('settings.ttsGeminiConfigDesc')}
+                          tooltipText={t('settings.ttsGeminiApiKeyHelp')}
                           control={
-                            <input
-                              type="text"
-                              value={formData.tts.fish_api_url ?? 'http://127.0.0.1:8080'}
-                              onChange={(e) => updateSetting('tts', 'fish_api_url', e.target.value)}
-                              className="form-input text-xs w-full sm:w-72 font-mono"
+                            <SecretInput
+                              value={formData.tts.gemini_api_key || ''}
+                              onChange={(val) => updateSetting('tts', 'gemini_api_key', val)}
+                              placeholder="Gemini API key"
+                              className="w-full sm:w-72"
                             />
                           }
                         />
-                      )}
-                    </>
-                  )}
-                </div>
-              ),
-            });
-          }
+                        <SettingRow
+                          label={t('settings.ttsGeminiModelLabel')}
+                          description={t('settings.ttsGeminiModelDesc')}
+                          control={
+                            <div className="w-full sm:w-72 flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                list="tts-gemini-model-suggestions"
+                                value={formData.tts.gemini_model || 'gemini-2.5-flash-preview-tts'}
+                                onChange={(e) => updateSetting('tts', 'gemini_model', e.target.value)}
+                                placeholder="gemini-2.5-flash-preview-tts"
+                                className="form-input text-xs flex-1 min-w-0 font-mono"
+                              />
+                              <datalist id="tts-gemini-model-suggestions">
+                                {Array.from(
+                                  new Set([...GEMINI_TTS_MODEL_SUGGESTIONS, ...geminiTtsModels])
+                                ).map((modelName) => (
+                                  <option key={modelName} value={modelName} />
+                                ))}
+                              </datalist>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleFetchGeminiTtsModels();
+                                }}
+                                disabled={!hasGeminiKey || isFetchingGeminiModels}
+                                className="btn-secondary !px-2.5 !py-1.5 shrink-0"
+                                title={t('settings.ttsGeminiFetchModelsTitle')}
+                              >
+                                <RefreshCw
+                                  size={13}
+                                  className={isFetchingGeminiModels ? 'animate-spin' : ''}
+                                />
+                              </button>
+                            </div>
+                          }
+                        />
+                        <SettingRow
+                          label={t('settings.ttsGeminiVoiceLabel')}
+                          description={t('settings.ttsGeminiLanguageCodeLabel')}
+                          control={
+                            <div className="w-full sm:w-72 grid grid-cols-2 gap-2">
+                              <label className="flex flex-col gap-0.5">
+                                <span className="text-[10px] text-[var(--fg-dim)]">
+                                  {t('settings.ttsGeminiVoiceLabel')}
+                                </span>
+                                <input
+                                  type="text"
+                                  list="tts-gemini-voice-suggestions"
+                                  value={formData.tts.gemini_voice || 'Kore'}
+                                  onChange={(e) => updateSetting('tts', 'gemini_voice', e.target.value)}
+                                  placeholder="Kore"
+                                  className="form-input text-xs w-full"
+                                />
+                                <datalist id="tts-gemini-voice-suggestions">
+                                  {GEMINI_VOICE_SUGGESTIONS.map((voiceName) => (
+                                    <option key={voiceName} value={voiceName} />
+                                  ))}
+                                </datalist>
+                              </label>
+                              <label className="flex flex-col gap-0.5">
+                                <span className="text-[10px] text-[var(--fg-dim)]">BCP-47</span>
+                                <input
+                                  type="text"
+                                  value={formData.tts.gemini_language_code ?? ''}
+                                  onChange={(e) =>
+                                    updateSetting('tts', 'gemini_language_code', e.target.value)
+                                  }
+                                  placeholder="pl-PL / en-US"
+                                  className="form-input text-xs w-full font-mono"
+                                />
+                              </label>
+                            </div>
+                          }
+                        />
+                      </div>
+                    ),
+                  };
+                }
 
-          const targetPlugin = allPluginItems.find(
-            (item) =>
-              item.id.toLowerCase() === p.toLowerCase() ||
-              item.uniqueKey.toLowerCase().includes(p.toLowerCase())
+                if (mcStatus.descriptor) {
+                  const isFishHttpMode =
+                    mcStatus.descriptor.backend === 'fish-speech' &&
+                    formData.tts.fish_use_local === false &&
+                    Boolean(formData.tts.fish_api_url?.trim());
+                  const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+                    descriptor: mcStatus.descriptor,
+                    modelRef: mcStatus.modelRef,
+                    runtimeInstalled: mcStatus.runtimeInstalled,
+                    modelDownloaded: mcStatus.modelDownloaded,
+                    isLoading: mcStatus.isLoading,
+                    readyOverride: isFishHttpMode
+                      ? {
+                          title: t('settings.ttsFishHttpReadyTitle'),
+                          description: formData.tts.fish_api_url || '',
+                        }
+                      : null,
+                    t,
+                  });
+
+                  const currentModel = formData.tts.model || '';
+                  const isDetectedGguf = isAudiocpp && audiocppModels.includes(currentModel);
+                  const showCustomModelInput =
+                    !isAudiocpp ||
+                    audiocppModels.length === 0 ||
+                    customModelInputVisible ||
+                    (Boolean(currentModel.trim()) && !isDetectedGguf);
+
+                  return {
+                    cleanId: mcStatus.descriptor.backend,
+                    titleName: mcStatus.descriptor.displayName,
+                    icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
+                    openCardId: null,
+                    statusSummary: {
+                      sectionTitle: mcStatus.descriptor.displayName,
+                      sectionDescription: statusDesc,
+                      title: statusTitle,
+                      tone,
+                      actions: (
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {onOpenModelCenter && (
+                            <button
+                              type="button"
+                              onClick={onOpenModelCenter}
+                              className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <HardDrive size={12} />
+                              <span>{t('settings.openModelCenterBtn')}</span>
+                            </button>
+                          )}
+                          {!isReady && !mcStatus.isLoading && switchToWebSpeechButton}
+                        </div>
+                      ),
+                    },
+                    children: (
+                      <div>
+                        <SettingRow
+                          label={t('settings.ttsModelOverrideLabel')}
+                          description={t('settings.ttsModelOverrideDesc')}
+                          control={
+                            <div className="flex flex-col items-end gap-1.5">
+                              {isAudiocpp && audiocppModels.length > 0 && (
+                                <select
+                                  value={
+                                    customModelInputVisible ||
+                                    (Boolean(currentModel.trim()) && !isDetectedGguf)
+                                      ? '__custom__'
+                                      : currentModel
+                                  }
+                                  onChange={(e) => {
+                                    if (e.target.value === '__custom__') {
+                                      setCustomModelInputVisible(true);
+                                    } else {
+                                      setCustomModelInputVisible(false);
+                                      updateSetting('tts', 'model', e.target.value);
+                                    }
+                                  }}
+                                  className="form-input text-xs w-full sm:w-72 cursor-pointer"
+                                >
+                                  <option value="">{t('settings.ttsAudiocppAutoModelOption')}</option>
+                                  {audiocppModels.map((modelPath) => (
+                                    <option key={modelPath} value={modelPath}>
+                                      {modelPath.split(/[/\\]/).pop() || modelPath}
+                                    </option>
+                                  ))}
+                                  <option value="__custom__">{t('settings.ttsCustomModelOption')}</option>
+                                </select>
+                              )}
+                              {showCustomModelInput && (
+                                <input
+                                  type="text"
+                                  value={currentModel}
+                                  onChange={(e) => updateSetting('tts', 'model', e.target.value)}
+                                  placeholder={mcStatus.descriptor.defaultModelRef}
+                                  className="form-input text-xs w-full sm:w-72 font-mono"
+                                />
+                              )}
+                            </div>
+                          }
+                        />
+                        {isFishSpeech && (
+                          <>
+                            <SettingRow
+                              label={t('settings.ttsFishUseLocalLabel')}
+                              control={
+                                <Switch
+                                  checked={formData.tts.fish_use_local ?? true}
+                                  onChange={(val) => updateSetting('tts', 'fish_use_local', val)}
+                                />
+                              }
+                            />
+                            {!(formData.tts.fish_use_local ?? true) && (
+                              <SettingRow
+                                label="Fish Server API URL"
+                                control={
+                                  <input
+                                    type="text"
+                                    value={formData.tts.fish_api_url ?? 'http://127.0.0.1:8080'}
+                                    onChange={(e) => updateSetting('tts', 'fish_api_url', e.target.value)}
+                                    className="form-input text-xs w-full sm:w-72 font-mono"
+                                  />
+                                }
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ),
+                  };
+                }
+
+                return null;
+              },
+              fallback: {
+                icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
+                statusIcon: <Volume2 size={15} />,
+                defaultDescription: t('settings.ttsNoExtraConfigDesc'),
+                readyTitle: t('settings.engineReadyNoExtraConfig'),
+                actions: switchToWebSpeechButton,
+                resolveTitleAndDesc: ({ rawId, normalizedId: cleanTtsId }) => {
+                  const targetPlugin = allPluginItems.find(
+                    (item) =>
+                      item.id.toLowerCase() === rawId.toLowerCase() ||
+                      item.uniqueKey.toLowerCase().includes(rawId.toLowerCase())
+                  );
+                  return {
+                    cardTitle: targetPlugin?.name || cleanTtsId,
+                    sectionTitle: targetPlugin?.name || rawId,
+                    sectionDescription: targetPlugin?.description || t('settings.ttsNoExtraConfigDesc'),
+                  };
+                },
+              },
+            })
           );
-
-          return renderActiveEngineCard({
-            cleanId: cleanTtsId,
-            titleName: targetPlugin?.name || cleanTtsId,
-            icon: <Volume2 size={14} className="text-[var(--accent)] shrink-0" />,
-            openCardId: p,
-            statusSummary: {
-              sectionTitle: targetPlugin?.name || p,
-              sectionDescription: targetPlugin?.description || t('settings.ttsNoExtraConfigDesc'),
-              title: t('settings.engineReadyNoExtraConfig'),
-              tone: 'neutral',
-              icon: <Volume2 size={15} />,
-              actions: (
-                <button
-                  type="button"
-                  onClick={() => updateSetting('tts', 'active_provider', 'web_speech')}
-                  className="btn-secondary !py-1.5 !px-3 text-xs"
-                >
-                  {t('settings.ttsSwitchToWebSpeechBtn')}
-                </button>
-              ),
-            },
-          });
         })()}
       </SettingSection>
 

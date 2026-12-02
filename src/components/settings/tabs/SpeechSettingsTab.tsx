@@ -25,16 +25,18 @@ import { useTranslation } from '../../../i18n';
 import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
-import { getPluginDescriptor, normalizePluginId } from '../../../utils/pluginSchemas';
 import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
 import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
 import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
-import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 import { TestFeedbackBanner } from '../EngineTestSections';
-import { buildModelCenterStatusSummary } from '../settingsSharedHelpers';
+import {
+  buildModelCenterStatusSummary,
+  resolveActiveEngineCardArgs,
+  type RenderActiveEngineCardArgs,
+} from '../settingsSharedHelpers';
 import type { TestFeedbackState } from '../engineTestHelpers';
 
 export type SpeechSettingsSubTab = 'engine' | 'behavior' | 'runtime';
@@ -313,167 +315,149 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
 
         {/* Contextual Speech-to-Text Status & Configuration Panel */}
         {(() => {
-          const p = formData.speech.active_provider;
-          const cleanSpeechId = normalizePluginId((p || 'chrome_speech').replace(/^plugin:/, ''), 'speech');
-          const isBuiltin =
-            cleanSpeechId === 'ChromeSpeech' ||
-            cleanSpeechId === 'WebSpeech' ||
-            cleanSpeechId === 'chrome_speech' ||
-            !p;
-          const isEdge = p === 'Edge' || p === 'EdgeSpeech';
+          const switchToChromeButton = (
+            <button
+              type="button"
+              onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
+              className="btn-secondary !py-1.5 !px-3 text-xs"
+            >
+              {t('settings.speechSwitchToChromeBtn')}
+            </button>
+          );
 
-          if (isBuiltin) {
-            return renderActiveEngineCard({
-              cleanId: 'chrome_speech',
-              icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
-              statusSummary: {
-                sectionTitle: t('settings.speechChromeTitle'),
-                sectionDescription: t('settings.speechChromeDesc'),
-                title: t('settings.engineReadyNoKeysOrModels'),
-                tone: 'ready',
-              },
-            });
-          }
-
-          if (isEdge) {
-            return renderActiveEngineCard({
-              cleanId: 'Edge',
-              icon: <Cpu size={14} className="text-[var(--accent)] shrink-0" />,
-              openCardId: null,
-              statusSummary: {
-                sectionTitle: t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' }),
-                sectionDescription: t('settings.speechEdgeDesc'),
-                title:
-                  edgeModelStatus === 'available'
-                    ? t('settings.speechEdgeInstalled')
-                    : edgeModelStatus === 'downloadable'
-                      ? t('settings.speechEdgeDownloadable')
-                      : t('settings.speechEdgeCheckPrompt'),
-                tone:
-                  edgeModelStatus === 'available'
-                    ? 'ready'
-                    : edgeModelStatus === 'downloadable'
-                      ? 'warning'
-                      : 'neutral',
-                icon:
-                  edgeModelStatus === 'available' || edgeModelStatus === 'downloadable' ? undefined : (
-                    <Cpu size={15} />
-                  ),
-                actions: (
-                  <>
+          const edgeCard: RenderActiveEngineCardArgs = {
+            cleanId: 'Edge',
+            icon: <Cpu size={14} className="text-[var(--accent)] shrink-0" />,
+            openCardId: null,
+            statusSummary: {
+              sectionTitle: t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' }),
+              sectionDescription: t('settings.speechEdgeDesc'),
+              title:
+                edgeModelStatus === 'available'
+                  ? t('settings.speechEdgeInstalled')
+                  : edgeModelStatus === 'downloadable'
+                    ? t('settings.speechEdgeDownloadable')
+                    : t('settings.speechEdgeCheckPrompt'),
+              tone:
+                edgeModelStatus === 'available'
+                  ? 'ready'
+                  : edgeModelStatus === 'downloadable'
+                    ? 'warning'
+                    : 'neutral',
+              icon:
+                edgeModelStatus === 'available' || edgeModelStatus === 'downloadable' ? undefined : (
+                  <Cpu size={15} />
+                ),
+              actions: (
+                <>
+                  <button
+                    type="button"
+                    onClick={onCheckEdgeModel}
+                    disabled={isCheckingEdgeModel}
+                    className="btn-secondary !py-2 !px-3.5 text-xs"
+                  >
+                    {isCheckingEdgeModel ? t('settings.speechEdgeChecking') : t('settings.speechEdgeCheckBtn')}
+                  </button>
+                  {edgeModelStatus === 'downloadable' && (
                     <button
                       type="button"
-                      onClick={onCheckEdgeModel}
-                      disabled={isCheckingEdgeModel}
-                      className="btn-secondary !py-2 !px-3.5 text-xs"
+                      onClick={onInstallEdgeModel}
+                      disabled={isInstallingEdgeModel}
+                      className="px-4 py-2 rounded-md text-xs font-medium bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      {isCheckingEdgeModel ? t('settings.speechEdgeChecking') : t('settings.speechEdgeCheckBtn')}
+                      <Download size={14} />
+                      <span>
+                        {isInstallingEdgeModel
+                          ? t('settings.speechEdgeInstalling')
+                          : t('settings.speechEdgeDownloadBtn')}
+                      </span>
                     </button>
-                    {edgeModelStatus === 'downloadable' && (
-                      <button
-                        type="button"
-                        onClick={onInstallEdgeModel}
-                        disabled={isInstallingEdgeModel}
-                        className="px-4 py-2 rounded-md text-xs font-medium bg-[var(--accent)] hover:brightness-110 text-white shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Download size={14} />
-                        <span>
-                          {isInstallingEdgeModel
-                            ? t('settings.speechEdgeInstalling')
-                            : t('settings.speechEdgeDownloadBtn')}
-                        </span>
-                      </button>
-                    )}
-                  </>
-                ),
-              },
-            });
-          }
-
-          const speechDesc = getPluginDescriptor(cleanSpeechId);
-          const hasConfig = speechDesc.schema.length > 0 || Boolean(speechDesc.capabilities?.modelRequirement);
-
-          if (hasConfig) {
-            const needsKeyOrUrl =
-              (cleanSpeechId === 'openai_whisper' && !(formData.speech.openai_api_key || formData.llm?.api_key)) ||
-              (cleanSpeechId === 'groq_whisper' && !formData.speech.groq_api_key) ||
-              (cleanSpeechId === 'custom_whisper' && !formData.speech.custom_endpoint);
-
-            return renderActiveEngineCard({
-              cleanId: cleanSpeechId,
-              icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
-              statusActions: needsKeyOrUrl ? (
-                <button
-                  type="button"
-                  onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
-                  className="btn-secondary !py-1.5 !px-3 text-xs"
-                >
-                  {t('settings.speechSwitchToChromeBtn')}
-                </button>
-              ) : undefined,
-            });
-          }
-
-          if (mcStatus.descriptor) {
-            const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
-              descriptor: mcStatus.descriptor,
-              modelRef: mcStatus.modelRef,
-              runtimeInstalled: mcStatus.runtimeInstalled,
-              modelDownloaded: mcStatus.modelDownloaded,
-              isLoading: mcStatus.isLoading,
-              t,
-            });
-
-            return renderActiveEngineCard({
-              cleanId: mcStatus.descriptor.backend,
-              titleName: mcStatus.descriptor.displayName,
-              icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
-              openCardId: null,
-              statusSummary: {
-                sectionTitle: mcStatus.descriptor.displayName,
-                sectionDescription: statusDesc,
-                title: statusTitle,
-                tone,
-                actions: (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {onOpenModelCenter && (
-                      <button
-                        type="button"
-                        onClick={onOpenModelCenter}
-                        className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <HardDrive size={12} />
-                        <span>{t('settings.openModelCenterBtn')}</span>
-                      </button>
-                    )}
-                    {!isReady && !mcStatus.isLoading && (
-                      <button
-                        type="button"
-                        onClick={() => updateSetting('speech', 'active_provider', 'ChromeSpeech')}
-                        className="btn-secondary !py-1.5 !px-3 text-xs"
-                      >
-                        {t('settings.speechSwitchToChromeBtn')}
-                      </button>
-                    )}
-                  </div>
-                ),
-              },
-            });
-          }
-
-          return renderActiveEngineCard({
-            cleanId: cleanSpeechId,
-            titleName: p,
-            icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
-            openCardId: p,
-            statusSummary: {
-              sectionTitle: p,
-              sectionDescription: t('settings.speechNoExtraConfigDesc'),
-              title: t('settings.engineReadyNoExtraConfig'),
-              tone: 'neutral',
-              icon: <Mic size={15} />,
+                  )}
+                </>
+              ),
             },
-          });
+          };
+
+          return renderActiveEngineCard(
+            resolveActiveEngineCardArgs({
+              rawEngineId: formData.speech.active_provider,
+              defaultEngineId: 'chrome_speech',
+              category: 'speech',
+              configIcon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
+              specialCards: {
+                chrome_speech: {
+                  cleanId: 'chrome_speech',
+                  icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
+                  statusSummary: {
+                    sectionTitle: t('settings.speechChromeTitle'),
+                    sectionDescription: t('settings.speechChromeDesc'),
+                    title: t('settings.engineReadyNoKeysOrModels'),
+                    tone: 'ready',
+                  },
+                },
+                Edge: edgeCard,
+                EdgeSpeech: edgeCard,
+              },
+              getConfiguredExtras: (cleanSpeechId) => {
+                const needsKeyOrUrl =
+                  (cleanSpeechId === 'openai_whisper' && !(formData.speech.openai_api_key || formData.llm?.api_key)) ||
+                  (cleanSpeechId === 'groq_whisper' && !formData.speech.groq_api_key) ||
+                  (cleanSpeechId === 'custom_whisper' && !formData.speech.custom_endpoint);
+                return {
+                  statusActions: needsKeyOrUrl ? switchToChromeButton : undefined,
+                };
+              },
+              customMatch: () => {
+                if (!mcStatus.descriptor) return null;
+                const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+                  descriptor: mcStatus.descriptor,
+                  modelRef: mcStatus.modelRef,
+                  runtimeInstalled: mcStatus.runtimeInstalled,
+                  modelDownloaded: mcStatus.modelDownloaded,
+                  isLoading: mcStatus.isLoading,
+                  t,
+                });
+                return {
+                  cleanId: mcStatus.descriptor.backend,
+                  titleName: mcStatus.descriptor.displayName,
+                  icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
+                  openCardId: null,
+                  statusSummary: {
+                    sectionTitle: mcStatus.descriptor.displayName,
+                    sectionDescription: statusDesc,
+                    title: statusTitle,
+                    tone,
+                    actions: (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {onOpenModelCenter && (
+                          <button
+                            type="button"
+                            onClick={onOpenModelCenter}
+                            className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <HardDrive size={12} />
+                            <span>{t('settings.openModelCenterBtn')}</span>
+                          </button>
+                        )}
+                        {!isReady && !mcStatus.isLoading && switchToChromeButton}
+                      </div>
+                    ),
+                  },
+                };
+              },
+              fallback: {
+                icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
+                statusIcon: <Mic size={15} />,
+                defaultDescription: t('settings.speechNoExtraConfigDesc'),
+                readyTitle: t('settings.engineReadyNoExtraConfig'),
+                resolveTitleAndDesc: ({ rawId }) => ({
+                  cardTitle: rawId,
+                  sectionTitle: rawId,
+                  sectionDescription: t('settings.speechNoExtraConfigDesc'),
+                }),
+              },
+            })
+          );
         })()}
       </SettingSection>
 
