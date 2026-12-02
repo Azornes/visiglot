@@ -79,6 +79,8 @@ import {
   computeMissingBenchmarksSummary,
   filterAndSortBenchmarkProfiles,
   getSeriesColor,
+  resolveCanonicalActiveOcrId,
+  resolveCanonicalActiveTranslatorId,
   resolveDefaultComparedIds,
   type MissingBenchmarksSummary,
 } from './benchmarkPresentation';
@@ -1171,14 +1173,13 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
           useCaseRanking={useCaseRanking}
           onRunTrueE2ePipelineFromAdvisor={handleRunTrueE2ePipelineFromAdvisor}
           onQuickTestActivePair={() => {
-            const activeOcrRaw = settings.ocr.active_engine || 'windows_ocr';
-            const resolvedOcr =
-              activeOcrRaw === 'pp_ocrv6'
-                ? `pp_ocrv6:${settings.ocr.pp_ocrv6_tier || 'small'}`
-                : activeOcrRaw === 'google_free'
-                  ? 'google_vision_free'
-                  : activeOcrRaw;
-            const resolvedTr = settings.translation.active_provider || 'GoogleFree';
+            const resolvedOcr = resolveCanonicalActiveOcrId(
+              settings.ocr.active_engine,
+              settings.ocr.pp_ocrv6_tier
+            );
+            const resolvedTr = resolveCanonicalActiveTranslatorId(
+              settings.translation.active_provider
+            );
             void handleQuickTestActivePair(resolvedOcr, resolvedTr);
           }}
           isQuickTestingActivePair={isQuickTestingActivePair}

@@ -48,6 +48,7 @@ import { SearchableSelect } from '../common/SearchableSelect';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { applyGlossaryPostProcess, type QuickGlossaryDraft } from '../../utils/glossary';
 import {
+  resolveSelectedMultiOcrEngines,
   syncOcrSettingsForMultiEngines,
   syncOcrSettingsForSingleEngine,
 } from '../../utils/settings';
@@ -422,9 +423,7 @@ export const OcrView = memo(({
   // Multi-Engine OCR comparison mode
   const [isMultiOcr, setIsMultiOcr] = useState(settings.ocr.is_multi_engine ?? false);
   const [selectedMultiOcrEngines, setSelectedMultiOcrEngines] = useState<string[]>(
-    settings.ocr.selected_multi_engines && settings.ocr.selected_multi_engines.length > 0
-      ? settings.ocr.selected_multi_engines
-      : ['windows_ocr', 'google_free', 'rapid_ocr']
+    () => resolveSelectedMultiOcrEngines(settings.ocr.selected_multi_engines)
   );
   const [multiOcrResults, setMultiOcrResults] = useState<MultiOcrResult[]>([]);
   const [lastCapturedImage, setLastCapturedImage] = useState<string | null>(null);

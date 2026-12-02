@@ -736,6 +736,24 @@ export function syncOcrSettingsForSingleEngine(
   };
 }
 
+export const DEFAULT_MULTI_OCR_ENGINES: readonly string[] = [
+  'windows_ocr',
+  'google_free',
+  'rapid_ocr',
+];
+
+/**
+ * Returns the configured Multi-OCR engine pool, falling back to
+ * `DEFAULT_MULTI_OCR_ENGINES` when empty or unset.
+ */
+export function resolveSelectedMultiOcrEngines(
+  selected?: readonly string[] | null
+): string[] {
+  return selected && selected.length > 0
+    ? [...selected]
+    : [...DEFAULT_MULTI_OCR_ENGINES];
+}
+
 /**
  * Returns an updated `OcrSettings` snapshot with `selected_multi_engines` and
  * all engine boolean flags synchronized for multi-engine OCR mode.

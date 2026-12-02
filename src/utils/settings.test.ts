@@ -14,6 +14,8 @@ import {
   resetLlmProviderToDefault,
   extractLlmProfile,
   DEFAULT_LLM_PROVIDER_PROFILES,
+  DEFAULT_MULTI_OCR_ENGINES,
+  resolveSelectedMultiOcrEngines,
   syncOcrSettingsForSingleEngine,
   syncOcrSettingsForMultiEngines,
   type SettingsStorageLike,
@@ -465,5 +467,16 @@ test('syncOcrSettingsForMultiEngines synchronizes selected_multi_engines includi
   assert.equal(next.rapid_ocr, false);
   assert.equal(next.mirage_ocr, false);
   assert.equal(next.baidu, false);
+});
+
+test('resolveSelectedMultiOcrEngines falls back to DEFAULT_MULTI_OCR_ENGINES when empty or unset', () => {
+  assert.deepEqual(resolveSelectedMultiOcrEngines(undefined), DEFAULT_MULTI_OCR_ENGINES);
+  assert.deepEqual(resolveSelectedMultiOcrEngines([]), ['windows_ocr', 'google_free', 'rapid_ocr']);
+
+  const custom = ['tesseract', 'rapid_ocr'];
+  const resolved = resolveSelectedMultiOcrEngines(custom);
+  assert.deepEqual(resolved, ['tesseract', 'rapid_ocr']);
+  resolved.push('one_ocr');
+  assert.deepEqual(custom, ['tesseract', 'rapid_ocr']);
 });
 
