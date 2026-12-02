@@ -38,6 +38,9 @@ import {
   evaluateRecommendedE2eCombo,
   saveUserE2ePipelineRun,
   getMergedEmpiricalStore,
+  normalizeEmpiricalStore,
+  saveUserDubbingBenchmark,
+  saveUserGlossaryComplianceResult,
   ensureMeasuredBenchmarkDataLoaded,
   isMeasuredBenchmarkDataLoaded,
   getTranslatorBenchmarkById,
@@ -950,6 +953,82 @@ test('getOcrBenchmarkById resolves canonical and aliased OCR IDs', () => {
   assert.equal(getOcrBenchmarkById('ppocrv6:base').id, 'pp_ocrv6:medium');
   assert.equal(getOcrBenchmarkById('google_free').id, 'google_vision_free');
   assert.equal(getOcrBenchmarkById('google_vision_free').id, 'google_vision_free');
+});
+
+test('hydrateUserMeasuredBenchmarksFromJson and getMergedEmpiricalStore merge and preserve store sections', () => {
+  const ok = hydrateUserMeasuredBenchmarksFromJson(
+    JSON.stringify({
+      subtitleChunks: {
+        'DeepL::pack1': {
+          packId: 'pack1',
+          translatorId: 'DeepL',
+          testedAt: '2026-06-01T00:00:00.000Z',
+          durationMs: 100,
+          lineAlignmentPct: 100,
+          tagPreservationPct: 100,
+          glossaryAdherencePct: 100,
+          chrfScore: 90,
+          compositeScore: 95,
+          lineCount: 2,
+          aligned: true,
+        },
+      },
+      blindAbMatches: [
+        {
+          id: 'ab-1',
+          createdAt: '2026-06-01T00:00:00.000Z',
+          sampleId: 'smp1',
+          leftEngineId: 'DeepL',
+          rightEngineId: 'GoogleFree',
+          winner: 'left',
+        },
+      ],
+      hardwareSnapshot: {
+        platform: 'win32',
+        arch: 'x64',
+        cpuModel: 'TestCPU',
+        cpuCores: 8,
+        totalRamMb: 16384,
+      },
+    })
+  );
+  assert.equal(ok, true);
+  const merged = getMergedEmpiricalStore();
+  assert.equal(merged.subtitleChunks?.['DeepL::pack1']?.compositeScore, 95);
+  assert.ok(merged.blindAbMatches?.some((m) => m.id === 'ab-1'));
+  assert.equal(merged.hardwareSnapshot?.cpuModel, 'TestCPU');
+
+  const empty = normalizeEmpiricalStore(null);
+  assert.deepEqual(empty.dubbingRuns, {});
+  assert.deepEqual(empty.glossaryRuns, {});
+  assert.deepEqual(empty.blindAbMatches, []);
+
+  saveUserDubbingBenchmark({
+    engineId: 'gemini-tts',
+    asrEngineId: 'whisper',
+    testedAt: '2026-06-01T00:00:00.000Z',
+    durationMs: 250,
+    expectedText: 'Hello',
+    transcribedText: 'Hello',
+    wordSimilarityPct: 100,
+    ttsSpeedRealtime: 2.0,
+    compositeScore: 98,
+  });
+  saveUserGlossaryComplianceResult({
+    packId: 'g1',
+    translatorId: 'DeepL',
+    testedAt: '2026-06-01T00:00:00.000Z',
+    durationMs: 120,
+    glossaryAdherencePct: 100,
+    termsExpected: 1,
+    termsMatched: 1,
+    consistentTermsPct: 100,
+    violations: [],
+    compositeScore: 100,
+  });
+  const afterSave = getMergedEmpiricalStore();
+  assert.equal(afterSave.dubbingRuns?.['gemini-tts+whisper']?.compositeScore, 98);
+  assert.equal(afterSave.glossaryRuns?.['DeepL::g1']?.compositeScore, 100);
 });
 
 

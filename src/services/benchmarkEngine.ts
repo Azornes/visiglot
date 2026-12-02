@@ -355,36 +355,101 @@ export async function ensureMeasuredBenchmarkDataLoaded(): Promise<void> {
   await loadMeasuredBenchmarkData();
 }
 
-let inMemoryUserStore: UserMeasuredBenchmarksStore = {
-  translators: {},
-  ocr: {},
-  subtitleChunks: {},
-  noisyOcrRuns: {},
-  burstReports: {},
-  hybridRuns: {},
-  e2eRuns: {},
-  dialoguePackRuns: {},
-  llmJudgeRuns: {},
-  hudChurnReports: {},
-  adversarialRuns: {},
-  blindAbMatches: [],
-  pixelInpaintReports: {},
-  hudBatchRuns: {},
-  diacriticOcrRuns: {},
-  degradationSweeps: {},
-  assSrtAudits: {},
-  glossaryRuns: {},
-  fuzzyCacheReports: {},
-  hardwareSnapshot: null,
-  customScenes: [],
-  resourceTelemetry: {},
-  speechRuns: {},
-  ttsRuns: {},
-  hybridStageComparisons: {},
-  preflightLastRun: null,
-  contrastiveRuns: {},
-  visualBlockTranslations: {},
-};
+const EMPIRICAL_RECORD_SECTION_KEYS = [
+  'subtitleChunks',
+  'noisyOcrRuns',
+  'burstReports',
+  'hybridRuns',
+  'e2eRuns',
+  'dialoguePackRuns',
+  'llmJudgeRuns',
+  'hudChurnReports',
+  'adversarialRuns',
+  'pixelInpaintReports',
+  'hudBatchRuns',
+  'diacriticOcrRuns',
+  'degradationSweeps',
+  'assSrtAudits',
+  'glossaryRuns',
+  'fuzzyCacheReports',
+  'resourceTelemetry',
+  'speechRuns',
+  'ttsRuns',
+  'dubbingRuns',
+  'hybridStageComparisons',
+  'contrastiveRuns',
+  'visualBlockTranslations',
+] as const;
+
+type EmpiricalRecordSectionKey = (typeof EMPIRICAL_RECORD_SECTION_KEYS)[number];
+
+/**
+ * Creates a normalized `UserMeasuredBenchmarksStore` with every section initialized.
+ */
+export function normalizeEmpiricalStore(
+  partial?: Partial<UserMeasuredBenchmarksStore> | null
+): UserMeasuredBenchmarksStore {
+  const src = partial && typeof partial === 'object' ? partial : {};
+  const store: UserMeasuredBenchmarksStore = {
+    translators: { ...(src.translators ?? {}) },
+    ocr: { ...(src.ocr ?? {}) },
+    blindAbMatches: Array.isArray(src.blindAbMatches) ? [...src.blindAbMatches] : [],
+    hardwareSnapshot: src.hardwareSnapshot ?? null,
+    customScenes: Array.isArray(src.customScenes) ? [...src.customScenes] : [],
+    preflightLastRun: src.preflightLastRun ?? null,
+  };
+  const storeMutable = store as unknown as Record<string, Record<string, unknown>>;
+  const srcRecord = src as unknown as Record<string, Record<string, unknown> | undefined>;
+  for (const key of EMPIRICAL_RECORD_SECTION_KEYS) {
+    const val = srcRecord[key];
+    storeMutable[key] = val && typeof val === 'object' && !Array.isArray(val) ? { ...val } : {};
+  }
+  return store;
+}
+
+function mergeById<T extends { id: string }>(
+  existing: readonly T[] | undefined,
+  incoming: readonly T[] | undefined
+): T[] {
+  const merged = new Map<string, T>();
+  for (const item of existing ?? []) merged.set(item.id, item);
+  for (const item of incoming ?? []) merged.set(item.id, item);
+  return Array.from(merged.values());
+}
+
+function mergeEmpiricalStores(
+  base: UserMeasuredBenchmarksStore,
+  incoming: Partial<UserMeasuredBenchmarksStore>
+): UserMeasuredBenchmarksStore {
+  const next = normalizeEmpiricalStore({
+    translators: { ...base.translators, ...(incoming.translators ?? {}) },
+    ocr: { ...base.ocr, ...(incoming.ocr ?? {}) },
+    blindAbMatches: mergeById(
+      base.blindAbMatches,
+      Array.isArray(incoming.blindAbMatches) ? incoming.blindAbMatches : []
+    ),
+    customScenes: mergeById(
+      base.customScenes,
+      Array.isArray(incoming.customScenes) ? incoming.customScenes : []
+    ),
+    hardwareSnapshot: incoming.hardwareSnapshot ?? base.hardwareSnapshot ?? null,
+    preflightLastRun: incoming.preflightLastRun ?? base.preflightLastRun ?? null,
+  });
+  const nextMutable = next as unknown as Record<string, Record<string, unknown>>;
+  const baseRecord = base as unknown as Record<string, Record<string, unknown> | undefined>;
+  const incRecord = incoming as unknown as Record<string, Record<string, unknown> | undefined>;
+  for (const key of EMPIRICAL_RECORD_SECTION_KEYS) {
+    const baseSection = baseRecord[key] ?? {};
+    const incSection = incRecord[key];
+    nextMutable[key] =
+      incSection && typeof incSection === 'object' && !Array.isArray(incSection)
+        ? { ...baseSection, ...incSection }
+        : { ...baseSection };
+  }
+  return next;
+}
+
+let inMemoryUserStore: UserMeasuredBenchmarksStore = normalizeEmpiricalStore();
 
 /**
  * Loads user-measured benchmark results from localStorage (if running in browser).
@@ -395,36 +460,7 @@ export function loadUserMeasuredBenchmarks(): UserMeasuredBenchmarksStore {
       const raw = window.localStorage.getItem(USER_BENCHMARKS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<UserMeasuredBenchmarksStore>;
-        inMemoryUserStore = {
-          translators: parsed.translators ?? {},
-          ocr: parsed.ocr ?? {},
-          subtitleChunks: parsed.subtitleChunks ?? {},
-          noisyOcrRuns: parsed.noisyOcrRuns ?? {},
-          burstReports: parsed.burstReports ?? {},
-          hybridRuns: parsed.hybridRuns ?? {},
-          e2eRuns: parsed.e2eRuns ?? {},
-          dialoguePackRuns: parsed.dialoguePackRuns ?? {},
-          llmJudgeRuns: parsed.llmJudgeRuns ?? {},
-          hudChurnReports: parsed.hudChurnReports ?? {},
-          adversarialRuns: parsed.adversarialRuns ?? {},
-          blindAbMatches: Array.isArray(parsed.blindAbMatches) ? parsed.blindAbMatches : [],
-          pixelInpaintReports: parsed.pixelInpaintReports ?? {},
-          hudBatchRuns: parsed.hudBatchRuns ?? {},
-          diacriticOcrRuns: parsed.diacriticOcrRuns ?? {},
-          degradationSweeps: parsed.degradationSweeps ?? {},
-          assSrtAudits: parsed.assSrtAudits ?? {},
-          glossaryRuns: parsed.glossaryRuns ?? {},
-          fuzzyCacheReports: parsed.fuzzyCacheReports ?? {},
-          hardwareSnapshot: parsed.hardwareSnapshot ?? null,
-          customScenes: Array.isArray(parsed.customScenes) ? parsed.customScenes : [],
-          resourceTelemetry: parsed.resourceTelemetry ?? {},
-          speechRuns: parsed.speechRuns ?? {},
-          ttsRuns: parsed.ttsRuns ?? {},
-          hybridStageComparisons: parsed.hybridStageComparisons ?? {},
-          preflightLastRun: parsed.preflightLastRun ?? null,
-          contrastiveRuns: parsed.contrastiveRuns ?? {},
-          visualBlockTranslations: parsed.visualBlockTranslations ?? {},
-        };
+        inMemoryUserStore = normalizeEmpiricalStore(parsed);
       }
     } catch {
       // Ignore storage parse errors
@@ -441,120 +477,7 @@ export function hydrateUserMeasuredBenchmarksFromJson(jsonStr: string): boolean 
     const parsed = JSON.parse(jsonStr) as Partial<UserMeasuredBenchmarksStore>;
     if (!parsed || typeof parsed !== 'object') return false;
     loadUserMeasuredBenchmarks();
-    const existingAb = inMemoryUserStore.blindAbMatches ?? [];
-    const incomingAb = Array.isArray(parsed.blindAbMatches) ? parsed.blindAbMatches : [];
-    const mergedAbMap = new Map<string, BlindAbMatchRecord>();
-    for (const m of existingAb) mergedAbMap.set(m.id, m);
-    for (const m of incomingAb) mergedAbMap.set(m.id, m);
-
-    const existingScenes = inMemoryUserStore.customScenes ?? [];
-    const incomingScenes = Array.isArray(parsed.customScenes) ? parsed.customScenes : [];
-    const mergedScenesMap = new Map<string, VisualBenchmarkScene>();
-    for (const s of existingScenes) mergedScenesMap.set(s.id, s);
-    for (const s of incomingScenes) mergedScenesMap.set(s.id, s);
-
-    inMemoryUserStore = {
-      translators: {
-        ...inMemoryUserStore.translators,
-        ...(parsed.translators ?? {}),
-      },
-      ocr: {
-        ...inMemoryUserStore.ocr,
-        ...(parsed.ocr ?? {}),
-      },
-      subtitleChunks: {
-        ...(inMemoryUserStore.subtitleChunks ?? {}),
-        ...(parsed.subtitleChunks ?? {}),
-      },
-      noisyOcrRuns: {
-        ...(inMemoryUserStore.noisyOcrRuns ?? {}),
-        ...(parsed.noisyOcrRuns ?? {}),
-      },
-      burstReports: {
-        ...(inMemoryUserStore.burstReports ?? {}),
-        ...(parsed.burstReports ?? {}),
-      },
-      hybridRuns: {
-        ...(inMemoryUserStore.hybridRuns ?? {}),
-        ...(parsed.hybridRuns ?? {}),
-      },
-      e2eRuns: {
-        ...(inMemoryUserStore.e2eRuns ?? {}),
-        ...(parsed.e2eRuns ?? {}),
-      },
-      dialoguePackRuns: {
-        ...(inMemoryUserStore.dialoguePackRuns ?? {}),
-        ...(parsed.dialoguePackRuns ?? {}),
-      },
-      llmJudgeRuns: {
-        ...(inMemoryUserStore.llmJudgeRuns ?? {}),
-        ...(parsed.llmJudgeRuns ?? {}),
-      },
-      hudChurnReports: {
-        ...(inMemoryUserStore.hudChurnReports ?? {}),
-        ...(parsed.hudChurnReports ?? {}),
-      },
-      adversarialRuns: {
-        ...(inMemoryUserStore.adversarialRuns ?? {}),
-        ...(parsed.adversarialRuns ?? {}),
-      },
-      blindAbMatches: Array.from(mergedAbMap.values()),
-      pixelInpaintReports: {
-        ...(inMemoryUserStore.pixelInpaintReports ?? {}),
-        ...(parsed.pixelInpaintReports ?? {}),
-      },
-      hudBatchRuns: {
-        ...(inMemoryUserStore.hudBatchRuns ?? {}),
-        ...(parsed.hudBatchRuns ?? {}),
-      },
-      diacriticOcrRuns: {
-        ...(inMemoryUserStore.diacriticOcrRuns ?? {}),
-        ...(parsed.diacriticOcrRuns ?? {}),
-      },
-      degradationSweeps: {
-        ...(inMemoryUserStore.degradationSweeps ?? {}),
-        ...(parsed.degradationSweeps ?? {}),
-      },
-      assSrtAudits: {
-        ...(inMemoryUserStore.assSrtAudits ?? {}),
-        ...(parsed.assSrtAudits ?? {}),
-      },
-      glossaryRuns: {
-        ...(inMemoryUserStore.glossaryRuns ?? {}),
-        ...(parsed.glossaryRuns ?? {}),
-      },
-      fuzzyCacheReports: {
-        ...(inMemoryUserStore.fuzzyCacheReports ?? {}),
-        ...(parsed.fuzzyCacheReports ?? {}),
-      },
-      hardwareSnapshot: parsed.hardwareSnapshot ?? inMemoryUserStore.hardwareSnapshot ?? null,
-      customScenes: Array.from(mergedScenesMap.values()),
-      resourceTelemetry: {
-        ...(inMemoryUserStore.resourceTelemetry ?? {}),
-        ...(parsed.resourceTelemetry ?? {}),
-      },
-      speechRuns: {
-        ...(inMemoryUserStore.speechRuns ?? {}),
-        ...(parsed.speechRuns ?? {}),
-      },
-      ttsRuns: {
-        ...(inMemoryUserStore.ttsRuns ?? {}),
-        ...(parsed.ttsRuns ?? {}),
-      },
-      hybridStageComparisons: {
-        ...(inMemoryUserStore.hybridStageComparisons ?? {}),
-        ...(parsed.hybridStageComparisons ?? {}),
-      },
-      preflightLastRun: parsed.preflightLastRun ?? inMemoryUserStore.preflightLastRun ?? null,
-      contrastiveRuns: {
-        ...(inMemoryUserStore.contrastiveRuns ?? {}),
-        ...(parsed.contrastiveRuns ?? {}),
-      },
-      visualBlockTranslations: {
-        ...(inMemoryUserStore.visualBlockTranslations ?? {}),
-        ...(parsed.visualBlockTranslations ?? {}),
-      },
-    };
+    inMemoryUserStore = mergeEmpiricalStores(inMemoryUserStore, parsed);
     persistUserMeasuredBenchmarks();
     rebuildDynamicBenchmarkCatalogs();
     return true;
@@ -585,7 +508,8 @@ function persistUserMeasuredBenchmarks(): void {
 
 export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
   loadUserMeasuredBenchmarks();
-  return {
+  return normalizeEmpiricalStore({
+    ...inMemoryUserStore,
     translators: {
       ...getBaselineTranslatorsRaw(),
       ...inMemoryUserStore.translators,
@@ -594,33 +518,23 @@ export function getMergedEmpiricalStore(): UserMeasuredBenchmarksStore {
       ...getBaselineOcrRaw(),
       ...inMemoryUserStore.ocr,
     },
-    subtitleChunks: { ...(inMemoryUserStore.subtitleChunks ?? {}) },
-    noisyOcrRuns: { ...(inMemoryUserStore.noisyOcrRuns ?? {}) },
-    burstReports: { ...(inMemoryUserStore.burstReports ?? {}) },
-    hybridRuns: { ...(inMemoryUserStore.hybridRuns ?? {}) },
-    e2eRuns: { ...(inMemoryUserStore.e2eRuns ?? {}) },
-    dialoguePackRuns: { ...(inMemoryUserStore.dialoguePackRuns ?? {}) },
-    llmJudgeRuns: { ...(inMemoryUserStore.llmJudgeRuns ?? {}) },
-    hudChurnReports: { ...(inMemoryUserStore.hudChurnReports ?? {}) },
-    adversarialRuns: { ...(inMemoryUserStore.adversarialRuns ?? {}) },
-    blindAbMatches: [...(inMemoryUserStore.blindAbMatches ?? [])],
-    pixelInpaintReports: { ...(inMemoryUserStore.pixelInpaintReports ?? {}) },
-    hudBatchRuns: { ...(inMemoryUserStore.hudBatchRuns ?? {}) },
-    diacriticOcrRuns: { ...(inMemoryUserStore.diacriticOcrRuns ?? {}) },
-    degradationSweeps: { ...(inMemoryUserStore.degradationSweeps ?? {}) },
-    assSrtAudits: { ...(inMemoryUserStore.assSrtAudits ?? {}) },
-    glossaryRuns: { ...(inMemoryUserStore.glossaryRuns ?? {}) },
-    fuzzyCacheReports: { ...(inMemoryUserStore.fuzzyCacheReports ?? {}) },
-    hardwareSnapshot: inMemoryUserStore.hardwareSnapshot ?? null,
-    customScenes: [...(inMemoryUserStore.customScenes ?? [])],
-    resourceTelemetry: { ...(inMemoryUserStore.resourceTelemetry ?? {}) },
-    speechRuns: { ...(inMemoryUserStore.speechRuns ?? {}) },
-    ttsRuns: { ...(inMemoryUserStore.ttsRuns ?? {}) },
-    hybridStageComparisons: { ...(inMemoryUserStore.hybridStageComparisons ?? {}) },
-    preflightLastRun: inMemoryUserStore.preflightLastRun ?? null,
-    contrastiveRuns: { ...(inMemoryUserStore.contrastiveRuns ?? {}) },
-    visualBlockTranslations: { ...(inMemoryUserStore.visualBlockTranslations ?? {}) },
-  };
+  });
+}
+
+function saveUserSectionEntry<K extends EmpiricalRecordSectionKey>(
+  section: K,
+  entryKey: string,
+  value: NonNullable<UserMeasuredBenchmarksStore[K]>[string],
+  rebuildCatalogs = false
+): void {
+  loadUserMeasuredBenchmarks();
+  const storeMutable = inMemoryUserStore as unknown as Record<string, Record<string, unknown>>;
+  if (!storeMutable[section]) storeMutable[section] = {};
+  storeMutable[section][entryKey] = value;
+  persistUserMeasuredBenchmarks();
+  if (rebuildCatalogs) {
+    rebuildDynamicBenchmarkCatalogs();
+  }
 }
 
 /**
@@ -650,17 +564,11 @@ export function saveUserMeasuredOcrEngine(result: RawMeasuredOcrEngine): void {
 }
 
 export function saveUserSubtitleChunkBenchmark(result: SubtitleChunkBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.subtitleChunks) inMemoryUserStore.subtitleChunks = {};
-  inMemoryUserStore.subtitleChunks[`${result.translatorId}::${result.packId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('subtitleChunks', `${result.translatorId}::${result.packId}`, result);
 }
 
 export function saveUserNoisyOcrBenchmark(result: NoisyOcrE2eResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.noisyOcrRuns) inMemoryUserStore.noisyOcrRuns = {};
-  inMemoryUserStore.noisyOcrRuns[`${result.translatorId}::${result.sampleId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('noisyOcrRuns', `${result.translatorId}::${result.sampleId}`, result);
 }
 
 export function saveUserOcrStabilityReport(ocrId: string, report: FrameStabilityReport): void {
@@ -692,48 +600,35 @@ export function saveUserTranslatorBurstReport(translatorId: string, report: Burs
 }
 
 export function saveUserHybridPipelineResult(result: HybridCropEvaluation): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.hybridRuns) inMemoryUserStore.hybridRuns = {};
-  inMemoryUserStore.hybridRuns[`${result.detectorId}+${result.recognizerId}::${result.sceneId}`] =
-    result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry(
+    'hybridRuns',
+    `${result.detectorId}+${result.recognizerId}::${result.sceneId}`,
+    result
+  );
 }
 
 export function saveUserE2ePipelineRun(result: E2ePipelineBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.e2eRuns) inMemoryUserStore.e2eRuns = {};
-  inMemoryUserStore.e2eRuns[
-    `${result.ocrEngineId}+${result.translatorId}::${result.sceneId}`
-  ] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry(
+    'e2eRuns',
+    `${result.ocrEngineId}+${result.translatorId}::${result.sceneId}`,
+    result
+  );
 }
 
 export function saveUserDialoguePackEvaluation(result: ContextualDialogueEvaluation): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.dialoguePackRuns) inMemoryUserStore.dialoguePackRuns = {};
-  inMemoryUserStore.dialoguePackRuns[`${result.translatorId}::${result.packId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('dialoguePackRuns', `${result.translatorId}::${result.packId}`, result);
 }
 
 export function saveUserLlmJudgeEvaluation(result: LlmJudgeEvaluation): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.llmJudgeRuns) inMemoryUserStore.llmJudgeRuns = {};
-  inMemoryUserStore.llmJudgeRuns[`${result.engineId}::${result.sampleId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('llmJudgeRuns', `${result.engineId}::${result.sampleId}`, result);
 }
 
 export function saveUserHudChurnReport(report: HudChurnReport): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.hudChurnReports) inMemoryUserStore.hudChurnReports = {};
-  inMemoryUserStore.hudChurnReports[report.ocrEngineId] = report;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('hudChurnReports', report.ocrEngineId, report);
 }
 
 export function saveUserAdversarialSuite(summary: AdversarialSuiteSummary): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.adversarialRuns) inMemoryUserStore.adversarialRuns = {};
-  inMemoryUserStore.adversarialRuns[summary.translatorId] = summary;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('adversarialRuns', summary.translatorId, summary);
 }
 
 export function saveUserBlindAbMatch(match: BlindAbMatchRecord): void {
@@ -788,45 +683,27 @@ export function saveUserPixelInpaintReport(
 }
 
 export function saveUserHudBatchResult(result: HudBatchBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.hudBatchRuns) inMemoryUserStore.hudBatchRuns = {};
-  inMemoryUserStore.hudBatchRuns[`${result.translatorId}::${result.packId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('hudBatchRuns', `${result.translatorId}::${result.packId}`, result);
 }
 
 export function saveUserDiacriticsRtlReport(report: DiacriticsRtlOcrReport): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.diacriticOcrRuns) inMemoryUserStore.diacriticOcrRuns = {};
-  inMemoryUserStore.diacriticOcrRuns[report.ocrEngineId] = report;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('diacriticOcrRuns', report.ocrEngineId, report);
 }
 
 export function saveUserDegradationSweep(report: DegradationSweepReport): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.degradationSweeps) inMemoryUserStore.degradationSweeps = {};
-  inMemoryUserStore.degradationSweeps[`${report.ocrEngineId}::${report.sceneId}`] = report;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('degradationSweeps', `${report.ocrEngineId}::${report.sceneId}`, report);
 }
 
 export function saveUserAssSrtAudit(result: AssSrtDeepAuditResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.assSrtAudits) inMemoryUserStore.assSrtAudits = {};
-  inMemoryUserStore.assSrtAudits[`${result.translatorId}::${result.packId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('assSrtAudits', `${result.translatorId}::${result.packId}`, result);
 }
 
 export function saveUserGlossaryComplianceResult(result: GlossaryComplianceResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.glossaryRuns) inMemoryUserStore.glossaryRuns = {};
-  inMemoryUserStore.glossaryRuns[`${result.translatorId}::${result.packId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('glossaryRuns', `${result.translatorId}::${result.packId}`, result);
 }
 
 export function saveUserFuzzyCacheReport(report: FuzzyCacheBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.fuzzyCacheReports) inMemoryUserStore.fuzzyCacheReports = {};
-  inMemoryUserStore.fuzzyCacheReports[report.scenarioId] = report;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('fuzzyCacheReports', report.scenarioId, report);
 }
 
 export function saveUserCustomScene(scene: VisualBenchmarkScene): void {
@@ -851,38 +728,23 @@ export function getUserCustomScenes(): VisualBenchmarkScene[] {
 }
 
 export function saveUserResourceTelemetry(delta: ProcessResourceDelta): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.resourceTelemetry) inMemoryUserStore.resourceTelemetry = {};
-  inMemoryUserStore.resourceTelemetry[delta.engineId] = delta;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('resourceTelemetry', delta.engineId, delta);
 }
 
 export function saveUserSttBenchmark(result: SttBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.speechRuns) inMemoryUserStore.speechRuns = {};
-  inMemoryUserStore.speechRuns[result.engineId] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('speechRuns', result.engineId, result);
 }
 
 export function saveUserTtsBenchmark(result: TtsBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.ttsRuns) inMemoryUserStore.ttsRuns = {};
-  inMemoryUserStore.ttsRuns[result.engineId] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('ttsRuns', result.engineId, result);
 }
 
 export function saveUserDubbingBenchmark(result: DubbingLoopBenchmarkResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.dubbingRuns) inMemoryUserStore.dubbingRuns = {};
-  inMemoryUserStore.dubbingRuns[`${result.engineId}+${result.asrEngineId}`] = result;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('dubbingRuns', `${result.engineId}+${result.asrEngineId}`, result);
 }
 
 export function saveUserHybridComparison(comparison: HybridVsSingleComparison): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.hybridStageComparisons) inMemoryUserStore.hybridStageComparisons = {};
-  inMemoryUserStore.hybridStageComparisons[comparison.id] = comparison;
-  persistUserMeasuredBenchmarks();
+  saveUserSectionEntry('hybridStageComparisons', comparison.id, comparison);
 }
 
 export function saveUserPreflightReport(report: ScraperPreflightReport): void {
@@ -892,11 +754,7 @@ export function saveUserPreflightReport(report: ScraperPreflightReport): void {
 }
 
 export function saveUserContrastiveSuite(result: ContrastiveSuiteResult): void {
-  loadUserMeasuredBenchmarks();
-  if (!inMemoryUserStore.contrastiveRuns) inMemoryUserStore.contrastiveRuns = {};
-  inMemoryUserStore.contrastiveRuns[result.translatorId] = result;
-  persistUserMeasuredBenchmarks();
-  rebuildDynamicBenchmarkCatalogs();
+  saveUserSectionEntry('contrastiveRuns', result.translatorId, result, true);
 }
 
 export function saveUserVisualBlockTranslation(
