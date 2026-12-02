@@ -37,15 +37,16 @@ import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
 import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useControlledSubTab } from '../hooks/useControlledSubTab';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample';
-import { TestFeedbackBanner } from '../EngineTestSections';
+import { ModelCenterCardActions, TestFeedbackBanner } from '../EngineTestSections';
 import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 import {
-  buildModelCenterStatusSummary,
+  buildModelCenterActiveCardArgs,
   resolveActiveEngineCardArgs,
   type RenderActiveEngineCardArgs,
 } from '../settingsSharedHelpers';
@@ -121,12 +122,11 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     onPlayError: (err) => logger.warn('TtsSettingsTab', 'Failed playing reference sample', err),
   });
   const [pluginsOpen, setPluginsOpen] = useState(false);
-  const [localSubTab, setLocalSubTab] = useState<TtsSettingsSubTab>('engine');
-  const subTab = activeSubTabProp ?? localSubTab;
-  const setSubTab = (next: TtsSettingsSubTab) => {
-    if (onSubTabChange) onSubTabChange(next);
-    else setLocalSubTab(next);
-  };
+  const [subTab, setSubTab] = useControlledSubTab<TtsSettingsSubTab>(
+    activeSubTabProp,
+    onSubTabChange,
+    'engine'
+  );
   const [customModelInputVisible, setCustomModelInputVisible] = useState(false);
   const cudaGpus = useCudaGpus();
   const [audiocppModels, setAudiocppModels] = useState<string[]>([]);
@@ -582,7 +582,16 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     mcStatus.descriptor.backend === 'fish-speech' &&
                     formData.tts.fish_use_local === false &&
                     Boolean(formData.tts.fish_api_url?.trim());
-                  const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+
+                  const currentModel = formData.tts.model || '';
+                  const isDetectedGguf = isAudiocpp && audiocppModels.includes(currentModel);
+                  const showCustomModelInput =
+                    !isAudiocpp ||
+                    audiocppModels.length === 0 ||
+                    customModelInputVisible ||
+                    (Boolean(currentModel.trim()) && !isDetectedGguf);
+
+                  return buildModelCenterActiveCardArgs({
                     descriptor: mcStatus.descriptor,
                     modelRef: mcStatus.modelRef,
                     runtimeInstalled: mcStatus.runtimeInstalled,
@@ -594,43 +603,16 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                           description: formData.tts.fish_api_url || '',
                         }
                       : null,
-                    t,
-                  });
-
-                  const currentModel = formData.tts.model || '';
-                  const isDetectedGguf = isAudiocpp && audiocppModels.includes(currentModel);
-                  const showCustomModelInput =
-                    !isAudiocpp ||
-                    audiocppModels.length === 0 ||
-                    customModelInputVisible ||
-                    (Boolean(currentModel.trim()) && !isDetectedGguf);
-
-                  return {
-                    cleanId: mcStatus.descriptor.backend,
-                    titleName: mcStatus.descriptor.displayName,
                     icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
-                    openCardId: null,
-                    statusSummary: {
-                      sectionTitle: mcStatus.descriptor.displayName,
-                      sectionDescription: statusDesc,
-                      title: statusTitle,
-                      tone,
-                      actions: (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {onOpenModelCenter && (
-                            <button
-                              type="button"
-                              onClick={onOpenModelCenter}
-                              className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <HardDrive size={12} />
-                              <span>{t('settings.openModelCenterBtn')}</span>
-                            </button>
-                          )}
-                          {!isReady && !mcStatus.isLoading && switchToWebSpeechButton}
-                        </div>
-                      ),
-                    },
+                    renderActions: ({ isReady, isLoading }) => (
+                      <ModelCenterCardActions
+                        onOpenModelCenter={onOpenModelCenter}
+                        openLabel={t('settings.openModelCenterBtn')}
+                        showFallback={!isReady && !isLoading}
+                        fallbackAction={switchToWebSpeechButton}
+                      />
+                    ),
+                    t,
                     children: (
                       <div>
                         <SettingRow
@@ -705,7 +687,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                         )}
                       </div>
                     ),
-                  };
+                  });
                 }
 
                 return null;

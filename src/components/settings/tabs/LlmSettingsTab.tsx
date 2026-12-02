@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Activity,
   Bot,
-  CheckCircle2,
   FolderOpen,
   KeyRound,
   RefreshCw,
@@ -10,7 +9,6 @@ import {
   Server,
   Sliders,
   Sparkles,
-  XCircle,
 } from 'lucide-react';
 import type { AppSettings, GrokWebStatus } from '../../../types';
 import { useTranslation } from '../../../i18n';
@@ -23,7 +21,9 @@ import {
 } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { EngineStatusBanner, type ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
+import { TestFeedbackBanner } from '../EngineTestSections';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useControlledSubTab } from '../hooks/useControlledSubTab';
 
 export type LlmSettingsSubTab = 'provider' | 'roles';
 
@@ -97,13 +97,12 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
   onSubTabChange,
 }) => {
   const { t } = useTranslation();
-  const [localSubTab, setLocalSubTab] = useState<LlmSettingsSubTab>('provider');
+  const [subTab, setSubTab] = useControlledSubTab<LlmSettingsSubTab>(
+    activeSubTabProp,
+    onSubTabChange,
+    'provider'
+  );
   const [grokManualOpen, setGrokManualOpen] = useState<boolean | null>(null);
-  const subTab = activeSubTabProp ?? localSubTab;
-  const setSubTab = (next: LlmSettingsSubTab) => {
-    if (onSubTabChange) onSubTabChange(next);
-    else setLocalSubTab(next);
-  };
   const isGrokPreset = (formData.llm?.provider_preset || '').toLowerCase() === 'grok_web';
   const isGrokOpen = grokManualOpen ?? isGrokPreset;
 
@@ -300,37 +299,21 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
           </div>
 
           {llmTestResult && (
-            <div
-              className={`p-3 rounded-lg border text-xs space-y-1 ${
-                llmTestResult.success
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-red-500/10 border-red-500/30 text-red-300'
-              }`}
-            >
-              <div className="flex items-center justify-between font-semibold">
-                <div className="flex items-center gap-1.5">
-                  {llmTestResult.success ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                  <span>
-                    {llmTestResult.success
-                      ? t('settings.llmConnectedSuccess', { ms: llmTestResult.latency_ms })
-                      : t('settings.llmConnectionError')}
-                  </span>
-                </div>
-                <span className="text-[11px] opacity-80 font-mono">
-                  {formData.llm?.model || 'gpt-4o-mini'}
-                </span>
-              </div>
-              {llmTestResult.success && llmTestResult.reply && (
-                <p className="text-[11px] opacity-90 font-mono">
-                  {t('settings.llmServerReply', { reply: llmTestResult.reply })}
-                </p>
-              )}
-              {!llmTestResult.success && llmTestResult.error && (
-                <p className="text-[11px] opacity-90 break-all font-mono">
-                  {llmTestResult.error}
-                </p>
-              )}
-            </div>
+            <TestFeedbackBanner
+              containerClassName=""
+              feedback={{
+                type: llmTestResult.success ? 'success' : 'error',
+                title: llmTestResult.success
+                  ? t('settings.llmConnectedSuccess', { ms: llmTestResult.latency_ms })
+                  : t('settings.llmConnectionError'),
+                message: llmTestResult.success
+                  ? llmTestResult.reply
+                    ? t('settings.llmServerReply', { reply: llmTestResult.reply })
+                    : ''
+                  : llmTestResult.error || '',
+                headerBadge: formData.llm?.model || 'gpt-4o-mini',
+              }}
+            />
           )}
 
           {availableModels.length > 0 && (

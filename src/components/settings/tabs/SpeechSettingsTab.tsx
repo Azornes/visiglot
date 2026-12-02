@@ -27,11 +27,12 @@ import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
 import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
 import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
+import { useControlledSubTab } from '../hooks/useControlledSubTab';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
-import { TestFeedbackBanner } from '../EngineTestSections';
+import { ModelCenterCardActions, TestFeedbackBanner } from '../EngineTestSections';
 import {
-  buildModelCenterStatusSummary,
+  buildModelCenterActiveCardArgs,
   resolveActiveEngineCardArgs,
   type RenderActiveEngineCardArgs,
 } from '../settingsSharedHelpers';
@@ -104,12 +105,11 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   const [audioVadOpen, setAudioVadOpen] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
-  const [localSubTab, setLocalSubTab] = useState<SpeechSettingsSubTab>('engine');
-  const subTab = activeSubTabProp ?? localSubTab;
-  const setSubTab = (next: SpeechSettingsSubTab) => {
-    if (onSubTabChange) onSubTabChange(next);
-    else setLocalSubTab(next);
-  };
+  const [subTab, setSubTab] = useControlledSubTab<SpeechSettingsSubTab>(
+    activeSubTabProp,
+    onSubTabChange,
+    'engine'
+  );
 
   const mcStatus = useModelCenterEngineStatus(
     formData.speech.active_provider || '',
@@ -405,44 +405,24 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   statusActions: needsKeyOrUrl ? switchToChromeButton : undefined,
                 };
               },
-              customMatch: () => {
-                if (!mcStatus.descriptor) return null;
-                const { isReady, statusTitle, statusDesc, tone } = buildModelCenterStatusSummary({
+              customMatch: () =>
+                buildModelCenterActiveCardArgs({
                   descriptor: mcStatus.descriptor,
                   modelRef: mcStatus.modelRef,
                   runtimeInstalled: mcStatus.runtimeInstalled,
                   modelDownloaded: mcStatus.modelDownloaded,
                   isLoading: mcStatus.isLoading,
-                  t,
-                });
-                return {
-                  cleanId: mcStatus.descriptor.backend,
-                  titleName: mcStatus.descriptor.displayName,
                   icon: <HardDrive size={14} className="text-[var(--accent)] shrink-0" />,
-                  openCardId: null,
-                  statusSummary: {
-                    sectionTitle: mcStatus.descriptor.displayName,
-                    sectionDescription: statusDesc,
-                    title: statusTitle,
-                    tone,
-                    actions: (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {onOpenModelCenter && (
-                          <button
-                            type="button"
-                            onClick={onOpenModelCenter}
-                            className="btn-accent !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <HardDrive size={12} />
-                            <span>{t('settings.openModelCenterBtn')}</span>
-                          </button>
-                        )}
-                        {!isReady && !mcStatus.isLoading && switchToChromeButton}
-                      </div>
-                    ),
-                  },
-                };
-              },
+                  renderActions: ({ isReady, isLoading }) => (
+                    <ModelCenterCardActions
+                      onOpenModelCenter={onOpenModelCenter}
+                      openLabel={t('settings.openModelCenterBtn')}
+                      showFallback={!isReady && !isLoading}
+                      fallbackAction={switchToChromeButton}
+                    />
+                  ),
+                  t,
+                }),
               fallback: {
                 icon: <Mic size={14} className="text-[var(--accent)] shrink-0" />,
                 statusIcon: <Mic size={15} />,

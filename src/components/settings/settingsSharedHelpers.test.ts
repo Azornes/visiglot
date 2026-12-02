@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CudaGpuInfo, DynamicExtensionInfo } from '../../types/index.ts';
 import {
+  buildModelCenterActiveCardArgs,
   buildModelCenterStatusSummary,
   filterSelectableCudaGpus,
   getPluginBadgeClassName,
@@ -212,4 +213,43 @@ test('resolveActiveEngineCardArgs handles special cards, schemas, customMatch, a
   });
   assert.equal(geminiTtsCard.cleanId, 'gemini-tts');
   assert.equal(geminiTtsCard.openCardId, null);
+});
+
+test('buildModelCenterActiveCardArgs builds unified card args or returns null without descriptor', () => {
+  const t = (key: string, opts?: Record<string, unknown>) =>
+    opts ? `${key}:${JSON.stringify(opts)}` : key;
+
+  assert.equal(
+    buildModelCenterActiveCardArgs({
+      descriptor: null,
+      modelRef: 'small',
+      runtimeInstalled: false,
+      modelDownloaded: false,
+      isLoading: false,
+      icon: 'icon',
+      renderActions: () => 'actions',
+      t,
+    }),
+    null
+  );
+
+  const card = buildModelCenterActiveCardArgs({
+    descriptor: { backend: 'audiocpp', displayName: 'Audio.cpp', runtimeLabel: 'Audio.cpp' },
+    modelRef: 'drama-3',
+    runtimeInstalled: true,
+    modelDownloaded: false,
+    isLoading: false,
+    icon: 'hd-icon',
+    renderActions: ({ isReady, isLoading }) => `ready=${isReady},loading=${isLoading}`,
+    children: 'override-row',
+    t,
+  });
+
+  assert.ok(card);
+  assert.equal(card.cleanId, 'audiocpp');
+  assert.equal(card.titleName, 'Audio.cpp');
+  assert.equal(card.openCardId, null);
+  assert.equal(card.statusSummary?.tone, 'warning');
+  assert.equal(card.statusSummary?.actions, 'ready=false,loading=false');
+  assert.equal(card.children, 'override-row');
 });

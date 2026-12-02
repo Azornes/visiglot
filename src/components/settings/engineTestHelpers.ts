@@ -15,6 +15,8 @@ export interface TestFeedbackState {
   title: string;
   message: string;
   durationMs?: number;
+  headerBadge?: string;
+  details?: string;
   previewImageUrl?: string;
   copyText?: string;
   audioUrl?: string;

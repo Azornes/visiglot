@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronRight,
   Copy,
   FolderOpen,
@@ -15,8 +14,6 @@ import {
   ScrollText,
   ShoppingBag,
   Star,
-  X,
-  XCircle,
   Zap,
 } from 'lucide-react';
 import type {
@@ -40,6 +37,7 @@ import {
 } from '../../../utils/pluginSchemas';
 import { type UnifiedPluginItem } from '../settingsPluginMetadata';
 import { PluginHeaderDropzone } from '../PluginDropzoneCard';
+import { TestFeedbackBanner } from '../EngineTestSections';
 import { PluginInteractiveTestSection } from '../PluginInteractiveTestSection';
 import { PluginCatalogFilterBar } from '../PluginCatalogFilterBar';
 import { PluginMethodBadges } from '../PluginMethodBadges';
@@ -490,47 +488,20 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
 
           {/* Test Result Banner */}
           {pluginTestResults[activePluginDetail.id] && (
-            <div
-              className={`p-3.5 rounded-xl border text-xs flex items-start gap-3 transition-all ${
-                pluginTestResults[activePluginDetail.id].ok
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-              }`}
-            >
-              {pluginTestResults[activePluginDetail.id].ok ? (
-                <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <XCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
-              )}
-              <div className="space-y-1 flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sm">
-                    {pluginTestResults[activePluginDetail.id].ok
-                      ? t('plugin.testSuccess')
-                      : t('plugin.testFailed')}
-                  </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)]">
-                    ⏱️ {pluginTestResults[activePluginDetail.id].duration_ms} ms
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--fg)] leading-relaxed whitespace-pre-wrap">
-                  {pluginTestResults[activePluginDetail.id].message}
-                </p>
-                {pluginTestResults[activePluginDetail.id].details && (
-                  <div className="mt-1.5 p-2 rounded bg-[var(--control-bg)]/80 border border-[var(--border)]/50 font-mono text-[11px] text-[var(--fg-dim)] select-text break-all">
-                    {pluginTestResults[activePluginDetail.id].details}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => onClearPluginTestResult(activePluginDetail.id)}
-                className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 rounded cursor-pointer"
-                title={t('common.close')}
-              >
-                <X size={13} />
-              </button>
-            </div>
+            <TestFeedbackBanner
+              containerClassName=""
+              feedback={{
+                type: pluginTestResults[activePluginDetail.id].ok ? 'success' : 'error',
+                title: pluginTestResults[activePluginDetail.id].ok
+                  ? t('plugin.testSuccess')
+                  : t('plugin.testFailed'),
+                message: pluginTestResults[activePluginDetail.id].message,
+                durationMs: pluginTestResults[activePluginDetail.id].duration_ms,
+                details: pluginTestResults[activePluginDetail.id].details ?? undefined,
+              }}
+              onDismiss={() => onClearPluginTestResult(activePluginDetail.id)}
+              dismissTitle={t('common.close')}
+            />
           )}
 
           {/* Interactive User Test & Sandbox Section */}
