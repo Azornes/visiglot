@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compareBenchmarkSnapshotDetailedJson,
   computeDetailedSnapshotDiff,
   formatEnhancedMarkdownReport,
   parseSnapshotJsonToEnhancedRows,
@@ -279,4 +280,38 @@ test('formatEnhancedMarkdownReport produces localized English and Polish Markdow
 
   assert.match(mdPl, /Porównanie Przed vs Po \(Snapshot Diff\)/);
   assert.match(mdPl, /Poprawa/);
+
+  const mdStandalone = formatEnhancedMarkdownReport({
+    schemaVersion: 'v3.2-test',
+    useCaseTitle: 'Real-Time Games',
+    hardwareLabel: 'WIN32 (x64)',
+    locale: 'pl',
+    topOcrs: [
+      { name: 'RapidOCR PP-OCRv4', overallScore: 93.4, warmP50Ms: 48, deviceBucket: 'gpu' },
+    ],
+    topTranslators: [
+      { name: 'DeepL', overallScore: 95.2, warmP50Ms: 310, chrf: 94.1 },
+    ],
+    e2eSummary: {
+      ocrName: 'RapidOCR PP-OCRv4',
+      translatorName: 'DeepL',
+      combinedScore: 94.3,
+      estimatedWarmLatencyMs: 358,
+    },
+  });
+
+  assert.match(mdStandalone, /## Visiglot Benchmark Report \(v3\.2-test\)/);
+  assert.match(mdStandalone, /RapidOCR PP-OCRv4/);
+  assert.match(mdStandalone, /DeepL/);
+  assert.match(mdStandalone, /94\.3 pkt/);
+  assert.ok(!mdStandalone.includes('Snapshot Diff'));
+});
+
+test('compareBenchmarkSnapshotDetailedJson handles both portable v1 snapshots and invalid JSON', () => {
+  assert.equal(compareBenchmarkSnapshotDetailedJson('{bad'), null);
+  const json = serializeEnhancedSnapshotJson(BASELINE_ROWS, 'Baseline v1', '2026-06-01T12:00:00.000Z');
+  const diff = compareBenchmarkSnapshotDetailedJson(json, 'Fallback Label');
+  assert.ok(diff);
+  assert.equal(diff.baselineLabel, 'Baseline v1');
+  assert.equal(diff.baselineCount, BASELINE_ROWS.length);
 });
