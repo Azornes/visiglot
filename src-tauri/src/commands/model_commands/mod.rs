@@ -7,9 +7,7 @@ pub mod types;
 mod tests;
 
 use crate::config::SettingsManager;
-use crate::ocr::tool_detection::{
-    find_capture2text_exe, find_tesseract_exe, to_clean_abs_path,
-};
+use crate::ocr::tool_detection::{find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -53,11 +51,8 @@ pub async fn open_models_folder(
         Some(e) if !e.trim().is_empty() => {
             let c_engine = canonical_engine_name(e);
             let base_dir = resolve_engine_models_dir(e, settings_manager.inner());
-            let detected_exe = match c_engine {
-                "tesseract" => find_tesseract_exe(&base_dir, Some(&app_settings), true),
-                "capture2text" => find_capture2text_exe(&base_dir, Some(&app_settings), true),
-                _ => None,
-            };
+            let detected_exe = ExternalOcrTool::from_canonical_engine(c_engine)
+                .and_then(|tool| find_external_ocr_exe(tool, &base_dir, Some(&app_settings), true));
             if let Some(exe) = detected_exe {
                 exe.parent()
                     .filter(|p| !p.as_os_str().is_empty())

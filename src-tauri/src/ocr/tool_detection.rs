@@ -25,6 +25,59 @@ pub fn get_configured_plugin_exe(
     None
 }
 
+/// Supported external CLI OCR executables managed across plugin settings and local models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalOcrTool {
+    Tesseract,
+    Capture2Text,
+}
+
+impl ExternalOcrTool {
+    /// Maps a canonical OCR engine identifier to the corresponding external tool variant.
+    pub fn from_canonical_engine(engine: &str) -> Option<Self> {
+        match engine {
+            "tesseract" => Some(Self::Tesseract),
+            "capture2text" => Some(Self::Capture2Text),
+            _ => None,
+        }
+    }
+
+    pub const fn tool_key(self) -> &'static str {
+        match self {
+            Self::Tesseract => "tesseract",
+            Self::Capture2Text => "capture2text",
+        }
+    }
+
+    pub const fn plugin_ids(self) -> &'static [&'static str] {
+        match self {
+            Self::Tesseract => &["tesseract_ocr", "tesseract"],
+            Self::Capture2Text => &["capture2text_ocr", "capture2text"],
+        }
+    }
+
+    pub const fn primary_exe_name(self) -> &'static str {
+        match self {
+            Self::Tesseract => "tesseract.exe",
+            Self::Capture2Text => "Capture2Text_CLI.exe",
+        }
+    }
+
+    fn legacy_configured_path(self, app_settings: &crate::config::AppSettings) -> &str {
+        match self {
+            Self::Tesseract => &app_settings.ocr.tesseract_exe_path,
+            Self::Capture2Text => &app_settings.ocr.capture2text_exe_path,
+        }
+    }
+
+    fn find_in_candidates(self, extra_dirs: &[&Path]) -> Option<PathBuf> {
+        match self {
+            Self::Tesseract => find_tesseract_in_candidates(extra_dirs),
+            Self::Capture2Text => find_capture2text_in_candidates(extra_dirs),
+        }
+    }
+}
+
 /// Locates `tesseract.exe` within extra candidate directories, standard installation locations, or `PATH`.
 pub fn find_tesseract_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
     let local_data = dirs::data_local_dir();
@@ -35,25 +88,6 @@ pub fn find_tesseract_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
 pub fn detect_tesseract_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
     let local_data = dirs::data_local_dir();
     ocr_translator_sdk::detect_tesseract_exe(Some(custom_exe_path), &[], local_data.as_deref())
-}
-
-/// Locates `tesseract.exe` in `models_dir`, configured plugin settings, standard locations, or `PATH`.
-pub fn find_tesseract_exe(
-    models_dir: &Path,
-    app_settings: Option<&crate::config::AppSettings>,
-    check_configured: bool,
-) -> Option<PathBuf> {
-    if check_configured && let Some(s) = app_settings {
-        if let Some(p) = get_configured_plugin_exe(
-            s,
-            &["tesseract_ocr", "tesseract"],
-            &s.ocr.tesseract_exe_path,
-        ) {
-            return Some(to_clean_abs_path(&p));
-        }
-    }
-
-    find_tesseract_in_candidates(&[models_dir])
 }
 
 /// Searches for `Capture2Text_CLI.exe` across extra candidate directories, standard locations, or `PATH`.
@@ -68,23 +102,25 @@ pub fn detect_capture2text_exe_from_config(custom_exe_path: &str) -> Option<Path
     ocr_translator_sdk::detect_capture2text_exe(Some(custom_exe_path), &[], local_data.as_deref())
 }
 
-/// Locates `Capture2Text_CLI.exe` in `models_dir`, configured plugin settings, standard locations, or `PATH`.
-pub fn find_capture2text_exe(
+/// Locates an external OCR executable in `models_dir`, configured plugin settings, standard locations, or `PATH`.
+pub fn find_external_ocr_exe(
+    tool: ExternalOcrTool,
     models_dir: &Path,
     app_settings: Option<&crate::config::AppSettings>,
     check_configured: bool,
 ) -> Option<PathBuf> {
-    if check_configured && let Some(s) = app_settings {
-        if let Some(p) = get_configured_plugin_exe(
+    if check_configured
+        && let Some(s) = app_settings
+        && let Some(p) = get_configured_plugin_exe(
             s,
-            &["capture2text_ocr", "capture2text"],
-            &s.ocr.capture2text_exe_path,
-        ) {
-            return Some(to_clean_abs_path(&p));
-        }
+            tool.plugin_ids(),
+            tool.legacy_configured_path(s),
+        )
+    {
+        return Some(to_clean_abs_path(&p));
     }
 
-    find_capture2text_in_candidates(&[models_dir])
+    tool.find_in_candidates(&[models_dir])
 }
 
 #[cfg(test)]
@@ -112,11 +148,13 @@ mod tests {
         std::fs::write(&tess_exe, b"MZ").unwrap();
         std::fs::write(&c2t_exe, b"MZ").unwrap();
 
-        let found_tess = find_tesseract_exe(&tess_dir, None, false).expect("Should find tesseract.exe in bin/");
+        let found_tess = find_external_ocr_exe(ExternalOcrTool::Tesseract, &tess_dir, None, false)
+            .expect("Should find tesseract.exe in bin/");
         assert!(found_tess.ends_with("tesseract.exe"));
         assert!(!found_tess.to_string_lossy().starts_with(r"\\?\"));
 
-        let found_c2t = find_capture2text_exe(&c2t_dir, None, false).expect("Should find Capture2Text_CLI.exe");
+        let found_c2t = find_external_ocr_exe(ExternalOcrTool::Capture2Text, &c2t_dir, None, false)
+            .expect("Should find Capture2Text_CLI.exe");
         assert!(found_c2t.ends_with("Capture2Text_CLI.exe"));
         assert!(!found_c2t.to_string_lossy().starts_with(r"\\?\"));
 
@@ -156,6 +194,46 @@ mod tests {
         );
         let fallback_res = get_configured_plugin_exe(&app_settings, &["tesseract_ocr", "tesseract"], "");
         assert_eq!(fallback_res, Some(fake_exe.clone()));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_find_configured_tesseract_and_capture2text_paths() {
+        let tmp_dir = std::env::temp_dir().join(format!("visiglot_cfg_tools_test_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let tess_custom = tmp_dir.join("custom_tess.exe");
+        let c2t_custom = tmp_dir.join("custom_c2t.exe");
+        std::fs::write(&tess_custom, b"tess-bin").unwrap();
+        std::fs::write(&c2t_custom, b"c2t-bin").unwrap();
+
+        let mut app_settings = crate::config::AppSettings::default();
+        app_settings.ocr.tesseract_exe_path = tess_custom.to_string_lossy().to_string();
+        app_settings.ocr.capture2text_exe_path = c2t_custom.to_string_lossy().to_string();
+
+        let empty_models = tmp_dir.join("empty_models");
+        std::fs::create_dir_all(&empty_models).unwrap();
+
+        assert_eq!(
+            find_external_ocr_exe(ExternalOcrTool::Tesseract, &empty_models, Some(&app_settings), true),
+            Some(to_clean_abs_path(&tess_custom))
+        );
+        assert_eq!(
+            find_external_ocr_exe(ExternalOcrTool::Capture2Text, &empty_models, Some(&app_settings), true),
+            Some(to_clean_abs_path(&c2t_custom))
+        );
+
+        // Plugin config overrides legacy field
+        let tess_plugin = tmp_dir.join("plugin_tess.exe");
+        std::fs::write(&tess_plugin, b"tess-plugin").unwrap();
+        app_settings.plugin_configs.insert(
+            "tesseract".to_string(),
+            serde_json::json!({ "executable_path": tess_plugin.to_string_lossy() }),
+        );
+        assert_eq!(
+            find_external_ocr_exe(ExternalOcrTool::Tesseract, &empty_models, Some(&app_settings), true),
+            Some(to_clean_abs_path(&tess_plugin))
+        );
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }
