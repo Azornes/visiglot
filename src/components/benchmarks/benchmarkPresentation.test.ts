@@ -7,6 +7,9 @@ import {
   formatAccuracyVerdict,
   formatGhostingVerdict,
   formatSpeedVerdict,
+  getScoreBadgeClass,
+  getScoreBarColorClass,
+  getScoreTextClass,
   mergeTranslatorSampleMaps,
   resolveCanonicalActiveOcrId,
   resolveCanonicalActiveTranslatorId,
@@ -240,5 +243,21 @@ test('resolveBenchmarkButtonState switches between idle, testing, hover_stop, st
     resolveBenchmarkButtonState('GrokWeb', 'GrokWeb', false, true, true),
     'hover_stop'
   );
+});
+
+test('getScoreBarColorClass and getScoreTextClass map score thresholds consistently', () => {
+  assert.equal(getScoreBarColorClass(88), 'bg-emerald-500');
+  assert.equal(getScoreBarColorClass(75), 'bg-sky-500');
+  assert.equal(getScoreBarColorClass(55), 'bg-amber-500');
+  assert.equal(getScoreBarColorClass(54), 'bg-red-500');
+
+  assert.equal(getScoreTextClass(90), 'text-emerald-400');
+  assert.equal(getScoreTextClass(80), 'text-sky-400');
+  assert.equal(getScoreTextClass(60), 'text-amber-400');
+  assert.equal(getScoreTextClass(40), 'text-red-400');
+
+  assert.equal(getScoreBadgeClass(88), 'bg-emerald-500/15 text-emerald-400');
+  assert.equal(getScoreBadgeClass(75), 'bg-sky-500/15 text-sky-400');
+  assert.equal(getScoreBadgeClass(74), 'bg-amber-500/15 text-amber-400');
 });
 

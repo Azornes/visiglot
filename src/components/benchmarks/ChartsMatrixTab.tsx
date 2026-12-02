@@ -35,6 +35,7 @@ import {
 import {
   formatAccuracyVerdict,
   formatSpeedVerdict,
+  getScoreBadgeClass,
   getScoreBarColorClass,
   getScoreTextClass,
   splitEnginesByTested,
@@ -134,6 +135,68 @@ const MetricBarCell: React.FC<{ value: number; suffix?: string }> = ({
       />
     </div>
   </div>
+);
+
+const VirtualSpacerRow: React.FC<{ colSpan: number; height: number }> = ({ colSpan, height }) => (
+  <tr aria-hidden="true">
+    <td colSpan={colSpan} style={{ height, padding: 0, border: 0 }} />
+  </tr>
+);
+
+const OverallScoreBadge: React.FC<{
+  score: number;
+  title?: string;
+  suffix?: string;
+  className?: string;
+}> = ({ score, title, suffix, className = '' }) => (
+  <span
+    title={title}
+    className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${getScoreBadgeClass(score)} ${className}`.trim()}
+  >
+    {score}
+    {suffix}
+  </span>
+);
+
+const WarmLatencyCell: React.FC<{
+  warmMs: number;
+  detail: string;
+  compact?: boolean;
+}> = ({ warmMs, detail, compact = false }) => (
+  <td
+    className={
+      compact
+        ? 'py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums'
+        : 'py-2.5 px-2 tabular-nums'
+    }
+  >
+    <div className="flex flex-col leading-tight">
+      <span className={compact ? 'font-bold' : 'font-mono font-bold text-[var(--fg-heading)]'}>
+        {warmMs} ms
+      </span>
+      <span className={`${compact ? 'text-[9.5px]' : 'text-[10px]'} text-[var(--fg-dim)]`}>
+        {detail}
+      </span>
+    </div>
+  </td>
+);
+
+const InspectEngineButton: React.FC<{
+  testId: string;
+  title: string;
+  label: string;
+  onClick: () => void;
+}> = ({ testId, title, label, onClick }) => (
+  <button
+    type="button"
+    data-testid={testId}
+    onClick={onClick}
+    title={title}
+    className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+  >
+    <Activity size={11} className="text-[var(--accent)]" />
+    <span>{label}</span>
+  </button>
 );
 
 export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
@@ -673,9 +736,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
               {matrixVirtual.isVirtualized && topSpacerHeight > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={tableViewMode === 'simple' ? 7 : 11} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
-                </tr>
+                <VirtualSpacerRow colSpan={tableViewMode === 'simple' ? 7 : 11} height={topSpacerHeight} />
               )}
               {visibleOcrRows.map((e) => {
                 const isCompared = comparedOcrIds.includes(e.id);
@@ -821,18 +882,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       tableViewMode === 'simple' ? (
                         <>
                           <td className="py-2.5 px-2">
-                            <span
+                            <OverallScoreBadge
+                              score={e.overallScore}
                               title={e.scoreAttribution?.formulaSummary}
-                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
-                                e.overallScore >= 88
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : e.overallScore >= 75
-                                    ? 'bg-sky-500/15 text-sky-400'
-                                    : 'bg-amber-500/15 text-amber-400'
-                              }`}
-                            >
-                              {e.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
-                            </span>
+                              suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
+                            />
                           </td>
                           <td className="py-2.5 px-2 tabular-nums">
                             <div className="flex items-center gap-2">
@@ -842,16 +896,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-2 tabular-nums">
-                            <div className="flex flex-col leading-tight">
-                              <span className="font-mono font-bold text-[var(--fg-heading)]">
-                                {warmMs} ms
-                              </span>
-                              <span className="text-[10px] text-[var(--fg-dim)]">
-                                {t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel })}
-                              </span>
-                            </div>
-                          </td>
+                          <WarmLatencyCell
+                            warmMs={warmMs}
+                            detail={t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel })}
+                          />
                           <td className="py-2.5 px-2">
                             <MetricBarCell value={e.scores.ghostingFree} />
                           </td>
@@ -879,17 +927,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                         <>
                           <td className="py-2 px-2">
                             <div className="flex flex-col gap-0.5">
-                              <span
-                                className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums w-fit ${
-                                  e.overallScore >= 88
-                                    ? 'bg-emerald-500/15 text-emerald-400'
-                                    : e.overallScore >= 75
-                                      ? 'bg-sky-500/15 text-sky-400'
-                                      : 'bg-amber-500/15 text-amber-400'
-                                }`}
-                              >
-                                {e.overallScore}
-                              </span>
+                              <OverallScoreBadge score={e.overallScore} className="w-fit" />
                               {e.syntheticScore !== undefined && (
                                 <span className="text-[9px] font-mono text-[var(--fg-dim)] tabular-nums">
                                   Syn {e.syntheticScore} / RW{' '}
@@ -939,16 +977,15 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               <span className="text-[var(--fg-dim)]">—</span>
                             )}
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums">
-                            <div className="flex flex-col leading-tight">
-                              <span className="font-bold">{warmMs} ms</span>
-                              <span className="text-[9.5px] text-[var(--fg-dim)]">
-                                {e.hasColdStartOutlier && e.coldStartMs
-                                  ? `Cold ${(e.coldStartMs / 1000).toFixed(1)}s • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`
-                                  : `${t('benchmarks.avgShort')} ${e.avgLatencyMs} • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`}
-                              </span>
-                            </div>
-                          </td>
+                          <WarmLatencyCell
+                            warmMs={warmMs}
+                            compact
+                            detail={
+                              e.hasColdStartOutlier && e.coldStartMs
+                                ? `Cold ${(e.coldStartMs / 1000).toFixed(1)}s • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`
+                                : `${t('benchmarks.avgShort')} ${e.avgLatencyMs} • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`
+                            }
+                          />
                         </>
                       )
                     ) : (
@@ -963,18 +1000,14 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     >
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {e.tested && onInspectEngine && (
-                          <button
-                            type="button"
-                            data-testid={`inspect-ocr-${e.id}`}
+                          <InspectEngineButton
+                            testId={`inspect-ocr-${e.id}`}
                             onClick={() => onInspectEngine('ocr', e.id)}
                             title={t('benchmarks.fullDiagnosticsBtn', {
                               defaultValue: 'Full diagnostics & worst cases',
                             })}
-                            className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                          >
-                            <Activity size={11} className="text-[var(--accent)]" />
-                            <span>{t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}</span>
-                          </button>
+                            label={t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}
+                          />
                         )}
                         {e.tested && consistency.missingCount > 0 && (
                           <button
@@ -1007,9 +1040,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 );
               })}
               {matrixVirtual.isVirtualized && bottomSpacerHeight > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={tableViewMode === 'simple' ? 7 : 11} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
-                </tr>
+                <VirtualSpacerRow colSpan={tableViewMode === 'simple' ? 7 : 11} height={bottomSpacerHeight} />
               )}
             </tbody>
           </table>
@@ -1118,9 +1149,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             </thead>
             <tbody className="divide-y divide-[var(--border)]/60 text-[12px]">
               {matrixVirtual.isVirtualized && topSpacerHeight > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={tableViewMode === 'simple' ? 7 : 12} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
-                </tr>
+                <VirtualSpacerRow colSpan={tableViewMode === 'simple' ? 7 : 12} height={topSpacerHeight} />
               )}
               {visibleTranslatorRows.map((e) => {
                 const isCompared = comparedTranslatorIds.includes(e.id);
@@ -1240,18 +1269,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       tableViewMode === 'simple' ? (
                         <>
                           <td className="py-2.5 px-2">
-                            <span
+                            <OverallScoreBadge
+                              score={e.overallScore}
                               title={e.scoreAttribution?.formulaSummary}
-                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
-                                e.overallScore >= 88
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : e.overallScore >= 75
-                                    ? 'bg-sky-500/15 text-sky-400'
-                                    : 'bg-amber-500/15 text-amber-400'
-                              }`}
-                            >
-                              {e.overallScore} {t('benchmarks.ptsShort', { defaultValue: 'pts' })}
-                            </span>
+                              suffix={` ${t('benchmarks.ptsShort', { defaultValue: 'pts' })}`}
+                            />
                           </td>
                           <td className="py-2.5 px-2 tabular-nums">
                             <div className="flex items-center gap-2">
@@ -1264,16 +1286,10 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-2 tabular-nums">
-                            <div className="flex flex-col leading-tight">
-                              <span className="font-mono font-bold text-[var(--fg-heading)]">
-                                {warmMs} ms
-                              </span>
-                              <span className="text-[10px] text-[var(--fg-dim)]">
-                                {t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel })}
-                              </span>
-                            </div>
-                          </td>
+                          <WarmLatencyCell
+                            warmMs={warmMs}
+                            detail={t(speedVerdict.labelKey, { defaultValue: speedVerdict.defaultLabel })}
+                          />
                           <td className="py-2.5 px-2">
                             <MetricBarCell value={e.scores.hudLengthFit} />
                           </td>
@@ -1304,17 +1320,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       ) : (
                         <>
                           <td className="py-2 px-2">
-                            <span
-                              className={`px-2 py-0.5 rounded font-mono font-bold text-[11.5px] tabular-nums ${
-                                e.overallScore >= 88
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : e.overallScore >= 75
-                                    ? 'bg-sky-500/15 text-sky-400'
-                                    : 'bg-amber-500/15 text-amber-400'
-                              }`}
-                            >
-                              {e.overallScore}
-                            </span>
+                            <OverallScoreBadge score={e.overallScore} />
                           </td>
                           <td className="py-2 px-2"><MetricBarCell value={e.supportedQualityScore} suffix=" pkt" /></td>
                           <td className="py-2 px-2 font-mono text-[11px] tabular-nums text-sky-400 font-semibold">
@@ -1340,14 +1346,11 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                               <span className="text-[var(--fg-dim)]">—</span>
                             )}
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-[var(--fg)] tabular-nums">
-                            <div className="flex flex-col leading-tight">
-                              <span className="font-bold">{warmMs} ms</span>
-                              <span className="text-[9.5px] text-[var(--fg-dim)]">
-                                {t('benchmarks.avgShort')} {e.avgLatencyMs} • P99 {e.p99LatencyMs ?? e.p95LatencyMs} ms
-                              </span>
-                            </div>
-                          </td>
+                          <WarmLatencyCell
+                            warmMs={warmMs}
+                            compact
+                            detail={`${t('benchmarks.avgShort')} ${e.avgLatencyMs} • P99 ${e.p99LatencyMs ?? e.p95LatencyMs} ms`}
+                          />
                         </>
                       )
                     ) : (
@@ -1362,18 +1365,14 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     >
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {e.tested && onInspectEngine && (
-                          <button
-                            type="button"
-                            data-testid={`inspect-translator-${e.id}`}
+                          <InspectEngineButton
+                            testId={`inspect-translator-${e.id}`}
                             onClick={() => onInspectEngine('translator', e.id)}
                             title={t('benchmarks.fullDiagnosticsBtn', {
                               defaultValue: 'Full diagnostics & worst cases',
                             })}
-                            className="px-2 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10px] font-bold text-[var(--fg-heading)] inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                          >
-                            <Activity size={11} className="text-[var(--accent)]" />
-                            <span>{t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}</span>
-                          </button>
+                            label={t('benchmarks.diagnosis', { defaultValue: 'Diagnostics' }).replace(':', '')}
+                          />
                         )}
                         <BenchmarkTestButton
                           engineId={e.id}
@@ -1391,9 +1390,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                 );
               })}
               {matrixVirtual.isVirtualized && bottomSpacerHeight > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={tableViewMode === 'simple' ? 7 : 12} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
-                </tr>
+                <VirtualSpacerRow colSpan={tableViewMode === 'simple' ? 7 : 12} height={bottomSpacerHeight} />
               )}
             </tbody>
           </table>
