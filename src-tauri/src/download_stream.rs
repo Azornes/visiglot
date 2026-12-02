@@ -1,9 +1,18 @@
-use crate::commands::model_commands::integrity::resolve_part_path;
+use crate::commands::model_commands::integrity::{
+    compute_resume_offset, parse_content_range_total, read_sidecar_sha256, resolve_part_path,
+    verify_file_sha256,
+};
 use futures_util::StreamExt;
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
+
+const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 20;
+const DEFAULT_READ_TIMEOUT_SECS: u64 = 60;
+const HF_CONNECT_TIMEOUT_SECS: u64 = 30;
+const HF_TOTAL_TIMEOUT_SECS: u64 = 7200;
 
 #[derive(Debug)]
 pub(crate) enum StreamTransferError {
@@ -13,10 +22,116 @@ pub(crate) enum StreamTransferError {
 }
 
 #[derive(Debug)]
-pub(crate) enum HttpDownloadError {
-    Request(reqwest::Error),
-    HttpStatus(reqwest::StatusCode),
-    Transfer(StreamTransferError),
+pub(crate) enum DownloadAttemptError {
+    Cancelled,
+    Retryable {
+        message: String,
+        retry_after_secs: Option<u64>,
+        http_status: Option<reqwest::StatusCode>,
+    },
+    FatalForUrl {
+        message: String,
+        http_status: Option<reqwest::StatusCode>,
+    },
+}
+
+pub(crate) struct ResilientDownloadClients {
+    pub(crate) primary: reqwest::Client,
+    pub(crate) http1: reqwest::Client,
+}
+
+impl ResilientDownloadClients {
+    pub(crate) fn build(
+        default_headers: Option<HeaderMap>,
+        connect_timeout: Duration,
+        read_timeout: Duration,
+        total_timeout: Option<Duration>,
+    ) -> Result<Self, String> {
+        let make_client = |http1_only: bool| -> Result<reqwest::Client, String> {
+            let mut builder = reqwest::Client::builder()
+                .connect_timeout(connect_timeout)
+                .read_timeout(read_timeout);
+            if let Some(total) = total_timeout {
+                builder = builder.timeout(total);
+            }
+            if let Some(headers) = default_headers.as_ref() {
+                builder = builder.default_headers(headers.clone());
+            }
+            if http1_only {
+                builder = builder.http1_only();
+            }
+            builder
+                .build()
+                .map_err(|e| format!("Błąd tworzenia klienta HTTP: {}", format_error_chain(&e)))
+        };
+
+        Ok(Self {
+            primary: make_client(false)?,
+            http1: make_client(true)?,
+        })
+    }
+
+    pub(crate) fn browser() -> Result<Self, String> {
+        Self::build(
+            None,
+            Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS),
+            Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS),
+            None,
+        )
+    }
+
+    pub(crate) fn huggingface(user_agent: &str) -> Result<Self, String> {
+        let mut headers = HeaderMap::new();
+        if let Ok(ua) = HeaderValue::from_str(user_agent) {
+            headers.insert(USER_AGENT, ua);
+        }
+        if let Some(token) = std::env::var("HF_TOKEN")
+            .ok()
+            .or_else(|| std::env::var("HUGGING_FACE_HUB_TOKEN").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            && let Ok(val) = HeaderValue::from_str(&format!("Bearer {token}"))
+        {
+            headers.insert(AUTHORIZATION, val);
+        }
+        Self::build(
+            Some(headers),
+            Duration::from_secs(HF_CONNECT_TIMEOUT_SECS),
+            Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS),
+            Some(Duration::from_secs(HF_TOTAL_TIMEOUT_SECS)),
+        )
+    }
+
+    pub(crate) fn primary(&self) -> &reqwest::Client {
+        &self.primary
+    }
+}
+
+pub(crate) fn parse_retry_after_secs(header_val: &str) -> Option<u64> {
+    header_val
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| (v.ceil() as u64).clamp(1, 10))
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadProgressEvent {
+    pub(crate) downloaded_bytes: u64,
+    pub(crate) total_bytes: Option<u64>,
+    pub(crate) verifying: bool,
+}
+
+pub(crate) struct ResilientDownloadOptions<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) user_agent: Option<&'a str>,
+    pub(crate) cancel: Option<&'a AtomicBool>,
+    pub(crate) max_reconnects: usize,
+    pub(crate) retry_delay: Duration,
+    pub(crate) progress_interval: Option<Duration>,
+    pub(crate) verify_sidecar_sha256: bool,
+    pub(crate) prefer_http1: bool,
 }
 
 pub(crate) async fn existing_non_empty_file_size(final_path: &Path) -> Option<u64> {
@@ -169,65 +284,334 @@ where
     Ok(downloaded_bytes)
 }
 
-pub(crate) async fn commit_part_file_async(
+pub(crate) async fn verify_and_commit_part_async(
     part_path: &Path,
     final_path: &Path,
+    expected_sha256: Option<&str>,
 ) -> Result<(), String> {
+    if let Some(expected) = expected_sha256 {
+        let part_owned = part_path.to_path_buf();
+        let expected_owned = expected.to_string();
+        tokio::task::spawn_blocking(move || verify_file_sha256(&part_owned, Some(&expected_owned)))
+            .await
+            .map_err(|e| format!("SHA-256 verification task failed: {e}"))??;
+    }
     crate::runtime_utils::replace_file_atomically_async(part_path, final_path).await
 }
 
-pub(crate) async fn stream_response_to_part_and_commit<F>(
-    resp: reqwest::Response,
-    final_path: &Path,
-    cancel: Option<&AtomicBool>,
-    label: &str,
-    on_progress: F,
-) -> Result<u64, StreamTransferError>
+async fn finalize_part_with_progress<F>(
+    part_path: &Path,
+    target_path: &Path,
+    downloaded_bytes: u64,
+    verify_sidecar_sha256: bool,
+    on_progress: &mut F,
+) -> Result<(), DownloadAttemptError>
 where
-    F: FnMut(u64, Option<u64>),
+    F: FnMut(DownloadProgressEvent),
 {
-    let part_path = resolve_part_path(final_path);
-    let known_total = resp.content_length();
-    let opts = StreamToPartOptions {
-        label,
-        append: false,
-        initial_bytes: 0,
-        expected_total_bytes: known_total,
-        cancel,
-        remove_part_on_error: true,
-        progress_interval: None,
+    let expected_sha256 = if verify_sidecar_sha256 {
+        read_sidecar_sha256(target_path)
+    } else {
+        None
     };
-    let written = stream_response_to_part_file(resp, &part_path, &opts, on_progress).await?;
-    commit_part_file_async(&part_path, final_path)
+    if expected_sha256.is_some() {
+        on_progress(DownloadProgressEvent {
+            downloaded_bytes,
+            total_bytes: Some(downloaded_bytes),
+            verifying: true,
+        });
+    }
+    verify_and_commit_part_async(part_path, target_path, expected_sha256.as_deref())
         .await
-        .map_err(StreamTransferError::Fatal)?;
-    Ok(written)
+        .map_err(|message| DownloadAttemptError::FatalForUrl {
+            message,
+            http_status: None,
+        })?;
+    on_progress(DownloadProgressEvent {
+        downloaded_bytes,
+        total_bytes: Some(downloaded_bytes),
+        verifying: false,
+    });
+    Ok(())
 }
 
-/// Executes an HTTP GET request, verifies a success status, and streams the body to `final_path`
-/// via a `.part` file and atomic commit.
-pub(crate) async fn download_http_url_to_path<F>(
+async fn send_download_get(
     client: &reqwest::Client,
     url: &str,
-    final_path: &Path,
-    cancel: Option<&AtomicBool>,
-    label: &str,
-    on_progress: F,
-) -> Result<u64, HttpDownloadError>
-where
-    F: FnMut(u64, Option<u64>),
-{
-    let resp = client
+    user_agent: Option<&str>,
+    range_start: u64,
+) -> Result<reqwest::Response, DownloadAttemptError> {
+    let mut req = client
         .get(url)
-        .send()
-        .await
-        .map_err(HttpDownloadError::Request)?;
-    if !resp.status().is_success() {
-        return Err(HttpDownloadError::HttpStatus(resp.status()));
+        .header("Accept", "*/*")
+        .header("Accept-Encoding", "identity");
+
+    if let Some(ua) = user_agent {
+        req = req.header("User-Agent", ua);
     }
-    stream_response_to_part_and_commit(resp, final_path, cancel, label, on_progress)
+    if range_start > 0 {
+        req = req.header("Range", format!("bytes={}-", range_start));
+    }
+
+    req.send().await.map_err(|e| DownloadAttemptError::Retryable {
+        message: format!("Błąd żądania HTTP dla {}: {}", url, format_error_chain(&e)),
+        retry_after_secs: None,
+        http_status: None,
+    })
+}
+
+async fn probe_remote_total_size(
+    client: &reqwest::Client,
+    url: &str,
+    user_agent: Option<&str>,
+) -> Option<u64> {
+    let mut req = client
+        .head(url)
+        .header("Accept", "*/*")
+        .header("Accept-Encoding", "identity");
+    if let Some(ua) = user_agent {
+        req = req.header("User-Agent", ua);
+    }
+    let resp = req.send().await.ok()?;
+    if resp.status().is_success() {
+        resp.content_length().filter(|&n| n > 0)
+    } else {
+        None
+    }
+}
+
+/// Resiliently downloads `url` into `target_path` via a `.part` file with HTTP `Range` resume,
+/// HTTP `416` validation, stream reconnects with HTTP/1.1 fallback, and optional sidecar SHA-256 verification.
+pub(crate) async fn download_url_resilient<F>(
+    clients: &ResilientDownloadClients,
+    url: &str,
+    target_path: &Path,
+    options: &ResilientDownloadOptions<'_>,
+    mut on_progress: F,
+) -> Result<u64, DownloadAttemptError>
+where
+    F: FnMut(DownloadProgressEvent),
+{
+    if options.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(DownloadAttemptError::Cancelled);
+    }
+
+    let tmp_path = resolve_part_path(target_path);
+    if let Some(parent) = target_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+
+    let client = if options.prefer_http1 {
+        &clients.http1
+    } else {
+        &clients.primary
+    };
+    let mut existing_size = compute_resume_offset(&tmp_path);
+
+    let mut resp = send_download_get(client, url, options.user_agent, existing_size).await?;
+
+    // HTTP 416 recovery: verify if `.part` already equals the full remote size.
+    if existing_size > 0 && resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+        let mut remote_total = resp
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(parse_content_range_total);
+        if remote_total.is_none() {
+            remote_total = probe_remote_total_size(client, url, options.user_agent).await;
+        }
+
+        if remote_total == Some(existing_size) {
+            finalize_part_with_progress(
+                &tmp_path,
+                target_path,
+                existing_size,
+                options.verify_sidecar_sha256,
+                &mut on_progress,
+            )
+            .await?;
+            return Ok(existing_size);
+        }
+
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        existing_size = 0;
+        resp = send_download_get(client, url, options.user_agent, 0).await?;
+    }
+
+    let status = resp.status();
+    if !status.is_success() {
+        let code = status.as_u16();
+        let message = format!("Błąd pobierania z {}: HTTP {}", url, status);
+        if matches!(code, 401 | 403 | 404 | 410) {
+            if code == 404 {
+                let _ = tokio::fs::remove_file(&tmp_path).await;
+            }
+            return Err(DownloadAttemptError::FatalForUrl {
+                message,
+                http_status: Some(status),
+            });
+        }
+        let retry_after_secs = if code == 429 || code == 503 {
+            resp.headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(parse_retry_after_secs)
+        } else {
+            None
+        };
+        return Err(DownloadAttemptError::Retryable {
+            message,
+            retry_after_secs,
+            http_status: Some(status),
+        });
+    }
+
+    let mut is_resumed = existing_size > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
+    if existing_size > 0 && !is_resumed {
+        existing_size = 0;
+    }
+
+    let mut total_bytes = resp
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(parse_content_range_total)
+        .or_else(|| {
+            resp.content_length().map(|len| {
+                if is_resumed {
+                    existing_size.saturating_add(len)
+                } else {
+                    len
+                }
+            })
+        });
+
+    let mut downloaded_bytes: u64 = existing_size;
+    on_progress(DownloadProgressEvent {
+        downloaded_bytes,
+        total_bytes,
+        verifying: false,
+    });
+
+    let mut stream_reconnects = 0usize;
+
+    loop {
+        let stream_opts = StreamToPartOptions {
+            label: options.label,
+            append: is_resumed,
+            initial_bytes: downloaded_bytes,
+            expected_total_bytes: total_bytes.filter(|&t| t > 0),
+            cancel: options.cancel,
+            remove_part_on_error: false,
+            progress_interval: options.progress_interval,
+        };
+
+        match stream_response_to_part_file(resp, &tmp_path, &stream_opts, |bytes, total_opt| {
+            on_progress(DownloadProgressEvent {
+                downloaded_bytes: bytes,
+                total_bytes: total_opt,
+                verifying: false,
+            });
+        })
         .await
-        .map_err(HttpDownloadError::Transfer)
+        {
+            Ok(final_bytes) => {
+                downloaded_bytes = final_bytes;
+                break;
+            }
+            Err(StreamTransferError::Fatal(message)) => {
+                return Err(DownloadAttemptError::FatalForUrl {
+                    message,
+                    http_status: None,
+                });
+            }
+            Err(StreamTransferError::Cancelled) => {
+                return Err(DownloadAttemptError::Cancelled);
+            }
+            Err(StreamTransferError::StreamOrPremature {
+                message,
+                bytes_written,
+            }) => {
+                downloaded_bytes = bytes_written;
+                if stream_reconnects >= options.max_reconnects || downloaded_bytes == 0 {
+                    return Err(DownloadAttemptError::Retryable {
+                        message,
+                        retry_after_secs: None,
+                        http_status: None,
+                    });
+                }
+
+                stream_reconnects += 1;
+                log::warn!(
+                    "{} — wznawianie od bajtu {} (próba {}/{})",
+                    message,
+                    downloaded_bytes,
+                    stream_reconnects,
+                    options.max_reconnects
+                );
+                if !options.retry_delay.is_zero() {
+                    tokio::time::sleep(options.retry_delay).await;
+                }
+                if options.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                    let _ = tokio::fs::remove_file(&tmp_path).await;
+                    return Err(DownloadAttemptError::Cancelled);
+                }
+
+                let reconnect_client = if stream_reconnects == options.max_reconnects {
+                    &clients.http1
+                } else {
+                    client
+                };
+                let reconnect_resp =
+                    send_download_get(reconnect_client, url, options.user_agent, downloaded_bytes)
+                        .await?;
+                let reconnect_status = reconnect_resp.status();
+                if !reconnect_status.is_success() {
+                    return Err(DownloadAttemptError::Retryable {
+                        message: format!(
+                            "Błąd wznowienia pobierania z {}: HTTP {}",
+                            url, reconnect_status
+                        ),
+                        retry_after_secs: None,
+                        http_status: Some(reconnect_status),
+                    });
+                }
+
+                if reconnect_status == reqwest::StatusCode::PARTIAL_CONTENT {
+                    is_resumed = true;
+                    if total_bytes.unwrap_or(0) == 0 {
+                        total_bytes = reconnect_resp
+                            .headers()
+                            .get(reqwest::header::CONTENT_RANGE)
+                            .and_then(|v| v.to_str().ok())
+                            .and_then(parse_content_range_total)
+                            .or_else(|| {
+                                reconnect_resp
+                                    .content_length()
+                                    .map(|len| downloaded_bytes.saturating_add(len))
+                            });
+                    }
+                } else {
+                    is_resumed = false;
+                    downloaded_bytes = 0;
+                    total_bytes = reconnect_resp.content_length();
+                }
+                resp = reconnect_resp;
+            }
+        }
+    }
+
+    finalize_part_with_progress(
+        &tmp_path,
+        target_path,
+        downloaded_bytes,
+        options.verify_sidecar_sha256,
+        &mut on_progress,
+    )
+    .await?;
+    Ok(downloaded_bytes)
 }
 
 #[cfg(test)]
@@ -336,7 +720,7 @@ mod tests {
         std::fs::write(&final_path, b"old-bytes").unwrap();
         std::fs::write(&part_path, b"new-bytes").unwrap();
 
-        commit_part_file_async(&part_path, &final_path).await.unwrap();
+        verify_and_commit_part_async(&part_path, &final_path, None).await.unwrap();
         assert!(!part_path.exists());
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new-bytes");
 
@@ -362,64 +746,116 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn download_http_url_to_path_streams_success_and_rejects_http_error() {
+    async fn download_url_resilient_handles_200_404_range_resume_416_and_reconnect() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
 
         tokio::spawn(async move {
-            for _ in 0..2 {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let mut req_buf = [0u8; 1024];
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut req_buf = [0u8; 2048];
                 let n = socket.read(&mut req_buf).await.unwrap_or(0);
-                let req = String::from_utf8_lossy(&buf_slice(&req_buf, n));
-                if req.starts_with("GET /ok.gguf") {
+                let req = String::from_utf8_lossy(&req_buf[..n]);
+                let first_line = req.lines().next().unwrap_or("");
+                let has_range_3 = req.to_ascii_lowercase().contains("range: bytes=3-");
+                let has_range_4 = req.to_ascii_lowercase().contains("range: bytes=4-");
+                let has_range_8 = req.to_ascii_lowercase().contains("range: bytes=8-");
+
+                if first_line.starts_with("GET /ok.gguf") {
                     let _ = socket
                         .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nggufdata")
                         .await;
-                } else {
+                } else if first_line.starts_with("GET /missing.gguf") {
                     let _ = socket
                         .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 3\r\nConnection: close\r\n\r\n404")
                         .await;
+                } else if first_line.starts_with("GET /resume.bin") && has_range_3 {
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\nContent-Range: bytes 3-6/7\r\nConnection: close\r\n\r\ndefg",
+                        )
+                        .await;
+                } else if first_line.starts_with("GET /416.bin") && has_range_8 {
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */8\r\nConnection: close\r\n\r\n",
+                        )
+                        .await;
+                } else if first_line.starts_with("GET /flaky.bin") {
+                    if has_range_4 {
+                        let _ = socket
+                            .write_all(
+                                b"HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\nContent-Range: bytes 4-7/8\r\nConnection: close\r\n\r\n5678",
+                            )
+                            .await;
+                    } else {
+                        let _ = socket
+                            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n1234")
+                            .await;
+                    }
                 }
                 let _ = socket.flush().await;
             }
         });
 
-        fn buf_slice(buf: &[u8], n: usize) -> &[u8] {
-            &buf[..n]
-        }
-
         let dir = std::env::temp_dir().join(format!("visiglot_http_dl_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let ok_path = dir.join("ok.gguf");
-        let err_path = dir.join("err.gguf");
-        let client = reqwest::Client::new();
+        let clients = ResilientDownloadClients::browser().unwrap();
+        let opts = ResilientDownloadOptions {
+            label: "test",
+            user_agent: None,
+            cancel: None,
+            max_reconnects: 2,
+            retry_delay: Duration::from_millis(10),
+            progress_interval: None,
+            verify_sidecar_sha256: false,
+            prefer_http1: false,
+        };
 
-        let bytes = download_http_url_to_path(
-            &client,
-            &format!("http://{addr}/ok.gguf"),
-            &ok_path,
-            None,
-            "ok.gguf",
-            |_, _| {},
-        )
-        .await
-        .unwrap();
+        let ok_path = dir.join("ok.gguf");
+        let bytes = download_url_resilient(&clients, &format!("http://{addr}/ok.gguf"), &ok_path, &opts, |_| {})
+            .await
+            .unwrap();
         assert_eq!(bytes, 8);
         assert_eq!(std::fs::read(&ok_path).unwrap(), b"ggufdata");
 
-        let err = download_http_url_to_path(
-            &client,
-            &format!("http://{addr}/missing.gguf"),
-            &err_path,
-            None,
-            "missing.gguf",
-            |_, _| {},
-        )
-        .await
-        .unwrap_err();
-        assert!(matches!(err, HttpDownloadError::HttpStatus(reqwest::StatusCode::NOT_FOUND)));
+        let err_path = dir.join("err.gguf");
+        let err = download_url_resilient(&clients, &format!("http://{addr}/missing.gguf"), &err_path, &opts, |_| {})
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            DownloadAttemptError::FatalForUrl {
+                http_status: Some(reqwest::StatusCode::NOT_FOUND),
+                ..
+            }
+        ));
         assert!(!err_path.exists());
+
+        let resume_path = dir.join("resume.bin");
+        std::fs::write(resolve_part_path(&resume_path), b"abc").unwrap();
+        let resumed = download_url_resilient(&clients, &format!("http://{addr}/resume.bin"), &resume_path, &opts, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(resumed, 7);
+        assert_eq!(std::fs::read(&resume_path).unwrap(), b"abcdefg");
+
+        let complete_416 = dir.join("416.bin");
+        std::fs::write(resolve_part_path(&complete_416), b"12345678").unwrap();
+        let len_416 = download_url_resilient(&clients, &format!("http://{addr}/416.bin"), &complete_416, &opts, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(len_416, 8);
+        assert_eq!(std::fs::read(&complete_416).unwrap(), b"12345678");
+
+        let flaky_path = dir.join("flaky.bin");
+        let flaky_bytes = download_url_resilient(&clients, &format!("http://{addr}/flaky.bin"), &flaky_path, &opts, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(flaky_bytes, 8);
+        assert_eq!(std::fs::read(&flaky_path).unwrap(), b"12345678");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

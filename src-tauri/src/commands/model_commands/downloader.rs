@@ -1,8 +1,11 @@
+use super::integrity::resolve_part_path;
 use super::types::ModelDownloadProgress;
 use crate::download_stream::{
-    format_error_chain, stream_response_to_part_file, StreamToPartOptions, StreamTransferError,
+    download_url_resilient, DownloadAttemptError, ResilientDownloadClients,
+    ResilientDownloadOptions,
 };
 use std::path::Path;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 pub(super) struct DownloadMeta<'a> {
@@ -37,43 +40,8 @@ pub(super) fn emit_progress(
 
 pub(super) const DEFAULT_BROWSER_USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
-const DOWNLOAD_CONNECT_TIMEOUT_SECS: u64 = 20;
-const DOWNLOAD_READ_TIMEOUT_SECS: u64 = 60;
 const MAX_DOWNLOAD_RETRIES: usize = 2;
 const DOWNLOAD_RETRY_DELAY_MS: u64 = 500;
-
-pub(crate) struct DownloadClients {
-    primary: reqwest::Client,
-    http1: reqwest::Client,
-}
-
-pub(crate) fn build_download_clients() -> Result<DownloadClients, String> {
-    let primary = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(DOWNLOAD_CONNECT_TIMEOUT_SECS))
-        .read_timeout(std::time::Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
-        .build()
-        .map_err(|e| format!("Błąd tworzenia klienta HTTP: {}", format_error_chain(&e)))?;
-
-    let http1 = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(DOWNLOAD_CONNECT_TIMEOUT_SECS))
-        .read_timeout(std::time::Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
-        .http1_only()
-        .build()
-        .map_err(|e| format!("Błąd tworzenia klienta HTTP/1.1: {}", format_error_chain(&e)))?;
-
-    Ok(DownloadClients { primary, http1 })
-}
-
-use super::integrity::{compute_resume_offset, parse_content_range_total, resolve_part_path};
-
-pub(super) fn parse_retry_after_secs(header_val: &str) -> Option<u64> {
-    header_val
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .map(|v| (v.ceil() as u64).clamp(1, 10))
-}
 
 pub(super) struct PpOcrAssetUrls {
     pub(super) det_file: &'static str,
@@ -150,252 +118,8 @@ pub(super) fn ppocrv6_asset_urls(tier: &str) -> PpOcrAssetUrls {
     }
 }
 
-enum DownloadAttemptError {
-    Retryable { message: String, retry_after_secs: Option<u64> },
-    FatalForUrl(String),
-}
-
-async fn send_download_get(
-    client: &reqwest::Client,
-    url: &str,
-    user_agent: &str,
-    range_start: u64,
-) -> Result<reqwest::Response, DownloadAttemptError> {
-    let mut req = client
-        .get(url)
-        .header("User-Agent", user_agent)
-        .header("Accept", "*/*")
-        .header("Accept-Encoding", "identity");
-
-    if range_start > 0 {
-        req = req.header("Range", format!("bytes={}-", range_start));
-    }
-
-    req.send().await.map_err(|e| DownloadAttemptError::Retryable {
-        message: format!("Błąd żądania HTTP dla {}: {}", url, format_error_chain(&e)),
-        retry_after_secs: None,
-    })
-}
-
-async fn probe_remote_total_size(
-    client: &reqwest::Client,
-    url: &str,
-    user_agent: &str,
-) -> Option<u64> {
-    let resp = client
-        .head(url)
-        .header("User-Agent", user_agent)
-        .header("Accept", "*/*")
-        .header("Accept-Encoding", "identity")
-        .send()
-        .await
-        .ok()?;
-    if resp.status().is_success() {
-        resp.content_length().filter(|&n| n > 0)
-    } else {
-        None
-    }
-}
-
-async fn download_from_single_url(
-    clients: &DownloadClients,
-    url: &str,
-    target_path: &Path,
-    meta: &DownloadMeta<'_>,
-    file_name: &str,
-    user_agent: &str,
-    prefer_http1: bool,
-) -> Result<u64, DownloadAttemptError> {
-    let tmp_path = resolve_part_path(target_path);
-    if let Some(parent) = target_path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        let _ = std::fs::create_dir_all(parent);
-    }
-
-    let client = if prefer_http1 { &clients.http1 } else { &clients.primary };
-    let mut existing_size = compute_resume_offset(&tmp_path);
-
-    let mut resp = send_download_get(client, url, user_agent, existing_size).await?;
-
-    // HTTP 416 recovery (matching comfyui-model-resolver): verify if .part already equals full remote size
-    if existing_size > 0 && resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
-        let mut remote_total = resp
-            .headers()
-            .get(reqwest::header::CONTENT_RANGE)
-            .and_then(|v| v.to_str().ok())
-            .and_then(parse_content_range_total);
-        if remote_total.is_none() {
-            remote_total = probe_remote_total_size(client, url, user_agent).await;
-        }
-
-        if remote_total == Some(existing_size) {
-            crate::runtime_utils::replace_file_atomically(&tmp_path, target_path)
-                .map_err(DownloadAttemptError::FatalForUrl)?;
-            emit_progress(meta, file_name, existing_size, existing_size, 100.0, "downloading", None);
-            return Ok(existing_size);
-        }
-
-        let _ = std::fs::remove_file(&tmp_path);
-        existing_size = 0;
-        resp = send_download_get(client, url, user_agent, 0).await?;
-    }
-
-    let status = resp.status();
-    if !status.is_success() {
-        let code = status.as_u16();
-        let msg = format!("Błąd pobierania z {}: HTTP {}", url, status);
-        if matches!(code, 401 | 403 | 404 | 410) {
-            if code == 404 {
-                let _ = std::fs::remove_file(&tmp_path);
-            }
-            return Err(DownloadAttemptError::FatalForUrl(msg));
-        }
-        let retry_after_secs = if code == 429 || code == 503 {
-            resp.headers()
-                .get(reqwest::header::RETRY_AFTER)
-                .and_then(|v| v.to_str().ok())
-                .and_then(parse_retry_after_secs)
-        } else {
-            None
-        };
-        return Err(DownloadAttemptError::Retryable {
-            message: msg,
-            retry_after_secs,
-        });
-    }
-
-    let mut is_resumed = existing_size > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
-    if existing_size > 0 && !is_resumed {
-        existing_size = 0;
-    }
-
-    let mut total_bytes = resp
-        .headers()
-        .get(reqwest::header::CONTENT_RANGE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(parse_content_range_total)
-        .or_else(|| {
-            resp.content_length().map(|len| {
-                if is_resumed { existing_size.saturating_add(len) } else { len }
-            })
-        })
-        .unwrap_or(0);
-
-    let mut downloaded_bytes: u64 = existing_size;
-    let initial_pct = if total_bytes > 0 {
-        (downloaded_bytes as f32 / total_bytes as f32) * 100.0
-    } else {
-        0.0
-    };
-    emit_progress(meta, file_name, downloaded_bytes, total_bytes, initial_pct, "downloading", None);
-
-    let mut stream_reconnects = 0usize;
-
-    loop {
-        let stream_opts = StreamToPartOptions {
-            label: url,
-            append: is_resumed,
-            initial_bytes: downloaded_bytes,
-            expected_total_bytes: (total_bytes > 0).then_some(total_bytes),
-            cancel: None,
-            remove_part_on_error: false,
-            progress_interval: Some(std::time::Duration::from_millis(100)),
-        };
-
-        match stream_response_to_part_file(resp, &tmp_path, &stream_opts, |bytes, total_opt| {
-            let total = total_opt.unwrap_or(0);
-            let percent = if total > 0 {
-                (bytes as f32 / total as f32) * 100.0
-            } else {
-                0.0
-            };
-            emit_progress(meta, file_name, bytes, total, percent, "downloading", None);
-        })
-        .await
-        {
-            Ok(final_bytes) => {
-                downloaded_bytes = final_bytes;
-                break;
-            }
-            Err(StreamTransferError::Fatal(msg)) => {
-                return Err(DownloadAttemptError::FatalForUrl(msg));
-            }
-            Err(StreamTransferError::Cancelled) => {
-                return Err(DownloadAttemptError::FatalForUrl("Pobieranie anulowane".to_string()));
-            }
-            Err(StreamTransferError::StreamOrPremature { message, bytes_written }) => {
-                downloaded_bytes = bytes_written;
-                if stream_reconnects >= MAX_DOWNLOAD_RETRIES || downloaded_bytes == 0 {
-                    return Err(DownloadAttemptError::Retryable {
-                        message,
-                        retry_after_secs: None,
-                    });
-                }
-
-                stream_reconnects += 1;
-                log::warn!(
-                    "{} — wznawianie od bajtu {} (próba {}/{})",
-                    message,
-                    downloaded_bytes,
-                    stream_reconnects,
-                    MAX_DOWNLOAD_RETRIES
-                );
-                tokio::time::sleep(std::time::Duration::from_millis(DOWNLOAD_RETRY_DELAY_MS)).await;
-
-                let reconnect_client = if stream_reconnects == MAX_DOWNLOAD_RETRIES {
-                    &clients.http1
-                } else {
-                    client
-                };
-                let reconnect_resp =
-                    send_download_get(reconnect_client, url, user_agent, downloaded_bytes).await?;
-                let reconnect_status = reconnect_resp.status();
-                if !reconnect_status.is_success() {
-                    return Err(DownloadAttemptError::Retryable {
-                        message: format!("Błąd wznowienia pobierania z {}: HTTP {}", url, reconnect_status),
-                        retry_after_secs: None,
-                    });
-                }
-
-                if reconnect_status == reqwest::StatusCode::PARTIAL_CONTENT {
-                    is_resumed = true;
-                    if total_bytes == 0 {
-                        total_bytes = reconnect_resp
-                            .headers()
-                            .get(reqwest::header::CONTENT_RANGE)
-                            .and_then(|v| v.to_str().ok())
-                            .and_then(parse_content_range_total)
-                            .or_else(|| {
-                                reconnect_resp
-                                    .content_length()
-                                    .map(|len| downloaded_bytes.saturating_add(len))
-                            })
-                            .unwrap_or(0);
-                    }
-                } else {
-                    is_resumed = false;
-                    downloaded_bytes = 0;
-                    total_bytes = reconnect_resp.content_length().unwrap_or(0);
-                }
-                resp = reconnect_resp;
-            }
-        }
-    }
-
-    let expected_sha256 = super::integrity::read_sidecar_sha256(target_path);
-    if expected_sha256.is_some() {
-        emit_progress(meta, file_name, downloaded_bytes, downloaded_bytes, 99.5, "verifying", None);
-    }
-    super::integrity::verify_and_commit_part(&tmp_path, target_path, expected_sha256.as_deref())
-        .map_err(DownloadAttemptError::FatalForUrl)?;
-
-    emit_progress(meta, file_name, downloaded_bytes, downloaded_bytes, 100.0, "downloading", None);
-    Ok(downloaded_bytes)
-}
-
 pub(super) async fn download_with_mirrors_ua(
-    clients: &DownloadClients,
+    clients: &ResilientDownloadClients,
     urls: &[&str],
     target_path: &Path,
     engine: &str,
@@ -420,24 +144,47 @@ pub(super) async fn download_with_mirrors_ua(
 
         for attempt in 0..total_attempts_per_url {
             let prefer_http1 = attempt == total_attempts_per_url - 1;
-            match download_from_single_url(
-                clients,
-                url,
-                target_path,
-                &meta,
-                &file_name,
-                user_agent,
+            let opts = ResilientDownloadOptions {
+                label: url,
+                user_agent: Some(user_agent),
+                cancel: None,
+                max_reconnects: MAX_DOWNLOAD_RETRIES,
+                retry_delay: Duration::from_millis(DOWNLOAD_RETRY_DELAY_MS),
+                progress_interval: Some(Duration::from_millis(100)),
+                verify_sidecar_sha256: true,
                 prefer_http1,
-            )
+            };
+            match download_url_resilient(clients, url, target_path, &opts, |evt| {
+                let total = evt.total_bytes.unwrap_or(0);
+                let (percent, status) = if evt.verifying {
+                    (99.5, "verifying")
+                } else {
+                    let pct = if total > 0 {
+                        (evt.downloaded_bytes as f32 / total as f32) * 100.0
+                    } else {
+                        0.0
+                    };
+                    (pct, "downloading")
+                };
+                emit_progress(&meta, &file_name, evt.downloaded_bytes, total, percent, status, None);
+            })
             .await
             {
                 Ok(bytes) => return Ok(bytes),
-                Err(DownloadAttemptError::FatalForUrl(msg)) => {
-                    log::warn!("Źródło {} niedostępne ({}): {}", file_name, url, msg);
-                    errors.push(msg);
+                Err(DownloadAttemptError::Cancelled) => {
+                    errors.push("Pobieranie anulowane".to_string());
                     break;
                 }
-                Err(DownloadAttemptError::Retryable { message, retry_after_secs }) => {
+                Err(DownloadAttemptError::FatalForUrl { message, .. }) => {
+                    log::warn!("Źródło {} niedostępne ({}): {}", file_name, url, message);
+                    errors.push(message);
+                    break;
+                }
+                Err(DownloadAttemptError::Retryable {
+                    message,
+                    retry_after_secs,
+                    ..
+                }) => {
                     log::warn!(
                         "Próba {}/{} pobierania {} z {} nie powiodła się: {}",
                         attempt + 1,
@@ -450,7 +197,7 @@ pub(super) async fn download_with_mirrors_ua(
                         let wait_ms = retry_after_secs
                             .map(|s| s * 1000)
                             .unwrap_or(DOWNLOAD_RETRY_DELAY_MS * (attempt as u64 + 1));
-                        tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+                        tokio::time::sleep(Duration::from_millis(wait_ms)).await;
                     } else {
                         errors.push(message);
                     }
@@ -469,7 +216,7 @@ pub(super) async fn download_with_mirrors_ua(
 }
 
 pub(super) async fn download_file_with_progress(
-    clients: &DownloadClients,
+    clients: &ResilientDownloadClients,
     url: &str,
     target_path: &Path,
     engine: &str,
@@ -489,7 +236,7 @@ pub(super) async fn download_file_with_progress(
 }
 
 pub(super) struct ArchiveDownloadSpec<'a> {
-    pub clients: &'a DownloadClients,
+    pub clients: &'a ResilientDownloadClients,
     pub url: &'a str,
     pub archive_path: &'a Path,
     pub extract_dir: &'a Path,
@@ -559,7 +306,7 @@ pub(super) fn promote_nested_files_by_extension(root_dir: &Path, extension: &str
 }
 
 pub(super) async fn download_cactus_dll(
-    clients: &DownloadClients,
+    clients: &ResilientDownloadClients,
     dll_path: &Path,
     engine: &str,
     model_id: &str,

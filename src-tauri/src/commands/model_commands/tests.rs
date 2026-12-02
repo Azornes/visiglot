@@ -1,7 +1,5 @@
-use super::downloader::{
-    parse_retry_after_secs, ppocrv6_asset_urls, validate_file_magic,
-};
-use crate::download_stream::format_error_chain;
+use super::downloader::{ppocrv6_asset_urls, validate_file_magic};
+use crate::download_stream::{format_error_chain, parse_retry_after_secs};
 use super::{parse_content_range_total, resolve_part_path};
 use super::*;
 use std::path::Path;
