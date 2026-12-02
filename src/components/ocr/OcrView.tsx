@@ -46,8 +46,9 @@ import { api } from '../../api/tauri';
 import { useModelDownloader } from '../../hooks/useModelDownloader';
 import { useOcrVoiceCapture } from './useOcrVoiceCapture';
 import { useOcrCapturePipeline } from './useOcrCapturePipeline';
+import { useHideUnreadyPool } from './useHideUnreadyPool';
 import { soundEffects } from '../../shared-ui';
-import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
+import { SearchableSelect } from '../common/SearchableSelect';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { applyGlossaryPostProcess, type QuickGlossaryDraft } from '../../utils/glossary';
 import {
@@ -750,19 +751,6 @@ export const OcrView = memo(({
     };
   });
 
-  const [hideUnreadyOcr, setHideUnreadyOcr] = useState<boolean>(() => {
-    const stored = localStorage.getItem('ocr_hide_unready');
-    return stored === null ? true : stored === 'true';
-  });
-
-  const toggleHideUnreadyOcr = useCallback(() => {
-    setHideUnreadyOcr((prev) => {
-      const next = !prev;
-      localStorage.setItem('ocr_hide_unready', String(next));
-      return next;
-    });
-  }, []);
-
   useEffect(() => {
     api.checkOcrEnginesAvailability()
       .then(setOcrAvailability)
@@ -771,8 +759,8 @@ export const OcrView = memo(({
       });
   }, [settings.ocr, settings.disabled_plugins]);
 
-  const allOcrGroups = useMemo<SearchableSelectGroup[]>(
-    () =>
+  const buildOcrGroups = useCallback(
+    (hideUnready: boolean) =>
       buildOcrSelectGroups({
         dynamicOcrEngines,
         nativePlugins,
@@ -783,7 +771,7 @@ export const OcrView = memo(({
         baiduSecretKey: settings.ocr.baidu_secret_key,
         googleVisionCredsPath: settings.ocr.google_vision_creds_path,
         ocrAvailability,
-        hideUnready: false,
+        hideUnready,
         locale: i18n.language,
       }),
     [
@@ -800,38 +788,18 @@ export const OcrView = memo(({
     ]
   );
 
-  const ocrGroups = useMemo<SearchableSelectGroup[]>(
-    () =>
-      hideUnreadyOcr
-        ? buildOcrSelectGroups({
-            dynamicOcrEngines,
-            nativePlugins,
-            disabledPlugins: settings.disabled_plugins,
-            tesseractExePath: settings.ocr.tesseract_exe_path,
-            capture2textExePath: settings.ocr.capture2text_exe_path,
-            baiduApiKey: settings.ocr.baidu_api_key,
-            baiduSecretKey: settings.ocr.baidu_secret_key,
-            googleVisionCredsPath: settings.ocr.google_vision_creds_path,
-            ocrAvailability,
-            hideUnready: true,
-            locale: i18n.language,
-          })
-        : allOcrGroups,
-    [
-      hideUnreadyOcr,
-      allOcrGroups,
-      dynamicOcrEngines,
-      nativePlugins,
-      settings.disabled_plugins,
-      settings.ocr.tesseract_exe_path,
-      settings.ocr.capture2text_exe_path,
-      settings.ocr.baidu_api_key,
-      settings.ocr.baidu_secret_key,
-      settings.ocr.google_vision_creds_path,
-      ocrAvailability,
-      i18n.language,
-    ]
-  );
+  const {
+    hideUnready: hideUnreadyOcr,
+    toggleHideUnready: toggleHideUnreadyOcr,
+    visibleGroups: ocrGroups,
+    hiddenCount,
+  } = useHideUnreadyPool({
+    storageKey: 'ocr_hide_unready',
+    buildGroups: buildOcrGroups,
+    isMulti: isMultiOcr,
+    setMultiSelection: setSelectedMultiOcrEngines,
+    defaultFallbackId: 'windows_ocr',
+  });
 
   const availableOcrEngines = useMemo(() => {
     return ocrGroups.flatMap((g) => g.options).map((opt) => ({
@@ -840,12 +808,6 @@ export const OcrView = memo(({
       tag: opt.badge || t('engineMeta.badges.local'),
     }));
   }, [ocrGroups, t]);
-
-  const hiddenCount = useMemo(() => {
-    const totalOptions = allOcrGroups.reduce((acc, g) => acc + g.options.length, 0);
-    const visibleOptions = ocrGroups.reduce((acc, g) => acc + g.options.length, 0);
-    return Math.max(0, totalOptions - visibleOptions);
-  }, [allOcrGroups, ocrGroups]);
 
   // isCurrentInPlaceSupported computed earlier for renderOcrModelSelector memoization
 
@@ -874,54 +836,13 @@ export const OcrView = memo(({
     }
   }, [hideUnreadyOcr, activeSingleOcrEngine, ocrGroups, setActiveSingleOcrEngine]);
 
-  // Ensure multi-OCR only contains ready engines when filter is active
-  useEffect(() => {
-    if (!isMultiOcr || !hideUnreadyOcr) return;
-    const allAvailableValues = new Set<string>();
-    for (const g of ocrGroups) {
-      for (const opt of g.options) {
-        allAvailableValues.add(opt.value);
-      }
-    }
-    const lifecycle = { cancelled: false };
-    queueMicrotask(() => {
-      if (lifecycle.cancelled) return;
-      setSelectedMultiOcrEngines((prev) => {
-        const readyOnly = prev.filter((id) => allAvailableValues.has(id));
-        if (readyOnly.length === 0) {
-          const fallback = allAvailableValues.has('windows_ocr')
-            ? ['windows_ocr']
-            : Array.from(allAvailableValues).slice(0, 2);
-          return fallback.length > 0 ? fallback : ['windows_ocr'];
-        }
-        return readyOnly.length !== prev.length ? readyOnly : prev;
-      });
-    });
-    return () => {
-      lifecycle.cancelled = true;
-    };
-  }, [isMultiOcr, hideUnreadyOcr, ocrGroups]);
-
   const nativeTranslatorPlugins = useMemo(
     () => nativePlugins.filter((p) => p.has_translator && !(settings.disabled_plugins || []).includes(p.id)),
     [nativePlugins, settings.disabled_plugins]
   );
 
-  const [hideUnreadyTranslation, setHideUnreadyTranslation] = useState<boolean>(() => {
-    const stored = localStorage.getItem('translation_hide_unready');
-    return stored === null ? true : stored === 'true';
-  });
-
-  const toggleHideUnreadyTranslation = useCallback(() => {
-    setHideUnreadyTranslation((prev) => {
-      const next = !prev;
-      localStorage.setItem('translation_hide_unready', String(next));
-      return next;
-    });
-  }, []);
-
-  const allTranslationGroups = useMemo<SearchableSelectGroup[]>(
-    () =>
+  const buildTranslationGroups = useCallback(
+    (hideUnready: boolean) =>
       buildTranslationSelectGroups({
         dynamicTranslators,
         nativePlugins: nativeTranslatorPlugins,
@@ -929,7 +850,7 @@ export const OcrView = memo(({
         deeplApiKey: settings.translation.deepl_api_key,
         openaiApiKey: settings.translation.openai_api_key || settings.llm?.api_key,
         openaiApiUrl: settings.translation.openai_api_url,
-        hideUnready: false,
+        hideUnready,
         locale: i18n.language,
       }),
     [
@@ -944,39 +865,18 @@ export const OcrView = memo(({
     ]
   );
 
-  const translationGroups = useMemo<SearchableSelectGroup[]>(
-    () =>
-      hideUnreadyTranslation
-        ? buildTranslationSelectGroups({
-            dynamicTranslators,
-            nativePlugins: nativeTranslatorPlugins,
-            disabledPlugins: settings.disabled_plugins,
-            deeplApiKey: settings.translation.deepl_api_key,
-            openaiApiKey: settings.translation.openai_api_key || settings.llm?.api_key,
-            openaiApiUrl: settings.translation.openai_api_url,
-            hideUnready: true,
-            locale: i18n.language,
-          })
-        : allTranslationGroups,
-    [
-      hideUnreadyTranslation,
-      allTranslationGroups,
-      dynamicTranslators,
-      nativeTranslatorPlugins,
-      settings.disabled_plugins,
-      settings.translation.deepl_api_key,
-      settings.translation.openai_api_key,
-      settings.translation.openai_api_url,
-      settings.llm?.api_key,
-      i18n.language,
-    ]
-  );
-
-  const hiddenTranslationCount = useMemo(() => {
-    const totalOptions = allTranslationGroups.reduce((acc, g) => acc + g.options.length, 0);
-    const visibleOptions = translationGroups.reduce((acc, g) => acc + g.options.length, 0);
-    return Math.max(0, totalOptions - visibleOptions);
-  }, [allTranslationGroups, translationGroups]);
+  const {
+    hideUnready: hideUnreadyTranslation,
+    toggleHideUnready: toggleHideUnreadyTranslation,
+    visibleGroups: translationGroups,
+    hiddenCount: hiddenTranslationCount,
+  } = useHideUnreadyPool({
+    storageKey: 'translation_hide_unready',
+    buildGroups: buildTranslationGroups,
+    isMulti: isMultiEngine,
+    setMultiSelection: setSelectedMultiProviders,
+    defaultFallbackId: 'GoogleFree',
+  });
 
   // Fallback if currently active translation provider is unready / hidden
   useEffect(() => {
@@ -1024,34 +924,6 @@ export const OcrView = memo(({
     settings.disabled_plugins,
     onUpdateSettings,
   ]);
-
-  // Ensure multi-translation only contains ready providers when filter is active
-  useEffect(() => {
-    if (!isMultiEngine || !hideUnreadyTranslation) return;
-    const allAvailableValues = new Set<string>();
-    for (const g of translationGroups) {
-      for (const opt of g.options) {
-        allAvailableValues.add(opt.value);
-      }
-    }
-    const lifecycle = { cancelled: false };
-    queueMicrotask(() => {
-      if (lifecycle.cancelled) return;
-      setSelectedMultiProviders((prev) => {
-        const readyOnly = prev.filter((id) => allAvailableValues.has(id));
-        if (readyOnly.length === 0) {
-          const fallback = allAvailableValues.has('GoogleFree')
-            ? ['GoogleFree']
-            : Array.from(allAvailableValues).slice(0, 2);
-          return fallback.length > 0 ? fallback : ['GoogleFree'];
-        }
-        return readyOnly.length !== prev.length ? readyOnly : prev;
-      });
-    });
-    return () => {
-      lifecycle.cancelled = true;
-    };
-  }, [isMultiEngine, hideUnreadyTranslation, translationGroups]);
 
   useEffect(() => {
     api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
