@@ -1,5 +1,4 @@
-import { solveBlockLayout } from '../../layoutSolver.ts';
-import type { DynamicExtensionInfo, Rect } from '../../types/index.ts';
+import type { DynamicExtensionInfo } from '../../types/index.ts';
 import {
   matchOcrLinesToBlocks,
   computeOcrCoverageAdjustedScore,
@@ -19,7 +18,6 @@ import {
 import {
   computeCer,
   computeBoundingBoxIoU,
-  computeRectOverflowPct,
 } from './pureMetrics.ts';
 import { VISUAL_BENCHMARK_SCENES } from '../benchmarkCatalogData.ts';
 import {
@@ -34,6 +32,8 @@ import {
   type OcrEngineStaticMeta,
 } from './engineStaticMeta.ts';
 import {
+  computeAdaptiveInpaintPad,
+  evaluateSceneBlockLayoutCore,
   mergeEngineCatalogMeta,
   resolveMeasuredLatencyStats,
   resolveUntestedEngineMeta,
@@ -302,64 +302,47 @@ export function buildOcrProfilesFromStore(
             sumPadX += (matchedRect.w - gt.tightBounds.w) / 2;
             sumPadY += (matchedRect.h - gt.tightBounds.h) / 2;
 
-            const shadowDx = gt.hasDropShadow ? (gt.shadowOffsetPx?.dx ?? 3) : 0;
-            const shadowDy = gt.hasDropShadow ? (gt.shadowOffsetPx?.dy ?? 3) : 0;
-            const fullOrigFootprint: Rect = {
-              x: gt.tightBounds.x,
-              y: gt.tightBounds.y,
-              w: gt.tightBounds.w + shadowDx,
-              h: gt.tightBounds.h + shadowDy,
-            };
-            const inpaintPad = meta.supportsWordBoxes
-              ? Math.max(3, Math.min(12, Math.round(matchedRect.h * 0.12)))
-              : 1;
-            const inpaintBounds: Rect = agg.realInpaintBounds ?? {
-              x: Math.max(0, matchedRect.x - inpaintPad),
-              y: Math.max(0, matchedRect.y - inpaintPad),
-              w: matchedRect.w + inpaintPad * 2,
-              h: matchedRect.h + inpaintPad * 2,
-            };
-            const effectiveSafeBounds: Rect = agg.realSafeBounds ?? gt.safeBounds;
-            const uncoveredPct = computeRectOverflowPct(fullOrigFootprint, inpaintBounds);
+            const inpaintPad = computeAdaptiveInpaintPad(matchedRect.h, meta.supportsWordBoxes);
+            const mockTranslated =
+              gt.translations.GoogleFree || Object.values(gt.translations)[0] || gt.sourceText;
+            const layoutCore = evaluateSceneBlockLayoutCore({
+              block: gt,
+              baseRect: matchedRect,
+              recognizedText: agg.recognizedText,
+              translatedText: mockTranslated,
+              inpaintPadPx: inpaintPad,
+              fontSizeOffsetPx: 0,
+              realTightBounds: agg.realTightBounds ?? matchedRect,
+              realSafeBounds: agg.realSafeBounds,
+              realInpaintBounds: agg.realInpaintBounds,
+            });
             const ghostScore = Math.max(
               0,
-              Math.min(100, 100 - uncoveredPct * 1.15 - (100 - iou) * 0.12 - agg.overMergedWith.length * 8)
+              Math.min(
+                100,
+                100 -
+                  layoutCore.uncoveredOutsideInpaintPct * 1.15 -
+                  (100 - iou) * 0.12 -
+                  agg.overMergedWith.length * 8
+              )
             );
             sumEmpiricalGhostingFree += ghostScore;
 
-            const mockTranslated =
-              gt.translations.GoogleFree || Object.values(gt.translations)[0] || gt.sourceText;
-            const solved = solveBlockLayout(
-              {
-                text: agg.recognizedText || gt.sourceText,
-                x: matchedRect.x,
-                y: matchedRect.y,
-                width: matchedRect.w,
-                height: matchedRect.h,
-                words: [],
-                translated_text: mockTranslated,
-                text_color: gt.textColor,
-                bg_color: gt.bgColor,
-                font_size: gt.fontSize,
-                is_bold: gt.isBold,
-                line_count: gt.lineCount,
-                tight_bounds: agg.realTightBounds ?? matchedRect,
-                safe_bounds: effectiveSafeBounds,
-                block_kind: gt.blockKind,
-                alignment: gt.alignment,
-                inpaint_bounds: inpaintBounds,
-              },
-              0
-            );
-            const overflowPct = computeRectOverflowPct(solved.renderBox, effectiveSafeBounds);
             const overMergePenalty = agg.overMergedWith.length * 14;
             const wrapPenalty =
-              gt.blockKind === 'single_line_widget' && solved.lines.length > 1
+              gt.blockKind === 'single_line_widget' && layoutCore.solvedLayout.lines.length > 1
                 ? 18
-                : Math.abs(solved.lines.length - gt.lineCount) * 5;
+                : Math.abs(layoutCore.solvedLayout.lines.length - gt.lineCount) * 5;
             const fitScore = Math.max(
               0,
-              Math.min(100, 100 - overflowPct * 0.7 - overMergePenalty - wrapPenalty - (cer > 8 ? cer * 0.25 : 0))
+              Math.min(
+                100,
+                100 -
+                  layoutCore.safeBoundsOverflowPct * 0.7 -
+                  overMergePenalty -
+                  wrapPenalty -
+                  (cer > 8 ? cer * 0.25 : 0)
+              )
             );
             sumEmpiricalLayoutFit += fitScore;
           }

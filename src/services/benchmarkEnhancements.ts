@@ -1,6 +1,5 @@
 import {
   classifyBenchmarkError,
-  isBenchmarkConfigError,
   type OcrEngineBenchmarkProfile,
   type TranslationBenchmarkSample,
   type TranslatorEngineBenchmarkProfile,
@@ -196,9 +195,6 @@ export type EngineAvailabilityStatus =
   | 'blocked_upstream'
   | 'pending_untested';
 
-const NEEDS_KEY_REGEX =
-  /\b(api[\s_-]?key|secret[\s_-]?key|access[\s_-]?key|app[\s_-]?id|client[\s_-]?id|unauthorized|401|token|not configured|missing key|brak klucza|brak tokenu|zaloguj|log in)\b/i;
-
 export function classifyEngineAvailabilityStatus(engine: {
   tested: boolean;
   failedOnUserPc?: boolean;
@@ -207,10 +203,6 @@ export function classifyEngineAvailabilityStatus(engine: {
 }): EngineAvailabilityStatus {
   if (engine.tested) return 'tested';
   const reason = engine.pendingReason || '';
-  if (isBenchmarkConfigError(reason) || NEEDS_KEY_REGEX.test(reason)) {
-    return 'needs_api_key';
-  }
-
   const errorInfo = classifyBenchmarkError(reason, Boolean(engine.failedOnUserPc));
   if (errorInfo.category === 'missing_config') return 'needs_api_key';
   if (

@@ -3,7 +3,7 @@ import {
   findPairwiseTextOverlaps,
   normalizeCompareText,
 } from './benchmark/pureMetrics.ts';
-import { classifyBenchmarkError } from './benchmark/benchmarkErrorClassifier.ts';
+import { classifyBenchmarkError, isWebSessionError } from './benchmark/benchmarkErrorClassifier.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Score Attribution & Tail Latency Stability (P95 / P50)
@@ -472,18 +472,11 @@ export function classifyPendingActionBucket(params: {
   pendingReason?: string | null;
   errorCategory?: string;
 }): PendingActionBucketId {
-  const idLow = (params.id || '').toLowerCase();
-  const reason = (params.pendingReason || '').toLowerCase();
-
-  // Interactive web login sessions
-  if (
-    idLow === 'grokweb' ||
-    idLow.includes('web') && /zaloguj|sesj|pola tekstowego|login/.test(reason) ||
-    /zaloguj|sesj[ęe]|webview|cookies|logowanie/.test(reason)
-  ) {
+  if (isWebSessionError(params.pendingReason, params.id)) {
     return 'needs_web_session';
   }
 
+  const reason = (params.pendingReason || '').toLowerCase();
   const classified = classifyBenchmarkError(params.pendingReason, true);
 
   // Upstream provider blocks, WAF/CAPTCHA, discontinued free endpoints
@@ -493,7 +486,7 @@ export function classifyPendingActionBucket(params: {
     params.errorCategory === 'rate_limit' ||
     classified.category === 'cloudflare_captcha' ||
     classified.category === 'rate_limit' ||
-    /zablokowa[łl]|wszystkie instancje.*niedostępne|wyłączy[łl]|wygas[łl]o|timeout|błąd wykonania skryptu.*(?:nie znalaz[łl]o|nie udało się pobrać|zwróci[łl]o|błędem)/i.test(
+    /zablokowa[łl]|wyłączy[łl]|wygas[łl]o|timeout|błąd wykonania skryptu.*(?:nie znalaz[łl]o|nie udało się pobrać|zwróci[łl]o|błędem)/i.test(
       reason
     )
   ) {

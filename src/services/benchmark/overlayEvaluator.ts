@@ -1,13 +1,17 @@
-import { solveBlockLayout, getTopTrimOffsetPx } from '../../layoutSolver.ts';
-import type { DetectedLine, Rect } from '../../types/index.ts';
+import { getTopTrimOffsetPx } from '../../layoutSolver.ts';
+import type { Rect } from '../../types/index.ts';
 import { matchOcrLinesToBlocks } from '../benchmarkMetrics.ts';
 import { evaluateEmptyFrameFalsePositives } from '../benchmarkCredibility.ts';
 import { evaluateReadingOrderAccuracy } from '../benchmarkAdvanced.ts';
-import { findTranslatorProfileByAlias } from './profileBuilderShared.ts';
+import {
+  computeAdaptiveInpaintPad,
+  computeOverlayTypographyScore,
+  evaluateSceneBlockLayoutCore,
+  findTranslatorProfileByAlias,
+} from './profileBuilderShared.ts';
 import {
   computeCer,
   computeBoundingBoxIoU,
-  computeRectOverflowPct,
 } from './pureMetrics.ts';
 import type {
   BlockOverlayEvaluation,
@@ -190,15 +194,6 @@ export function evaluateOverlayAndGhostingWithContext(
 
   for (let i = 0; i < scene.blocks.length; i++) {
     const gt = scene.blocks[i];
-    const shadowExtraDx = gt.hasDropShadow ? (gt.shadowOffsetPx?.dx ?? 3) : 0;
-    const shadowExtraDy = gt.hasDropShadow ? (gt.shadowOffsetPx?.dy ?? 3) : 0;
-
-    const fullOriginalVisualFootprint: Rect = {
-      x: gt.tightBounds.x,
-      y: gt.tightBounds.y,
-      w: gt.tightBounds.w + shadowExtraDx,
-      h: gt.tightBounds.h + shadowExtraDy,
-    };
 
     let detectedTightBounds: Rect;
     let recognizedText: string;
@@ -256,17 +251,10 @@ export function evaluateOverlayAndGhostingWithContext(
       recognizedText = gt.sourceText;
     }
 
-    const inpaintPad = ocrProfile.supportsWordBoxes
-      ? Math.max(3, Math.min(12, Math.round(detectedTightBounds.h * 0.12)))
-      : 1;
-
-    const inpaintBounds: Rect = realInpaintBounds ?? {
-      x: Math.max(0, detectedTightBounds.x - inpaintPad),
-      y: Math.max(0, detectedTightBounds.y - inpaintPad),
-      w: detectedTightBounds.w + inpaintPad * 2,
-      h: detectedTightBounds.h + inpaintPad * 2,
-    };
-    const effectiveSafeBounds: Rect = realSafeBounds ?? gt.safeBounds;
+    const inpaintPad = computeAdaptiveInpaintPad(
+      detectedTightBounds.h,
+      ocrProfile.supportsWordBoxes
+    );
 
     const resolvedTrans = resolveBlockTranslationWithProvenanceWithContext(
       ctx,
@@ -276,42 +264,31 @@ export function evaluateOverlayAndGhostingWithContext(
     );
     const translatedText = resolvedTrans.text;
 
-    const detectedLine: DetectedLine = {
-      text: recognizedText || gt.sourceText,
-      x: detectedTightBounds.x,
-      y: detectedTightBounds.y,
-      width: detectedTightBounds.w,
-      height: detectedTightBounds.h,
-      words: [],
-      translated_text: translatedText,
-      text_color: gt.textColor,
-      bg_color: gt.bgColor,
-      font_size: gt.fontSize,
-      is_bold: gt.isBold,
-      line_count: gt.lineCount,
-      tight_bounds: detectedTightBounds,
-      safe_bounds: effectiveSafeBounds,
-      block_kind: gt.blockKind,
-      alignment: gt.alignment,
-      inpaint_bounds: inpaintBounds,
-    };
-
-    const solvedLayout = solveBlockLayout(detectedLine, fontSizeOffset);
+    const layoutCore = evaluateSceneBlockLayoutCore({
+      block: gt,
+      baseRect: detectedTightBounds,
+      recognizedText,
+      translatedText,
+      inpaintPadPx: inpaintPad,
+      fontSizeOffsetPx: fontSizeOffset,
+      realTightBounds: detectedTightBounds,
+      realSafeBounds,
+      realInpaintBounds,
+    });
+    const {
+      fullOrigFootprint: fullOriginalVisualFootprint,
+      inpaintBounds,
+      effectiveSafeBounds,
+      solvedLayout,
+      safeBoundsOverflowPct,
+      uncoveredOutsideInpaintPct,
+    } = layoutCore;
     const topTrimOffsetPx = getTopTrimOffsetPx(solvedLayout.fontSizePx, gt.isBold);
 
     const cerPct = computeCer(recognizedText, gt.sourceText);
     const bboxIoUPct = hasPlainTextOnly
       ? 0
       : computeBoundingBoxIoU(detectedTightBounds, gt.tightBounds);
-    const safeBoundsOverflowPct = computeRectOverflowPct(
-      solvedLayout.renderBox,
-      effectiveSafeBounds
-    );
-
-    const uncoveredOutsideInpaintPct = computeRectOverflowPct(
-      fullOriginalVisualFootprint,
-      inpaintBounds
-    );
 
     const widthCoverageRatio = Math.min(
       1,
@@ -369,31 +346,13 @@ export function evaluateOverlayAndGhostingWithContext(
       });
     }
 
-    const fontScaleRetentionPct = Math.min(
-      100,
-      Math.round((solvedLayout.fontSizePx / Math.max(10, gt.fontSize + fontSizeOffset)) * 100)
-    );
-    const stretchPenalty = Math.max(0, (100 - solvedLayout.fontStretchPct) * 0.8);
-    const lineCountDiff = Math.abs(solvedLayout.lines.length - gt.lineCount);
-    const lineWrapPenalty =
-      gt.blockKind === 'single_line_widget' && solvedLayout.lines.length > 1
-        ? 24
-        : lineCountDiff * 6;
-    const alignmentMatchBonus = solvedLayout.alignment === gt.alignment ? 0 : 12;
-
-    const typographyScore = Math.max(
-      0,
-      Math.min(
-        100,
-        Math.round(
-          fontScaleRetentionPct -
-            stretchPenalty -
-            lineWrapPenalty -
-            alignmentMatchBonus -
-            safeBoundsOverflowPct * 0.6
-        )
-      )
-    );
+    const { fontScaleRetentionPct, typographyScore } = computeOverlayTypographyScore({
+      solvedLayout,
+      block: gt,
+      fontSizeOffsetPx: fontSizeOffset,
+      safeBoundsOverflowPct,
+      alignmentMismatchPenalty: 12,
+    });
 
     const inpaintingCleanlinessScore = Math.max(
       0,

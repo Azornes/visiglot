@@ -1,4 +1,3 @@
-import { solveBlockLayout } from '../layoutSolver.ts';
 import type { DetectedLine, Rect } from '../types/index.ts';
 import {
   cleanOcrTextVisiglot,
@@ -10,9 +9,12 @@ import {
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
 import {
+  computeOverlayTypographyScore,
+  evaluateSceneBlockLayoutCore,
+} from './benchmark/profileBuilderShared.ts';
+import {
   computeCer,
   computeChrfScore,
-  computeRectOverflowPct,
   levenshteinDistance,
 } from './benchmark/pureMetrics.ts';
 import type { CredibilitySceneSpec } from './benchmarkCredibility.ts';
@@ -1187,67 +1189,29 @@ function evaluateSingleVariantOnScenes(
     for (const blk of sc.blocks) {
       const basePad = 3;
       const pad = Math.max(0, basePad + variant.inpaintPaddingDeltaPx);
-      const shadowDx = blk.hasDropShadow ? (blk.shadowOffsetPx?.dx ?? 3) : 0;
-      const shadowDy = blk.hasDropShadow ? (blk.shadowOffsetPx?.dy ?? 3) : 0;
-
-      const footprint: Rect = {
-        x: blk.tightBounds.x,
-        y: blk.tightBounds.y,
-        w: blk.tightBounds.w + shadowDx,
-        h: blk.tightBounds.h + shadowDy,
-      };
-      const inpaintBounds: Rect = {
-        x: Math.max(0, blk.tightBounds.x - pad),
-        y: Math.max(0, blk.tightBounds.y - pad),
-        w: blk.tightBounds.w + pad * 2,
-        h: blk.tightBounds.h + pad * 2,
-      };
-
       const translatedText =
         blk.translations[translatorId] ||
         blk.translations.GoogleFree ||
         Object.values(blk.translations)[0] ||
         blk.sourceText;
 
-      const det: DetectedLine = {
-        text: blk.sourceText,
-        x: blk.tightBounds.x,
-        y: blk.tightBounds.y,
-        width: blk.tightBounds.w,
-        height: blk.tightBounds.h,
-        words: [],
-        translated_text: translatedText,
-        text_color: blk.textColor,
-        bg_color: blk.bgColor,
-        font_size: blk.fontSize,
-        is_bold: blk.isBold,
-        line_count: blk.lineCount,
-        tight_bounds: blk.tightBounds,
-        safe_bounds: blk.safeBounds,
-        block_kind: blk.blockKind || 'paragraph',
-        alignment: blk.alignment || 'left',
-        inpaint_bounds: inpaintBounds,
-      };
-
-      const solved = solveBlockLayout(det, variant.fontOffsetDeltaPx);
-      const overflowPct = computeRectOverflowPct(solved.renderBox, blk.safeBounds);
-      const uncoveredPct = computeRectOverflowPct(footprint, inpaintBounds);
+      const layoutCore = evaluateSceneBlockLayoutCore({
+        block: blk,
+        translatedText,
+        inpaintPadPx: pad,
+        fontSizeOffsetPx: variant.fontOffsetDeltaPx,
+      });
+      const overflowPct = layoutCore.safeBoundsOverflowPct;
+      const uncoveredPct = layoutCore.uncoveredOutsideInpaintPct;
       const scrimReduction = variant.scrimOpacityBoost * 18;
       const ghostPct = Math.max(0, Math.min(100, uncoveredPct * 1.15 - scrimReduction));
 
-      const scaleRet = Math.min(
-        100,
-        Math.round((solved.fontSizePx / Math.max(10, blk.fontSize)) * 100)
-      );
-      const stretchPen = Math.max(0, (100 - solved.fontStretchPct) * 0.8);
-      const wrapPen =
-        blk.blockKind === 'single_line_widget' && solved.lines.length > 1
-          ? 24
-          : Math.abs(solved.lines.length - blk.lineCount) * 6;
-      const typoScore = Math.max(
-        0,
-        Math.min(100, Math.round(scaleRet - stretchPen - wrapPen - overflowPct * 0.6))
-      );
+      const { typographyScore: typoScore } = computeOverlayTypographyScore({
+        solvedLayout: layoutCore.solvedLayout,
+        block: blk,
+        fontSizeOffsetPx: 0,
+        safeBoundsOverflowPct: overflowPct,
+      });
 
       ghostSum += ghostPct;
       typoSum += typoScore;

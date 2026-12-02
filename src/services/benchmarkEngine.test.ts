@@ -185,6 +185,11 @@ test('evaluateOverlayAndGhosting uses real OCR bounding boxes for windows_ocr on
   assert.equal(evalWindowsOcr.hasRealTranslatorData, true);
   assert.equal(evalWindowsOcr.blocks.length, menuScene.blocks.length);
   assert.ok(evalWindowsOcr.blocks.every((b) => b.isRealOcrMeasurement === true));
+  assert.ok(evalWindowsOcr.blocks.every((b) => Number.isFinite(b.typographyScore) && b.typographyScore >= 0 && b.typographyScore <= 100));
+  assert.ok(evalWindowsOcr.blocks.every((b) => Number.isFinite(b.ghostingBleedPct) && b.ghostingBleedPct >= 0 && b.ghostingBleedPct <= 100));
+  assert.ok(Number.isFinite(evalWindowsOcr.avgTypographyScore));
+  assert.ok(Number.isFinite(evalWindowsOcr.avgInpaintingCleanliness));
+  assert.ok(Number.isFinite(evalWindowsOcr.overallVisualScore));
 });
 
 test('user PC live measurement dynamically promotes a pending engine to tested=true', () => {

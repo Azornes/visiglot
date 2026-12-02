@@ -54,7 +54,7 @@ export function classifyBenchmarkError(
   }
 
   const isMissingConfig =
-    /jest wyłączona|brak.*klucz|brak.*token|not configured|skonfigurowan|skonfiguruj własny adres serwera|wymaga własnego serwera|brak działającej publicznej instancji libretranslate|wszystkie instancje libretranslate były niedostępne|unauthorized|requires.*key|apikey|api_key|secret.*key|app.*id|client.*id|podaj.*klucz|podaj.*token|własny token|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|errno["']?:\s*1022|wykryto zaślepk|stub zamiast tłumaczenia|grok ai|szablon deweloperski|przykładowy szablon|szablon wtyczki|example-template/i.test(
+    /jest wyłączona|brak.*klucz|brak.*token|not configured|skonfigurowan|skonfiguruj własny adres serwera|wymaga własnego serwera|brak działającej publicznej instancji libretranslate|wszystkie instancje libretranslate były niedostępne|unauthorized|requires.*key|missing key|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?key|app[\s_-]?id|client[\s_-]?id|podaj.*klucz|podaj.*token|własny token|\btoken\b|nie znaleziono pliku|brak pliku|nie znaleziono binarki|wskaż ścieżkę|brak ścieżki|wymaga obecności.*\.exe|zaloguj|\blog in\b|errno["']?:\s*1022|wykryto zaślepk|stub zamiast tłumaczenia|grok ai|szablon deweloperski|przykładowy szablon|szablon wtyczki|example-template/i.test(
       text
     ) || (/\b401\b/i.test(text) && !/\b(403|404|429)\b/i.test(text));
 
@@ -134,4 +134,14 @@ export function classifyBenchmarkError(
 export function isBenchmarkConfigError(reason?: string | null): boolean {
   if (!reason) return false;
   return classifyBenchmarkError(reason, true).category === 'missing_config';
+}
+
+export function isWebSessionError(reason?: string | null, engineId?: string): boolean {
+  const idLow = (engineId || '').toLowerCase();
+  const text = (reason || '').toLowerCase();
+  return (
+    idLow === 'grokweb' ||
+    (idLow.includes('web') && /zaloguj|sesj|pola tekstowego|login/.test(text)) ||
+    /zaloguj|sesj[ęe]|webview|cookies|logowanie/.test(text)
+  );
 }
