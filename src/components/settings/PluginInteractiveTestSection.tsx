@@ -17,21 +17,18 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import { listen } from '@tauri-apps/api/event';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
-import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
 import { useTranslation } from '../../i18n';
 import { CopyButton, soundEffects } from '../../shared-ui';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { cancelSpeech, speakText } from '../../utils/speech';
 import {
-  AudioRecorder,
   isEdgeLanguageSupported,
   isWebSpeechSupported,
-  startWebSpeechRecognition,
 } from '../../utils/audioRecorder';
+import { createAppSttCaptureController } from '../../utils/audioCaptureRuntime';
 import { logger } from '../../services/logger';
 import { formatModelBytes } from '../../utils/modelCenter';
 import { readImageFileAsDataUrl, stripDataUrlPrefix } from '../../utils/imageClipboard';
@@ -120,10 +117,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
   );
   const [isRecordingStt, setIsRecordingStt] = useState(false);
   const [sttSeconds, setSttSeconds] = useState(0);
-  const sttRecorderRef = useRef<AudioRecorder | null>(null);
-  const sttNativeActiveRef = useRef(false);
-  const sttWebSpeechStopRef = useRef<(() => void) | null>(null);
-  const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
+  const sttControllerRef = useRef<ReturnType<typeof createAppSttCaptureController> | null>(null);
   const sttTimerRef = useRef<number | null>(null);
   const sttFileInputRef = useRef<HTMLInputElement | null>(null);
   const audioBlobUrlRef = useRef<string | null>(null);
@@ -152,23 +146,7 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
       clearInterval(sttTimerRef.current);
       sttTimerRef.current = null;
     }
-    if (sttNativeActiveRef.current) {
-      sttNativeActiveRef.current = false;
-      api.cancelNativeRecording().catch(() => {});
-    }
-    if (sttRecorderRef.current) {
-      sttRecorderRef.current.cancel();
-      sttRecorderRef.current = null;
-    }
-    if (sttWebSpeechStopRef.current) {
-      sttWebSpeechStopRef.current();
-      sttWebSpeechStopRef.current = null;
-    }
-    if (chromeSpeechUnlistenRef.current) {
-      chromeSpeechUnlistenRef.current();
-      chromeSpeechUnlistenRef.current = null;
-      api.stopChromeSpeech().catch(() => {});
-    }
+    sttControllerRef.current?.cancel();
     setIsRecordingStt(false);
     setSttSeconds(0);
   }, []);
@@ -548,91 +526,15 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     }
     setIsRecordingStt(false);
 
-    if (chromeSpeechUnlistenRef.current) {
-      chromeSpeechUnlistenRef.current();
-      chromeSpeechUnlistenRef.current = null;
-      api.stopChromeSpeech().catch(() => {});
+    const controller = sttControllerRef.current;
+    const backend = controller?.getActiveBackend();
+    if (!controller || !backend) return;
+
+    if (backend === 'chrome_speech' || backend === 'web_speech') {
+      await controller.stop().catch(() => {});
       return;
     }
 
-    if (sttWebSpeechStopRef.current) {
-      sttWebSpeechStopRef.current();
-      sttWebSpeechStopRef.current = null;
-      return;
-    }
-
-    if (sttNativeActiveRef.current) {
-      sttNativeActiveRef.current = false;
-      setIsRunning(true);
-      setFeedback({
-        type: 'info',
-        title: t('settings.sttTranscribingTitle'),
-        message: t('settings.sttTranscribingDesc', { provider: plugin.name }),
-      });
-
-      try {
-        const res = await api.stopNativeRecording(sttLang);
-        const audioUrl = res.wav_base64
-          ? `data:audio/wav;base64,${res.wav_base64}`
-          : undefined;
-        if (res.sample_count === 0) {
-          soundEffects.playErrorTone();
-          setFeedback({
-            type: 'error',
-            title: t('settings.sttNoTextTitle'),
-            message: t('settings.sttNoTextDesc'),
-            audioUrl,
-          });
-          return;
-        }
-        const streamed = res.stream_text?.trim();
-        const { value: transcript, elapsedMs } = await timed(async () =>
-          streamed
-            ? streamed
-            : await api.transcribeAudio(res.wav_base64, 'wav', sttLang, plugin.id)
-        );
-        const trimmed = transcript.trim();
-        if (!trimmed) {
-          soundEffects.playErrorTone();
-          setFeedback({
-            type: 'error',
-            title: t('settings.sttNoTextTitle'),
-            message: t('settings.sttNoTextDesc'),
-            durationMs: elapsedMs,
-            audioUrl,
-          });
-        } else {
-          soundEffects.playSuccessChime();
-          setFeedback({
-            type: 'success',
-            title: t('settings.sttSuccessTitle', { provider: plugin.name }),
-            message: trimmed,
-            durationMs: elapsedMs,
-            copyText: trimmed,
-            audioUrl,
-            audioMeta: res.duration_ms ? `${(res.duration_ms / 1000).toFixed(1)} s • WAV` : undefined,
-          });
-        }
-      } catch (err) {
-        soundEffects.playErrorTone();
-        setFeedback({
-          type: 'error',
-          title: t('settings.sttErrorTitle', { provider: plugin.name }),
-          message: String(err),
-        });
-      } finally {
-        setIsRunning(false);
-      }
-      return;
-    }
-
-    if (!sttRecorderRef.current) return;
-    const recorder = sttRecorderRef.current;
-    sttRecorderRef.current = null;
-    if (!recorder.isRecording()) {
-      recorder.cancel();
-      return;
-    }
     setIsRunning(true);
     setFeedback({
       type: 'info',
@@ -641,19 +543,32 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     });
 
     try {
-      const { base64 } = await recorder.stop();
-      const audioUrl = base64 ? `data:audio/wav;base64,${base64}` : undefined;
-      const { value: transcript, elapsedMs } = await timed(() =>
-        api.transcribeAudio(base64, 'wav', sttLang, plugin.id)
-      );
-      const trimmed = transcript.trim();
+      const res = await controller.stop({ lang: sttLang, provider: plugin.id });
+      if (!res) return;
+
+      const audioUrl = res.wavBase64
+        ? `data:audio/wav;base64,${res.wavBase64}`
+        : undefined;
+
+      if (res.backend === 'native' && res.sampleCount === 0) {
+        soundEffects.playErrorTone();
+        setFeedback({
+          type: 'error',
+          title: t('settings.sttNoTextTitle'),
+          message: t('settings.sttNoTextDesc'),
+          audioUrl,
+        });
+        return;
+      }
+
+      const trimmed = res.transcript.trim();
       if (!trimmed) {
         soundEffects.playErrorTone();
         setFeedback({
           type: 'error',
           title: t('settings.sttNoTextTitle'),
           message: t('settings.sttNoTextDesc'),
-          durationMs: elapsedMs,
+          durationMs: res.transcribeElapsedMs,
           audioUrl,
         });
       } else {
@@ -662,9 +577,10 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
           type: 'success',
           title: t('settings.sttSuccessTitle', { provider: plugin.name }),
           message: trimmed,
-          durationMs: elapsedMs,
+          durationMs: res.transcribeElapsedMs,
           copyText: trimmed,
           audioUrl,
+          audioMeta: res.durationMs ? `${(res.durationMs / 1000).toFixed(1)} s • WAV` : undefined,
         });
       }
     } catch (err) {
@@ -699,45 +615,8 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
       setSttSeconds((prev) => prev + 1);
     }, 1000);
 
-    if (isChromeSpeech) {
-      try {
-        const unlisten = await listen<{ type: string; text?: string; error?: string }>(
-          'chrome-speech-event',
-          (event) => {
-            const payload = event.payload;
-            if (payload.type === 'final' && payload.text) {
-              soundEffects.playSuccessChime();
-              setFeedback({
-                type: 'success',
-                title: t('settings.sttChromeSuccessTitle'),
-                message: payload.text,
-                copyText: payload.text,
-              });
-              void finishSttRecording();
-            } else if (payload.type === 'error') {
-              soundEffects.playErrorTone();
-              setFeedback({
-                type: 'error',
-                title: t('settings.sttChromeErrorTitle'),
-                message: payload.error || t('common.unknownError'),
-              });
-              void finishSttRecording();
-            }
-          }
-        );
-        chromeSpeechUnlistenRef.current = unlisten;
-        await api.startChromeSpeech(sttLang === 'auto' ? 'pl-PL' : sttLang);
-      } catch (err) {
-        cancelSttRecording();
-        soundEffects.playErrorTone();
-        setFeedback({
-          type: 'error',
-          title: t('settings.sttChromeStartErrorTitle'),
-          message: String(err),
-        });
-      }
-      return;
-    }
+    const isEdge = sttIdLower === 'edge';
+    const targetLang = sttLang === 'auto' ? 'pl-PL' : sttLang;
 
     if (isBrowserWebSpeech) {
       if (!isWebSpeechSupported()) {
@@ -751,8 +630,6 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
         return;
       }
 
-      const isEdge = sttIdLower === 'edge';
-      const targetLang = sttLang === 'auto' ? 'pl-PL' : sttLang;
       if (isEdge && !isEdgeLanguageSupported(targetLang)) {
         cancelSttRecording();
         soundEffects.playErrorTone();
@@ -763,38 +640,78 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
         });
         return;
       }
+    }
 
-      const stop = startWebSpeechRecognition(
-        targetLang,
-        (interim: string) => {
+    if (!isBrowserOnlyStt) {
+      await syncSettingsToBackend();
+    }
+
+    const controller = sttControllerRef.current ?? createAppSttCaptureController();
+    sttControllerRef.current = controller;
+
+    try {
+      await controller.start({
+        provider: plugin.id,
+        lang: sttLang,
+        chromeLang: sttLang === 'auto' ? 'pl-PL' : sttLang,
+        webSpeechLang: targetLang,
+        deviceId: formData.speech?.microphone_device_id,
+        preferNative: formData.speech?.native_capture_enabled ?? true,
+        edgeOptions: isBrowserWebSpeech
+          ? {
+              processLocally: isEdge || Boolean(formData.speech?.edge_process_locally),
+              quality: formData.speech?.edge_quality || 'dictation',
+            }
+          : undefined,
+        stopOnWebSpeechFinal: true,
+        stopOnWebSpeechError: true,
+        onChromeSpeechEvent: (payload) => {
+          if (payload.type === 'final' && payload.text) {
+            soundEffects.playSuccessChime();
+            setFeedback({
+              type: 'success',
+              title: t('settings.sttChromeSuccessTitle'),
+              message: payload.text,
+              copyText: payload.text,
+            });
+            void finishSttRecording();
+          } else if (payload.type === 'error') {
+            soundEffects.playErrorTone();
+            setFeedback({
+              type: 'error',
+              title: t('settings.sttChromeErrorTitle'),
+              message: payload.error || t('common.unknownError'),
+            });
+            void finishSttRecording();
+          }
+        },
+        onWebSpeechInterim: (interim) => {
           setFeedback({
             type: 'info',
             title: isEdge ? t('settings.sttEdgeLiveTitle') : t('settings.sttWebSpeechLiveTitle'),
             message: interim,
           });
         },
-        (final: string) => {
+        onWebSpeechFinal: (finalText) => {
           if (sttTimerRef.current) {
             clearInterval(sttTimerRef.current);
             sttTimerRef.current = null;
           }
           setIsRecordingStt(false);
-          sttWebSpeechStopRef.current = null;
           soundEffects.playSuccessChime();
           setFeedback({
             type: 'success',
             title: isEdge ? t('settings.sttEdgeSuccessTitle') : t('settings.sttWebSpeechSuccessTitle'),
-            message: final,
-            copyText: final,
+            message: finalText,
+            copyText: finalText,
           });
         },
-        (err: string) => {
+        onWebSpeechError: (err) => {
           if (sttTimerRef.current) {
             clearInterval(sttTimerRef.current);
             sttTimerRef.current = null;
           }
           setIsRecordingStt(false);
-          sttWebSpeechStopRef.current = null;
           soundEffects.playErrorTone();
           setFeedback({
             type: 'error',
@@ -802,37 +719,18 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
             message: err,
           });
         },
-        {
-          processLocally: isEdge || Boolean(formData.speech?.edge_process_locally),
-          quality: formData.speech?.edge_quality || 'dictation',
-        }
-      );
-      sttWebSpeechStopRef.current = stop;
-      return;
-    }
-
-    await syncSettingsToBackend();
-
-    if (!isBrowserPolyfillRuntime() && (formData.speech?.native_capture_enabled ?? true)) {
-      try {
-        await api.startNativeRecording(sttLang, plugin.id);
-        sttNativeActiveRef.current = true;
-        return;
-      } catch (nativeErr) {
-        logger.warn('PluginInteractiveTest', 'Native STT capture unavailable, using WebAudio fallback', nativeErr);
-      }
-    }
-
-    try {
-      const recorder = new AudioRecorder();
-      sttRecorderRef.current = recorder;
-      await recorder.start(undefined, formData.speech?.microphone_device_id);
+        onNativeFallback: (nativeErr) => {
+          logger.warn('PluginInteractiveTest', 'Native STT capture unavailable, using WebAudio fallback', nativeErr);
+        },
+      });
     } catch (err) {
       cancelSttRecording();
       soundEffects.playErrorTone();
       setFeedback({
         type: 'error',
-        title: t('settings.sttMicOpenErrorTitle'),
+        title: isChromeSpeech
+          ? t('settings.sttChromeStartErrorTitle')
+          : t('settings.sttMicOpenErrorTitle'),
         message: String(err),
       });
     }

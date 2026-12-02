@@ -1,8 +1,12 @@
 import { useState, useRef, useEffect, type Dispatch, type SetStateAction } from 'react';
-import { listen } from '@tauri-apps/api/event';
 import { api } from '../../api/tauri';
 import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
-import { AudioRecorder, isWebSpeechSupported, startWebSpeechRecognition } from '../../utils/audioRecorder';
+import { isWebSpeechSupported } from '../../utils/audioRecorder';
+import { createAppSttCaptureController } from '../../utils/audioCaptureRuntime';
+import {
+  isBrowserWebSpeechProvider,
+  isChromeSpeechProvider,
+} from '../../utils/audioCaptureSession';
 import { soundEffects } from '../../shared-ui';
 import {
   playDictationStartCue,
@@ -40,26 +44,11 @@ export function useOcrVoiceCapture({
   const lastVolumeUpdateTsRef = useRef(0);
   const lastVolumeValueRef = useRef(0);
   const isDictationHotKeyTriggered = useRef(false);
-  const recorderRef = useRef<AudioRecorder | null>(null);
-  const nativeCaptureActiveRef = useRef(false);
+  const sttControllerRef = useRef<ReturnType<typeof createAppSttCaptureController> | null>(null);
   const nativeContinuousActiveRef = useRef(false);
-  const nativeUnlistenersRef = useRef<Array<() => void>>([]);
   const continuousUnlistenersRef = useRef<Array<() => void>>([]);
-  const webSpeechStopRef = useRef<(() => void) | null>(null);
-  const chromeSpeechUnlistenRef = useRef<(() => void) | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
   const readyCuePlayedRef = useRef(false);
-
-  const clearNativeListeners = () => {
-    for (const u of nativeUnlistenersRef.current) {
-      try {
-        u();
-      } catch {
-        // ignore
-      }
-    }
-    nativeUnlistenersRef.current = [];
-  };
 
   const clearContinuousListeners = () => {
     for (const u of continuousUnlistenersRef.current) {
@@ -118,23 +107,10 @@ export function useOcrVoiceCapture({
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
       }
-      clearNativeListeners();
       clearContinuousListeners();
-      if (nativeCaptureActiveRef.current) {
-        api.cancelNativeRecording().catch(() => {});
-      }
+      sttControllerRef.current?.cancel();
       if (nativeContinuousActiveRef.current) {
         api.stopNativeVadContinuous().catch(() => {});
-      }
-      if (recorderRef.current) {
-        recorderRef.current.cancel();
-      }
-      if (webSpeechStopRef.current) {
-        webSpeechStopRef.current();
-      }
-      if (chromeSpeechUnlistenRef.current) {
-        chromeSpeechUnlistenRef.current();
-        api.stopChromeSpeech().catch(() => {});
       }
     };
   }, []);
@@ -150,148 +126,74 @@ export function useOcrVoiceCapture({
     lastVolumeUpdateTsRef.current = 0;
     setAudioVolume(0);
 
-    if (chromeSpeechUnlistenRef.current) {
-      chromeSpeechUnlistenRef.current();
-      chromeSpeechUnlistenRef.current = null;
-      api.stopChromeSpeech().catch(() => {});
+    const controller = sttControllerRef.current;
+    const backend = controller?.getActiveBackend();
+    if (!controller || !backend) return;
+
+    if (backend === 'chrome_speech') {
+      await controller.stop().catch(() => {});
       setStatusMessage(customMessage || t('ocr.voiceStatusChromeStopped'));
       return;
     }
 
-    if (webSpeechStopRef.current) {
-      webSpeechStopRef.current();
-      webSpeechStopRef.current = null;
+    if (backend === 'web_speech') {
+      await controller.stop().catch(() => {});
       setStatusMessage(customMessage || t('ocr.voiceStatusWebSpeechStopped'));
       return;
     }
 
-    if (nativeCaptureActiveRef.current) {
-      nativeCaptureActiveRef.current = false;
-      clearNativeListeners();
-      void api.notifyDictationProcessingState(true).catch(() => {});
-      void api.showDictationOverlay('transcribing').catch(() => {});
-      try {
-        setIsLoading(true);
-        setStatusMessage(t('ocr.voiceStatusTranscribing'));
-        const lang = settings.speech?.language || settings.translation.source_language || 'auto';
-        const provider = settings.speech?.active_provider || 'GroqWhisper';
-        const res = await api.stopNativeRecording(lang);
-
-        if (res.input_silent && res.sample_count === 0) {
-          soundEffects.playErrorTone();
-          setStatusMessage(t('ocr.voiceStatusMicSilent'));
-          setIsLoading(false);
-          isDictationHotKeyTriggered.current = false;
-          return;
-        }
-        if (res.sample_count === 0) {
-          soundEffects.playErrorTone();
-          setStatusMessage(
-            t('ocr.voiceStatusVadRejected', { seconds: (res.duration_ms / 1000).toFixed(1) })
-          );
-          setIsLoading(false);
-          isDictationHotKeyTriggered.current = false;
-          return;
-        }
-
-        const streamed = res.stream_text?.trim();
-        const transcript = streamed
-          ? streamed
-          : await api.transcribeAudio(res.wav_base64, 'wav', lang, provider);
-        const trimmed = transcript.trim();
-
-        if (!trimmed) {
-          soundEffects.playErrorTone();
-          setStatusMessage(t('ocr.voiceStatusNoText'));
-          setIsLoading(false);
-          isDictationHotKeyTriggered.current = false;
-          return;
-        }
-
-        playDictationSuccessCue(settings);
-        setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
-        setStatusMessage(
-          t('ocr.voiceStatusRecognized', {
-            seconds: (res.duration_ms / 1000).toFixed(1),
-            preview: trimmed.substring(0, 35),
-          })
-        );
-
-        if (settings.speech?.auto_translate) {
-          await runTranslation(trimmed);
-        }
-
-        const shouldPaste = isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window;
-        if (shouldPaste) {
-          try {
-            await api.pasteTextToActiveWindow(trimmed);
-            setStatusMessage(
-              t('ocr.voiceStatusPastedActiveWindow', { preview: trimmed.substring(0, 30) })
-            );
-          } catch (pasteErr) {
-            console.warn('Auto-paste to active window failed:', pasteErr);
-          }
-        }
-      } catch (err: unknown) {
-        soundEffects.playErrorTone();
-        setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
-      } finally {
-        setIsLoading(false);
-        isDictationHotKeyTriggered.current = false;
-        void api.notifyDictationProcessingState(false).catch(() => {});
-        void api.hideDictationOverlay().catch(() => {});
-      }
-      return;
-    }
-
-    if (!recorderRef.current) return;
-    const recorder = recorderRef.current;
-    recorderRef.current = null;
-    if (!recorder.isRecording()) {
-      recorder.cancel();
-      return;
-    }
     void api.notifyDictationProcessingState(true).catch(() => {});
     void api.showDictationOverlay('transcribing').catch(() => {});
 
     try {
       setIsLoading(true);
       setStatusMessage(t('ocr.voiceStatusTranscribing'));
+      const lang = settings.speech?.language || settings.translation.source_language || 'auto';
+      const provider = settings.speech?.active_provider || 'GroqWhisper';
       const vadOptions = {
         enabled: settings.speech?.vad_enabled ?? true,
         threshold: settings.speech?.vad_threshold ?? 0.015,
       };
-      const { base64, durationSec, hasSpeech, rawDurationSec } = await recorder.stop(vadOptions);
+      const res = await controller.stop({ lang, provider, vadOptions });
+      if (!res) return;
 
-      if (!hasSpeech) {
+      if (res.backend === 'native') {
+        if (res.inputSilent && res.sampleCount === 0) {
+          soundEffects.playErrorTone();
+          setStatusMessage(t('ocr.voiceStatusMicSilent'));
+          return;
+        }
+        if (res.sampleCount === 0) {
+          soundEffects.playErrorTone();
+          setStatusMessage(
+            t('ocr.voiceStatusVadRejected', { seconds: ((res.durationMs ?? 0) / 1000).toFixed(1) })
+          );
+          return;
+        }
+      } else if (!res.hasSpeech) {
         soundEffects.playErrorTone();
         setStatusMessage(
-          t('ocr.voiceStatusVadRejected', { seconds: rawDurationSec.toFixed(1) })
+          t('ocr.voiceStatusVadRejected', { seconds: (res.rawDurationSec ?? 0).toFixed(1) })
         );
-        setIsLoading(false);
-        isDictationHotKeyTriggered.current = false;
         return;
       }
 
-      const lang = settings.speech?.language || settings.translation.source_language || 'auto';
-      const provider = settings.speech?.active_provider || 'GroqWhisper';
-
-      const transcript = await api.transcribeAudio(base64, 'wav', lang, provider);
-      const trimmed = transcript.trim();
-
+      const trimmed = res.transcript.trim();
       if (!trimmed) {
         soundEffects.playErrorTone();
         setStatusMessage(t('ocr.voiceStatusNoText'));
-        setIsLoading(false);
-        isDictationHotKeyTriggered.current = false;
         return;
       }
 
       playDictationSuccessCue(settings);
       setOcrText((prev) => (prev.trim() ? `${prev.trim()}\n${trimmed}` : trimmed));
+      const recognizedSeconds =
+        res.backend === 'native'
+          ? ((res.durationMs ?? 0) / 1000).toFixed(1)
+          : (res.durationSec ?? 0).toFixed(1);
       setStatusMessage(
         t('ocr.voiceStatusRecognized', {
-          seconds: durationSec.toFixed(1),
+          seconds: recognizedSeconds,
           preview: trimmed.substring(0, 35),
         })
       );
@@ -328,9 +230,11 @@ export function useOcrVoiceCapture({
     setRecordingSeconds(0);
 
     const provider = settings.speech?.active_provider || 'ChromeWebSpeech';
+    const isChrome = isChromeSpeechProvider(provider);
+    const isWebSpeech = isBrowserWebSpeechProvider(provider) && isWebSpeechSupported();
     const willAttemptNative =
-      provider !== 'ChromeWebSpeech' &&
-      !((provider === 'WebSpeech' || provider === 'EdgeSpeech') && isWebSpeechSupported()) &&
+      !isChrome &&
+      !isWebSpeech &&
       !isBrowserPolyfillRuntime() &&
       (settings.speech?.native_capture_enabled ?? true);
 
@@ -358,60 +262,66 @@ export function useOcrVoiceCapture({
       });
     }, 1000);
 
-    if (provider === 'ChromeWebSpeech') {
-      const lang = settings.speech?.language || settings.translation.source_language || 'pl-PL';
+    if (isChrome) {
       setStatusMessage(t('ocr.voiceStatusStartingChrome'));
-
-      try {
-        const unlisten = await listen<{ type: string; text?: string; error?: string }>(
-          'chrome-speech-event',
-          async (event) => {
-            const payload = event.payload;
-            if (payload.type === 'started') {
-              setStatusMessage(t('ocr.voiceStatusChromeListening'));
-            } else if (payload.type === 'interim' && payload.text) {
-              setStatusMessage(t('ocr.voiceStatusChromeLive', { text: payload.text }));
-            } else if (payload.type === 'final' && payload.text) {
-              soundEffects.playSuccessChime();
-              setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
-              if (settings.speech?.auto_translate) {
-                await runTranslation(payload.text!);
-              }
-              if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
-                api.pasteTextToActiveWindow(payload.text!).catch(console.warn);
-              }
-            } else if (payload.type === 'error') {
-              soundEffects.playErrorTone();
-              setStatusMessage(
-                t('ocr.voiceStatusChromeError', { error: payload.error || t('common.error') })
-              );
-              stopVoiceRecording();
-            }
-          }
-        );
-        chromeSpeechUnlistenRef.current = unlisten;
-        await api.startChromeSpeech(lang);
-      } catch (err: unknown) {
-        setIsRecording(false);
-        setAudioVolume(0);
-        soundEffects.playErrorTone();
-        if (recordingTimerRef.current) {
-          clearInterval(recordingTimerRef.current);
-        }
-        setStatusMessage(t('ocr.voiceStatusChromeLaunchError', { error: String(err) }));
-      }
-      return;
     }
 
-    if ((provider === 'WebSpeech' || provider === 'EdgeSpeech') && isWebSpeechSupported()) {
-      const isEdge =
-        provider === 'EdgeSpeech' || (provider === 'WebSpeech' && settings.speech?.edge_process_locally);
-      const stop = startWebSpeechRecognition(
-        settings.speech?.language || settings.translation.source_language || 'pl-PL',
-        (interim) => {
+    if (willAttemptNative) {
+      readyCuePlayedRef.current = false;
+      void api.showDictationOverlay('arming').catch(() => {});
+    }
+
+    const controller = sttControllerRef.current ?? createAppSttCaptureController();
+    sttControllerRef.current = controller;
+
+    const isEdge =
+      provider === 'EdgeSpeech' || (provider === 'WebSpeech' && settings.speech?.edge_process_locally);
+    const lang = settings.speech?.language || settings.translation.source_language || 'auto';
+
+    try {
+      await controller.start({
+        provider,
+        lang,
+        chromeLang: settings.speech?.language || settings.translation.source_language || 'pl-PL',
+        webSpeechLang: settings.speech?.language || settings.translation.source_language || 'pl-PL',
+        deviceId: settings.speech?.microphone_device_id,
+        preferNative: settings.speech?.native_capture_enabled ?? true,
+        allowBrowserWebSpeech: isWebSpeechSupported(),
+        listenNativeReady: true,
+        listenNativeMicLevel: true,
+        listenNativeStreamText: true,
+        edgeOptions: {
+          processLocally: isEdge ? (settings.speech?.edge_process_locally ?? true) : false,
+          quality: settings.speech?.edge_quality || 'dictation',
+        },
+        stopOnWebSpeechFinal: false,
+        stopOnWebSpeechError: false,
+        onChromeSpeechEvent: async (payload) => {
+          if (payload.type === 'started') {
+            setStatusMessage(t('ocr.voiceStatusChromeListening'));
+          } else if (payload.type === 'interim' && payload.text) {
+            setStatusMessage(t('ocr.voiceStatusChromeLive', { text: payload.text }));
+          } else if (payload.type === 'final' && payload.text) {
+            soundEffects.playSuccessChime();
+            setOcrText((prev) => (prev ? `${prev} ${payload.text}` : payload.text!));
+            if (settings.speech?.auto_translate) {
+              await runTranslation(payload.text);
+            }
+            if (isDictationHotKeyTriggered.current || settings.speech?.auto_paste_active_window) {
+              api.pasteTextToActiveWindow(payload.text).catch(console.warn);
+            }
+          } else if (payload.type === 'error') {
+            soundEffects.playErrorTone();
+            setStatusMessage(
+              t('ocr.voiceStatusChromeError', { error: payload.error || t('common.error') })
+            );
+            void stopVoiceRecording();
+          }
+        },
+        onWebSpeechInterim: (interim) => {
           setStatusMessage(t('ocr.voiceStatusLiveRecognition', { text: interim }));
         },
-        async (final) => {
+        onWebSpeechFinal: async (final) => {
           soundEffects.playSuccessChime();
           setOcrText((prev) => (prev ? `${prev} ${final}` : final));
           if (settings.speech?.auto_translate) {
@@ -421,62 +331,29 @@ export function useOcrVoiceCapture({
             api.pasteTextToActiveWindow(final).catch(console.warn);
           }
         },
-        (err) => {
+        onWebSpeechError: (err) => {
           soundEffects.playErrorTone();
           const friendly = getWebSpeechErrorMessage(err);
-          stopVoiceRecording(friendly);
+          void stopVoiceRecording(friendly);
         },
-        {
-          processLocally: isEdge ? (settings.speech?.edge_process_locally ?? true) : false,
-          quality: settings.speech?.edge_quality || 'dictation',
-        }
-      );
-      webSpeechStopRef.current = stop;
-      return;
-    }
-
-    const useNative =
-      !isBrowserPolyfillRuntime() && (settings.speech?.native_capture_enabled ?? true);
-
-    if (useNative) {
-      try {
-        clearNativeListeners();
-        readyCuePlayedRef.current = false;
-        void api.showDictationOverlay('arming').catch(() => {});
-        const unReady = await api.onNativeRecordingReady(() => {
+        onNativeReady: () => {
           if (!readyCuePlayedRef.current) {
             readyCuePlayedRef.current = true;
             void playDictationStartCue(settings);
           }
-        });
-        const unMic = await api.onNativeMicLevel((ev) => {
-          updateAudioVolumeThrottled(Math.min(100, Math.round(ev.rms * 350)));
-        });
-        const unStream = await api.onNativeStreamText((ev) => {
+        },
+        onLevel: (vol) => updateAudioVolumeThrottled(vol),
+        onStreamText: (ev) => {
           if (ev.text) {
             setStatusMessage(t('ocr.voiceStatusLiveRecognition', { text: ev.text }));
           }
-        });
-        nativeUnlistenersRef.current.push(unReady, unMic, unStream);
-        const lang = settings.speech?.language || settings.translation.source_language || 'auto';
-        await api.startNativeRecording(lang, provider);
-        nativeCaptureActiveRef.current = true;
-        return;
-      } catch (nativeErr) {
-        clearNativeListeners();
-        void api.hideDictationOverlay().catch(() => {});
-        void playDictationStartCue(settings);
-        console.warn('Native capture failed, falling back to WebAudio recorder:', nativeErr);
-      }
-    }
-
-    try {
-      const recorder = new AudioRecorder();
-      recorderRef.current = recorder;
-      await recorder.start(
-        (vol) => updateAudioVolumeThrottled(vol),
-        settings.speech?.microphone_device_id
-      );
+        },
+        onNativeFallback: (nativeErr) => {
+          void api.hideDictationOverlay().catch(() => {});
+          void playDictationStartCue(settings);
+          console.warn('Native capture failed, falling back to WebAudio recorder:', nativeErr);
+        },
+      });
     } catch (err: unknown) {
       setIsRecording(false);
       setAudioVolume(0);
@@ -484,7 +361,11 @@ export function useOcrVoiceCapture({
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
       }
-      setStatusMessage(t('ocr.voiceStatusMicAccessError', { error: String(err) }));
+      setStatusMessage(
+        isChrome
+          ? t('ocr.voiceStatusChromeLaunchError', { error: String(err) })
+          : t('ocr.voiceStatusMicAccessError', { error: String(err) })
+      );
     }
   };
 
@@ -560,25 +441,7 @@ export function useOcrVoiceCapture({
     lastVolumeValueRef.current = 0;
     lastVolumeUpdateTsRef.current = 0;
     isDictationHotKeyTriggered.current = false;
-    clearNativeListeners();
-
-    if (nativeCaptureActiveRef.current) {
-      nativeCaptureActiveRef.current = false;
-      await api.cancelNativeRecording().catch(() => {});
-    }
-    if (recorderRef.current) {
-      recorderRef.current.cancel();
-      recorderRef.current = null;
-    }
-    if (webSpeechStopRef.current) {
-      webSpeechStopRef.current();
-      webSpeechStopRef.current = null;
-    }
-    if (chromeSpeechUnlistenRef.current) {
-      chromeSpeechUnlistenRef.current();
-      chromeSpeechUnlistenRef.current = null;
-      await api.stopChromeSpeech().catch(() => {});
-    }
+    sttControllerRef.current?.cancel();
     void api.notifyDictationProcessingState(false).catch(() => {});
     void api.hideDictationOverlay().catch(() => {});
     setStatusMessage(t('ocr.voiceStatusCancelled'));
