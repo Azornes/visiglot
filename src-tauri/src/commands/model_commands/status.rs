@@ -3,9 +3,9 @@ use crate::ocr::tool_detection::{
     find_capture2text_exe, find_tesseract_exe, to_clean_abs_path,
 };
 use super::types::{
-    calculate_tool_size, check_file_info, find_piper_exe, normalize_ppocr_tier,
-    resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair, CactusModelSpec,
-    ModelFileInfo, ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
+    calculate_tool_size, check_file_info, find_piper_exe, resolve_cactus_paths,
+    resolve_engine_models_dir, resolve_opus_pair, CactusModelSpec, ModelFileInfo, ModelStatus,
+    MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -145,9 +145,10 @@ pub(super) fn check_model_status_impl(
             })
         }
         "rapid_ocr" | "rapidocr" => {
-            let f_det = check_file_info(&dir.join("PP-OCRv6_det_small.onnx"));
-            let f_rec = check_file_info(&dir.join("PP-OCRv6_rec_small.onnx"));
-            let f_dict = check_file_info(&dir.join("ppocrv6_dict.txt"));
+            let assets = ocr_translator_sdk::ppocrv6_asset_names("small");
+            let f_det = check_file_info(&dir.join(assets.det_candidates[0]));
+            let f_rec = check_file_info(&dir.join(assets.rec_candidates[0]));
+            let f_dict = check_file_info(&dir.join(assets.dict_file));
             let resolved_id = if model_id.trim().is_empty() {
                 "ppocrv6-small".to_string()
             } else {
@@ -166,19 +167,20 @@ pub(super) fn check_model_status_impl(
             } else {
                 model_id.trim().to_string()
             };
-            let tier = normalize_ppocr_tier(&raw_tier);
+            let assets = ocr_translator_sdk::ppocrv6_asset_names(&raw_tier);
 
             // Sprawdzamy konwencję RapidOCR (PP-OCRv6_det_{tier}.onnx) lub Paddle (ppocrv6_{tier}_det.onnx)
-            let det_alt1 = dir.join(format!("PP-OCRv6_det_{}.onnx", tier));
-            let det_alt2 = dir.join(format!("ppocrv6_{}_det.onnx", tier));
-            let rec_alt1 = dir.join(format!("PP-OCRv6_rec_{}.onnx", tier));
-            let rec_alt2 = dir.join(format!("ppocrv6_{}_rec.onnx", tier));
-            let dict_name = if tier == "tiny"
-                && (dir.join("ppocrv6_tiny_dict.txt").is_file() || !dir.join("ppocrv6_dict.txt").is_file())
+            let det_alt1 = dir.join(assets.det_candidates[0]);
+            let det_alt2 = dir.join(assets.det_candidates[1]);
+            let rec_alt1 = dir.join(assets.rec_candidates[0]);
+            let rec_alt2 = dir.join(assets.rec_candidates[1]);
+            let dict_name = if assets.tier == "tiny"
+                && !dir.join(assets.dict_file).is_file()
+                && dir.join("ppocrv6_dict.txt").is_file()
             {
-                "ppocrv6_tiny_dict.txt"
-            } else {
                 "ppocrv6_dict.txt"
+            } else {
+                assets.dict_file
             };
             let dict_p = dir.join(dict_name);
 
@@ -194,7 +196,7 @@ pub(super) fn check_model_status_impl(
             };
             let f_dict = check_file_info(&dict_p);
 
-            Ok(build_ppocr_status(engine, tier, &dir, f_det, f_rec, f_dict))
+            Ok(build_ppocr_status(engine, assets.tier.to_string(), &dir, f_det, f_rec, f_dict))
         }
         "pp_doclayout" | "doclayout" => {
             let s = settings_manager.get();

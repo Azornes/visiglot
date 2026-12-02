@@ -43,11 +43,7 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
 
     if clean.starts_with("pp_ocrv6:") || clean.starts_with("ppocrv6:") || clean.starts_with("pp_ocr:") {
         let sub = clean.split(':').nth(1).unwrap_or("small");
-        let norm_tier = match sub {
-            "tiny" => "tiny",
-            "medium" | "base" => "medium",
-            _ => "small",
-        };
+        let norm_tier = ocr_translator_sdk::normalize_ppocrv6_tier(sub);
         return Cow::Owned(format!("pp_ocrv6:{}", norm_tier));
     }
 
@@ -86,11 +82,7 @@ impl OcrEngineManager {
 
         if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get("pp_ocrv6") {
             if let Some(tier) = map.get("tier").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                ocr.pp_ocrv6_tier = if tier.eq_ignore_ascii_case("base") {
-                    "medium".to_string()
-                } else {
-                    tier.to_string()
-                };
+                ocr.pp_ocrv6_tier = ocr_translator_sdk::normalize_ppocrv6_tier(tier).to_string();
             }
             if let Some(dev) = map.get("device").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
                 ocr.pp_ocrv6_device = dev.to_string();
@@ -249,11 +241,7 @@ impl OcrEngineManager {
             } else {
                 "small"
             };
-            let normalized_tier = match tier {
-                "tiny" => "tiny",
-                "medium" | "base" => "medium",
-                _ => "small",
-            };
+            let normalized_tier = ocr_translator_sdk::normalize_ppocrv6_tier(tier);
             let mut tier_settings = settings.clone();
             tier_settings.pp_ocrv6_tier = normalized_tier.to_string();
             let tier_config = serde_json::to_string(&tier_settings).unwrap_or_default();
@@ -529,6 +517,7 @@ mod tests {
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:tiny"), "pp_ocrv6:tiny");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:small"), "pp_ocrv6:small");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:medium"), "pp_ocrv6:medium");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6:base"), "pp_ocrv6:medium");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6_tiny"), "pp_ocrv6:tiny");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6_medium"), "pp_ocrv6:medium");
 
@@ -554,6 +543,8 @@ mod tests {
         assert_eq!(tiny_name, "PP-OCRv6 Tiny");
         let (med_name, _) = OcrEngineManager::build_provider("pp_ocrv6:medium", &settings).unwrap();
         assert_eq!(med_name, "PP-OCRv6 Medium");
+        let (base_name, _) = OcrEngineManager::build_provider("pp_ocrv6:base", &settings).unwrap();
+        assert_eq!(base_name, "PP-OCRv6 Medium");
         assert!(OcrEngineManager::build_provider("non_existent_engine_xyz", &settings).is_none());
     }
 

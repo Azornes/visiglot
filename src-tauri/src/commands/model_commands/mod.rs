@@ -20,8 +20,8 @@ pub use integrity::{
 };
 pub use types::{
     canonical_engine_name, check_file_info, find_piper_exe, has_ppocrv6_det_in_config,
-    normalize_ppocr_tier, parse_piper_voice_id, resolve_engine_models_dir, resolve_opus_pair,
-    ModelDownloadProgress, ModelFileInfo, ModelStatus,
+    parse_piper_voice_id, resolve_engine_models_dir, resolve_opus_pair, ModelDownloadProgress,
+    ModelFileInfo, ModelStatus,
 };
 
 #[tauri::command]

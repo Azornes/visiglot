@@ -328,6 +328,48 @@ pub fn detect_one_ocr_artifact(
     None
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PpOcrV6AssetNames {
+    pub tier: &'static str,
+    pub det_candidates: [&'static str; 2],
+    pub rec_candidates: [&'static str; 2],
+    pub dict_file: &'static str,
+}
+
+/// Normalizes a PP-OCRv6 model tier (`"tiny"`, `"small"`, or `"medium"`).
+/// Aliases `"base"` and `"server"` map to `"medium"`; empty or unknown values default to `"small"`.
+pub fn normalize_ppocrv6_tier(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "tiny" => "tiny",
+        "medium" | "base" | "server" => "medium",
+        _ => "small",
+    }
+}
+
+/// Returns the canonical (RapidOCR) and alternate (Paddle) PP-OCRv6 asset filenames for `raw_tier`.
+pub fn ppocrv6_asset_names(raw_tier: &str) -> PpOcrV6AssetNames {
+    match normalize_ppocrv6_tier(raw_tier) {
+        "tiny" => PpOcrV6AssetNames {
+            tier: "tiny",
+            det_candidates: ["PP-OCRv6_det_tiny.onnx", "ppocrv6_tiny_det.onnx"],
+            rec_candidates: ["PP-OCRv6_rec_tiny.onnx", "ppocrv6_tiny_rec.onnx"],
+            dict_file: "ppocrv6_tiny_dict.txt",
+        },
+        "medium" => PpOcrV6AssetNames {
+            tier: "medium",
+            det_candidates: ["PP-OCRv6_det_medium.onnx", "ppocrv6_medium_det.onnx"],
+            rec_candidates: ["PP-OCRv6_rec_medium.onnx", "ppocrv6_medium_rec.onnx"],
+            dict_file: "ppocrv6_dict.txt",
+        },
+        _ => PpOcrV6AssetNames {
+            tier: "small",
+            det_candidates: ["PP-OCRv6_det_small.onnx", "ppocrv6_small_det.onnx"],
+            rec_candidates: ["PP-OCRv6_rec_small.onnx", "ppocrv6_small_rec.onnx"],
+            dict_file: "ppocrv6_dict.txt",
+        },
+    }
+}
+
 /// Searches for `tesseract.exe` in extra candidate directories, standard installation paths, or `PATH`.
 pub fn find_tesseract_in_candidates(
     extra_dirs: &[&Path],
@@ -542,5 +584,35 @@ mod tests {
         assert_eq!(explicit_tess, to_clean_abs_path(&tess_exe));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn normalizes_ppocrv6_tiers_and_resolves_asset_names() {
+        assert_eq!(normalize_ppocrv6_tier("tiny"), "tiny");
+        assert_eq!(normalize_ppocrv6_tier(" TINY "), "tiny");
+        assert_eq!(normalize_ppocrv6_tier("small"), "small");
+        assert_eq!(normalize_ppocrv6_tier(""), "small");
+        assert_eq!(normalize_ppocrv6_tier("unknown"), "small");
+        assert_eq!(normalize_ppocrv6_tier("medium"), "medium");
+        assert_eq!(normalize_ppocrv6_tier("base"), "medium");
+        assert_eq!(normalize_ppocrv6_tier("SERVER"), "medium");
+
+        let tiny = ppocrv6_asset_names("tiny");
+        assert_eq!(tiny.tier, "tiny");
+        assert_eq!(tiny.det_candidates, ["PP-OCRv6_det_tiny.onnx", "ppocrv6_tiny_det.onnx"]);
+        assert_eq!(tiny.rec_candidates, ["PP-OCRv6_rec_tiny.onnx", "ppocrv6_tiny_rec.onnx"]);
+        assert_eq!(tiny.dict_file, "ppocrv6_tiny_dict.txt");
+
+        let medium = ppocrv6_asset_names("base");
+        assert_eq!(medium.tier, "medium");
+        assert_eq!(medium.det_candidates, ["PP-OCRv6_det_medium.onnx", "ppocrv6_medium_det.onnx"]);
+        assert_eq!(medium.rec_candidates, ["PP-OCRv6_rec_medium.onnx", "ppocrv6_medium_rec.onnx"]);
+        assert_eq!(medium.dict_file, "ppocrv6_dict.txt");
+
+        let small = ppocrv6_asset_names("");
+        assert_eq!(small.tier, "small");
+        assert_eq!(small.det_candidates, ["PP-OCRv6_det_small.onnx", "ppocrv6_small_det.onnx"]);
+        assert_eq!(small.rec_candidates, ["PP-OCRv6_rec_small.onnx", "ppocrv6_small_rec.onnx"]);
+        assert_eq!(small.dict_file, "ppocrv6_dict.txt");
     }
 }

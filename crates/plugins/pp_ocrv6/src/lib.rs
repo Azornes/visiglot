@@ -69,34 +69,6 @@ impl PpOcrV6Plugin {
         }
     }
 
-    fn normalized_tier(&self) -> &'static str {
-        match self.config.model_tier.trim().to_ascii_lowercase().as_str() {
-            "tiny" => "tiny",
-            "medium" | "base" | "server" => "medium",
-            _ => "small",
-        }
-    }
-
-    fn tier_asset_candidates(tier: &str) -> ([&'static str; 2], [&'static str; 2], &'static str) {
-        match tier {
-            "tiny" => (
-                ["PP-OCRv6_det_tiny.onnx", "ppocrv6_tiny_det.onnx"],
-                ["PP-OCRv6_rec_tiny.onnx", "ppocrv6_tiny_rec.onnx"],
-                "ppocrv6_tiny_dict.txt",
-            ),
-            "medium" => (
-                ["PP-OCRv6_det_medium.onnx", "ppocrv6_medium_det.onnx"],
-                ["PP-OCRv6_rec_medium.onnx", "ppocrv6_medium_rec.onnx"],
-                "ppocrv6_dict.txt",
-            ),
-            _ => (
-                ["PP-OCRv6_det_small.onnx", "ppocrv6_small_det.onnx"],
-                ["PP-OCRv6_rec_small.onnx", "ppocrv6_small_rec.onnx"],
-                "ppocrv6_dict.txt",
-            ),
-        }
-    }
-
     fn candidate_dirs(&self) -> Vec<PathBuf> {
         if !self.config.pp_ocrv6_models_dir.trim().is_empty() {
             return vec![PathBuf::from(self.config.pp_ocrv6_models_dir.trim())];
@@ -140,22 +112,24 @@ impl PpOcrV6Plugin {
         dir: &Path,
         tier: &str,
     ) -> (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
-        let (det_names, rec_names, dict_name) = Self::tier_asset_candidates(tier);
-        let det = det_names
+        let assets = ppocrv6_asset_names(tier);
+        let det = assets
+            .det_candidates
             .iter()
             .map(|name| dir.join(name))
             .find(|p| p.is_file());
-        let rec = rec_names
+        let rec = assets
+            .rec_candidates
             .iter()
             .map(|name| dir.join(name))
             .find(|p| p.is_file());
-        let dict_p = dir.join(dict_name);
+        let dict_p = dir.join(assets.dict_file);
         let dict = if dict_p.is_file() { Some(dict_p) } else { None };
         (det, rec, dict)
     }
 
     fn resolve_models_dir(&self) -> PathBuf {
-        let tier = self.normalized_tier();
+        let tier = normalize_ppocrv6_tier(&self.config.model_tier);
         let candidates = self.candidate_dirs();
 
         // Preferuj katalog zawierający komplet plików dla wybranego wariantu
@@ -182,20 +156,20 @@ impl PpOcrV6Plugin {
     }
 
     fn resolve_model_paths(&self) -> Result<(PathBuf, EngineCacheKey), String> {
-        let tier = self.normalized_tier();
+        let assets = ppocrv6_asset_names(&self.config.model_tier);
+        let tier = assets.tier;
         let models_dir = self.resolve_models_dir();
-        let (det_names, rec_names, dict_name) = Self::tier_asset_candidates(tier);
         let (det_opt, rec_opt, dict_opt) = Self::resolve_files_in_dir(&models_dir, tier);
 
         let mut missing = Vec::new();
         if det_opt.is_none() {
-            missing.push(det_names[0]);
+            missing.push(assets.det_candidates[0]);
         }
         if rec_opt.is_none() {
-            missing.push(rec_names[0]);
+            missing.push(assets.rec_candidates[0]);
         }
         if dict_opt.is_none() {
-            missing.push(dict_name);
+            missing.push(assets.dict_file);
         }
 
         if !missing.is_empty() {
@@ -265,11 +239,8 @@ impl PpOcrV6Plugin {
 
     #[cfg(test)]
     fn get_model_filenames(&self) -> (&'static str, &'static str) {
-        match self.normalized_tier() {
-            "tiny" => ("ppocrv6_tiny_det.onnx", "ppocrv6_tiny_rec.onnx"),
-            "medium" => ("ppocrv6_medium_det.onnx", "ppocrv6_medium_rec.onnx"),
-            _ => ("ppocrv6_small_det.onnx", "ppocrv6_small_rec.onnx"),
-        }
+        let assets = ppocrv6_asset_names(&self.config.model_tier);
+        (assets.det_candidates[1], assets.rec_candidates[1])
     }
 }
 
@@ -383,12 +354,12 @@ mod tests {
         let mut plugin = PpOcrV6Plugin::new();
         let cfg = r#"{"pp_ocrv6_tier":"base","pp_ocrv6_models_dir":"C:/models/pp"}"#;
         assert!(plugin.init(RStr::from(cfg)).is_ok());
-        assert_eq!(plugin.normalized_tier(), "medium");
+        assert_eq!(normalize_ppocrv6_tier(&plugin.config.model_tier), "medium");
         assert_eq!(plugin.config.pp_ocrv6_models_dir, "C:/models/pp");
 
         let cfg_empty_tier = r#"{"pp_ocrv6_tier":""}"#;
         assert!(plugin.init(RStr::from(cfg_empty_tier)).is_ok());
-        assert_eq!(plugin.normalized_tier(), "small");
+        assert_eq!(normalize_ppocrv6_tier(&plugin.config.model_tier), "small");
     }
 
     #[test]

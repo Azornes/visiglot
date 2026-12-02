@@ -48,12 +48,12 @@ fn test_to_clean_abs_path_strips_verbatim_prefix() {
 
 #[test]
 fn test_normalize_ppocr_tier() {
-    assert_eq!(normalize_ppocr_tier("tiny"), "tiny");
-    assert_eq!(normalize_ppocr_tier("small"), "small");
-    assert_eq!(normalize_ppocr_tier("medium"), "medium");
-    assert_eq!(normalize_ppocr_tier("base"), "medium");
-    assert_eq!(normalize_ppocr_tier("server"), "medium");
-    assert_eq!(normalize_ppocr_tier(""), "small");
+    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("tiny"), "tiny");
+    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("small"), "small");
+    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("medium"), "medium");
+    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("base"), "medium");
+    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("server"), "medium");
+    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier(""), "small");
 }
 
 #[test]
@@ -120,6 +120,11 @@ fn test_ppocrv6_asset_urls_prefers_huggingface_and_github_mirrors() {
     let small = ppocrv6_asset_urls("small");
     assert_eq!(small.dict_file, "ppocrv6_dict.txt");
     assert!(small.rec_urls[0].starts_with("https://huggingface.co/"));
+
+    let base_alias = ppocrv6_asset_urls("base");
+    assert_eq!(base_alias.det_file, "PP-OCRv6_det_medium.onnx");
+    assert_eq!(base_alias.rec_file, "PP-OCRv6_rec_medium.onnx");
+    assert_eq!(base_alias.dict_file, "ppocrv6_dict.txt");
 }
 
 #[test]
@@ -251,6 +256,17 @@ fn test_check_model_status_rapid_ocr_and_pp_ocrv6() {
     assert!(pp_tiny.installed);
     assert_eq!(pp_tiny.model_id, "tiny");
     assert_eq!(pp_tiny.total_size_bytes, 12);
+
+    // PP-OCRv6 medium/server/base tiers resolve shared ppocrv6_dict.txt and RapidOCR filenames
+    std::fs::write(pp_dir.join("PP-OCRv6_det_medium.onnx"), b"mdet1").unwrap();
+    std::fs::write(pp_dir.join("PP-OCRv6_rec_medium.onnx"), b"mrec1").unwrap();
+    std::fs::write(pp_dir.join("ppocrv6_dict.txt"), b"mdict").unwrap();
+    let pp_med = status::check_model_status_impl("pp_ocrv6".into(), "server".into(), &sm).unwrap();
+    assert!(pp_med.installed);
+    assert_eq!(pp_med.model_id, "medium");
+    assert_eq!(pp_med.total_size_bytes, 15);
+    assert!(has_ppocrv6_det_in_config(&pp_dir.to_string_lossy(), "base"));
+    assert!(has_ppocrv6_det_in_config(&pp_dir.to_string_lossy(), "tiny"));
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
