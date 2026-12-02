@@ -9,7 +9,11 @@ use serde::Deserialize;
 
 use std::future::Future;
 
-use crate::download_stream::{stream_response_to_part_and_commit, StreamTransferError};
+use crate::download_stream::{
+    download_http_url_to_path, existing_non_empty_file_size, HttpDownloadError, StreamTransferError,
+};
+#[cfg(test)]
+use crate::download_stream::stream_response_to_part_and_commit;
 
 use super::native_inventory::{
     clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id, GgufDownloadSpec,
@@ -534,39 +538,42 @@ async fn stream_http_file_with_progress(
     final_path: &Path,
     ctx: &StreamDownloadContext<'_>,
 ) -> Result<u64, DownloadFailure> {
-    let resp = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| DownloadFailure::Error(format!("Download failed for {}: {e}", ctx.label)))?;
-    if !resp.status().is_success() {
-        return Err(DownloadFailure::Error(format_hf_http_error(
-            ctx.repo_id,
-            resp.status(),
-        )));
-    }
-
     let known_total_override = ctx.total_bytes_override;
     let mut last_emit = Instant::now() - Duration::from_secs(1);
 
-    stream_response_to_part_and_commit(resp, final_path, Some(ctx.cancel), ctx.label, |file_bytes, resp_len| {
-        if last_emit.elapsed() >= Duration::from_millis(120) {
-            last_emit = Instant::now();
-            update_job_progress(
-                ctx.jobs_map,
-                ctx.job_id,
-                ctx.backend,
-                ctx.configured_reference,
-                ctx.repo_id,
-                ctx.base_offset.saturating_add(file_bytes),
-                known_total_override.or(resp_len),
-                ctx.started_at,
-                Some(ctx.label),
-            );
-        }
-    })
+    download_http_url_to_path(
+        client,
+        url,
+        final_path,
+        Some(ctx.cancel),
+        ctx.label,
+        |file_bytes, resp_len| {
+            if last_emit.elapsed() >= Duration::from_millis(120) {
+                last_emit = Instant::now();
+                update_job_progress(
+                    ctx.jobs_map,
+                    ctx.job_id,
+                    ctx.backend,
+                    ctx.configured_reference,
+                    ctx.repo_id,
+                    ctx.base_offset.saturating_add(file_bytes),
+                    known_total_override.or(resp_len),
+                    ctx.started_at,
+                    Some(ctx.label),
+                );
+            }
+        },
+    )
     .await
-    .map_err(Into::into)
+    .map_err(|err| match err {
+        HttpDownloadError::Request(e) => {
+            DownloadFailure::Error(format!("Download failed for {}: {e}", ctx.label))
+        }
+        HttpDownloadError::HttpStatus(status) => {
+            DownloadFailure::Error(format_hf_http_error(ctx.repo_id, status))
+        }
+        HttpDownloadError::Transfer(transfer) => transfer.into(),
+    })
 }
 
 async fn run_gguf_file_download(
@@ -596,24 +603,18 @@ async fn run_gguf_file_download(
         .map_err(|e| DownloadFailure::Error(format!("Failed to create model folder: {e}")))?;
 
     let final_path = target_dir.join(&spec.local_filename);
-    if final_path.is_file() {
-        let existing = tokio::fs::metadata(&final_path)
-            .await
-            .map(|m| m.len())
-            .unwrap_or(0);
-        if existing > 0 {
-            return Ok(PythonModelOperationResult {
-                backend: backend.to_string(),
-                configured_reference: configured_reference.to_string(),
-                resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
-                downloaded: true,
-                already_present: true,
-                deleted: false,
-                location: Some(clean_path_string(&final_path)),
-                size_bytes: Some(existing),
-                message: format!("GGUF {} already downloaded", spec.local_filename),
-            });
-        }
+    if let Some(existing) = existing_non_empty_file_size(&final_path).await {
+        return Ok(PythonModelOperationResult {
+            backend: backend.to_string(),
+            configured_reference: configured_reference.to_string(),
+            resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
+            downloaded: true,
+            already_present: true,
+            deleted: false,
+            location: Some(clean_path_string(&final_path)),
+            size_bytes: Some(existing),
+            message: format!("GGUF {} already downloaded", spec.local_filename),
+        });
     }
 
     let url = format!(

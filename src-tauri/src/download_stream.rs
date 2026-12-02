@@ -12,6 +12,24 @@ pub(crate) enum StreamTransferError {
     Fatal(String),
 }
 
+#[derive(Debug)]
+pub(crate) enum HttpDownloadError {
+    Request(reqwest::Error),
+    HttpStatus(reqwest::StatusCode),
+    Transfer(StreamTransferError),
+}
+
+pub(crate) async fn existing_non_empty_file_size(final_path: &Path) -> Option<u64> {
+    if !final_path.is_file() {
+        return None;
+    }
+    let size = tokio::fs::metadata(final_path)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
+    (size > 0).then_some(size)
+}
+
 pub(crate) struct StreamToPartOptions<'a> {
     pub label: &'a str,
     pub append: bool,
@@ -186,6 +204,32 @@ where
     Ok(written)
 }
 
+/// Executes an HTTP GET request, verifies a success status, and streams the body to `final_path`
+/// via a `.part` file and atomic commit.
+pub(crate) async fn download_http_url_to_path<F>(
+    client: &reqwest::Client,
+    url: &str,
+    final_path: &Path,
+    cancel: Option<&AtomicBool>,
+    label: &str,
+    on_progress: F,
+) -> Result<u64, HttpDownloadError>
+where
+    F: FnMut(u64, Option<u64>),
+{
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(HttpDownloadError::Request)?;
+    if !resp.status().is_success() {
+        return Err(HttpDownloadError::HttpStatus(resp.status()));
+    }
+    stream_response_to_part_and_commit(resp, final_path, cancel, label, on_progress)
+        .await
+        .map_err(HttpDownloadError::Transfer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,6 +339,87 @@ mod tests {
         commit_part_file_async(&part_path, &final_path).await.unwrap();
         assert!(!part_path.exists());
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new-bytes");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn existing_non_empty_file_size_checks_presence_and_non_zero_length() {
+        let dir = std::env::temp_dir().join(format!("visiglot_existing_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing.gguf");
+        let empty = dir.join("empty.gguf");
+        let valid = dir.join("valid.gguf");
+
+        std::fs::write(&empty, b"").unwrap();
+        std::fs::write(&valid, b"12345").unwrap();
+
+        assert_eq!(existing_non_empty_file_size(&missing).await, None);
+        assert_eq!(existing_non_empty_file_size(&empty).await, None);
+        assert_eq!(existing_non_empty_file_size(&valid).await, Some(5));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn download_http_url_to_path_streams_success_and_rejects_http_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut req_buf = [0u8; 1024];
+                let n = socket.read(&mut req_buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf_slice(&req_buf, n));
+                if req.starts_with("GET /ok.gguf") {
+                    let _ = socket
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nggufdata")
+                        .await;
+                } else {
+                    let _ = socket
+                        .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 3\r\nConnection: close\r\n\r\n404")
+                        .await;
+                }
+                let _ = socket.flush().await;
+            }
+        });
+
+        fn buf_slice(buf: &[u8], n: usize) -> &[u8] {
+            &buf[..n]
+        }
+
+        let dir = std::env::temp_dir().join(format!("visiglot_http_dl_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok_path = dir.join("ok.gguf");
+        let err_path = dir.join("err.gguf");
+        let client = reqwest::Client::new();
+
+        let bytes = download_http_url_to_path(
+            &client,
+            &format!("http://{addr}/ok.gguf"),
+            &ok_path,
+            None,
+            "ok.gguf",
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(bytes, 8);
+        assert_eq!(std::fs::read(&ok_path).unwrap(), b"ggufdata");
+
+        let err = download_http_url_to_path(
+            &client,
+            &format!("http://{addr}/missing.gguf"),
+            &err_path,
+            None,
+            "missing.gguf",
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, HttpDownloadError::HttpStatus(reqwest::StatusCode::NOT_FOUND)));
+        assert!(!err_path.exists());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
