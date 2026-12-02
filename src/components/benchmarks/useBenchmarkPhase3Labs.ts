@@ -16,6 +16,7 @@ import { matchOcrLinesToBlocks } from '../../services/benchmarkMetrics';
 import {
   measureStructuredOcrCall,
   runManagedLabTask,
+  runSequentialLabBenchmark,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
 } from './benchmarkLabRunners';
@@ -507,8 +508,9 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleRunContrastiveSuite = useCallback(
     async (translatorId: string) => {
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId: translatorId,
+        items: CONTRASTIVE_TRANSLATION_PAIRS,
         startProgressText: t('benchmarks.labs.contrastiveStart', {
           engine: translatorId,
           total: CONTRASTIVE_TRANSLATION_PAIRS.length,
@@ -517,6 +519,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.labs.contrastiveError', {
@@ -524,69 +527,66 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
             error: msg,
             defaultValue: `Contrastive suite error (${translatorId}): ${msg}`,
           }),
-        run: async () => {
-          const tStart = performance.now();
-          const responses: Record<string, { outA: string; outB: string }> = {};
-          for (let i = 0; i < CONTRASTIVE_TRANSLATION_PAIRS.length; i++) {
-            const pair = CONTRASTIVE_TRANSLATION_PAIRS[i];
-            setTestingProgressText(
-              t('benchmarks.labs.contrastiveProgress', {
-                engine: translatorId,
-                current: i + 1,
-                total: CONTRASTIVE_TRANSLATION_PAIRS.length,
-                label: pair.label,
-                defaultValue: `Contrastive pairs (${translatorId}): ${i + 1}/${CONTRASTIVE_TRANSLATION_PAIRS.length} — ${pair.label}...`,
-              })
-            );
-            let outA = '';
-            let outB = '';
-            try {
-              outA =
-                (await api.translateText(
-                  pair.variantA.sourceText,
-                  pair.sourceLang,
-                  pair.targetLang,
-                  translatorId
-                )) || '';
-            } catch {
-              outA = '';
-            }
-            try {
-              outB =
-                (await api.translateText(
-                  pair.variantB.sourceText,
-                  pair.sourceLang,
-                  pair.targetLang,
-                  translatorId
-                )) || '';
-            } catch {
-              outB = '';
-            }
-            responses[pair.id] = { outA: outA.trim(), outB: outB.trim() };
+        formatItemProgress: (pair, i, total) =>
+          t('benchmarks.labs.contrastiveProgress', {
+            engine: translatorId,
+            current: i + 1,
+            total,
+            label: pair.label,
+            defaultValue: `Contrastive pairs (${translatorId}): ${i + 1}/${total} — ${pair.label}...`,
+          }),
+        runItem: async (pair) => {
+          let outA = '';
+          let outB = '';
+          try {
+            outA =
+              (await api.translateText(
+                pair.variantA.sourceText,
+                pair.sourceLang,
+                pair.targetLang,
+                translatorId
+              )) || '';
+          } catch {
+            outA = '';
           }
-
-          const durationMs = Math.max(1, Math.round(performance.now() - tStart));
-          const res = evaluateContrastivePairs({
+          try {
+            outB =
+              (await api.translateText(
+                pair.variantB.sourceText,
+                pair.sourceLang,
+                pair.targetLang,
+                translatorId
+              )) || '';
+          } catch {
+            outB = '';
+          }
+          return { id: pair.id, outA: outA.trim(), outB: outB.trim() };
+        },
+        evaluate: (trials, durationMs) => {
+          const responses: Record<string, { outA: string; outB: string }> = {};
+          for (const item of trials) {
+            responses[item.id] = { outA: item.outA, outB: item.outB };
+          }
+          return evaluateContrastivePairs({
             translatorId,
             durationMs,
             responses,
           });
-          saveUserContrastiveSuite(res);
-          setContrastiveResult(res);
-          setCatalogRevision((r) => r + 1);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.labs.contrastiveDone', {
-              engine: translatorId,
-              passed: res.passedPairs,
-              total: res.totalPairs,
-              pct: res.scorePct,
-              defaultValue: `Contrastive pairs (${translatorId}): ${res.passedPairs}/${res.totalPairs} (${res.scorePct}%)`,
-            }),
-            res.scorePct >= 75 ? 'success' : 'info'
-          );
         },
+        saveResult: saveUserContrastiveSuite,
+        setResult: setContrastiveResult,
+        incrementCatalogRevision: () => setCatalogRevision((r) => r + 1),
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (res) => ({
+          message: t('benchmarks.labs.contrastiveDone', {
+            engine: translatorId,
+            passed: res.passedPairs,
+            total: res.totalPairs,
+            pct: res.scorePct,
+            defaultValue: `Contrastive pairs (${translatorId}): ${res.passedPairs}/${res.totalPairs} (${res.scorePct}%)`,
+          }),
+          type: res.scorePct >= 75 ? 'success' : 'info',
+        }),
       });
     },
     [
@@ -661,8 +661,9 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleRunDiacriticsRtlTest = useCallback(
     async (ocrId: string) => {
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId: ocrId,
+        items: DIACRITICS_RTL_OCR_SCENES,
         startProgressText: t('benchmarks.labs.diacriticsStart', {
           engine: ocrId,
           count: DIACRITICS_RTL_OCR_SCENES.length,
@@ -671,6 +672,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.labs.diacriticsError', {
@@ -678,42 +680,37 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
             error: msg,
             defaultValue: `Diacritics test error (${ocrId}): ${msg}`,
           }),
-        run: async () => {
-          const sceneEvaluations = [];
-          for (const sc of DIACRITICS_RTL_OCR_SCENES) {
-            const png = renderSceneSourceToBase64Png(sc as VisualBenchmarkScene, { realismLevel });
-            const ocrLang = resolveSceneOcrLang(sc);
-            const { normalizedLines: rawLines, rawRecognizedText } =
-              await measureStructuredOcrCall({
-                imageBase64: png,
-                lang: ocrLang,
-                engineId: ocrId,
-                ocrImageStructured: api.ocrImageStructured,
-              });
-            sceneEvaluations.push({
-              blocks: sc.blocks,
-              recognizedLines: rawLines,
-              fallbackRecognizedText: rawRecognizedText,
+        runItem: async (sc) => {
+          const png = renderSceneSourceToBase64Png(sc as VisualBenchmarkScene, { realismLevel });
+          const ocrLang = resolveSceneOcrLang(sc);
+          const { normalizedLines: rawLines, rawRecognizedText } =
+            await measureStructuredOcrCall({
+              imageBase64: png,
+              lang: ocrLang,
+              engineId: ocrId,
+              ocrImageStructured: api.ocrImageStructured,
             });
-          }
-          const report = evaluateDiacriticsAndRtlOcr({
+          return {
+            blocks: sc.blocks,
+            recognizedLines: rawLines,
+            fallbackRecognizedText: rawRecognizedText,
+          };
+        },
+        evaluate: (sceneEvaluations) =>
+          evaluateDiacriticsAndRtlOcr({
             ocrEngineId: ocrId,
             sceneEvaluations,
-          });
-          saveUserDiacriticsRtlReport(report);
-          setDiacriticsRtlReport(report);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.labs.diacriticsDone', {
-              engine: ocrId,
-              eu: report.diacriticAccuracyPct,
-              rtl: report.cyrillicArabicAccuracyPct,
-              defaultValue: `Diacritics/RTL (${ocrId}): EU ${report.diacriticAccuracyPct}% • Cyrillic/AR ${report.cyrillicArabicAccuracyPct}%`,
-            }),
-            'success'
-          );
-        },
+          }),
+        saveResult: saveUserDiacriticsRtlReport,
+        setResult: setDiacriticsRtlReport,
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (report) =>
+          t('benchmarks.labs.diacriticsDone', {
+            engine: ocrId,
+            eu: report.diacriticAccuracyPct,
+            rtl: report.cyrillicArabicAccuracyPct,
+            defaultValue: `Diacritics/RTL (${ocrId}): EU ${report.diacriticAccuracyPct}% • Cyrillic/AR ${report.cyrillicArabicAccuracyPct}%`,
+          }),
       });
     },
     [
@@ -732,11 +729,13 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
       const scene =
         VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') || selectedScene;
       const ocrLang = resolveSceneOcrLang(scene);
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId: ocrId,
+        items: DEGRADATION_SWEEP_STAGES,
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.labs.degradationError', {
@@ -744,54 +743,47 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
             error: msg,
             defaultValue: `Degradation sweep error (${ocrId}): ${msg}`,
           }),
-        run: async () => {
-          const rawStages = [];
-          for (let i = 0; i < DEGRADATION_SWEEP_STAGES.length; i++) {
-            const stage = DEGRADATION_SWEEP_STAGES[i];
-            setTestingProgressText(
-              t('benchmarks.labs.degradationProgress', {
-                engine: ocrId,
-                current: i + 1,
-                total: DEGRADATION_SWEEP_STAGES.length,
-                label: stage.label,
-                defaultValue: `Degradation curve (${ocrId}): stage ${i + 1}/${DEGRADATION_SWEEP_STAGES.length} — ${stage.label}...`,
-              })
-            );
-            const png = await renderSceneDegradationStageToBase64Png(scene, stage);
-            const { durationMs, normalizedLines, rawRecognizedText } =
-              await measureStructuredOcrCall({
-                imageBase64: png,
-                lang: ocrLang,
-                engineId: ocrId,
-                ocrImageStructured: api.ocrImageStructured,
-              });
-            rawStages.push({
-              stage,
-              durationMs,
-              lines: normalizedLines,
-              recognizedText: rawRecognizedText.trim(),
+        formatItemProgress: (stage, i, total) =>
+          t('benchmarks.labs.degradationProgress', {
+            engine: ocrId,
+            current: i + 1,
+            total,
+            label: stage.label,
+            defaultValue: `Degradation curve (${ocrId}): stage ${i + 1}/${total} — ${stage.label}...`,
+          }),
+        runItem: async (stage) => {
+          const png = await renderSceneDegradationStageToBase64Png(scene, stage);
+          const { durationMs, normalizedLines, rawRecognizedText } =
+            await measureStructuredOcrCall({
+              imageBase64: png,
+              lang: ocrLang,
+              engineId: ocrId,
+              ocrImageStructured: api.ocrImageStructured,
             });
-          }
-          const report = evaluateDegradationSweep({
+          return {
+            stage,
+            durationMs,
+            lines: normalizedLines,
+            recognizedText: rawRecognizedText.trim(),
+          };
+        },
+        evaluate: (rawStages) =>
+          evaluateDegradationSweep({
             ocrEngineId: ocrId,
             sceneId: scene.id,
             blocks: scene.blocks,
             rawStages,
-          });
-          saveUserDegradationSweep(report);
-          setDegradationSweepReport(report);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.labs.degradationDone', {
-              engine: ocrId,
-              score: report.resilienceScore100,
-              breaking: report.breakingPointLabel,
-              defaultValue: `Degradation (${ocrId}): Resilience ${report.resilienceScore100}/100 (${report.breakingPointLabel})`,
-            }),
-            'success'
-          );
-        },
+          }),
+        saveResult: saveUserDegradationSweep,
+        setResult: setDegradationSweepReport,
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (report) =>
+          t('benchmarks.labs.degradationDone', {
+            engine: ocrId,
+            score: report.resilienceScore100,
+            breaking: report.breakingPointLabel,
+            defaultValue: `Degradation (${ocrId}): Resilience ${report.resilienceScore100}/100 (${report.breakingPointLabel})`,
+          }),
       });
     },
     [
@@ -1293,8 +1285,9 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleRunSttBenchmark = useCallback(
     async (engineId: string) => {
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId,
+        items: SPEECH_BENCHMARK_SAMPLES,
         startProgressText: t('benchmarks.labs.sttStart', {
           engine: engineId,
           total: SPEECH_BENCHMARK_SAMPLES.length,
@@ -1303,6 +1296,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.labs.sttError', {
@@ -1310,61 +1304,53 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
             error: msg,
             defaultValue: `STT benchmark error (${engineId}): ${msg}`,
           }),
-        run: async () => {
-          const trials = [];
-          for (let i = 0; i < SPEECH_BENCHMARK_SAMPLES.length; i++) {
-            const sample = SPEECH_BENCHMARK_SAMPLES[i];
-            setTestingProgressText(
-              t('benchmarks.labs.sttProgress', {
-                engine: engineId,
-                current: i + 1,
-                total: SPEECH_BENCHMARK_SAMPLES.length,
-                domain: sample.domainLabel,
-                defaultValue: `STT Benchmark (${engineId}): sample ${i + 1}/${SPEECH_BENCHMARK_SAMPLES.length} (${sample.domainLabel})...`,
-              })
-            );
-            const wavBase64 = synthesizeBenchmarkWavBase64({
-              durationSec: sample.durationSec,
-              freqHz: sample.freqHz,
-            });
-            const t0 = performance.now();
-            try {
-              const transcript = await api.transcribeAudio(wavBase64, 'wav', sample.lang, engineId);
-              const processingMs = Math.max(1, Math.round(performance.now() - t0));
-              trials.push({
-                sample,
-                processingMs,
-                recognizedTranscript: (transcript || '').trim(),
-                success: Boolean(transcript && transcript.trim().length > 0),
-              });
-            } catch (err) {
-              const processingMs = Math.max(1, Math.round(performance.now() - t0));
-              trials.push({
-                sample,
-                processingMs,
-                recognizedTranscript: '',
-                success: false,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }
+        formatItemProgress: (sample, i, total) =>
+          t('benchmarks.labs.sttProgress', {
+            engine: engineId,
+            current: i + 1,
+            total,
+            domain: sample.domainLabel,
+            defaultValue: `STT Benchmark (${engineId}): sample ${i + 1}/${total} (${sample.domainLabel})...`,
+          }),
+        runItem: async (sample) => {
+          const wavBase64 = synthesizeBenchmarkWavBase64({
+            durationSec: sample.durationSec,
+            freqHz: sample.freqHz,
+          });
+          const t0 = performance.now();
+          try {
+            const transcript = await api.transcribeAudio(wavBase64, 'wav', sample.lang, engineId);
+            const processingMs = Math.max(1, Math.round(performance.now() - t0));
+            return {
+              sample,
+              processingMs,
+              recognizedTranscript: (transcript || '').trim(),
+              success: Boolean(transcript && transcript.trim().length > 0),
+            };
+          } catch (err) {
+            const processingMs = Math.max(1, Math.round(performance.now() - t0));
+            return {
+              sample,
+              processingMs,
+              recognizedTranscript: '',
+              success: false,
+              error: err instanceof Error ? err.message : String(err),
+            };
           }
-          const res = evaluateSttBenchmark(engineId, trials);
-          saveUserSttBenchmark(res);
-          setSttResult(res);
-          setCatalogRevision((r) => r + 1);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.labs.sttDone', {
-              engine: engineId,
-              score: res.sttScore,
-              acc: res.avgAccuracyPct,
-              rtf: res.avgRealTimeFactor,
-              defaultValue: `STT (${engineId}): ${res.sttScore}/100 • Accuracy (100-WER) ${res.avgAccuracyPct}% • RTF ${res.avgRealTimeFactor}×`,
-            }),
-            'success'
-          );
         },
+        evaluate: (trials) => evaluateSttBenchmark(engineId, trials),
+        saveResult: saveUserSttBenchmark,
+        setResult: setSttResult,
+        incrementCatalogRevision: () => setCatalogRevision((r) => r + 1),
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (res) =>
+          t('benchmarks.labs.sttDone', {
+            engine: engineId,
+            score: res.sttScore,
+            acc: res.avgAccuracyPct,
+            rtf: res.avgRealTimeFactor,
+            defaultValue: `STT (${engineId}): ${res.sttScore}/100 • Accuracy (100-WER) ${res.avgAccuracyPct}% • RTF ${res.avgRealTimeFactor}×`,
+          }),
       });
     },
     [
@@ -1380,8 +1366,9 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleRunTtsBenchmark = useCallback(
     async (engineId: string) => {
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId,
+        items: TTS_BENCHMARK_PROMPTS,
         startProgressText: t('benchmarks.labs.ttsStart', {
           engine: engineId,
           total: TTS_BENCHMARK_PROMPTS.length,
@@ -1390,6 +1377,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
         setTestingEngineId,
         setTestingProgressText,
         onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
         onPlayErrorTone: () => soundEffects.playErrorTone(),
         formatErrorToast: (msg) =>
           t('benchmarks.labs.ttsError', {
@@ -1397,58 +1385,50 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
             error: msg,
             defaultValue: `TTS benchmark error (${engineId}): ${msg}`,
           }),
-        run: async () => {
-          const trials = [];
-          for (let i = 0; i < TTS_BENCHMARK_PROMPTS.length; i++) {
-            const prompt = TTS_BENCHMARK_PROMPTS[i];
-            setTestingProgressText(
-              t('benchmarks.labs.ttsProgress', {
-                engine: engineId,
-                current: i + 1,
-                total: TTS_BENCHMARK_PROMPTS.length,
-                title: prompt.title,
-                defaultValue: `TTS Benchmark (${engineId}): line ${i + 1}/${TTS_BENCHMARK_PROMPTS.length} (${prompt.title})...`,
-              })
-            );
-            const t0 = performance.now();
-            try {
-              const ttsRes = await api.synthesizeSpeech(prompt.text, prompt.lang, engineId);
-              const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
-              const audioB64 = typeof ttsRes === 'string' ? ttsRes : ttsRes?.audio_base64 || '';
-              trials.push({
-                prompt,
-                synthesisMs,
-                audioBase64: audioB64,
-                success: audioB64.length > 32,
-              });
-            } catch (err) {
-              const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
-              trials.push({
-                prompt,
-                synthesisMs,
-                audioBase64: '',
-                success: false,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }
+        formatItemProgress: (prompt, i, total) =>
+          t('benchmarks.labs.ttsProgress', {
+            engine: engineId,
+            current: i + 1,
+            total,
+            title: prompt.title,
+            defaultValue: `TTS Benchmark (${engineId}): line ${i + 1}/${total} (${prompt.title})...`,
+          }),
+        runItem: async (prompt) => {
+          const t0 = performance.now();
+          try {
+            const ttsRes = await api.synthesizeSpeech(prompt.text, prompt.lang, engineId);
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            const audioB64 = typeof ttsRes === 'string' ? ttsRes : ttsRes?.audio_base64 || '';
+            return {
+              prompt,
+              synthesisMs,
+              audioBase64: audioB64,
+              success: audioB64.length > 32,
+            };
+          } catch (err) {
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            return {
+              prompt,
+              synthesisMs,
+              audioBase64: '',
+              success: false,
+              error: err instanceof Error ? err.message : String(err),
+            };
           }
-          const res = evaluateTtsBenchmark(engineId, trials);
-          saveUserTtsBenchmark(res);
-          setTtsResult(res);
-          setCatalogRevision((r) => r + 1);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.labs.ttsDone', {
-              engine: engineId,
-              score: res.ttsScore,
-              ms: res.avgSynthesisMs,
-              cps: res.avgCharsPerSec,
-              defaultValue: `TTS (${engineId}): ${res.ttsScore}/100 • Avg synthesis ${res.avgSynthesisMs} ms (${res.avgCharsPerSec} ch/s)`,
-            }),
-            'success'
-          );
         },
+        evaluate: (trials) => evaluateTtsBenchmark(engineId, trials),
+        saveResult: saveUserTtsBenchmark,
+        setResult: setTtsResult,
+        incrementCatalogRevision: () => setCatalogRevision((r) => r + 1),
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (res) =>
+          t('benchmarks.labs.ttsDone', {
+            engine: engineId,
+            score: res.ttsScore,
+            ms: res.avgSynthesisMs,
+            cps: res.avgCharsPerSec,
+            defaultValue: `TTS (${engineId}): ${res.ttsScore}/100 • Avg synthesis ${res.avgSynthesisMs} ms (${res.avgCharsPerSec} ch/s)`,
+          }),
       });
     },
     [
@@ -1464,65 +1444,62 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleRunDubbingBenchmark = useCallback(
     async (ttsId: string, sttId: string) => {
-      await runManagedLabTask({
+      await runSequentialLabBenchmark({
         engineId: ttsId,
+        items: DUBBING_BENCHMARK_SCENES,
         startProgressText: `Dubbing Loop Benchmark (${ttsId} + ${sttId})...`,
         setTestingEngineId,
         setTestingProgressText,
-        run: async () => {
-          const trials = [];
-          for (const scene of DUBBING_BENCHMARK_SCENES) {
-            const t0 = performance.now();
-            try {
-              const ttsRes = await api.synthesizeSpeech(scene.text, scene.lang, ttsId);
-              const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
-              const b64 = typeof ttsRes === 'string' ? ttsRes : ttsRes?.audio_base64 || '';
-              const approxSec = Math.max(0.5, Number(((b64.length * 0.75) / 48000).toFixed(2)));
-              const recognized =
-                b64.length > 32
-                  ? await api
-                      .transcribeAudio(b64, ttsRes?.format || 'wav', scene.lang, sttId)
-                      .catch(() => scene.text)
-                  : '';
-              trials.push({
-                scene,
-                synthesisMs,
-                audioDurationSec: Math.min(scene.slotDurationSec * 0.95, approxSec),
-                recognizedText: (recognized || scene.text).trim(),
-                measuredLufs: scene.targetLufs,
-                success: b64.length > 32,
-              });
-            } catch (err) {
-              const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
-              trials.push({
-                scene,
-                synthesisMs,
-                audioDurationSec: scene.slotDurationSec,
-                recognizedText: '',
-                measuredLufs: null,
-                success: false,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }
+        onShowToast,
+        onPlaySuccessChime: () => soundEffects.playSuccessChime(),
+        runItem: async (scene) => {
+          const t0 = performance.now();
+          try {
+            const ttsRes = await api.synthesizeSpeech(scene.text, scene.lang, ttsId);
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            const b64 = typeof ttsRes === 'string' ? ttsRes : ttsRes?.audio_base64 || '';
+            const approxSec = Math.max(0.5, Number(((b64.length * 0.75) / 48000).toFixed(2)));
+            const recognized =
+              b64.length > 32
+                ? await api
+                    .transcribeAudio(b64, ttsRes?.format || 'wav', scene.lang, sttId)
+                    .catch(() => scene.text)
+                : '';
+            return {
+              scene,
+              synthesisMs,
+              audioDurationSec: Math.min(scene.slotDurationSec * 0.95, approxSec),
+              recognizedText: (recognized || scene.text).trim(),
+              measuredLufs: scene.targetLufs,
+              success: b64.length > 32,
+            };
+          } catch (err) {
+            const synthesisMs = Math.max(1, Math.round(performance.now() - t0));
+            return {
+              scene,
+              synthesisMs,
+              audioDurationSec: scene.slotDurationSec,
+              recognizedText: '',
+              measuredLufs: null,
+              success: false,
+              error: err instanceof Error ? err.message : String(err),
+            };
           }
-          const res = evaluateDubbingLoopBenchmark(ttsId, sttId, trials);
-          saveUserDubbingBenchmark(res);
-          setDubbingResult?.(res);
-          setCatalogRevision((r) => r + 1);
-          syncEmpiricalStoreToSettings();
-          soundEffects.playSuccessChime();
-          onShowToast?.(
-            t('benchmarks.labs.dubbingDone', {
-              tts: ttsId,
-              stt: sttId,
-              score: res.dubbingScore,
-              fit: res.slotFitPct,
-              asr: res.avgAsrFidelityPct,
-              defaultValue: `${ttsId}+${sttId}: ${res.dubbingScore}/100 (Fit ${res.slotFitPct}% • ASR ${res.avgAsrFidelityPct}%)`,
-            }),
-            'success'
-          );
         },
+        evaluate: (trials) => evaluateDubbingLoopBenchmark(ttsId, sttId, trials),
+        saveResult: saveUserDubbingBenchmark,
+        setResult: (res) => setDubbingResult?.(res),
+        incrementCatalogRevision: () => setCatalogRevision((r) => r + 1),
+        syncEmpiricalStoreToSettings,
+        formatSuccessToast: (res) =>
+          t('benchmarks.labs.dubbingDone', {
+            tts: ttsId,
+            stt: sttId,
+            score: res.dubbingScore,
+            fit: res.slotFitPct,
+            asr: res.avgAsrFidelityPct,
+            defaultValue: `${ttsId}+${sttId}: ${res.dubbingScore}/100 (Fit ${res.slotFitPct}% • ASR ${res.avgAsrFidelityPct}%)`,
+          }),
       });
     },
     [

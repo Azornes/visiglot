@@ -8,6 +8,7 @@ import {
   runManagedLabTask,
   runOcrCorpusEvaluation,
   runOcrFrameStabilityCheck,
+  runSequentialLabBenchmark,
   runTranslatorCorpusEvaluation,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
@@ -178,6 +179,21 @@ test('runManagedLabTask manages engine/progress state and reports errors uniform
     'engine:null',
     'progress:',
   ]);
+
+  const rethrowEvents: string[] = [];
+  await assert.rejects(
+    runManagedLabTask({
+      engineId: 'DeepL',
+      setTestingEngineId: (id) => rethrowEvents.push(`engine:${id}`),
+      setTestingProgressText: (txt) => rethrowEvents.push(`progress:${txt}`),
+      onPlayErrorTone: () => rethrowEvents.push('tone:error'),
+      run: async () => {
+        throw new Error('fatal unhandled');
+      },
+    }),
+    /fatal unhandled/
+  );
+  assert.deepEqual(rethrowEvents, ['engine:DeepL', 'engine:null', 'progress:']);
 });
 
 test('runTranslatorPackBenchmark executes translation, saves evaluation, and notifies toast', async () => {
@@ -225,6 +241,102 @@ test('runTranslatorPackBenchmark executes translation, saves evaluation, and not
   assert.equal(synced, true);
   assert.equal(chimed, true);
   assert.deepEqual(toasts, [['Score 99', 'success']]);
+});
+
+test('runSequentialLabBenchmark runs sequential trials with delays, progress updates, and persistence', async () => {
+  const events: string[] = [];
+  let tick = 100;
+  const delays: number[] = [];
+  let saved: { sum: number; elapsedMs: number } | null = null;
+  let state: { sum: number; elapsedMs: number } | null = null;
+
+  const res = await runSequentialLabBenchmark({
+    engineId: 'DeepL',
+    items: ['a', 'b', 'c'],
+    startProgressText: 'Init...',
+    setTestingEngineId: (id) => events.push(`engine:${id}`),
+    setTestingProgressText: (txt) => events.push(`progress:${txt}`),
+    formatItemProgress: (item, i, total) => `${item}:${i + 1}/${total}`,
+    runItem: async (item, i) => {
+      tick += 20;
+      events.push(`run:${item}:${i}`);
+      return (i + 1) * 10;
+    },
+    delayBetweenItemsMs: 150,
+    waitMs: async (ms) => {
+      delays.push(ms);
+    },
+    evaluate: (trials, elapsedMs) => ({
+      sum: trials.reduce((acc, v) => acc + v, 0),
+      elapsedMs,
+    }),
+    saveResult: (r) => {
+      saved = r;
+      events.push('save');
+    },
+    setResult: (r) => {
+      state = r;
+      events.push('set');
+    },
+    incrementCatalogRevision: () => events.push('catalog+1'),
+    syncEmpiricalStoreToSettings: () => events.push('sync'),
+    onPlaySuccessChime: () => events.push('chime'),
+    onShowToast: (msg, type) => events.push(`toast:${type}:${msg}`),
+    formatSuccessToast: (r) => ({ message: `Total ${r.sum}`, type: 'info' }),
+    nowMs: () => tick,
+  });
+
+  assert.deepEqual(res, { sum: 60, elapsedMs: 60 });
+  assert.deepEqual(saved, res);
+  assert.deepEqual(state, res);
+  assert.deepEqual(delays, [150, 150]);
+  assert.deepEqual(events, [
+    'engine:DeepL',
+    'progress:Init...',
+    'progress:a:1/3',
+    'run:a:0',
+    'progress:b:2/3',
+    'run:b:1',
+    'progress:c:3/3',
+    'run:c:2',
+    'save',
+    'set',
+    'catalog+1',
+    'sync',
+    'chime',
+    'toast:info:Total 60',
+    'engine:null',
+    'progress:',
+  ]);
+});
+
+test('runSequentialLabBenchmark forwards unhandled trial errors to formatErrorToast and resets state', async () => {
+  const errEvents: string[] = [];
+  const res = await runSequentialLabBenchmark({
+    engineId: 'windows_ocr',
+    items: [1, 2],
+    setTestingEngineId: (id) => errEvents.push(`engine:${id}`),
+    setTestingProgressText: (txt) => errEvents.push(`progress:${txt}`),
+    runItem: async () => {
+      throw new Error('capture failed');
+    },
+    evaluate: (trials) => trials,
+    setResult: () => errEvents.push('unexpected-set'),
+    onPlayErrorTone: () => errEvents.push('tone:error'),
+    onError: (m) => errEvents.push(`log:${m}`),
+    onShowToast: (msg, type) => errEvents.push(`toast:${type}:${msg}`),
+    formatErrorToast: (m) => `Err:${m}`,
+  });
+
+  assert.equal(res, undefined);
+  assert.deepEqual(errEvents, [
+    'engine:windows_ocr',
+    'tone:error',
+    'log:capture failed',
+    'toast:error:Err:capture failed',
+    'engine:null',
+    'progress:',
+  ]);
 });
 
 test('runTranslatorCorpusEvaluation runs repeat medians, merges prior samples, and reports multiRunStats', async () => {
