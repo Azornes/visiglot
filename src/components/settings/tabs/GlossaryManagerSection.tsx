@@ -16,6 +16,7 @@ import { useTranslation } from '../../../i18n';
 import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import {
   applyGlossaryPostProcess,
+  createGlossaryEntry,
   formatGlossaryAsCsv,
   formatGlossaryAsJson,
   formatGlossaryAsTsv,
@@ -87,19 +88,16 @@ export const GlossaryManagerSection: React.FC<GlossaryManagerSectionProps> = ({
   }, [parsedImport, entries]);
 
   const handleAdd = () => {
-    const source = newSource.trim();
-    const target = newTarget.trim();
-    if (!source || !target) return;
-
-    const entry: GlossaryEntry = {
-      id: `gloss-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      source,
-      target,
+    const entry = createGlossaryEntry({
+      source: newSource,
+      target: newTarget,
       case_sensitive: newCaseSensitive,
       is_regex: newIsRegex,
-      enabled: true,
-      notes: newNotes.trim() || undefined,
-    };
+      notes: newNotes,
+      omitEmptyNotes: true,
+    });
+    if (!entry) return;
+
     onChangeEntries([entry, ...entries]);
     setNewSource('');
     setNewTarget('');

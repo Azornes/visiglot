@@ -17,6 +17,7 @@ import {
   previewGlossaryImport,
   mergeGlossaryImport,
   sanitizeGlossaryEntries,
+  createGlossaryEntry,
   upsertGlossaryEntry,
   applyGlossaryUpsertToSettings,
 } from './glossary.ts';
@@ -378,5 +379,68 @@ test('applyGlossaryUpsertToSettings enables glossary and immutably updates gloss
   assert.equal(added.settings.translation.glossary_entries.length, SAMPLE_ENTRIES.length + 1);
   assert.equal(mockSettings.translation.glossary_enabled, false);
   assert.equal(mockSettings.translation.glossary_entries.length, SAMPLE_ENTRIES.length);
+});
+
+test('glossary entry builders generate unique non-empty IDs across batch imports and upserts', () => {
+  const importedText = parseGlossaryTextImport('Alpha => Alfa\nBeta => Beta PL\nGamma => Gamma PL');
+  assert.equal(importedText.length, 3);
+  const textIds = new Set(importedText.map((e) => e.id));
+  assert.equal(textIds.size, 3);
+  for (const id of textIds) {
+    assert.ok(id.startsWith('gloss-'));
+  }
+
+  const importedCsv = parseGlossaryCsv('source,target,notes\nOne,Jeden,N1\nTwo,Dwa,N2');
+  assert.equal(importedCsv.length, 2);
+  const csvIds = new Set(importedCsv.map((e) => e.id));
+  assert.equal(csvIds.size, 2);
+  for (const id of csvIds) {
+    assert.ok(id.startsWith('gloss-csv-'));
+  }
+
+  const first = upsertGlossaryEntry([], { source: 'TermA', target: 'TlumA' });
+  const second = upsertGlossaryEntry(first?.entries, { source: 'TermB', target: 'TlumB' });
+  assert.ok(first && second);
+  assert.notEqual(first.entry.id, second.entry.id);
+  assert.ok(first.entry.id.startsWith('gloss-'));
+  assert.ok(second.entry.id.startsWith('gloss-'));
+});
+
+test('createGlossaryEntry normalizes fields, respects options, and returns null on blanks', () => {
+  assert.equal(createGlossaryEntry({ source: '  ', target: 'Cel' }), null);
+  assert.equal(createGlossaryEntry({ source: 'Src', target: '  ' }), null);
+
+  const built = createGlossaryEntry({
+    source: '  Mana Potion  ',
+    target: '  Mikstura Many  ',
+    source_lang: 'English',
+    target_lang: 'auto',
+    case_sensitive: true,
+    is_regex: false,
+    notes: '   ',
+    omitEmptyNotes: true,
+  });
+  assert.ok(built);
+  assert.ok(built.id.startsWith('gloss-'));
+  assert.equal(built.source, 'Mana Potion');
+  assert.equal(built.target, 'Mikstura Many');
+  assert.equal(built.source_lang, 'en');
+  assert.equal(built.target_lang, '');
+  assert.equal(built.case_sensitive, true);
+  assert.equal(built.is_regex, false);
+  assert.equal(built.enabled, true);
+  assert.equal(built.notes, undefined);
+
+  const explicit = createGlossaryEntry({
+    id: 'custom-id',
+    source: 'HP',
+    target: 'PŻ',
+    enabled: false,
+    notes: '  stat  ',
+  });
+  assert.ok(explicit);
+  assert.equal(explicit.id, 'custom-id');
+  assert.equal(explicit.enabled, false);
+  assert.equal(explicit.notes, 'stat');
 });
 
