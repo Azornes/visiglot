@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '../types';
-import { cancelSpeech } from '../utils/speech.ts';
-import { createTtsAudioPlayer } from '../components/settings/engineTestHelpers.ts';
+import { cancelSpeech, createTtsAudioPlayer } from '../utils/speech.ts';
 
 export interface PlayableAudioLike {
   onended: unknown;

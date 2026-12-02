@@ -1,5 +1,6 @@
 import { stripDataUrlPrefix } from '../../utils/imageClipboard.ts';
 import { formatModelBytes } from '../../utils/modelCenter.ts';
+import { buildTtsAudioDataUrl } from '../../utils/speech.ts';
 import type { SttStopResult } from '../../utils/audioCaptureSession.ts';
 import type { AppSettings, OcrResultPayload, TtsAudioResult } from '../../types';
 
@@ -442,8 +443,7 @@ export async function executeSynthesizedTtsTest(params: {
       };
     }
 
-    const mime = res.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
-    const dataUrl = `data:${mime};base64,${res.audio_base64}`;
+    const dataUrl = buildTtsAudioDataUrl(res.audio_base64, res.format);
     const approxBytes = Math.floor((res.audio_base64.length * 3) / 4);
     const audioMeta = `${res.format.toUpperCase()} • ${res.sample_rate} Hz • ${formatModelBytes(approxBytes)}`;
 
@@ -483,22 +483,6 @@ export async function executeSynthesizedTtsTest(params: {
       },
     };
   }
-}
-
-export function createTtsAudioPlayer(
-  dataUrl: string,
-  tts: Partial<AppSettings['tts']> | undefined,
-  handlers: {
-    onEnded: () => void;
-    onError: (event: string | Event) => void;
-  }
-): HTMLAudioElement {
-  const audio = new Audio(dataUrl);
-  audio.volume = Math.max(0, Math.min(1, tts?.volume ?? 1.0));
-  audio.playbackRate = Math.max(0.25, Math.min(4.0, tts?.speed ?? 1.0));
-  audio.onended = () => handlers.onEnded();
-  audio.onerror = (event) => handlers.onError(event);
-  return audio;
 }
 
 export function buildSttStopFeedback(params: {
