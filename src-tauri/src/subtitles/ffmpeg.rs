@@ -1,5 +1,5 @@
+use crate::runtime_utils::{background_command, command_succeeds};
 use serde::{Deserialize, Serialize};
-use std::process::Command;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubtitleTrackInfo {
@@ -15,11 +15,7 @@ pub struct FfmpegExtractor;
 
 impl FfmpegExtractor {
     pub fn is_available() -> bool {
-        Command::new("ffmpeg")
-            .arg("-version")
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
+        command_succeeds("ffmpeg", &["-version"])
     }
 
     pub fn list_subtitle_tracks(video_path: &str) -> Result<Vec<SubtitleTrackInfo>, String> {
@@ -27,7 +23,7 @@ impl FfmpegExtractor {
             return Err("FFmpeg nie jest zainstalowany lub nie znajduje się w zmiennej środowiskowej PATH".to_string());
         }
 
-        let output = Command::new("ffprobe")
+        let output = background_command("ffprobe")
             .args([
                 "-v", "quiet",
                 "-print_format", "json",
@@ -89,7 +85,7 @@ impl FfmpegExtractor {
 
         // Fallback: parse ffmpeg -i stderr if ffprobe returned no tracks or failed
         if tracks.is_empty() {
-            let ffmpeg_out = Command::new("ffmpeg")
+            let ffmpeg_out = background_command("ffmpeg")
                 .args(["-i", video_path])
                 .output()
                 .map_err(|e| format!("Błąd uruchomienia ffmpeg: {}", e))?;
@@ -127,7 +123,7 @@ impl FfmpegExtractor {
         // 1. Fast path: Direct stream copy with video & audio decoding skipped (-vn -an -c:s copy).
         // For matching formats (e.g. ASS stream into .ass file, SRT into .srt), this extracts
         // raw packets in ~50ms instead of transcoding through the multi-gigabyte video container.
-        let copy_result = Command::new("ffmpeg")
+        let copy_result = background_command("ffmpeg")
             .args([
                 "-y",
                 "-i", video_path,
@@ -151,7 +147,7 @@ impl FfmpegExtractor {
 
         // 2. Fallback path: Standard subtitle extraction with -vn -an (skipping video & audio decode).
         // Used when transcoding between subtitle codecs is required.
-        let output = Command::new("ffmpeg")
+        let output = background_command("ffmpeg")
             .args([
                 "-y",
                 "-i", video_path,
