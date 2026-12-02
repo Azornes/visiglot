@@ -1,4 +1,5 @@
 import type { SearchableSelectGroup, SearchableSelectOption } from '../common/SearchableSelect.tsx';
+import { readLocalStorageBoolean, writeLocalStorageBoolean } from '../../utils/persistentStore.ts';
 
 export interface SelectedEnginePillItem {
   id: string;
@@ -34,22 +35,11 @@ export function resolveSelectedEnginePillItems(params: {
 }
 
 export function readHideUnreadyPref(storageKey: string, defaultValue = true): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return defaultValue;
-  try {
-    const stored = window.localStorage.getItem(storageKey);
-    return stored === null ? defaultValue : stored === 'true';
-  } catch {
-    return defaultValue;
-  }
+  return readLocalStorageBoolean(storageKey, defaultValue, 'boolean');
 }
 
 export function writeHideUnreadyPref(storageKey: string, value: boolean): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(storageKey, String(value));
-  } catch {
-    // Ignore storage quota/availability errors
-  }
+  writeLocalStorageBoolean(storageKey, value, 'boolean');
 }
 
 export function countHiddenSelectOptions(

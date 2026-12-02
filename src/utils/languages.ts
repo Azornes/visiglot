@@ -1,3 +1,5 @@
+import { readLocalStorageJson, writeLocalStorageJson } from './persistentStore.ts';
+
 export interface AppLanguage {
   code: string;
   name: string;
@@ -118,25 +120,17 @@ export function formatLanguagePairLabel(from: string, to: string): string {
 }
 
 export function loadLanguagePresets(): LanguagePreset[] {
-  try {
-    const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {}
+  const parsed = readLocalStorageJson<unknown>(PRESETS_STORAGE_KEY);
+  if (Array.isArray(parsed) && parsed.length > 0) {
+    return parsed as LanguagePreset[];
+  }
   return DEFAULT_LANGUAGE_PRESETS;
 }
 
 export function saveLanguagePresets(presets: LanguagePreset[]): void {
-  try {
-    localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('language-presets-updated', { detail: presets }));
-    }
-  } catch {}
+  if (writeLocalStorageJson(PRESETS_STORAGE_KEY, presets) && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('language-presets-updated', { detail: presets }));
+  }
 }
 
 const BCP47_LANG_MAP: Record<string, string> = {

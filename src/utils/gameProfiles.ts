@@ -1,4 +1,12 @@
 import type { AppSettings, GlossaryEntry } from '../types/index.ts';
+import {
+  readLocalStorageBoolean,
+  readLocalStorageJson,
+  readLocalStorageString,
+  writeLocalStorageBoolean,
+  writeLocalStorageJson,
+  writeLocalStorageString,
+} from './persistentStore.ts';
 
 export interface GameProfileRoiBounds {
   x: number;
@@ -184,72 +192,34 @@ export function sanitizeGameProfile(raw: unknown): GameSceneProfile | null {
 }
 
 export function loadGameProfiles(): GameSceneProfile[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return [...BUILTIN_GAME_PROFILES];
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [...BUILTIN_GAME_PROFILES];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...BUILTIN_GAME_PROFILES];
-    const custom = parsed
-      .map(sanitizeGameProfile)
-      .filter((p): p is GameSceneProfile => p !== null);
-    if (custom.length === 0) return [...BUILTIN_GAME_PROFILES];
-    return custom;
-  } catch {
-    return [...BUILTIN_GAME_PROFILES];
-  }
+  const parsed = readLocalStorageJson<unknown>(STORAGE_KEY);
+  if (!Array.isArray(parsed)) return [...BUILTIN_GAME_PROFILES];
+  const custom = parsed
+    .map(sanitizeGameProfile)
+    .filter((p): p is GameSceneProfile => p !== null);
+  return custom.length > 0 ? custom : [...BUILTIN_GAME_PROFILES];
 }
 
 export function saveGameProfiles(profiles: readonly GameSceneProfile[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+  if (writeLocalStorageJson(STORAGE_KEY, profiles) && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('visiglot-game-profiles-updated', { detail: profiles }));
-  } catch {
-    // Ignore storage quota errors gracefully
   }
 }
 
 export function loadActiveGameProfileId(): string | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
-  try {
-    return window.localStorage.getItem(ACTIVE_PROFILE_KEY) || null;
-  } catch {
-    return null;
-  }
+  return readLocalStorageString(ACTIVE_PROFILE_KEY) || null;
 }
 
 export function saveActiveGameProfileId(id: string | null): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    if (id) {
-      window.localStorage.setItem(ACTIVE_PROFILE_KEY, id);
-    } else {
-      window.localStorage.removeItem(ACTIVE_PROFILE_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
+  writeLocalStorageString(ACTIVE_PROFILE_KEY, id ? id : null);
 }
 
 export function loadAutoSwitchProfilesEnabled(): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
-  try {
-    return window.localStorage.getItem(AUTO_SWITCH_KEY) === '1';
-  } catch {
-    return false;
-  }
+  return readLocalStorageBoolean(AUTO_SWITCH_KEY, false, 'binary');
 }
 
 export function saveAutoSwitchProfilesEnabled(enabled: boolean): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(AUTO_SWITCH_KEY, enabled ? '1' : '0');
-  } catch {
-    // Ignore storage errors
-  }
+  writeLocalStorageBoolean(AUTO_SWITCH_KEY, enabled, 'binary');
 }
 
 export function createProfileFromSettings(
