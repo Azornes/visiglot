@@ -20,7 +20,8 @@ pub use trait_def::{
 
 use crate::config::OcrSettings;
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MultiOcrResult {
@@ -29,6 +30,67 @@ pub struct MultiOcrResult {
     pub text: String,
     pub error: Option<String>,
     pub duration_ms: u64,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedOcrAliasRulesRaw {
+    #[serde(default)]
+    ppocrv6_prefixes: Vec<String>,
+    #[serde(default)]
+    ppocrv6_tiers: HashMap<String, String>,
+    #[serde(default)]
+    default_ppocrv6_tier: String,
+    #[serde(default)]
+    aliases: HashMap<String, Vec<String>>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedCatalogOcrRulesSection {
+    #[serde(default)]
+    ocr_aliases: SharedOcrAliasRulesRaw,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+struct SharedCatalogOcrRulesRoot {
+    #[serde(default)]
+    rules: SharedCatalogOcrRulesSection,
+}
+
+struct CompiledOcrAliasRules {
+    ppocrv6_prefixes: Vec<String>,
+    ppocrv6_tiers: HashMap<String, String>,
+    default_ppocrv6_tier: String,
+    alias_to_canonical: HashMap<String, String>,
+}
+
+static OCR_ALIAS_RULES: OnceLock<CompiledOcrAliasRules> = OnceLock::new();
+
+fn shared_ocr_alias_rules() -> &'static CompiledOcrAliasRules {
+    OCR_ALIAS_RULES.get_or_init(|| {
+        let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../catalog.json"));
+        let parsed = serde_json::from_str::<SharedCatalogOcrRulesRoot>(raw)
+            .map(|root| root.rules.ocr_aliases)
+            .unwrap_or_default();
+        let mut alias_to_canonical = HashMap::new();
+        for (canonical, alias_list) in parsed.aliases {
+            alias_to_canonical.insert(canonical.clone(), canonical.clone());
+            for alias in alias_list {
+                alias_to_canonical.insert(alias, canonical.clone());
+            }
+        }
+        CompiledOcrAliasRules {
+            ppocrv6_prefixes: parsed.ppocrv6_prefixes,
+            ppocrv6_tiers: parsed.ppocrv6_tiers,
+            default_ppocrv6_tier: if parsed.default_ppocrv6_tier.is_empty() {
+                "small".to_string()
+            } else {
+                parsed.default_ppocrv6_tier
+            },
+            alias_to_canonical,
+        }
+    })
 }
 
 /// Kanonizuje aliasy identyfikatorów silników OCR do standardowych nazw:
@@ -41,35 +103,29 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
         .or_else(|| lower.strip_prefix("dynamic:"))
         .unwrap_or(&lower);
 
-    if clean.starts_with("pp_ocrv6:") || clean.starts_with("ppocrv6:") || clean.starts_with("pp_ocr:") {
-        let sub = clean.split(':').nth(1).unwrap_or("small");
-        let norm_tier = ocr_translator_sdk::normalize_ppocrv6_tier(sub);
-        return Cow::Owned(format!("pp_ocrv6:{}", norm_tier));
+    let rules = shared_ocr_alias_rules();
+    if rules
+        .ppocrv6_prefixes
+        .iter()
+        .any(|prefix| clean.starts_with(prefix))
+    {
+        let sub = clean.split(':').nth(1).unwrap_or("");
+        let norm_tier = rules
+            .ppocrv6_tiers
+            .get(sub)
+            .map(String::as_str)
+            .unwrap_or(&rules.default_ppocrv6_tier);
+        return Cow::Owned(format!("pp_ocrv6:{norm_tier}"));
     }
 
-    match clean {
-        "pp_ocrv6_tiny" => Cow::Borrowed("pp_ocrv6:tiny"),
-        "pp_ocrv6_small" => Cow::Borrowed("pp_ocrv6:small"),
-        "pp_ocrv6_medium" => Cow::Borrowed("pp_ocrv6:medium"),
-        "windows_ocr" | "windows_local" | "windows" => Cow::Borrowed("windows_ocr"),
-        "one_ocr" | "oneocr" | "windows_oneocr" | "windows_one_ocr" | "snipping_ocr" => Cow::Borrowed("one_ocr"),
-        "google_free" | "google_vision_free" => Cow::Borrowed("google_free"),
-        "tesseract" | "tesseract_ocr" => Cow::Borrowed("tesseract"),
-        "rapid_ocr" | "rapid" => Cow::Borrowed("rapid_ocr"),
-        "pp_ocrv6" | "ppocrv6" | "pp_ocr" => Cow::Borrowed("pp_ocrv6"),
-        "pp_doclayout" | "ppdoclayout" | "doclayout" => Cow::Borrowed("pp_doclayout"),
-        "baidu" | "baidu_ocr" => Cow::Borrowed("baidu"),
-        "capture2text" | "capture2text_ocr" => Cow::Borrowed("capture2text"),
-        "google_api" | "google_vision" | "google_vision_ocr" => Cow::Borrowed("google_vision_ocr"),
-        "mirage" | "mirage_ocr" | "cactus" | "cactus_mirage" => Cow::Borrowed("mirage_ocr"),
-        "ocr_space" | "ocrspace" => Cow::Borrowed("ocr_space"),
-        _ => {
-            if clean == trimmed {
-                Cow::Borrowed(trimmed)
-            } else {
-                Cow::Owned(clean.to_string())
-            }
-        }
+    if let Some(canonical) = rules.alias_to_canonical.get(clean) {
+        return Cow::Borrowed(canonical.as_str());
+    }
+
+    if clean == trimmed {
+        Cow::Borrowed(trimmed)
+    } else {
+        Cow::Owned(clean.to_string())
     }
 }
 
@@ -510,8 +566,21 @@ mod tests {
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:small"), "pp_ocrv6:small");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:medium"), "pp_ocrv6:medium");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:base"), "pp_ocrv6:medium");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6:server"), "pp_ocrv6:medium");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6_tiny"), "pp_ocrv6:tiny");
+        assert_eq!(canonicalize_ocr_id("pp_ocrv6_small"), "pp_ocrv6:small");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6_medium"), "pp_ocrv6:medium");
+        assert_eq!(canonicalize_ocr_id("ppocrv6"), "pp_ocrv6");
+        assert_eq!(canonicalize_ocr_id("pp_ocr"), "pp_ocrv6");
+        assert_eq!(canonicalize_ocr_id("pp_doclayout"), "pp_doclayout");
+        assert_eq!(canonicalize_ocr_id("ppdoclayout"), "pp_doclayout");
+        assert_eq!(canonicalize_ocr_id("doclayout"), "pp_doclayout");
+        assert_eq!(canonicalize_ocr_id("mirage"), "mirage_ocr");
+        assert_eq!(canonicalize_ocr_id("mirage_ocr"), "mirage_ocr");
+        assert_eq!(canonicalize_ocr_id("cactus"), "mirage_ocr");
+        assert_eq!(canonicalize_ocr_id("cactus_mirage"), "mirage_ocr");
+        assert_eq!(canonicalize_ocr_id("ocr_space"), "ocr_space");
+        assert_eq!(canonicalize_ocr_id("ocrspace"), "ocr_space");
 
         assert_eq!(canonicalize_ocr_id("custom_plugin"), "custom_plugin");
     }
