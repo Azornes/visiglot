@@ -1,6 +1,7 @@
 use crate::config::{SettingsManager, TranslationSettings};
-use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
-use abi_stable::std_types::RStr;
+use crate::plugins::get_native_plugin_manager;
+use crate::translation::trait_def::TranslationProvider;
+use crate::translation::NativePluginTranslator;
 use ocr_translator_sdk::{
     detect_legacy_grok_profile, resolve_browser_profile_dir, resolve_grok_profile_dir,
     GrokWebStatus,
@@ -82,41 +83,12 @@ fn build_missing_plugin_status(translation: &TranslationSettings) -> GrokWebStat
     }
 }
 
-async fn execute_grok_web_call(
-    config_json: String,
-    text: String,
-    from_lang: String,
-    to_lang: String,
-) -> Result<String, String> {
-    run_native_plugin_task(
-        "grok_web_translator".to_string(),
-        config_json,
-        "Nie znaleziono wtyczki Grok Web (grok_web_translator.dll)",
-        "Błąd zadania wtyczki Grok Web",
-        |mgr, id| mgr.create_translator(id),
-        |engine, cfg| engine.init(cfg),
-        move |engine| {
-            Ok(engine.translate(
-                RStr::from(text.as_str()),
-                RStr::from(from_lang.as_str()),
-                RStr::from(to_lang.as_str()),
-            ))
-        },
-    )
-    .await
-}
-
 async fn execute_grok_web_status_action(
     action: &str,
     config_json: String,
 ) -> Result<GrokWebStatus, String> {
-    let resp = execute_grok_web_call(
-        config_json,
-        action.to_string(),
-        "__ACTION__".to_string(),
-        String::new(),
-    )
-    .await?;
+    let provider = NativePluginTranslator::new("grok_web_translator", config_json);
+    let resp = provider.translate(action, "__ACTION__", "").await?;
     serde_json::from_str::<GrokWebStatus>(&resp)
         .map_err(|e| format!("Błąd parsowania statusu Grok Web: {}", e))
 }
@@ -150,7 +122,8 @@ pub async fn test_grok_web_translation(
 ) -> Result<String, String> {
     let settings = settings_state.get();
     let config_json = serde_json::to_string(&settings.translation).unwrap_or_default();
-    execute_grok_web_call(config_json, text, "auto".to_string(), to_lang).await
+    let provider = NativePluginTranslator::new("grok_web_translator", config_json);
+    provider.translate(&text, "auto", &to_lang).await
 }
 
 #[cfg(test)]
@@ -200,5 +173,15 @@ mod tests {
     fn grok_web_status_rejects_invalid_payload() {
         let res = serde_json::from_str::<GrokWebStatus>("not-json");
         assert!(res.is_err());
+    }
+
+    #[tokio::test]
+    async fn grok_web_provider_reports_missing_plugin_cleanly_when_unloaded() {
+        let provider = NativePluginTranslator::new("grok_web_translator", "{}");
+        if provider.is_available() {
+            return;
+        }
+        let err = provider.translate("hello", "en", "pl").await.unwrap_err();
+        assert!(err.contains("grok_web_translator"));
     }
 }

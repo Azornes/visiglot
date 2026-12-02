@@ -44,58 +44,39 @@ pub async fn translate_text_multi(
 ) -> Result<Vec<MultiTranslationResult>, String> {
     let app_settings = settings_state.get();
     let base_settings = app_settings.translation.clone();
-    let mut tasks = Vec::new();
+    let tasks = providers
+        .into_iter()
+        .map(|provider| {
+            let app_clone = app_settings.clone();
+            let mut settings = base_settings.clone();
+            settings.active_provider = provider.clone();
+            let text_clone = text.clone();
+            let from_clone = from_lang.clone();
+            let to_clone = to_lang.clone();
+            (provider, async move {
+                TranslationManager::translate_for_app(
+                    &app_clone,
+                    &settings,
+                    &text_clone,
+                    &from_clone,
+                    &to_clone,
+                    None,
+                )
+                .await
+            })
+        })
+        .collect();
 
-    for provider in providers {
-        let app_clone = app_settings.clone();
-        let mut settings = base_settings.clone();
-        settings.active_provider = provider.clone();
-        let text_clone = text.clone();
-        let from_clone = from_lang.clone();
-        let to_clone = to_lang.clone();
-
-        tasks.push(tokio::spawn(async move {
-            let start = std::time::Instant::now();
-            let res = TranslationManager::translate_for_app(
-                &app_clone,
-                &settings,
-                &text_clone,
-                &from_clone,
-                &to_clone,
-                None,
-            )
-            .await;
-            let elapsed = start.elapsed().as_millis() as u64;
-            match res {
-                Ok(translated) => MultiTranslationResult {
-                    provider,
-                    success: true,
-                    text: translated,
-                    error: None,
-                    duration_ms: elapsed,
-                },
-                Err(err) => {
-                    let normalized = super::normalize_engine_error(&provider, &err);
-                    MultiTranslationResult {
-                        provider,
-                        success: false,
-                        text: String::new(),
-                        error: Some(normalized),
-                        duration_ms: elapsed,
-                    }
-                },
-            }
-        }));
-    }
-
-    let mut results = Vec::new();
-    for task in tasks {
-        if let Ok(res) = task.await {
-            results.push(res);
-        }
-    }
-
-    Ok(results)
+    Ok(
+        super::run_multi_engine_tasks(tasks, |outcome| MultiTranslationResult {
+            provider: outcome.id,
+            success: outcome.success,
+            text: outcome.text,
+            error: outcome.error,
+            duration_ms: outcome.duration_ms,
+        })
+        .await,
+    )
 }
 
 #[tauri::command]
@@ -269,5 +250,28 @@ pub fn set_game_hud_click_through(app_handle: tauri::AppHandle, enabled: bool) -
         return Ok(enabled);
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multi_translation_result_round_trips_json() {
+        let ok = MultiTranslationResult {
+            provider: "GoogleFree".to_string(),
+            success: true,
+            text: "Cześć".to_string(),
+            error: None,
+            duration_ms: 12,
+        };
+        let json = serde_json::to_string(&ok).unwrap();
+        let parsed: MultiTranslationResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.provider, "GoogleFree");
+        assert!(parsed.success);
+        assert_eq!(parsed.text, "Cześć");
+        assert_eq!(parsed.error, None);
+        assert_eq!(parsed.duration_ms, 12);
+    }
 }
 
