@@ -18,6 +18,7 @@ import { writeTextToClipboard } from '../../shared-ui';
 import { CopyButton } from '../../shared-ui';
 import { speakText } from '../../utils/speech';
 import { upsertGlossaryEntry } from '../../utils/glossary';
+import { executeConfiguredTranslation } from '../../utils/translationTextPipeline';
 import type { AppSettings, DynamicExtensionInfo } from '../../types';
 import {
   getLanguageDisplayName,
@@ -66,12 +67,17 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       setIsLoading(true);
       setError(null);
       try {
-        const res = await api.translateText(
+        const res = await executeConfiguredTranslation({
           text,
-          settings.translation.source_language,
-          settings.translation.target_language,
-          providerName
-        );
+          sourceLang: settings.translation.source_language,
+          targetLang: settings.translation.target_language,
+          provider: providerName,
+          glossaryEnabled: Boolean(settings.translation.glossary_enabled),
+          glossaryEntries: settings.translation.glossary_entries,
+          cleanupEnabled: Boolean(settings.translation.cleanup_rules_enabled),
+          cleanupRules: settings.translation.cleanup_rules,
+          translateFn: api.translateText,
+        });
         setTranslatedText(res);
         if (settings.translation.results_to_clipboard) {
           void writeTextToClipboard(res);
@@ -86,6 +92,10 @@ export const QuickTranslatePopup: React.FC<QuickTranslatePopupProps> = ({ settin
       settings.translation.source_language,
       settings.translation.target_language,
       settings.translation.results_to_clipboard,
+      settings.translation.glossary_enabled,
+      settings.translation.glossary_entries,
+      settings.translation.cleanup_rules_enabled,
+      settings.translation.cleanup_rules,
     ]
   );
 

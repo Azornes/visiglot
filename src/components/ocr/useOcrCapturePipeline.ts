@@ -10,14 +10,11 @@ import { listen } from '@tauri-apps/api/event';
 import { api } from '../../api/tauri';
 import { translateLineSmart } from '../../services/smartLineFilter';
 import { soundEffects, readTextFromClipboard } from '../../shared-ui';
-import {
-  applyGlossaryPreProcess,
-  restoreGlossaryPlaceholders,
-} from '../../utils/glossary';
 import { computeCleanupRulesFingerprint } from '../../utils/textCleanupRules';
 import {
   prepareTextForTranslation,
   finalizeTranslatedText,
+  executeConfiguredTranslation,
 } from '../../utils/translationTextPipeline';
 import { createCompressedThumbnailDataUrl } from '../../utils/persistentStore';
 import {
@@ -439,10 +436,6 @@ export function useOcrCapturePipeline({
         }
 
         setLastTmHit(null);
-        const glossaryOpts = {
-          sourceLang: settings.translation.source_language,
-          targetLang: settings.translation.target_language,
-        };
         const extendedApi = api as unknown as {
           translateTextWithContext?: (
             inputText: string,
@@ -458,13 +451,6 @@ export function useOcrCapturePipeline({
           fallbackProviders,
           translateFn: async (candidateProvider) => {
             const isLlm = isLlmTranslatorProvider(candidateProvider);
-            const preProcessed =
-              useGlossary && !isLlm
-                ? applyGlossaryPreProcess(preparedSourceText, glossaryEntries, glossaryOpts)
-                : null;
-            const payloadText = preProcessed ? preProcessed.shieldedText : preparedSourceText;
-
-            let rawTranslated: string;
             const contextBlock =
               isLlm && rollingContextEnabled
                 ? rollingContextBuffer.buildPromptBlock(
@@ -474,34 +460,21 @@ export function useOcrCapturePipeline({
                   )
                 : '';
 
-            if (contextBlock && typeof extendedApi.translateTextWithContext === 'function') {
-              rawTranslated = await extendedApi.translateTextWithContext(
-                payloadText,
-                settings.translation.source_language,
-                settings.translation.target_language,
-                candidateProvider,
-                contextBlock
-              );
-            } else {
-              rawTranslated = await api.translateText(
-                payloadText,
-                settings.translation.source_language,
-                settings.translation.target_language,
-                candidateProvider
-              );
-            }
-
-            const restored = preProcessed
-              ? restoreGlossaryPlaceholders(rawTranslated, preProcessed.tokenMap)
-              : rawTranslated;
-
-            return finalizeTranslatedText(restored, {
+            return executeConfiguredTranslation({
+              text,
+              preparedText: preparedSourceText,
               sourceLang: settings.translation.source_language,
               targetLang: settings.translation.target_language,
+              provider: candidateProvider,
               glossaryEnabled: useGlossary,
               glossaryEntries,
               cleanupEnabled,
               cleanupRules,
+              isLlmProvider: isLlm,
+              translateFn: (payloadText, src, tgt, prov) =>
+                contextBlock && typeof extendedApi.translateTextWithContext === 'function'
+                  ? extendedApi.translateTextWithContext(payloadText, src, tgt, prov, contextBlock)
+                  : api.translateText(payloadText, src, tgt, prov),
             });
           },
         });

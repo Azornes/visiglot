@@ -33,8 +33,8 @@ import { solveBlockLayout } from '../../layoutSolver';
 import { downloadTextFile } from '../../utils/download';
 import { loadImageFilesFromPaths } from '../../utils/imageClipboard';
 import {
+  executeConfiguredTranslation,
   prepareTextForTranslation,
-  finalizeTranslatedText,
 } from '../../utils/translationTextPipeline';
 import {
   buildComicArchiveFilename,
@@ -345,29 +345,25 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
 
         const cleanupEnabled = Boolean(settings.translation.cleanup_rules_enabled);
         const cleanupRules = settings.translation.cleanup_rules;
-        const sourceForTranslation = prepareTextForTranslation(recognized, {
-          cleanupEnabled,
-          cleanupRules,
-        });
 
         let translated = '';
-        if (sourceForTranslation && settings.translation.active_provider !== 'Disabled') {
-          const rawTranslated = await api.translateText(
-            sourceForTranslation,
-            settings.translation.source_language,
-            settings.translation.target_language,
-            settings.translation.active_provider
-          );
-          translated = finalizeTranslatedText(rawTranslated, {
+        if (recognized && settings.translation.active_provider !== 'Disabled') {
+          translated = await executeConfiguredTranslation({
+            text: recognized,
             sourceLang: settings.translation.source_language,
             targetLang: settings.translation.target_language,
+            provider: settings.translation.active_provider,
             glossaryEnabled: Boolean(settings.translation.glossary_enabled),
             glossaryEntries: settings.translation.glossary_entries,
             cleanupEnabled,
             cleanupRules,
+            translateFn: api.translateText,
           });
         } else {
-          translated = sourceForTranslation;
+          translated = prepareTextForTranslation(recognized, {
+            cleanupEnabled,
+            cleanupRules,
+          });
         }
         if (abortRef.current) break;
 
