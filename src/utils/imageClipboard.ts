@@ -126,3 +126,22 @@ export function readImageFileAsDataUrl(file: Blob): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Reads a browser File/Blob into a Data URL string and resolves its natural pixel dimensions.
+ * Falls back to `width: 0, height: 0` if `Image` is unavailable or fails to decode dimensions.
+ */
+export async function readImageFileWithDimensions(
+  file: Blob
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const dataUrl = await readImageFileAsDataUrl(file);
+  if (typeof Image === 'undefined') {
+    return { dataUrl, width: 0, height: 0 };
+  }
+  return await new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ dataUrl, width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => resolve({ dataUrl, width: 0, height: 0 });
+    img.src = dataUrl;
+  });
+}
