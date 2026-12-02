@@ -761,9 +761,7 @@ pub(crate) fn build_audio_export_filter_with_config(
     options: AudioExportFilterOptions,
 ) -> String {
     let filter = if clips.is_empty() {
-        format!(
-            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={total_duration:.3},asetpts=PTS-STARTPTS[out]"
-        )
+        format_silence_filter(total_duration, "[out]")
     } else if audio_export_clips_overlap(clips) {
         build_audio_export_mix_filter(clips, total_duration, options)
     } else {
@@ -838,6 +836,27 @@ fn audio_clip_prepare_filters(
     }
 }
 
+fn format_silence_filter(duration_sec: f32, output_label: &str) -> String {
+    format!(
+        "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={duration_sec:.3},asetpts=PTS-STARTPTS{output_label}"
+    )
+}
+
+fn format_clip_source_filter(
+    clip: &AudioExportClip,
+    options: AudioExportFilterOptions,
+    pad_to_slot: bool,
+) -> String {
+    let pad = if pad_to_slot { "apad," } else { "" };
+    format!(
+        "amovie=filename={},aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,{}{}atrim=duration={:.3},asetpts=PTS-STARTPTS",
+        escape_ffmpeg_filter_path(&clip.audio_path),
+        audio_clip_prepare_filters(clip, options),
+        pad,
+        clip.slot_duration,
+    )
+}
+
 fn build_audio_export_concat_filter(
     clips: &[AudioExportClip],
     total_duration: f32,
@@ -852,19 +871,15 @@ fn build_audio_export_concat_filter(
         let gap_duration = (clip.start - cursor).max(0.0);
         if gap_duration > 0.001 {
             let label = format!("[gap{segment_index}]");
-            parts.push(format!(
-                "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={gap_duration:.3},asetpts=PTS-STARTPTS{label}"
-            ));
+            parts.push(format_silence_filter(gap_duration, &label));
             labels.push(label);
             segment_index += 1;
         }
 
         let label = format!("[clip{segment_index}]");
         parts.push(format!(
-            "amovie=filename={},aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,{}apad,atrim=duration={:.3},asetpts=PTS-STARTPTS{label}",
-            escape_ffmpeg_filter_path(&clip.audio_path),
-            audio_clip_prepare_filters(clip, options),
-            clip.slot_duration,
+            "{}{label}",
+            format_clip_source_filter(clip, options, true)
         ));
         labels.push(label);
         segment_index += 1;
@@ -874,9 +889,7 @@ fn build_audio_export_concat_filter(
     let tail_duration = (total_duration - cursor).max(0.0);
     if tail_duration > 0.001 {
         let label = format!("[tail{segment_index}]");
-        parts.push(format!(
-            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={tail_duration:.3},asetpts=PTS-STARTPTS{label}"
-        ));
+        parts.push(format_silence_filter(tail_duration, &label));
         labels.push(label);
     }
 
@@ -893,19 +906,12 @@ fn build_audio_export_mix_filter(
     total_duration: f32,
     options: AudioExportFilterOptions,
 ) -> String {
-    let mut parts = vec![format!(
-        "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration={total_duration:.3},asetpts=PTS-STARTPTS[base]"
-    )];
+    let mut parts = vec![format_silence_filter(total_duration, "[base]")];
     for (idx, clip) in clips.iter().enumerate() {
         let delay_ms = (clip.start * 1000.0).round().max(0.0) as u32;
         parts.push(format!(
-            "amovie=filename={},aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,{}atrim=duration={:.3},asetpts=PTS-STARTPTS,adelay={}|{}[a{}]",
-            escape_ffmpeg_filter_path(&clip.audio_path),
-            audio_clip_prepare_filters(clip, options),
-            clip.slot_duration,
-            delay_ms,
-            delay_ms,
-            idx
+            "{},adelay={delay_ms}|{delay_ms}[a{idx}]",
+            format_clip_source_filter(clip, options, false)
         ));
     }
 
@@ -1202,5 +1208,58 @@ mod tests {
         } else {
             assert_eq!(key, "//?/C:/Temp/Audio/Clip.WAV".replace("//?/", ""));
         }
+    }
+
+    #[test]
+    fn build_audio_export_filter_handles_empty_concat_and_overlapping_mix() {
+        let default_opts = AudioExportFilterOptions {
+            target_lufs: None,
+            max_speedup: None,
+            normalize_per_clip: false,
+            clip_fade_ms: 0,
+        };
+
+        assert_eq!(
+            build_audio_export_filter_with_config(&[], 2.5, default_opts),
+            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration=2.500,asetpts=PTS-STARTPTS[out]"
+        );
+
+        let concat_clips = [AudioExportClip {
+            audio_path: PathBuf::from(r"C:\tmp\a.wav"),
+            start: 0.5,
+            slot_duration: 1.0,
+            audio_duration: 0.8,
+        }];
+        let concat_filter = build_audio_export_filter_with_config(&concat_clips, 2.5, default_opts);
+        assert_eq!(
+            concat_filter,
+            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration=0.500,asetpts=PTS-STARTPTS[gap0];\
+amovie=filename=C\\\\:/tmp/a.wav,aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,apad,atrim=duration=1.000,asetpts=PTS-STARTPTS[clip1];\
+anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration=1.000,asetpts=PTS-STARTPTS[tail2];\
+[gap0][clip1][tail2]concat=n=3:v=0:a=1,atrim=duration=2.500,asetpts=PTS-STARTPTS[out]"
+        );
+
+        let mix_clips = [
+            AudioExportClip {
+                audio_path: PathBuf::from("one.wav"),
+                start: 0.0,
+                slot_duration: 1.5,
+                audio_duration: 1.5,
+            },
+            AudioExportClip {
+                audio_path: PathBuf::from("two.wav"),
+                start: 0.5,
+                slot_duration: 1.0,
+                audio_duration: 1.0,
+            },
+        ];
+        let mix_filter = build_audio_export_filter_with_config(&mix_clips, 3.0, default_opts);
+        assert_eq!(
+            mix_filter,
+            "anullsrc=channel_layout=mono:sample_rate=48000,atrim=duration=3.000,asetpts=PTS-STARTPTS[base];\
+amovie=filename=one.wav,aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,atrim=duration=1.500,asetpts=PTS-STARTPTS,adelay=0|0[a0];\
+amovie=filename=two.wav,aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,atrim=duration=1.000,asetpts=PTS-STARTPTS,adelay=500|500[a1];\
+[base][a0][a1]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,atrim=duration=3.000,alimiter=limit=0.95[out]"
+        );
     }
 }
