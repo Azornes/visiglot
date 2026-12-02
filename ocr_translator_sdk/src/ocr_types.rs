@@ -34,12 +34,12 @@ pub struct OcrStructuredResult {
     pub lines: Vec<DetectedLine>,
 }
 
-/// Konwertuje bufor RGBA8 na RGB8 z kompozycją kanału alfa na białym tle (`255, 255, 255`).
-pub fn rgba_to_rgb_white_bg_bytes(
+/// Waliduje wymiary oraz długość bufora RGBA8 i zwraca `(pixel_count, expected_bytes)`.
+pub fn validate_rgba_buffer(
     slice: &[u8],
     width: u32,
     height: u32,
-) -> Result<Vec<u8>, String> {
+) -> Result<(usize, usize), String> {
     let pixel_count = (width as usize)
         .checked_mul(height as usize)
         .ok_or_else(|| "Przepełnienie wymiarów obrazu".to_string())?;
@@ -53,6 +53,16 @@ pub fn rgba_to_rgb_white_bg_bytes(
             slice.len()
         ));
     }
+    Ok((pixel_count, expected_bytes))
+}
+
+/// Konwertuje bufor RGBA8 na RGB8 z kompozycją kanału alfa na białym tle (`255, 255, 255`).
+pub fn rgba_to_rgb_white_bg_bytes(
+    slice: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let (pixel_count, expected_bytes) = validate_rgba_buffer(slice, width, height)?;
 
     let mut rgb_vec = Vec::with_capacity(pixel_count * 3);
     for chunk in slice[..expected_bytes].chunks_exact(4) {
@@ -84,19 +94,7 @@ pub fn rgba_to_bgra(
     height: u32,
     composite_white: bool,
 ) -> Result<Vec<u8>, String> {
-    let pixel_count = (width as usize)
-        .checked_mul(height as usize)
-        .ok_or_else(|| "Przepełnienie wymiarów obrazu".to_string())?;
-    let expected_bytes = pixel_count
-        .checked_mul(4)
-        .ok_or_else(|| "Przepełnienie rozmiaru bufora RGBA".to_string())?;
-    if rgba.len() < expected_bytes {
-        return Err(format!(
-            "Niekompletny bufor RGBA: oczekiwano {} bajtów, otrzymano {}",
-            expected_bytes,
-            rgba.len()
-        ));
-    }
+    let (_pixel_count, expected_bytes) = validate_rgba_buffer(rgba, width, height)?;
 
     let mut bgra = Vec::with_capacity(expected_bytes);
     for chunk in rgba[..expected_bytes].chunks_exact(4) {
@@ -315,12 +313,35 @@ pub fn build_google_vision_annotate_payload(image_base64: &str) -> serde_json::V
     })
 }
 
+/// Waliduje surowy bufor `RGBA8` i buduje `image::RgbaImage`.
+#[cfg(feature = "image_core")]
+pub fn rgba_slice_to_rgba_image(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<image::RgbaImage, String> {
+    let (_pixel_count, expected_bytes) = validate_rgba_buffer(rgba, width, height)?;
+    image::RgbaImage::from_raw(width, height, rgba[..expected_bytes].to_vec())
+        .ok_or_else(|| "Niepoprawny bufor obrazu RGBA".to_string())
+}
+
+/// Konwertuje surowy bufor `RGBA8` na `image::RgbImage` z kompozycją alfa na białym tle.
+#[cfg(feature = "image_core")]
+pub fn rgba_to_rgb_image(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<image::RgbImage, String> {
+    let rgb_vec = rgba_to_rgb_white_bg_bytes(rgba, width, height)?;
+    image::RgbImage::from_raw(width, height, rgb_vec)
+        .ok_or_else(|| "Niepoprawny bufor obrazu RGB".to_string())
+}
+
 /// Koduje surowy bufor `RGBA8` jako obraz PNG w formacie Base64.
 #[cfg(feature = "image_png")]
 pub fn rgba_to_png_base64(rgba: &[u8], width: u32, height: u32) -> Result<String, String> {
     use base64::Engine as _;
-    let img_buf = image::RgbaImage::from_raw(width, height, rgba.to_vec())
-        .ok_or_else(|| "Niepoprawny bufor obrazu RGBA".to_string())?;
+    let img_buf = rgba_slice_to_rgba_image(rgba, width, height)?;
     let mut png_bytes = Vec::new();
     img_buf
         .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
@@ -453,6 +474,22 @@ mod tests {
         let b64 = rgba_to_png_base64(&rgba, 1, 1).unwrap();
         assert!(!b64.is_empty());
         assert!(rgba_to_png_base64(&[0u8; 2], 1, 1).is_err());
+    }
+
+    #[cfg(feature = "image_core")]
+    #[test]
+    fn test_validate_rgba_buffer_and_image_builders() {
+        assert!(validate_rgba_buffer(&[0u8; 3], 1, 1).is_err());
+        assert_eq!(validate_rgba_buffer(&[0u8; 10], 2, 1).unwrap(), (2, 8));
+        assert!(validate_rgba_buffer(&[], u32::MAX, u32::MAX).is_err());
+
+        let rgba = [10u8, 20, 30, 255, 0, 0, 0, 0, 99, 99];
+        let rgba_img = rgba_slice_to_rgba_image(&rgba, 2, 1).unwrap();
+        assert_eq!(rgba_img.dimensions(), (2, 1));
+        assert_eq!(rgba_img.get_pixel(0, 0).0, [10, 20, 30, 255]);
+
+        let rgb_img = rgba_to_rgb_image(&rgba, 2, 1).unwrap();
+        assert_eq!(rgb_img.get_pixel(1, 0).0, [255, 255, 255]);
     }
 
     #[test]

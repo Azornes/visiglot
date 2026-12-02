@@ -1,4 +1,4 @@
-use crate::{build_ocr_structured_json_from_quads, rgba_to_rgb_white_bg_bytes};
+use crate::{build_ocr_structured_json_from_quads, rgba_to_rgb_image};
 use rapidocr_core::{
     config::{ExecutionProvider, InferenceOptions, RapidOcrConfig},
     RapidOcr,
@@ -35,13 +35,6 @@ pub fn init_rapidocr_with_cpu_fallback(
         }
         Err(e) => Err(format!("{error_prefix}: {e:#}")),
     }
-}
-
-/// Converts a raw RGBA buffer into an `image::RgbImage` composited over a white background.
-pub fn rgba_to_rgb_image(rgba: &[u8], width: u32, height: u32) -> Result<image::RgbImage, String> {
-    let rgb_vec = rgba_to_rgb_white_bg_bytes(rgba, width, height)?;
-    image::RgbImage::from_raw(width, height, rgb_vec)
-        .ok_or_else(|| "Niepoprawny bufor obrazu RGB".to_string())
 }
 
 /// Runs `RapidOcr` inference on a pre-converted `RgbImage` and serializes lines/words to `OcrStructuredResult` JSON.

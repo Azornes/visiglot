@@ -35,7 +35,8 @@ pub use ocr_detection::{
 pub use ocr_types::{
     build_google_vision_annotate_payload, build_ocr_structured_json_from_quads,
     parse_google_vision_response, quad_points_to_rect, rgba_to_bgra, rgba_to_rgb_white_bg_bytes,
-    scale_norm1000_bbox, BlockKind, DetectedLine, DetectedWord, OcrStructuredResult,
+    scale_norm1000_bbox, validate_rgba_buffer, BlockKind, DetectedLine, DetectedWord,
+    OcrStructuredResult,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -48,6 +49,8 @@ pub struct HookProcessInfo {
     #[serde(default)]
     pub anticheat_name: Option<String>,
 }
+#[cfg(feature = "image_core")]
+pub use ocr_types::{rgba_slice_to_rgba_image, rgba_to_rgb_image};
 #[cfg(feature = "image_png")]
 pub use ocr_types::rgba_to_png_base64;
 #[cfg(feature = "vision_client")]
@@ -56,7 +59,7 @@ pub use ocr_types::{GoogleVisionCallError, GoogleVisionClient, GoogleVisionReque
 pub use ort_helper::commit_ort_session_with_dml_fallback;
 #[cfg(feature = "rapidocr_fallback")]
 pub use rapidocr_helper::{
-    build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback, rgba_to_rgb_image,
+    build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback,
     run_rapidocr_image_structured, run_rapidocr_structured,
 };
 
