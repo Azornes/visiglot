@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computePodiumLayout, MAX_VISIBLE_PODIUM_CARDS } from './podiumLayout.ts';
+import {
+  computePodiumLayout,
+  getPodiumCardBorderClass,
+  getPodiumRankBadgeClass,
+  getProvenanceBadgeClass,
+  MAX_VISIBLE_PODIUM_CARDS,
+  resolveHeadToHeadOpponentId,
+} from './podiumLayout.ts';
 
 test('enables scrollable viewport and stretches columns when both OCR and translators exceed 4 items', () => {
   const plan = computePodiumLayout(9, 17);
@@ -30,4 +37,26 @@ test('handles zero counts safely', () => {
   assert.equal(plan.ocrScrollable, false);
   assert.equal(plan.translatorScrollable, false);
   assert.equal(plan.shouldStretchColumns, false);
+});
+
+test('getPodiumRankBadgeClass and getPodiumCardBorderClass style podium ranks and active state', () => {
+  assert.match(getPodiumRankBadgeClass(0), /amber/);
+  assert.match(getPodiumRankBadgeClass(1), /slate/);
+  assert.match(getPodiumRankBadgeClass(2), /orange/);
+  assert.match(getPodiumRankBadgeClass(5), /--fg-dim/);
+
+  assert.equal(getPodiumCardBorderClass(true, 3), 'border-[var(--accent)]');
+  assert.equal(getPodiumCardBorderClass(false, 0), 'border-emerald-500/40');
+  assert.equal(getPodiumCardBorderClass(false, 2), 'border-[var(--border)]');
+});
+
+test('getProvenanceBadgeClass and resolveHeadToHeadOpponentId handle variants cleanly', () => {
+  assert.match(getProvenanceBadgeClass(true, 'user_pc_live'), /amber/);
+  assert.match(getProvenanceBadgeClass(false, 'user_pc_live'), /emerald/);
+  assert.match(getProvenanceBadgeClass(false, 'measured_baseline'), /sky/);
+
+  assert.equal(resolveHeadToHeadOpponentId(['a', 'b', 'c'], 'a'), 'b');
+  assert.equal(resolveHeadToHeadOpponentId(['a', 'b', 'c'], 'b'), 'a');
+  assert.equal(resolveHeadToHeadOpponentId(['only'], 'only'), 'only');
+  assert.equal(resolveHeadToHeadOpponentId([], 'a'), null);
 });

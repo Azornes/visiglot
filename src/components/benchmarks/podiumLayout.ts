@@ -36,3 +36,37 @@ export function computePodiumLayout(
     shouldStretchColumns,
   };
 }
+
+export function getPodiumRankBadgeClass(index: number): string {
+  if (index === 0) return 'bg-amber-500/20 text-amber-400';
+  if (index === 1) return 'bg-slate-400/20 text-slate-300';
+  if (index === 2) return 'bg-orange-500/20 text-orange-400';
+  return 'bg-[var(--panel)] text-[var(--fg-dim)]';
+}
+
+export function getPodiumCardBorderClass(isCurrent: boolean, index: number): string {
+  if (isCurrent) return 'border-[var(--accent)]';
+  if (index === 0) return 'border-emerald-500/40';
+  return 'border-[var(--border)]';
+}
+
+export function getProvenanceBadgeClass(
+  isSimulated: boolean,
+  provenanceKind?: string
+): string {
+  if (isSimulated) {
+    return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+  }
+  if (provenanceKind === 'user_pc_live') {
+    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+  }
+  return 'bg-sky-500/10 text-sky-300 border-sky-500/30';
+}
+
+export function resolveHeadToHeadOpponentId(
+  rankedIds: readonly string[],
+  engineId: string
+): string | null {
+  if (rankedIds.length === 0) return null;
+  return rankedIds.find((id) => id !== engineId) ?? engineId;
+}
