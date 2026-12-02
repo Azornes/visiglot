@@ -16,17 +16,8 @@ import { useTranslation } from '../../i18n';
 import type { MarketplacePluginItem, MarketplaceIndexResponse } from '../../types';
 import { EngineIcon } from '../common/EngineIcons';
 import { PluginCatalogFilterBar } from './PluginCatalogFilterBar';
-import {
-  computeFormatCounts,
-  computeMethodCounts,
-  isAnyCatalogFilterActive,
-  matchesPluginSearchFields,
-  resolveEffectiveFormatFilter,
-  resolveEffectiveMethodFilter,
-  type PluginCatalogCategoryFilter,
-  type PluginCatalogFormatFilter,
-  type PluginCatalogMethodFilter,
-} from './pluginCatalogFilters';
+import { usePluginCatalogFilters } from './hooks/usePluginCatalogFilters';
+import type { PluginExtraFilterOption } from './pluginCatalogFilters';
 
 export const DEFAULT_MARKETPLACE_REPO = 'https://raw.githubusercontent.com/visiglot/community-plugins/main/marketplace.json';
 
@@ -78,6 +69,23 @@ function getMarketplacePluginFormat(plugin: MarketplacePluginItem): 'native' | '
   return 'dynamic';
 }
 
+const MARKETPLACE_LANGUAGE_OPTIONS: readonly PluginExtraFilterOption<MarketplacePluginItem>[] = [
+  { id: 'pl', matches: (p) => { const l = getPluginLanguageTag(p)?.toLowerCase(); return l === 'polski' || l === 'universal'; } },
+  { id: 'en', matches: (p) => { const l = getPluginLanguageTag(p)?.toLowerCase(); return l === 'english' || l === 'universal'; } },
+  { id: 'ja', matches: (p) => { const l = getPluginLanguageTag(p)?.toLowerCase(); return l === 'japanese' || l === 'universal'; } },
+  { id: 'zh', matches: (p) => { const l = getPluginLanguageTag(p)?.toLowerCase(); return l === 'chinese' || l === 'universal'; } },
+  { id: 'de', matches: (p) => { const l = getPluginLanguageTag(p)?.toLowerCase(); return l === 'deutsch' || l === 'universal'; } },
+  { id: 'multi', matches: (p) => getPluginLanguageTag(p)?.toLowerCase() === 'universal' },
+];
+
+function getMarketplaceCategory(plugin: MarketplacePluginItem) {
+  if (plugin.category === 'ocr') return 'ocr';
+  if (plugin.category === 'translator') return 'translator';
+  if (plugin.category === 'speech' || plugin.category === 'stt') return 'speech';
+  if (plugin.category === 'tts') return 'tts';
+  return 'custom';
+}
+
 export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   onPluginInstalledOrUpdated,
   className = '',
@@ -86,17 +94,44 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<MarketplaceIndexResponse | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<PluginCatalogCategoryFilter>('all');
-  const [methodFilter, setMethodFilter] = useState<PluginCatalogMethodFilter>('all');
-  const [formatFilter, setFormatFilter] = useState<PluginCatalogFormatFilter>('all');
-  const [languageFilter, setLanguageFilter] = useState<string>('all');
-  const [onlyInstalled, setOnlyInstalled] = useState(false);
 
   const [customUrl, setCustomUrl] = useState('');
   const [isRepoModalOpen, setIsRepoModalOpen] = useState(false);
   const [repoInputUrl, setRepoInputUrl] = useState('');
   const [actionId, setActionId] = useState<string | null>(null);
+
+  const marketplaceItems = useMemo(() => data?.plugins || [], [data]);
+  const {
+    categoryFilter,
+    setCategoryFilter,
+    setFormatFilter,
+    setMethodFilter,
+    setExtraFilter: setLanguageFilter,
+    statusToggleActive: onlyInstalled,
+    setStatusToggleActive: setOnlyInstalled,
+    searchQuery,
+    setSearchQuery,
+    clearFilters: handleClearFilters,
+    categoryCounts: pluginCounts,
+    categoryFilteredItems: categoryFilteredPlugins,
+    methodCounts,
+    formatCounts,
+    extraCounts: languageCounts,
+    statusActiveCount: installedCount,
+    effectiveMethodFilter,
+    effectiveFormatFilter,
+    effectiveExtraFilter: effectiveLanguageFilter,
+    filteredItems: filteredPlugins,
+    isAnyFilterActive,
+  } = usePluginCatalogFilters({
+    items: marketplaceItems,
+    getCategory: getMarketplaceCategory,
+    getMethod: getMarketplacePluginMethod,
+    getFormat: getMarketplacePluginFormat,
+    getStatusActive: (p) => p.isInstalled,
+    getSearchFields: (p) => [p.name, p.description, p.author, p.id],
+    extraOptions: MARKETPLACE_LANGUAGE_OPTIONS,
+  });
 
   const loadMarketplace = useCallback(async (url?: string) => {
     setLoading(true);
@@ -143,138 +178,6 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       setActionId(null);
     }
   };
-
-  const pluginCounts = useMemo(() => {
-    const list = data?.plugins || [];
-    return {
-      total: list.length,
-      ocr: list.filter((p) => p.category === 'ocr').length,
-      translator: list.filter((p) => p.category === 'translator').length,
-      speech: list.filter((p) => p.category === 'speech' || p.category === 'stt').length,
-      tts: list.filter((p) => p.category === 'tts').length,
-      custom: list.filter((p) => !['ocr', 'translator', 'speech', 'stt', 'tts'].includes(p.category)).length,
-    };
-  }, [data]);
-
-  const categoryFilteredPlugins = useMemo(() => {
-    if (!data?.plugins) return [];
-    return data.plugins.filter((p) => {
-      if (categoryFilter === 'ocr') return p.category === 'ocr';
-      if (categoryFilter === 'translator') return p.category === 'translator';
-      if (categoryFilter === 'speech') return p.category === 'speech' || p.category === 'stt';
-      if (categoryFilter === 'tts') return p.category === 'tts';
-      if (categoryFilter === 'custom') return !['ocr', 'translator', 'speech', 'stt', 'tts'].includes(p.category);
-      return true;
-    });
-  }, [data, categoryFilter]);
-
-  const methodCounts = useMemo(
-    () => computeMethodCounts(categoryFilteredPlugins, getMarketplacePluginMethod),
-    [categoryFilteredPlugins]
-  );
-
-  const formatCounts = useMemo(
-    () => computeFormatCounts(categoryFilteredPlugins, getMarketplacePluginFormat),
-    [categoryFilteredPlugins]
-  );
-
-  const languageCounts = useMemo(() => {
-    const total = categoryFilteredPlugins.length;
-    const pl = categoryFilteredPlugins.filter((p) => {
-      const l = getPluginLanguageTag(p)?.toLowerCase();
-      return l === 'polski' || l === 'universal';
-    }).length;
-    const en = categoryFilteredPlugins.filter((p) => {
-      const l = getPluginLanguageTag(p)?.toLowerCase();
-      return l === 'english' || l === 'universal';
-    }).length;
-    const ja = categoryFilteredPlugins.filter((p) => {
-      const l = getPluginLanguageTag(p)?.toLowerCase();
-      return l === 'japanese' || l === 'universal';
-    }).length;
-    const zh = categoryFilteredPlugins.filter((p) => {
-      const l = getPluginLanguageTag(p)?.toLowerCase();
-      return l === 'chinese' || l === 'universal';
-    }).length;
-    const de = categoryFilteredPlugins.filter((p) => {
-      const l = getPluginLanguageTag(p)?.toLowerCase();
-      return l === 'deutsch' || l === 'universal';
-    }).length;
-    const multi = categoryFilteredPlugins.filter((p) => {
-      const l = getPluginLanguageTag(p)?.toLowerCase();
-      return l === 'universal';
-    }).length;
-    return { total, pl, en, ja, zh, de, multi };
-  }, [categoryFilteredPlugins]);
-
-  const installedCount = useMemo(() => {
-    return categoryFilteredPlugins.filter((p) => p.isInstalled).length;
-  }, [categoryFilteredPlugins]);
-
-  const effectiveMethodFilter = resolveEffectiveMethodFilter(methodFilter, methodCounts);
-  const effectiveFormatFilter = resolveEffectiveFormatFilter(formatFilter, formatCounts);
-  const effectiveLanguageFilter =
-    languageFilter !== 'all' &&
-    (languageCounts[languageFilter as keyof typeof languageCounts] ?? 0) === 0
-      ? 'all'
-      : languageFilter;
-
-  const filteredPlugins = useMemo(() => {
-    return categoryFilteredPlugins.filter((p) => {
-      // Format filter
-      if (effectiveFormatFilter === 'native' && getMarketplacePluginFormat(p) !== 'native') return false;
-      if (effectiveFormatFilter === 'dynamic' && getMarketplacePluginFormat(p) !== 'dynamic') return false;
-
-      // Method filter
-      if (effectiveMethodFilter !== 'all' && getMarketplacePluginMethod(p) !== effectiveMethodFilter) return false;
-
-      // Language filter
-      if (effectiveLanguageFilter !== 'all') {
-        const lang = getPluginLanguageTag(p)?.toLowerCase();
-        if (effectiveLanguageFilter === 'en' && lang !== 'english' && lang !== 'universal') return false;
-        if (effectiveLanguageFilter === 'pl' && lang !== 'polski' && lang !== 'universal') return false;
-        if (effectiveLanguageFilter === 'ja' && lang !== 'japanese' && lang !== 'universal') return false;
-        if (effectiveLanguageFilter === 'zh' && lang !== 'chinese' && lang !== 'universal') return false;
-        if (effectiveLanguageFilter === 'de' && lang !== 'deutsch' && lang !== 'universal') return false;
-        if (effectiveLanguageFilter === 'multi' && lang !== 'universal') return false;
-      }
-
-      // Installed toggle filter
-      if (onlyInstalled && !p.isInstalled) return false;
-
-      // Search query
-      return matchesPluginSearchFields(searchQuery, [p.name, p.description, p.author, p.id]);
-    });
-  }, [
-    categoryFilteredPlugins,
-    effectiveFormatFilter,
-    effectiveMethodFilter,
-    effectiveLanguageFilter,
-    onlyInstalled,
-    searchQuery,
-  ]);
-
-  const isAnyFilterActive = useMemo(
-    () =>
-      isAnyCatalogFilterActive({
-        categoryFilter,
-        methodFilter: effectiveMethodFilter,
-        formatFilter: effectiveFormatFilter,
-        extraActive: effectiveLanguageFilter !== 'all',
-        statusToggleActive: onlyInstalled,
-        searchQuery,
-      }),
-    [categoryFilter, effectiveMethodFilter, effectiveFormatFilter, effectiveLanguageFilter, onlyInstalled, searchQuery]
-  );
-
-  const handleClearFilters = useCallback(() => {
-    setCategoryFilter('all');
-    setMethodFilter('all');
-    setFormatFilter('all');
-    setLanguageFilter('all');
-    setOnlyInstalled(false);
-    setSearchQuery('');
-  }, []);
 
   const activeRepoUrl = customUrl.trim() || data?.url || DEFAULT_MARKETPLACE_REPO;
 
