@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
+pub(crate) mod download_stream;
 pub mod dynamic_extensions;
 pub mod gemini_api;
 pub mod llm_client;

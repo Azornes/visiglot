@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use futures_util::StreamExt;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
 use serde::Deserialize;
-use tokio::io::AsyncWriteExt;
 
 use std::future::Future;
+
+use crate::download_stream::{stream_response_to_part_and_commit, StreamTransferError};
 
 use super::native_inventory::{
     clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id, GgufDownloadSpec,
@@ -287,6 +287,16 @@ pub(crate) enum DownloadFailure {
     Error(String),
 }
 
+impl From<StreamTransferError> for DownloadFailure {
+    fn from(err: StreamTransferError) -> Self {
+        match err {
+            StreamTransferError::Cancelled => Self::Cancelled,
+            StreamTransferError::StreamOrPremature { message, .. }
+            | StreamTransferError::Fatal(message) => Self::Error(message),
+        }
+    }
+}
+
 pub(crate) fn repo_cache_folder_name(repo_id: &str) -> String {
     format!("models--{}", repo_id.trim().replace('/', "--"))
 }
@@ -518,66 +528,6 @@ struct StreamDownloadContext<'a> {
     jobs_map: &'a Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
 }
 
-pub(crate) async fn stream_http_response_to_part_file<F>(
-    resp: reqwest::Response,
-    final_path: &Path,
-    cancel: Option<&AtomicBool>,
-    label: &str,
-    mut on_progress: F,
-) -> Result<u64, DownloadFailure>
-where
-    F: FnMut(u64, Option<u64>),
-{
-    let known_total = resp.content_length();
-    let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-    let mut out_file = tokio::fs::File::create(&part_path).await.map_err(|e| {
-        DownloadFailure::Error(format!("Could not create {}: {e}", part_path.display()))
-    })?;
-    let mut stream = resp.bytes_stream();
-    let mut file_bytes = 0u64;
-
-    while let Some(chunk_res) = stream.next().await {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-            drop(out_file);
-            let _ = tokio::fs::remove_file(&part_path).await;
-            return Err(DownloadFailure::Cancelled);
-        }
-        let chunk = match chunk_res {
-            Ok(c) => c,
-            Err(e) => {
-                drop(out_file);
-                let _ = tokio::fs::remove_file(&part_path).await;
-                return Err(DownloadFailure::Error(format!(
-                    "Stream error while downloading {label}: {e}"
-                )));
-            }
-        };
-        if let Err(e) = out_file.write_all(&chunk).await {
-            drop(out_file);
-            let _ = tokio::fs::remove_file(&part_path).await;
-            return Err(DownloadFailure::Error(format!(
-                "Disk write error for {label}: {e}"
-            )));
-        }
-        file_bytes = file_bytes.saturating_add(chunk.len() as u64);
-        on_progress(file_bytes, known_total);
-    }
-
-    out_file.flush().await.map_err(|e| {
-        DownloadFailure::Error(format!("Failed to flush {}: {e}", part_path.display()))
-    })?;
-    drop(out_file);
-
-    if final_path.exists() {
-        let _ = tokio::fs::remove_file(final_path).await;
-    }
-    tokio::fs::rename(&part_path, final_path).await.map_err(|e| {
-        DownloadFailure::Error(format!("Failed to finalize {}: {e}", final_path.display()))
-    })?;
-
-    Ok(file_bytes)
-}
-
 async fn stream_http_file_with_progress(
     client: &reqwest::Client,
     url: &str,
@@ -599,7 +549,7 @@ async fn stream_http_file_with_progress(
     let known_total_override = ctx.total_bytes_override;
     let mut last_emit = Instant::now() - Duration::from_secs(1);
 
-    stream_http_response_to_part_file(resp, final_path, Some(ctx.cancel), ctx.label, |file_bytes, resp_len| {
+    stream_response_to_part_and_commit(resp, final_path, Some(ctx.cancel), ctx.label, |file_bytes, resp_len| {
         if last_emit.elapsed() >= Duration::from_millis(120) {
             last_emit = Instant::now();
             update_job_progress(
@@ -616,6 +566,7 @@ async fn stream_http_file_with_progress(
         }
     })
     .await
+    .map_err(Into::into)
 }
 
 async fn run_gguf_file_download(
@@ -862,5 +813,109 @@ mod tests {
             repo_cache_folder_name("Qwen/Qwen3-ASR-0.6B"),
             "models--Qwen--Qwen3-ASR-0.6B"
         );
+    }
+
+    async fn spawn_mock_http_server(
+        content_len: usize,
+        body: &'static [u8],
+        delay_after_first_chunk: Option<Duration>,
+    ) -> std::net::SocketAddr {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut req_buf = [0u8; 2048];
+            let mut total_read = 0usize;
+            while total_read < req_buf.len() {
+                let n = socket.read(&mut req_buf[total_read..]).await.unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                total_read += n;
+                if req_buf[..total_read].windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {content_len}\r\nConnection: close\r\n\r\n"
+            );
+            let _ = socket.write_all(header.as_bytes()).await;
+            let _ = socket.write_all(body).await;
+            let _ = socket.flush().await;
+            if let Some(delay) = delay_after_first_chunk {
+                tokio::time::sleep(delay).await;
+            }
+        });
+
+        addr
+    }
+
+    #[tokio::test]
+    async fn streams_http_response_to_part_and_commits_target() {
+        let payload = b"hello-gguf-stream-payload-1234567890";
+        let addr = spawn_mock_http_server(payload.len(), payload, None).await;
+
+        let dir = std::env::temp_dir().join(format!(
+            "visiglot_stream_ok_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let final_path = dir.join("model.bin");
+
+        let resp = reqwest::get(format!("http://{addr}/model.bin")).await.unwrap();
+        let mut updates = Vec::new();
+        let written = stream_response_to_part_and_commit(
+            resp,
+            &final_path,
+            None,
+            "model.bin",
+            |bytes, total| updates.push((bytes, total)),
+        )
+        .await
+        .expect("stream download should succeed");
+
+        assert_eq!(written, payload.len() as u64);
+        assert_eq!(std::fs::read(&final_path).unwrap(), payload);
+        assert!(!dir.join("model.bin.part").exists());
+        assert_eq!(
+            updates.last().copied(),
+            Some((payload.len() as u64, Some(payload.len() as u64)))
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cancels_stream_and_removes_part_file() {
+        let addr = spawn_mock_http_server(100, b"partial", Some(Duration::from_millis(50))).await;
+
+        let dir = std::env::temp_dir().join(format!(
+            "visiglot_stream_cancel_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let final_path = dir.join("cancelled.bin");
+
+        let cancel = AtomicBool::new(true);
+        let resp = reqwest::get(format!("http://{addr}/cancelled.bin")).await.unwrap();
+        let res = stream_response_to_part_and_commit(
+            resp,
+            &final_path,
+            Some(&cancel),
+            "cancelled.bin",
+            |_, _| {},
+        )
+        .await
+        .map_err(DownloadFailure::from);
+
+        assert!(matches!(res, Err(DownloadFailure::Cancelled)));
+        assert!(!final_path.exists());
+        assert!(!dir.join("cancelled.bin.part").exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

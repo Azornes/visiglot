@@ -1,5 +1,7 @@
 use super::types::ModelDownloadProgress;
-use futures_util::StreamExt;
+use crate::download_stream::{
+    format_error_chain, stream_response_to_part_file, StreamToPartOptions, StreamTransferError,
+};
 use std::path::Path;
 use tauri::{AppHandle, Emitter};
 
@@ -63,19 +65,6 @@ pub(crate) fn build_download_clients() -> Result<DownloadClients, String> {
 }
 
 use super::integrity::{compute_resume_offset, parse_content_range_total, resolve_part_path};
-
-pub(super) fn format_error_chain(err: &(dyn std::error::Error + 'static)) -> String {
-    let mut parts = vec![err.to_string()];
-    let mut current = err.source();
-    while let Some(cause) = current {
-        let msg = cause.to_string();
-        if !msg.is_empty() && !parts.iter().any(|existing| existing == &msg) {
-            parts.push(msg);
-        }
-        current = cause.source();
-    }
-    parts.join(" -> ")
-}
 
 pub(super) fn parse_retry_after_secs(header_val: &str) -> Option<u64> {
     header_val
@@ -207,21 +196,6 @@ async fn probe_remote_total_size(
     }
 }
 
-async fn open_part_file(part_path: &Path, append: bool) -> Result<tokio::fs::File, String> {
-    if append {
-        tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(part_path)
-            .await
-            .map_err(|e| format!("Błąd otwierania pliku tymczasowego {}: {}", part_path.display(), e))
-    } else {
-        tokio::fs::File::create(part_path)
-            .await
-            .map_err(|e| format!("Błąd tworzenia pliku tymczasowego {}: {}", part_path.display(), e))
-    }
-}
-
 async fn download_from_single_url(
     clients: &DownloadClients,
     url: &str,
@@ -231,8 +205,6 @@ async fn download_from_single_url(
     user_agent: &str,
     prefer_http1: bool,
 ) -> Result<u64, DownloadAttemptError> {
-    use tokio::io::AsyncWriteExt;
-
     let tmp_path = resolve_part_path(target_path);
     if let Some(parent) = target_path.parent()
         && !parent.as_os_str().is_empty()
@@ -300,7 +272,7 @@ async fn download_from_single_url(
         });
     }
 
-    let is_resumed = existing_size > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
+    let mut is_resumed = existing_size > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
     if existing_size > 0 && !is_resumed {
         existing_size = 0;
     }
@@ -318,10 +290,6 @@ async fn download_from_single_url(
         .unwrap_or(0);
 
     let mut downloaded_bytes: u64 = existing_size;
-    let mut file = open_part_file(&tmp_path, is_resumed)
-        .await
-        .map_err(DownloadAttemptError::FatalForUrl)?;
-
     let initial_pct = if total_bytes > 0 {
         (downloaded_bytes as f32 / total_bytes as f32) * 100.0
     } else {
@@ -329,121 +297,98 @@ async fn download_from_single_url(
     };
     emit_progress(meta, file_name, downloaded_bytes, total_bytes, initial_pct, "downloading", None);
 
-    let mut last_emit = std::time::Instant::now();
     let mut stream_reconnects = 0usize;
 
     loop {
-        let mut stream = resp.bytes_stream();
-        let mut stream_err: Option<String> = None;
+        let stream_opts = StreamToPartOptions {
+            label: url,
+            append: is_resumed,
+            initial_bytes: downloaded_bytes,
+            expected_total_bytes: (total_bytes > 0).then_some(total_bytes),
+            cancel: None,
+            remove_part_on_error: false,
+            progress_interval: Some(std::time::Duration::from_millis(100)),
+        };
 
-        while let Some(chunk_res) = stream.next().await {
-            match chunk_res {
-                Ok(chunk) => {
-                    file.write_all(&chunk).await.map_err(|e| {
-                        DownloadAttemptError::FatalForUrl(format!("Błąd zapisu do pliku: {}", e))
-                    })?;
-                    downloaded_bytes += chunk.len() as u64;
+        match stream_response_to_part_file(resp, &tmp_path, &stream_opts, |bytes, total_opt| {
+            let total = total_opt.unwrap_or(0);
+            let percent = if total > 0 {
+                (bytes as f32 / total as f32) * 100.0
+            } else {
+                0.0
+            };
+            emit_progress(meta, file_name, bytes, total, percent, "downloading", None);
+        })
+        .await
+        {
+            Ok(final_bytes) => {
+                downloaded_bytes = final_bytes;
+                break;
+            }
+            Err(StreamTransferError::Fatal(msg)) => {
+                return Err(DownloadAttemptError::FatalForUrl(msg));
+            }
+            Err(StreamTransferError::Cancelled) => {
+                return Err(DownloadAttemptError::FatalForUrl("Pobieranie anulowane".to_string()));
+            }
+            Err(StreamTransferError::StreamOrPremature { message, bytes_written }) => {
+                downloaded_bytes = bytes_written;
+                if stream_reconnects >= MAX_DOWNLOAD_RETRIES || downloaded_bytes == 0 {
+                    return Err(DownloadAttemptError::Retryable {
+                        message,
+                        retry_after_secs: None,
+                    });
+                }
 
-                    if last_emit.elapsed().as_millis() > 100
-                        || (total_bytes > 0 && downloaded_bytes >= total_bytes)
-                    {
-                        let percent = if total_bytes > 0 {
-                            (downloaded_bytes as f32 / total_bytes as f32) * 100.0
-                        } else {
-                            0.0
-                        };
-                        emit_progress(
-                            meta,
-                            file_name,
-                            downloaded_bytes,
-                            total_bytes,
-                            percent,
-                            "downloading",
-                            None,
-                        );
-                        last_emit = std::time::Instant::now();
+                stream_reconnects += 1;
+                log::warn!(
+                    "{} — wznawianie od bajtu {} (próba {}/{})",
+                    message,
+                    downloaded_bytes,
+                    stream_reconnects,
+                    MAX_DOWNLOAD_RETRIES
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(DOWNLOAD_RETRY_DELAY_MS)).await;
+
+                let reconnect_client = if stream_reconnects == MAX_DOWNLOAD_RETRIES {
+                    &clients.http1
+                } else {
+                    client
+                };
+                let reconnect_resp =
+                    send_download_get(reconnect_client, url, user_agent, downloaded_bytes).await?;
+                let reconnect_status = reconnect_resp.status();
+                if !reconnect_status.is_success() {
+                    return Err(DownloadAttemptError::Retryable {
+                        message: format!("Błąd wznowienia pobierania z {}: HTTP {}", url, reconnect_status),
+                        retry_after_secs: None,
+                    });
+                }
+
+                if reconnect_status == reqwest::StatusCode::PARTIAL_CONTENT {
+                    is_resumed = true;
+                    if total_bytes == 0 {
+                        total_bytes = reconnect_resp
+                            .headers()
+                            .get(reqwest::header::CONTENT_RANGE)
+                            .and_then(|v| v.to_str().ok())
+                            .and_then(parse_content_range_total)
+                            .or_else(|| {
+                                reconnect_resp
+                                    .content_length()
+                                    .map(|len| downloaded_bytes.saturating_add(len))
+                            })
+                            .unwrap_or(0);
                     }
+                } else {
+                    is_resumed = false;
+                    downloaded_bytes = 0;
+                    total_bytes = reconnect_resp.content_length().unwrap_or(0);
                 }
-                Err(e) => {
-                    stream_err = Some(format!(
-                        "Błąd strumienia pobierania dla {}: {}",
-                        url,
-                        format_error_chain(&e)
-                    ));
-                    break;
-                }
+                resp = reconnect_resp;
             }
         }
-
-        if stream_err.is_none() && total_bytes > 0 && downloaded_bytes < total_bytes {
-            stream_err = Some(format!(
-                "Połączenie zostało przerwane przedwcześnie ({} / {} B)",
-                downloaded_bytes, total_bytes
-            ));
-        }
-
-        let Some(err_msg) = stream_err else {
-            break;
-        };
-
-        let _ = file.flush().await;
-        if stream_reconnects >= MAX_DOWNLOAD_RETRIES || downloaded_bytes == 0 {
-            return Err(DownloadAttemptError::Retryable {
-                message: err_msg,
-                retry_after_secs: None,
-            });
-        }
-
-        stream_reconnects += 1;
-        log::warn!(
-            "{} — wznawianie od bajtu {} (próba {}/{})",
-            err_msg,
-            downloaded_bytes,
-            stream_reconnects,
-            MAX_DOWNLOAD_RETRIES
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(DOWNLOAD_RETRY_DELAY_MS)).await;
-
-        let reconnect_client = if stream_reconnects == MAX_DOWNLOAD_RETRIES {
-            &clients.http1
-        } else {
-            client
-        };
-        let reconnect_resp = send_download_get(reconnect_client, url, user_agent, downloaded_bytes).await?;
-        let reconnect_status = reconnect_resp.status();
-        if !reconnect_status.is_success() {
-            return Err(DownloadAttemptError::Retryable {
-                message: format!("Błąd wznowienia pobierania z {}: HTTP {}", url, reconnect_status),
-                retry_after_secs: None,
-            });
-        }
-
-        if reconnect_status == reqwest::StatusCode::PARTIAL_CONTENT {
-            if total_bytes == 0 {
-                total_bytes = reconnect_resp
-                    .headers()
-                    .get(reqwest::header::CONTENT_RANGE)
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(parse_content_range_total)
-                    .or_else(|| reconnect_resp.content_length().map(|len| downloaded_bytes.saturating_add(len)))
-                    .unwrap_or(0);
-            }
-        } else {
-            // Serwer nie honoruje Range — otwórz plik od początku, aby nie zduplikować danych
-            drop(file);
-            file = open_part_file(&tmp_path, false)
-                .await
-                .map_err(DownloadAttemptError::FatalForUrl)?;
-            downloaded_bytes = 0;
-            total_bytes = reconnect_resp.content_length().unwrap_or(0);
-        }
-        resp = reconnect_resp;
     }
-
-    file.flush().await.map_err(|e| {
-        DownloadAttemptError::FatalForUrl(format!("Błąd flushowania pliku: {}", e))
-    })?;
-    drop(file);
 
     let expected_sha256 = super::integrity::read_sidecar_sha256(target_path);
     if expected_sha256.is_some() {
