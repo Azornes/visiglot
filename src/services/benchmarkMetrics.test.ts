@@ -9,6 +9,7 @@ import {
   cleanOcrTextVisiglot,
   hasUiIconContamination,
   matchOcrLinesToBlocks,
+  evaluateOcrScene,
   evaluateOcrSceneBlocks,
   resolveSceneOcrLang,
   computeOcrCoverageAdjustedScore,
@@ -569,6 +570,18 @@ test('evaluateOcrSceneBlocks scores boxed OCR lines and falls back to plain-text
     () => 99
   );
   assert.deepEqual(emptyPlainEval.map((e) => e.accuracy), [0, 0]);
+
+  const fullScene = evaluateOcrScene(
+    blocks,
+    {
+      recognizedText: 'Start Game',
+      lines: [{ text: 'Start Game', x: 12, y: 12, width: 96, height: 26 }],
+    },
+    () => 0
+  );
+  assert.ok(fullScene.matchReport !== null);
+  assert.equal(fullScene.blockEvaluations[0].match?.recognizedText, 'Start Game');
+  assert.equal(fullScene.blockEvaluations[1].match, null);
 });
 
 

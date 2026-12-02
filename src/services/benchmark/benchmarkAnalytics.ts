@@ -812,6 +812,38 @@ export function buildLanguageDomainHeatmapWithContext(
   return { mode: 'ocr', columns, rows };
 }
 
+function summarizeHeadToHeadDiff(
+  type: 'translator' | 'ocr',
+  profA: { id: string; name: string },
+  profB: { id: string; name: string },
+  items: HeadToHeadDiffItem[]
+): HeadToHeadDiffReport {
+  items.sort((x, y) => Math.abs(y.deltaAB) - Math.abs(x.deltaAB));
+  const aWinsCount = items.filter((i) => i.deltaAB > 1.5).length;
+  const bWinsCount = items.filter((i) => i.deltaAB < -1.5).length;
+  const tiesCount = items.length - aWinsCount - bWinsCount;
+  const avgDeltaAB =
+    items.length > 0
+      ? Number((items.reduce((s, i) => s + i.deltaAB, 0) / items.length).toFixed(1))
+      : 0;
+
+  return {
+    type,
+    engineAId: profA.id,
+    engineAName: profA.name,
+    engineBId: profB.id,
+    engineBName: profB.name,
+    comparedCount: items.length,
+    aWinsCount,
+    bWinsCount,
+    tiesCount,
+    avgDeltaAB,
+    topAWins: items.filter((i) => i.deltaAB > 1.5).slice(0, 4),
+    topBWins: items.filter((i) => i.deltaAB < -1.5).slice(0, 4),
+    allItems: items,
+  };
+}
+
 export function buildHeadToHeadDiffReportWithContext(
   ctx: BenchmarkAnalyticsContext,
   type: 'ocr' | 'translator',
@@ -852,30 +884,7 @@ export function buildHeadToHeadDiffReportWithContext(
       });
     }
 
-    items.sort((x, y) => Math.abs(y.deltaAB) - Math.abs(x.deltaAB));
-    const aWinsCount = items.filter((i) => i.deltaAB > 1.5).length;
-    const bWinsCount = items.filter((i) => i.deltaAB < -1.5).length;
-    const tiesCount = items.length - aWinsCount - bWinsCount;
-    const avgDeltaAB =
-      items.length > 0
-        ? Number((items.reduce((s, i) => s + i.deltaAB, 0) / items.length).toFixed(1))
-        : 0;
-
-    return {
-      type: 'translator',
-      engineAId: profA.id,
-      engineAName: profA.name,
-      engineBId: profB.id,
-      engineBName: profB.name,
-      comparedCount: items.length,
-      aWinsCount,
-      bWinsCount,
-      tiesCount,
-      avgDeltaAB,
-      topAWins: items.filter((i) => i.deltaAB > 1.5).slice(0, 4),
-      topBWins: items.filter((i) => i.deltaAB < -1.5).slice(0, 4),
-      allItems: items,
-    };
+    return summarizeHeadToHeadDiff('translator', profA, profB, items);
   }
 
   const profA = ctx.ocrBenchmarks.find((o) => o.id === engineAId);
@@ -924,28 +933,5 @@ export function buildHeadToHeadDiffReportWithContext(
     });
   }
 
-  items.sort((x, y) => Math.abs(y.deltaAB) - Math.abs(x.deltaAB));
-  const aWinsCount = items.filter((i) => i.deltaAB > 1.5).length;
-  const bWinsCount = items.filter((i) => i.deltaAB < -1.5).length;
-  const tiesCount = items.length - aWinsCount - bWinsCount;
-  const avgDeltaAB =
-    items.length > 0
-      ? Number((items.reduce((s, i) => s + i.deltaAB, 0) / items.length).toFixed(1))
-      : 0;
-
-  return {
-    type: 'ocr',
-    engineAId: profA.id,
-    engineAName: profA.name,
-    engineBId: profB.id,
-    engineBName: profB.name,
-    comparedCount: items.length,
-    aWinsCount,
-    bWinsCount,
-    tiesCount,
-    avgDeltaAB,
-    topAWins: items.filter((i) => i.deltaAB > 1.5).slice(0, 4),
-    topBWins: items.filter((i) => i.deltaAB < -1.5).slice(0, 4),
-    allItems: items,
-  };
+  return summarizeHeadToHeadDiff('ocr', profA, profB, items);
 }

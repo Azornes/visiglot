@@ -249,4 +249,19 @@ test('buildEngineDrilldownReport, buildLanguageDomainHeatmap, and buildHeadToHea
     assert.ok(diff.comparedCount > 0);
     assert.equal(diff.aWinsCount + diff.bWinsCount + diff.tiesCount, diff.comparedCount);
   }
+
+  const twoOcrEngines = OCR_ENGINE_BENCHMARKS.filter(
+    (o) => o.tested && o.role !== 'layout_detector'
+  );
+  if (twoOcrEngines.length >= 2) {
+    const ocrDiff = buildHeadToHeadDiffReport(
+      'ocr',
+      twoOcrEngines[0].id,
+      twoOcrEngines[1].id
+    );
+    assert.ok(ocrDiff);
+    assert.equal(ocrDiff.type, 'ocr');
+    assert.ok(ocrDiff.comparedCount > 0);
+    assert.equal(ocrDiff.aWinsCount + ocrDiff.bWinsCount + ocrDiff.tiesCount, ocrDiff.comparedCount);
+  }
 });

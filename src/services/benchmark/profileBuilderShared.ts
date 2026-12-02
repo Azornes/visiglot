@@ -104,6 +104,37 @@ export function resolveUntestedEngineMeta(
   };
 }
 
+export function buildBaseUntestedEngineFields(
+  untested: ReturnType<typeof resolveUntestedEngineMeta>,
+  warmP50Ms = 0
+) {
+  return {
+    tested: false as const,
+    failedOnUserPc: untested.testedOnUserPc,
+    testedAt: untested.testedAt,
+    testedInEnvironment: untested.testedInEnvironment,
+    provenanceKind: untested.provenanceKind,
+    provenanceLabel: untested.provenanceLabel,
+    isSimulated: false as const,
+    datasetVersion: untested.datasetVersion,
+    pendingReason: untested.pendingReason,
+    errorCategory: untested.errorCategory,
+    errorClassification: untested.errorClassification,
+    avgLatencyMs: 0,
+    p95LatencyMs: 0,
+    p99LatencyMs: 0,
+    warmP50Ms,
+    warmP95Ms: 0,
+    coldStartMs: null,
+    hasColdStartOutlier: false,
+    overallScore: 0,
+    tailLatencyRatio: 1,
+    isTailUnstable: false,
+    tailSeverityLabel: 'Stabilny (1×)',
+    scoreAttribution: null,
+  };
+}
+
 export function resolveMeasuredLatencyStats(params: {
   durations: readonly number[];
   p99Samples?: readonly number[];
