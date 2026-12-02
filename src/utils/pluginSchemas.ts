@@ -1,4 +1,10 @@
-import type { AppSettings, PluginDescriptor, PluginConfigField } from '../types';
+import type {
+  AppSettings,
+  ModelStatus,
+  PluginCapabilityInfo,
+  PluginConfigField,
+  PluginDescriptor,
+} from '../types';
 import i18n from '../i18n/index.ts';
 import { downloadTextFile } from '../shared-ui/utils/download.ts';
 
@@ -1272,6 +1278,65 @@ export function resolvePluginModelId(
     return String(getPluginFieldValue(pluginId, 'model', settings) || 'cohere-transcribe-03-2026');
   }
   return req.modelId;
+}
+
+export interface ResolvedPluginModelState {
+  cleanId: string;
+  descriptor: PluginDescriptor;
+  requirement: PluginCapabilityInfo['modelRequirement'] | undefined;
+  modelId: string;
+  statusKey: string;
+  status: ModelStatus | null | undefined;
+  isModelMissing: boolean;
+  isDownloading: boolean;
+}
+
+/**
+ * Resolves descriptor, concrete modelId, status key, and missing/downloading flags
+ * for a plugin or active engine in one shared place.
+ */
+export function resolvePluginModelState(params: {
+  pluginId: string;
+  formData: AppSettings;
+  kind?: 'ocr' | 'translator' | 'speech' | 'tts';
+  alreadyNormalized?: boolean;
+  dynamicSchema?: PluginConfigField[];
+  modelStatuses?: Record<string, ModelStatus | null>;
+  modelDownloading?: Record<string, boolean>;
+}): ResolvedPluginModelState {
+  const {
+    pluginId,
+    formData,
+    kind,
+    alreadyNormalized = false,
+    dynamicSchema,
+    modelStatuses,
+    modelDownloading,
+  } = params;
+
+  const cleanId = alreadyNormalized ? pluginId : normalizePluginId(pluginId, kind);
+  const descriptor = getPluginDescriptor(cleanId, dynamicSchema);
+  const requirement = descriptor.capabilities?.modelRequirement;
+  const modelId = requirement ? resolvePluginModelId(cleanId, descriptor, formData) : '';
+  const statusKey = requirement ? `${requirement.engine}:${modelId}` : '';
+  const status = requirement && modelStatuses ? modelStatuses[statusKey] : undefined;
+  const isModelMissing = Boolean(
+    requirement &&
+      status &&
+      (!status.installed || (requirement.isBinaryTool && !status.has_binary))
+  );
+  const isDownloading = Boolean(requirement && modelDownloading && modelDownloading[statusKey]);
+
+  return {
+    cleanId,
+    descriptor,
+    requirement,
+    modelId,
+    statusKey,
+    status,
+    isModelMissing,
+    isDownloading,
+  };
 }
 
 /**

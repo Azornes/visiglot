@@ -8,6 +8,7 @@ import {
   getPluginFieldValue,
   setPluginFieldValue,
   resolvePluginModelId,
+  resolvePluginModelState,
   getOcrModelConfig,
   exportPluginConfigs,
   parsePluginConfigsBackup,
@@ -363,5 +364,61 @@ test('normalizePluginId maps legacy speech provider names to canonical descripto
   const groqDesc = getPluginDescriptor('GroqWhisper');
   assert.ok(groqDesc.schema.length > 0);
   assert.equal(groqDesc.schema[0]?.id, 'api_key');
+});
+
+test('resolvePluginModelState resolves statusKey, missing model, missing binary tool, and downloading state', () => {
+  const missingPp = resolvePluginModelState({
+    pluginId: 'pp_ocrv6',
+    formData: baseSettings,
+    modelStatuses: {
+      'pp_ocrv6:small': {
+        engine: 'pp_ocrv6',
+        model_id: 'small',
+        installed: false,
+        destination_dir: 'models/pp_ocrv6',
+        files: [],
+        total_size_bytes: 0,
+        has_binary: true,
+      },
+    },
+    modelDownloading: {
+      'pp_ocrv6:small': true,
+    },
+  });
+  assert.equal(missingPp.cleanId, 'pp_ocrv6');
+  assert.equal(missingPp.modelId, 'small');
+  assert.equal(missingPp.statusKey, 'pp_ocrv6:small');
+  assert.equal(missingPp.isModelMissing, true);
+  assert.equal(missingPp.isDownloading, true);
+
+  const missingTessBinary = resolvePluginModelState({
+    pluginId: 'tesseract',
+    formData: baseSettings,
+    modelStatuses: {
+      'tesseract_ocr:tesseract': {
+        engine: 'tesseract_ocr',
+        model_id: 'tesseract',
+        installed: true,
+        destination_dir: 'models/tesseract',
+        files: [],
+        total_size_bytes: 0,
+        has_binary: false,
+      },
+    },
+  });
+  assert.equal(missingTessBinary.cleanId, 'tesseract_ocr');
+  assert.equal(missingTessBinary.statusKey, 'tesseract_ocr:tesseract');
+  assert.equal(missingTessBinary.isModelMissing, true);
+  assert.equal(missingTessBinary.isDownloading, false);
+
+  const dynTranslator = resolvePluginModelState({
+    pluginId: 'baidu',
+    kind: 'translator',
+    alreadyNormalized: true,
+    formData: baseSettings,
+  });
+  assert.equal(dynTranslator.cleanId, 'baidu');
+  assert.equal(dynTranslator.statusKey, '');
+  assert.equal(dynTranslator.isModelMissing, false);
 });
 

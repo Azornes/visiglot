@@ -60,11 +60,10 @@ const VISIGLOT_APP_VERSION =
     : '3.1.0';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
-  getPluginDescriptor,
   getPluginDisplayMeta,
   setPluginFieldValue,
   resetPluginConfig,
-  resolvePluginModelId,
+  resolvePluginModelState,
 } from '../../utils/pluginSchemas';
 import type { BackupExportOptions, BackupFeedbackState } from './tabs/GeneralSettingsTab';
 import { SettingsQuickSearch } from './SettingsQuickSearch';
@@ -978,11 +977,17 @@ export const SettingsView = memo(({
     rendererFooter?: React.ReactNode;
     cardFooter?: React.ReactNode;
   }) => {
-    const desc = getPluginDescriptor(cleanId, dynamicSchema);
+    const {
+      descriptor: desc,
+      requirement: req,
+      statusKey,
+    } = resolvePluginModelState({
+      pluginId: cleanId,
+      formData,
+      alreadyNormalized: true,
+      dynamicSchema,
+    });
     const displayMeta = getPluginDisplayMeta(cleanId, titleName);
-    const req = desc.capabilities?.modelRequirement;
-    const resolvedModelId = resolvePluginModelId(cleanId, desc, formData);
-    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
     const hasConfig = desc.schema.length > 0 || Boolean(req);
     const handleResetDefaults = () => {
       const reset = resetPluginConfig(cleanId, formData, desc.schema);

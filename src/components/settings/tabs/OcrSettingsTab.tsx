@@ -14,7 +14,7 @@ import { canonicalizeOcrId } from '../../../utils/engineCategories';
 import {
   getPluginDescriptor,
   normalizePluginId,
-  resolvePluginModelId,
+  resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
 import { OcrTestSection } from '../EngineTestSections';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
@@ -178,20 +178,19 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
       </SettingSection>
 
       {(() => {
-        const ocrActiveEngineId = normalizePluginId(formData.ocr.active_engine || 'windows_ocr');
-        const ocrActiveDesc = getPluginDescriptor(ocrActiveEngineId);
-        const ocrActiveReq = ocrActiveDesc.capabilities?.modelRequirement;
-        const ocrActiveModelId = ocrActiveReq
-          ? resolvePluginModelId(ocrActiveEngineId, ocrActiveDesc, formData)
-          : '';
-        const ocrActiveStatusKey = ocrActiveReq ? `${ocrActiveReq.engine}:${ocrActiveModelId}` : '';
-        const ocrActiveModelStatus = ocrActiveReq ? modelStatuses[ocrActiveStatusKey] : undefined;
-        const isOcrModelMissing = Boolean(
-          ocrActiveReq &&
-            ocrActiveModelStatus &&
-            (!ocrActiveModelStatus.installed || (ocrActiveReq.isBinaryTool && !ocrActiveModelStatus.has_binary))
-        );
-        const isOcrModelDownloading = Boolean(ocrActiveReq && modelDownloading[ocrActiveStatusKey]);
+        const {
+          cleanId: ocrActiveEngineId,
+          descriptor: ocrActiveDesc,
+          requirement: ocrActiveReq,
+          modelId: ocrActiveModelId,
+          isModelMissing: isOcrModelMissing,
+          isDownloading: isOcrModelDownloading,
+        } = resolvePluginModelState({
+          pluginId: formData.ocr.active_engine || 'windows_ocr',
+          formData,
+          modelStatuses,
+          modelDownloading,
+        });
 
         return (
           <OcrTestSection
