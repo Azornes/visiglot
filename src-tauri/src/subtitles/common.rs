@@ -1,6 +1,15 @@
 use std::path::Path;
 use std::str;
 
+/// Reads and decodes a subtitle file from disk, then passes the text to `parser`.
+pub fn parse_subtitle_file_with<T, P: AsRef<Path>>(
+    path: P,
+    parser: fn(&str) -> Result<T, String>,
+) -> Result<T, String> {
+    let content = load_subtitle_file(path)?;
+    parser(&content)
+}
+
 /// Reads a subtitle file from disk and decodes UTF-8/BOM or legacy encodings to UTF-8.
 pub fn load_subtitle_file<P: AsRef<Path>>(path: P) -> Result<String, String> {
     let raw_bytes = std::fs::read(path).map_err(|e| format!("Cannot read file: {e}"))?;
@@ -40,8 +49,8 @@ pub fn parse_timestamp_to_ms(time_str: &str) -> u64 {
     if timestamp.components.len() != 3 || timestamp.fraction.is_none() {
         return 0;
     }
-    let (h, m, s, ms) = crate::time_utils::parse_export_time(time_str);
-    ((h as u64) * 3600 + (m as u64) * 60 + (s as u64)) * 1000 + (ms as u64)
+    let (h, m, s, ms) = crate::time_utils::parse_export_time_parts(&timestamp);
+    crate::time_utils::hms_ms_to_total_ms(h, m, s, ms)
 }
 
 #[cfg(test)]
@@ -83,5 +92,7 @@ mod tests {
         assert_eq!(parse_timestamp_to_ms("1:02:03.50"), 3723500);
         assert_eq!(parse_timestamp_to_ms("0:01:20.50"), 80500);
         assert_eq!(parse_timestamp_to_ms("0:00:01.05"), 1050);
+        assert_eq!(parse_timestamp_to_ms("01:02.500"), 0);
+        assert_eq!(parse_timestamp_to_ms("00:01:02"), 0);
     }
 }

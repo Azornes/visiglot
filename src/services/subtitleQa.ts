@@ -657,6 +657,8 @@ export function shiftSubtitleTimings(
       ...entry,
       start_ms: nextStart,
       end_ms: nextEnd,
+      start_time: formatSubtitleTimestampMs(nextStart, entry.start_time),
+      end_time: formatSubtitleTimestampMs(nextEnd, entry.end_time),
     };
   });
 

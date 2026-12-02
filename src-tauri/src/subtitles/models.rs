@@ -192,7 +192,7 @@ impl SubtitleEntry {
     }
 
     pub fn display_text(&self, use_translated: bool) -> &str {
-        if use_translated && self.is_translated && !self.translated_text.is_empty() {
+        if use_translated && self.is_translated && !self.translated_text.trim().is_empty() {
             &self.translated_text
         } else {
             &self.original_text

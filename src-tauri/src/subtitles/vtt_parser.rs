@@ -1,6 +1,6 @@
-use super::common::{load_subtitle_file, normalize_subtitle_newlines, parse_timestamp_to_ms};
+use super::common::{normalize_subtitle_newlines, parse_subtitle_file_with};
 use super::models::SubtitleEntry;
-use crate::time_utils::format_vtt_export_time;
+use crate::time_utils::{format_export_time, format_hms_ms, hms_ms_to_total_ms, parse_validated_hms_ms};
 use regex::Regex;
 use std::fs;
 use std::path::Path;
@@ -9,8 +9,7 @@ pub struct VttParser;
 
 impl VttParser {
     pub fn parse_file<P: AsRef<Path>>(path: P) -> Result<Vec<SubtitleEntry>, String> {
-        let content = load_subtitle_file(path)?;
-        Self::parse_str(&content)
+        parse_subtitle_file_with(path, Self::parse_str)
     }
 
     pub fn parse_str(content: &str) -> Result<Vec<SubtitleEntry>, String> {
@@ -38,11 +37,11 @@ impl VttParser {
             let Some((raw_start, raw_end)) = lines[timing_index].split_once("-->") else {
                 continue;
             };
-            let Some(start) = normalize_vtt_timestamp(raw_start) else {
+            let Some((start, start_ms)) = parse_vtt_timestamp(raw_start) else {
                 continue;
             };
             let end_token = raw_end.split_whitespace().next().unwrap_or_default();
-            let Some(end) = normalize_vtt_timestamp(end_token) else {
+            let Some((end, end_ms)) = parse_vtt_timestamp(end_token) else {
                 continue;
             };
 
@@ -52,8 +51,6 @@ impl VttParser {
                 continue;
             }
 
-            let start_ms = parse_timestamp_to_ms(&start);
-            let end_ms = parse_timestamp_to_ms(&end);
             let mut entry = SubtitleEntry::new(
                 entries.len() + 1,
                 start,
@@ -88,8 +85,8 @@ impl VttParser {
             out.push_str(&format!(
                 "{}\n{} --> {}\n{}\n\n",
                 idx + 1,
-                format_vtt_export_time(&entry.start_time),
-                format_vtt_export_time(&entry.end_time),
+                format_export_time(&entry.start_time, '.'),
+                format_export_time(&entry.end_time, '.'),
                 cue_text
             ));
         }
@@ -97,9 +94,12 @@ impl VttParser {
     }
 }
 
-fn normalize_vtt_timestamp(value: &str) -> Option<String> {
-    let (hours, minutes, seconds, millis) = crate::time_utils::parse_validated_hms_ms(value)?;
-    Some(format!("{hours:02}:{minutes:02}:{seconds:02}.{millis:03}"))
+fn parse_vtt_timestamp(value: &str) -> Option<(String, u64)> {
+    let (hours, minutes, seconds, millis) = parse_validated_hms_ms(value)?;
+    Some((
+        format_hms_ms(hours, minutes, seconds, millis, '.'),
+        hms_ms_to_total_ms(hours, minutes, seconds, millis),
+    ))
 }
 
 fn clean_vtt_text(value: &str) -> (Option<String>, String) {

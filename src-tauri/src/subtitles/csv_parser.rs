@@ -56,11 +56,7 @@ impl CsvParser {
         )?;
 
         for entry in entries {
-            let active_text = if use_translated && entry.is_translated && !entry.translated_text.trim().is_empty() {
-                entry.translated_text.as_str()
-            } else {
-                entry.original_text.as_str()
-            };
+            let active_text = entry.display_text(use_translated);
             let idx = entry.index.to_string();
             let dur = entry
                 .audio_duration
