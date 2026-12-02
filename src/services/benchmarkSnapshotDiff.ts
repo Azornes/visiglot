@@ -1,5 +1,5 @@
 import {
-  buildSnapshotSummariesFromStore,
+  buildSnapshotProfilesFromStore,
   OCR_ENGINE_BENCHMARKS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   type OcrEngineBenchmarkProfile,
@@ -284,52 +284,8 @@ export function parseSnapshotJsonToEnhancedRows(
         {}) as UserMeasuredBenchmarksStore['visualBlockTranslations'],
     };
 
-    const summaries = buildSnapshotSummariesFromStore(store);
-    const ocrById = new Map(OCR_ENGINE_BENCHMARKS.map((e) => [e.id, e]));
-    const trById = new Map(TRANSLATOR_ENGINE_BENCHMARKS.map((e) => [e.id, e]));
-
-    const rows: EnhancedSnapshotEngineRow[] = summaries.map((s) => {
-      const cat = s.kind === 'ocr' ? ocrById.get(s.id)?.category : trById.get(s.id)?.category;
-      const cost = estimateEngineCost({
-        engineId: s.id,
-        kind: s.kind,
-        qualityScore: s.overallScore,
-        category: cat,
-      });
-      const rawOcrRec = s.kind === 'ocr' ? store.ocr[s.id] : undefined;
-      let ghostingPct: number | null = null;
-      if (s.kind === 'ocr') {
-        const rawScenes = rawOcrRec?.scenes;
-        const sceneList: Array<{ ghostingRiskPct?: number }> = Array.isArray(rawScenes)
-          ? (rawScenes as Array<{ ghostingRiskPct?: number }>)
-          : rawScenes && typeof rawScenes === 'object'
-            ? (Object.values(rawScenes) as Array<{ ghostingRiskPct?: number }>)
-            : [];
-        const ghostValues = sceneList
-          .map((sc) => sc?.ghostingRiskPct)
-          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-        if (ghostValues.length > 0) {
-          ghostingPct = round1(ghostValues.reduce((acc, v) => acc + v, 0) / ghostValues.length);
-        } else {
-          ghostingPct = estimateOcrGhostingPct(ocrById.get(s.id));
-        }
-      }
-
-      return {
-        id: s.id,
-        name: s.name,
-        kind: s.kind,
-        tested: s.tested,
-        overallScore: round1(s.overallScore),
-        qualityScore: round1(s.qualityScore),
-        warmP50Ms: Math.round(s.warmP50Ms),
-        p99Ms: Math.round(s.p99Ms),
-        ghostingRiskPct: ghostingPct,
-        costUnitUsd: round2(s.kind === 'ocr' ? cost.usdPer1kFrames : cost.usdPer1MChars),
-        valueScore: cost.valueScore,
-        category: cat,
-      };
-    });
+    const { ocrProfiles, translatorProfiles } = buildSnapshotProfilesFromStore(store);
+    const rows = buildEnhancedSnapshotRowsFromProfiles(ocrProfiles, translatorProfiles);
 
     return {
       label: fallbackLabel,
@@ -597,6 +553,14 @@ export interface BuildBenchmarkMarkdownReportParams {
   e2eSummary?: EnhancedMarkdownReportParams['e2eSummary'];
   audioSummary?: EnhancedMarkdownReportParams['audioSummary'];
   diffReport?: DetailedSnapshotDiffReport | null;
+}
+
+export function formatBenchmarkHardwareLabel(hardwareInfo: {
+  os: string;
+  arch: string;
+  cpuCores?: number | null;
+}): string {
+  return `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'}T`;
 }
 
 /**

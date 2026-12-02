@@ -24,6 +24,7 @@ import {
   buildBenchmarkMarkdownReport,
   buildEnhancedSnapshotRowsFromProfiles,
   computeDetailedSnapshotDiff,
+  formatBenchmarkHardwareLabel,
   parseSnapshotJsonToEnhancedRows,
   serializeEnhancedSnapshotJson,
   type DetailedSnapshotDiffReport,
@@ -143,7 +144,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
   }, [diffReport, kindFilter, statusFilter]);
 
   const markdownReport = useMemo(() => {
-    const hardwareLabel = `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'}T`;
+    const hardwareLabel = formatBenchmarkHardwareLabel(hardwareInfo);
 
     return buildBenchmarkMarkdownReport({
       schemaVersion: BENCHMARK_SCHEMA_VERSION,
