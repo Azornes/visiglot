@@ -3,9 +3,9 @@ use crate::ocr::tool_detection::{
     find_capture2text_exe, find_tesseract_exe, to_clean_abs_path,
 };
 use super::types::{
-    calculate_tool_size, check_file_info, resolve_cactus_paths,
-    resolve_engine_models_dir, resolve_opus_pair, CactusModelSpec, ModelFileInfo, ModelStatus,
-    MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
+    calculate_tool_size, check_file_info, resolve_cactus_paths, resolve_engine_models_dir,
+    resolve_opus_pair, resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier,
+    CactusModelSpec, ModelFileInfo, ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -79,16 +79,7 @@ pub(super) fn check_model_status_impl(
 
     match canonical.as_str() {
         "piper" | "piper_tts" => {
-            let voice = if model_id.trim().is_empty() {
-                let s = settings_manager.get();
-                if s.tts.piper_voice.is_empty() {
-                    "pl_PL-gosia-medium".to_string()
-                } else {
-                    s.tts.piper_voice
-                }
-            } else {
-                model_id.trim().to_string()
-            };
+            let voice = resolve_piper_voice(&model_id, settings_manager);
 
             let onnx_name = format!("{}.onnx", voice);
             let json_name = format!("{}.onnx.json", voice);
@@ -112,16 +103,7 @@ pub(super) fn check_model_status_impl(
             })
         }
         "pocket" | "pocket_tts" => {
-            let tier = if model_id.trim().is_empty() {
-                let s = settings_manager.get();
-                if s.tts.pocket_tier.is_empty() {
-                    "18.2m".to_string()
-                } else {
-                    s.tts.pocket_tier
-                }
-            } else {
-                model_id.trim().to_string()
-            };
+            let tier = resolve_pocket_tier(&model_id, settings_manager);
             let f_weights = check_file_info(&dir.join("tts_b6369a24.safetensors"));
             let f_tok_model = check_file_info(&dir.join("tokenizer.model"));
             let f_tok_json = check_file_info(&dir.join("tokenizer.json"));
@@ -157,16 +139,7 @@ pub(super) fn check_model_status_impl(
             Ok(build_ppocr_status(engine, resolved_id, &dir, f_det, f_rec, f_dict))
         }
         "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
-            let raw_tier = if model_id.trim().is_empty() {
-                let s = settings_manager.get();
-                if s.ocr.pp_ocrv6_tier.is_empty() {
-                    "small".to_string()
-                } else {
-                    s.ocr.pp_ocrv6_tier
-                }
-            } else {
-                model_id.trim().to_string()
-            };
+            let raw_tier = resolve_ppocr_tier(&model_id, settings_manager);
             let assets = ocr_translator_sdk::ppocrv6_asset_names(&raw_tier);
 
             // Sprawdzamy konwencję RapidOCR (PP-OCRv6_det_{tier}.onnx) lub Paddle (ppocrv6_{tier}_det.onnx)

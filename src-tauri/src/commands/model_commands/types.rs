@@ -304,6 +304,43 @@ pub fn resolve_opus_pair(model_id: &str, settings_manager: &SettingsManager) -> 
     "pl-en".to_string()
 }
 
+fn resolve_configured_model_id(
+    model_id: &str,
+    settings_manager: &SettingsManager,
+    default_value: &str,
+    configured: impl FnOnce(&crate::config::AppSettings) -> &str,
+) -> String {
+    let trimmed = model_id.trim();
+    if !trimmed.is_empty() {
+        return trimmed.to_string();
+    }
+    let s = settings_manager.get();
+    let cfg = configured(&s);
+    if cfg.is_empty() {
+        default_value.to_string()
+    } else {
+        cfg.to_string()
+    }
+}
+
+pub(super) fn resolve_piper_voice(model_id: &str, settings_manager: &SettingsManager) -> String {
+    resolve_configured_model_id(model_id, settings_manager, "pl_PL-gosia-medium", |s| {
+        &s.tts.piper_voice
+    })
+}
+
+pub(super) fn resolve_pocket_tier(model_id: &str, settings_manager: &SettingsManager) -> String {
+    resolve_configured_model_id(model_id, settings_manager, "18.2m", |s| {
+        &s.tts.pocket_tier
+    })
+}
+
+pub(super) fn resolve_ppocr_tier(model_id: &str, settings_manager: &SettingsManager) -> String {
+    resolve_configured_model_id(model_id, settings_manager, "small", |s| {
+        &s.ocr.pp_ocrv6_tier
+    })
+}
+
 pub(super) struct CactusModelSpec {
     pub(super) model_id: &'static str,
     pub(super) default_cact_file: &'static str,

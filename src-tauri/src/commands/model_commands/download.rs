@@ -11,9 +11,9 @@ use super::downloader::{
 use super::integrity::verify_file_sha256;
 use super::status::check_model_status_impl;
 use super::types::{
-    parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir,
-    resolve_opus_pair, sync_ocr_exe_path_in_settings, CactusModelSpec, ModelStatus,
-    MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
+    parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair,
+    resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier, sync_ocr_exe_path_in_settings,
+    CactusModelSpec, ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -183,16 +183,7 @@ pub(super) async fn download_model_impl(
 
     let (resolved_id, final_status): (String, ModelStatus) = match canonical.as_str() {
         "piper" | "piper_tts" => {
-            let voice = if model_id.trim().is_empty() {
-                let s = settings_manager.get();
-                if s.tts.piper_voice.is_empty() {
-                    "pl_PL-gosia-medium".to_string()
-                } else {
-                    s.tts.piper_voice
-                }
-            } else {
-                model_id.trim().to_string()
-            };
+            let voice = resolve_piper_voice(&model_id, settings_manager);
 
             let (lang, locale, voice_name, quality) = parse_piper_voice_id(&voice);
 
@@ -249,12 +240,7 @@ pub(super) async fn download_model_impl(
             (voice, status)
         }
         "pocket" | "pocket_tts" => {
-            let tier = if model_id.trim().is_empty() {
-                let s = settings_manager.get();
-                if s.tts.pocket_tier.is_empty() { "18.2m".to_string() } else { s.tts.pocket_tier }
-            } else {
-                model_id.trim().to_string()
-            };
+            let tier = resolve_pocket_tier(&model_id, settings_manager);
             let target_path = dir.join("tts_b6369a24.safetensors");
             let tokenizer_path = dir.join("tokenizer.model");
             let voice_path = dir.join("embeddings").join("alba.safetensors");
@@ -278,12 +264,7 @@ pub(super) async fn download_model_impl(
             ("ppocrv6-small".to_string(), status)
         }
         "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
-            let raw_tier = if model_id.trim().is_empty() {
-                let s = settings_manager.get();
-                if s.ocr.pp_ocrv6_tier.is_empty() { "small".to_string() } else { s.ocr.pp_ocrv6_tier }
-            } else {
-                model_id.trim().to_string()
-            };
+            let raw_tier = resolve_ppocr_tier(&model_id, settings_manager);
             let assets = ocr_translator_sdk::ppocrv6_asset_names(&raw_tier);
             let tier = assets.tier;
             let (target_det, target_rec) =

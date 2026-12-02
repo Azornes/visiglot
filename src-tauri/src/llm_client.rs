@@ -6,6 +6,16 @@ pub use ocr_translator_sdk::protocols::{
     normalize_model_name, normalize_openai_base_url, DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MODEL,
 };
 
+#[derive(Debug)]
+pub(crate) enum HttpJsonError {
+    Request(reqwest::Error),
+    HttpStatus {
+        status: reqwest::StatusCode,
+        body: String,
+    },
+    JsonParse(reqwest::Error),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenAiHttpError {
     ClientBuild(String),
@@ -15,6 +25,31 @@ pub enum OpenAiHttpError {
         body: String,
     },
     JsonParse(String),
+}
+
+impl From<HttpJsonError> for OpenAiHttpError {
+    fn from(err: HttpJsonError) -> Self {
+        match err {
+            HttpJsonError::Request(e) => Self::Network(e.to_string()),
+            HttpJsonError::HttpStatus { status, body } => Self::HttpStatus { status, body },
+            HttpJsonError::JsonParse(e) => Self::JsonParse(e.to_string()),
+        }
+    }
+}
+
+/// Sends a prebuilt `reqwest::RequestBuilder`, validates HTTP success status, and deserializes JSON.
+pub(crate) async fn send_json_request<T: DeserializeOwned>(
+    req: reqwest::RequestBuilder,
+) -> Result<T, HttpJsonError> {
+    let resp = req.send().await.map_err(HttpJsonError::Request)?;
+
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        return Err(HttpJsonError::HttpStatus { status, body });
+    }
+
+    resp.json::<T>().await.map_err(HttpJsonError::JsonParse)
 }
 
 /// Returns true if the normalized OpenAI-compatible URL targets a local loopback host.
@@ -47,20 +82,7 @@ pub fn apply_bearer_auth(
 pub async fn execute_openai_json<T: DeserializeOwned>(
     req: reqwest::RequestBuilder,
 ) -> Result<T, OpenAiHttpError> {
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| OpenAiHttpError::Network(e.to_string()))?;
-
-    let status = resp.status();
-    if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
-        return Err(OpenAiHttpError::HttpStatus { status, body });
-    }
-
-    resp.json::<T>()
-        .await
-        .map_err(|e| OpenAiHttpError::JsonParse(e.to_string()))
+    send_json_request(req).await.map_err(OpenAiHttpError::from)
 }
 
 /// Sends a GET request to an OpenAI-compatible endpoint (e.g. `"/models"`).
@@ -156,5 +178,20 @@ mod tests {
         });
         assert_eq!(extract_chat_completion_content(&body), Some("Działa"));
         assert_eq!(extract_chat_completion_content(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn maps_shared_http_json_status_error_to_openai_http_error() {
+        let converted = OpenAiHttpError::from(HttpJsonError::HttpStatus {
+            status: reqwest::StatusCode::TOO_MANY_REQUESTS,
+            body: "rate limit".to_string(),
+        });
+        assert_eq!(
+            converted,
+            OpenAiHttpError::HttpStatus {
+                status: reqwest::StatusCode::TOO_MANY_REQUESTS,
+                body: "rate limit".to_string(),
+            }
+        );
     }
 }
