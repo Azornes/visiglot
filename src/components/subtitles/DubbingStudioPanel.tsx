@@ -53,6 +53,7 @@ import {
 import { collectBatchAudioGroups } from '../../services/batchAlignment';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
 import { computeWordDiff } from '../../utils/wordDiff';
+import { getActiveDubbingText } from '../../utils/dubbingSettings';
 import { DubbingTimingAssistantModal } from './DubbingTimingAssistantModal';
 import { DubbingQualityReviewModal } from './DubbingQualityReviewModal';
 import { DubbingAssetsModal } from './DubbingAssetsModal';
@@ -262,11 +263,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
 
   const selectedWordDiff = useMemo(() => {
     if (!selectedEntry?.transcribed_text?.trim()) return null;
-    const expected = (
-      selectedEntry.is_translated && selectedEntry.translated_text.trim()
-        ? selectedEntry.translated_text
-        : selectedEntry.original_text
-    ).trim();
+    const expected = getActiveDubbingText(selectedEntry).trim();
     return computeWordDiff(expected, selectedEntry.transcribed_text.trim());
   }, [selectedEntry]);
 

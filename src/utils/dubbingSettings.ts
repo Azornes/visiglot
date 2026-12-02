@@ -1,10 +1,23 @@
 import type {
   AppSettings,
   DubbingTtsOptions,
+  ForcedAlignRequest,
   ModelProfile,
   SubtitleEntry,
   TtsSettings,
 } from '../types/index.ts';
+
+/**
+ * Returns the active dubbing text for a subtitle entry (translated text when
+ * present and non-empty, otherwise original text).
+ */
+export function getActiveDubbingText(
+  entry: Pick<SubtitleEntry, 'is_translated' | 'translated_text' | 'original_text'>
+): string {
+  return entry.is_translated && entry.translated_text.trim()
+    ? entry.translated_text
+    : entry.original_text;
+}
 
 export type DubbingQualityPreset = 'fast' | 'balanced' | 'best' | 'custom';
 
@@ -183,10 +196,7 @@ export function validateDubbingGeneration(
       errors.push(`Row #${idx} is missing.`);
       continue;
     }
-    const text = (entry.is_translated && entry.translated_text.trim()
-      ? entry.translated_text
-      : entry.original_text
-    ).trim();
+    const text = getActiveDubbingText(entry).trim();
     if (!text) {
       errors.push(`Row #${idx} has empty text.`);
     }
@@ -473,9 +483,7 @@ export function buildDubbingRowFingerprint(
   modelRevision = 'revision-unknown'
 ): string {
   const targetLang = settings.translation.target_language || 'Polish';
-  const text = entry.is_translated && entry.translated_text.trim()
-    ? entry.translated_text
-    : entry.original_text;
+  const text = getActiveDubbingText(entry);
   const payload = JSON.stringify({
     text,
     start: entry.start_ms,
@@ -490,6 +498,42 @@ export function buildDubbingRowFingerprint(
     trimSilence: Boolean(settings.tts.trim_audio_silence),
   });
   return computeFnv1aFingerprint(payload);
+}
+
+export function withDubbingManifest(
+  entry: SubtitleEntry,
+  settings: AppSettings,
+  modelRevision?: string
+): SubtitleEntry {
+  const fingerprint = buildDubbingRowFingerprint(entry, settings, modelRevision);
+  const manifest = entry.audio_file
+    ? (buildDubbingGenerationManifest(entry, settings, fingerprint) as unknown as Record<string, unknown>)
+    : null;
+  return {
+    ...entry,
+    generation_fingerprint: fingerprint,
+    generation_manifest: manifest,
+  };
+}
+
+export function buildForcedAlignRequest(
+  audioPath: string,
+  text: string,
+  settings: AppSettings
+): ForcedAlignRequest {
+  return {
+    backend: settings.speech.aligner_backend || 'qwen3-forced-aligner',
+    audioPath,
+    text,
+    modelPath: '',
+    language:
+      settings.speech.forced_aligner_language ||
+      settings.translation.target_language ||
+      null,
+    useGpu: settings.speech.use_gpu ?? true,
+    gpuDevice: settings.speech.gpu_device ?? null,
+    autoReleaseModels: settings.speech.auto_release_models ?? true,
+  };
 }
 
 export function hasUpToDateDubbedAudio(

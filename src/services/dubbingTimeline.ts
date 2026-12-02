@@ -1,6 +1,7 @@
 import type { SubtitleQaIssue } from './subtitleQa.ts';
 import type { SubtitleEntry } from '../types/index.ts';
 import type { TimelineBlockLayout } from './dubbingQueue.ts';
+import { getActiveDubbingText } from '../utils/dubbingSettings.ts';
 
 export type TimelineFilterMode = 'all' | 'missing' | 'overrun' | 'issues';
 export type TimelineStatusKind = 'missing' | 'ok' | 'warning' | 'error';
@@ -73,14 +74,7 @@ export function buildTimelineRichBlocks(
 
   return blocks.map((block) => {
     const entry = entryByIndex.get(block.index);
-    const rawText = entry
-      ? (entry.is_translated && entry.translated_text.trim()
-          ? entry.translated_text
-          : entry.original_text
-        )
-          .replace(/\s+/g, ' ')
-          .trim()
-      : '';
+    const rawText = entry ? getActiveDubbingText(entry).replace(/\s+/g, ' ').trim() : '';
     const textPreview = rawText.length > 90 ? `${rawText.slice(0, 87)}...` : rawText;
     const dubStatus = entry?.dub_status ?? null;
     const dubError = entry?.dub_error?.trim() || null;

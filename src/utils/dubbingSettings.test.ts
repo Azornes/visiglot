@@ -9,11 +9,14 @@ import {
   buildDubbingGenerationManifest,
   buildDubbingRowFingerprint,
   buildDubbingTtsOptions,
+  buildForcedAlignRequest,
   createModelProfileFromTts,
+  getActiveDubbingText,
   hasUpToDateDubbedAudio,
   resetActiveTtsBackendSettings,
   shouldAutoRepairDubbingEntry,
   validateDubbingGeneration,
+  withDubbingManifest,
 } from './dubbingSettings.ts';
 import { insertSubtitleRow } from '../services/subtitleOperations.ts';
 import type { SubtitleEntry } from '../types/index.ts';
@@ -158,4 +161,58 @@ test('TTS_ENGINE_PRESETS and resetActiveTtsBackendSettings apply and reset backe
 
   const resetDots = resetActiveTtsBackendSettings({ ...base.tts, active_provider: 'dots-tts', dots_num_steps: 12 });
   assert.equal(resetDots.dots_num_steps, 4);
+});
+
+test('validateDubbingGeneration and fingerprint fall back to original_text when translated_text is whitespace', () => {
+  const settings = createDefaultAppSettings({
+    tts: { ...DEFAULT_TTS_SETTINGS, active_provider: 'audiocpp' },
+  });
+  const whitespaceTranslated = makeEntry({
+    is_translated: true,
+    translated_text: '   \n ',
+    original_text: 'Fallback source text',
+  });
+  const untranslated = makeEntry({
+    is_translated: false,
+    translated_text: 'Ignored text',
+    original_text: 'Fallback source text',
+  });
+  assert.deepEqual(validateDubbingGeneration([whitespaceTranslated], [1], settings), []);
+  assert.equal(
+    buildDubbingRowFingerprint(whitespaceTranslated, settings),
+    buildDubbingRowFingerprint(untranslated, settings)
+  );
+});
+
+test('getActiveDubbingText, withDubbingManifest, and buildForcedAlignRequest behave consistently', () => {
+  assert.equal(getActiveDubbingText(makeEntry()), 'Witaj świecie');
+  assert.equal(
+    getActiveDubbingText(makeEntry({ is_translated: false, translated_text: 'Ignored' })),
+    'Hello world'
+  );
+  assert.equal(
+    getActiveDubbingText(makeEntry({ is_translated: true, translated_text: '   ' })),
+    'Hello world'
+  );
+
+  const settings = createDefaultAppSettings({
+    tts: { ...DEFAULT_TTS_SETTINGS, active_provider: 'audiocpp' },
+    translation: { ...createDefaultAppSettings().translation, target_language: 'Polish' },
+  });
+  const withoutAudio = withDubbingManifest(makeEntry({ audio_file: null }), settings);
+  assert.ok(withoutAudio.generation_fingerprint);
+  assert.equal(withoutAudio.generation_manifest, null);
+
+  const withAudio = withDubbingManifest(makeEntry({ audio_file: 'line1.wav' }), settings);
+  assert.ok(withAudio.generation_fingerprint);
+  assert.ok(withAudio.generation_manifest);
+
+  const alignReq = buildForcedAlignRequest('line1.wav', 'Witaj świecie', settings);
+  assert.equal(alignReq.audioPath, 'line1.wav');
+  assert.equal(alignReq.text, 'Witaj świecie');
+  assert.equal(alignReq.backend, settings.speech.aligner_backend || 'qwen3-forced-aligner');
+  assert.equal(
+    alignReq.language,
+    settings.speech.forced_aligner_language || settings.translation.target_language || null
+  );
 });

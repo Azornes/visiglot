@@ -1,4 +1,5 @@
 import type { ForcedAlignItem, SubtitleEntry } from '../types/index.ts';
+import { getActiveDubbingText } from '../utils/dubbingSettings.ts';
 
 export interface BatchAudioGroup {
   id: string;
@@ -94,11 +95,7 @@ export function mapBatchAlignmentToEntries(
 
   for (const rowIdx of group.indices) {
     const entry = entryByIndex.get(rowIdx);
-    const rawText = entry
-      ? entry.is_translated && entry.translated_text.trim()
-        ? entry.translated_text
-        : entry.original_text
-      : '';
+    const rawText = entry ? getActiveDubbingText(entry) : '';
     const target = normalizeAlignmentText(rawText);
     if (!entry || !target) {
       throw new Error(`Subtitle row #${rowIdx} has no alignable text.`);
