@@ -396,11 +396,69 @@ struct DubExportFilterConfig {
     clip_fade_ms: u32,
 }
 
+impl From<&ExportDubbedAudioRequest> for DubExportFilterConfig {
+    fn from(req: &ExportDubbedAudioRequest) -> Self {
+        Self {
+            smart_placement: req.smart_placement,
+            normalize_loudness: req.normalize_loudness,
+            target_lufs: req.target_lufs,
+            max_speedup: req.max_speedup,
+            normalize_per_clip: req.normalize_per_clip,
+            clip_fade_ms: req.clip_fade_ms,
+        }
+    }
+}
+
+impl From<&ExportDubbedVideoRequest> for DubExportFilterConfig {
+    fn from(req: &ExportDubbedVideoRequest) -> Self {
+        Self {
+            smart_placement: req.smart_placement,
+            normalize_loudness: req.normalize_loudness,
+            target_lufs: req.target_lufs,
+            max_speedup: req.max_speedup,
+            normalize_per_clip: req.normalize_per_clip,
+            clip_fade_ms: req.clip_fade_ms,
+        }
+    }
+}
+
 fn ensure_export_parent_dir(path: &str) -> Result<(), String> {
     if let Some(parent) = Path::new(path).parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+fn max_subtitle_end_seconds(entries: &[SubtitleEntry]) -> f32 {
+    entries
+        .iter()
+        .map(|item| export_time_to_seconds(&item.end_time))
+        .fold(0.0_f32, f32::max)
+}
+
+struct PreparedDubExport {
+    total_duration: f32,
+    filter: String,
+}
+
+fn prepare_dub_export_job(
+    output_path: &str,
+    entries: &[SubtitleEntry],
+    extra_min_duration: Option<f32>,
+    empty_duration_error: &str,
+    config: &DubExportFilterConfig,
+) -> Result<PreparedDubExport, String> {
+    let sub_duration = max_subtitle_end_seconds(entries);
+    let total_duration = extra_min_duration.map_or(sub_duration, |d| d.max(sub_duration));
+    if total_duration <= 0.0 {
+        return Err(empty_duration_error.to_string());
+    }
+    ensure_export_parent_dir(output_path)?;
+    let filter = prepare_dub_export_filter(entries, total_duration, config)?;
+    Ok(PreparedDubExport {
+        total_duration,
+        filter,
+    })
 }
 
 fn prepare_dub_export_filter(
@@ -461,31 +519,16 @@ fn run_ffmpeg_export_command(
 
 fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String> {
     validate_audio_export_path(&request.path)?;
-    let total_duration = request
-        .entries
-        .iter()
-        .map(|item| export_time_to_seconds(&item.end_time))
-        .fold(0.0_f32, f32::max);
-    if total_duration <= 0.0 {
-        return Err("Cannot export audio without a valid subtitle duration".to_string());
-    }
-
-    ensure_export_parent_dir(&request.path)?;
-
-    let filter = prepare_dub_export_filter(
+    let filter_cfg = DubExportFilterConfig::from(&request);
+    let prepared = prepare_dub_export_job(
+        &request.path,
         &request.entries,
-        total_duration,
-        &DubExportFilterConfig {
-            smart_placement: request.smart_placement,
-            normalize_loudness: request.normalize_loudness,
-            target_lufs: request.target_lufs,
-            max_speedup: request.max_speedup,
-            normalize_per_clip: request.normalize_per_clip,
-            clip_fade_ms: request.clip_fade_ms,
-        },
+        None,
+        "Cannot export audio without a valid subtitle duration",
+        &filter_cfg,
     )?;
 
-    let (_temp, filter_path) = write_temp_filter_script("audio-export-filter.txt", &filter)?;
+    let (_temp, filter_path) = write_temp_filter_script("audio-export-filter.txt", &prepared.filter)?;
 
     let (codec, bitrate) = audio_codec_args_for_path(&request.path);
     let mut command = background_command("ffmpeg");
@@ -496,7 +539,7 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
         .arg("-map")
         .arg("[out]")
         .arg("-t")
-        .arg(format!("{total_duration:.3}"))
+        .arg(format!("{:.3}", prepared.total_duration))
         .arg("-c:a")
         .arg(codec);
     if let Some(bitrate) = bitrate {
@@ -636,34 +679,17 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         ));
     }
 
-    let sub_duration = request
-        .entries
-        .iter()
-        .map(|item| export_time_to_seconds(&item.end_time))
-        .fold(0.0_f32, f32::max);
-    let video_duration = audio::probe_duration(video_path).unwrap_or(sub_duration);
-    let total_duration = video_duration.max(sub_duration);
-    if total_duration <= 0.0 {
-        return Err("Cannot export video without a valid duration".to_string());
-    }
-
-    ensure_export_parent_dir(&request.output_path)?;
-
-    let dub_filter = prepare_dub_export_filter(
+    let filter_cfg = DubExportFilterConfig::from(&request);
+    let prepared = prepare_dub_export_job(
+        &request.output_path,
         &request.entries,
-        total_duration,
-        &DubExportFilterConfig {
-            smart_placement: request.smart_placement,
-            normalize_loudness: request.normalize_loudness,
-            target_lufs: request.target_lufs,
-            max_speedup: request.max_speedup,
-            normalize_per_clip: request.normalize_per_clip,
-            clip_fade_ms: request.clip_fade_ms,
-        },
+        audio::probe_duration(video_path).ok(),
+        "Cannot export video without a valid duration",
+        &filter_cfg,
     )?;
     let has_original_audio = video_has_audio_stream(video_path);
     let full_filter = build_video_mux_filter(
-        &dub_filter,
+        &prepared.filter,
         has_original_audio,
         &request.audio_mix_mode,
         request.original_audio_volume,
@@ -1066,6 +1092,37 @@ mod tests {
         };
         let video_err = export_video_blocking(video_req).unwrap_err();
         assert!(video_err.contains("Source video file does not exist"));
+
+        let empty_audio_path_err = export_audio_blocking(ExportDubbedAudioRequest {
+            path: "   ".to_string(),
+            entries: vec![],
+            smart_placement: false,
+            normalize_loudness: false,
+            target_lufs: -16.0,
+            max_speedup: None,
+            normalize_per_clip: false,
+            clip_fade_ms: 0,
+        })
+        .unwrap_err();
+        assert!(empty_audio_path_err.contains("Audio export path cannot be empty"));
+
+        let dummy_video = dir.path().join("dummy.mp4");
+        std::fs::write(&dummy_video, b"not-a-real-video").unwrap();
+        let zero_dur_video_err = export_video_blocking(ExportDubbedVideoRequest {
+            video_path: dummy_video.to_string_lossy().to_string(),
+            output_path: video_out.to_string_lossy().to_string(),
+            entries: vec![],
+            audio_mix_mode: "duck".to_string(),
+            original_audio_volume: 0.7,
+            smart_placement: false,
+            normalize_loudness: false,
+            target_lufs: -16.0,
+            max_speedup: None,
+            normalize_per_clip: false,
+            clip_fade_ms: 0,
+        })
+        .unwrap_err();
+        assert!(zero_dur_video_err.contains("Cannot export video without a valid duration"));
     }
 
     #[test]
@@ -1118,6 +1175,26 @@ mod tests {
 
         let mut missing_cmd = background_command("__visiglot_nonexistent_ffmpeg_binary__");
         assert!(run_ffmpeg_export_command(&mut missing_cmd, "FFmpeg audio export failed").is_err());
+
+        let nested_out = dir.path().join("nested").join("dub.mp3");
+        let prepared = prepare_dub_export_job(
+            &nested_out.to_string_lossy(),
+            &[],
+            Some(3.5),
+            "Cannot export",
+            &DubExportFilterConfig {
+                smart_placement: false,
+                normalize_loudness: false,
+                target_lufs: -16.0,
+                max_speedup: None,
+                normalize_per_clip: false,
+                clip_fade_ms: 0,
+            },
+        )
+        .unwrap();
+        assert!(nested_out.parent().unwrap().is_dir());
+        assert!((prepared.total_duration - 3.5).abs() < 0.001);
+        assert!(prepared.filter.contains("atrim=duration=3.500"));
     }
 
     #[test]
