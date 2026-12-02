@@ -5,19 +5,17 @@ import type {
   DynamicExtensionInfo,
   ModelStatus,
   NativePluginInfo,
-  PluginConfigField,
 } from '../../../types';
 import { useTranslation } from '../../../i18n';
 import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect } from '../../common/SearchableSelect';
 import { buildTranslationSelectGroups } from '../../../utils/engineCategories';
+import { resolvePluginModelState } from '../../../utils/pluginSchemas';
 import {
-  getPluginDescriptor,
-  normalizePluginId,
-  resolvePluginModelState,
-} from '../../../utils/pluginSchemas';
-import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
+  resolveActiveEngineCardArgs,
+  type RenderActiveEngineCardArgs,
+} from '../settingsSharedHelpers';
 import { TranslationTestSection } from '../EngineTestSections';
 import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
@@ -27,19 +25,6 @@ import { TranslationMemoryManagerSection } from './TranslationMemoryManagerSecti
 import type { LanguagePreset } from '../../../utils/languages';
 
 export type TranslationSettingsSubTab = 'engine' | 'behavior';
-
-export interface RenderActiveEngineCardArgs {
-  cleanId: string;
-  titleName?: string;
-  icon?: React.ReactNode;
-  dynamicSchema?: PluginConfigField[];
-  statusSummary?: ActiveEngineStatusSummary | null;
-  statusActions?: React.ReactNode;
-  openCardId?: string | null;
-  children?: React.ReactNode;
-  rendererFooter?: React.ReactNode;
-  cardFooter?: React.ReactNode;
-}
 
 export interface TranslationSettingsTabProps {
   formData: AppSettings;
@@ -208,67 +193,51 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         />
 
         {/* Contextual Translation Provider Status & Configuration Panel */}
-        {(() => {
-          const p = formData.translation.active_provider || 'GoogleFree';
-          const isGoogleFree = p === 'GoogleFree' || p === 'google_free';
-          const rawTransId = p.replace(/^(plugin|dynamic|builtin):/i, '').trim();
-          const dynamicTrans = dynamicTranslators.find(
-            (d) => d.id.toLowerCase() === rawTransId.toLowerCase()
-          );
-          const cleanTransId = dynamicTrans
-            ? dynamicTrans.id
-            : normalizePluginId(p.replace(/^plugin:/, ''), 'translator');
-          const transDesc = getPluginDescriptor(cleanTransId, dynamicTrans?.configSchema);
-          const hasConfig = transDesc.schema.length > 0 || Boolean(transDesc.capabilities?.modelRequirement);
-
-          if (isGoogleFree) {
-            return renderActiveEngineCard({
-              cleanId: 'google_free_translator',
-              icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
-              statusSummary: {
-                sectionTitle: 'Google Translate (Web Scraper)',
-                sectionDescription: t('settings.translationGoogleFreeDesc'),
-                title: t('settings.engineReadyNoKeysOrModels'),
-                tone: 'ready',
+        {renderActiveEngineCard(
+          resolveActiveEngineCardArgs({
+            rawEngineId: formData.translation.active_provider,
+            defaultEngineId: 'GoogleFree',
+            category: 'translator',
+            dynamicExtensions: dynamicTranslators,
+            useDynamicIdAsNormalized: true,
+            keepDynamicPrefixWhenConfigured: true,
+            configIcon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
+            specialCards: {
+              google_free_translator: {
+                cleanId: 'google_free_translator',
+                icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
+                statusSummary: {
+                  sectionTitle: 'Google Translate (Web Scraper)',
+                  sectionDescription: t('settings.translationGoogleFreeDesc'),
+                  title: t('settings.engineReadyNoKeysOrModels'),
+                  tone: 'ready',
+                },
               },
-            });
-          }
-
-          if (p === 'Multi') {
-            return renderActiveEngineCard({
-              cleanId: 'Multi',
-              icon: <Layers size={14} className="text-[var(--accent)] shrink-0" />,
-              openCardId: null,
-              statusSummary: {
-                sectionTitle: t('settings.translationMultiPoolTitle'),
-                sectionDescription: t('settings.translationMultiPoolDesc'),
-                title: t('settings.translationMultiPoolStatus'),
-                tone: 'neutral',
-                icon: <Layers size={15} />,
+              Multi: {
+                cleanId: 'Multi',
+                icon: <Layers size={14} className="text-[var(--accent)] shrink-0" />,
+                openCardId: null,
+                statusSummary: {
+                  sectionTitle: t('settings.translationMultiPoolTitle'),
+                  sectionDescription: t('settings.translationMultiPoolDesc'),
+                  title: t('settings.translationMultiPoolStatus'),
+                  tone: 'neutral',
+                  icon: <Layers size={15} />,
+                },
               },
-            });
-          }
-
-          if (p === 'Disabled') {
-            return renderActiveEngineCard({
-              cleanId: 'Disabled',
-              icon: <Languages size={14} className="text-[var(--fg-dim)] shrink-0" />,
-              openCardId: null,
-              statusSummary: {
-                sectionTitle: t('settings.translationDisabledTitle'),
-                sectionDescription: t('settings.translationDisabledDesc'),
-                title: t('settings.translationDisabledStatus'),
-                tone: 'neutral',
+              Disabled: {
+                cleanId: 'Disabled',
+                icon: <Languages size={14} className="text-[var(--fg-dim)] shrink-0" />,
+                openCardId: null,
+                statusSummary: {
+                  sectionTitle: t('settings.translationDisabledTitle'),
+                  sectionDescription: t('settings.translationDisabledDesc'),
+                  title: t('settings.translationDisabledStatus'),
+                  tone: 'neutral',
+                },
               },
-            });
-          }
-
-          if (hasConfig) {
-            return renderActiveEngineCard({
-              cleanId: dynamicTrans ? `dynamic:${dynamicTrans.id}` : cleanTransId,
-              titleName: dynamicTrans?.name,
-              icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
-              dynamicSchema: dynamicTrans?.configSchema,
+            },
+            getConfiguredExtras: (cleanTransId) => ({
               rendererFooter:
                 cleanTransId === 'custom_llm_translator' ? (
                   <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--control-bg)]/20">
@@ -285,24 +254,15 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
                     </button>
                   </div>
                 ) : undefined,
-            });
-          }
-
-          return renderActiveEngineCard({
-            cleanId: cleanTransId,
-            titleName: dynamicTrans?.name || p,
-            icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
-            openCardId: p,
-            statusSummary: {
-              sectionTitle: dynamicTrans?.name || p,
-              sectionDescription:
-                dynamicTrans?.description || t('settings.translationNoExtraConfigDesc'),
-              title: t('settings.engineReadyNoExtraConfig'),
-              tone: 'neutral',
-              icon: <Languages size={15} />,
+            }),
+            fallback: {
+              icon: <Languages size={14} className="text-[var(--accent)] shrink-0" />,
+              statusIcon: <Languages size={15} />,
+              defaultDescription: t('settings.translationNoExtraConfigDesc'),
+              readyTitle: t('settings.engineReadyNoExtraConfig'),
             },
-          });
-        })()}
+          })
+        )}
       </SettingSection>
 
       {(() => {

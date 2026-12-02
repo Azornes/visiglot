@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { CudaGpuInfo } from '../../types';
+import type { CudaGpuInfo, DynamicExtensionInfo } from '../../types/index.ts';
 import {
   buildModelCenterStatusSummary,
   filterSelectableCudaGpus,
   getPluginBadgeClassName,
+  resolveActiveEngineCardArgs,
 } from './settingsSharedHelpers.ts';
+import { canonicalizeOcrId } from '../../utils/engineCategories.ts';
+import { normalizePluginId } from '../../utils/pluginSchemas.ts';
 
 test('getPluginBadgeClassName resolves tone classes and optional modifiers', () => {
   assert.match(getPluginBadgeClassName('success'), /bg-emerald-500\/15/);
@@ -95,4 +98,118 @@ test('buildModelCenterStatusSummary handles loading, missing binary/weights, rea
   assert.equal(httpOverride.isReady, true);
   assert.equal(httpOverride.statusTitle, 'Fish HTTP');
   assert.equal(httpOverride.statusDesc, 'http://127.0.0.1:8080');
+});
+
+test('resolveActiveEngineCardArgs handles special cards, schemas, customMatch, and fallback across domains', () => {
+  const dynTranslators: DynamicExtensionInfo[] = [
+    {
+      id: 'lingva',
+      name: 'Lingva Scraper',
+      version: '1.0',
+      description: 'Web mirror',
+      enabled: true,
+      configSchema: [{ id: 'instance_url', label: 'URL', type: 'text', required: false }],
+    } as DynamicExtensionInfo,
+    {
+      id: 'simple_dyn',
+      name: 'Simple Dynamic',
+      version: '1.0',
+      description: 'No config ext',
+      enabled: true,
+    } as DynamicExtensionInfo,
+  ];
+
+  // Translation: special card match via normalized GoogleFree -> google_free_translator
+  const gfreeCard = resolveActiveEngineCardArgs({
+    rawEngineId: 'GoogleFree',
+    defaultEngineId: 'GoogleFree',
+    category: 'translator',
+    dynamicExtensions: dynTranslators,
+    useDynamicIdAsNormalized: true,
+    keepDynamicPrefixWhenConfigured: true,
+    configIcon: 'cfg-icon',
+    specialCards: {
+      google_free_translator: {
+        cleanId: 'google_free_translator',
+        statusSummary: { sectionTitle: 'Google Translate', sectionDescription: 'desc', title: 'ok', tone: 'ready' },
+      },
+    },
+    fallback: { icon: 'fb-icon', defaultDescription: 'def', readyTitle: 'ready' },
+  });
+  assert.equal(gfreeCard.cleanId, 'google_free_translator');
+  assert.equal(gfreeCard.statusSummary?.tone, 'ready');
+
+  // Translation: dynamic with schema keeps dynamic: prefix in cleanId
+  const dynCard = resolveActiveEngineCardArgs({
+    rawEngineId: 'dynamic:lingva',
+    defaultEngineId: 'GoogleFree',
+    category: 'translator',
+    dynamicExtensions: dynTranslators,
+    useDynamicIdAsNormalized: true,
+    keepDynamicPrefixWhenConfigured: true,
+    configIcon: 'cfg-icon',
+    getConfiguredExtras: (id) => ({ rendererFooter: id === 'lingva' ? 'footer' : undefined }),
+    fallback: { icon: 'fb-icon', defaultDescription: 'def', readyTitle: 'ready' },
+  });
+  assert.equal(dynCard.cleanId, 'dynamic:lingva');
+  assert.equal(dynCard.titleName, 'Lingva Scraper');
+  assert.equal(dynCard.dynamicSchema?.length, 1);
+
+  // Translation: dynamic without schema falls back to no-extra-config card without dynamic: prefix
+  const dynFallbackCard = resolveActiveEngineCardArgs({
+    rawEngineId: 'dynamic:simple_dyn',
+    defaultEngineId: 'GoogleFree',
+    category: 'translator',
+    dynamicExtensions: dynTranslators,
+    useDynamicIdAsNormalized: true,
+    keepDynamicPrefixWhenConfigured: true,
+    configIcon: 'cfg-icon',
+    fallback: { icon: 'fb-icon', defaultDescription: 'def', readyTitle: 'ready' },
+  });
+  assert.equal(dynFallbackCard.cleanId, 'simple_dyn');
+  assert.equal(dynFallbackCard.openCardId, 'dynamic:simple_dyn');
+  assert.equal(dynFallbackCard.statusSummary?.sectionDescription, 'No config ext');
+
+  // OCR: canonicalizeOcrId normalizes tesseract -> tesseract_ocr with schema
+  const ocrCard = resolveActiveEngineCardArgs({
+    rawEngineId: 'tesseract',
+    defaultEngineId: 'windows_ocr',
+    canonicalizeId: canonicalizeOcrId,
+    matchDynamicExtension: (ext, _s, cleanId) => normalizePluginId(ext.id) === cleanId,
+    configIcon: 'ocr-icon',
+    fallback: { icon: 'fb-icon', defaultDescription: 'def', readyTitle: 'ready' },
+  });
+  assert.equal(ocrCard.cleanId, 'tesseract_ocr');
+  assert.equal(ocrCard.icon, 'ocr-icon');
+
+  // Speech: ChromeSpeech maps to special chrome_speech card
+  const speechCard = resolveActiveEngineCardArgs({
+    rawEngineId: 'ChromeSpeech',
+    defaultEngineId: 'chrome_speech',
+    category: 'speech',
+    configIcon: 'mic-icon',
+    specialCards: {
+      chrome_speech: {
+        cleanId: 'chrome_speech',
+        statusSummary: { sectionTitle: 'Chrome', sectionDescription: 'desc', title: 'ok', tone: 'ready' },
+      },
+    },
+    fallback: { icon: 'fb-icon', defaultDescription: 'def', readyTitle: 'ready' },
+  });
+  assert.equal(speechCard.cleanId, 'chrome_speech');
+
+  // TTS: customMatch intercepts gemini-tts when hasConfig is false
+  const geminiTtsCard = resolveActiveEngineCardArgs({
+    rawEngineId: 'gemini-tts',
+    defaultEngineId: 'web_speech',
+    category: 'tts',
+    configIcon: 'tts-icon',
+    customMatch: ({ normalizedId }) =>
+      normalizedId === 'gemini-tts'
+        ? { cleanId: 'gemini-tts', titleName: 'Gemini TTS API', openCardId: null }
+        : null,
+    fallback: { icon: 'fb-icon', defaultDescription: 'def', readyTitle: 'ready' },
+  });
+  assert.equal(geminiTtsCard.cleanId, 'gemini-tts');
+  assert.equal(geminiTtsCard.openCardId, null);
 });

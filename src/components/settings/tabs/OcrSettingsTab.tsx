@@ -12,14 +12,16 @@ import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../sh
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { canonicalizeOcrId } from '../../../utils/engineCategories';
 import {
-  getPluginDescriptor,
   normalizePluginId,
   resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
 import { OcrTestSection } from '../EngineTestSections';
 import { PluginShortcutRow } from '../PluginShortcutRow';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
-import type { RenderActiveEngineCardArgs } from './TranslationSettingsTab';
+import {
+  resolveActiveEngineCardArgs,
+  type RenderActiveEngineCardArgs,
+} from '../settingsSharedHelpers';
 
 export type OcrSettingsSubTab = 'engine' | 'behavior';
 
@@ -119,63 +121,46 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
         />
 
         {/* Contextual OCR status & configuration card */}
-        {(() => {
-          const activeOcrId = canonicalizeOcrId(formData.ocr.active_engine || 'windows_ocr');
-          const cleanOcrId = normalizePluginId(activeOcrId.replace(/^plugin:/, ''));
-          const dynamicOcr = dynamicOcrEngines.find((d) => normalizePluginId(d.id) === cleanOcrId);
-          const ocrDesc = getPluginDescriptor(cleanOcrId, dynamicOcr?.configSchema);
-          const hasConfig = ocrDesc.schema.length > 0 || Boolean(ocrDesc.capabilities?.modelRequirement);
-
-          if (activeOcrId === 'windows_ocr') {
-            return renderActiveEngineCard({
-              cleanId: 'windows_ocr',
-              icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
-              statusSummary: {
-                sectionTitle: 'Windows Media OCR (WinRT)',
-                sectionDescription: t('settings.ocrWindowsDesc'),
-                title: t('settings.engineReadyNoKeysOrModels'),
-                tone: 'ready',
+        {renderActiveEngineCard(
+          resolveActiveEngineCardArgs({
+            rawEngineId: formData.ocr.active_engine,
+            defaultEngineId: 'windows_ocr',
+            canonicalizeId: canonicalizeOcrId,
+            dynamicExtensions: dynamicOcrEngines,
+            matchDynamicExtension: (ext, _stripped, cleanOcrId) =>
+              normalizePluginId(ext.id) === cleanOcrId,
+            configIcon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
+            specialCards: {
+              windows_ocr: {
+                cleanId: 'windows_ocr',
+                icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
+                statusSummary: {
+                  sectionTitle: 'Windows Media OCR (WinRT)',
+                  sectionDescription: t('settings.ocrWindowsDesc'),
+                  title: t('settings.engineReadyNoKeysOrModels'),
+                  tone: 'ready',
+                },
               },
-            });
-          }
-
-          if (activeOcrId === 'google_free') {
-            return renderActiveEngineCard({
-              cleanId: 'google_free',
-              icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
-              openCardId: 'google_vision_free',
-              statusSummary: {
-                sectionTitle: 'Google Vision Free Proxy',
-                sectionDescription: t('settings.ocrGoogleFreeDesc'),
-                title: t('settings.engineReadyNoKeysOrFiles'),
-                tone: 'ready',
+              google_free: {
+                cleanId: 'google_free',
+                icon: <Camera size={14} className="text-[var(--accent)] shrink-0" />,
+                openCardId: 'google_vision_free',
+                statusSummary: {
+                  sectionTitle: 'Google Vision Free Proxy',
+                  sectionDescription: t('settings.ocrGoogleFreeDesc'),
+                  title: t('settings.engineReadyNoKeysOrFiles'),
+                  tone: 'ready',
+                },
               },
-            });
-          }
-
-          if (hasConfig) {
-            return renderActiveEngineCard({
-              cleanId: cleanOcrId,
-              titleName: dynamicOcr?.name,
-              icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
-              dynamicSchema: dynamicOcr?.configSchema,
-            });
-          }
-
-          return renderActiveEngineCard({
-            cleanId: cleanOcrId,
-            titleName: dynamicOcr?.name || activeOcrId,
-            icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
-            openCardId: activeOcrId,
-            statusSummary: {
-              sectionTitle: dynamicOcr?.name || activeOcrId,
-              sectionDescription: dynamicOcr?.description || t('settings.ocrNoExtraConfigDesc'),
-              title: t('settings.engineReadyNoExtraConfig'),
-              tone: 'neutral',
-              icon: <Puzzle size={15} />,
             },
-          });
-        })()}
+            fallback: {
+              icon: <Puzzle size={14} className="text-[var(--accent)] shrink-0" />,
+              statusIcon: <Puzzle size={15} />,
+              defaultDescription: t('settings.ocrNoExtraConfigDesc'),
+              readyTitle: t('settings.engineReadyNoExtraConfig'),
+            },
+          })
+        )}
       </SettingSection>
 
       {(() => {
