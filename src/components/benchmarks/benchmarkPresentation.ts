@@ -559,3 +559,55 @@ export function buildPendingEnginesViewModel<T extends PendingEngineLike>(
     filtered,
   };
 }
+
+export interface BenchmarkFailureToastDescriptor {
+  key: string;
+  defaultValue: string;
+  params: {
+    engine: string;
+    error: string;
+  };
+}
+
+/**
+ * Formats a concise, truncated error toast descriptor for failed OCR or Translator benchmark runs.
+ */
+export function buildBenchmarkFailureToastDescriptor(params: {
+  kind: 'translator' | 'ocr';
+  engineId: string;
+  lastError: string | null;
+  isConfigError: boolean;
+  fallbackErrorText: string;
+}): BenchmarkFailureToastDescriptor {
+  const cleanErr = params.lastError?.trim() || '';
+  const previewErr = cleanErr.length > 220 ? `${cleanErr.slice(0, 217)}...` : cleanErr;
+
+  if (params.kind === 'translator') {
+    if (params.isConfigError) {
+      return {
+        key: 'benchmarks.runner.engineNeedsConfigToast',
+        defaultValue:
+          'Engine {{engine}} requires configuration (API key / server): {{error}}',
+        params: { engine: params.engineId, error: previewErr },
+      };
+    }
+    return {
+      key: 'benchmarks.runner.translatorFailedToast',
+      defaultValue: 'Test {{engine}} failed on this PC: {{error}}',
+      params: { engine: params.engineId, error: previewErr || params.fallbackErrorText },
+    };
+  }
+
+  if (params.isConfigError) {
+    return {
+      key: 'benchmarks.runner.ocrNeedsConfigToast',
+      defaultValue: 'OCR engine {{engine}} requires configuration: {{error}}',
+      params: { engine: params.engineId, error: previewErr },
+    };
+  }
+  return {
+    key: 'benchmarks.runner.ocrFailedToast',
+    defaultValue: 'OCR test {{engine}} failed on this PC: {{error}}',
+    params: { engine: params.engineId, error: previewErr || params.fallbackErrorText },
+  };
+}

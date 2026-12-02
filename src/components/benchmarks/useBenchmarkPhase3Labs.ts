@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import type { AppSettings } from '../../types';
 import { api } from '../../api/tauri';
-import { downloadTextFile, soundEffects, writeTextToClipboard } from '../../shared-ui';
+import { soundEffects, writeTextToClipboard } from '../../shared-ui';
 import { stripDataUrlPrefix } from '../../utils/imageClipboard';
 import { readTextUploadFile } from '../../utils/download';
 import {
@@ -106,10 +106,11 @@ import {
   type BlindAbPairChoice,
 } from '../../services/benchmarkEngine';
 import type { BenchmarkSubTab } from './BenchmarkHeaderBanner';
+import { buildBenchmarkMarkdownReport } from '../../services/benchmarkSnapshotDiff';
 import {
-  formatEnhancedMarkdownReport,
-  parseSnapshotJsonToEnhancedRows,
-} from '../../services/benchmarkSnapshotDiff';
+  exportAllBenchmarksSnapshotJsonFile,
+  uploadAndParseBenchmarkSnapshot,
+} from './benchmarkSnapshotIo';
 
 export type BlindPairSnapshot = BlindAbPairChoice;
 
@@ -259,30 +260,28 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
 
   const handleUploadBaselineSnapshot = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      readTextUploadFile({
+      uploadAndParseBenchmarkSnapshot({
         event: e,
-        onLoaded: (text, file) => {
-          const parsedSnapshot = parseSnapshotJsonToEnhancedRows(text, file.name);
-          if (parsedSnapshot) {
-            setBaselineSnapshotLabel(file.name);
-            setBaselineSnapshotJson(text);
-            soundEffects.playSuccessChime();
-            onShowToast?.(
-              t('benchmarks.labs.baselineLoaded', {
-                file: file.name,
-                defaultValue: `Loaded baseline snapshot: ${file.name}`,
-              }),
-              'success'
-            );
-          } else {
-            soundEffects.playErrorTone();
-            onShowToast?.(
-              t('benchmarks.labs.invalidBaselineJson', {
-                defaultValue: 'Invalid benchmark snapshot JSON file',
-              }),
-              'error'
-            );
-          }
+        requireNonEmptyRows: false,
+        onParsed: (_parsed, text, file) => {
+          setBaselineSnapshotLabel(file.name);
+          setBaselineSnapshotJson(text);
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            t('benchmarks.labs.baselineLoaded', {
+              file: file.name,
+              defaultValue: `Loaded baseline snapshot: ${file.name}`,
+            }),
+            'success'
+          );
+        },
+        onInvalid: () => {
+          onShowToast?.(
+            t('benchmarks.labs.invalidBaselineJson', {
+              defaultValue: 'Invalid benchmark snapshot JSON file',
+            }),
+            'error'
+          );
         },
       });
     },
@@ -1676,34 +1675,15 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
   const handleCopyMarkdownReport = useCallback(() => {
     const useCaseMeta = BENCHMARK_USE_CASES.find((u) => u.id === selectedUseCaseId);
     const useCaseTitle = useCaseMeta?.defaultTitle || selectedUseCaseId;
-    const topOcrs = OCR_ENGINE_BENCHMARKS.filter((o) => o.tested)
-      .slice()
-      .sort((a, b) => b.overallScore - a.overallScore)
-      .slice(0, 5)
-      .map((o) => ({
-        name: o.name,
-        overallScore: o.overallScore,
-        warmP50Ms: o.warmP50Ms || o.avgLatencyMs,
-        deviceBucket: o.deviceBucket,
-      }));
-    const topTranslators = TRANSLATOR_ENGINE_BENCHMARKS.filter((tr) => tr.tested)
-      .slice()
-      .sort((a, b) => b.overallScore - a.overallScore)
-      .slice(0, 5)
-      .map((tr) => ({
-        name: tr.name,
-        overallScore: tr.overallScore,
-        warmP50Ms: tr.warmP50Ms || tr.avgLatencyMs,
-        chrf: tr.scores.contextualQuality,
-      }));
     const bestCombo = useCaseRanking.recommendedE2eCombo;
-    const md = formatEnhancedMarkdownReport({
+    const md = buildBenchmarkMarkdownReport({
       schemaVersion: BENCHMARK_SCHEMA_VERSION,
       useCaseTitle,
       hardwareLabel: `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'} threads`,
       locale: settings.ui?.app_language || 'en',
-      topOcrs,
-      topTranslators,
+      ocrProfiles: OCR_ENGINE_BENCHMARKS,
+      translatorProfiles: TRANSLATOR_ENGINE_BENCHMARKS,
+      includeCostAndGhosting: false,
       e2eSummary: bestCombo
         ? {
             ocrName: bestCombo.ocrName,
@@ -1724,11 +1704,8 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
   }, [hardwareInfo, onShowToast, selectedUseCaseId, settings.ui?.app_language, t, useCaseRanking]);
 
   const handleExportBenchmarksJson = useCallback(() => {
-    const json = exportAllMeasuredBenchmarksJson();
-    downloadTextFile(
-      json,
-      `visiglot-measured-benchmarks-${new Date().toISOString().slice(0, 10)}.json`,
-      'application/json'
+    exportAllBenchmarksSnapshotJsonFile(
+      `visiglot-measured-benchmarks-${new Date().toISOString().slice(0, 10)}.json`
     );
     onShowToast?.(
       t('benchmarks.labs.jsonExported', {

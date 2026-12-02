@@ -585,6 +585,95 @@ export interface EnhancedMarkdownReportParams {
   diffReport?: DetailedSnapshotDiffReport | null;
 }
 
+export interface BuildBenchmarkMarkdownReportParams {
+  schemaVersion: string;
+  useCaseTitle: string;
+  hardwareLabel: string;
+  locale?: string;
+  generatedAtIso?: string;
+  ocrProfiles: readonly OcrEngineBenchmarkProfile[];
+  translatorProfiles: readonly TranslatorEngineBenchmarkProfile[];
+  includeCostAndGhosting?: boolean;
+  e2eSummary?: EnhancedMarkdownReportParams['e2eSummary'];
+  audioSummary?: EnhancedMarkdownReportParams['audioSummary'];
+  diffReport?: DetailedSnapshotDiffReport | null;
+}
+
+/**
+ * Selects top tested OCR & Translator profiles, optionally enriches them with cost and ghosting
+ * metrics, and formats the Markdown benchmark report.
+ */
+export function buildBenchmarkMarkdownReport(params: BuildBenchmarkMarkdownReportParams): string {
+  const {
+    ocrProfiles,
+    translatorProfiles,
+    includeCostAndGhosting = true,
+    ...rest
+  } = params;
+
+  const topOcrs = ocrProfiles
+    .filter((e) => e.tested)
+    .slice()
+    .sort((a, b) => b.overallScore - a.overallScore)
+    .slice(0, 5)
+    .map((o) => {
+      const base = {
+        name: o.name,
+        overallScore: o.overallScore,
+        warmP50Ms: o.warmP50Ms || o.avgLatencyMs,
+        deviceBucket: o.deviceBucket || 'cpu',
+      };
+      if (!includeCostAndGhosting) {
+        return base;
+      }
+      const cost = estimateEngineCost({
+        engineId: o.id,
+        kind: 'ocr',
+        qualityScore: o.overallScore,
+        category: o.category,
+      });
+      return {
+        ...base,
+        ghostingRiskPct: estimateOcrGhostingPct(o),
+        valueScore: cost.valueScore,
+      };
+    });
+
+  const topTranslators = translatorProfiles
+    .filter((e) => e.tested)
+    .slice()
+    .sort((a, b) => b.overallScore - a.overallScore)
+    .slice(0, 5)
+    .map((tr) => {
+      const base = {
+        name: tr.name,
+        overallScore: tr.overallScore,
+        warmP50Ms: tr.warmP50Ms || tr.avgLatencyMs,
+        chrf: tr.scores.contextualQuality,
+      };
+      if (!includeCostAndGhosting) {
+        return base;
+      }
+      const cost = estimateEngineCost({
+        engineId: tr.id,
+        kind: 'translator',
+        qualityScore: tr.overallScore,
+        category: tr.category,
+      });
+      return {
+        ...base,
+        usdPer1MChars: cost.usdPer1MChars,
+        valueScore: cost.valueScore,
+      };
+    });
+
+  return formatEnhancedMarkdownReport({
+    ...rest,
+    topOcrs,
+    topTranslators,
+  });
+}
+
 function formatSigned(val: number, suffix = ''): string {
   if (val > 0) return `+${val}${suffix}`;
   return `${val}${suffix}`;

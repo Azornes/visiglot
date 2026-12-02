@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBenchmarkMarkdownReport,
   compareBenchmarkSnapshotDetailedJson,
   computeDetailedSnapshotDiff,
   formatEnhancedMarkdownReport,
@@ -8,6 +9,10 @@ import {
   serializeEnhancedSnapshotJson,
   type EnhancedSnapshotEngineRow,
 } from './benchmarkSnapshotDiff.ts';
+import type {
+  OcrEngineBenchmarkProfile,
+  TranslatorEngineBenchmarkProfile,
+} from './benchmarkEngine.ts';
 
 const BASELINE_ROWS: EnhancedSnapshotEngineRow[] = [
   {
@@ -314,4 +319,90 @@ test('compareBenchmarkSnapshotDetailedJson handles both portable v1 snapshots an
   assert.ok(diff);
   assert.equal(diff.baselineLabel, 'Baseline v1');
   assert.equal(diff.baselineCount, BASELINE_ROWS.length);
+});
+
+test('buildBenchmarkMarkdownReport sorts top tested profiles with optional cost and ghosting columns', () => {
+  const ocrProfiles = [
+    {
+      id: 'windows_ocr',
+      name: 'Windows OCR',
+      tested: true,
+      overallScore: 76,
+      warmP50Ms: 95,
+      avgLatencyMs: 100,
+      deviceBucket: 'cpu',
+      category: 'offline',
+      scores: { ghostingFree: 88 },
+    },
+    {
+      id: 'rapid_ocr',
+      name: 'RapidOCR',
+      tested: true,
+      overallScore: 91,
+      warmP50Ms: 60,
+      avgLatencyMs: 70,
+      deviceBucket: 'gpu',
+      category: 'offline',
+      scores: { ghostingFree: 94 },
+    },
+    {
+      id: 'untested_ocr',
+      name: 'Untested OCR',
+      tested: false,
+      overallScore: 99,
+      warmP50Ms: 10,
+      avgLatencyMs: 10,
+      deviceBucket: 'cpu',
+      category: 'offline',
+      scores: { ghostingFree: 99 },
+    },
+  ] as unknown as OcrEngineBenchmarkProfile[];
+
+  const translatorProfiles = [
+    {
+      id: 'GoogleFree',
+      name: 'Google Free',
+      tested: true,
+      overallScore: 84,
+      warmP50Ms: 240,
+      avgLatencyMs: 260,
+      category: 'free_web',
+      scores: { contextualQuality: 85 },
+    },
+    {
+      id: 'DeepL',
+      name: 'DeepL',
+      tested: true,
+      overallScore: 93,
+      warmP50Ms: 310,
+      avgLatencyMs: 320,
+      category: 'api_key',
+      scores: { contextualQuality: 95 },
+    },
+  ] as unknown as TranslatorEngineBenchmarkProfile[];
+
+  const mdWithCost = buildBenchmarkMarkdownReport({
+    schemaVersion: 'v3.2',
+    useCaseTitle: 'HUD Live',
+    hardwareLabel: 'WIN32 (x64)',
+    locale: 'en',
+    ocrProfiles,
+    translatorProfiles,
+    includeCostAndGhosting: true,
+  });
+  assert.match(mdWithCost, /\| 1 \| RapidOCR \| GPU \| 91 pts \| 60 ms \| 6% \| \d+\/100 \|/);
+  assert.match(mdWithCost, /\| 1 \| DeepL \| 93 pts \| 95% \| 310 ms \|/);
+  assert.ok(!mdWithCost.includes('Untested OCR'));
+
+  const mdMinimal = buildBenchmarkMarkdownReport({
+    schemaVersion: 'v3.2',
+    useCaseTitle: 'HUD Live',
+    hardwareLabel: 'WIN32 (x64)',
+    locale: 'en',
+    ocrProfiles,
+    translatorProfiles,
+    includeCostAndGhosting: false,
+  });
+  assert.match(mdMinimal, /\| 1 \| RapidOCR \| GPU \| 91 pts \| 60 ms \| — \| — \|/);
+  assert.match(mdMinimal, /\| 1 \| DeepL \| 93 pts \| 95% \| 310 ms \| — \| — \|/);
 });
