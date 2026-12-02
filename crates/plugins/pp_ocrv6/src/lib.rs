@@ -69,44 +69,6 @@ impl PpOcrV6Plugin {
         }
     }
 
-    fn candidate_dirs(&self) -> Vec<PathBuf> {
-        if !self.config.pp_ocrv6_models_dir.trim().is_empty() {
-            return vec![PathBuf::from(self.config.pp_ocrv6_models_dir.trim())];
-        }
-
-        if let Ok(env_path) = std::env::var("PP_OCRV6_MODELS_DIR") {
-            let trimmed = env_path.trim();
-            if !trimmed.is_empty() {
-                return vec![PathBuf::from(trimmed)];
-            }
-        }
-
-        let mut candidates = Vec::new();
-
-        // 1. Sprawdź obok pliku wykonywalnego
-        if let Some(parent) = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-        {
-            candidates.push(parent.join("models").join("pp_ocrv6"));
-            candidates.push(parent.join("models").join("ppocrv6"));
-            candidates.push(parent.join("plugins").join("pp_ocrv6"));
-        }
-
-        // 2. Sprawdź katalog roboczy (zarówno w src-tauri/ jak i z katalogu głównego projektu)
-        candidates.push(Path::new("models").join("pp_ocrv6"));
-        candidates.push(Path::new("models").join("ppocrv6"));
-        candidates.push(Path::new("..").join("models").join("pp_ocrv6"));
-        candidates.push(Path::new("src-tauri").join("models").join("pp_ocrv6"));
-        candidates.push(Path::new("plugins").join("pp_ocrv6"));
-
-        // 3. Sprawdź katalog danych aplikacji Visiglot (%LOCALAPPDATA%/visiglot/models/pp_ocrv6)
-        if let Some(local_data) = dirs::data_local_dir() {
-            candidates.push(local_data.join("visiglot").join("models").join("pp_ocrv6"));
-        }
-
-        candidates
-    }
 
     fn resolve_files_in_dir(
         dir: &Path,
@@ -129,30 +91,34 @@ impl PpOcrV6Plugin {
     }
 
     fn resolve_models_dir(&self) -> PathBuf {
+        let spec = PluginModelDirSpec {
+            configured_dir: &self.config.pp_ocrv6_models_dir,
+            env_var: Some("PP_OCRV6_MODELS_DIR"),
+            model_subdir: "pp_ocrv6",
+            exe_rel_candidates: &["models/pp_ocrv6", "models/ppocrv6", "plugins/pp_ocrv6"],
+            rel_candidates: &[
+                "models/pp_ocrv6",
+                "models/ppocrv6",
+                "../models/pp_ocrv6",
+                "src-tauri/models/pp_ocrv6",
+                "plugins/pp_ocrv6",
+            ],
+            strict_configured_dir: true,
+            ..Default::default()
+        };
         let tier = normalize_ppocrv6_tier(&self.config.model_tier);
-        let candidates = self.candidate_dirs();
+        let local_data = dirs::data_local_dir();
 
-        // Preferuj katalog zawierający komplet plików dla wybranego wariantu
-        for dir in &candidates {
+        resolve_plugin_models_dir_with(&spec, local_data.as_deref(), |dir| {
             let (det, rec, dict) = Self::resolve_files_in_dir(dir, tier);
             if det.is_some() && rec.is_some() && dict.is_some() {
-                return dir.clone();
+                2
+            } else if det.is_some() && rec.is_some() {
+                1
+            } else {
+                0
             }
-        }
-
-        // W drugiej kolejności katalog zawierający przynajmniej wagi det/rec
-        for dir in &candidates {
-            let (det, rec, _) = Self::resolve_files_in_dir(dir, tier);
-            if det.is_some() && rec.is_some() {
-                return dir.clone();
-            }
-        }
-
-        // Ostatecznie pierwszy istniejący katalog lub domyślna ścieżka
-        candidates
-            .into_iter()
-            .find(|dir| dir.exists())
-            .unwrap_or_else(|| PathBuf::from("models/pp_ocrv6"))
+        })
     }
 
     fn resolve_model_paths(&self) -> Result<(PathBuf, EngineCacheKey), String> {

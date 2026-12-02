@@ -3,11 +3,7 @@ use rapidocr_core::{
     RapidOcr,
 };
 
-/// Returns true if the requested execution device asks for GPU / DirectML acceleration.
-pub fn is_directml_device(device: &str) -> bool {
-    let trimmed = device.trim();
-    trimmed.eq_ignore_ascii_case("gpu") || trimmed.eq_ignore_ascii_case("directml")
-}
+pub use crate::ocr_detection::is_directml_device;
 
 /// Builds `InferenceOptions` configured for DirectML when `use_gpu` is true, or default CPU otherwise.
 pub fn build_rapidocr_inference_options(use_gpu: bool) -> InferenceOptions {
@@ -37,18 +33,5 @@ pub fn init_rapidocr_with_cpu_fallback(
                 .map_err(|e2| format!("{error_prefix} [CPU fallback]: {e2:#}"))
         }
         Err(e) => Err(format!("{error_prefix}: {e:#}")),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn recognizes_directml_device_strings() {
-        assert!(is_directml_device("gpu"));
-        assert!(is_directml_device(" DirectML "));
-        assert!(!is_directml_device("cpu"));
-        assert!(!is_directml_device(""));
     }
 }

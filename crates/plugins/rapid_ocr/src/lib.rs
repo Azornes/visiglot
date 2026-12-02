@@ -12,7 +12,7 @@ use rapidocr_core::{
     RapidOcr,
 };
 use serde::Deserialize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Default, Deserialize, Clone)]
@@ -56,41 +56,22 @@ impl RapidOcrPlugin {
     }
 
     fn resolve_models_dir(&self) -> PathBuf {
-        if !self.config.rapid_ocr_models_dir.trim().is_empty() {
-            let p = PathBuf::from(self.config.rapid_ocr_models_dir.trim());
-            if p.exists() {
-                return p;
-            }
-        }
-
-        // 1. Sprawdź obok pliku wykonywalnego
-        if let Some(parent) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
-            let p = parent.join("models").join("rapid_ocr");
-            if p.exists() {
-                return p;
-            }
-        }
-
-        // 2. Sprawdź katalog roboczy
-        let candidates = [
-            Path::new("models").join("rapid_ocr"),
-            Path::new("src-tauri/models").join("rapid_ocr"),
-            Path::new("..").join("models").join("rapid_ocr"),
-            Path::new("../../..").join("models").join("rapid_ocr"),
-            Path::new("plugins").join("rapid_ocr"),
-        ];
-        for c in &candidates {
-            if c.exists() {
-                return c.clone();
-            }
-        }
-
-        // 3. Sprawdź AppData użytkownika (%LOCALAPPDATA%/visiglot/models/rapid_ocr)
-        if let Some(local_data) = dirs::data_local_dir() {
-            return local_data.join("visiglot").join("models").join("rapid_ocr");
-        }
-
-        PathBuf::from("models/rapid_ocr")
+        let spec = PluginModelDirSpec {
+            configured_dir: &self.config.rapid_ocr_models_dir,
+            model_subdir: "rapid_ocr",
+            exe_rel_candidates: &["models/rapid_ocr"],
+            rel_candidates: &[
+                "models/rapid_ocr",
+                "src-tauri/models/rapid_ocr",
+                "../models/rapid_ocr",
+                "../../../models/rapid_ocr",
+                "plugins/rapid_ocr",
+            ],
+            fallback_to_local_data: true,
+            ..Default::default()
+        };
+        let local_data = dirs::data_local_dir();
+        resolve_plugin_models_dir(&spec, local_data.as_deref())
     }
 
     fn build_engine(&self) -> Result<RapidOcr, String> {

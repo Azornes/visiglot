@@ -506,6 +506,123 @@ pub fn detect_capture2text_exe(
     find_capture2text_in_candidates(extra_dirs, local_data_dir)
 }
 
+/// Returns true if the requested execution device asks for GPU / DirectML acceleration.
+pub fn is_directml_device(device: &str) -> bool {
+    let trimmed = device.trim();
+    trimmed.eq_ignore_ascii_case("gpu") || trimmed.eq_ignore_ascii_case("directml")
+}
+
+/// Specification for resolving a plugin's model directory across configured overrides,
+/// executable-adjacent paths, working-directory relative paths, and `%LOCALAPPDATA%/visiglot/models`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PluginModelDirSpec<'a> {
+    pub configured_dir: &'a str,
+    pub env_var: Option<&'a str>,
+    pub model_subdir: &'a str,
+    pub exe_rel_candidates: &'a [&'a str],
+    pub rel_candidates: &'a [&'a str],
+    pub strict_configured_dir: bool,
+    pub fallback_to_local_data: bool,
+    pub fallback_to_configured_dir: bool,
+}
+
+/// Builds the ordered list of candidate model directories for a plugin from [`PluginModelDirSpec`].
+pub fn plugin_model_candidate_dirs(
+    spec: &PluginModelDirSpec<'_>,
+    local_data_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let configured = spec.configured_dir.trim();
+    if spec.strict_configured_dir {
+        if !configured.is_empty() {
+            return vec![PathBuf::from(configured)];
+        }
+        if let Some(env_name) = spec.env_var
+            && let Ok(env_path) = std::env::var(env_name)
+        {
+            let trimmed = env_path.trim();
+            if !trimmed.is_empty() {
+                return vec![PathBuf::from(trimmed)];
+            }
+        }
+    }
+
+    let mut candidates = Vec::new();
+    if !configured.is_empty() {
+        candidates.push(PathBuf::from(configured));
+    }
+
+    if !spec.exe_rel_candidates.is_empty()
+        && let Some(parent) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    {
+        for rel in spec.exe_rel_candidates {
+            candidates.push(parent.join(rel));
+        }
+    }
+
+    for rel in spec.rel_candidates {
+        candidates.push(PathBuf::from(rel));
+    }
+
+    if let Some(local_data) = local_data_dir {
+        candidates.push(local_data.join("visiglot").join("models").join(spec.model_subdir));
+    }
+
+    candidates
+}
+
+/// Resolves a plugin's model directory using a custom candidate priority scorer (`0` = no preference,
+/// higher score wins; ties preserve candidate order), then falling back to the first existing
+/// candidate and finally the configured/local-data/default fallback path.
+pub fn resolve_plugin_models_dir_with<F>(
+    spec: &PluginModelDirSpec<'_>,
+    local_data_dir: Option<&Path>,
+    mut scorer: F,
+) -> PathBuf
+where
+    F: FnMut(&Path) -> usize,
+{
+    let candidates = plugin_model_candidate_dirs(spec, local_data_dir);
+
+    let mut best: Option<(usize, &PathBuf)> = None;
+    for dir in &candidates {
+        let score = scorer(dir);
+        if score > 0 && best.is_none_or(|(best_score, _)| score > best_score) {
+            best = Some((score, dir));
+        }
+    }
+    if let Some((_, best_dir)) = best {
+        return best_dir.clone();
+    }
+
+    if let Some(existing) = candidates.into_iter().find(|dir| dir.exists()) {
+        return existing;
+    }
+
+    let configured = spec.configured_dir.trim();
+    if spec.fallback_to_configured_dir && !configured.is_empty() {
+        return PathBuf::from(configured);
+    }
+
+    if spec.fallback_to_local_data
+        && let Some(local_data) = local_data_dir
+    {
+        return local_data.join("visiglot").join("models").join(spec.model_subdir);
+    }
+
+    PathBuf::from("models").join(spec.model_subdir)
+}
+
+/// Resolves a plugin's model directory by picking the first existing candidate directory,
+/// applying the spec's configured/local-data fallback if none exist yet.
+pub fn resolve_plugin_models_dir(
+    spec: &PluginModelDirSpec<'_>,
+    local_data_dir: Option<&Path>,
+) -> PathBuf {
+    resolve_plugin_models_dir_with(spec, local_data_dir, |_| 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -614,5 +731,74 @@ mod tests {
         assert_eq!(small.det_candidates, ["PP-OCRv6_det_small.onnx", "ppocrv6_small_det.onnx"]);
         assert_eq!(small.rec_candidates, ["PP-OCRv6_rec_small.onnx", "ppocrv6_small_rec.onnx"]);
         assert_eq!(small.dict_file, "ppocrv6_dict.txt");
+    }
+
+    #[test]
+    fn recognizes_directml_device_strings() {
+        assert!(is_directml_device("gpu"));
+        assert!(is_directml_device(" DirectML "));
+        assert!(!is_directml_device("cpu"));
+        assert!(!is_directml_device(""));
+    }
+
+    #[test]
+    fn resolves_plugin_model_dirs_across_priorities_and_fallbacks() {
+        let root = make_temp_dir("plugin_dirs");
+        let existing_dir = root.join("existing");
+        let scored_dir = root.join("scored");
+        let local_data = root.join("local_app_data");
+        std::fs::create_dir_all(&existing_dir).unwrap();
+        std::fs::create_dir_all(&scored_dir).unwrap();
+        std::fs::write(scored_dir.join("weights.bin"), b"OK").unwrap();
+
+        let existing_str = existing_dir.to_string_lossy().to_string();
+        let scored_str = scored_dir.to_string_lossy().to_string();
+        let rel_slices: &[&str] = &[&existing_str, &scored_str];
+
+        // Higher-scored later candidate beats earlier existing directory
+        let spec_scored = PluginModelDirSpec {
+            configured_dir: "",
+            model_subdir: "pocket_tts",
+            rel_candidates: rel_slices,
+            fallback_to_configured_dir: true,
+            ..Default::default()
+        };
+        let picked = resolve_plugin_models_dir_with(&spec_scored, Some(&local_data), |dir| {
+            usize::from(dir.join("weights.bin").is_file())
+        });
+        assert_eq!(picked, scored_dir);
+
+        // Missing configured dir with strict=true short-circuits candidate list and falls back to models/<subdir>
+        let missing_dir = root.join("missing");
+        let missing_str = missing_dir.to_string_lossy().to_string();
+        let spec_strict = PluginModelDirSpec {
+            configured_dir: &missing_str,
+            model_subdir: "pp_ocrv6",
+            rel_candidates: &[&existing_str],
+            strict_configured_dir: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            plugin_model_candidate_dirs(&spec_strict, Some(&local_data)),
+            vec![missing_dir.clone()]
+        );
+        assert_eq!(
+            resolve_plugin_models_dir(&spec_strict, Some(&local_data)),
+            PathBuf::from("models").join("pp_ocrv6")
+        );
+
+        // fallback_to_local_data picks local_data/visiglot/models/<subdir> when nothing exists
+        let spec_local_fallback = PluginModelDirSpec {
+            configured_dir: &missing_str,
+            model_subdir: "rapid_ocr",
+            fallback_to_local_data: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_plugin_models_dir(&spec_local_fallback, Some(&local_data)),
+            local_data.join("visiglot").join("models").join("rapid_ocr")
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

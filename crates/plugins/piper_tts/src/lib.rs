@@ -54,37 +54,22 @@ impl PiperTtsPlugin {
     }
 
     fn resolve_models_dir(&self) -> PathBuf {
-        if !self.config.piper_models_dir.trim().is_empty() {
-            let p = PathBuf::from(self.config.piper_models_dir.trim());
-            if p.exists() {
-                return p;
-            }
-        }
-
-        let candidates = [
-            PathBuf::from("models/piper"),
-            PathBuf::from("src-tauri/models/piper"),
-            PathBuf::from("models/tts/piper"),
-            PathBuf::from("plugins/piper"),
-            PathBuf::from("../models/piper"),
-            PathBuf::from("../../models/piper"),
-            PathBuf::from("../../../models/piper"),
-        ];
-
-        for c in &candidates {
-            if c.exists() {
-                return c.clone();
-            }
-        }
-
-        if let Some(local_data) = dirs::data_local_dir() {
-            let p = local_data.join("visiglot").join("models").join("piper");
-            if p.exists() {
-                return p;
-            }
-        }
-
-        PathBuf::from("models/piper")
+        let spec = PluginModelDirSpec {
+            configured_dir: &self.config.piper_models_dir,
+            model_subdir: "piper",
+            rel_candidates: &[
+                "models/piper",
+                "src-tauri/models/piper",
+                "models/tts/piper",
+                "plugins/piper",
+                "../models/piper",
+                "../../models/piper",
+                "../../../models/piper",
+            ],
+            ..Default::default()
+        };
+        let local_data = dirs::data_local_dir();
+        resolve_plugin_models_dir(&spec, local_data.as_deref())
     }
 
     fn find_voice_files(&self, voice_name: &str) -> (PathBuf, PathBuf) {
@@ -293,5 +278,15 @@ mod tests {
         assert!(parsed.message.as_deref().unwrap_or_default().contains("[Piper TTS]"));
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_resolve_models_dir_prefers_configured_dir() {
+        let tmp = std::env::temp_dir().join(format!("visiglot_piper_dir_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut plugin = PiperTtsPlugin::new();
+        plugin.config.piper_models_dir = tmp.to_string_lossy().to_string();
+        assert_eq!(plugin.resolve_models_dir(), tmp);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
