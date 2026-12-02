@@ -13,6 +13,10 @@ use std::sync::OnceLock;
 use strsim::levenshtein;
 
 use crate::config::settings::LlmSettings;
+use crate::llm_client::{
+    extract_chat_completion_content, is_local_openai_url, normalize_model_name,
+    post_openai_chat_completions,
+};
 
 fn build_match_key(word: &str) -> String {
     word.chars()
@@ -523,24 +527,8 @@ pub async fn run_llm_speech_post_process(
         return transcription.to_string();
     }
 
-    let raw_url = llm.api_url.trim();
-    let base_url = if raw_url.is_empty() {
-        "https://api.openai.com/v1"
-    } else {
-        raw_url.trim_end_matches('/')
-    };
-    let endpoint = if base_url.ends_with("/chat/completions") {
-        base_url.to_string()
-    } else {
-        format!("{base_url}/chat/completions")
-    };
-    let model = if llm.model.trim().is_empty() {
-        "gpt-4o-mini"
-    } else {
-        llm.model.trim()
-    };
-
-    let is_local = base_url.contains("localhost") || base_url.contains("127.0.0.1");
+    let model = normalize_model_name(&llm.model);
+    let is_local = is_local_openai_url(&llm.api_url);
     if llm.api_key.trim().is_empty() && !is_local {
         return transcription.to_string();
     }
@@ -550,24 +538,6 @@ pub async fn run_llm_speech_post_process(
     } else {
         custom_prompt.trim()
     };
-
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-    else {
-        return transcription.to_string();
-    };
-
-    let mut req = client.post(&endpoint);
-    let key = llm.api_key.trim();
-    if !key.is_empty() {
-        let auth = if key.to_ascii_lowercase().starts_with("bearer ") {
-            key.to_string()
-        } else {
-            format!("Bearer {key}")
-        };
-        req = req.header("Authorization", auth);
-    }
 
     let payload = serde_json::json!({
         "model": model,
@@ -579,16 +549,13 @@ pub async fn run_llm_speech_post_process(
         "max_tokens": llm.max_tokens.clamp(128, 4096),
     });
 
-    let Ok(resp) = req.json(&payload).send().await else {
+    let Ok(body) =
+        post_openai_chat_completions(&llm.api_url, &llm.api_key, Duration::from_secs(20), &payload)
+            .await
+    else {
         return transcription.to_string();
     };
-    if !resp.status().is_success() {
-        return transcription.to_string();
-    }
-    let Ok(body) = resp.json::<serde_json::Value>().await else {
-        return transcription.to_string();
-    };
-    let Some(content) = body["choices"][0]["message"]["content"].as_str() else {
+    let Some(content) = extract_chat_completion_content(&body) else {
         return transcription.to_string();
     };
 
