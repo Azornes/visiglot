@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyMeasuredOcrPayload,
   cancelPendingOcrTasks,
   completeActiveOcrTask,
   createInitialOcrQueueState,
+  dispatchGameHud,
   enqueueOcrTask,
   failActiveOcrTask,
   isOcrStatusError,
@@ -194,4 +196,100 @@ test('runBase64OcrPipeline handles single structured, empty single, and multi-OC
   assert.equal(multiCount, 2);
   assert.equal(perfMs, 88);
   assert.equal(capturedRecognized, 'テキスト');
+});
+
+test('applyMeasuredOcrPayload measures capture duration and guards null, empty, and aborted states', async () => {
+  let tick = 1000;
+  let perfMs = -1;
+  let shutterCalled = 0;
+  let forwardedText = '';
+
+  const ok = await applyMeasuredOcrPayload({
+    nowFn: () => tick,
+    capture: async () => {
+      tick = 1042;
+      return {
+        recognized_text: 'Quest Complete',
+        image_base64: 'IMG',
+        lines: [],
+      };
+    },
+    onBeforeApply: () => {
+      shutterCalled += 1;
+    },
+    onPerfOcrMs: (ms) => {
+      perfMs = ms;
+    },
+    onOcrResult: async (res, ms) => {
+      forwardedText = `${res.recognized_text}:${ms}`;
+    },
+  });
+  assert.equal(ok, true);
+  assert.equal(shutterCalled, 1);
+  assert.equal(perfMs, 42);
+  assert.equal(forwardedText, 'Quest Complete:42');
+
+  let emptyApplied = false;
+  const skippedEmpty = await applyMeasuredOcrPayload({
+    requireNonEmptyText: true,
+    capture: async () => ({ recognized_text: '   ', image_base64: 'IMG' }),
+    onPerfOcrMs: () => {
+      emptyApplied = true;
+    },
+    onOcrResult: async () => {
+      emptyApplied = true;
+    },
+  });
+  assert.equal(skippedEmpty, false);
+  assert.equal(emptyApplied, false);
+
+  const aborted = await applyMeasuredOcrPayload({
+    isAborted: () => true,
+    capture: async () => ({ recognized_text: 'Valid', image_base64: 'IMG' }),
+    onPerfOcrMs: () => {
+      emptyApplied = true;
+    },
+    onOcrResult: async () => {
+      emptyApplied = true;
+    },
+  });
+  assert.equal(aborted, false);
+  assert.equal(emptyApplied, false);
+
+  const cancelled = await applyMeasuredOcrPayload({
+    capture: async () => null,
+    onPerfOcrMs: () => {
+      emptyApplied = true;
+    },
+    onOcrResult: async () => {
+      emptyApplied = true;
+    },
+  });
+  assert.equal(cancelled, false);
+});
+
+test('dispatchGameHud forwards bounds with inplace mode fallback and catches rejection', async () => {
+  const calls: unknown[][] = [];
+  const errors: unknown[] = [];
+
+  await dispatchGameHud({
+    showGameHud: async (...args) => {
+      calls.push(args);
+    },
+    text: 'Witaj',
+    bounds: { x: 10, y: 20, width: 300, height: 40 },
+    gameHudMode: '',
+  });
+  assert.deepEqual(calls, [['Witaj', 10, 20, 300, 40, 'inplace', undefined, undefined]]);
+
+  await dispatchGameHud({
+    showGameHud: async () => {
+      throw new Error('hud failed');
+    },
+    text: 'Err',
+    bounds: { x: 0, y: 0, width: 10, height: 10 },
+    gameHudMode: 'subtitle',
+    onError: (err) => errors.push(err),
+  });
+  assert.equal(errors.length, 1);
 });

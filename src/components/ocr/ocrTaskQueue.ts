@@ -3,6 +3,7 @@ import type {
   DetectedLine,
   MultiOcrResult,
   OcrResultPayload,
+  ScreenBounds,
   TextColorProfile,
 } from '../../types/index.ts';
 
@@ -256,4 +257,74 @@ export async function runBase64OcrPipeline(opts: RunBase64OcrPipelineOptions): P
     imageBase64: opts.imageBase64,
     ocrMs,
   });
+}
+
+export interface ApplyMeasuredOcrPayloadOptions {
+  capture: () => Promise<OcrResultPayload | null | undefined>;
+  nowFn?: () => number;
+  isAborted?: () => boolean;
+  requireNonEmptyText?: boolean;
+  onBeforeApply?: () => void;
+  onPerfOcrMs: (ocrMs: number) => void;
+  onOcrResult: (res: OcrResultPayload, ocrMs: number) => Promise<void>;
+}
+
+/**
+ * Measures a screen OCR capture call, updates timing metrics, and forwards the payload.
+ * Returns `true` when the payload was applied, or `false` when cancelled/empty/aborted.
+ */
+export async function applyMeasuredOcrPayload(
+  opts: ApplyMeasuredOcrPayloadOptions
+): Promise<boolean> {
+  const now = opts.nowFn ?? (() => performance.now());
+  const t0 = now();
+  const res = await opts.capture();
+  if (!res || opts.isAborted?.()) {
+    return false;
+  }
+  if (opts.requireNonEmptyText && !res.recognized_text.trim()) {
+    return false;
+  }
+  opts.onBeforeApply?.();
+  const ocrMs = Math.round(now() - t0);
+  opts.onPerfOcrMs(ocrMs);
+  await opts.onOcrResult(res, ocrMs);
+  return true;
+}
+
+export interface DispatchGameHudOptions {
+  showGameHud: (
+    text: string,
+    x?: number,
+    y?: number,
+    width?: number,
+    height?: number,
+    mode?: string,
+    lines?: DetectedLine[],
+    colorProfile?: TextColorProfile
+  ) => Promise<void>;
+  text: string;
+  bounds: ScreenBounds;
+  gameHudMode?: string;
+  lines?: DetectedLine[];
+  colorProfile?: TextColorProfile;
+  onError?: (error: unknown) => void;
+}
+
+/**
+ * Shows the Game HUD overlay for the given capture bounds, defaulting mode to `'inplace'`.
+ */
+export function dispatchGameHud(opts: DispatchGameHudOptions): Promise<void> {
+  return opts
+    .showGameHud(
+      opts.text,
+      opts.bounds.x,
+      opts.bounds.y,
+      opts.bounds.width,
+      opts.bounds.height,
+      opts.gameHudMode || 'inplace',
+      opts.lines,
+      opts.colorProfile
+    )
+    .catch(opts.onError ?? console.error);
 }
