@@ -8,7 +8,7 @@ use abi_stable::{
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -93,7 +93,7 @@ pub struct ChromeSpeechCore {
 impl ChromeSpeechCore {
     pub fn new(app_data_dir: PathBuf, custom_chrome_path: Option<&str>) -> Self {
         let (command_tx, _) = broadcast::channel(32);
-        let chrome_path = Self::detect_chrome_path(custom_chrome_path);
+        let chrome_path = detect_browser_path("chrome", custom_chrome_path.unwrap_or_default());
 
         Self {
             chrome_path,
@@ -110,36 +110,6 @@ impl ChromeSpeechCore {
 
     pub fn is_available(&self) -> bool {
         self.chrome_path.is_some()
-    }
-
-    pub fn detect_chrome_path(custom_path: Option<&str>) -> Option<PathBuf> {
-        if let Some(cp) = custom_path {
-            let p = PathBuf::from(cp.trim());
-            if p.exists() {
-                return Some(p);
-            }
-        }
-
-        let candidates = [
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        ];
-
-        for c in &candidates {
-            let p = Path::new(c);
-            if p.exists() {
-                return Some(p.to_path_buf());
-            }
-        }
-
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let p = PathBuf::from(local_app_data).join(r"Google\Chrome\Application\chrome.exe");
-            if p.exists() {
-                return Some(p);
-            }
-        }
-
-        None
     }
 
     pub async fn run_http_server(self: Arc<Self>) -> Result<(), String> {
@@ -491,5 +461,16 @@ mod tests {
         assert_eq!(resolve_chrome_speech_lang("de"), "de-DE");
         assert_eq!(resolve_chrome_speech_lang("en-GB"), "en-GB");
         assert_eq!(resolve_chrome_speech_lang("pt_BR"), "pt-BR");
+    }
+
+    #[test]
+    fn detects_custom_chrome_binary_path() {
+        let tmp = std::env::temp_dir().join(format!("chrome_speech_test_{}.exe", std::process::id()));
+        std::fs::write(&tmp, b"stub").unwrap();
+        assert_eq!(
+            detect_browser_path("chrome", &tmp.to_string_lossy()),
+            Some(tmp.clone())
+        );
+        let _ = std::fs::remove_file(&tmp);
     }
 }

@@ -5,11 +5,9 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
-use base64::Engine;
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
 use serde::Deserialize;
-use std::io::Cursor;
 
 #[derive(Default, Deserialize)]
 struct BaiduConfig {
@@ -92,25 +90,15 @@ impl OcrEngine for BaiduOcrPlugin {
             Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e))),
         };
 
-        let img_buf = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
-            Some(b) => b,
-            None => {
+        let b64 = match rgba_to_png_base64(rgba_ptr.as_slice(), width, height) {
+            Ok(encoded) => encoded,
+            Err(err) => {
                 return RResult::RErr(RBoxError::new(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
-                    "Niepoprawny bufor obrazu RGBA",
+                    err,
                 )));
             }
         };
-
-        let mut png_bytes = Vec::new();
-        if let Err(e) = img_buf.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png) {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Błąd kodowania PNG: {}", e),
-            )));
-        }
-
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
         let url = format!(
             "https://aip.baidubce.com/rest/2.0/ocr/v1/general_basic?access_token={}",
             token

@@ -127,32 +127,62 @@ pub struct ChatCompletionResponse {
     pub error: Option<Value>,
 }
 
-pub fn custom_llm_endpoint(api_url: &str) -> String {
-    let trimmed = api_url.trim();
-    let base = if trimmed.is_empty() {
-        "https://api.openai.com/v1"
-    } else {
-        trimmed.trim_end_matches('/')
-    };
-    format!("{}/chat/completions", base)
-}
+pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
 
-pub fn custom_llm_model(model: &str) -> &str {
-    let trimmed = model.trim();
-    if trimmed.is_empty() {
-        "gpt-4o-mini"
+/// Normalizes an OpenAI-compatible base URL, defaulting empty values to `https://api.openai.com/v1`
+/// and stripping trailing slashes.
+pub fn normalize_openai_base_url(api_url: &str) -> String {
+    let raw_url = api_url.trim();
+    if raw_url.is_empty() {
+        DEFAULT_OPENAI_BASE_URL.to_string()
     } else {
-        trimmed
+        raw_url.trim_end_matches('/').to_string()
     }
 }
 
-pub fn custom_llm_auth_header(api_key: &str) -> Option<String> {
+/// Builds an OpenAI-compatible endpoint URL for a path suffix (e.g. `"/chat/completions"` or `"/models"`),
+/// avoiding duplicate suffixes when the user already provided the full endpoint URL.
+pub fn build_openai_endpoint(api_url: &str, suffix: &str) -> String {
+    let base_url = normalize_openai_base_url(api_url);
+    let normalized_suffix = if suffix.starts_with('/') {
+        suffix.to_string()
+    } else {
+        format!("/{suffix}")
+    };
+
+    if base_url.ends_with(&normalized_suffix) {
+        base_url
+    } else {
+        format!("{base_url}{normalized_suffix}")
+    }
+}
+
+/// Normalizes an LLM model identifier, defaulting empty values to `gpt-4o-mini`.
+pub fn normalize_model_name(model: &str) -> String {
+    let trimmed = model.trim();
+    if trimmed.is_empty() {
+        DEFAULT_OPENAI_MODEL.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Formats an optional `Authorization` header value, preserving an existing `Bearer ` prefix case-insensitively.
+pub fn format_bearer_header(api_key: &str) -> Option<String> {
     let trimmed = api_key.trim();
     if trimmed.is_empty() {
         None
+    } else if trimmed.to_ascii_lowercase().starts_with("bearer ") {
+        Some(trimmed.to_string())
     } else {
-        Some(format!("Bearer {}", trimmed))
+        Some(format!("Bearer {trimmed}"))
     }
+}
+
+/// Extracts `choices[0].message.content` from a standard OpenAI chat completion JSON payload.
+pub fn extract_chat_completion_content(body: &Value) -> Option<&str> {
+    body["choices"][0]["message"]["content"].as_str()
 }
 
 pub fn build_custom_llm_prompt(to_lang: &str, from_lang: &str, custom_prompt: Option<&str>) -> String {
@@ -181,7 +211,7 @@ pub fn build_chat_completion_payload(
     temperature: f64,
 ) -> Value {
     json!({
-        "model": custom_llm_model(model),
+        "model": normalize_model_name(model),
         "messages": [
             { "role": "system", "content": system_prompt },
             { "role": "user", "content": user_text }
@@ -220,7 +250,7 @@ pub fn execute_chat_completion(
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     if let Some(key) = api_key {
-        if let Some(auth_val) = custom_llm_auth_header(key) {
+        if let Some(auth_val) = format_bearer_header(key) {
             if let Ok(hv) = HeaderValue::from_str(&auth_val) {
                 headers.insert(AUTHORIZATION, hv);
             }
@@ -322,8 +352,8 @@ impl crate::TranslatorEngine for GenericChatTranslatorEngine {
 
         match self.kind {
             ChatTranslatorKind::OpenAiCompatible => {
-                let endpoint = custom_llm_endpoint(&self.config.openai_api_url);
-                let model = custom_llm_model(&self.config.openai_model);
+                let endpoint = build_openai_endpoint(&self.config.openai_api_url, "/chat/completions");
+                let model = normalize_model_name(&self.config.openai_model);
                 let sys_prompt = build_custom_llm_prompt(
                     to.as_str(),
                     from.as_str(),
@@ -333,7 +363,7 @@ impl crate::TranslatorEngine for GenericChatTranslatorEngine {
                     &self.client,
                     &endpoint,
                     Some(&self.config.openai_api_key),
-                    model,
+                    &model,
                     &sys_prompt,
                     text.as_str(),
                     0.3,
@@ -468,22 +498,46 @@ mod tests {
     #[test]
     fn test_custom_llm_protocol_endpoint_and_payload() {
         assert_eq!(
-            custom_llm_endpoint(""),
+            normalize_openai_base_url(""),
+            DEFAULT_OPENAI_BASE_URL
+        );
+        assert_eq!(
+            normalize_openai_base_url(" https://example.com/v1/// "),
+            "https://example.com/v1"
+        );
+        assert_eq!(
+            build_openai_endpoint("", "/chat/completions"),
             "https://api.openai.com/v1/chat/completions"
         );
         assert_eq!(
-            custom_llm_endpoint("http://localhost:11434/v1/"),
+            build_openai_endpoint("http://localhost:11434/v1/", "/chat/completions"),
             "http://localhost:11434/v1/chat/completions"
         );
+        assert_eq!(
+            build_openai_endpoint("https://api.groq.com/openai/v1/chat/completions", "/chat/completions"),
+            "https://api.groq.com/openai/v1/chat/completions"
+        );
 
-        assert_eq!(custom_llm_model(""), "gpt-4o-mini");
-        assert_eq!(custom_llm_model("  deepseek-chat  "), "deepseek-chat");
+        assert_eq!(normalize_model_name(""), DEFAULT_OPENAI_MODEL);
+        assert_eq!(normalize_model_name("  deepseek-chat  "), "deepseek-chat");
 
         assert_eq!(
-            custom_llm_auth_header(" sk-12345 "),
+            format_bearer_header(" sk-12345 "),
             Some("Bearer sk-12345".to_string())
         );
-        assert_eq!(custom_llm_auth_header("   "), None);
+        assert_eq!(
+            format_bearer_header("bearer my-token"),
+            Some("bearer my-token".to_string())
+        );
+        assert_eq!(format_bearer_header("   "), None);
+
+        assert_eq!(
+            extract_chat_completion_content(&serde_json::json!({
+                "choices": [{ "message": { "content": "OK" } }]
+            })),
+            Some("OK")
+        );
+        assert_eq!(extract_chat_completion_content(&serde_json::json!({})), None);
 
         let prompt_pl = build_custom_llm_prompt("pl", "en", None);
         assert!(prompt_pl.contains("Polish"));

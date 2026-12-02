@@ -1,7 +1,7 @@
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
@@ -29,80 +29,6 @@ pub struct CdpResponse {
     pub result: Option<Value>,
     #[serde(default)]
     pub error: Option<Value>,
-}
-
-/// Wykrywa dostępną ścieżkę do przeglądarki Chromium (Chrome, Edge, Brave) lub własnej.
-pub fn detect_browser_path(browser_type: &str, custom_path: &str) -> Option<PathBuf> {
-    if !custom_path.trim().is_empty() {
-        let p = PathBuf::from(custom_path.trim());
-        if p.exists() {
-            return Some(p);
-        }
-    }
-
-    let btype = browser_type.to_lowercase();
-
-    // 1. Google Chrome
-    if btype == "chrome" || btype == "auto" {
-        let chrome_candidates = [
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        ];
-        for c in &chrome_candidates {
-            let p = Path::new(c);
-            if p.exists() {
-                return Some(p.to_path_buf());
-            }
-        }
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let p = PathBuf::from(local_app_data).join(r"Google\Chrome\Application\chrome.exe");
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
-
-    // 2. Microsoft Edge (obecny domyślnie na każdym Windows 10/11)
-    if btype == "edge" || btype == "auto" {
-        let edge_candidates = [
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        ];
-        for c in &edge_candidates {
-            let p = Path::new(c);
-            if p.exists() {
-                return Some(p.to_path_buf());
-            }
-        }
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let p = PathBuf::from(local_app_data).join(r"Microsoft\Edge\Application\msedge.exe");
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
-
-    // 3. Brave Browser
-    if btype == "brave" || btype == "auto" {
-        let brave_candidates = [
-            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-        ];
-        for c in &brave_candidates {
-            let p = Path::new(c);
-            if p.exists() {
-                return Some(p.to_path_buf());
-            }
-        }
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let p = PathBuf::from(local_app_data)
-                .join(r"BraveSoftware\Brave-Browser\Application\brave.exe");
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
-
-    None
 }
 
 /// Znajduje wolny port TCP dla CDP.
@@ -241,7 +167,7 @@ pub fn resolve_profile_dir(subfolder: &str) -> PathBuf {
 
 /// Uruchamia proces przeglądarki Chromium z portem CDP, profilem i flagami izolacji.
 pub async fn spawn_cdp_browser(options: &BrowserLaunchOptions<'_>) -> Result<std::process::Child, String> {
-    let browser_exe = detect_browser_path(options.browser_type, options.custom_path.unwrap_or_default())
+    let browser_exe = crate::detect_browser_path(options.browser_type, options.custom_path.unwrap_or_default())
         .ok_or_else(|| "Nie odnaleziono wspieranej przeglądarki Chromium (Chrome, Edge, Brave). Podaj ścieżkę w Ustawieniach.".to_string())?;
 
     let profile_dir = if let Some(custom) = options.custom_profile_dir {
@@ -341,17 +267,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_detect_browser_path_custom_file() {
-        let tmp = std::env::temp_dir().join(format!("sdk_cdp_test_{}.exe", std::process::id()));
-        std::fs::write(&tmp, b"stub").unwrap();
-        assert_eq!(
-            detect_browser_path("chrome", &tmp.to_string_lossy()),
-            Some(tmp.clone())
-        );
-        let _ = std::fs::remove_file(&tmp);
-    }
 
     #[tokio::test]
     async fn test_is_port_open_false_on_closed_port() {

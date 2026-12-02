@@ -1,8 +1,10 @@
 use serde::de::DeserializeOwned;
 use std::time::Duration;
 
-pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
-pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
+pub use ocr_translator_sdk::protocols::{
+    build_openai_endpoint, extract_chat_completion_content, format_bearer_header,
+    normalize_model_name, normalize_openai_base_url, DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MODEL,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenAiHttpError {
@@ -13,56 +15,6 @@ pub enum OpenAiHttpError {
         body: String,
     },
     JsonParse(String),
-}
-
-/// Normalizes an OpenAI-compatible base URL, defaulting empty values to `https://api.openai.com/v1`
-/// and stripping trailing slashes.
-pub fn normalize_openai_base_url(api_url: &str) -> String {
-    let raw_url = api_url.trim();
-    if raw_url.is_empty() {
-        DEFAULT_OPENAI_BASE_URL.to_string()
-    } else {
-        raw_url.trim_end_matches('/').to_string()
-    }
-}
-
-/// Builds an OpenAI-compatible endpoint URL for a path suffix (e.g. `"/chat/completions"` or `"/models"`),
-/// avoiding duplicate suffixes when the user already provided the full endpoint URL.
-pub fn build_openai_endpoint(api_url: &str, suffix: &str) -> String {
-    let base_url = normalize_openai_base_url(api_url);
-    let normalized_suffix = if suffix.starts_with('/') {
-        suffix.to_string()
-    } else {
-        format!("/{suffix}")
-    };
-
-    if base_url.ends_with(&normalized_suffix) {
-        base_url
-    } else {
-        format!("{base_url}{normalized_suffix}")
-    }
-}
-
-/// Normalizes an LLM model identifier, defaulting empty values to `gpt-4o-mini`.
-pub fn normalize_model_name(model: &str) -> String {
-    let trimmed = model.trim();
-    if trimmed.is_empty() {
-        DEFAULT_OPENAI_MODEL.to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-/// Formats an optional `Authorization` header value, preserving an existing `Bearer ` prefix case-insensitively.
-pub fn format_bearer_header(api_key: &str) -> Option<String> {
-    let trimmed = api_key.trim();
-    if trimmed.is_empty() {
-        None
-    } else if trimmed.to_ascii_lowercase().starts_with("bearer ") {
-        Some(trimmed.to_string())
-    } else {
-        Some(format!("Bearer {trimmed}"))
-    }
 }
 
 /// Returns true if the normalized OpenAI-compatible URL targets a local loopback host.
@@ -135,11 +87,6 @@ pub async fn post_openai_chat_completions(
     let client = build_http_client(timeout)?;
     let req = apply_bearer_auth(client.post(&endpoint), api_key).json(payload);
     execute_openai_json(req).await
-}
-
-/// Extracts `choices[0].message.content` from a standard OpenAI chat completion JSON payload.
-pub fn extract_chat_completion_content(body: &serde_json::Value) -> Option<&str> {
-    body["choices"][0]["message"]["content"].as_str()
 }
 
 #[cfg(test)]

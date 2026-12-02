@@ -79,27 +79,8 @@ impl OcrEngine for GoogleVisionOcrPlugin {
             )));
         }
 
-        if let Some(responses) = json.get("responses").and_then(|r| r.as_array()) {
-            if let Some(first_resp) = responses.first() {
-                if let Some(full_text) = first_resp
-                    .get("fullTextAnnotation")
-                    .and_then(|f| f.get("text"))
-                    .and_then(|t| t.as_str())
-                {
-                    return ROk(RString::from(full_text.trim()));
-                }
-
-                if let Some(text_annotations) = first_resp.get("textAnnotations").and_then(|t| t.as_array()) {
-                    if let Some(first_ann) = text_annotations.first() {
-                        if let Some(desc) = first_ann.get("description").and_then(|d| d.as_str()) {
-                            return ROk(RString::from(desc.trim()));
-                        }
-                    }
-                }
-            }
-        }
-
-        ROk(RString::from(""))
+        let parsed = parse_google_vision_response(&json);
+        ROk(RString::from(parsed.text))
     }
 }
 
