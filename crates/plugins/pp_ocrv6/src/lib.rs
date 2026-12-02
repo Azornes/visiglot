@@ -7,7 +7,7 @@ use abi_stable::{
 };
 use ocr_translator_sdk::*;
 use rapidocr_core::{
-    config::{InferenceOptions, PipelineConfig},
+    config::PipelineConfig,
     model::{PPOCRV6_MEDIUM, PPOCRV6_SMALL, PPOCRV6_TINY},
     RapidOcr,
 };
@@ -226,12 +226,8 @@ impl PpOcrV6Plugin {
             _ => &PPOCRV6_SMALL,
         };
 
-        let use_gpu = key.device == "gpu" || key.device == "directml";
-
-        let mut inf_opt = InferenceOptions::default();
-        if use_gpu {
-            inf_opt.execution_provider = rapidocr_core::config::ExecutionProvider::DirectMl;
-        }
+        let use_gpu = is_directml_device(&key.device);
+        let inf_opt = build_rapidocr_inference_options(use_gpu);
 
         let mut cfg = spec
             .config(models_dir)
@@ -253,25 +249,8 @@ impl PpOcrV6Plugin {
         // min_side_len = 3 pozwala wykrywać małe czcionki UI (9-14px), nie odrzucając ich
         cfg.min_side_len = 3;
 
-        match RapidOcr::from_config(cfg.clone()) {
-            Ok(engine) => Ok(engine),
-            Err(e) if use_gpu => {
-                eprintln!("[PP-OCRv6] DirectML GPU init failed ({:?}), falling back to CPU", e);
-                let mut inf_cpu = InferenceOptions::default();
-                inf_cpu.execution_provider = rapidocr_core::config::ExecutionProvider::Cpu;
-                let cfg_cpu = cfg.with_inference_options(inf_cpu);
-                RapidOcr::from_config(cfg_cpu).map_err(|e2| {
-                    format!(
-                        "Błąd inicjalizacji sesji ONNX Runtime PP-OCRv6 ({}) [CPU fallback]: {:#}",
-                        key.tier, e2
-                    )
-                })
-            }
-            Err(e) => Err(format!(
-                "Błąd inicjalizacji sesji ONNX Runtime PP-OCRv6 ({}): {:#}",
-                key.tier, e
-            )),
-        }
+        let err_prefix = format!("Błąd inicjalizacji sesji ONNX Runtime PP-OCRv6 ({})", key.tier);
+        init_rapidocr_with_cpu_fallback(cfg, use_gpu, "PP-OCRv6", &err_prefix)
     }
 
     fn rgba_to_rgb_image(

@@ -1,38 +1,5 @@
+pub use ocr_translator_sdk::{find_capture2text_in_dir, find_exe_in_path, to_clean_abs_path};
 use std::path::{Path, PathBuf};
-
-/// Normalizes a path to an absolute clean path without the Windows `\\?\` verbatim prefix.
-pub fn to_clean_abs_path(path: &Path) -> PathBuf {
-    let joined = if path.is_absolute() {
-        path.to_path_buf()
-    } else if let Ok(cwd) = std::env::current_dir() {
-        cwd.join(path)
-    } else {
-        path.to_path_buf()
-    };
-
-    let resolved = std::fs::canonicalize(&joined).unwrap_or(joined);
-    let raw = resolved.to_string_lossy();
-    if let Some(stripped) = raw.strip_prefix(r"\\?\UNC\") {
-        PathBuf::from(format!(r"\\{}", stripped))
-    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
-        PathBuf::from(stripped)
-    } else {
-        resolved
-    }
-}
-
-/// Searches for an executable in the system `PATH` environment variable.
-pub fn find_exe_in_path(exe_name: &str) -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path) {
-            let p = dir.join(exe_name);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    None
-}
 
 /// Resolves a configured executable path from plugin configs or legacy settings.
 pub fn get_configured_plugin_exe(
@@ -62,46 +29,14 @@ pub fn get_configured_plugin_exe(
 
 /// Locates `tesseract.exe` within extra candidate directories, standard installation locations, or `PATH`.
 pub fn find_tesseract_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    for dir in extra_dirs {
-        candidates.push(dir.join("tesseract.exe"));
-        candidates.push(dir.join("bin").join("tesseract.exe"));
-    }
-    candidates.extend([
-        PathBuf::from(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
-        PathBuf::from(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
-        PathBuf::from("models/tesseract/tesseract.exe"),
-        PathBuf::from("models/tesseract/bin/tesseract.exe"),
-        PathBuf::from("src-tauri/models/tesseract/tesseract.exe"),
-        PathBuf::from("src-tauri/models/tesseract/bin/tesseract.exe"),
-        PathBuf::from("plugins_bin/tesseract/tesseract.exe"),
-    ]);
-
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"));
-        candidates.push(local_data.join("Tesseract-OCR").join("tesseract.exe"));
-        candidates.push(local_data.join("visiglot").join("models").join("tesseract").join("tesseract.exe"));
-    }
-
-    for c in &candidates {
-        if c.is_file() {
-            return Some(to_clean_abs_path(c));
-        }
-    }
-
-    find_exe_in_path("tesseract.exe").map(|p| to_clean_abs_path(&p))
+    let local_data = dirs::data_local_dir();
+    ocr_translator_sdk::find_tesseract_in_candidates(extra_dirs, local_data.as_deref())
 }
 
 /// Locates `tesseract.exe` using an explicit configured path, standard local/Windows locations, or `PATH`.
 pub fn detect_tesseract_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
-    let trimmed = custom_exe_path.trim();
-    if !trimmed.is_empty() {
-        let p = Path::new(trimmed);
-        if p.is_file() {
-            return Some(to_clean_abs_path(p));
-        }
-    }
-    find_tesseract_in_candidates(&[])
+    let local_data = dirs::data_local_dir();
+    ocr_translator_sdk::detect_tesseract_exe(Some(custom_exe_path), &[], local_data.as_deref())
 }
 
 /// Locates `tesseract.exe` in `models_dir`, configured plugin settings, standard locations, or `PATH`.
@@ -123,70 +58,16 @@ pub fn find_tesseract_exe(
     find_tesseract_in_candidates(&[models_dir])
 }
 
-/// Searches for `Capture2Text_CLI.exe` in a directory or its immediate child directories.
-pub fn find_capture2text_in_dir(dir: &Path) -> Option<PathBuf> {
-    let direct = dir.join("Capture2Text_CLI.exe");
-    if direct.is_file() {
-        return Some(direct);
-    }
-    let nested = dir.join("Capture2Text").join("Capture2Text_CLI.exe");
-    if nested.is_file() {
-        return Some(nested);
-    }
-    if dir.is_dir() && let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let sub = entry.path();
-            if sub.is_dir() {
-                let candidate = sub.join("Capture2Text_CLI.exe");
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-    None
-}
-
 /// Searches for `Capture2Text_CLI.exe` across extra candidate directories, standard locations, or `PATH`.
 pub fn find_capture2text_in_candidates(extra_dirs: &[&Path]) -> Option<PathBuf> {
-    for dir in extra_dirs {
-        if let Some(p) = find_capture2text_in_dir(dir) {
-            return Some(to_clean_abs_path(&p));
-        }
-    }
-
-    let mut candidates = vec![
-        PathBuf::from("src-tauri/models/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("models/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("../models/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("plugins/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from("plugins_bin/capture2text/Capture2Text_CLI.exe"),
-        PathBuf::from(r"C:\Program Files\Capture2Text\Capture2Text_CLI.exe"),
-    ];
-    if let Some(local_data) = dirs::data_local_dir() {
-        candidates.push(local_data.join("visiglot").join("models").join("capture2text").join("Capture2Text_CLI.exe"));
-        candidates.push(local_data.join("Capture2Text").join("Capture2Text_CLI.exe"));
-    }
-
-    for c in &candidates {
-        if c.is_file() {
-            return Some(to_clean_abs_path(c));
-        }
-    }
-
-    find_exe_in_path("Capture2Text_CLI.exe").map(|p| to_clean_abs_path(&p))
+    let local_data = dirs::data_local_dir();
+    ocr_translator_sdk::find_capture2text_in_candidates(extra_dirs, local_data.as_deref())
 }
 
 /// Locates `Capture2Text_CLI.exe` using an explicit configured path, standard locations, or `PATH`.
 pub fn detect_capture2text_exe_from_config(custom_exe_path: &str) -> Option<PathBuf> {
-    let trimmed = custom_exe_path.trim();
-    if !trimmed.is_empty() {
-        let p = Path::new(trimmed);
-        if p.is_file() {
-            return Some(to_clean_abs_path(p));
-        }
-    }
-    find_capture2text_in_candidates(&[])
+    let local_data = dirs::data_local_dir();
+    ocr_translator_sdk::detect_capture2text_exe(Some(custom_exe_path), &[], local_data.as_deref())
 }
 
 /// Locates `Capture2Text_CLI.exe` in `models_dir`, configured plugin settings, standard locations, or `PATH`.
