@@ -35,7 +35,6 @@ import {
   type MissingBenchmarksSummary,
 } from './benchmarkPresentation';
 import {
-  computeMultiRunStats,
   selectQuickSmokeOcrScenes,
   selectQuickSmokeTranslatorSamples,
   type BenchmarkRepeatMode,
@@ -44,7 +43,9 @@ import {
 import { summarizeLatencySample } from '../../services/benchmarkMetrics';
 import { resolveActiveOcrExecutionProfile } from './benchmarkApplyConfig';
 import {
+  mapRawOcrLines,
   measureStructuredOcrCall,
+  runOcrCorpusEvaluation,
   runOcrFrameStabilityCheck,
   runTranslatorCorpusEvaluation,
 } from './benchmarkLabRunners';
@@ -92,41 +93,6 @@ const isFatalOcrError = (msg: string): boolean => {
     folded.includes('blocked')
   );
 };
-
-const mapRawOcrLines = (
-  rawLines: Array<{
-    text: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    inpaint_bounds?: { x: number; y: number; w: number; h: number };
-    safe_bounds?: { x: number; y: number; w: number; h: number };
-    tight_bounds?: { x: number; y: number; w: number; h: number };
-    text_color?: string;
-    bg_color?: string;
-    words?: Array<{ text: string; x: number; y: number; width: number; height: number }>;
-  }>
-) =>
-  rawLines.map((l) => ({
-    text: l.text,
-    x: l.x,
-    y: l.y,
-    width: l.width,
-    height: l.height,
-    ...(l.inpaint_bounds ? { inpaint_bounds: l.inpaint_bounds } : {}),
-    ...(l.safe_bounds ? { safe_bounds: l.safe_bounds } : {}),
-    ...(l.tight_bounds ? { tight_bounds: l.tight_bounds } : {}),
-    ...(l.text_color ? { text_color: l.text_color } : {}),
-    ...(l.bg_color ? { bg_color: l.bg_color } : {}),
-    words: (l.words || []).map((w) => ({
-      text: w.text,
-      x: w.x,
-      y: w.y,
-      width: w.width,
-      height: w.height,
-    })),
-  }));
 
 export function useBenchmarkRunner({
   settings,
@@ -422,8 +388,6 @@ export function useBenchmarkRunner({
 
         let lastError: string | null = null;
         let coldStartMs: number | null = existingRecord?.coldStartMs ?? null;
-        const warmLatencies: number[] = [];
-        let newSuccessCount = 0;
 
         if (!onlySceneId && coldStartMs === null && scenesToRun.length >= 2 && !cancelBatchRef.current) {
           const warmScene = scenesToRun[0];
@@ -467,97 +431,45 @@ export function useBenchmarkRunner({
         }
 
         const effectiveOcrRepeats = onlySceneId || options?.onlySceneIds ? 1 : repeatMode;
-        const ocrMultiRunDurations: number[] = [];
+        const {
+          mergedScenes,
+          warmLatencies,
+          newSuccessCount,
+          lastError: evalLastError,
+          wasCancelled,
+          multiRunStats,
+        } = await runOcrCorpusEvaluation({
+          engineId,
+          scenes: scenesToRun,
+          existingScenes,
+          realismLevel: effectiveRealism,
+          repeatCount: effectiveOcrRepeats,
+          allowEarlyFatalAbort: !onlySceneId,
+          isFatalError: isFatalOcrError,
+          isCancelled: () => cancelBatchRef.current,
+          onSceneProgress: (scene, idx, total) => {
+            setTestingProgressText(
+              `OCR (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD' : 'PNG'}): ${idx + 1}/${total} (${scene.categoryLabel})${effectiveOcrRepeats > 1 ? ` • ${effectiveOcrRepeats}×` : ''}...`
+            );
+          },
+          renderSceneBase64: (scene) =>
+            renderSceneSourceToBase64PngAsync(scene, {
+              realismLevel: effectiveRealism,
+            }),
+          ocrImageStructured: api.ocrImageStructured,
+        });
 
-        for (let i = 0; i < scenesToRun.length; i++) {
-          if (cancelBatchRef.current) break;
-          const scene = scenesToRun[i];
-          setTestingProgressText(
-            `OCR (${engineId}, ${effectiveRealism === 'compressed_hud' ? 'HUD' : 'PNG'}): ${i + 1}/${scenesToRun.length} (${scene.categoryLabel})${effectiveOcrRepeats > 1 ? ` • ${effectiveOcrRepeats}×` : ''}...`
-          );
+        const finalLastError = evalLastError ?? lastError;
 
-          const base64Png = await renderSceneSourceToBase64PngAsync(scene, {
-            realismLevel: effectiveRealism,
-          });
-          const ocrLang = resolveSceneOcrLang(scene);
-          const sceneRunDurations: number[] = [];
-          let lastLines: ReturnType<typeof mapRawOcrLines> = [];
-          let lastRecognizedText = '';
-          let failedMsg: string | null = null;
-
-          for (let r = 0; r < effectiveOcrRepeats; r++) {
-            if (cancelBatchRef.current) break;
-            const t0 = performance.now();
-            try {
-              const {
-                durationMs: dur,
-                rawLines,
-                recognizedText,
-              } = await measureStructuredOcrCall({
-                imageBase64: base64Png,
-                lang: ocrLang,
-                engineId,
-                ocrImageStructured: api.ocrImageStructured,
-              });
-              if (cancelBatchRef.current) break;
-
-              if (!scene.isEmptyFrame && rawLines.length === 0 && !recognizedText) {
-                throw new Error(
-                  engineId === 'pp_doclayout'
-                    ? 'PP-DocLayout-S detected no layout regions on this scene'
-                    : 'OCR engine returned no text or bounding lines'
-                );
-              }
-
-              sceneRunDurations.push(dur);
-              ocrMultiRunDurations.push(dur);
-              lastLines = mapRawOcrLines(rawLines);
-              lastRecognizedText = recognizedText;
-            } catch (err) {
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              failedMsg = err instanceof Error ? err.message : String(err);
-              if (sceneRunDurations.length === 0) sceneRunDurations.push(dur);
-              break;
-            }
-          }
-
-          if (cancelBatchRef.current) break;
-          if (!failedMsg && sceneRunDurations.length > 0) {
-            const stats = computeMultiRunStats(sceneRunDurations);
-            warmLatencies.push(stats.median);
-            existingScenes[scene.id] = {
-              success: true,
-              durationMs: stats.median,
-              recognizedText: lastRecognizedText,
-              lines: lastLines,
-            };
-            newSuccessCount++;
-          } else {
-            const msg = failedMsg || 'OCR error';
-            lastError = msg;
-            existingScenes[scene.id] = {
-              success: false,
-              durationMs: sceneRunDurations[0] ?? 1,
-              recognizedText: '',
-              lines: [],
-              error: msg,
-            };
-
-            if (i === 0 && !onlySceneId && isFatalOcrError(msg)) {
-              break;
-            }
-          }
-        }
-
-        if (effectiveOcrRepeats > 1 && ocrMultiRunDurations.length >= 2) {
+        if (multiRunStats) {
           setLastMultiRunStats({
             engineId,
-            stats: computeMultiRunStats(ocrMultiRunDurations),
+            stats: multiRunStats,
           });
         }
 
         const emptyFrameIds = new Set(EMPTY_FRAME_BENCHMARK_SCENES.map((s) => s.id));
-        const succeededScenes = Object.entries(existingScenes)
+        const succeededScenes = Object.entries(mergedScenes)
           .filter(([scId, s]) =>
             Boolean(
               s &&
@@ -604,13 +516,12 @@ export function useBenchmarkRunner({
           warmLatencies: mergedWarmLatencies.length > 0 ? mergedWarmLatencies : undefined,
           executionProfile: resolveActiveOcrExecutionProfile(settings.ocr, engineId),
           stabilityReport: existingRecord?.stabilityReport,
-          errorReason: tested ? null : lastError,
-          scenes: existingScenes,
+          errorReason: tested ? null : finalLastError,
+          scenes: mergedScenes,
         });
 
         await recordProcessResourceDelta(engineId, resBefore, tRunStart);
 
-        const wasCancelled = cancelBatchRef.current;
         setCatalogRevision((r) => r + 1);
         setLiveSummary(runLocalBenchmarkSuite(inspectorTranslatorId));
         syncEmpiricalStoreToSettings();
@@ -640,7 +551,7 @@ export function useBenchmarkRunner({
               setComparedOcrIds((prev) => [...prev.slice(-3), engineId]);
             }
           } else {
-            notifyEngineFailureToast('ocr', engineId, lastError);
+            notifyEngineFailureToast('ocr', engineId, finalLastError);
           }
         }
         return options?.onlyMissing ? newSuccessCount > 0 : tested;
