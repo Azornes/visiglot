@@ -114,6 +114,36 @@ pub(crate) fn sync_audiocpp_paths(
     server.set_hf_cache_dir(resolved.hf_cache_dir);
 }
 
+pub(crate) struct AudioCppRuntimeEnv {
+    pub is_installed: bool,
+    pub is_running: bool,
+    pub search_dirs: Vec<PathBuf>,
+    pub hf_hub_root: Option<PathBuf>,
+}
+
+pub(crate) fn resolve_audiocpp_runtime_env(
+    audiocpp: &AudioCppState,
+    settings_manager: &SettingsManager,
+) -> AudioCppRuntimeEnv {
+    audiocpp
+        .lock()
+        .map(|mut s| {
+            sync_audiocpp_paths(&mut s, settings_manager);
+            AudioCppRuntimeEnv {
+                is_installed: s.is_installed(),
+                is_running: s.is_running(),
+                search_dirs: s.effective_search_dirs(),
+                hf_hub_root: s.effective_hf_hub_root(),
+            }
+        })
+        .unwrap_or_else(|_| AudioCppRuntimeEnv {
+            is_installed: false,
+            is_running: false,
+            search_dirs: vec![settings_manager.app_data_dir().join("models")],
+            hf_hub_root: resolve_hf_hub_cache_root(None),
+        })
+}
+
 pub(crate) fn stop_audiocpp_if_running(audiocpp: &AudioCppState) {
     let stopped = audiocpp
         .lock()
@@ -455,24 +485,17 @@ pub(crate) fn audiocpp_status(
     state: State<'_, AudioCppState>,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> AudioCppStatusResponse {
-    let mut installed = false;
-    let mut running = false;
-    let mut search_dirs = vec![settings_manager.app_data_dir().join("models")];
-    let mut hf_hub_root = resolve_hf_hub_cache_root(None);
-    if let Ok(mut server) = state.inner().lock() {
-        sync_audiocpp_paths(&mut server, settings_manager.inner());
-        installed = server.is_installed();
-        running = server.is_running();
-        search_dirs = server.effective_search_dirs();
-        hf_hub_root = server.effective_hf_hub_root();
-    }
+    let env = resolve_audiocpp_runtime_env(state.inner(), settings_manager.inner());
     AudioCppStatusResponse {
-        installed,
-        running,
+        installed: env.is_installed,
+        running: env.is_running,
         backend: "cuda".to_string(),
-        incompatible_whisper_bin_models: list_whisper_cpp_bin_models_in_dirs(&search_dirs),
-        drama3_models: inspect_drama3_gguf_models_in_dirs(&search_dirs),
-        asr_models: inspect_audiocpp_asr_models_in_dirs_with_hf(&search_dirs, hf_hub_root.as_deref()),
+        incompatible_whisper_bin_models: list_whisper_cpp_bin_models_in_dirs(&env.search_dirs),
+        drama3_models: inspect_drama3_gguf_models_in_dirs(&env.search_dirs),
+        asr_models: inspect_audiocpp_asr_models_in_dirs_with_hf(
+            &env.search_dirs,
+            env.hf_hub_root.as_deref(),
+        ),
     }
 }
 
@@ -719,29 +742,13 @@ pub(crate) async fn align_audio(
     request: runtime_models::ForcedAlignRequest,
 ) -> Result<runtime_models::ForcedAlignResult, String> {
     let audiocpp = audiocpp_state.inner().clone();
-    let (is_installed, search_dirs, hf_hub_root) = audiocpp
-        .lock()
-        .map(|mut s| {
-            sync_audiocpp_paths(&mut s, settings_manager.inner());
-            (
-                s.is_installed(),
-                s.effective_search_dirs(),
-                s.effective_hf_hub_root(),
-            )
-        })
-        .unwrap_or_else(|_| {
-            (
-                false,
-                vec![settings_manager.app_data_dir().join("models")],
-                resolve_hf_hub_cache_root(None),
-            )
-        });
+    let env = resolve_audiocpp_runtime_env(&audiocpp, settings_manager.inner());
 
     if !should_try_audiocpp_for_align_in_dirs_with_hf(
-        is_installed,
+        env.is_installed,
         &request,
-        &search_dirs,
-        hf_hub_root.as_deref(),
+        &env.search_dirs,
+        env.hf_hub_root.as_deref(),
     ) {
         return Err(
             "Forced alignment requires audio.cpp to be installed with the configured aligner model."
@@ -906,5 +913,19 @@ mod tests {
             &qwen_req,
             std::slice::from_ref(&missing_dir)
         ));
+    }
+
+    #[test]
+    fn resolve_audiocpp_runtime_env_syncs_paths_and_flags() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let models_dir = temp.path().join("models");
+        std::fs::create_dir_all(&models_dir).expect("create models dir");
+        let expected_dir = std::fs::canonicalize(&models_dir).unwrap_or(models_dir);
+        let sm = crate::config::SettingsManager::new(temp.path().to_path_buf());
+        let state = crate::audiocpp::new_state();
+        let env = super::resolve_audiocpp_runtime_env(&state, &sm);
+        assert!(!env.is_installed);
+        assert!(!env.is_running);
+        assert!(env.search_dirs.contains(&expected_dir));
     }
 }

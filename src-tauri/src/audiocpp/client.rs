@@ -199,17 +199,19 @@ impl AudioCppClient {
             .map_err(|e| format!("Failed to parse WAV audio returned by audio.cpp: {e}"))
     }
 
-    pub async fn transcribe(
+    async fn post_audio_multipart<T: serde::de::DeserializeOwned>(
         &self,
+        endpoint_path: &str,
         audio_path: &Path,
         model_id: &str,
         language: Option<&str>,
-        transcription_mode: Option<&str>,
-    ) -> Result<String, String> {
-        let url = format!("{}/v1/audio/transcriptions", self.base_url());
+        extra_fields: &[(&str, &str)],
+        op_label: &str,
+    ) -> Result<T, String> {
+        let url = format!("{}{}", self.base_url(), endpoint_path);
         let raw_bytes = tokio::fs::read(audio_path)
             .await
-            .map_err(|e| format!("Failed to read audio file for transcription: {e}"))?;
+            .map_err(|e| format!("Failed to read audio file for {op_label}: {e}"))?;
         let file_bytes = normalize_wav_to_16khz_mono_pcm16(raw_bytes);
 
         let file_name = audio_path
@@ -227,16 +229,12 @@ impl AudioCppClient {
             .part("file", part)
             .text("model", model_id.to_string());
 
-        if let Some(lang) = language {
-            if !lang.trim().is_empty() {
-                form = form.text("language", lang.to_string());
-            }
+        for (key, value) in extra_fields {
+            form = form.text((*key).to_string(), (*value).to_string());
         }
 
-        if let Some(mode) = transcription_mode {
-            if !mode.trim().is_empty() {
-                form = form.text("transcription_mode", mode.to_string());
-            }
+        if let Some(lang) = language.filter(|l| !l.trim().is_empty()) {
+            form = form.text("language", lang.to_string());
         }
 
         let resp = self
@@ -245,7 +243,7 @@ impl AudioCppClient {
             .multipart(form)
             .send()
             .await
-            .map_err(|e| format!("Failed to send transcription request: {e}"))?;
+            .map_err(|e| format!("Failed to send {op_label} request: {e}"))?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -253,14 +251,35 @@ impl AudioCppClient {
                 .text()
                 .await
                 .unwrap_or_else(|_| "Unknown error".to_string());
-            return Err(format!("audio.cpp transcription failed ({status}): {body}"));
+            return Err(format!("audio.cpp {op_label} failed ({status}): {body}"));
         }
 
-        let data: TranscriptionResponse = resp
-            .json()
+        resp.json::<T>()
             .await
-            .map_err(|e| format!("Failed to decode transcription response: {e}"))?;
+            .map_err(|e| format!("Failed to decode {op_label} response: {e}"))
+    }
 
+    pub async fn transcribe(
+        &self,
+        audio_path: &Path,
+        model_id: &str,
+        language: Option<&str>,
+        transcription_mode: Option<&str>,
+    ) -> Result<String, String> {
+        let mut extra = Vec::new();
+        if let Some(mode) = transcription_mode.filter(|m| !m.trim().is_empty()) {
+            extra.push(("transcription_mode", mode));
+        }
+        let data: TranscriptionResponse = self
+            .post_audio_multipart(
+                "/v1/audio/transcriptions",
+                audio_path,
+                model_id,
+                language,
+                &extra,
+                "transcription",
+            )
+            .await?;
         Ok(data.text)
     }
 
@@ -271,55 +290,16 @@ impl AudioCppClient {
         model_id: &str,
         language: Option<&str>,
     ) -> Result<ForcedAlignResult, String> {
-        let url = format!("{}/v1/audio/alignments", self.base_url());
-        let raw_bytes = tokio::fs::read(audio_path)
-            .await
-            .map_err(|e| format!("Failed to read audio file for alignment: {e}"))?;
-        let file_bytes = normalize_wav_to_16khz_mono_pcm16(raw_bytes);
-
-        let file_name = audio_path
-            .file_name()
-            .and_then(|f| f.to_str())
-            .unwrap_or("audio.wav")
-            .to_string();
-
-        let part = Part::bytes(file_bytes)
-            .file_name(file_name)
-            .mime_str("audio/wav")
-            .map_err(|e| e.to_string())?;
-
-        let mut form = Form::new()
-            .part("file", part)
-            .text("model", model_id.to_string())
-            .text("text", text.to_string());
-
-        if let Some(lang) = language {
-            if !lang.trim().is_empty() {
-                form = form.text("language", lang.to_string());
-            }
-        }
-
-        let resp = self
-            .client
-            .post(&url)
-            .multipart(form)
-            .send()
-            .await
-            .map_err(|e| format!("Failed to send alignment request: {e}"))?;
-
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp
-                .text()
-                .await
-                .unwrap_or_else(|_| "Unknown error".to_string());
-            return Err(format!("audio.cpp alignment failed ({status}): {body}"));
-        }
-
-        let data: AlignmentResponse = resp
-            .json()
-            .await
-            .map_err(|e| format!("Failed to decode alignment response: {e}"))?;
+        let data: AlignmentResponse = self
+            .post_audio_multipart(
+                "/v1/audio/alignments",
+                audio_path,
+                model_id,
+                language,
+                &[("text", text)],
+                "alignment",
+            )
+            .await?;
 
         let items = data
             .words
@@ -436,5 +416,140 @@ mod tests {
         assert_eq!(reader.spec().sample_rate, 16_000);
         assert_eq!(reader.spec().channels, 1);
         assert_eq!(reader.spec().bits_per_sample, 16);
+    }
+
+    async fn spawn_mock_audio_server(
+        expected_status: &str,
+        response_body: &'static str,
+    ) -> (
+        u16,
+        tokio::sync::oneshot::Receiver<String>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock server");
+        let port = listener.local_addr().expect("local addr").port();
+        let status_line = expected_status.to_string();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        let handle = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 4096];
+            let mut expected_total_len: Option<usize> = None;
+
+            loop {
+                let n = socket.read(&mut buf).await.expect("read");
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                if expected_total_len.is_none() {
+                    if let Some(hdr_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&raw[..hdr_end]);
+                        let content_len = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (k, v) = line.split_once(':')?;
+                                if k.eq_ignore_ascii_case("content-length") {
+                                    v.trim().parse::<usize>().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        expected_total_len = Some(hdr_end + 4 + content_len);
+                    }
+                }
+                if let Some(total) = expected_total_len {
+                    if raw.len() >= total {
+                        break;
+                    }
+                }
+            }
+
+            let req_text = String::from_utf8_lossy(&raw).into_owned();
+            let _ = tx.send(req_text);
+            let http_resp = format!(
+                "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response_body}",
+                response_body.len()
+            );
+            socket
+                .write_all(http_resp.as_bytes())
+                .await
+                .expect("write response");
+        });
+
+        (port, rx, handle)
+    }
+
+    fn write_test_wav(dir: &std::path::Path) -> std::path::PathBuf {
+        let wav_path = dir.join("sample.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&wav_path, spec).expect("create wav");
+        for _ in 0..160 {
+            writer.write_sample(100i16).expect("write sample");
+        }
+        writer.finalize().expect("finalize wav");
+        wav_path
+    }
+
+    #[tokio::test]
+    async fn transcribe_and_align_send_expected_multipart_requests_and_surface_http_errors() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let wav_path = write_test_wav(temp.path());
+
+        let (tr_port, tr_rx, tr_handle) =
+            spawn_mock_audio_server("200 OK", r#"{"text":"hello world"}"#).await;
+        let tr_client = super::AudioCppClient::new(tr_port);
+        let tr_text = tr_client
+            .transcribe(&wav_path, "crisperwhisper", Some("en"), Some("verbatim"))
+            .await
+            .expect("transcribe ok");
+        assert_eq!(tr_text, "hello world");
+        let tr_req = tr_rx.await.expect("captured transcribe request");
+        tr_handle.await.expect("server join");
+        assert!(tr_req.starts_with("POST /v1/audio/transcriptions "));
+        assert!(tr_req.contains("name=\"model\"\r\n\r\ncrisperwhisper"));
+        assert!(tr_req.contains("name=\"language\"\r\n\r\nen"));
+        assert!(tr_req.contains("name=\"transcription_mode\"\r\n\r\nverbatim"));
+
+        let (al_port, al_rx, al_handle) = spawn_mock_audio_server(
+            "200 OK",
+            r#"{"words":[{"word":"hello","start":0.0,"end":0.4}]}"#,
+        )
+        .await;
+        let al_client = super::AudioCppClient::new(al_port);
+        let al_res = al_client
+            .align(&wav_path, "hello", "qwen3-forced-aligner", Some("en"))
+            .await
+            .expect("align ok");
+        assert_eq!(al_res.backend, "audio.cpp (qwen3-forced-aligner)");
+        assert_eq!(al_res.items.len(), 1);
+        assert_eq!(al_res.items[0].text, "hello");
+        let al_req = al_rx.await.expect("captured align request");
+        al_handle.await.expect("server join");
+        assert!(al_req.starts_with("POST /v1/audio/alignments "));
+        assert!(al_req.contains("name=\"model\"\r\n\r\nqwen3-forced-aligner"));
+        assert!(al_req.contains("name=\"text\"\r\n\r\nhello"));
+        assert!(al_req.contains("name=\"language\"\r\n\r\nen"));
+
+        let (err_port, _err_rx, err_handle) =
+            spawn_mock_audio_server("500 Internal Server Error", "boom").await;
+        let err_client = super::AudioCppClient::new(err_port);
+        let err = err_client
+            .align(&wav_path, "hello", "qwen3-forced-aligner", None)
+            .await
+            .expect_err("500 should error");
+        err_handle.await.expect("server join");
+        assert!(err.contains("500"));
+        assert!(err.contains("boom"));
     }
 }

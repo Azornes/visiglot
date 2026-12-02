@@ -1,7 +1,7 @@
 use crate::audio::{encode_pcm_s16le_wav_bytes, inspect_wav_info, read_pcm_s16le_wav};
 use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::audiocpp::AudioCppState;
-use crate::commands::runtime_commands::sync_audiocpp_paths;
+use crate::commands::runtime_commands::resolve_audiocpp_runtime_env;
 use crate::config::{AppSettings, SettingsManager};
 use crate::gemini_api::GeminiApiClient;
 use crate::plugins::get_native_plugin_manager;
@@ -506,25 +506,9 @@ impl TtsManager {
             .audiocpp_backend
             .as_ref()
             .ok_or_else(|| "audio.cpp runtime state is unavailable".to_string())?;
-        let (is_installed, search_dirs, hf_hub_root) = audiocpp
-            .lock()
-            .map(|mut s| {
-                sync_audiocpp_paths(&mut s, &self.settings_manager);
-                (
-                    s.is_installed(),
-                    s.effective_search_dirs(),
-                    s.effective_hf_hub_root(),
-                )
-            })
-            .unwrap_or_else(|_| {
-                (
-                    false,
-                    vec![self.settings_manager.app_data_dir().join("models")],
-                    crate::runtime_models::native_inventory::resolve_hf_hub_cache_root(None),
-                )
-            });
+        let env = resolve_audiocpp_runtime_env(audiocpp, &self.settings_manager);
 
-        if !is_installed {
+        if !env.is_installed {
             return Err(
                 "audio.cpp runtime is not installed. Configure it in Settings -> Model Center."
                     .to_string(),
@@ -535,15 +519,15 @@ impl TtsManager {
             && !crate::audiocpp::process::has_local_tts_model_in_dirs_with_hf(
                 backend_name,
                 &model_ref,
-                &search_dirs,
-                hf_hub_root.as_deref(),
+                &env.search_dirs,
+                env.hf_hub_root.as_deref(),
             )
         {
             if let Some(diagnostic) = crate::audiocpp::process::diagnose_unready_audiocpp_hf_snapshot(
                 backend_name,
                 &model_ref,
-                &search_dirs,
-                hf_hub_root.as_deref(),
+                &env.search_dirs,
+                env.hf_hub_root.as_deref(),
             ) {
                 return Err(diagnostic);
             }
