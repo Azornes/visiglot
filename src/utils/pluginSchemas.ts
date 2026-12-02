@@ -1156,6 +1156,102 @@ export function getPluginDescriptor(
   };
 }
 
+type LegacyAppSettingsSection = 'ocr' | 'translation' | 'speech' | 'tts';
+
+interface LegacySectionFieldBindingFor<S extends LegacyAppSettingsSection> {
+  readonly kind: 'field';
+  readonly section: S;
+  readonly key: Extract<keyof AppSettings[S], string>;
+  readonly defaultValue?: string;
+  readonly readFallback?: (settings: AppSettings) => string;
+  readonly normalize?: (value: string) => string;
+}
+
+type LegacySectionFieldBinding = {
+  [S in LegacyAppSettingsSection]: LegacySectionFieldBindingFor<S>;
+}[LegacyAppSettingsSection];
+
+interface LegacyConstantBinding {
+  readonly kind: 'constant';
+  readonly value: string;
+}
+
+type LegacyFieldBinding = LegacySectionFieldBinding | LegacyConstantBinding;
+
+function bindLegacyField<S extends LegacyAppSettingsSection>(
+  section: S,
+  key: Extract<keyof AppSettings[S], string>,
+  options: Omit<LegacySectionFieldBindingFor<S>, 'kind' | 'section' | 'key'> = {}
+): LegacySectionFieldBindingFor<S> {
+  return { kind: 'field', section, key, ...options };
+}
+
+const PLUGIN_LEGACY_FIELD_BINDINGS: Record<string, LegacyFieldBinding> = {
+  'deepl_translator.api_key': bindLegacyField('translation', 'deepl_api_key'),
+  'custom_llm_translator.api_url': bindLegacyField('translation', 'openai_api_url', {
+    defaultValue: 'https://api.openai.com/v1',
+  }),
+  'custom_llm_translator.model': bindLegacyField('translation', 'openai_model', {
+    defaultValue: 'gpt-4o-mini',
+  }),
+  'custom_llm_translator.api_key': bindLegacyField('translation', 'openai_api_key', {
+    readFallback: (s) => s.llm?.api_key || '',
+  }),
+  'grok_translator.chrome_path': bindLegacyField('translation', 'grok_chrome_path'),
+  'grok_translator.profile_dir': bindLegacyField('translation', 'grok_profile_dir'),
+  'tesseract_ocr.executable_path': bindLegacyField('ocr', 'tesseract_exe_path'),
+  'capture2text_ocr.executable_path': bindLegacyField('ocr', 'capture2text_exe_path'),
+  'mirage_ocr.model_path': bindLegacyField('ocr', 'mirage_model_path'),
+  'mirage_ocr.dll_path': bindLegacyField('ocr', 'mirage_dll_path'),
+  'mirage_ocr.tier': { kind: 'constant', value: 'mirage' },
+  'pp_ocrv6.tier': bindLegacyField('ocr', 'pp_ocrv6_tier', {
+    defaultValue: 'small',
+    normalize: (val) => (val === 'base' ? 'medium' : val),
+  }),
+  'pp_ocrv6.models_dir': bindLegacyField('ocr', 'pp_ocrv6_models_dir'),
+  'pp_ocrv6.device': bindLegacyField('ocr', 'pp_ocrv6_device', { defaultValue: 'cpu' }),
+  'rapid_ocr.tier': { kind: 'constant', value: 'ppocrv6-small' },
+  'rapid_ocr.models_dir': bindLegacyField('ocr', 'rapid_ocr_models_dir'),
+  'rapid_ocr.device': bindLegacyField('ocr', 'rapid_ocr_device', { defaultValue: 'cpu' }),
+  'pp_doclayout.tier': { kind: 'constant', value: 'pp_doclayout_s' },
+  'pp_doclayout.model_path': bindLegacyField('ocr', 'pp_doclayout_model_path'),
+  'pp_doclayout.device': bindLegacyField('ocr', 'pp_doclayout_device', { defaultValue: 'cpu' }),
+  'one_ocr.models_dir': bindLegacyField('ocr', 'one_ocr_models_dir'),
+  'one_ocr.dll_path': bindLegacyField('ocr', 'one_ocr_dll_path'),
+  'one_ocr.model_path': bindLegacyField('ocr', 'one_ocr_model_path'),
+  'baidu_ocr.app_id': bindLegacyField('ocr', 'baidu_app_id'),
+  'baidu_ocr.api_key': bindLegacyField('ocr', 'baidu_api_key'),
+  'baidu_ocr.secret_key': bindLegacyField('ocr', 'baidu_secret_key'),
+  'google_vision_ocr.creds_path': bindLegacyField('ocr', 'google_vision_creds_path'),
+  'groq_whisper.api_key': bindLegacyField('speech', 'groq_api_key'),
+  'openai_whisper.api_key': bindLegacyField('speech', 'openai_api_key', {
+    readFallback: (s) => s.llm?.api_key || '',
+  }),
+  'custom_whisper.endpoint': bindLegacyField('speech', 'custom_endpoint'),
+  'custom_whisper.model': bindLegacyField('speech', 'custom_model', {
+    defaultValue: 'whisper-large-v3',
+  }),
+  'custom_whisper.api_key': bindLegacyField('speech', 'openai_api_key'),
+  'whistle_speech.models_dir': bindLegacyField('speech', 'whistle_models_dir'),
+  'whistle_speech.model_path': bindLegacyField('speech', 'whistle_model_path'),
+  'whistle_speech.dll_path': bindLegacyField('speech', 'whistle_dll_path'),
+  'piper_tts.voice': bindLegacyField('tts', 'piper_voice', {
+    defaultValue: 'pl_PL-gosia-medium',
+  }),
+  'piper_tts.models_dir': bindLegacyField('tts', 'piper_models_dir'),
+  'pocket_tts.tier': bindLegacyField('tts', 'pocket_tier', { defaultValue: '18.2m' }),
+  'pocket_tts.models_dir': bindLegacyField('tts', 'pocket_models_dir'),
+  'opus_mt_translator.pair': { kind: 'constant', value: 'pl-en' },
+  'opus_mt_translator.models_dir': bindLegacyField('translation', 'opus_models_dir'),
+  'opus_mt_translator.device': bindLegacyField('translation', 'opus_device', { defaultValue: 'cpu' }),
+  'openai_tts.voice': bindLegacyField('tts', 'openai_voice', { defaultValue: 'alloy' }),
+  'openai_tts.api_key': bindLegacyField('tts', 'openai_api_key', {
+    readFallback: (s) => s.llm?.api_key || '',
+  }),
+  'custom_http_tts.endpoint': bindLegacyField('tts', 'custom_endpoint'),
+  'custom_http_tts.model': bindLegacyField('tts', 'custom_model', { defaultValue: 'kokoro' }),
+};
+
 /**
  * Reads a plugin field value from plugin_configs or legacy settings fields.
  */
@@ -1165,115 +1261,26 @@ export function getPluginFieldValue(
   settings: AppSettings
 ): string | number | boolean {
   const cleanId = normalizePluginId(pluginId);
+  const binding = PLUGIN_LEGACY_FIELD_BINDINGS[`${cleanId}.${fieldId}`];
 
   // 1. Direct plugin_configs lookup
   const fromPluginConfigs = settings.plugin_configs?.[cleanId]?.[fieldId];
   if (fromPluginConfigs !== undefined && fromPluginConfigs !== null && fromPluginConfigs !== '') {
-    if (cleanId === 'pp_ocrv6' && fieldId === 'tier' && fromPluginConfigs === 'base') {
-      return 'medium';
+    if (binding?.kind === 'field' && binding.normalize && typeof fromPluginConfigs === 'string') {
+      return binding.normalize(fromPluginConfigs);
     }
     return fromPluginConfigs;
   }
 
   // 2. Legacy AppSettings fallback
-  switch (`${cleanId}.${fieldId}`) {
-    case 'deepl_translator.api_key':
-      return settings.translation.deepl_api_key || '';
-    case 'custom_llm_translator.api_url':
-      return settings.translation.openai_api_url || 'https://api.openai.com/v1';
-    case 'custom_llm_translator.model':
-      return settings.translation.openai_model || 'gpt-4o-mini';
-    case 'custom_llm_translator.api_key':
-      return settings.translation.openai_api_key || settings.llm?.api_key || '';
-    case 'grok_translator.chrome_path':
-      return settings.translation.grok_chrome_path || '';
-    case 'grok_translator.profile_dir':
-      return settings.translation.grok_profile_dir || '';
-    case 'tesseract_ocr.executable_path':
-      return settings.ocr.tesseract_exe_path || '';
-    case 'capture2text_ocr.executable_path':
-      return settings.ocr.capture2text_exe_path || '';
-    case 'mirage_ocr.model_path':
-      return settings.ocr.mirage_model_path || '';
-    case 'mirage_ocr.dll_path':
-      return settings.ocr.mirage_dll_path || '';
-    case 'mirage_ocr.tier':
-      return 'mirage';
-    case 'pp_ocrv6.tier':
-      return settings.ocr.pp_ocrv6_tier === 'base'
-        ? 'medium'
-        : settings.ocr.pp_ocrv6_tier || 'small';
-    case 'pp_ocrv6.models_dir':
-      return settings.ocr.pp_ocrv6_models_dir || '';
-    case 'pp_ocrv6.device':
-      return settings.ocr.pp_ocrv6_device || 'cpu';
-    case 'rapid_ocr.tier':
-      return 'ppocrv6-small';
-    case 'rapid_ocr.models_dir':
-      return settings.ocr.rapid_ocr_models_dir || '';
-    case 'rapid_ocr.device':
-      return settings.ocr.rapid_ocr_device || 'cpu';
-    case 'pp_doclayout.tier':
-      return 'pp_doclayout_s';
-    case 'pp_doclayout.model_path':
-      return settings.ocr.pp_doclayout_model_path || '';
-    case 'pp_doclayout.device':
-      return settings.ocr.pp_doclayout_device || 'cpu';
-    case 'one_ocr.models_dir':
-      return settings.ocr.one_ocr_models_dir || '';
-    case 'one_ocr.dll_path':
-      return settings.ocr.one_ocr_dll_path || '';
-    case 'one_ocr.model_path':
-      return settings.ocr.one_ocr_model_path || '';
-    case 'baidu_ocr.app_id':
-      return settings.ocr.baidu_app_id || '';
-    case 'baidu_ocr.api_key':
-      return settings.ocr.baidu_api_key || '';
-    case 'baidu_ocr.secret_key':
-      return settings.ocr.baidu_secret_key || '';
-    case 'google_vision_ocr.creds_path':
-      return settings.ocr.google_vision_creds_path || '';
-    case 'groq_whisper.api_key':
-      return settings.speech.groq_api_key || '';
-    case 'openai_whisper.api_key':
-      return settings.speech.openai_api_key || settings.llm?.api_key || '';
-    case 'custom_whisper.endpoint':
-      return settings.speech.custom_endpoint || '';
-    case 'custom_whisper.model':
-      return settings.speech.custom_model || 'whisper-large-v3';
-    case 'custom_whisper.api_key':
-      return settings.speech.openai_api_key || '';
-    case 'whistle_speech.models_dir':
-      return settings.speech.whistle_models_dir || '';
-    case 'whistle_speech.model_path':
-      return settings.speech.whistle_model_path || '';
-    case 'whistle_speech.dll_path':
-      return settings.speech.whistle_dll_path || '';
-    case 'piper_tts.voice':
-      return settings.tts.piper_voice || 'pl_PL-gosia-medium';
-    case 'piper_tts.models_dir':
-      return settings.tts.piper_models_dir || '';
-    case 'pocket_tts.tier':
-      return settings.tts.pocket_tier || '18.2m';
-    case 'pocket_tts.models_dir':
-      return settings.tts.pocket_models_dir || '';
-    case 'opus_mt_translator.pair':
-      return 'pl-en';
-    case 'opus_mt_translator.models_dir':
-      return settings.translation.opus_models_dir || '';
-    case 'opus_mt_translator.device':
-      return settings.translation.opus_device || 'cpu';
-    case 'openai_tts.voice':
-      return settings.tts.openai_voice || 'alloy';
-    case 'openai_tts.api_key':
-      return settings.tts.openai_api_key || settings.llm?.api_key || '';
-    case 'custom_http_tts.endpoint':
-      return settings.tts.custom_endpoint || '';
-    case 'custom_http_tts.model':
-      return settings.tts.custom_model || 'kokoro';
-    default:
-      return '';
-  }
+  if (!binding) return '';
+  if (binding.kind === 'constant') return binding.value;
+
+  const sectionObj = settings[binding.section] as unknown as Record<string, unknown> | undefined;
+  const rawVal = sectionObj?.[binding.key];
+  const rawStr = typeof rawVal === 'string' && rawVal.length > 0 ? rawVal : '';
+  const resolved = rawStr || binding.readFallback?.(settings) || binding.defaultValue || '';
+  return binding.normalize ? binding.normalize(resolved) : resolved;
 }
 
 /**
@@ -1382,137 +1389,15 @@ export function setPluginFieldValue(
   next.plugin_configs = currentConfigs;
 
   // 2. Sync to legacy fields for 100% backend compatibility
-  const strVal = String(value);
-  switch (`${cleanId}.${fieldId}`) {
-    case 'deepl_translator.api_key':
-      next.translation = { ...next.translation, deepl_api_key: strVal };
-      break;
-    case 'custom_llm_translator.api_url':
-      next.translation = { ...next.translation, openai_api_url: strVal };
-      break;
-    case 'custom_llm_translator.model':
-      next.translation = { ...next.translation, openai_model: strVal };
-      break;
-    case 'custom_llm_translator.api_key':
-      next.translation = { ...next.translation, openai_api_key: strVal };
-      break;
-    case 'grok_translator.chrome_path':
-      next.translation = { ...next.translation, grok_chrome_path: strVal };
-      break;
-    case 'grok_translator.profile_dir':
-      next.translation = { ...next.translation, grok_profile_dir: strVal };
-      break;
-    case 'tesseract_ocr.executable_path':
-      next.ocr = { ...next.ocr, tesseract_exe_path: strVal };
-      break;
-    case 'capture2text_ocr.executable_path':
-      next.ocr = { ...next.ocr, capture2text_exe_path: strVal };
-      break;
-    case 'mirage_ocr.model_path':
-      next.ocr = { ...next.ocr, mirage_model_path: strVal };
-      break;
-    case 'mirage_ocr.dll_path':
-      next.ocr = { ...next.ocr, mirage_dll_path: strVal };
-      break;
-    case 'pp_ocrv6.tier':
-      next.ocr = {
-        ...next.ocr,
-        pp_ocrv6_tier: (strVal === 'base' ? 'medium' : strVal) as 'tiny' | 'small' | 'medium',
-      };
-      break;
-    case 'pp_ocrv6.models_dir':
-      next.ocr = { ...next.ocr, pp_ocrv6_models_dir: strVal };
-      break;
-    case 'pp_ocrv6.device':
-      next.ocr = { ...next.ocr, pp_ocrv6_device: strVal };
-      break;
-    case 'rapid_ocr.models_dir':
-      next.ocr = { ...next.ocr, rapid_ocr_models_dir: strVal };
-      break;
-    case 'rapid_ocr.device':
-      next.ocr = { ...next.ocr, rapid_ocr_device: strVal };
-      break;
-    case 'pp_doclayout.model_path':
-      next.ocr = { ...next.ocr, pp_doclayout_model_path: strVal };
-      break;
-    case 'pp_doclayout.device':
-      next.ocr = { ...next.ocr, pp_doclayout_device: strVal };
-      break;
-    case 'one_ocr.models_dir':
-      next.ocr = { ...next.ocr, one_ocr_models_dir: strVal };
-      break;
-    case 'one_ocr.dll_path':
-      next.ocr = { ...next.ocr, one_ocr_dll_path: strVal };
-      break;
-    case 'one_ocr.model_path':
-      next.ocr = { ...next.ocr, one_ocr_model_path: strVal };
-      break;
-    case 'baidu_ocr.app_id':
-      next.ocr = { ...next.ocr, baidu_app_id: strVal };
-      break;
-    case 'baidu_ocr.api_key':
-      next.ocr = { ...next.ocr, baidu_api_key: strVal };
-      break;
-    case 'baidu_ocr.secret_key':
-      next.ocr = { ...next.ocr, baidu_secret_key: strVal };
-      break;
-    case 'google_vision_ocr.creds_path':
-      next.ocr = { ...next.ocr, google_vision_creds_path: strVal };
-      break;
-    case 'groq_whisper.api_key':
-      next.speech = { ...next.speech, groq_api_key: strVal };
-      break;
-    case 'openai_whisper.api_key':
-      next.speech = { ...next.speech, openai_api_key: strVal };
-      break;
-    case 'custom_whisper.endpoint':
-      next.speech = { ...next.speech, custom_endpoint: strVal };
-      break;
-    case 'custom_whisper.model':
-      next.speech = { ...next.speech, custom_model: strVal };
-      break;
-    case 'custom_whisper.api_key':
-      next.speech = { ...next.speech, openai_api_key: strVal };
-      break;
-    case 'whistle_speech.models_dir':
-      next.speech = { ...next.speech, whistle_models_dir: strVal };
-      break;
-    case 'whistle_speech.model_path':
-      next.speech = { ...next.speech, whistle_model_path: strVal };
-      break;
-    case 'whistle_speech.dll_path':
-      next.speech = { ...next.speech, whistle_dll_path: strVal };
-      break;
-    case 'piper_tts.voice':
-      next.tts = { ...next.tts, piper_voice: strVal };
-      break;
-    case 'piper_tts.models_dir':
-      next.tts = { ...next.tts, piper_models_dir: strVal };
-      break;
-    case 'pocket_tts.tier':
-      next.tts = { ...next.tts, pocket_tier: strVal as '1.9m' | '3.8m' | '7.8m' | '18.2m' };
-      break;
-    case 'pocket_tts.models_dir':
-      next.tts = { ...next.tts, pocket_models_dir: strVal };
-      break;
-    case 'opus_mt_translator.models_dir':
-      next.translation = { ...next.translation, opus_models_dir: strVal };
-      break;
-    case 'opus_mt_translator.device':
-      next.translation = { ...next.translation, opus_device: strVal };
-      break;
-    case 'openai_tts.voice':
-      next.tts = { ...next.tts, openai_voice: strVal };
-      break;
-    case 'openai_tts.api_key':
-      next.tts = { ...next.tts, openai_api_key: strVal };
-      break;
-    case 'custom_http_tts.endpoint':
-      next.tts = { ...next.tts, custom_endpoint: strVal };
-      break;
-    case 'custom_http_tts.model':
-      next.tts = { ...next.tts, custom_model: strVal };
-      break;
+  const binding = PLUGIN_LEGACY_FIELD_BINDINGS[`${cleanId}.${fieldId}`];
+  if (binding?.kind === 'field') {
+    const rawStr = String(value);
+    const syncedVal = binding.normalize ? binding.normalize(rawStr) : rawStr;
+    const prevSection = (next[binding.section] ?? {}) as unknown as Record<string, unknown>;
+    (next as unknown as Record<string, unknown>)[binding.section] = {
+      ...prevSection,
+      [binding.key]: syncedVal,
+    };
   }
 
   return next;

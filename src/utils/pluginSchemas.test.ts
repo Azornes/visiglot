@@ -452,3 +452,101 @@ test('arePluginIdsEquivalent compares legacy UI names, native plugin IDs, and pr
   assert.equal(arePluginIdsEquivalent('', 'openai_tts', 'tts'), false);
 });
 
+test('getPluginFieldValue and setPluginFieldValue cover all legacy field bindings, defaults, and fallbacks', () => {
+  const emptySettings = {
+    ocr: {},
+    translation: {},
+    llm: { api_key: 'shared-llm-key' },
+    speech: {},
+    tts: {},
+    plugin_configs: {},
+  } as unknown as AppSettings;
+
+  // Defaults & read-only constants
+  assert.equal(getPluginFieldValue('custom_llm_translator', 'api_url', emptySettings), 'https://api.openai.com/v1');
+  assert.equal(getPluginFieldValue('custom_llm_translator', 'model', emptySettings), 'gpt-4o-mini');
+  assert.equal(getPluginFieldValue('custom_llm_translator', 'api_key', emptySettings), 'shared-llm-key');
+  assert.equal(getPluginFieldValue('openai_whisper', 'api_key', emptySettings), 'shared-llm-key');
+  assert.equal(getPluginFieldValue('custom_whisper', 'api_key', emptySettings), '');
+  assert.equal(getPluginFieldValue('openai_tts', 'api_key', emptySettings), 'shared-llm-key');
+  assert.equal(getPluginFieldValue('mirage_ocr', 'tier', emptySettings), 'mirage');
+  assert.equal(getPluginFieldValue('rapid_ocr', 'tier', emptySettings), 'ppocrv6-small');
+  assert.equal(getPluginFieldValue('pp_doclayout', 'tier', emptySettings), 'pp_doclayout_s');
+  assert.equal(getPluginFieldValue('opus_mt_translator', 'pair', emptySettings), 'pl-en');
+  assert.equal(getPluginFieldValue('pp_ocrv6', 'tier', emptySettings), 'small');
+  assert.equal(getPluginFieldValue('pp_ocrv6', 'device', emptySettings), 'cpu');
+  assert.equal(getPluginFieldValue('rapid_ocr', 'device', emptySettings), 'cpu');
+  assert.equal(getPluginFieldValue('pp_doclayout', 'device', emptySettings), 'cpu');
+  assert.equal(getPluginFieldValue('opus_mt_translator', 'device', emptySettings), 'cpu');
+  assert.equal(getPluginFieldValue('custom_whisper', 'model', emptySettings), 'whisper-large-v3');
+  assert.equal(getPluginFieldValue('piper_tts', 'voice', emptySettings), 'pl_PL-gosia-medium');
+  assert.equal(getPluginFieldValue('pocket_tts', 'tier', emptySettings), '18.2m');
+  assert.equal(getPluginFieldValue('openai_tts', 'voice', emptySettings), 'alloy');
+  assert.equal(getPluginFieldValue('custom_http_tts', 'model', emptySettings), 'kokoro');
+  assert.equal(getPluginFieldValue('unknown_plugin', 'missing_field', emptySettings), '');
+
+  // Roundtrip across all remaining synced fields
+  const cases: Array<{
+    pluginId: string;
+    fieldId: string;
+    value: string;
+    section: 'ocr' | 'translation' | 'speech' | 'tts';
+    legacyKey: string;
+  }> = [
+    { pluginId: 'deepl_translator', fieldId: 'api_key', value: 'dl-key', section: 'translation', legacyKey: 'deepl_api_key' },
+    { pluginId: 'custom_llm_translator', fieldId: 'api_url', value: 'http://localhost:11434/v1', section: 'translation', legacyKey: 'openai_api_url' },
+    { pluginId: 'custom_llm_translator', fieldId: 'model', value: 'llama3.2', section: 'translation', legacyKey: 'openai_model' },
+    { pluginId: 'custom_llm_translator', fieldId: 'api_key', value: 'tr-key', section: 'translation', legacyKey: 'openai_api_key' },
+    { pluginId: 'grok_translator', fieldId: 'profile_dir', value: 'C:\\grok-prof', section: 'translation', legacyKey: 'grok_profile_dir' },
+    { pluginId: 'mirage_ocr', fieldId: 'model_path', value: 'C:\\mirage.cact', section: 'ocr', legacyKey: 'mirage_model_path' },
+    { pluginId: 'mirage_ocr', fieldId: 'dll_path', value: 'C:\\libcactus.dll', section: 'ocr', legacyKey: 'mirage_dll_path' },
+    { pluginId: 'pp_ocrv6', fieldId: 'models_dir', value: 'C:\\pp_models', section: 'ocr', legacyKey: 'pp_ocrv6_models_dir' },
+    { pluginId: 'pp_ocrv6', fieldId: 'device', value: 'cuda', section: 'ocr', legacyKey: 'pp_ocrv6_device' },
+    { pluginId: 'rapid_ocr', fieldId: 'models_dir', value: 'C:\\rapid', section: 'ocr', legacyKey: 'rapid_ocr_models_dir' },
+    { pluginId: 'rapid_ocr', fieldId: 'device', value: 'gpu', section: 'ocr', legacyKey: 'rapid_ocr_device' },
+    { pluginId: 'pp_doclayout', fieldId: 'device', value: 'gpu', section: 'ocr', legacyKey: 'pp_doclayout_device' },
+    { pluginId: 'one_ocr', fieldId: 'dll_path', value: 'C:\\oneocr.dll', section: 'ocr', legacyKey: 'one_ocr_dll_path' },
+    { pluginId: 'one_ocr', fieldId: 'model_path', value: 'C:\\oneocr.onemodel', section: 'ocr', legacyKey: 'one_ocr_model_path' },
+    { pluginId: 'baidu_ocr', fieldId: 'app_id', value: 'bd-app', section: 'ocr', legacyKey: 'baidu_app_id' },
+    { pluginId: 'baidu_ocr', fieldId: 'api_key', value: 'bd-key', section: 'ocr', legacyKey: 'baidu_api_key' },
+    { pluginId: 'baidu_ocr', fieldId: 'secret_key', value: 'bd-sec', section: 'ocr', legacyKey: 'baidu_secret_key' },
+    { pluginId: 'google_vision_ocr', fieldId: 'creds_path', value: 'C:\\gvis.json', section: 'ocr', legacyKey: 'google_vision_creds_path' },
+    { pluginId: 'groq_whisper', fieldId: 'api_key', value: 'gq-key', section: 'speech', legacyKey: 'groq_api_key' },
+    { pluginId: 'openai_whisper', fieldId: 'api_key', value: 'oa-stt-key', section: 'speech', legacyKey: 'openai_api_key' },
+    { pluginId: 'custom_whisper', fieldId: 'endpoint', value: 'http://127.0.0.1:8000', section: 'speech', legacyKey: 'custom_endpoint' },
+    { pluginId: 'custom_whisper', fieldId: 'api_key', value: 'cw-key', section: 'speech', legacyKey: 'openai_api_key' },
+    { pluginId: 'whistle_speech', fieldId: 'model_path', value: 'C:\\whistle.cact', section: 'speech', legacyKey: 'whistle_model_path' },
+    { pluginId: 'whistle_speech', fieldId: 'dll_path', value: 'C:\\cactus.dll', section: 'speech', legacyKey: 'whistle_dll_path' },
+    { pluginId: 'piper_tts', fieldId: 'voice', value: 'en_US-lessac-medium', section: 'tts', legacyKey: 'piper_voice' },
+    { pluginId: 'piper_tts', fieldId: 'models_dir', value: 'C:\\piper', section: 'tts', legacyKey: 'piper_models_dir' },
+    { pluginId: 'pocket_tts', fieldId: 'tier', value: '7.8m', section: 'tts', legacyKey: 'pocket_tier' },
+    { pluginId: 'pocket_tts', fieldId: 'models_dir', value: 'C:\\pocket', section: 'tts', legacyKey: 'pocket_models_dir' },
+    { pluginId: 'opus_mt_translator', fieldId: 'models_dir', value: 'C:\\opus', section: 'translation', legacyKey: 'opus_models_dir' },
+    { pluginId: 'opus_mt_translator', fieldId: 'device', value: 'gpu', section: 'translation', legacyKey: 'opus_device' },
+    { pluginId: 'openai_tts', fieldId: 'api_key', value: 'oa-tts-key', section: 'tts', legacyKey: 'openai_api_key' },
+    { pluginId: 'custom_http_tts', fieldId: 'endpoint', value: 'http://127.0.0.1:8880', section: 'tts', legacyKey: 'custom_endpoint' },
+  ];
+
+  for (const c of cases) {
+    const next = setPluginFieldValue(c.pluginId, c.fieldId, c.value, emptySettings);
+    assert.equal(getPluginFieldValue(c.pluginId, c.fieldId, next), c.value, `${c.pluginId}.${c.fieldId}`);
+    assert.equal(
+      (next[c.section] as unknown as Record<string, unknown>)[c.legacyKey],
+      c.value,
+      `legacy ${c.section}.${c.legacyKey}`
+    );
+  }
+
+  // pp_ocrv6 base -> medium normalization on both plugin_configs and setPluginFieldValue
+  const withBaseTier = setPluginFieldValue('pp_ocrv6', 'tier', 'base', emptySettings);
+  assert.equal(withBaseTier.ocr.pp_ocrv6_tier, 'medium');
+  assert.equal(
+    getPluginFieldValue('pp_ocrv6', 'tier', {
+      ...emptySettings,
+      plugin_configs: { pp_ocrv6: { tier: 'base' } },
+    } as unknown as AppSettings),
+    'medium'
+  );
+});
+
+
