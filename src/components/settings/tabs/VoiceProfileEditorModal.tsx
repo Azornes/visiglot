@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
 import { FolderOpen, Loader2, Mic, Play, Save, Square } from 'lucide-react';
-import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../../i18n';
-import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
 import { Modal } from '../../../shared-ui';
 import { ACCENT_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
-import { transcribeReferenceAudioSample } from '../../../utils/referenceSampleAsr';
-import { useAudioDataUrlPreview } from '../../../hooks/useTtsAudioPlayback';
+import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample';
 import type { SpeechSettings, VoiceProfile } from '../../../types';
 
 interface VoiceProfileEditorModalProps {
@@ -33,55 +30,21 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
   });
   const {
     isPlaying: isPlayingRef,
-    playFromPath: playRefPreview,
+    isTranscribing: isTranscribingRef,
+    asrError,
     stopPreview,
-  } = useAudioDataUrlPreview<'ref'>(api.readDubbingAudioDataUrl);
-  const [isTranscribingRef, setIsTranscribingRef] = useState(false);
-  const [asrError, setAsrError] = useState('');
-
-  const handleBrowseReference = async () => {
-    try {
-      const selected = await open({
-        multiple: false,
-        filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
-      });
-      if (typeof selected === 'string' && selected.trim()) {
-        setDraft((prev) => ({ ...prev, reference_audio_path: selected.trim() }));
-      }
-    } catch (err) {
-      logger.warn('VoiceProfileEditor', 'Reference audio picker failed', err);
-    }
-  };
-
-  const handleTogglePlayRef = async () => {
-    if (isPlayingRef) {
-      stopPreview();
-      return;
-    }
-    const audioPath = draft.reference_audio_path.trim();
-    if (!audioPath) return;
-    await playRefPreview(audioPath, 'ref', (err) => {
-      logger.warn('VoiceProfileEditor', 'Failed playing reference sample', err);
-    });
-  };
-
-  const handleTranscribeReference = async () => {
-    if (!draft.reference_audio_path.trim() || !speechSettings) return;
-    setIsTranscribingRef(true);
-    setAsrError('');
-    try {
-      const text = await transcribeReferenceAudioSample(
-        draft.reference_audio_path,
-        speechSettings,
-        targetLanguage
-      );
-      if (text) setDraft((prev) => ({ ...prev, reference_text: text }));
-    } catch (err) {
-      setAsrError(String(err));
-    } finally {
-      setIsTranscribingRef(false);
-    }
-  };
+    handleBrowse: handleBrowseReference,
+    handleTogglePlay: handleTogglePlayRef,
+    handleTranscribe: handleTranscribeReference,
+  } = useReferenceAudioSample({
+    audioPath: draft.reference_audio_path,
+    speechSettings,
+    targetLanguage,
+    onSelectPath: (path) => setDraft((prev) => ({ ...prev, reference_audio_path: path })),
+    onTranscribed: (text) => setDraft((prev) => ({ ...prev, reference_text: text })),
+    onBrowseError: (err) => logger.warn('VoiceProfileEditor', 'Reference audio picker failed', err),
+    onPlayError: (err) => logger.warn('VoiceProfileEditor', 'Failed playing reference sample', err),
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

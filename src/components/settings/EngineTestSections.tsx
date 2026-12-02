@@ -21,14 +21,14 @@ import {
 } from '../../utils/engineCategories';
 import type { DynamicExtensionInfo, SubtitleEntry } from '../../types';
 import {
-  executeOcrBase64Test,
-  executeOcrSnipTest,
-  executeTranslatorSingleTest,
-  renderOcrTestImageBase64,
   timed,
   type TestFeedbackAction,
   type TestFeedbackState,
 } from './engineTestHelpers';
+import {
+  useOcrEngineTest,
+  useTranslatorEngineTest,
+} from './hooks/useEngineTestRunners';
 
 function formatSrtSeconds(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -342,79 +342,26 @@ export function OcrTestSection({
   isDownloadingModel = false,
 }: OcrTestSectionProps) {
   const { t } = useTranslation();
-  const [ocrTestText, setOcrTestText] = useState('Visiglot OCR Test 2026');
-  const [isTestingOcr, setIsTestingOcr] = useState(false);
-  const [ocrTestMode, setOcrTestMode] = useState<'sample' | 'snip' | null>(null);
-  const [ocrFeedback, setOcrFeedback] = useState<TestFeedbackState | null>(null);
-
   const engineId = canonicalizeOcrId(activeEngine || 'windows_ocr');
   const engineName = resolveOcrLabel(activeEngine || 'windows_ocr', dynamicOcrEngines);
   const ocrLang = sourceLanguage || 'auto';
 
-  const handleRunOcrSampleTest = async () => {
-    if (isTestingOcr || isModelMissing) return;
-    setIsTestingOcr(true);
-    setOcrTestMode('sample');
-    setOcrFeedback(null);
-
-    try {
-      const rendered = renderOcrTestImageBase64(ocrTestText);
-      const next = await executeOcrBase64Test({
-        base64: rendered.base64,
-        previewImageUrl: rendered.dataUrl,
-        lang: ocrLang,
-        engineId,
-        engineName,
-        deps: {
-          ocrImageBase64: api.ocrImageBase64,
-          playSuccess: () => soundEffects.playSuccessChime(),
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      setOcrFeedback(next);
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setOcrFeedback({
-        type: 'error',
-        title: t('settings.ocrTestErrorTitle', { engine: engineName }),
-        message: String(err),
-      });
-    } finally {
-      setIsTestingOcr(false);
-      setOcrTestMode(null);
-    }
-  };
-
-  const handleRunOcrSnipTest = async () => {
-    if (isTestingOcr || isModelMissing) return;
-    setIsTestingOcr(true);
-    setOcrTestMode('snip');
-    setOcrFeedback({
-      type: 'info',
-      title: t('settings.ocrTestSnipHintTitle'),
-      message: t('settings.ocrTestSnipHintDesc'),
-    });
-
-    try {
-      const next = await executeOcrSnipTest({
-        lang: ocrLang,
-        engineId,
-        engineName,
-        multiEngines: isMultiEngine ? [engineId] : undefined,
-        deps: {
-          startInteractiveSnipping: api.startInteractiveSnipping,
-          playSuccess: () => soundEffects.playSuccessChime(),
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      setOcrFeedback(next);
-    } finally {
-      setIsTestingOcr(false);
-      setOcrTestMode(null);
-    }
-  };
+  const {
+    ocrText: ocrTestText,
+    setOcrText: setOcrTestText,
+    ocrMode: ocrTestMode,
+    isTesting: isTestingOcr,
+    feedback: ocrFeedback,
+    runSample: handleRunOcrSampleTest,
+    runSnip: handleRunOcrSnipTest,
+  } = useOcrEngineTest({
+    engineId,
+    engineName,
+    lang: ocrLang,
+    multiEngines: isMultiEngine ? [engineId] : undefined,
+    isBlocked: isModelMissing,
+    t,
+  });
 
   const disabledTooltip = isModelMissing
     ? missingReason || t('settings.ocrModelMissingDisabledTooltip', { engine: engineName })
@@ -519,16 +466,27 @@ export function TranslationTestSection({
   isDownloadingModel = false,
 }: TranslationTestSectionProps) {
   const { t } = useTranslation();
-  const [translationTestText, setTranslationTestText] = useState(
-    'Hello! This is a live translation test in Visiglot.'
-  );
-  const [isTestingTranslation, setIsTestingTranslation] = useState(false);
-  const [translationFeedback, setTranslationFeedback] = useState<TestFeedbackState | null>(null);
-
   const rawProvider = activeProvider || 'GoogleFree';
   const providerName = resolveTranslatorLabel(rawProvider, dynamicTranslators);
   const fromLang = sourceLanguage || 'auto';
   const toLang = targetLanguage || 'Polish';
+
+  const {
+    transText: translationTestText,
+    setTransText: setTranslationTestText,
+    isTesting: isTestingTranslation,
+    setTesting: setIsTestingTranslation,
+    feedback: translationFeedback,
+    setFeedback: setTranslationFeedback,
+    runSingle,
+  } = useTranslatorEngineTest({
+    providerId: normalizedProvider || rawProvider,
+    providerName,
+    fromLang,
+    toLang,
+    isBlocked: isModelMissing,
+    t,
+  });
 
   const handleRunTranslationTest = async () => {
     if (isTestingTranslation || isModelMissing) return;
@@ -539,6 +497,11 @@ export function TranslationTestSection({
         title: t('settings.translationTestDisabledTitle'),
         message: t('settings.translationTestDisabledDesc'),
       });
+      return;
+    }
+
+    if (rawProvider !== 'Multi') {
+      await runSingle();
       return;
     }
 
@@ -557,65 +520,47 @@ export function TranslationTestSection({
     setTranslationFeedback(null);
 
     try {
-      if (rawProvider === 'Multi') {
-        const pool: string[] = [];
-        if (!disabledPlugins.includes('google_free_translator')) pool.push('GoogleFree');
-        if (deeplApiKey.trim() && !disabledPlugins.includes('deepl_translator')) pool.push('DeepL');
-        const dynFirst = dynamicTranslators.find(
-          (d) => d.enabled && !disabledPlugins.includes(d.id)
-        );
-        if (dynFirst) pool.push(dynFirst.id);
-        if (pool.length === 0) pool.push('GoogleFree');
+      const pool: string[] = [];
+      if (!disabledPlugins.includes('google_free_translator')) pool.push('GoogleFree');
+      if (deeplApiKey.trim() && !disabledPlugins.includes('deepl_translator')) pool.push('DeepL');
+      const dynFirst = dynamicTranslators.find(
+        (d) => d.enabled && !disabledPlugins.includes(d.id)
+      );
+      if (dynFirst) pool.push(dynFirst.id);
+      if (pool.length === 0) pool.push('GoogleFree');
 
-        const { value: results, elapsedMs: elapsed } = await timed(() =>
-          api.translateTextMulti(sample, fromLang, toLang, pool)
-        );
-        const okCount = results.filter((r) => r.success && r.text.trim()).length;
-        const summary = results
-          .map((r) =>
-            r.success
-              ? `${resolveTranslatorLabel(r.provider, dynamicTranslators)} (${r.duration_ms} ms): ${r.text.trim()}`
-              : `${resolveTranslatorLabel(r.provider, dynamicTranslators)}: ${r.error || 'Error'}`
-          )
-          .join('\n');
+      const { value: results, elapsedMs: elapsed } = await timed(() =>
+        api.translateTextMulti(sample, fromLang, toLang, pool)
+      );
+      const okCount = results.filter((r) => r.success && r.text.trim()).length;
+      const summary = results
+        .map((r) =>
+          r.success
+            ? `${resolveTranslatorLabel(r.provider, dynamicTranslators)} (${r.duration_ms} ms): ${r.text.trim()}`
+            : `${resolveTranslatorLabel(r.provider, dynamicTranslators)}: ${r.error || 'Error'}`
+        )
+        .join('\n');
 
-        if (okCount > 0) {
-          soundEffects.playSuccessChime();
-          setTranslationFeedback({
-            type: 'success',
-            title: t('settings.translationTestMultiSuccessTitle', {
-              ok: okCount,
-              total: results.length,
-            }),
-            message: summary,
-            durationMs: elapsed,
-          });
-        } else {
-          soundEffects.playErrorTone();
-          setTranslationFeedback({
-            type: 'error',
-            title: t('settings.translationTestErrorTitle', { provider: providerName }),
-            message: summary,
-            durationMs: elapsed,
-          });
-        }
-        return;
+      if (okCount > 0) {
+        soundEffects.playSuccessChime();
+        setTranslationFeedback({
+          type: 'success',
+          title: t('settings.translationTestMultiSuccessTitle', {
+            ok: okCount,
+            total: results.length,
+          }),
+          message: summary,
+          durationMs: elapsed,
+        });
+      } else {
+        soundEffects.playErrorTone();
+        setTranslationFeedback({
+          type: 'error',
+          title: t('settings.translationTestErrorTitle', { provider: providerName }),
+          message: summary,
+          durationMs: elapsed,
+        });
       }
-
-      const next = await executeTranslatorSingleTest({
-        sample: translationTestText,
-        fromLang,
-        toLang,
-        providerId: normalizedProvider || rawProvider,
-        providerName,
-        deps: {
-          translateText: api.translateText,
-          playSuccess: () => soundEffects.playSuccessChime(),
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      setTranslationFeedback(next);
     } catch (err) {
       soundEffects.playErrorTone();
       setTranslationFeedback({

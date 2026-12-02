@@ -1,4 +1,4 @@
-import { api } from '../api/tauri';
+import { api } from '../api/tauri.ts';
 import type { SpeechSettings } from '../types';
 
 /**

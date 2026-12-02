@@ -563,3 +563,118 @@ export function buildSttStopFeedback(params: {
       : {}),
   };
 }
+
+export interface TtsPlayCallbacks {
+  onEnded?: () => void;
+  onPlaybackError?: (event: string | Event) => void;
+  onPlayRejected?: (err: unknown) => void;
+}
+
+export async function executeTtsProviderTest(params: {
+  text: string;
+  lang: string;
+  providerId: string;
+  tts?: Partial<AppSettings['tts']>;
+  includeAudioPreview?: boolean;
+  beforeRun?: () => Promise<void>;
+  noAudioAction?: (rawMessage: string) => TestFeedbackAction | undefined;
+  setPlaying: (playing: boolean) => void;
+  setRunning?: (running: boolean) => void;
+  setFeedback: (fb: TestFeedbackState | null) => void;
+  playDataUrl: (
+    dataUrl: string,
+    tts: Partial<AppSettings['tts']> | undefined,
+    callbacks?: TtsPlayCallbacks
+  ) => Promise<void>;
+  setFeedbackBeforePlay?: boolean;
+  deps: WebSpeechTtsTestDeps & SynthesizedTtsTestDeps;
+}): Promise<void> {
+  const {
+    text,
+    lang,
+    providerId,
+    tts,
+    includeAudioPreview = false,
+    beforeRun,
+    noAudioAction,
+    setPlaying,
+    setRunning,
+    setFeedback,
+    playDataUrl,
+    setFeedbackBeforePlay = false,
+    deps,
+  } = params;
+
+  if (isWebSpeechTtsProvider(providerId)) {
+    setPlaying(true);
+    setFeedback(null);
+    runWebSpeechTtsTest({
+      text,
+      lang,
+      tts,
+      onComplete: (fb) => {
+        setPlaying(false);
+        setFeedback(fb);
+      },
+      deps,
+    });
+    return;
+  }
+
+  setRunning?.(true);
+  if (!setRunning) {
+    setPlaying(true);
+  }
+  setFeedback(null);
+
+  try {
+    const res = await executeSynthesizedTtsTest({
+      text,
+      lang,
+      providerId,
+      tts,
+      includeAudioPreview,
+      beforeRun,
+      noAudioAction,
+      deps,
+    });
+
+    if (!res.ok) {
+      if (!setRunning) {
+        setPlaying(false);
+      }
+      setFeedback(res.feedback);
+      return;
+    }
+
+    if (setFeedbackBeforePlay) {
+      setFeedback(res.feedback);
+    }
+    setPlaying(true);
+    await playDataUrl(
+      res.dataUrl,
+      tts,
+      setFeedbackBeforePlay
+        ? undefined
+        : {
+            onEnded: () => setFeedback(res.feedback),
+            onPlaybackError: (e) => {
+              setFeedback({
+                type: 'error',
+                title: deps.t('settings.ttsPlaybackErrorTitle'),
+                message: deps.t('settings.ttsPlaybackErrorDesc', { error: String(e) }),
+              });
+            },
+            onPlayRejected: (err) => {
+              setFeedback({
+                type: 'error',
+                title: deps.t('settings.ttsSynthesisErrorTitle'),
+                message: String(err),
+              });
+            },
+          }
+    );
+  } finally {
+    setRunning?.(false);
+  }
+}

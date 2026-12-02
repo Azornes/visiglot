@@ -17,22 +17,18 @@ import { useTranslation } from '../../i18n';
 import { soundEffects } from '../../shared-ui';
 import { LanguageSelect } from '../common/LanguageSelect';
 import { normalizeLanguageCode } from '../../utils/languages';
-import { speakText } from '../../utils/speech';
-import { useTtsAudioPlayback } from '../../hooks/useTtsAudioPlayback';
 import { logger } from '../../services/logger';
 import { formatModelBytes } from '../../utils/modelCenter';
 import { readImageFileAsDataUrl, stripDataUrlPrefix } from '../../utils/imageClipboard';
 import {
-  executeOcrBase64Test,
-  executeOcrSnipTest,
-  executeSynthesizedTtsTest,
-  executeTranslatorSingleTest,
-  isWebSpeechTtsProvider,
-  renderOcrTestImageBase64,
-  runWebSpeechTtsTest,
   timed,
   type TestFeedbackState,
 } from './engineTestHelpers';
+import {
+  useOcrEngineTest,
+  useTranslatorEngineTest,
+  useTtsEngineTest,
+} from './hooks/useEngineTestRunners';
 import { useSttCaptureTest } from './hooks/useSttCaptureTest';
 import { ModelMissingNotice, TestFeedbackBanner } from './EngineTestSections';
 import type { UnifiedPluginItem } from './settingsPluginMetadata';
@@ -70,9 +66,6 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
   const [feedback, setFeedback] = useState<TestFeedbackState | null>(null);
 
   // Translator inputs
-  const [transText, setTransText] = useState(
-    'Hello! This is a live translation test in Visiglot.'
-  );
   const [transFromLang, setTransFromLang] = useState(() =>
     normalizeLanguageCode(formData.translation?.source_language || 'auto')
   );
@@ -82,15 +75,12 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
   });
 
   // OCR inputs
-  const [ocrText, setOcrText] = useState('Visiglot OCR Test 2026');
   const [ocrLang, setOcrLang] = useState(() =>
     normalizeLanguageCode(formData.translation?.source_language || 'auto')
   );
-  const [ocrMode, setOcrMode] = useState<'sample' | 'snip' | 'file' | null>(null);
   const ocrFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // TTS inputs & audio playback
-  const [ttsText, setTtsText] = useState(() => t('settings.ttsDefaultSampleText'));
+  // TTS inputs
   const [ttsLang, setTtsLang] = useState(() => {
     const raw = normalizeLanguageCode(
       formData.speech?.language && formData.speech.language !== 'auto'
@@ -99,12 +89,6 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     );
     return raw === 'auto' ? 'pl' : raw;
   });
-  const {
-    isPlaying: isPlayingTts,
-    setIsPlaying: setIsPlayingTts,
-    stopPlayback: stopTtsPlayback,
-    playDataUrl: playTtsDataUrl,
-  } = useTtsAudioPlayback();
 
   // STT inputs & recording
   const [sttLang, setSttLang] = useState(() =>
@@ -153,204 +137,63 @@ export const PluginInteractiveTestSection: React.FC<PluginInteractiveTestSection
     }
   }, [formData]);
 
-  // ---------------- Translator handler ----------------
-  const handleRunTranslatorTest = async () => {
-    if (isRunning) return;
-    setIsRunning(true);
-    setFeedback(null);
+  const targetPluginId = plugin.type === 'dynamic' ? `dynamic:${plugin.id}` : plugin.id;
 
-    try {
-      const providerId = plugin.type === 'dynamic' ? `dynamic:${plugin.id}` : plugin.id;
-      const next = await executeTranslatorSingleTest({
-        sample: transText,
-        fromLang: transFromLang,
-        toLang: transToLang,
-        providerId,
-        providerName: plugin.name,
-        includeCopyText: true,
-        beforeRun: syncSettingsToBackend,
-        deps: {
-          translateText: api.translateText,
-          playSuccess: () => soundEffects.playSuccessChime(),
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      setFeedback(next);
-    } finally {
-      setIsRunning(false);
-    }
-  };
+  const {
+    transText,
+    setTransText,
+    runSingle: handleRunTranslatorTest,
+  } = useTranslatorEngineTest({
+    providerId: targetPluginId,
+    providerName: plugin.name,
+    fromLang: transFromLang,
+    toLang: transToLang,
+    includeCopyText: true,
+    beforeRun: syncSettingsToBackend,
+    isBusy: isRunning,
+    setIsBusy: setIsRunning,
+    setFeedback,
+    t,
+  });
 
-  // ---------------- OCR handlers ----------------
-  const targetOcrEngineId = plugin.type === 'dynamic' ? `dynamic:${plugin.id}` : plugin.id;
+  const {
+    ocrText,
+    setOcrText,
+    ocrMode,
+    runSample: handleRunOcrSample,
+    runSnip: handleRunOcrSnip,
+    runFile: handleOcrFileSelected,
+  } = useOcrEngineTest({
+    engineId: targetPluginId,
+    engineName: plugin.name,
+    lang: ocrLang,
+    includeCopyText: true,
+    beforeRun: syncSettingsToBackend,
+    isBusy: isRunning,
+    setIsBusy: setIsRunning,
+    setFeedback,
+    t,
+  });
 
-  const runOcrWithBase64 = async (
-    base64: string,
-    previewUrl: string,
-    mode: 'sample' | 'file'
-  ) => {
-    setIsRunning(true);
-    setOcrMode(mode);
-    setFeedback(null);
-
-    try {
-      const next = await executeOcrBase64Test({
-        base64,
-        previewImageUrl: previewUrl,
-        lang: ocrLang,
-        engineId: targetOcrEngineId,
-        engineName: plugin.name,
-        includeCopyText: true,
-        beforeRun: syncSettingsToBackend,
-        deps: {
-          ocrImageBase64: api.ocrImageBase64,
-          playSuccess: () => soundEffects.playSuccessChime(),
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      setFeedback(next);
-    } finally {
-      setIsRunning(false);
-      setOcrMode(null);
-    }
-  };
-
-  const handleRunOcrSample = async () => {
-    if (isRunning) return;
-    try {
-      const rendered = renderOcrTestImageBase64(ocrText);
-      await runOcrWithBase64(rendered.base64, rendered.dataUrl, 'sample');
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.ocrTestErrorTitle', { engine: plugin.name }),
-        message: String(err),
-      });
-    }
-  };
-
-  const handleRunOcrSnip = async () => {
-    if (isRunning) return;
-    setIsRunning(true);
-    setOcrMode('snip');
-    setFeedback({
-      type: 'info',
-      title: t('settings.ocrTestSnipHintTitle'),
-      message: t('settings.ocrTestSnipHintDesc'),
-    });
-
-    try {
-      const next = await executeOcrSnipTest({
-        lang: ocrLang,
-        engineId: targetOcrEngineId,
-        engineName: plugin.name,
-        includeCopyText: true,
-        beforeRun: syncSettingsToBackend,
-        deps: {
-          startInteractiveSnipping: api.startInteractiveSnipping,
-          playSuccess: () => soundEffects.playSuccessChime(),
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      setFeedback(next);
-    } finally {
-      setIsRunning(false);
-      setOcrMode(null);
-    }
-  };
-
-  const handleOcrFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || isRunning) return;
-    try {
-      const dataUrl = await readImageFileAsDataUrl(file);
-      const base64 = stripDataUrlPrefix(dataUrl);
-      await runOcrWithBase64(base64, dataUrl, 'file');
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.ocrTestErrorTitle', { engine: plugin.name }),
-        message: String(err),
-      });
-    }
-  };
-
-  // ---------------- TTS handler ----------------
-  const handleRunTtsTest = async () => {
-    if (isPlayingTts) {
-      stopTtsPlayback();
-      return;
-    }
-    if (isBusy) return;
-
-    const sample = ttsText.trim();
-    if (!sample) {
-      soundEffects.playErrorTone();
-      setFeedback({
-        type: 'error',
-        title: t('settings.ttsSynthesisErrorTitle'),
-        message: t('plugin.interactiveTestEmptyTtsInput'),
-      });
-      return;
-    }
-
-    const providerId = plugin.id;
-    if (isWebSpeechTtsProvider(providerId)) {
-      setIsPlayingTts(true);
-      setFeedback(null);
-      runWebSpeechTtsTest({
-        text: sample,
-        lang: ttsLang,
-        tts: formData.tts,
-        onComplete: (fb) => {
-          setIsPlayingTts(false);
-          setFeedback(fb);
-        },
-        deps: {
-          speakText,
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-      return;
-    }
-
-    setIsRunning(true);
-    setFeedback(null);
-
-    try {
-      const res = await executeSynthesizedTtsTest({
-        text: sample,
-        lang: ttsLang,
-        providerId,
-        tts: formData.tts,
-        includeAudioPreview: true,
-        beforeRun: syncSettingsToBackend,
-        deps: {
-          synthesizeSpeech: api.synthesizeSpeech,
-          playError: () => soundEffects.playErrorTone(),
-          t,
-        },
-      });
-
-      if (!res.ok) {
-        setFeedback(res.feedback);
-        return;
-      }
-
-      setFeedback(res.feedback);
-      setIsPlayingTts(true);
-      await playTtsDataUrl(res.dataUrl, formData.tts);
-    } finally {
-      setIsRunning(false);
-    }
-  };
+  const {
+    ttsText,
+    setTtsText,
+    isPlayingTts,
+    toggleOrRun: handleRunTtsTest,
+  } = useTtsEngineTest({
+    providerId: plugin.id,
+    lang: ttsLang,
+    tts: formData.tts,
+    includeAudioPreview: true,
+    requireNonEmptyText: true,
+    setFeedbackBeforePlay: true,
+    beforeRun: syncSettingsToBackend,
+    playErrorSound: true,
+    isBusy: isBusy,
+    setIsBusy: setIsRunning,
+    setFeedback,
+    t,
+  });
 
   // ---------------- Speech (STT) handlers ----------------
   const sttIdLower = plugin.id.toLowerCase();
