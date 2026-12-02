@@ -7,6 +7,9 @@ import {
   formatHistoryAsAnkiTsv,
   formatHistoryAsCsv,
   formatHistoryAsMarkdown,
+  formatHistoryForClipboard,
+  formatHistoryAsTxt,
+  exportHistoryTxtFile,
 } from './historyExport.ts';
 
 const ITEMS: HistoryItem[] = [
@@ -63,4 +66,81 @@ test('formatHistoryAsMarkdown outputs structured Markdown headings, blockquotes,
   assert.ok(md.includes('## #1 · DeepL (en -> pl) ★'));
   assert.ok(md.includes('`#game` `#rpg`'));
   assert.ok(md.includes('> Line 1\n> Line 2'));
+});
+
+test('formatHistoryForClipboard formats entries with localized labels and optional empty fallback', () => {
+  const withEmpty: HistoryItem[] = [
+    ITEMS[0],
+    {
+      ...ITEMS[1],
+      translated_text: '',
+    },
+  ];
+
+  const defaultFormatted = formatHistoryForClipboard(withEmpty, {
+    sourceLabel: 'Source',
+    translationLabel: 'Translation',
+  });
+  assert.ok(defaultFormatted.includes('=== #1 | 2026-11-18 10:00:00 | DeepL ==='));
+  assert.ok(defaultFormatted.includes('[Source]:\nLine 1\nLine 2'));
+  assert.ok(defaultFormatted.includes('[Translation]:\nLinia 1\nLinia 2'));
+  assert.ok(defaultFormatted.includes('\n----------------------------------------\n\n'));
+  assert.ok(defaultFormatted.endsWith('[Translation]:\n\n'));
+
+  const withFallback = formatHistoryForClipboard(withEmpty, {
+    sourceLabel: 'Źródło',
+    translationLabel: 'Tłumaczenie',
+    emptyTranslation: '(brak)',
+  });
+  assert.ok(withFallback.includes('[Tłumaczenie]:\n(brak)\n'));
+});
+
+test('formatHistoryAsTxt formats entries with separators and index markers', () => {
+  const formatted = formatHistoryAsTxt(ITEMS);
+  assert.ok(formatted.includes('#1 [2026-11-18 10:00:00] [DeepL]'));
+  assert.ok(formatted.includes('ORIGINAL:\nLine 1\nLine 2'));
+  assert.ok(formatted.includes('TRANSLATION:\nLinia 1\nLinia 2'));
+  assert.ok(formatted.includes('#2 [2026-11-18 10:05:00] [GoogleFree]'));
+  assert.ok(formatted.includes('========================================'));
+});
+
+test('exportHistoryTxtFile triggers download for non-empty items and skips empty lists', () => {
+  const globalWithDoc = globalThis as unknown as {
+    document?: {
+      createElement: (tag: string) => { href: string; download: string; click: () => void };
+      body: { appendChild: () => void; removeChild: () => void };
+    };
+  };
+  const origDocument = globalWithDoc.document;
+  const origRevoke = URL.revokeObjectURL;
+  let clicked = 0;
+  const mockAnchor = {
+    href: '',
+    download: '',
+    click: () => {
+      clicked++;
+    },
+  };
+
+  try {
+    globalWithDoc.document = {
+      createElement: () => mockAnchor,
+      body: {
+        appendChild: () => {},
+        removeChild: () => {},
+      },
+    };
+    URL.revokeObjectURL = () => {};
+
+    exportHistoryTxtFile([], 'ocr-history');
+    assert.equal(clicked, 0);
+
+    exportHistoryTxtFile(ITEMS, 'ocr-selected');
+    assert.equal(clicked, 1);
+    assert.ok(mockAnchor.download.startsWith('ocr-selected-'));
+    assert.ok(mockAnchor.download.endsWith('.txt'));
+  } finally {
+    globalWithDoc.document = origDocument;
+    URL.revokeObjectURL = origRevoke;
+  }
 });

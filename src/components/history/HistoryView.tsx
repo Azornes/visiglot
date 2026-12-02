@@ -31,12 +31,14 @@ const QuickGlossaryModal = lazyWithRetry(
   () => import('../common/QuickGlossaryModal').then((m) => ({ default: m.QuickGlossaryModal })),
   { label: 'QuickGlossaryModal', reloadPath: '/src/components/common/QuickGlossaryModal.tsx' }
 );
-import { downloadTextFile, exportHistoryTxtFile } from '../../utils/download';
+import { downloadTextFile } from '../../utils/download';
 import type { QuickGlossaryDraft } from '../../utils/glossary';
 import {
+  exportHistoryTxtFile,
   formatHistoryAsAnkiTsv,
   formatHistoryAsCsv,
   formatHistoryAsMarkdown,
+  formatHistoryForClipboard,
   collectAllHistoryTags,
   normalizeHistoryTag,
 } from '../../utils/historyExport';
@@ -262,14 +264,10 @@ export const HistoryView = React.memo(({
   const handleCopySelected = useCallback(() => {
     const selectedItems = history.filter((i) => selectedIds.has(i.id));
     if (selectedItems.length === 0) return;
-    const text = selectedItems
-      .map(
-        (it, idx) =>
-          `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${t('history.source')}]:\n${
-            it.source_text
-          }\n\n[${t('history.translation')}]:\n${it.translated_text || ''}\n`
-      )
-      .join('\n----------------------------------------\n\n');
+    const text = formatHistoryForClipboard(selectedItems, {
+      sourceLabel: t('history.source'),
+      translationLabel: t('history.translation'),
+    });
     void writeTextToClipboard(text);
     setCopiedBatch(true);
     setTimeout(() => setCopiedBatch(false), 2000);
@@ -597,14 +595,11 @@ export const HistoryView = React.memo(({
   // Copy all visible entries to clipboard
   const handleCopyAllVisible = () => {
     if (filtered.length === 0) return;
-    const all = filtered
-      .map(
-        (it, idx) =>
-          `=== #${idx + 1} | ${it.timestamp} | ${it.provider} ===\n[${t('history.source')}]:\n${
-            it.source_text
-          }\n\n[${t('history.translation')}]:\n${it.translated_text || t('history.noTranslation')}\n`
-      )
-      .join('\n----------------------------------------\n\n');
+    const all = formatHistoryForClipboard(filtered, {
+      sourceLabel: t('history.source'),
+      translationLabel: t('history.translation'),
+      emptyTranslation: t('history.noTranslation'),
+    });
     copyText('all-visible', all);
     setShowExportMenu(false);
   };
