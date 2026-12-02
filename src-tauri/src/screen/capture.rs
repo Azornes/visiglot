@@ -11,14 +11,99 @@ pub struct ScreenBounds {
 }
 
 #[cfg(windows)]
-mod win_capture {
+pub(super) mod win_capture {
     use super::*;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-        HBITMAP, HDC, SRCCOPY,
+        HBITMAP, HDC, HGDIOBJ, SRCCOPY,
     };
+
+    pub(in super::super) fn make_top_down_bgra_bitmap_info(width: i32, height: i32) -> BITMAPINFO {
+        BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height, // top-down
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                biSizeImage: (width * height * 4) as u32,
+                biXPelsPerMeter: 0,
+                biYPelsPerMeter: 0,
+                biClrUsed: 0,
+                biClrImportant: 0,
+            },
+            bmiColors: [windows::Win32::Graphics::Gdi::RGBQUAD::default()],
+        }
+    }
+
+    pub(in super::super) struct ScreenDcGuard(HDC);
+
+    impl ScreenDcGuard {
+        pub(in super::super) fn acquire() -> Result<Self, String> {
+            let hdc_screen = unsafe { GetDC(HWND(std::ptr::null_mut())) };
+            if hdc_screen.is_invalid() {
+                return Err("Failed to get screen DC".to_string());
+            }
+            Ok(Self(hdc_screen))
+        }
+
+        pub(in super::super) fn hdc(&self) -> HDC {
+            self.0
+        }
+    }
+
+    impl Drop for ScreenDcGuard {
+        fn drop(&mut self) {
+            unsafe {
+                ReleaseDC(HWND(std::ptr::null_mut()), self.0);
+            }
+        }
+    }
+
+    pub(in super::super) struct OwnedMemorySurface {
+        pub(in super::super) hdc: HDC,
+        pub(in super::super) hbitmap: HBITMAP,
+        old_bmp: HGDIOBJ,
+    }
+
+    impl OwnedMemorySurface {
+        pub(in super::super) fn create(
+            hdc_screen: HDC,
+            width: i32,
+            height: i32,
+        ) -> Result<Self, String> {
+            unsafe {
+                let hdc = CreateCompatibleDC(hdc_screen);
+                if hdc.is_invalid() {
+                    return Err("Failed to create memory DC".to_string());
+                }
+                let hbitmap = CreateCompatibleBitmap(hdc_screen, width, height);
+                if hbitmap.is_invalid() {
+                    let _ = DeleteDC(hdc);
+                    return Err("Failed to create compatible bitmap".to_string());
+                }
+                let old_bmp = SelectObject(hdc, hbitmap);
+                Ok(Self {
+                    hdc,
+                    hbitmap,
+                    old_bmp,
+                })
+            }
+        }
+    }
+
+    impl Drop for OwnedMemorySurface {
+        fn drop(&mut self) {
+            unsafe {
+                SelectObject(self.hdc, self.old_bmp);
+                let _ = DeleteObject(self.hbitmap);
+                let _ = DeleteDC(self.hdc);
+            }
+        }
+    }
 
     pub fn capture_screen_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
         let width = bounds.width;
@@ -29,68 +114,32 @@ mod win_capture {
         }
 
         unsafe {
-            let hdc_screen: HDC = GetDC(HWND(std::ptr::null_mut()));
-            if hdc_screen.is_invalid() {
-                return Err("Failed to get screen DC".to_string());
-            }
-
-            let hdc_mem: HDC = CreateCompatibleDC(hdc_screen);
-            if hdc_mem.is_invalid() {
-                ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
-                return Err("Failed to create memory DC".to_string());
-            }
-
-            let hbitmap: HBITMAP = CreateCompatibleBitmap(hdc_screen, width, height);
-            if hbitmap.is_invalid() {
-                let _ = DeleteDC(hdc_mem);
-                ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
-                return Err("Failed to create compatible bitmap".to_string());
-            }
-
-            let old_bmp = SelectObject(hdc_mem, hbitmap);
+            let screen_dc = ScreenDcGuard::acquire()?;
+            let surface = OwnedMemorySurface::create(screen_dc.hdc(), width, height)?;
 
             // Copy from screen to memory DC
             let blt_res = BitBlt(
-                hdc_mem,
+                surface.hdc,
                 0,
                 0,
                 width,
                 height,
-                hdc_screen,
+                screen_dc.hdc(),
                 bounds.x,
                 bounds.y,
                 SRCCOPY,
             );
 
             if blt_res.is_err() {
-                SelectObject(hdc_mem, old_bmp);
-                let _ = DeleteObject(hbitmap);
-                let _ = DeleteDC(hdc_mem);
-                ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
                 return Err("BitBlt screen capture failed".to_string());
             }
 
-            let mut bmi = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: width,
-                    biHeight: -height, // top-down
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    biSizeImage: (width * height * 4) as u32,
-                    biXPelsPerMeter: 0,
-                    biYPelsPerMeter: 0,
-                    biClrUsed: 0,
-                    biClrImportant: 0,
-                },
-                bmiColors: [windows::Win32::Graphics::Gdi::RGBQUAD::default()],
-            };
+            let mut bmi = make_top_down_bgra_bitmap_info(width, height);
 
             let mut buffer = vec![0u8; (width * height * 4) as usize];
             let lines = GetDIBits(
-                hdc_mem,
-                hbitmap,
+                surface.hdc,
+                surface.hbitmap,
                 0,
                 height as u32,
                 Some(buffer.as_mut_ptr() as *mut _),
@@ -98,10 +147,8 @@ mod win_capture {
                 DIB_RGB_COLORS,
             );
 
-            SelectObject(hdc_mem, old_bmp);
-            let _ = DeleteObject(hbitmap);
-            let _ = DeleteDC(hdc_mem);
-            ReleaseDC(HWND(std::ptr::null_mut()), hdc_screen);
+            drop(surface);
+            drop(screen_dc);
 
             if lines == 0 {
                 return Err("GetDIBits failed".to_string());
@@ -164,5 +211,55 @@ pub fn capture_region(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<Vec<u8>, Str
     #[cfg(not(windows))]
     {
         Err("Unsupported platform".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_region_rejects_zero_area() {
+        assert!(capture_region(10, 10, 10, 50).is_err());
+        assert!(capture_region(10, 10, 50, 10).is_err());
+    }
+
+    #[test]
+    fn capture_region_raw_rejects_non_positive_bounds() {
+        assert!(capture_region_raw(&ScreenBounds {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 10,
+        })
+        .is_err());
+        assert!(capture_region_raw(&ScreenBounds {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: -5,
+        })
+        .is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn top_down_bgra_bitmap_info_sets_expected_header() {
+        let bmi = win_capture::make_top_down_bgra_bitmap_info(320, 180);
+        assert_eq!(bmi.bmiHeader.biWidth, 320);
+        assert_eq!(bmi.bmiHeader.biHeight, -180);
+        assert_eq!(bmi.bmiHeader.biPlanes, 1);
+        assert_eq!(bmi.bmiHeader.biBitCount, 32);
+        assert_eq!(bmi.bmiHeader.biSizeImage, 320 * 180 * 4);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn owned_memory_surface_creates_and_drops_cleanly() {
+        let screen_dc = win_capture::ScreenDcGuard::acquire().expect("screen dc");
+        let surface =
+            win_capture::OwnedMemorySurface::create(screen_dc.hdc(), 8, 8).expect("surface");
+        assert!(!surface.hdc.is_invalid());
+        assert!(!surface.hbitmap.is_invalid());
     }
 }

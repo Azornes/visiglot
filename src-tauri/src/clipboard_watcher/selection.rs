@@ -393,13 +393,39 @@ fn capture_windows_clipboard_snapshot_with_owner(
 }
 
 #[cfg(windows)]
-fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> Result<(), String> {
+unsafe fn set_clipboard_hglobal_bytes(format: u32, bytes: &[u8]) -> bool {
     use windows::Win32::Foundation::{GlobalFree, HANDLE};
+    use windows::Win32::System::DataExchange::SetClipboardData;
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+
+    if bytes.is_empty() {
+        return false;
+    }
+
+    unsafe {
+        let Ok(hmem) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) else {
+            return false;
+        };
+        let dst = GlobalLock(hmem);
+        if dst.is_null() {
+            let _ = GlobalFree(hmem);
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst as *mut u8, bytes.len());
+        let _ = GlobalUnlock(hmem);
+        if SetClipboardData(format, HANDLE(hmem.0)).is_err() {
+            let _ = GlobalFree(hmem);
+            return false;
+        }
+        true
+    }
+}
+
+#[cfg(windows)]
+fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> Result<(), String> {
+    use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-    };
-    use windows::Win32::System::Memory::{
-        GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
     };
 
     unsafe {
@@ -417,21 +443,7 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
                     entry.bitmap_ptr = Some(ptr);
                 }
             } else if let Some(bytes) = &entry.bytes {
-                if bytes.is_empty() {
-                    continue;
-                }
-                if let Ok(hmem) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) {
-                    let dst = GlobalLock(hmem);
-                    if !dst.is_null() {
-                        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst as *mut u8, bytes.len());
-                        let _ = GlobalUnlock(hmem);
-                        if SetClipboardData(entry.format, HANDLE(hmem.0)).is_err() {
-                            let _ = GlobalFree(hmem);
-                        }
-                    } else {
-                        let _ = GlobalFree(hmem);
-                    }
-                }
+                let _ = set_clipboard_hglobal_bytes(entry.format, bytes);
             }
         }
 
@@ -444,7 +456,7 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
 mod delayed_paste {
     use super::{
         capture_windows_clipboard_snapshot_with_owner, get_clipboard_sequence_number,
-        restore_windows_clipboard_snapshot, SavedClipboardSnapshot,
+        restore_windows_clipboard_snapshot, set_clipboard_hglobal_bytes, SavedClipboardSnapshot,
     };
     use crate::clipboard_watcher::ClipboardWatcher;
     use std::sync::{mpsc, Arc, Mutex, Once};
@@ -452,14 +464,13 @@ mod delayed_paste {
     use tauri::{AppHandle, Manager};
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{
-        GlobalFree, SetLastError, ERROR_SUCCESS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+        SetLastError, ERROR_SUCCESS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
     };
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW,
         SetClipboardData,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows::Win32::System::Ole::CF_UNICODETEXT;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
@@ -510,20 +521,11 @@ mod delayed_paste {
 
     unsafe fn render_text(shared: &SharedTx) {
         let wide_text = wide(&shared.text);
+        let bytes = unsafe {
+            std::slice::from_raw_parts(wide_text.as_ptr() as *const u8, wide_text.len() * 2)
+        };
         unsafe {
-            let Ok(hg) = GlobalAlloc(GMEM_MOVEABLE, wide_text.len() * 2) else {
-                return;
-            };
-            let ptr = GlobalLock(hg) as *mut u16;
-            if ptr.is_null() {
-                let _ = GlobalFree(hg);
-                return;
-            }
-            std::ptr::copy_nonoverlapping(wide_text.as_ptr(), ptr, wide_text.len());
-            let _ = GlobalUnlock(hg);
-            if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(hg.0)).is_err() {
-                let _ = GlobalFree(hg);
-            }
+            let _ = set_clipboard_hglobal_bytes(CF_UNICODETEXT.0 as u32, bytes);
         }
     }
 
@@ -666,19 +668,8 @@ mod delayed_paste {
                 ] {
                     let w = wide(name);
                     let fmt = RegisterClipboardFormatW(PCWSTR(w.as_ptr()));
-                    if fmt != 0
-                        && let Ok(hg) = GlobalAlloc(GMEM_MOVEABLE, 4)
-                    {
-                        let p = GlobalLock(hg) as *mut u32;
-                        if !p.is_null() {
-                            *p = val;
-                            let _ = GlobalUnlock(hg);
-                            if SetClipboardData(fmt, HANDLE(hg.0)).is_err() {
-                                let _ = GlobalFree(hg);
-                            }
-                        } else {
-                            let _ = GlobalFree(hg);
-                        }
+                    if fmt != 0 {
+                        let _ = set_clipboard_hglobal_bytes(fmt, &val.to_ne_bytes());
                     }
                 }
                 SetLastError(ERROR_SUCCESS);
@@ -890,5 +881,11 @@ mod tests {
         assert!(!integrity_blocks_input(ForegroundIntegrity::Level(HIGH), Some(HIGH)));
         assert!(integrity_blocks_input(ForegroundIntegrity::Denied, Some(MEDIUM)));
         assert!(!integrity_blocks_input(ForegroundIntegrity::Unknown, Some(MEDIUM)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn set_clipboard_hglobal_bytes_rejects_empty_slice() {
+        assert!(!unsafe { set_clipboard_hglobal_bytes(13, &[]) });
     }
 }
