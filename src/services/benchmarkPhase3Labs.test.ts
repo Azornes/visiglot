@@ -99,8 +99,31 @@ describe('benchmarkPhase3Labs — Point 4: STT & TTS Audio Benchmarks', () => {
     const wavB64 = synthesizeBenchmarkWavBase64({ durationSec: 0.25, freqHz: 440, sampleRate: 8000 });
     assert.ok(wavB64.length > 100);
     const decoded = Buffer.from(wavB64, 'base64');
+    const view = new DataView(decoded.buffer, decoded.byteOffset, decoded.byteLength);
+    const expectedSamples = Math.floor(8000 * 0.25);
+    const expectedDataBytes = expectedSamples * 2;
+    assert.equal(decoded.length, 44 + expectedDataBytes);
     assert.equal(decoded.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(view.getUint32(4, true), 36 + expectedDataBytes);
     assert.equal(decoded.subarray(8, 12).toString('ascii'), 'WAVE');
+    assert.equal(decoded.subarray(12, 16).toString('ascii'), 'fmt ');
+    assert.equal(view.getUint32(16, true), 16);
+    assert.equal(view.getUint16(20, true), 1);
+    assert.equal(view.getUint16(22, true), 1);
+    assert.equal(view.getUint32(24, true), 8000);
+    assert.equal(view.getUint32(28, true), 16000);
+    assert.equal(view.getUint16(32, true), 2);
+    assert.equal(view.getUint16(34, true), 16);
+    assert.equal(decoded.subarray(36, 40).toString('ascii'), 'data');
+    assert.equal(view.getUint32(40, true), expectedDataBytes);
+    let hasNonZeroSample = false;
+    for (let i = 44; i < decoded.length; i += 2) {
+      if (view.getInt16(i, true) !== 0) {
+        hasNonZeroSample = true;
+        break;
+      }
+    }
+    assert.equal(hasNonZeroSample, true);
 
     assert.equal(computeSpeechWerPct('Press SHIFT to activate', 'Press SHIFT to activate!'), 0);
     const sttRes = evaluateSttBenchmark('whisper_onnx', [
