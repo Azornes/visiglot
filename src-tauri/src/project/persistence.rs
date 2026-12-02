@@ -258,17 +258,7 @@ fn write_bytes_atomically_with_backup(path: &Path, bytes: &[u8]) -> Result<(), S
     }
 
     let temporary_path = temporary.into_temp_path();
-    #[cfg(windows)]
-    if path.exists() {
-        std::fs::remove_file(path).map_err(|error| {
-            format!(
-                "Could not replace project file '{}': {error}",
-                path.display()
-            )
-        })?;
-    }
-
-    if let Err(error) = std::fs::rename(&temporary_path, path) {
+    if let Err(error) = crate::runtime_utils::replace_file_atomically(&temporary_path, path) {
         #[cfg(windows)]
         if had_existing_file {
             let _ = std::fs::copy(&backup, path);
