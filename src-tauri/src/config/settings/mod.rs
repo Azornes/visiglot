@@ -82,13 +82,9 @@ pub fn save_window_state(
     app_data_dir: &std::path::Path,
     state: &WindowState,
 ) -> Result<(), String> {
-    let _ = fs::create_dir_all(app_data_dir);
-    let tmp_path = app_data_dir.join("window_state.tmp");
     let path = app_data_dir.join("window_state.json");
     let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    fs::write(&tmp_path, json).map_err(|e| e.to_string())?;
-    let _ = fs::rename(&tmp_path, &path);
-    Ok(())
+    crate::runtime_utils::atomic_write_bytes(&path, json.as_bytes())
 }
 
 pub struct SettingsManager {
@@ -190,15 +186,23 @@ impl SettingsManager {
         }
 
         if migrated {
-            if let Ok(json) = serde_json::to_string_pretty(&settings) {
-                let _ = fs::write(&config_path, json);
-            }
+            let _ = Self::persist_settings_to_path(&config_path, &settings);
         }
 
         Self {
             config_path,
             settings: Arc::new(Mutex::new(settings)),
         }
+    }
+
+    fn persist_settings_to_path(
+        path: &std::path::Path,
+        settings: &AppSettings,
+    ) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(settings)
+            .map_err(|e| format!("Failed to serialize config: {}", e))?;
+        crate::runtime_utils::atomic_write_bytes(path, json.as_bytes())
+            .map_err(|e| format!("Failed to write config: {}", e))
     }
 
     pub fn app_data_dir(&self) -> PathBuf {
@@ -221,18 +225,8 @@ impl SettingsManager {
         sync_llm_and_legacy_translation(&mut settings);
 
         let updated = settings.clone();
-
-        if let Some(parent) = self.config_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-
-        match serde_json::to_string_pretty(&*settings) {
-            Ok(json) => match fs::write(&self.config_path, json) {
-                Ok(_) => Ok(updated),
-                Err(e) => Err(format!("Failed to write config: {}", e)),
-            },
-            Err(e) => Err(format!("Failed to serialize config: {}", e)),
-        }
+        Self::persist_settings_to_path(&self.config_path, &settings)?;
+        Ok(updated)
     }
 
     pub fn save(&self, new_settings: AppSettings) -> Result<(), String> {
@@ -241,17 +235,50 @@ impl SettingsManager {
         sync_llm_and_legacy_translation(&mut new_settings);
 
         *settings = new_settings.clone();
+        Self::persist_settings_to_path(&self.config_path, &new_settings)
+    }
+}
 
-        if let Some(parent) = self.config_path.parent() {
-            let _ = fs::create_dir_all(parent);
+impl AppSettings {
+    /// Resolves and merges per-plugin JSON configuration entries from `plugin_configs`
+    /// across canonical/lowercase/`dynamic:` key aliases.
+    pub fn resolve_plugin_config_map(
+        &self,
+        plugin_id: &str,
+        include_ocr_suffix: bool,
+    ) -> serde_json::Map<String, serde_json::Value> {
+        let trimmed = plugin_id.trim();
+        let clean_id = trimmed.strip_prefix("dynamic:").unwrap_or(trimmed).trim();
+        let lower = clean_id.to_ascii_lowercase();
+        let mut merged = serde_json::Map::new();
+
+        let dyn_raw = format!("dynamic:{trimmed}");
+        let dyn_clean = format!("dynamic:{clean_id}");
+        let dyn_lower = format!("dynamic:{lower}");
+        let ocr_lower = format!("{lower}_ocr");
+        let dyn_ocr_lower = format!("dynamic:{lower}_ocr");
+
+        let mut keys = vec![
+            trimmed,
+            clean_id,
+            lower.as_str(),
+            dyn_raw.as_str(),
+            dyn_clean.as_str(),
+            dyn_lower.as_str(),
+        ];
+        if include_ocr_suffix {
+            keys.push(ocr_lower.as_str());
+            keys.push(dyn_ocr_lower.as_str());
         }
 
-        match serde_json::to_string_pretty(&new_settings) {
-            Ok(json) => match fs::write(&self.config_path, json) {
-                Ok(_) => Ok(()),
-                Err(e) => Err(format!("Failed to write config: {}", e)),
-            },
-            Err(e) => Err(format!("Failed to serialize config: {}", e)),
+        for key in keys {
+            if let Some(serde_json::Value::Object(map)) = self.plugin_configs.get(key) {
+                for (k, v) in map {
+                    merged.insert(k.clone(), v.clone());
+                }
+            }
         }
+
+        merged
     }
 }

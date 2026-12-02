@@ -5,16 +5,13 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
+use ocr_translator_sdk::cactus::CactusLoadedLibrary;
 use ocr_translator_sdk::*;
 use serde::Deserialize;
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
-// Sygnatury C ABI Cactus Engine
-type CactusLoadFn = unsafe extern "C" fn(data: *const c_char, size: u64) -> c_int;
-type CactusModelsFn = unsafe extern "C" fn() -> c_int;
-type CactusLastErrorFn = unsafe extern "C" fn() -> *const c_char;
 type CactusDescribeFn = unsafe extern "C" fn(
     rgb: *const c_char,
     width: c_int,
@@ -25,16 +22,10 @@ type CactusDescribeFn = unsafe extern "C" fn(
     out_buffer: *mut c_char,
     out_buffer_len: c_int,
 ) -> c_int;
-type CactusSetThreadsFn = unsafe extern "C" fn(threads: c_int);
 
 struct CactusEngine {
-    _lib: libloading::Library,
-    _fn_load: CactusLoadFn,
-    _fn_models: CactusModelsFn,
-    fn_last_error: CactusLastErrorFn,
+    cactus: CactusLoadedLibrary,
     fn_describe: CactusDescribeFn,
-    _fn_set_threads: Option<CactusSetThreadsFn>,
-    loaded_weights_path: Option<PathBuf>,
 }
 
 unsafe impl Send for CactusEngine {}
@@ -109,64 +100,29 @@ impl MirageOcrPlugin {
             "Nie znaleziono wag modelu 'mirage.cact' (22 MB). Umieść plik w folderze 'models/mirage/' lub 'plugins/'.".to_string()
         })?;
 
-        // Jeśli silnik już istnieje i ma załadowane te same wagi
-        if lock.as_mut().and_then(|e| e.loaded_weights_path.as_ref()) == Some(&weights_path) {
+        if lock.as_ref().map(|e| &e.cactus.loaded_weights_path) == Some(&weights_path) {
             return Ok(());
         }
 
-        // Ładujemy libcactus.dll
-        unsafe {
-            let lib = libloading::Library::new(&dll_path)
-                .map_err(|e| format!("Błąd ładowania {}: {}", dll_path.display(), e))?;
+        let cactus = CactusLoadedLibrary::load_with_weights(
+            &dll_path,
+            &weights_path,
+            "Mirage",
+            4,
+            "Załadowane archiwum wag nie jest modelem wizyjnym Mirage (bit 4 nieustawiony)",
+        )?;
 
-            let fn_load: CactusLoadFn = *lib
-                .get(b"cactus_load\0")
-                .map_err(|e| format!("Brak symbolu cactus_load w {}: {}", dll_path.display(), e))?;
-            let fn_models: CactusModelsFn = *lib
-                .get(b"cactus_models\0")
-                .map_err(|e| format!("Brak symbolu cactus_models w {}: {}", dll_path.display(), e))?;
-            let fn_last_error: CactusLastErrorFn = *lib
-                .get(b"cactus_last_error\0")
-                .map_err(|e| format!("Brak symbolu cactus_last_error w {}: {}", dll_path.display(), e))?;
-            let fn_describe: CactusDescribeFn = *lib
+        let fn_describe: CactusDescribeFn = unsafe {
+            *cactus
+                .lib
                 .get(b"cactus_describe\0")
-                .map_err(|e| format!("Brak symbolu cactus_describe w {}: {}", dll_path.display(), e))?;
-            let fn_set_threads: Option<CactusSetThreadsFn> = lib.get(b"cactus_set_threads\0").ok().map(|s| *s);
+                .map_err(|e| format!("Brak symbolu cactus_describe w {}: {}", dll_path.display(), e))?
+        };
 
-            if let Some(set_threads) = fn_set_threads {
-                set_threads(0); // 0 = auto-detect wątków CPU
-            }
-
-            // Wczytanie wag do pamięci
-            let weights_bytes = std::fs::read(&weights_path)
-                .map_err(|e| format!("Błąd odczytu wag {}: {}", weights_path.display(), e))?;
-
-            let load_res = fn_load(weights_bytes.as_ptr() as *const c_char, weights_bytes.len() as u64);
-            if load_res < 0 {
-                let err_ptr = fn_last_error();
-                let err_msg = if !err_ptr.is_null() {
-                    CStr::from_ptr(err_ptr).to_string_lossy().to_string()
-                } else {
-                    format!("Kod błędu {}", load_res)
-                };
-                return Err(format!("Nie udało się załadować wag Mirage: {}", err_msg));
-            }
-
-            let models_mask = fn_models();
-            if (models_mask & 4) == 0 {
-                return Err("Załadowane archiwum wag nie jest modelem wizyjnym Mirage (bit 4 nieustawiony)".to_string());
-            }
-
-            *lock = Some(CactusEngine {
-                _lib: lib,
-                _fn_load: fn_load,
-                _fn_models: fn_models,
-                fn_last_error,
-                fn_describe,
-                _fn_set_threads: fn_set_threads,
-                loaded_weights_path: Some(weights_path),
-            });
-        }
+        *lock = Some(CactusEngine {
+            cactus,
+            fn_describe,
+        });
 
         Ok(())
     }
@@ -277,12 +233,7 @@ impl OcrEngine for MirageOcrPlugin {
             };
 
             if code < 0 {
-                let err_ptr = unsafe { (engine.fn_last_error)() };
-                let err_msg = if !err_ptr.is_null() {
-                    unsafe { CStr::from_ptr(err_ptr).to_string_lossy().to_string() }
-                } else {
-                    format!("Błąd cactus_describe kod: {}", code)
-                };
+                let err_msg = engine.cactus.last_error_message(code);
                 return RResult::RErr(RBoxError::new(std::io::Error::other(err_msg)));
             }
 

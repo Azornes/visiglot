@@ -1,6 +1,6 @@
-use crate::plugins::get_native_plugin_manager;
+use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
 use crate::translation::trait_def::TranslationProvider;
-use abi_stable::std_types::{RResult, RStr};
+use abi_stable::std_types::RStr;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -40,27 +40,22 @@ impl TranslationProvider for NativePluginTranslator {
         let to_owned = to_lang.to_string();
 
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                let mgr = get_native_plugin_manager();
-                let mut engine = mgr
-                    .create_translator(&plugin_id)
-                    .ok_or_else(|| format!("Nie znaleziono wtyczki tłumacza '{}'", plugin_id))?;
-
-                // Inicjalizacja konfiguracją JSON
-                let _ = engine.init(RStr::from(config_json.as_str()));
-
-                // Wywołanie tłumaczenia przez abi_stable
-                match engine.translate(
-                    RStr::from(text_owned.as_str()),
-                    RStr::from(from_owned.as_str()),
-                    RStr::from(to_owned.as_str()),
-                ) {
-                    RResult::ROk(result) => Ok(result.into_string()),
-                    RResult::RErr(err) => Err(err.to_string()),
-                }
-            })
+            run_native_plugin_task(
+                plugin_id,
+                config_json,
+                "Nie znaleziono wtyczki tłumacza",
+                "Błąd zadania wtyczki natywnej",
+                |mgr, id| mgr.create_translator(id),
+                |engine, cfg| engine.init(cfg),
+                move |engine| {
+                    Ok(engine.translate(
+                        RStr::from(text_owned.as_str()),
+                        RStr::from(from_owned.as_str()),
+                        RStr::from(to_owned.as_str()),
+                    ))
+                },
+            )
             .await
-            .map_err(|e| format!("Błąd zadania wtyczki natywnej: {}", e))?
         })
     }
 }

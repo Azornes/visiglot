@@ -1,6 +1,6 @@
-use crate::plugins::get_native_plugin_manager;
+use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
 use crate::speech::trait_def::SpeechProvider;
-use abi_stable::std_types::{RResult, RSlice, RStr};
+use abi_stable::std_types::{RSlice, RStr};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -40,27 +40,22 @@ impl SpeechProvider for NativePluginSpeech {
         let lang_owned = lang.to_string();
 
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                let mgr = get_native_plugin_manager();
-                let mut engine = mgr
-                    .create_speech(&plugin_id)
-                    .ok_or_else(|| format!("Nie znaleziono wtyczki Speech-to-Text '{}'", plugin_id))?;
-
-                // Inicjalizacja konfiguracją JSON
-                let _ = engine.init(RStr::from(config_json.as_str()));
-
-                // Wywołanie transkrypcji przez abi_stable
-                match engine.transcribe(
-                    RSlice::from_slice(&audio_vec),
-                    RStr::from(format_owned.as_str()),
-                    RStr::from(lang_owned.as_str()),
-                ) {
-                    RResult::ROk(result) => Ok(result.into_string()),
-                    RResult::RErr(err) => Err(err.to_string()),
-                }
-            })
+            run_native_plugin_task(
+                plugin_id,
+                config_json,
+                "Nie znaleziono wtyczki Speech-to-Text",
+                "Błąd zadania wtyczki speech",
+                |mgr, id| mgr.create_speech(id),
+                |engine, cfg| engine.init(cfg),
+                move |engine| {
+                    Ok(engine.transcribe(
+                        RSlice::from_slice(&audio_vec),
+                        RStr::from(format_owned.as_str()),
+                        RStr::from(lang_owned.as_str()),
+                    ))
+                },
+            )
             .await
-            .map_err(|e| format!("Błąd zadania wtyczki speech: {}", e))?
         })
     }
 }

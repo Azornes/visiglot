@@ -142,3 +142,25 @@ fn test_settings_manager_persists_llm_provider_profiles() {
 
     let _ = fs::remove_dir_all(temp_dir);
 }
+
+#[test]
+fn test_app_settings_resolve_plugin_config_map_merges_aliases() {
+    let mut app = AppSettings::default();
+    app.plugin_configs.insert(
+        "dynamic:demo_ocr".to_string(),
+        serde_json::json!({ "api_key": "k1", "timeout": 10 }),
+    );
+    app.plugin_configs.insert(
+        "demo".to_string(),
+        serde_json::json!({ "model": "v2" }),
+    );
+
+    let merged_ocr = app.resolve_plugin_config_map("demo", true);
+    assert_eq!(merged_ocr.get("model").and_then(|v| v.as_str()), Some("v2"));
+    assert_eq!(merged_ocr.get("api_key").and_then(|v| v.as_str()), Some("k1"));
+    assert_eq!(merged_ocr.get("timeout").and_then(|v| v.as_i64()), Some(10));
+
+    let merged_tr = app.resolve_plugin_config_map("dynamic:demo", false);
+    assert_eq!(merged_tr.get("model").and_then(|v| v.as_str()), Some("v2"));
+    assert!(merged_tr.get("api_key").is_none());
+}

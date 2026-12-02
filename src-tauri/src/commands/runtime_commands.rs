@@ -541,8 +541,6 @@ pub(crate) async fn download_drama3_gguf(
     settings_manager: State<'_, Arc<SettingsManager>>,
     filename: Option<String>,
 ) -> Result<AudioCppGgufEntry, String> {
-    use tokio::io::AsyncWriteExt;
-
     let file_name = validate_drama3_download_filename(
         filename.as_deref().unwrap_or(DEFAULT_DRAMA3_GGUF_FILENAME),
     )?;
@@ -586,7 +584,6 @@ pub(crate) async fn download_drama3_gguf(
     }
 
     let url = format!("https://huggingface.co/{DEFAULT_DRAMA3_GGUF_REPO}/resolve/main/{file_name}");
-    let part_path = target_dir.join(format!("{file_name}.part"));
     let _ = app.emit(
         "audiocpp-download-progress",
         AudioCppDownloadProgress {
@@ -603,7 +600,7 @@ pub(crate) async fn download_drama3_gguf(
         .timeout(std::time::Duration::from_secs(3600))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
-    let mut response = client
+    let response = client
         .get(&url)
         .send()
         .await
@@ -626,44 +623,36 @@ pub(crate) async fn download_drama3_gguf(
     }
 
     let total_bytes = response.content_length();
-    let mut file = tokio::fs::File::create(&part_path)
-        .await
-        .map_err(|e| format!("Failed to create temp GGUF file: {e}"))?;
-    let mut downloaded: u64 = 0;
     let mut last_emitted_bytes: u64 = 0;
-
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| format!("Drama 3 GGUF download interrupted: {e}"))?
-    {
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| format!("Failed writing Drama 3 GGUF chunk: {e}"))?;
-        downloaded += chunk.len() as u64;
-        if downloaded.saturating_sub(last_emitted_bytes) >= 2 * 1024 * 1024 {
-            last_emitted_bytes = downloaded;
-            let _ = app.emit(
-                "audiocpp-download-progress",
-                AudioCppDownloadProgress {
-                    file_name: file_name.clone(),
-                    downloaded_bytes: downloaded,
-                    total_bytes,
-                    status: "downloading".to_string(),
-                    path: None,
-                    error: None,
-                },
-            );
+    let downloaded = crate::runtime_models::native_hf_downloader::stream_http_response_to_part_file(
+        response,
+        &final_path,
+        None,
+        &file_name,
+        |bytes, total| {
+            if bytes.saturating_sub(last_emitted_bytes) >= 2 * 1024 * 1024 {
+                last_emitted_bytes = bytes;
+                let _ = app.emit(
+                    "audiocpp-download-progress",
+                    AudioCppDownloadProgress {
+                        file_name: file_name.clone(),
+                        downloaded_bytes: bytes,
+                        total_bytes: total,
+                        status: "downloading".to_string(),
+                        path: None,
+                        error: None,
+                    },
+                );
+            }
+        },
+    )
+    .await
+    .map_err(|err| match err {
+        crate::runtime_models::native_hf_downloader::DownloadFailure::Error(msg) => msg,
+        crate::runtime_models::native_hf_downloader::DownloadFailure::Cancelled => {
+            "Download cancelled".to_string()
         }
-    }
-
-    file.flush()
-        .await
-        .map_err(|e| format!("Failed flushing Drama 3 GGUF file: {e}"))?;
-    drop(file);
-    tokio::fs::rename(&part_path, &final_path)
-        .await
-        .map_err(|e| format!("Failed to finalize Drama 3 GGUF file: {e}"))?;
+    })?;
 
     let entry = AudioCppGgufEntry {
         file_name: file_name.clone(),

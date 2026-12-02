@@ -1,4 +1,4 @@
-use crate::audio::encode_pcm_s16le_wav_bytes;
+use crate::audio::{encode_pcm_s16le_wav_bytes, read_pcm_s16le_wav};
 use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::audiocpp::AudioCppState;
 use crate::commands::runtime_commands::sync_audiocpp_paths;
@@ -474,9 +474,6 @@ impl TtsManager {
             } else {
                 String::new()
             };
-            if api_key.is_empty() && api_url.contains("googleapis.com") {
-                return Err("Missing Gemini TTS API key in TTS Settings.".to_string());
-            }
             let model = if !tts_cfg.gemini_model.trim().is_empty() {
                 tts_cfg.gemini_model.trim()
             } else {
@@ -491,48 +488,21 @@ impl TtsManager {
                 "Kore"
             };
 
-            let mut speech_config = json!({
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": { "voiceName": gemini_voice }
-                }
-            });
-            if let Some(code) = opts.language_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                speech_config["languageCode"] = json!(code);
-            }
-            let mut generation_config = json!({
-                "responseModalities": ["AUDIO"],
-                "speechConfig": speech_config
-            });
-            if let Some(temp) = opts.temperature.filter(|v| v.is_finite()) {
-                generation_config["temperature"] = json!(temp);
-            }
-            let payload = json!({
-                "contents": [{
-                    "role": "user",
-                    "parts": [{ "text": text }]
-                }],
-                "generationConfig": generation_config
-            });
-            let path = format!("v1beta/models/{model}:generateContent");
-            let data = GeminiApiClient::new(api_url, api_key)
-                .post_json(&path, &payload, Duration::from_secs(120), "Gemini TTS API error")
-                .await
-                .map_err(|e| e.to_string())?;
-            let audio_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-                .as_str()
-                .ok_or_else(|| "Unexpected Gemini TTS response: missing inlineData.data".to_string())?;
-            let pcm_bytes = STANDARD
-                .decode(audio_b64)
-                .map_err(|e| format!("Invalid Gemini base64 audio payload: {e}"))?;
-            let wav_bytes = if pcm_bytes.starts_with(b"RIFF") {
-                pcm_bytes
-            } else {
-                encode_pcm_s16le_wav_bytes(&pcm_bytes, 24_000)?
-            };
+            let (pcm_bytes, sample_rate) = synthesize_gemini_tts_audio(
+                &api_url,
+                &api_key,
+                model,
+                gemini_voice,
+                text,
+                opts.language_code.as_deref(),
+                opts.temperature,
+            )
+            .await?;
+            let wav_bytes = encode_pcm_s16le_wav_bytes(&pcm_bytes, sample_rate)?;
             return Ok(TtsAudioResult {
                 audio_base64: STANDARD.encode(&wav_bytes),
                 format: "wav".to_string(),
-                sample_rate: 24_000,
+                sample_rate,
                 channels: 1,
                 message: None,
             });
@@ -1149,5 +1119,92 @@ mod tests {
         assert_eq!(TtsManager::canonical_tts_provider("voxcpm2"), "voxcpm");
         assert_eq!(TtsManager::canonical_tts_provider("gemini"), "gemini-tts");
         assert_eq!(TtsManager::canonical_tts_provider("openai"), "openai_tts");
+    }
+
+    #[test]
+    fn build_gemini_tts_payload_includes_optional_language_and_temperature() {
+        let payload = super::build_gemini_tts_payload("Hello", "Kore", Some("pl-PL"), Some(0.6));
+        assert_eq!(payload["contents"][0]["role"], "user");
+        assert_eq!(payload["contents"][0]["parts"][0]["text"], "Hello");
+        assert_eq!(
+            payload["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
+            "Kore"
+        );
+        assert_eq!(payload["generationConfig"]["speechConfig"]["languageCode"], "pl-PL");
+        let temp = payload["generationConfig"]["temperature"].as_f64().unwrap();
+        assert!((temp - 0.6).abs() < 1e-4);
+
+        let minimal = super::build_gemini_tts_payload("Hi", "Puck", Some(" "), Some(f32::NAN));
+        assert!(minimal["generationConfig"]["speechConfig"].get("languageCode").is_none());
+        assert!(minimal["generationConfig"].get("temperature").is_none());
+    }
+}
+
+pub(crate) fn build_gemini_tts_payload(
+    text: &str,
+    voice: &str,
+    language_code: Option<&str>,
+    temperature: Option<f32>,
+) -> serde_json::Value {
+    let mut speech_config = json!({
+        "voiceConfig": {
+            "prebuiltVoiceConfig": { "voiceName": voice }
+        }
+    });
+    if let Some(code) = language_code.map(str::trim).filter(|s| !s.is_empty()) {
+        speech_config["languageCode"] = json!(code);
+    }
+    let mut generation_config = json!({
+        "responseModalities": ["AUDIO"],
+        "speechConfig": speech_config
+    });
+    if let Some(temp) = temperature.filter(|v| v.is_finite()) {
+        generation_config["temperature"] = json!(temp);
+    }
+    json!({
+        "contents": [{
+            "role": "user",
+            "parts": [{ "text": text }]
+        }],
+        "generationConfig": generation_config
+    })
+}
+
+/// Shared Gemini TTS synthesis returning decoded PCM s16le bytes and sample rate.
+pub(crate) async fn synthesize_gemini_tts_audio(
+    api_url: &str,
+    api_key: &str,
+    model: &str,
+    voice: &str,
+    text: &str,
+    language_code: Option<&str>,
+    temperature: Option<f32>,
+) -> Result<(Vec<u8>, u32), String> {
+    let clean_url = if api_url.trim().is_empty() {
+        "https://generativelanguage.googleapis.com".to_string()
+    } else {
+        api_url.trim().to_string()
+    };
+    let clean_key = api_key.trim().to_string();
+    if clean_key.is_empty() && clean_url.contains("googleapis.com") {
+        return Err("Missing Gemini TTS API key in TTS Settings.".to_string());
+    }
+    let clean_model = model.trim().trim_start_matches("models/");
+    let payload = build_gemini_tts_payload(text, voice, language_code, temperature);
+    let path = format!("v1beta/models/{clean_model}:generateContent");
+    let data = GeminiApiClient::new(clean_url, clean_key)
+        .post_json(&path, &payload, Duration::from_secs(120), "Gemini TTS API error")
+        .await
+        .map_err(|e| e.to_string())?;
+    let audio_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+        .as_str()
+        .ok_or_else(|| "Unexpected Gemini TTS response: missing inlineData.data".to_string())?;
+    let raw_bytes = STANDARD
+        .decode(audio_b64)
+        .map_err(|e| format!("Invalid Gemini base64 audio payload: {e}"))?;
+    if raw_bytes.starts_with(b"RIFF") {
+        read_pcm_s16le_wav(&raw_bytes).map_err(|e| e.to_string())
+    } else {
+        Ok((raw_bytes, 24_000))
     }
 }

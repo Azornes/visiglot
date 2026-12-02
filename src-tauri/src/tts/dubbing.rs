@@ -15,7 +15,6 @@ use crate::{
     },
     audiocpp::AudioCppState,
     config::SettingsManager,
-    gemini_api::GeminiApiClient,
     subtitles::models::{
         DubbingRequestSettings, DubbingTtsOptions, SubtitleEntry, TtsGenerationPhaseEvent,
     },
@@ -29,7 +28,7 @@ use crate::{
             format_audiocpp_prompt, prepare_speech_text_for_language, text_for_speech,
         },
         segments::{split_audio_by_silence, split_audio_by_text_weights},
-        TtsManager, TtsSynthesisOptions,
+        synthesize_gemini_tts_audio, TtsManager, TtsSynthesisOptions,
     },
 };
 
@@ -370,14 +369,17 @@ pub(crate) async fn generate_dubbing_for_entry(
             .as_deref()
             .is_some_and(|k| !k.trim().is_empty())
     {
-        synthesize_gemini_direct(
+        synthesize_gemini_tts_audio(
             settings.api_url.as_deref().unwrap_or(&tts_cfg.gemini_api_url),
             settings.api_key.as_deref().unwrap_or_default(),
-            &prompt,
-            &voice,
             &model,
+            &voice,
+            &prompt,
+            opts.language_code.as_deref(),
+            opts.temperature,
         )
         .await
+        .map(|(bytes, sample_rate)| AudioData { bytes, sample_rate })
     } else {
         let lang_str = target_language.unwrap_or("en");
         let audio_res = tts_manager
@@ -586,8 +588,17 @@ pub(crate) async fn generate_dubbing_batch(
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or(&tts_cfg.gemini_api_key);
-        let audio = synthesize_gemini_direct(api_url, api_key, &prompt, &voice, &model).await?;
-        convert_pcm_at_sample_rate(audio.bytes, audio.sample_rate, &batch_path, PcmFormat::Wav)
+        let (bytes, sample_rate) = synthesize_gemini_tts_audio(
+            api_url,
+            api_key,
+            &model,
+            &voice,
+            &prompt,
+            opts.language_code.as_deref(),
+            opts.temperature,
+        )
+        .await?;
+        convert_pcm_at_sample_rate(bytes, sample_rate, &batch_path, PcmFormat::Wav)
             .map_err(|e| e.to_string())?;
     }
 
@@ -636,53 +647,6 @@ pub(crate) async fn generate_dubbing_batch(
         Some(1.0),
     );
     Ok(updated)
-}
-
-async fn synthesize_gemini_direct(
-    api_url: &str,
-    api_key: &str,
-    prompt: &str,
-    voice: &str,
-    model: &str,
-) -> Result<AudioData, String> {
-    if api_key.trim().is_empty() {
-        return Err("Gemini TTS API key is missing".to_string());
-    }
-    let clean_url = if api_url.trim().is_empty() {
-        "https://generativelanguage.googleapis.com"
-    } else {
-        api_url.trim()
-    };
-    let body = GeminiApiClient::new(clean_url.to_string(), api_key.trim().to_string())
-        .post_json(
-            &format!("v1beta/models/{model}:generateContent"),
-            &serde_json::json!({
-                "contents": [{ "parts": [{ "text": prompt }] }],
-                "generationConfig": {
-                    "responseModalities": ["AUDIO"],
-                    "speechConfig": {
-                        "voiceConfig": {
-                            "prebuiltVoiceConfig": { "voiceName": voice }
-                        }
-                    }
-                }
-            }),
-            std::time::Duration::from_secs(90),
-            "Gemini TTS request failed",
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let b64 = body["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-        .as_str()
-        .ok_or_else(|| "Gemini TTS returned no inlineData audio payload".to_string())?;
-    let bytes = general_purpose::STANDARD
-        .decode(b64)
-        .map_err(|e| format!("Failed to decode Gemini audio base64: {e}"))?;
-    Ok(AudioData {
-        bytes,
-        sample_rate: 24_000,
-    })
 }
 
 fn decode_tts_audio_result(res: crate::tts::TtsAudioResult) -> Result<AudioData, String> {

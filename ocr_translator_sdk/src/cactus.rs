@@ -113,6 +113,107 @@ pub fn find_cactus_dll(explicit_path: &str, subdirs: &[&str]) -> Option<PathBuf>
     find_file_in_candidates(explicit_path, "libcactus.dll", subdirs)
 }
 
+#[cfg(feature = "cactus_ffi")]
+pub type CactusLoadFn = unsafe extern "C" fn(data: *const std::ffi::c_char, size: u64) -> std::ffi::c_int;
+#[cfg(feature = "cactus_ffi")]
+pub type CactusModelsFn = unsafe extern "C" fn() -> std::ffi::c_int;
+#[cfg(feature = "cactus_ffi")]
+pub type CactusLastErrorFn = unsafe extern "C" fn() -> *const std::ffi::c_char;
+#[cfg(feature = "cactus_ffi")]
+pub type CactusSetThreadsFn = unsafe extern "C" fn(threads: std::ffi::c_int);
+
+/// Załadowana biblioteka `libcactus.dll` wraz z podstawowymi symbolami, maską obsługiwanych modeli i załadowanymi wagami.
+#[cfg(feature = "cactus_ffi")]
+pub struct CactusLoadedLibrary {
+    pub lib: libloading::Library,
+    pub fn_last_error: CactusLastErrorFn,
+    pub models_mask: std::ffi::c_int,
+    pub loaded_weights_path: PathBuf,
+}
+
+#[cfg(feature = "cactus_ffi")]
+unsafe impl Send for CactusLoadedLibrary {}
+#[cfg(feature = "cactus_ffi")]
+unsafe impl Sync for CactusLoadedLibrary {}
+
+#[cfg(feature = "cactus_ffi")]
+impl CactusLoadedLibrary {
+    /// Ładuje `libcactus.dll`, rozwiązuje bazowe symbole (`cactus_load`, `cactus_models`, `cactus_last_error`,
+    /// opcjonalnie `cactus_set_threads(0)`), wczytuje wagi modelu z dysku i weryfikuje maskę bitową modeli.
+    pub fn load_with_weights(
+        dll_path: &Path,
+        weights_path: &Path,
+        weights_label: &str,
+        required_mask_bits: std::ffi::c_int,
+        invalid_mask_msg: &str,
+    ) -> Result<Self, String> {
+        unsafe {
+            let lib = libloading::Library::new(dll_path)
+                .map_err(|e| format!("Błąd ładowania {}: {}", dll_path.display(), e))?;
+            let fn_load: CactusLoadFn = *lib
+                .get(b"cactus_load\0")
+                .map_err(|e| format!("Brak symbolu cactus_load w {}: {}", dll_path.display(), e))?;
+            let fn_models: CactusModelsFn = *lib
+                .get(b"cactus_models\0")
+                .map_err(|e| format!("Brak symbolu cactus_models w {}: {}", dll_path.display(), e))?;
+            let fn_last_error: CactusLastErrorFn = *lib
+                .get(b"cactus_last_error\0")
+                .map_err(|e| format!("Brak symbolu cactus_last_error w {}: {}", dll_path.display(), e))?;
+            let fn_set_threads: Option<CactusSetThreadsFn> =
+                lib.get(b"cactus_set_threads\0").ok().map(|s| *s);
+
+            if let Some(set_threads) = fn_set_threads {
+                set_threads(0);
+            }
+
+            let weights_bytes = std::fs::read(weights_path)
+                .map_err(|e| format!("Błąd odczytu wag {}: {}", weights_path.display(), e))?;
+
+            let load_res = fn_load(
+                weights_bytes.as_ptr() as *const std::ffi::c_char,
+                weights_bytes.len() as u64,
+            );
+            if load_res < 0 {
+                let err_ptr = fn_last_error();
+                let err_msg = if !err_ptr.is_null() {
+                    std::ffi::CStr::from_ptr(err_ptr)
+                        .to_string_lossy()
+                        .to_string()
+                } else {
+                    format!("Kod błędu {}", load_res)
+                };
+                return Err(format!("Nie udało się załadować wag {}: {}", weights_label, err_msg));
+            }
+
+            let models_mask = fn_models();
+            if required_mask_bits != 0 && (models_mask & required_mask_bits) == 0 {
+                return Err(invalid_mask_msg.to_string());
+            }
+
+            Ok(Self {
+                lib,
+                fn_last_error,
+                models_mask,
+                loaded_weights_path: weights_path.to_path_buf(),
+            })
+        }
+    }
+
+    /// Zwraca ostatni komunikat błędu z `cactus_last_error` lub kod zastępczy.
+    pub fn last_error_message(&self, fallback_code: std::ffi::c_int) -> String {
+        unsafe {
+            let err_ptr = (self.fn_last_error)();
+            if !err_ptr.is_null() {
+                std::ffi::CStr::from_ptr(err_ptr)
+                    .to_string_lossy()
+                    .to_string()
+            } else {
+                format!("Kod błędu {}", fallback_code)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

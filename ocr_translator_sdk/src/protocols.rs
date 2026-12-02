@@ -249,6 +249,142 @@ pub fn execute_chat_completion(
     parse_chat_completion_response(&resp)
 }
 
+#[cfg(feature = "llm_client")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatTranslatorKind {
+    OpenAiCompatible,
+    Grok,
+}
+
+#[cfg(feature = "llm_client")]
+#[derive(Default, Deserialize, Clone)]
+pub struct ChatTranslatorEngineConfig {
+    #[serde(default)]
+    pub openai_api_url: String,
+    #[serde(default)]
+    pub openai_api_key: String,
+    #[serde(default)]
+    pub openai_model: String,
+    #[serde(default)]
+    pub custom_prompt: String,
+    #[serde(default)]
+    pub prompt_prefix: String,
+}
+
+/// Współdzielony silnik tłumaczenia oparty o API Chat Completions dla wtyczek OpenAI-compatible i Grok.
+#[cfg(feature = "llm_client")]
+pub struct GenericChatTranslatorEngine {
+    kind: ChatTranslatorKind,
+    client: reqwest::blocking::Client,
+    config: ChatTranslatorEngineConfig,
+}
+
+#[cfg(feature = "llm_client")]
+impl GenericChatTranslatorEngine {
+    pub fn openai_compatible() -> Self {
+        Self {
+            kind: ChatTranslatorKind::OpenAiCompatible,
+            client: reqwest::blocking::Client::new(),
+            config: ChatTranslatorEngineConfig::default(),
+        }
+    }
+
+    pub fn grok() -> Self {
+        Self {
+            kind: ChatTranslatorKind::Grok,
+            client: reqwest::blocking::Client::new(),
+            config: ChatTranslatorEngineConfig::default(),
+        }
+    }
+}
+
+#[cfg(feature = "llm_client")]
+impl crate::TranslatorEngine for GenericChatTranslatorEngine {
+    fn init(
+        &mut self,
+        config_json: abi_stable::std_types::RStr<'_>,
+    ) -> abi_stable::std_types::RResult<(), abi_stable::std_types::RBoxError> {
+        if !config_json.is_empty() {
+            if let Ok(cfg) = serde_json::from_str::<ChatTranslatorEngineConfig>(config_json.as_str()) {
+                self.config = cfg;
+            }
+        }
+        abi_stable::std_types::ROk(())
+    }
+
+    fn translate(
+        &self,
+        text: abi_stable::std_types::RStr<'_>,
+        from: abi_stable::std_types::RStr<'_>,
+        to: abi_stable::std_types::RStr<'_>,
+    ) -> abi_stable::std_types::RResult<abi_stable::std_types::RString, abi_stable::std_types::RBoxError> {
+        use abi_stable::std_types::{RBoxError, ROk, RResult, RString};
+
+        match self.kind {
+            ChatTranslatorKind::OpenAiCompatible => {
+                let endpoint = custom_llm_endpoint(&self.config.openai_api_url);
+                let model = custom_llm_model(&self.config.openai_model);
+                let sys_prompt = build_custom_llm_prompt(
+                    to.as_str(),
+                    from.as_str(),
+                    Some(&self.config.custom_prompt),
+                );
+                match execute_chat_completion(
+                    &self.client,
+                    &endpoint,
+                    Some(&self.config.openai_api_key),
+                    model,
+                    &sys_prompt,
+                    text.as_str(),
+                    0.3,
+                ) {
+                    Ok(trans) => ROk(RString::from(trans)),
+                    Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(err))),
+                }
+            }
+            ChatTranslatorKind::Grok => {
+                let key = self.config.openai_api_key.trim();
+                if !key.is_empty() {
+                    let user_content = if !self.config.prompt_prefix.is_empty() {
+                        format!("{}: {}", self.config.prompt_prefix, text.as_str())
+                    } else {
+                        text.as_str().to_string()
+                    };
+                    let sys_prompt = "You are Grok, an intelligent AI translator. Translate the text accurately into the target language. Preserve line numbers and formatting exactly.";
+                    return match execute_chat_completion(
+                        &self.client,
+                        "https://api.x.ai/v1/chat/completions",
+                        Some(key),
+                        "grok-beta",
+                        sys_prompt,
+                        &user_content,
+                        0.3,
+                    ) {
+                        Ok(translated) => ROk(RString::from(translated)),
+                        Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                            "Błąd x.ai Grok API: {}",
+                            err
+                        )))),
+                    };
+                }
+                if self.config.prompt_prefix == "TEST" {
+                    let translated = format!(
+                        "[TEST] [Grok AI ({} -> {})]: {}",
+                        from.as_str(),
+                        to.as_str(),
+                        text.as_str()
+                    );
+                    return ROk(RString::from(translated));
+                }
+                RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "Brak klucza API x.ai Grok — wpisz klucz API w Ustawieniach (api.x.ai)",
+                )))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

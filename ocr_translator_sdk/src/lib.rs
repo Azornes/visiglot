@@ -26,9 +26,12 @@ pub use ocr_detection::{
     ONE_OCR_PACKAGE_PREFIXES, ONE_OCR_SUBDIRS,
 };
 pub use ocr_types::{
+    build_google_vision_annotate_payload, build_ocr_structured_json_from_quads,
     quad_points_to_rect, rgba_to_rgb_white_bg_bytes, DetectedLine, DetectedWord,
     OcrStructuredResult,
 };
+#[cfg(feature = "image_png")]
+pub use ocr_types::rgba_to_png_base64;
 #[cfg(feature = "rapidocr_fallback")]
 pub use rapidocr_helper::{
     build_rapidocr_inference_options, init_rapidocr_with_cpu_fallback, is_directml_device,

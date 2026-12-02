@@ -327,43 +327,12 @@ impl OcrEngine for PpOcrV6Plugin {
             }
         };
 
-        let mut detected_lines = Vec::new();
-        for line in output.lines {
-            let text = line.text.trim().to_string();
-            if text.is_empty() {
-                continue;
-            }
-
-            let (min_x, min_y, w, h) = quad_points_to_rect(&line.bbox.points);
-
-            detected_lines.push(DetectedLine {
-                text: text.clone(),
-                x: min_x,
-                y: min_y,
-                width: w,
-                height: h,
-                words: vec![DetectedWord {
-                    text,
-                    x: min_x,
-                    y: min_y,
-                    width: w,
-                    height: h,
-                }],
-            });
-        }
-
-        let full_text = detected_lines
-            .iter()
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-
-        let structured = OcrStructuredResult {
-            text: full_text,
-            lines: detected_lines,
-        };
-
-        let json_str = serde_json::to_string(&structured).unwrap_or_default();
+        let json_str = build_ocr_structured_json_from_quads(
+            output
+                .lines
+                .iter()
+                .map(|l| (l.text.as_str(), l.bbox.points.as_slice())),
+        );
         ROk(RString::from(json_str))
     }
 }
