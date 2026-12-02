@@ -5,6 +5,7 @@ import {
   OCR_STABILITY_PERTURBATIONS,
   runManagedLabTask,
   runOcrFrameStabilityCheck,
+  runTranslatorCorpusEvaluation,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
 } from './benchmarkLabRunners.ts';
@@ -221,4 +222,103 @@ test('runTranslatorPackBenchmark executes translation, saves evaluation, and not
   assert.equal(synced, true);
   assert.equal(chimed, true);
   assert.deepEqual(toasts, [['Score 99', 'success']]);
+});
+
+test('runTranslatorCorpusEvaluation runs repeat medians, merges prior samples, and reports multiRunStats', async () => {
+  let tick = 0;
+  const runDurations = [10, 30, 20, 40];
+  let runIdx = 0;
+  const progressCalls: string[] = [];
+
+  const result = await runTranslatorCorpusEvaluation({
+    translatorId: 'DeepL',
+    repeatCount: 2,
+    samples: [
+      {
+        rawSampleKey: 's1',
+        sourceText: 'The quick brown fox jumps',
+        sourceLang: 'en',
+        targetLang: 'pl',
+      },
+      {
+        rawSampleKey: 's2',
+        sourceText: 'Save game before boss fight',
+        sourceLang: 'en',
+        targetLang: 'pl',
+      },
+    ],
+    existingSamples: {
+      prior: {
+        success: true,
+        translatedText: 'Wcześniejszy',
+        durationMs: 15,
+      },
+    },
+    onSampleProgress: (sample, index, total) => {
+      progressCalls.push(`${sample.rawSampleKey}:${index + 1}/${total}`);
+    },
+    translateText: async (text) => {
+      tick += runDurations[runIdx++] ?? 10;
+      return text.includes('fox') ? 'Szybki brązowy lis skacze' : 'Zapisz grę przed bossem';
+    },
+    nowMs: () => tick,
+  });
+
+  assert.deepEqual(progressCalls, ['s1:1/2', 's2:2/2']);
+  assert.equal(result.newSuccessCount, 2);
+  assert.equal(result.lastError, null);
+  assert.equal(result.wasCancelled, false);
+  assert.equal(result.newSamples.s1.success, true);
+  assert.equal(result.newSamples.s1.durationMs, 20);
+  assert.equal(result.newSamples.s2.durationMs, 30);
+  assert.equal(result.merged.successCount, 3);
+  assert.ok(result.multiRunStats);
+  assert.equal(result.multiRunStats.runs, 4);
+});
+
+test('runTranslatorCorpusEvaluation rejects echo/empty output and respects earlyAbortZeroSuccessAtIndex', async () => {
+  const attempted: string[] = [];
+
+  const result = await runTranslatorCorpusEvaluation({
+    translatorId: 'Broken',
+    earlyAbortZeroSuccessAtIndex: 1,
+    samples: [
+      { rawSampleKey: 'k0', sourceText: 'Hello world from dungeon', sourceLang: 'en', targetLang: 'pl' },
+      { rawSampleKey: 'k1', sourceText: 'Another sample', sourceLang: 'en', targetLang: 'pl' },
+      { rawSampleKey: 'k2', sourceText: 'Should not run', sourceLang: 'en', targetLang: 'pl' },
+    ],
+    translateText: async (text) => {
+      attempted.push(text);
+      return text.includes('dungeon') ? text : '';
+    },
+  });
+
+  assert.deepEqual(attempted, ['Hello world from dungeon', 'Another sample']);
+  assert.equal(result.newSuccessCount, 0);
+  assert.equal(result.newSamples.k0.success, false);
+  assert.equal(result.newSamples.k1.success, false);
+  assert.equal(result.newSamples.k2, undefined);
+  assert.ok(result.lastError);
+});
+
+test('runTranslatorCorpusEvaluation stops when cancelled and preserves completed samples', async () => {
+  let cancelled = false;
+
+  const result = await runTranslatorCorpusEvaluation({
+    translatorId: 'DeepL',
+    emptyOutputMessage: 'Empty translator response',
+    isCancelled: () => cancelled,
+    samples: [
+      { rawSampleKey: 'k0', sourceText: 'First phrase here', sourceLang: 'en', targetLang: 'pl' },
+      { rawSampleKey: 'k1', sourceText: 'Second phrase here', sourceLang: 'en', targetLang: 'pl' },
+    ],
+    translateText: async () => {
+      cancelled = true;
+      return 'Pierwsza fraza tutaj';
+    },
+  });
+
+  assert.equal(result.wasCancelled, true);
+  assert.equal(result.newSuccessCount, 0);
+  assert.deepEqual(result.newSamples, {});
 });

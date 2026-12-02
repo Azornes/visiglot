@@ -47,9 +47,7 @@ import {
   saveUserLlmJudgeEvaluation,
   saveUserHudChurnReport,
   saveUserAdversarialSuite,
-  detectStubOrEchoTranslation,
   type BenchmarkUseCaseId,
-  type RawMeasuredTranslatorSample,
   type SubtitleChunkBenchmarkResult,
   type NoisyOcrE2eResult,
   type FrameStabilityReport,
@@ -64,10 +62,10 @@ import {
   type TranslationBenchmarkSample,
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
-import { mergeTranslatorSampleMaps } from './benchmarkPresentation';
 import {
   runManagedLabTask,
   runOcrFrameStabilityCheck,
+  runTranslatorCorpusEvaluation,
   runTranslatorPackBenchmark,
   runTwoStageHybridEvaluation,
 } from './benchmarkLabRunners';
@@ -870,67 +868,37 @@ export function useBenchmarkCoreLabs({
         setTestingEngineId,
         setTestingProgressText,
         run: async () => {
-          const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
-          let okCount = 0;
-          let lastError: string | null = null;
-          for (let i = 0; i < pack.length; i++) {
-            if (cancelBatchRef.current) break;
-            const sample = pack[i];
-            setTestingProgressText(
-              t('benchmarks.view.extendedCorpusProgress', {
-                mode: modeLabel,
-                engine: translatorId,
-                index: i + 1,
-                total: pack.length,
-                defaultValue: '{{mode}} corpus ({{engine}}): {{index}}/{{total}}...',
-              })
-            );
-            const t0 = performance.now();
-            try {
-              const out = await api.translateText(
-                sample.sourceText,
-                sample.sourceLang,
-                sample.targetLang,
-                translatorId
+          const {
+            merged,
+            newSuccessCount: okCount,
+            lastError,
+          } = await runTranslatorCorpusEvaluation({
+            translatorId,
+            samples: pack,
+            existingSamples,
+            passLangsToStubCheck: false,
+            includeStubDetail: false,
+            emptyOutputMessage: t('benchmarks.view.emptyTranslatorResponse', {
+              defaultValue: 'Empty translator response',
+            }),
+            stubErrorMessage: t('benchmarks.view.stubOrEchoError', {
+              defaultValue: 'Stub or echoed source text',
+            }),
+            isCancelled: () => cancelBatchRef.current,
+            onSampleProgress: (_sample, index, total) => {
+              setTestingProgressText(
+                t('benchmarks.view.extendedCorpusProgress', {
+                  mode: modeLabel,
+                  engine: translatorId,
+                  index: index + 1,
+                  total,
+                  defaultValue: '{{mode}} corpus ({{engine}}): {{index}}/{{total}}...',
+                })
               );
-              const durationMs = Math.max(1, Math.round(performance.now() - t0));
-              const trimmed = (out || '').trim();
-              if (!trimmed) {
-                throw new Error(
-                  t('benchmarks.view.emptyTranslatorResponse', {
-                    defaultValue: 'Empty translator response',
-                  })
-                );
-              }
-              const stubCheck = detectStubOrEchoTranslation(trimmed, sample.sourceText);
-              if (stubCheck.isStubOrEcho) {
-                throw new Error(
-                  stubCheck.reason ||
-                    t('benchmarks.view.stubOrEchoError', {
-                      defaultValue: 'Stub or echoed source text',
-                    })
-                );
-              }
-              newSamples[sample.rawSampleKey] = {
-                success: true,
-                durationMs,
-                translatedText: trimmed,
-              };
-              okCount++;
-            } catch (err) {
-              const durationMs = Math.max(1, Math.round(performance.now() - t0));
-              const msg = err instanceof Error ? err.message : String(err);
-              lastError = msg;
-              newSamples[sample.rawSampleKey] = {
-                success: false,
-                durationMs,
-                translatedText: '',
-                error: msg,
-              };
-            }
-          }
-
-          const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
+            },
+            translateText: (text, sourceLang, targetLang, id) =>
+              api.translateText(text, sourceLang, targetLang, id),
+          });
           saveUserMeasuredTranslatorEngine({
             id: translatorId,
             tested: merged.successCount > 0 || Boolean(existingRecord?.tested),
