@@ -4,10 +4,7 @@ import { isBrowserPolyfillRuntime } from '../../api/tauriBrowserPolyfill';
 import { normalizeSearchText, soundEffects } from '../../shared-ui';
 import { logger } from '../../services/logger';
 import type { AppSettings } from '../../types';
-import {
-  renderSceneSourceToBase64Png,
-  renderSceneSourceToBase64PngAsync,
-} from '../../services/sceneCanvasRenderer';
+import { renderSceneSourceToBase64PngAsync } from '../../services/sceneCanvasRenderer';
 import {
   ALL_VISUAL_BENCHMARK_SCENES,
   BENCHMARK_SCHEMA_VERSION,
@@ -18,7 +15,6 @@ import {
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
   detectStubOrEchoTranslation,
-  evaluateFrameStability,
   evaluateProcessResourceDelta,
   getAllVisualBenchmarkScenesWithCustom,
   getMergedEmpiricalStore,
@@ -49,6 +45,7 @@ import {
 } from '../../services/benchmarkEnhancements';
 import { summarizeLatencySample } from '../../services/benchmarkMetrics';
 import { resolveActiveOcrExecutionProfile } from './benchmarkApplyConfig';
+import { runOcrFrameStabilityCheck } from './benchmarkLabRunners';
 
 type ToastKind = 'success' | 'error' | 'info';
 
@@ -877,40 +874,28 @@ export function useBenchmarkRunner({
           VISUAL_BENCHMARK_SCENES.find((s) => s.id === 'scene_fps_tactical_hud') ||
           selectedScene;
         const stabilityLang = resolveSceneOcrLang(stabilityScene);
-        const perturbations = [
-          { offsetX: 0, offsetY: 0, noiseSeed: 0 },
-          { offsetX: 1, offsetY: 0, noiseSeed: 7 },
-          { offsetX: 0, offsetY: 1, noiseSeed: 19 },
-        ];
         for (const ocrId of missingSummary.testedOcrWithoutStabilityIds) {
           if (cancelBatchRef.current) break;
           setTestingEngineId(ocrId);
           try {
-            const frameLineSets = [];
-            for (let f = 0; f < perturbations.length; f++) {
-              if (cancelBatchRef.current) break;
-              setTestingProgressText(
-                t('benchmarks.runner.stabilityProgress', {
-                  engine: ocrId,
-                  frame: f + 1,
-                  total: perturbations.length,
-                  defaultValue: 'Game HUD stability test ({{engine}}): frame {{frame}}/{{total}}...',
-                })
-              );
-              const png = renderSceneSourceToBase64Png(stabilityScene, perturbations[f]);
-              const res = await api.ocrImageStructured(png, stabilityLang, ocrId);
-              frameLineSets.push(
-                (res.lines || []).map((l) => ({
-                  text: l.text,
-                  x: l.x,
-                  y: l.y,
-                  width: l.width,
-                  height: l.height,
-                }))
-              );
-            }
-            if (!cancelBatchRef.current && frameLineSets.length === perturbations.length) {
-              const report = evaluateFrameStability(stabilityScene.blocks, frameLineSets);
+            const report = await runOcrFrameStabilityCheck({
+              ocrId,
+              scene: stabilityScene,
+              ocrLang: stabilityLang,
+              ocrImageStructured: api.ocrImageStructured,
+              isCancelled: () => cancelBatchRef.current,
+              onFrameProgress: (f, total) => {
+                setTestingProgressText(
+                  t('benchmarks.runner.stabilityProgress', {
+                    engine: ocrId,
+                    frame: f + 1,
+                    total,
+                    defaultValue: 'Game HUD stability test ({{engine}}): frame {{frame}}/{{total}}...',
+                  })
+                );
+              },
+            });
+            if (report) {
               saveUserOcrStabilityReport(ocrId, report);
               completedTasks++;
             }
