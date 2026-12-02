@@ -15,7 +15,7 @@ import { buildTranslationSelectGroups } from '../../../utils/engineCategories';
 import {
   getPluginDescriptor,
   normalizePluginId,
-  resolvePluginModelId,
+  resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
 import type { ActiveEngineStatusSummary } from '../../common/ActiveEngineConfigCard';
 import { TranslationTestSection } from '../EngineTestSections';
@@ -305,22 +305,20 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
       </SettingSection>
 
       {(() => {
-        const transActiveProviderId = normalizePluginId(
-          normalizedTranslationProvider || formData.translation.active_provider || 'GoogleFree'
-        );
-        const transActiveDesc = getPluginDescriptor(transActiveProviderId);
-        const transActiveReq = transActiveDesc.capabilities?.modelRequirement;
-        const transActiveModelId = transActiveReq
-          ? resolvePluginModelId(transActiveProviderId, transActiveDesc, formData)
-          : '';
-        const transActiveStatusKey = transActiveReq ? `${transActiveReq.engine}:${transActiveModelId}` : '';
-        const transActiveModelStatus = transActiveReq ? modelStatuses[transActiveStatusKey] : undefined;
-        const isTransModelMissing = Boolean(
-          transActiveReq &&
-            transActiveModelStatus &&
-            (!transActiveModelStatus.installed || (transActiveReq.isBinaryTool && !transActiveModelStatus.has_binary))
-        );
-        const isTransModelDownloading = Boolean(transActiveReq && modelDownloading[transActiveStatusKey]);
+        const {
+          cleanId: transActiveProviderId,
+          descriptor: transActiveDesc,
+          requirement: transActiveReq,
+          modelId: transActiveModelId,
+          isModelMissing: isTransModelMissing,
+          isDownloading: isTransModelDownloading,
+        } = resolvePluginModelState({
+          pluginId:
+            normalizedTranslationProvider || formData.translation.active_provider || 'GoogleFree',
+          formData,
+          modelStatuses,
+          modelDownloading,
+        });
 
         return (
           <TranslationTestSection

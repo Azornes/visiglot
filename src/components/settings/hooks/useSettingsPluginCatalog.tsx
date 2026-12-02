@@ -18,9 +18,8 @@ import {
   getPluginExecutionMethod,
 } from '../../../utils/engineCategories';
 import {
-  getPluginDescriptor,
   getPluginFieldValue,
-  normalizePluginId,
+  resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
 import {
   getPluginDeveloper,
@@ -282,20 +281,21 @@ export function useSettingsPluginCatalog({
         };
       }
 
-      const cleanId = normalizePluginId(pluginId);
-      const desc = getPluginDescriptor(cleanId, configSchema);
+      const {
+        cleanId,
+        descriptor: desc,
+        requirement: req,
+        modelId: resolvedModelId,
+        status,
+      } = resolvePluginModelState({
+        pluginId,
+        formData,
+        dynamicSchema: configSchema,
+        modelStatuses,
+      });
 
-      if (desc.capabilities?.modelRequirement) {
-        const req = desc.capabilities.modelRequirement;
-        let resolvedModelId = req.modelId;
-        if (req.modelId === 'dynamic_tier') {
-          resolvedModelId = String(getPluginFieldValue(cleanId, 'tier', formData) || 'small');
-        } else if (req.modelId === 'dynamic_voice') {
-          resolvedModelId = String(
-            getPluginFieldValue(cleanId, 'voice', formData) || 'pl_PL-gosia-medium'
-          );
-        }
-        const isInst = modelStatuses[`${req.engine}:${resolvedModelId}`]?.installed;
+      if (req) {
+        const isInst = status?.installed;
         const customModelPath = getPluginFieldValue(cleanId, 'model_path', formData);
         if (isInst === false && !customModelPath) {
           if (req.isBinaryTool) {

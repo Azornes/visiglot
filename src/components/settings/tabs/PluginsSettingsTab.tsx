@@ -34,10 +34,8 @@ import { lazyWithRetry, soundEffects, useClipboard } from '../../../shared-ui';
 import { EngineIcon } from '../../common/EngineIcons';
 import { PluginConfigRenderer } from '../../common/PluginConfigRenderer';
 import {
-  getPluginDescriptor,
-  normalizePluginId,
   resetPluginConfig,
-  resolvePluginModelId,
+  resolvePluginModelState,
   setPluginFieldValue,
 } from '../../../utils/pluginSchemas';
 import { getMethodBadgeClass, type UnifiedPluginItem } from '../settingsPluginMetadata';
@@ -267,14 +265,18 @@ export const PluginsSettingsTab: React.FC<PluginsSettingsTabProps> = ({
     const configTargetId = isDynamicDetail
       ? `dynamic:${activePluginDetail.id}`
       : activePluginDetail.id;
-    const cleanDetailId = normalizePluginId(
-      configTargetId,
-      activePluginDetail.category === 'translator' ? 'translator' : undefined
-    );
-    const desc = getPluginDescriptor(cleanDetailId, activePluginDetail.configSchema);
-    const req = desc.capabilities?.modelRequirement;
-    const resolvedModelId = resolvePluginModelId(cleanDetailId, desc, formData);
-    const statusKey = req ? `${req.engine}:${resolvedModelId}` : '';
+    const {
+      cleanId: cleanDetailId,
+      descriptor: desc,
+      requirement: req,
+      modelId: resolvedModelId,
+      statusKey,
+    } = resolvePluginModelState({
+      pluginId: configTargetId,
+      formData,
+      kind: activePluginDetail.category === 'translator' ? 'translator' : undefined,
+      dynamicSchema: activePluginDetail.configSchema,
+    });
     const readiness = getPluginReadiness(
       activePluginDetail.id,
       activePluginDetail.category,
