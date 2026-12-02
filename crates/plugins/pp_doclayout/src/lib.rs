@@ -53,15 +53,6 @@ pub struct LayoutElement {
     pub height: u32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct DetectedWord {
-    pub text: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
-
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum BlockKind {
