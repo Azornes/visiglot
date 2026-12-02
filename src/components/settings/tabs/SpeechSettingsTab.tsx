@@ -2,11 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   Cpu,
   Download,
-  FolderOpen,
   HardDrive,
   Mic,
   Play,
-  Puzzle,
   RefreshCw,
   Sliders,
   Sparkles,
@@ -22,12 +20,12 @@ import {
   playDictationStopCue,
 } from '../../../utils/speechSoundCues';
 import { useTranslation } from '../../../i18n';
-import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { CollapsibleCard, PathInput, SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
 import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
-import { PluginShortcutRow } from '../PluginShortcutRow';
+import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
@@ -515,93 +513,91 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         )}
       </SettingSection>
 
-      <CollapsibleCard
-        title={t('settings.speechDedicatedPluginsSection')}
-        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
-        isCollapsed={!pluginsOpen}
-        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
-        bodyClassName="!p-0"
-      >
-        {(() => {
-          const openaiConfigured = Boolean(
-            formData.speech.openai_api_key || formData.llm?.api_key
-          );
-          return (
-            <PluginShortcutRow
-              label="OpenAI Whisper Cloud"
-              description={t('settings.speechPluginOpenaiDesc')}
-              badgeLabel={
-                openaiConfigured ? t('settings.badgeConfigured') : t('settings.badgeRequiresApiKey')
-              }
-              badgeTone={openaiConfigured ? 'success' : 'warning'}
-              buttonTooltip={t('settings.configurePluginTooltip', { name: 'OpenAI Whisper' })}
-              onClick={() => onNavigateToPluginSettings('openai_whisper')}
-            />
-          );
-        })()}
-
-        <PluginShortcutRow
-          label="Groq Whisper Cloud"
-          description={t('settings.speechPluginGroqDesc')}
-          badgeLabel={
-            formData.speech.groq_api_key
-              ? t('settings.badgeConfigured')
-              : t('settings.badgeRequiresApiKey')
-          }
-          badgeTone={formData.speech.groq_api_key ? 'success' : 'warning'}
-          buttonTooltip={t('settings.configurePluginTooltip', { name: 'Groq Whisper' })}
-          onClick={() => onNavigateToPluginSettings('groq_whisper')}
-        />
-
-        <PluginShortcutRow
-          label={t('settings.speechPluginCustomLabel')}
-          description={t('settings.speechPluginCustomDesc')}
-          badgeLabel={
-            formData.speech.custom_endpoint
-              ? t('settings.badgeConfigured')
-              : t('settings.badgeRequiresServer')
-          }
-          badgeTone={formData.speech.custom_endpoint ? 'success' : 'warning'}
-          badgeClassName={
-            formData.speech.custom_endpoint ? 'font-mono max-w-[120px] truncate' : undefined
-          }
-          buttonTooltip={t('settings.configurePluginTooltip', { name: 'Custom Whisper' })}
-          onClick={() => onNavigateToPluginSettings('custom_whisper')}
-        />
-
-        <div className="px-4 py-3 border-t border-[var(--border)]/35 space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <label className="text-xs font-medium text-[var(--fg-dim)]">
-              {t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' })}
-            </label>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onCheckEdgeModel}
-                disabled={isCheckingEdgeModel}
-                className="btn-secondary !py-1 !px-2.5 text-xs"
-              >
-                {isCheckingEdgeModel ? t('settings.speechEdgeChecking') : t('settings.speechEdgeCheckBtn')}
-              </button>
-              {edgeModelStatus === 'downloadable' && (
-                <button
-                  type="button"
-                  onClick={onInstallEdgeModel}
-                  disabled={isInstallingEdgeModel}
-                  className="btn-primary !py-1 !px-2.5 text-xs"
-                >
-                  {isInstallingEdgeModel ? t('settings.speechEdgeInstalling') : t('settings.speechEdgeDownloadBtn')}
-                </button>
+      {(() => {
+        const openaiConfigured = Boolean(formData.speech.openai_api_key || formData.llm?.api_key);
+        return (
+          <DedicatedPluginsSection
+            title={t('settings.speechDedicatedPluginsSection')}
+            isOpen={pluginsOpen}
+            onToggle={() => setPluginsOpen((prev) => !prev)}
+            items={[
+              {
+                key: 'openai_whisper',
+                label: 'OpenAI Whisper Cloud',
+                description: t('settings.speechPluginOpenaiDesc'),
+                badgeLabel: openaiConfigured
+                  ? t('settings.badgeConfigured')
+                  : t('settings.badgeRequiresApiKey'),
+                badgeTone: openaiConfigured ? 'success' : 'warning',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'OpenAI Whisper' }),
+                onClick: () => onNavigateToPluginSettings('openai_whisper'),
+              },
+              {
+                key: 'groq_whisper',
+                label: 'Groq Whisper Cloud',
+                description: t('settings.speechPluginGroqDesc'),
+                badgeLabel: formData.speech.groq_api_key
+                  ? t('settings.badgeConfigured')
+                  : t('settings.badgeRequiresApiKey'),
+                badgeTone: formData.speech.groq_api_key ? 'success' : 'warning',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'Groq Whisper' }),
+                onClick: () => onNavigateToPluginSettings('groq_whisper'),
+              },
+              {
+                key: 'custom_whisper',
+                label: t('settings.speechPluginCustomLabel'),
+                description: t('settings.speechPluginCustomDesc'),
+                badgeLabel: formData.speech.custom_endpoint
+                  ? t('settings.badgeConfigured')
+                  : t('settings.badgeRequiresServer'),
+                badgeTone: formData.speech.custom_endpoint ? 'success' : 'warning',
+                badgeClassName: formData.speech.custom_endpoint
+                  ? 'font-mono max-w-[120px] truncate'
+                  : undefined,
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'Custom Whisper' }),
+                onClick: () => onNavigateToPluginSettings('custom_whisper'),
+              },
+            ]}
+          >
+            <div className="px-4 py-3 border-t border-[var(--border)]/35 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <label className="text-xs font-medium text-[var(--fg-dim)]">
+                  {t('settings.speechEdgeTitle', { lang: formData.speech.language || 'en-US' })}
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onCheckEdgeModel}
+                    disabled={isCheckingEdgeModel}
+                    className="btn-secondary !py-1 !px-2.5 text-xs"
+                  >
+                    {isCheckingEdgeModel
+                      ? t('settings.speechEdgeChecking')
+                      : t('settings.speechEdgeCheckBtn')}
+                  </button>
+                  {edgeModelStatus === 'downloadable' && (
+                    <button
+                      type="button"
+                      onClick={onInstallEdgeModel}
+                      disabled={isInstallingEdgeModel}
+                      className="btn-primary !py-1 !px-2.5 text-xs"
+                    >
+                      {isInstallingEdgeModel
+                        ? t('settings.speechEdgeInstalling')
+                        : t('settings.speechEdgeDownloadBtn')}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {edgeModelFeedback && (
+                <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
+                  {edgeModelFeedback}
+                </div>
               )}
             </div>
-          </div>
-          {edgeModelFeedback && (
-            <div className="text-[11px] text-[var(--fg-dim)] p-2 rounded bg-[var(--bg)] border border-[var(--border)] mt-1">
-              {edgeModelFeedback}
-            </div>
-          )}
-        </div>
-      </CollapsibleCard>
+          </DedicatedPluginsSection>
+        );
+      })()}
       </>
       )}
 
@@ -851,91 +847,48 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
-        {(formData.speech.sound_theme || 'builtin') === 'custom' && (
-          <>
-            <SettingRow
-              label={t('settings.speechSoundCustomStartLabel')}
-              description={t('settings.speechSoundCustomStartDesc')}
-              control={
-                <div className="flex items-stretch gap-1.5 w-full sm:w-72">
-                  <input
-                    type="text"
-                    value={formData.speech.sound_custom_start_path || ''}
-                    onChange={(e) => {
-                      invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
-                      updateSetting('speech', 'sound_custom_start_path', e.target.value);
+        {(formData.speech.sound_theme || 'builtin') === 'custom' &&
+          (
+            [
+              {
+                field: 'sound_custom_start_path',
+                labelKey: 'settings.speechSoundCustomStartLabel',
+                descKey: 'settings.speechSoundCustomStartDesc',
+                placeholder: 'C:\\sounds\\start.wav',
+              },
+              {
+                field: 'sound_custom_stop_path',
+                labelKey: 'settings.speechSoundCustomStopLabel',
+                descKey: 'settings.speechSoundCustomStopDesc',
+                placeholder: 'C:\\sounds\\stop.wav',
+              },
+            ] as const
+          ).map(({ field, labelKey, descKey, placeholder }) => {
+            const currentPath = formData.speech[field] || '';
+            return (
+              <SettingRow
+                key={field}
+                label={t(labelKey)}
+                description={t(descKey)}
+                control={
+                  <PathInput
+                    value={currentPath}
+                    onChange={(nextPath) => {
+                      invalidateCustomSoundCueCache(currentPath);
+                      updateSetting('speech', field, nextPath);
                     }}
-                    placeholder="C:\\sounds\\start.wav"
-                    className="form-input flex-1 min-w-0 text-xs font-mono"
+                    mode="file"
+                    filters={[{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }]}
+                    dialogTitle={t('settings.speechSoundCustomBrowse')}
+                    placeholder={placeholder}
+                    className="w-full sm:w-72"
+                    inputClassName="text-xs font-mono"
+                    clearable={false}
                   />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const { open } = await import('@tauri-apps/plugin-dialog');
-                        const selected = await open({
-                          multiple: false,
-                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
-                        });
-                        if (typeof selected === 'string' && selected.trim()) {
-                          invalidateCustomSoundCueCache(formData.speech.sound_custom_start_path);
-                          updateSetting('speech', 'sound_custom_start_path', selected);
-                        }
-                      } catch {
-                        // Ignore in browser preview
-                      }
-                    }}
-                    className="btn-secondary text-xs !py-0 !px-2.5 flex items-center gap-1 shrink-0"
-                    title={t('settings.speechSoundCustomBrowse')}
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                </div>
-              }
-            />
-
-            <SettingRow
-              label={t('settings.speechSoundCustomStopLabel')}
-              description={t('settings.speechSoundCustomStopDesc')}
-              control={
-                <div className="flex items-stretch gap-1.5 w-full sm:w-72">
-                  <input
-                    type="text"
-                    value={formData.speech.sound_custom_stop_path || ''}
-                    onChange={(e) => {
-                      invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
-                      updateSetting('speech', 'sound_custom_stop_path', e.target.value);
-                    }}
-                    placeholder="C:\\sounds\\stop.wav"
-                    className="form-input flex-1 min-w-0 text-xs font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const { open } = await import('@tauri-apps/plugin-dialog');
-                        const selected = await open({
-                          multiple: false,
-                          filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }],
-                        });
-                        if (typeof selected === 'string' && selected.trim()) {
-                          invalidateCustomSoundCueCache(formData.speech.sound_custom_stop_path);
-                          updateSetting('speech', 'sound_custom_stop_path', selected);
-                        }
-                      } catch {
-                        // Ignore in browser preview
-                      }
-                    }}
-                    className="btn-secondary text-xs !py-0 !px-2.5 flex items-center gap-1 shrink-0"
-                    title={t('settings.speechSoundCustomBrowse')}
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                </div>
-              }
-            />
-          </>
-        )}
+                }
+              />
+            );
+          })}
       </CollapsibleCard>
 
       {/* Text Cleanup & Post-Processing (Collapsible) */}

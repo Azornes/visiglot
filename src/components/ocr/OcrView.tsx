@@ -67,6 +67,7 @@ import {
   type OcrModelConfig,
 } from '../../utils/pluginSchemas';
 import { MultiResultGrid } from '../common/MultiResultGrid';
+import { ComputeDeviceToggle } from '../common/ComputeDeviceToggle';
 import {
   mapMultiOcrToGridItems,
   mapMultiTranslationToGridItems,
@@ -659,32 +660,17 @@ export const OcrView = memo(({
 
             {/* Hardware Device Toggle (CPU / GPU) */}
             {cfg.deviceFieldId && (
-              <div className="inline-flex h-[36px] p-0.5 rounded bg-[var(--bg)] border border-[var(--border)] text-[10.5px] shrink-0 items-center">
-                <button
-                  type="button"
-                  onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'cpu')}
-                  className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
-                    cfg.currentDevice !== 'gpu'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.hardwareCpuTooltip', { defaultValue: 'CPU (Multi-threaded, safe for games — 0% GPU load)' })}
-                >
-                  CPU
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, 'gpu')}
-                  className={`h-full px-2 rounded transition-all font-medium cursor-pointer flex items-center justify-center ${
-                    cfg.currentDevice === 'gpu'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
-                      : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                  }`}
-                  title={t('ocr.hardwareGpuTooltip', { defaultValue: 'GPU (DirectML — DirectX 12 acceleration)' })}
-                >
-                  GPU
-                </button>
-              </div>
+              <ComputeDeviceToggle
+                value={cfg.currentDevice === 'gpu' ? 'gpu' : 'cpu'}
+                className="h-[36px] items-center shrink-0"
+                cpuTitle={t('ocr.hardwareCpuTooltip', {
+                  defaultValue: 'CPU (Multi-threaded, safe for games — 0% GPU load)',
+                })}
+                gpuTitle={t('ocr.hardwareGpuTooltip', {
+                  defaultValue: 'GPU (DirectML — DirectX 12 acceleration)',
+                })}
+                onChange={(device) => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, device)}
+              />
             )}
           </div>
 

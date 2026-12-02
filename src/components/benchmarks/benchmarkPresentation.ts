@@ -611,3 +611,66 @@ export function buildBenchmarkFailureToastDescriptor(params: {
     params: { engine: params.engineId, error: previewErr || params.fallbackErrorText },
   };
 }
+
+export interface BenchmarkFilterableProfile {
+  id: string;
+  name: string;
+  tested: boolean;
+  isSimulated?: boolean;
+  failedOnUserPc?: boolean;
+  pendingReason?: string | null;
+  overallScore: number;
+}
+
+export function filterAndSortBenchmarkProfiles<T extends BenchmarkFilterableProfile>(
+  profiles: readonly T[],
+  options: {
+    statusFilter: string;
+    searchQuery: string;
+    includeSimulated: boolean;
+    sortColumn: string;
+    sortAsc: boolean;
+    getExtraSearchText?: (item: T) => string;
+    getSortValue: (item: T, sortColumn: string) => number;
+  }
+): T[] {
+  const q = options.searchQuery.trim().toLowerCase();
+  const { statusFilter, includeSimulated, sortColumn, sortAsc, getExtraSearchText, getSortValue } =
+    options;
+
+  return profiles
+    .filter((e) => {
+      if (!includeSimulated && e.tested && e.isSimulated) return false;
+      if (statusFilter === 'tested' && !e.tested) return false;
+      if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
+      if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
+      if (
+        (statusFilter === 'missing_config' ||
+          statusFilter === 'cloudflare_captcha' ||
+          statusFilter === 'rate_limit' ||
+          statusFilter === 'script_bug') &&
+        (e.tested ||
+          classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== statusFilter)
+      ) {
+        return false;
+      }
+      if (q) {
+        const extra = getExtraSearchText ? getExtraSearchText(e).toLowerCase() : '';
+        if (
+          !e.name.toLowerCase().includes(q) &&
+          !e.id.toLowerCase().includes(q) &&
+          (!extra || !extra.includes(q))
+        ) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      // Tested engines always come before untested engines
+      if (a.tested !== b.tested) return a.tested ? -1 : 1;
+      if (!a.tested && !b.tested) return a.name.localeCompare(b.name);
+      const diff = getSortValue(a, sortColumn) - getSortValue(b, sortColumn);
+      return sortAsc ? diff : -diff;
+    });
+}

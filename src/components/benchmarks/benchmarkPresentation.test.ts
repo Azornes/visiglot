@@ -18,6 +18,7 @@ import {
   splitEnginesByTested,
   resolveBenchmarkButtonState,
   buildBenchmarkFailureToastDescriptor,
+  filterAndSortBenchmarkProfiles,
 } from './benchmarkPresentation.ts';
 
 test('resolveDefaultComparedIds backfills up to 3 tested engines when default selection has 0 or 1 match', () => {
@@ -358,5 +359,70 @@ test('buildBenchmarkFailureToastDescriptor formats config vs generic errors and 
   });
   assert.equal(ocrErr.key, 'benchmarks.runner.ocrFailedToast');
   assert.equal(ocrErr.params.error, 'no result');
+});
+
+test('filterAndSortBenchmarkProfiles filters by status, simulation, query, and sorts tested first', () => {
+  const sample = [
+    { id: 'pending_b', name: 'Zeta OCR', tested: false, overallScore: 0, extra: 'alpha' },
+    { id: 'sim_a', name: 'Sim Engine', tested: true, isSimulated: true, overallScore: 99, extra: 'sim' },
+    { id: 'real_low', name: 'Real Low', tested: true, isSimulated: false, overallScore: 70, extra: 'local' },
+    { id: 'real_high', name: 'Real High', tested: true, isSimulated: false, overallScore: 92, extra: 'cloud' },
+    {
+      id: 'cfg_err',
+      name: 'Config Needed',
+      tested: false,
+      failedOnUserPc: true,
+      pendingReason: 'Brak klucza API',
+      overallScore: 0,
+      extra: 'key',
+    },
+  ];
+
+  const allReal = filterAndSortBenchmarkProfiles(sample, {
+    statusFilter: 'all',
+    searchQuery: '',
+    includeSimulated: false,
+    sortColumn: 'overallScore',
+    sortAsc: false,
+    getSortValue: (item) => item.overallScore,
+  });
+  assert.deepEqual(
+    allReal.map((item) => item.id),
+    ['real_high', 'real_low', 'cfg_err', 'pending_b']
+  );
+
+  const onlySimulatedIncluded = filterAndSortBenchmarkProfiles(sample, {
+    statusFilter: 'tested',
+    searchQuery: '',
+    includeSimulated: true,
+    sortColumn: 'overallScore',
+    sortAsc: true,
+    getSortValue: (item) => item.overallScore,
+  });
+  assert.deepEqual(
+    onlySimulatedIncluded.map((item) => item.id),
+    ['real_low', 'real_high', 'sim_a']
+  );
+
+  const missingCfg = filterAndSortBenchmarkProfiles(sample, {
+    statusFilter: 'missing_config',
+    searchQuery: '',
+    includeSimulated: false,
+    sortColumn: 'overallScore',
+    sortAsc: false,
+    getSortValue: (item) => item.overallScore,
+  });
+  assert.deepEqual(missingCfg.map((item) => item.id), ['cfg_err']);
+
+  const extraMatch = filterAndSortBenchmarkProfiles(sample, {
+    statusFilter: 'all',
+    searchQuery: 'CLOUD',
+    includeSimulated: false,
+    sortColumn: 'overallScore',
+    sortAsc: false,
+    getExtraSearchText: (item) => item.extra,
+    getSortValue: (item) => item.overallScore,
+  });
+  assert.deepEqual(extraMatch.map((item) => item.id), ['real_high']);
 });
 

@@ -362,89 +362,61 @@ export const LlmSettingsTab: React.FC<LlmSettingsTabProps> = ({
         <>
           {/* Section: Role-based Model Assignment */}
           <SettingSection title={t('settings.llmRolesSection')}>
-        <SettingRow
-          label={t('settings.llmBaseModelLabel')}
-          description={t('settings.llmBaseModelDesc')}
-          control={
-            <input
-              type="text"
-              value={formData.llm?.model || ''}
-              onChange={(e) => updateSetting('llm', 'model', e.target.value)}
-              placeholder="gpt-4o-mini"
-              className="form-input text-xs w-full sm:w-80 font-mono"
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.llmTranslationModelLabel')}
-          description={t('settings.llmTranslationModelDesc')}
-          control={
-            <input
-              type="text"
-              value={formData.llm?.translation_model || ''}
-              onChange={(e) => updateSetting('llm', 'translation_model', e.target.value)}
-              placeholder="gpt-4o-mini / llama3.1"
-              className="form-input text-xs w-full sm:w-80 font-mono"
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.llmVisionModelLabel')}
-          description={t('settings.llmVisionModelDesc')}
-          control={
-            <input
-              type="text"
-              value={formData.llm?.vision_model || ''}
-              onChange={(e) => updateSetting('llm', 'vision_model', e.target.value)}
-              placeholder="gpt-4o / llava:latest"
-              className="form-input text-xs w-full sm:w-80 font-mono"
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.llmAudioModelLabel')}
-          description={t('settings.llmAudioModelDesc')}
-          control={
-            <input
-              type="text"
-              value={formData.llm?.audio_model || ''}
-              onChange={(e) => updateSetting('llm', 'audio_model', e.target.value)}
-              placeholder="whisper-1 / whisper-large-v3-turbo"
-              className="form-input text-xs w-full sm:w-80 font-mono"
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.llmTtsModelLabel')}
-          description={t('settings.llmTtsModelDesc')}
-          control={
-            <input
-              type="text"
-              value={formData.llm?.tts_model || ''}
-              onChange={(e) => updateSetting('llm', 'tts_model', e.target.value)}
-              placeholder="tts-1 / kokoro"
-              className="form-input text-xs w-full sm:w-80 font-mono"
-            />
-          }
-        />
-
-        <SettingRow
-          label={t('settings.llmChatModelLabel')}
-          description={t('settings.llmChatModelDesc')}
-          control={
-            <input
-              type="text"
-              value={formData.llm?.chat_model || ''}
-              onChange={(e) => updateSetting('llm', 'chat_model', e.target.value)}
-              placeholder="gpt-4o / claude-3-5-sonnet"
-              className="form-input text-xs w-full sm:w-80 font-mono"
-            />
-          }
-        />
+        {(
+          [
+            {
+              field: 'model',
+              labelKey: 'settings.llmBaseModelLabel',
+              descKey: 'settings.llmBaseModelDesc',
+              placeholder: 'gpt-4o-mini',
+            },
+            {
+              field: 'translation_model',
+              labelKey: 'settings.llmTranslationModelLabel',
+              descKey: 'settings.llmTranslationModelDesc',
+              placeholder: 'gpt-4o-mini / llama3.1',
+            },
+            {
+              field: 'vision_model',
+              labelKey: 'settings.llmVisionModelLabel',
+              descKey: 'settings.llmVisionModelDesc',
+              placeholder: 'gpt-4o / llava:latest',
+            },
+            {
+              field: 'audio_model',
+              labelKey: 'settings.llmAudioModelLabel',
+              descKey: 'settings.llmAudioModelDesc',
+              placeholder: 'whisper-1 / whisper-large-v3-turbo',
+            },
+            {
+              field: 'tts_model',
+              labelKey: 'settings.llmTtsModelLabel',
+              descKey: 'settings.llmTtsModelDesc',
+              placeholder: 'tts-1 / kokoro',
+            },
+            {
+              field: 'chat_model',
+              labelKey: 'settings.llmChatModelLabel',
+              descKey: 'settings.llmChatModelDesc',
+              placeholder: 'gpt-4o / claude-3-5-sonnet',
+            },
+          ] as const
+        ).map(({ field, labelKey, descKey, placeholder }) => (
+          <SettingRow
+            key={field}
+            label={t(labelKey)}
+            description={t(descKey)}
+            control={
+              <input
+                type="text"
+                value={formData.llm?.[field] || ''}
+                onChange={(e) => updateSetting('llm', field, e.target.value)}
+                placeholder={placeholder}
+                className="form-input text-xs w-full sm:w-80 font-mono"
+              />
+            }
+          />
+        ))}
       </SettingSection>
 
       {/* Section: Generation Parameters */}

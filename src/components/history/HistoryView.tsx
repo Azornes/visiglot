@@ -3,9 +3,7 @@ import {
   History,
   Trash2,
   Copy,
-  Check,
   Search,
-  ArrowUpRight,
   Download,
   LayoutGrid,
   List,
@@ -15,16 +13,13 @@ import {
   AlertTriangle,
   ArrowUpDown,
   ChevronDown,
-  Star,
   CheckSquare,
-  FlaskConical,
   FileText,
   BookOpen,
 } from 'lucide-react';
 import type { GlossaryEntry, HistoryItem } from '../../types';
 import { useTranslation, normalizeLocale, parseFlexibleDate } from '../../i18n';
 import { lazyWithRetry, useClipboard, useVirtualList, writeTextToClipboard } from '../../shared-ui';
-import { EngineIcon } from '../common/EngineIcons';
 import { TextSelectionToolbar } from '../common/TextSelectionToolbar';
 
 const QuickGlossaryModal = lazyWithRetry(
@@ -46,11 +41,7 @@ import {
   searchHistoryEntries,
   type PersistentHistoryItem,
 } from '../../utils/persistentStore';
-import {
-  formatTimestamp,
-  highlightMatch,
-  isToday,
-} from './historyHelpers';
+import { isToday } from './historyHelpers';
 import { HistoryBatchToolbar } from './HistoryBatchToolbar';
 import { HistoryFiltersBar } from './HistoryFiltersBar';
 import { HistoryEntryCard } from './HistoryEntryCard';
@@ -1032,10 +1023,14 @@ export const HistoryView = React.memo(({
               </button>
             </div>
           </div>
-        ) : viewMode === 'compact' ? (
-          /* ================= COMPACT TABLE / LIST VIEW ================= */
+        ) : (
+          /* ================= COMPACT LIST / ELEVATED CARDS VIEW ================= */
           <div
-            className="divide-y divide-[var(--border)]/60 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden shadow-xs"
+            className={
+              viewMode === 'compact'
+                ? 'divide-y divide-[var(--border)]/60 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden shadow-xs'
+                : 'space-y-2.5'
+            }
             style={
               virtualList.isVirtualized
                 ? { paddingTop: virtualList.offsetTop, minHeight: virtualList.totalHeight }
@@ -1043,222 +1038,45 @@ export const HistoryView = React.memo(({
             }
           >
             {visibleItems.map(({ item, idx }) => {
-              const { formatted, relative } = formatTimestamp(item.timestamp, currentLocale);
-              const isSelected = selectedIds.has(item.id);
+              const isAddingTag = addingTagForId === item.id;
+              const itemCopiedId =
+                copiedId && copiedId.startsWith(`${item.id}-`) ? copiedId : null;
               return (
-                <div
+                <HistoryEntryCard
                   key={item.id}
-                  onClick={(e) => handleItemSelect(e, item, idx, false)}
-                  className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 p-2.5 hover:bg-[var(--panel)]/40 transition-colors group cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--accent)]/[0.12] border-l-2 border-l-[var(--accent)]'
-                      : ''
-                  }`}
-                >
-                  {/* Left: Checkbox, Star, Time & Provider */}
-                  <div className="flex items-center gap-2 min-w-[210px] shrink-0">
-                    {/* Batch Selection Checkbox */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleItemSelect(e, item, idx, true);
-                      }}
-                      className={`w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
-                        isSelected
-                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs opacity-100'
-                          : isSelectionMode
-                          ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
-                          : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover:opacity-70 hover:!opacity-100'
-                      }`}
-                      title={isSelected ? t('history.deselectAll') : `${t('history.selectAll')} (Ctrl+Klik / Shift+Klik)`}
-                    >
-                      <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
-                    </button>
-
-                    {onToggleFavorite && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(item.id);
-                        }}
-                        className={`p-1 rounded hover:bg-white/10 transition-colors ${
-                          item.is_favorite ? 'text-amber-400' : 'text-[var(--fg-dim)]/50 hover:text-amber-300'
-                        }`}
-                        title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
-                      >
-                        <Star size={12} className={item.is_favorite ? 'fill-current' : ''} />
-                      </button>
-                    )}
-
-                    <div className="flex flex-col">
-                      <span className="text-[11px] font-medium text-[var(--fg-heading)]">
-                        {formatted}
-                      </span>
-                      {relative && (
-                        <span className="text-[9.5px] text-[var(--fg-dim)]">
-                          {relative}
-                        </span>
-                      )}
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg)] shrink-0">
-                      <EngineIcon id={item.provider} size={10} />
-                      <span>{item.provider}</span>
-                    </span>
-                  </div>
-
-                  {/* Middle: Content Previews */}
-                  <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2 min-w-0 w-full text-xs">
-                    <div className="truncate text-[var(--fg)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--border)]/60 select-text">
-                      <span className="text-[9.5px] uppercase font-semibold text-[var(--fg-dim)] mr-1">SRC:</span>
-                      {highlightMatch(item.source_text.replace(/\s+/g, ' '), deferredSearchTerm)}
-                    </div>
-                    {item.translated_text ? (
-                      <div className="truncate text-[var(--fg-heading)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--accent)]/30 select-text">
-                        <span className="text-[9.5px] uppercase font-semibold text-[var(--accent)] mr-1">TR:</span>
-                        {highlightMatch(item.translated_text.replace(/\s+/g, ' '), deferredSearchTerm)}
-                      </div>
-                    ) : (
-                      <div className="text-[var(--fg-dim)] text-[10.5px] italic px-2 py-1">
-                        {t('history.noTranslation')}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right: Quick Actions */}
-                  <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        copyText(`${item.id}-trans`, item.translated_text || item.source_text);
-                      }}
-                      className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
-                      title={t('ocr.copyTranslation')}
-                    >
-                      {copiedId === `${item.id}-trans` ? (
-                        <Check size={12} className="text-emerald-400" />
-                      ) : (
-                        <Copy size={12} />
-                      )}
-                    </button>
-
-                    {onSelectForOcr && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectForOcr(item.source_text);
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
-                        title={t('history.useInOcr')}
-                      >
-                        <ArrowUpRight size={12} />
-                      </button>
-                    )}
-
-                    {onQuickAddGlossary && (
-                      <button
-                        type="button"
-                        data-testid={`history-glossary-btn-${item.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setGlossaryDraft({
-                            source: item.source_text,
-                            target: item.translated_text || '',
-                            source_lang: item.source_lang,
-                            target_lang: item.target_lang,
-                          });
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
-                        title={t('quickGlossary.buttonTooltip')}
-                      >
-                        <BookOpen size={12} />
-                      </button>
-                    )}
-
-                    {onAddToBenchmark && (
-                      <button
-                        type="button"
-                        data-testid={`history-add-benchmark-btn-${item.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAddToBenchmark(item);
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-emerald-400"
-                        title={t('history.addToBenchmark')}
-                      >
-                        <FlaskConical size={12} />
-                      </button>
-                    )}
-
-                    {onDeleteItem && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteWithUndo(item);
-                        }}
-                        className="icon-btn p-1.5 rounded hover:bg-red-500/15 text-[var(--fg-dim)] hover:text-red-400"
-                        title={t('history.deleteItem')}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  variant={viewMode === 'compact' ? 'compact' : 'card'}
+                  item={item}
+                  idx={idx}
+                  currentLocale={currentLocale}
+                  searchTerm={deferredSearchTerm}
+                  isSelectionMode={isSelectionMode}
+                  isSelected={selectedIds.has(item.id)}
+                  isExpanded={expandedIds.has(item.id)}
+                  isMonospace={isMonospace}
+                  copiedId={itemCopiedId}
+                  addingTagForId={isAddingTag ? addingTagForId : null}
+                  tagDraft={isAddingTag ? tagDraft : ''}
+                  onSelect={handleItemSelect}
+                  onToggleFavorite={onToggleFavorite}
+                  onCopyText={copyText}
+                  onCopyPair={copyPair}
+                  onSelectForOcr={onSelectForOcr}
+                  onOpenGlossaryDraft={onQuickAddGlossary ? setGlossaryDraft : undefined}
+                  onAskAiExplain={onAskAiExplain}
+                  onAddToBenchmark={onAddToBenchmark}
+                  onDeleteWithUndo={onDeleteItem ? handleDeleteWithUndo : undefined}
+                  onPreviewThumbnail={setPreviewThumbnailUrl}
+                  onToggleExpand={toggleExpand}
+                  onToggleTagFilter={handleToggleTagFilter}
+                  onUpdateTags={onUpdateTags}
+                  onRemoveTag={handleRemoveTag}
+                  onStartAddTag={handleStartAddTag}
+                  onChangeTagDraft={setTagDraft}
+                  onCommitTag={handleCommitTag}
+                  onCancelAddTag={handleCancelAddTag}
+                />
               );
             })}
-          </div>
-        ) : (
-          /* ================= ELEVATED POLISHED CARDS VIEW ================= */
-          <div
-            className="space-y-2.5"
-            style={
-              virtualList.isVirtualized
-                ? { paddingTop: virtualList.offsetTop, minHeight: virtualList.totalHeight }
-                : undefined
-            }
-          >
-          {visibleItems.map(({ item, idx }) => {
-            const isAddingTag = addingTagForId === item.id;
-            const itemCopiedId = copiedId && copiedId.startsWith(`${item.id}-`) ? copiedId : null;
-            return (
-              <HistoryEntryCard
-                key={item.id}
-                item={item}
-                idx={idx}
-                currentLocale={currentLocale}
-                searchTerm={deferredSearchTerm}
-                isSelectionMode={isSelectionMode}
-                isSelected={selectedIds.has(item.id)}
-                isExpanded={expandedIds.has(item.id)}
-                isMonospace={isMonospace}
-                copiedId={itemCopiedId}
-                addingTagForId={isAddingTag ? addingTagForId : null}
-                tagDraft={isAddingTag ? tagDraft : ''}
-                onSelect={handleItemSelect}
-                onToggleFavorite={onToggleFavorite}
-                onCopyText={copyText}
-                onCopyPair={copyPair}
-                onSelectForOcr={onSelectForOcr}
-                onOpenGlossaryDraft={onQuickAddGlossary ? setGlossaryDraft : undefined}
-                onAskAiExplain={onAskAiExplain}
-                onAddToBenchmark={onAddToBenchmark}
-                onDeleteWithUndo={onDeleteItem ? handleDeleteWithUndo : undefined}
-                onPreviewThumbnail={setPreviewThumbnailUrl}
-                onToggleExpand={toggleExpand}
-                onToggleTagFilter={handleToggleTagFilter}
-                onUpdateTags={onUpdateTags}
-                onRemoveTag={handleRemoveTag}
-                onStartAddTag={handleStartAddTag}
-                onChangeTagDraft={setTagDraft}
-                onCommitTag={handleCommitTag}
-                onCancelAddTag={handleCancelAddTag}
-              />
-            );
-          })}
           </div>
         )}
       </div>

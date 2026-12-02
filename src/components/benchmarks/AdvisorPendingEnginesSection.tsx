@@ -52,6 +52,97 @@ export interface AdvisorPendingEnginesSectionProps {
   onNavigateSettings?: () => void;
 }
 
+interface PendingEnginesGroupProps<
+  T extends OcrEngineBenchmarkProfile | TranslatorEngineBenchmarkProfile,
+> {
+  title: string;
+  icon: React.ReactNode;
+  items: T[];
+  filteredItems: Array<{ engine: T; classification: BenchmarkErrorClassification }>;
+  pendingFilter: 'all' | BenchmarkErrorCategory;
+  setPendingFilter: (cat: 'all' | BenchmarkErrorCategory) => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  categoryCounts: Record<string, number>;
+  emptyFilterLabel: string;
+  showAllLabel: string;
+  testBtnLabel: string;
+  className?: string;
+  renderPendingFilterBar: AdvisorPendingEnginesSectionProps['renderPendingFilterBar'];
+  renderPendingEngineCard: AdvisorPendingEnginesSectionProps['renderPendingEngineCard'];
+  onTestSingle: (engineId: string) => void;
+}
+
+function PendingEnginesGroup<
+  T extends OcrEngineBenchmarkProfile | TranslatorEngineBenchmarkProfile,
+>({
+  title,
+  icon,
+  items,
+  filteredItems,
+  pendingFilter,
+  setPendingFilter,
+  searchQuery,
+  setSearchQuery,
+  categoryCounts,
+  emptyFilterLabel,
+  showAllLabel,
+  testBtnLabel,
+  className = '',
+  renderPendingFilterBar,
+  renderPendingEngineCard,
+  onTestSingle,
+}: PendingEnginesGroupProps<T>) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className={`flex flex-col gap-2.5 ${className}`.trim()}>
+      <div className="flex items-center gap-2">
+        {icon}
+        <h3 className="text-[12px] font-bold text-amber-400 uppercase tracking-wide">
+          {title} ({items.length})
+        </h3>
+      </div>
+
+      {renderPendingFilterBar(
+        pendingFilter,
+        setPendingFilter,
+        searchQuery,
+        setSearchQuery,
+        categoryCounts,
+        items.length
+      )}
+
+      {filteredItems.length === 0 ? (
+        <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
+          <span className="text-[11px] text-[var(--fg-dim)]">{emptyFilterLabel}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setPendingFilter('all');
+              setSearchQuery('');
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
+          >
+            {showAllLabel}
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          {filteredItems.map(({ engine, classification }) =>
+            renderPendingEngineCard(
+              engine,
+              classification,
+              () => onTestSingle(engine.id),
+              testBtnLabel
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSectionProps> = ({
   ocrPending,
   translatorPending,
@@ -278,121 +369,54 @@ export const AdvisorPendingEnginesSection: React.FC<AdvisorPendingEnginesSection
 
       {shouldShowPendingContent && pendingViewMode === 'filter' && (
         <div className="flex flex-col gap-5 pt-2 border-t border-[var(--border)]">
-          {ocrPending.length > 0 && (
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center gap-2">
-                <Eye size={14} className="text-amber-400" />
-                <h3 className="text-[12px] font-bold text-amber-400 uppercase tracking-wide">
-                  {t('benchmarks.ocrEnginesGroup', { defaultValue: 'OCR Engines' })} (
-                  {ocrPending.length})
-                </h3>
-              </div>
+          <PendingEnginesGroup
+            title={t('benchmarks.ocrEnginesGroup', { defaultValue: 'OCR Engines' })}
+            icon={<Eye size={14} className="text-amber-400" />}
+            items={ocrPending}
+            filteredItems={filteredOcrPending}
+            pendingFilter={ocrPendingFilter}
+            setPendingFilter={setOcrPendingFilter}
+            searchQuery={ocrSearchQuery}
+            setSearchQuery={setOcrSearchQuery}
+            categoryCounts={ocrCategoryCounts}
+            emptyFilterLabel={t('benchmarks.advisor.noOcrInFilter', {
+              defaultValue: 'No OCR engines in the selected filter category.',
+            })}
+            showAllLabel={t('benchmarks.advisor.showAllCount', {
+              count: ocrPending.length,
+              defaultValue: 'Show all ({{count}})',
+            })}
+            testBtnLabel={t('benchmarks.testOnPc', { defaultValue: 'Test on PC' })}
+            renderPendingFilterBar={renderPendingFilterBar}
+            renderPendingEngineCard={renderPendingEngineCard}
+            onTestSingle={(id) => void onTestSingleOcr(id)}
+          />
 
-              {renderPendingFilterBar(
-                ocrPendingFilter,
-                setOcrPendingFilter,
-                ocrSearchQuery,
-                setOcrSearchQuery,
-                ocrCategoryCounts,
-                ocrPending.length
-              )}
-
-              {filteredOcrPending.length === 0 ? (
-                <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    {t('benchmarks.advisor.noOcrInFilter', {
-                      defaultValue: 'No OCR engines in the selected filter category.',
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOcrPendingFilter('all');
-                      setOcrSearchQuery('');
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
-                  >
-                    {t('benchmarks.advisor.showAllCount', {
-                      count: ocrPending.length,
-                      defaultValue: 'Show all ({{count}})',
-                    })}
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                  {filteredOcrPending.map(({ engine, classification }) =>
-                    renderPendingEngineCard(
-                      engine,
-                      classification,
-                      () => onTestSingleOcr(engine.id),
-                      t('benchmarks.testOnPc', { defaultValue: 'Test on PC' })
-                    )
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {translatorPending.length > 0 && (
-            <div
-              className={`flex flex-col gap-2.5 ${
-                ocrPending.length > 0 ? 'pt-4 border-t border-[var(--border)]' : ''
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Globe size={14} className="text-amber-400" />
-                <h3 className="text-[12px] font-bold text-amber-400 uppercase tracking-wide">
-                  {t('benchmarks.advisor.translatorEnginesGroup', {
-                    defaultValue: 'Translator Engines',
-                  })}{' '}
-                  ({translatorPending.length})
-                </h3>
-              </div>
-
-              {renderPendingFilterBar(
-                translatorPendingFilter,
-                setTranslatorPendingFilter,
-                translatorSearchQuery,
-                setTranslatorSearchQuery,
-                translatorCategoryCounts,
-                translatorPending.length
-              )}
-
-              {filteredTranslatorPending.length === 0 ? (
-                <div className="p-4 rounded-xl bg-[var(--control-bg)]/30 border border-dashed border-[var(--border)] text-center flex flex-col items-center gap-1.5">
-                  <span className="text-[11px] text-[var(--fg-dim)]">
-                    {t('benchmarks.advisor.noTranslatorsInFilter', {
-                      defaultValue: 'No translator engines in the selected filter category.',
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTranslatorPendingFilter('all');
-                      setTranslatorSearchQuery('');
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[10.5px] font-bold cursor-pointer"
-                  >
-                    {t('benchmarks.advisor.showAllCount', {
-                      count: translatorPending.length,
-                      defaultValue: 'Show all ({{count}})',
-                    })}
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                  {filteredTranslatorPending.map(({ engine, classification }) =>
-                    renderPendingEngineCard(
-                      engine,
-                      classification,
-                      () => onTestSingleTranslator(engine.id),
-                      t('benchmarks.testOnPc', { defaultValue: 'Test on PC' })
-                    )
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          <PendingEnginesGroup
+            title={t('benchmarks.advisor.translatorEnginesGroup', {
+              defaultValue: 'Translator Engines',
+            })}
+            icon={<Globe size={14} className="text-amber-400" />}
+            items={translatorPending}
+            filteredItems={filteredTranslatorPending}
+            pendingFilter={translatorPendingFilter}
+            setPendingFilter={setTranslatorPendingFilter}
+            searchQuery={translatorSearchQuery}
+            setSearchQuery={setTranslatorSearchQuery}
+            categoryCounts={translatorCategoryCounts}
+            emptyFilterLabel={t('benchmarks.advisor.noTranslatorsInFilter', {
+              defaultValue: 'No translator engines in the selected filter category.',
+            })}
+            showAllLabel={t('benchmarks.advisor.showAllCount', {
+              count: translatorPending.length,
+              defaultValue: 'Show all ({{count}})',
+            })}
+            testBtnLabel={t('benchmarks.testOnPc', { defaultValue: 'Test on PC' })}
+            className={ocrPending.length > 0 ? 'pt-4 border-t border-[var(--border)]' : ''}
+            renderPendingFilterBar={renderPendingFilterBar}
+            renderPendingEngineCard={renderPendingEngineCard}
+            onTestSingle={(id) => void onTestSingleTranslator(id)}
+          />
         </div>
       )}
     </div>

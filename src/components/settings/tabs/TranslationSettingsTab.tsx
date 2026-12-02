@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Bot, Languages, Layers, Puzzle } from 'lucide-react';
+import { ArrowRight, BookOpen, Bot, Languages, Layers } from 'lucide-react';
 import type {
   AppSettings,
   DynamicExtensionInfo,
@@ -7,7 +7,7 @@ import type {
   NativePluginInfo,
 } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect } from '../../common/SearchableSelect';
 import { buildTranslationSelectGroups } from '../../../utils/engineCategories';
@@ -17,7 +17,7 @@ import {
   type RenderActiveEngineCardArgs,
 } from '../settingsSharedHelpers';
 import { TranslationTestSection } from '../EngineTestSections';
-import { PluginShortcutRow } from '../PluginShortcutRow';
+import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { GlossaryManagerSection } from './GlossaryManagerSection';
 import { TextCleanupRulesSection } from './TextCleanupRulesSection';
@@ -302,72 +302,70 @@ export const TranslationSettingsTab: React.FC<TranslationSettingsTabProps> = ({
         );
       })()}
 
-      <CollapsibleCard
-        title={t('settings.translationDedicatedPluginsSection')}
-        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
-        isCollapsed={!pluginsOpen}
-        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
-        bodyClassName="!p-0"
-      >
-        <PluginShortcutRow
-          label="DeepL Translator"
-          description={t('settings.translationPluginDeeplDesc')}
-          badgeLabel={
-            formData.translation.deepl_api_key
-              ? t('settings.badgeConfigured')
-              : t('settings.badgeRequiresApiKey')
-          }
-          badgeTone={formData.translation.deepl_api_key ? 'success' : 'warning'}
-          buttonTooltip={t('settings.configurePluginTooltip', { name: 'DeepL' })}
-          onClick={() => onNavigateToPluginSettings('deepl_translator')}
-        />
-
-        {(() => {
-          const llmConfigured = Boolean(
-            formData.llm?.api_key ||
-              formData.translation.openai_api_key ||
-              formData.llm?.provider_preset === 'ollama' ||
-              formData.llm?.provider_preset === 'lm_studio'
-          );
-          return (
-            <PluginShortcutRow
-              label={t('settings.llmTabTitle')}
-              description={t('settings.translationPluginLlmDesc')}
-              badgeLabel={
-                llmConfigured ? t('settings.badgeLlmHub') : t('settings.badgeRequiresConfig')
-              }
-              badgeTone={llmConfigured ? 'purple' : 'warning'}
-              buttonIcon={<Bot size={12} />}
-              buttonLabel={t('settings.translationConfigureLlmBtn')}
-              buttonClassName="text-[var(--accent)] hover:text-white"
-              buttonTooltip={t('settings.translationConfigureLlmTooltip')}
-              onClick={onNavigateToLlm}
-            />
-          );
-        })()}
-
-        <PluginShortcutRow
-          label="Grok Web Translator"
-          description={t('settings.translationPluginGrokDesc')}
-          badgeLabel={t('settings.badgeDllPlugin')}
-          badgeTone="blue"
-          buttonTooltip={t('settings.configurePluginTooltip', { name: 'Grok' })}
-          onClick={() => onNavigateToPluginSettings('grok_translator')}
-        />
-
-        <PluginShortcutRow
-          label={t('settings.translationDynamicPluginsLabel')}
-          description={t('settings.translationDynamicPluginsDesc')}
-          badgeLabel={t('settings.translationJsPluginsCount', {
-            count: dynamicTranslators.length,
-          })}
-          badgeTone="accent"
-          buttonIcon={<Layers size={12} />}
-          buttonLabel={t('settings.translationBrowsePluginsBtn')}
-          buttonTooltip={t('settings.translationBrowsePluginsTooltip')}
-          onClick={onNavigateToInstalledPlugins}
-        />
-      </CollapsibleCard>
+      {(() => {
+        const llmConfigured = Boolean(
+          formData.llm?.api_key ||
+            formData.translation.openai_api_key ||
+            formData.llm?.provider_preset === 'ollama' ||
+            formData.llm?.provider_preset === 'lm_studio'
+        );
+        return (
+          <DedicatedPluginsSection
+            title={t('settings.translationDedicatedPluginsSection')}
+            isOpen={pluginsOpen}
+            onToggle={() => setPluginsOpen((prev) => !prev)}
+            items={[
+              {
+                key: 'deepl_translator',
+                label: 'DeepL Translator',
+                description: t('settings.translationPluginDeeplDesc'),
+                badgeLabel: formData.translation.deepl_api_key
+                  ? t('settings.badgeConfigured')
+                  : t('settings.badgeRequiresApiKey'),
+                badgeTone: formData.translation.deepl_api_key ? 'success' : 'warning',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'DeepL' }),
+                onClick: () => onNavigateToPluginSettings('deepl_translator'),
+              },
+              {
+                key: 'llm_hub',
+                label: t('settings.llmTabTitle'),
+                description: t('settings.translationPluginLlmDesc'),
+                badgeLabel: llmConfigured
+                  ? t('settings.badgeLlmHub')
+                  : t('settings.badgeRequiresConfig'),
+                badgeTone: llmConfigured ? 'purple' : 'warning',
+                buttonIcon: <Bot size={12} />,
+                buttonLabel: t('settings.translationConfigureLlmBtn'),
+                buttonClassName: 'text-[var(--accent)] hover:text-white',
+                buttonTooltip: t('settings.translationConfigureLlmTooltip'),
+                onClick: onNavigateToLlm,
+              },
+              {
+                key: 'grok_translator',
+                label: 'Grok Web Translator',
+                description: t('settings.translationPluginGrokDesc'),
+                badgeLabel: t('settings.badgeDllPlugin'),
+                badgeTone: 'blue',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'Grok' }),
+                onClick: () => onNavigateToPluginSettings('grok_translator'),
+              },
+              {
+                key: 'dynamic_translators',
+                label: t('settings.translationDynamicPluginsLabel'),
+                description: t('settings.translationDynamicPluginsDesc'),
+                badgeLabel: t('settings.translationJsPluginsCount', {
+                  count: dynamicTranslators.length,
+                }),
+                badgeTone: 'accent',
+                buttonIcon: <Layers size={12} />,
+                buttonLabel: t('settings.translationBrowsePluginsBtn'),
+                buttonTooltip: t('settings.translationBrowsePluginsTooltip'),
+                onClick: onNavigateToInstalledPlugins,
+              },
+            ]}
+          />
+        );
+      })()}
       </>
       )}
 
