@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { CopyButton, downloadTextFile, EmptyState, Modal, soundEffects } from '../../shared-ui';
+import { readTextUploadFile } from '../../utils/download';
 import {
   BENCHMARK_SCHEMA_VERSION,
   exportAllMeasuredBenchmarksJson,
@@ -217,38 +218,35 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
   ]);
 
   const handleUploadFile = (target: 'a' | 'b', e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = String(reader.result || '');
-      const parsed = parseSnapshotJsonToEnhancedRows(text, file.name);
-      if (!parsed || parsed.rows.length === 0) {
-        soundEffects.playErrorTone();
-        onShowToast?.(
-          t('benchmarks.snapshotDiff.invalidJsonError', {
-            defaultValue: 'Invalid benchmark snapshot JSON file.',
-          }),
-          'error'
-        );
-        return;
-      }
-      if (target === 'a') {
-        onSetBaselineSnapshot(text, parsed.label || file.name);
-      } else {
-        setSnapshotB(parsed);
-        soundEffects.playSuccessChime();
-        onShowToast?.(
-          t('benchmarks.snapshotDiff.loadedSnapshotBToast', {
-            label: parsed.label || file.name,
-            defaultValue: `Loaded comparison snapshot B: ${parsed.label || file.name}`,
-          }),
-          'success'
-        );
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    readTextUploadFile({
+      event: e,
+      onLoaded: (text, file) => {
+        const parsed = parseSnapshotJsonToEnhancedRows(text, file.name);
+        if (!parsed || parsed.rows.length === 0) {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            t('benchmarks.snapshotDiff.invalidJsonError', {
+              defaultValue: 'Invalid benchmark snapshot JSON file.',
+            }),
+            'error'
+          );
+          return;
+        }
+        if (target === 'a') {
+          onSetBaselineSnapshot(text, parsed.label || file.name);
+        } else {
+          setSnapshotB(parsed);
+          soundEffects.playSuccessChime();
+          onShowToast?.(
+            t('benchmarks.snapshotDiff.loadedSnapshotBToast', {
+              label: parsed.label || file.name,
+              defaultValue: `Loaded comparison snapshot B: ${parsed.label || file.name}`,
+            }),
+            'success'
+          );
+        }
+      },
+    });
   };
 
   const handleDownloadPortableSnapshot = () => {

@@ -9,6 +9,7 @@ import {
 } from '../../../shared-ui';
 import type { SupportedLocale } from '../../../shared-ui';
 import type { AppSettings } from '../../../types';
+import { takeSelectedInputFile } from '../../../utils/download';
 
 export interface BackupFeedbackState {
   type: 'success' | 'error';
@@ -65,8 +66,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   };
 
   const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const file = takeSelectedInputFile(e);
     if (!file || !onImportProfileJson) return;
     setIsImporting(true);
     try {

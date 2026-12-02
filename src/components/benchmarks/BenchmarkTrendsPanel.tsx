@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { downloadTextFile, EmptyState, soundEffects } from '../../shared-ui';
+import { readTextUploadFile } from '../../utils/download';
 import { formatSignedDelta } from './benchmarkPresentation';
 import {
   appendHistoryEntry,
@@ -255,33 +256,31 @@ export const BenchmarkTrendsPanel: React.FC<BenchmarkTrendsPanelProps> = ({
   };
 
   const handleImportHistory = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const parsed = parseBenchmarkHistoryJson(String(reader.result || ''));
-      if (!parsed || parsed.length === 0) {
-        soundEffects.playErrorTone();
+    readTextUploadFile({
+      event: e,
+      onLoaded: (text) => {
+        const parsed = parseBenchmarkHistoryJson(text);
+        if (!parsed || parsed.length === 0) {
+          soundEffects.playErrorTone();
+          onShowToast?.(
+            t('benchmarks.trends.invalidImportToast', {
+              defaultValue: 'Invalid benchmark history JSON file.',
+            }),
+            'error'
+          );
+          return;
+        }
+        persist(parsed);
+        soundEffects.playSuccessChime();
         onShowToast?.(
-          t('benchmarks.trends.invalidImportToast', {
-            defaultValue: 'Invalid benchmark history JSON file.',
+          t('benchmarks.trends.importedToast', {
+            count: parsed.length,
+            defaultValue: `Imported ${parsed.length} benchmark history runs.`,
           }),
-          'error'
+          'success'
         );
-        return;
-      }
-      persist(parsed);
-      soundEffects.playSuccessChime();
-      onShowToast?.(
-        t('benchmarks.trends.importedToast', {
-          count: parsed.length,
-          defaultValue: `Imported ${parsed.length} benchmark history runs.`,
-        }),
-        'success'
-      );
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+      },
+    });
   };
 
   const renderDirectionBadge = (direction: TrendDirection) => {

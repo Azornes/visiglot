@@ -21,7 +21,7 @@ import {
   parseTmxToTranslationMemory,
   serializeTranslationMemoryToTmx,
 } from '../../../utils/tmxFormat';
-import { downloadTextFile } from '../../../utils/download';
+import { downloadTextFile, readSelectedTextFile } from '../../../utils/download';
 
 export const TranslationMemoryManagerSection: React.FC = () => {
   const { t } = useTranslation();
@@ -114,11 +114,10 @@ export const TranslationMemoryManagerSection: React.FC = () => {
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
     try {
-      const text = await file.text();
+      const selected = await readSelectedTextFile(e);
+      if (!selected) return;
+      const { file, text } = selected;
       const lowerName = file.name.toLowerCase();
       let imported: TranslationMemoryEntry[] = [];
       if (lowerName.endsWith('.tmx') || lowerName.endsWith('.xml') || text.trimStart().startsWith('<')) {
