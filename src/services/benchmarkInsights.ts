@@ -1,4 +1,8 @@
-import { computeChrfScore, findPairwiseTextOverlaps } from './benchmark/pureMetrics.ts';
+import {
+  computeChrfScore,
+  findPairwiseTextOverlaps,
+  normalizeCompareText,
+} from './benchmark/pureMetrics.ts';
 import { classifyBenchmarkError } from './benchmark/benchmarkErrorClassifier.ts';
 
 // ---------------------------------------------------------------------------
@@ -341,8 +345,8 @@ export function extractCloneMatchEvidence(params: {
     const tA = sA?.success ? sA.translatedText.trim() : '';
     const tB = sB?.success ? sB.translatedText.trim() : '';
     if (!tA || !tB) continue;
-    const normA = tA.toLowerCase().replace(/\s+/g, ' ');
-    const normB = tB.toLowerCase().replace(/\s+/g, ' ');
+    const normA = normalizeCompareText(tA);
+    const normB = normalizeCompareText(tB);
     const exactMatch = normA === normB;
     const similarityPct = exactMatch ? 100 : Math.round(computeChrfScore(tA, tB));
     out.push({

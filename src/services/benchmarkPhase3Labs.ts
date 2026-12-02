@@ -4,7 +4,7 @@ import type {
   Rect,
 } from '../types/index.ts';
 import type { GroundTruthBlock, VisualBenchmarkScene } from './benchmarkEngine.ts';
-import type { HybridCropEvaluation } from './benchmarkMetrics.ts';
+import { computeHybridStageSpeedScore, type HybridCropEvaluation } from './benchmarkMetrics.ts';
 import { levenshteinDistance } from './benchmark/pureMetrics.ts';
 import { classifyBenchmarkError } from './benchmark/benchmarkErrorClassifier.ts';
 import { parseHexRgba } from '../layoutSolver.ts';
@@ -826,12 +826,7 @@ export function compareHybridVsSingleStage(params: {
   const singleAcc = Math.max(0, Math.min(100, Math.round(params.singleStageAccuracyPct)));
   const singleSep = Math.max(0, Math.min(100, Math.round(params.singleStageSeparationScore)));
 
-  const singleSpeedScore =
-    singleMs <= 300
-      ? 98
-      : singleMs <= 900
-        ? Math.round(95 - ((singleMs - 300) / 600) * 20)
-        : Math.max(35, Math.round(75 - ((singleMs - 900) / 1500) * 35));
+  const singleSpeedScore = computeHybridStageSpeedScore(singleMs);
 
   const singleStageScore = Math.max(
     0,

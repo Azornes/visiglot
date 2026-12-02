@@ -19,9 +19,17 @@ import {
   getMissingSceneIds,
   computePlaceholderPreservation,
   evaluateHybridCropMetrics,
+  detectStubOrEchoTranslation,
+  computeLineAlignmentPct,
+  computeHybridStageSpeedScore,
   type GtBlockLike,
   type OcrLineLike,
 } from './benchmarkMetrics.ts';
+import {
+  computeBoundingBoxIoU,
+  computeRectIntersectionArea,
+  computeRectOverflowPct,
+} from './benchmark/pureMetrics.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../../');
@@ -418,6 +426,90 @@ test('evaluateHybridCropMetrics scores real 2-stage detector + recognizer crop r
   assert.equal(res.croppedTextAccuracyPct, 100);
   assert.equal(res.cropSuccessCount, 2);
   assert.ok(res.hybridScore >= 95);
+
+  const midSpeed = evaluateHybridCropMetrics({
+    detectorId: 'pp_doclayout',
+    recognizerId: 'pp_ocrv6:small',
+    sceneId: 'scene_mid',
+    detectorMs: 200,
+    separationScore: 96,
+    crops: [
+      {
+        blockId: 'blk1',
+        referenceText: 'Hello World',
+        recognizedText: '  hello   world ',
+        durationMs: 400,
+        success: true,
+      },
+    ],
+  });
+  assert.equal(midSpeed.totalWarmMs, 600);
+  assert.equal(midSpeed.croppedTextAccuracyPct, 100);
+  assert.equal(midSpeed.hybridScore, 97);
+
+  const slowSpeed = evaluateHybridCropMetrics({
+    detectorId: 'pp_doclayout',
+    recognizerId: 'pp_ocrv6:small',
+    sceneId: 'scene_slow',
+    detectorMs: 500,
+    separationScore: 92,
+    crops: [
+      {
+        blockId: 'blk1',
+        referenceText: 'Enable V-Sync',
+        recognizedText: 'Enable V-Sync',
+        durationMs: 1000,
+        success: true,
+      },
+    ],
+  });
+  assert.equal(slowSpeed.totalWarmMs, 1500);
+  assert.equal(slowSpeed.hybridScore, 94);
+});
+
+test('evaluateSubtitleChunkBatch scores lineAlignmentPct across aligned and mismatched line counts', () => {
+  const lines = [
+    { index: 1, sourceText: 'First line', referenceTranslation: 'Pierwsza linia', requiredTags: [], requiredTerms: [] },
+    { index: 2, sourceText: 'Second line', referenceTranslation: 'Druga linia', requiredTags: [], requiredTerms: [] },
+  ];
+  const aligned = evaluateSubtitleChunkBatch('1. Pierwsza linia\n2. Druga linia', lines, 42);
+  assert.equal(aligned.lineAlignmentPct, 100);
+
+  const mismatched = evaluateSubtitleChunkBatch('1. Pierwsza linia', lines, 42);
+  assert.equal(mismatched.lineAlignmentPct, 33);
+});
+
+test('detectStubOrEchoTranslation normalizes whitespace and casing before echo comparison', () => {
+  assert.equal(detectStubOrEchoTranslation('   ENABLE   v-sync  ', 'Enable V-Sync').isStubOrEcho, true);
+  assert.equal(detectStubOrEchoTranslation('Włącz V-Sync', 'Enable V-Sync').isStubOrEcho, false);
+});
+
+test('computeBoundingBoxIoU and computeRectOverflowPct accurately measure geometry intersections', () => {
+  const rectA = { x: 10, y: 10, w: 100, h: 50 };
+  const rectB = { x: 60, y: 10, w: 100, h: 50 };
+  assert.equal(computeRectIntersectionArea(rectA, rectA), 5000);
+  assert.equal(computeRectIntersectionArea(rectA, rectB), 2500);
+  assert.equal(computeRectIntersectionArea(rectA, { x: 200, y: 200, w: 10, h: 10 }), 0);
+
+  assert.equal(computeBoundingBoxIoU(rectA, rectA), 100);
+  assert.equal(computeBoundingBoxIoU(rectA, { x: 200, y: 200, w: 10, h: 10 }), 0);
+  assert.equal(computeBoundingBoxIoU(rectA, rectB), 33.33);
+
+  assert.equal(computeRectOverflowPct({ x: 20, y: 20, w: 50, h: 20 }, rectA), 0);
+  assert.equal(computeRectOverflowPct(rectB, rectA), 50);
+  assert.equal(computeRectOverflowPct({ x: 0, y: 0, w: 0, h: 10 }, rectA), 0);
+});
+
+test('computeLineAlignmentPct and computeHybridStageSpeedScore cover threshold branches', () => {
+  assert.equal(computeLineAlignmentPct(0, 0, false), 100);
+  assert.equal(computeLineAlignmentPct(3, 5, true), 100);
+  assert.equal(computeLineAlignmentPct(1, 2, false), 33);
+  assert.equal(computeLineAlignmentPct(1, 5, false, 60), 12);
+
+  assert.equal(computeHybridStageSpeedScore(250), 98);
+  assert.equal(computeHybridStageSpeedScore(600), 85);
+  assert.equal(computeHybridStageSpeedScore(1500), 61);
+  assert.equal(computeHybridStageSpeedScore(10000), 35);
 });
 
 

@@ -1,6 +1,10 @@
 import type { Rect } from '../types/index.ts';
 import { escapeRegExp } from '../utils/textFormat.ts';
-import { levenshteinDistance } from './benchmark/pureMetrics.ts';
+import {
+  computeCer,
+  computeRectIntersectionArea,
+  normalizeCompareText,
+} from './benchmark/pureMetrics.ts';
 
 export interface OcrLineLike {
   text: string;
@@ -147,12 +151,35 @@ export function computeLatencyBreakdown(
   };
 }
 
-function rectIntersectionArea(a: Rect, b: Rect): number {
-  const x1 = Math.max(a.x, b.x);
-  const y1 = Math.max(a.y, b.y);
-  const x2 = Math.min(a.x + a.w, b.x + b.w);
-  const y2 = Math.min(a.y + a.h, b.y + b.h);
-  return Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+/**
+ * Computes line-count alignment percentage (0..100) for numbered subtitle/dialogue
+ * or HUD batch responses when exact 1:1 count alignment fails.
+ */
+export function computeLineAlignmentPct(
+  parsedCount: number,
+  expectedCount: number,
+  aligned: boolean,
+  mismatchScale = 65
+): number {
+  if (expectedCount === 0 || aligned) return 100;
+  return Math.max(
+    0,
+    Math.round(
+      (1 - Math.abs(parsedCount - expectedCount) / Math.max(1, expectedCount)) * mismatchScale
+    )
+  );
+}
+
+/**
+ * Scores total warm OCR stage latency (0..100, clamped >= 35) for 2-stage
+ * hybrid vs single-stage comparison benchmarks.
+ */
+export function computeHybridStageSpeedScore(durationMs: number): number {
+  if (durationMs <= 300) return 98;
+  if (durationMs <= 900) {
+    return Math.round(95 - ((durationMs - 300) / 600) * 20);
+  }
+  return Math.max(35, Math.round(75 - ((durationMs - 900) / 1500) * 35));
 }
 
 /**
@@ -363,7 +390,7 @@ export function matchOcrLinesToBlocks(
         w: blk.tightBounds.w + 12,
         h: blk.tightBounds.h + 12,
       };
-      const inter = rectIntersectionArea(lineRect, expandedTight);
+      const inter = computeRectIntersectionArea(lineRect, expandedTight);
       const overlapLineRatio = inter / Math.max(1, lineArea);
       const overlapBlockRatio = inter / Math.max(1, blk.tightBounds.w * blk.tightBounds.h);
       const centerInside =
@@ -657,17 +684,11 @@ export function evaluateSubtitleChunkBatch(
   const parsed = parseSubtitleChunkResponse(rawResponse, expectedCount);
   const parsedCount = parsed.lines.length;
 
-  const lineAlignmentPct =
-    expectedCount === 0
-      ? 100
-      : parsed.aligned
-        ? 100
-        : Math.max(
-            0,
-            Math.round(
-              (1 - Math.abs(parsedCount - expectedCount) / Math.max(1, expectedCount)) * 65
-            )
-          );
+  const lineAlignmentPct = computeLineAlignmentPct(
+    parsedCount,
+    expectedCount,
+    parsed.aligned
+  );
 
   let totalTags = 0;
   let keptTags = 0;
@@ -1256,28 +1277,20 @@ export function evaluateHybridCropMetrics(params: {
   let accSum = 0;
   for (const c of params.crops) {
     if (!c.success || !c.recognizedText.trim()) continue;
-    const normRec = c.recognizedText.trim().toLowerCase().replace(/\s+/g, ' ');
-    const normRef = c.referenceText.trim().toLowerCase().replace(/\s+/g, ' ');
+    const normRec = normalizeCompareText(c.recognizedText);
+    const normRef = normalizeCompareText(c.referenceText);
+    if (!normRef) continue;
     if (normRec === normRef) {
       accSum += 100;
     } else {
-      const a = Array.from(normRec);
-      const b = Array.from(normRef);
-      if (b.length === 0) continue;
-      const dist = levenshteinDistance(a, b);
-      const cerPct = Math.min(100, (dist / b.length) * 100);
+      const cerPct = computeCer(normRec, normRef);
       accSum += Math.max(0, 100 - cerPct);
     }
   }
 
   const croppedTextAccuracyPct = Math.round(accSum / total);
   const coveragePct = Math.round((okCrops.length / total) * 100);
-  const speedScore =
-    totalWarmMs <= 300
-      ? 98
-      : totalWarmMs <= 900
-        ? Math.round(95 - ((totalWarmMs - 300) / 600) * 20)
-        : Math.max(35, Math.round(75 - ((totalWarmMs - 900) / 1500) * 35));
+  const speedScore = computeHybridStageSpeedScore(totalWarmMs);
 
   const hybridScore = Math.max(
     0,
@@ -1367,8 +1380,8 @@ export function detectStubOrEchoTranslation(
     };
   }
 
-  const normHyp = hyp.toLowerCase().replace(/\s+/g, ' ');
-  const normSrc = src.toLowerCase().replace(/\s+/g, ' ');
+  const normHyp = normalizeCompareText(hyp);
+  const normSrc = normalizeCompareText(src);
   const sameLang =
     Boolean(sourceLang && targetLang && sourceLang.toLowerCase() === targetLang.toLowerCase());
 

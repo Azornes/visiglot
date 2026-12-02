@@ -525,3 +525,56 @@ test('Pixel inpainting evaluator tags referenceMode as true_clean_bg vs perimete
   assert.equal(estRes.referenceMode, 'perimeter_estimate');
 });
 
+test('parseLlmJudgeResponse and parsePairwiseLlmJudgeResponse handle fences, raw braces, empty, and malformed inputs', () => {
+  const fenced = parseLlmJudgeResponse(
+    '```json\n{"fidelity":5,"naturalness":4,"criticalErrors":[],"verdict":"OK"}\n```',
+    { sampleId: 's1', engineId: 'DeepL', judgeModel: 'gpt-4o-mini' }
+  );
+  assert.equal(fenced.fidelityScore, 5);
+  assert.equal(fenced.naturalnessScore, 4);
+  assert.equal(fenced.verdict, 'OK');
+
+  const wrapped = parseLlmJudgeResponse(
+    'Here is my assessment: {"fidelity":4,"naturalness":4,"verdict":"Solid"} Done.',
+    { sampleId: 's1', engineId: 'DeepL', judgeModel: 'gpt-4o-mini' }
+  );
+  assert.equal(wrapped.fidelityScore, 4);
+
+  assert.throws(
+    () => parseLlmJudgeResponse('   ', { sampleId: 's1', engineId: 'DeepL', judgeModel: 'm' }),
+    /Pusta odpowiedź z modelu LLM-as-a-Judge/
+  );
+  assert.throws(
+    () => parseLlmJudgeResponse('not valid json', { sampleId: 's1', engineId: 'DeepL', judgeModel: 'm' }),
+    /Nie udało się sparsować odpowiedzi JSON sędziego LLM/
+  );
+
+  const pairWrapped = parsePairwiseLlmJudgeResponse('Analysis: {"winner":"candidate_b","reason":"Clearer"}');
+  assert.equal(pairWrapped.winner, 'b');
+  assert.equal(pairWrapped.reason, 'Clearer');
+
+  assert.throws(
+    () => parsePairwiseLlmJudgeResponse(''),
+    /Pusta odpowiedź z modelu LLM w ocenie ślepej pary A\/B/
+  );
+  assert.throws(
+    () => parsePairwiseLlmJudgeResponse('{broken'),
+    /Nie udało się sparsować odpowiedzi JSON ślepego sędziego A\/B/
+  );
+});
+
+test('evaluateContextualDialoguePack scales lineAlignmentPct by 60 on mismatched turn counts', () => {
+  const pack = CONTEXTUAL_DIALOGUE_PACKS[0];
+  const evalRes = evaluateContextualDialoguePack({
+    pack,
+    translatorId: 'DeepL',
+    rawResponse: '1. Tylko jedna linia',
+    durationMs: 120,
+  });
+  const expectedPct = Math.max(
+    0,
+    Math.round((1 - Math.abs(1 - pack.turns.length) / Math.max(1, pack.turns.length)) * 60)
+  );
+  assert.equal(evalRes.lineAlignmentPct, expectedPct);
+});
+
