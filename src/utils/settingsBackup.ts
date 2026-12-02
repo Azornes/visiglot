@@ -70,6 +70,20 @@ function deepClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+type SecretSectionKey = 'ocr' | 'translation' | 'llm' | 'speech' | 'tts';
+
+const SECRET_FIELD_PATHS: ReadonlyArray<readonly [SecretSectionKey, string]> = [
+  ['ocr', 'baidu_api_key'],
+  ['ocr', 'baidu_secret_key'],
+  ['translation', 'deepl_api_key'],
+  ['translation', 'openai_api_key'],
+  ['llm', 'api_key'],
+  ['speech', 'groq_api_key'],
+  ['speech', 'openai_api_key'],
+  ['tts', 'openai_api_key'],
+  ['tts', 'gemini_api_key'],
+];
+
 /**
  * Strips API keys, secrets, and tokens from an AppSettings object so profiles
  * can be safely shared or moved between machines without leaking credentials.
@@ -90,15 +104,9 @@ export function redactSettingsSecrets(settings: AppSettings): {
     }
   };
 
-  clearIfNonEmpty(sanitized.ocr as unknown as Record<string, unknown>, 'baidu_api_key');
-  clearIfNonEmpty(sanitized.ocr as unknown as Record<string, unknown>, 'baidu_secret_key');
-  clearIfNonEmpty(sanitized.translation as unknown as Record<string, unknown>, 'deepl_api_key');
-  clearIfNonEmpty(sanitized.translation as unknown as Record<string, unknown>, 'openai_api_key');
-  clearIfNonEmpty(sanitized.llm as unknown as Record<string, unknown>, 'api_key');
-  clearIfNonEmpty(sanitized.speech as unknown as Record<string, unknown>, 'groq_api_key');
-  clearIfNonEmpty(sanitized.speech as unknown as Record<string, unknown>, 'openai_api_key');
-  clearIfNonEmpty(sanitized.tts as unknown as Record<string, unknown>, 'openai_api_key');
-  clearIfNonEmpty(sanitized.tts as unknown as Record<string, unknown>, 'gemini_api_key');
+  for (const [section, field] of SECRET_FIELD_PATHS) {
+    clearIfNonEmpty(sanitized[section] as unknown as Record<string, unknown>, field);
+  }
 
   if (sanitized.llm && isPlainObject(sanitized.llm.providers)) {
     for (const providerKey of Object.keys(sanitized.llm.providers)) {
@@ -464,19 +472,9 @@ export function parseAndMergeSettingsBackup(
   }
 
   if (preserveSecrets) {
-    const pairs: Array<[Record<string, unknown>, Record<string, unknown> | undefined, string]> = [
-      [merged.ocr as unknown as Record<string, unknown>, currentSettings.ocr as unknown as Record<string, unknown>, 'baidu_api_key'],
-      [merged.ocr as unknown as Record<string, unknown>, currentSettings.ocr as unknown as Record<string, unknown>, 'baidu_secret_key'],
-      [merged.translation as unknown as Record<string, unknown>, currentSettings.translation as unknown as Record<string, unknown>, 'deepl_api_key'],
-      [merged.translation as unknown as Record<string, unknown>, currentSettings.translation as unknown as Record<string, unknown>, 'openai_api_key'],
-      [merged.llm as unknown as Record<string, unknown>, currentSettings.llm as unknown as Record<string, unknown>, 'api_key'],
-      [merged.speech as unknown as Record<string, unknown>, currentSettings.speech as unknown as Record<string, unknown>, 'groq_api_key'],
-      [merged.speech as unknown as Record<string, unknown>, currentSettings.speech as unknown as Record<string, unknown>, 'openai_api_key'],
-      [merged.tts as unknown as Record<string, unknown>, currentSettings.tts as unknown as Record<string, unknown>, 'openai_api_key'],
-      [merged.tts as unknown as Record<string, unknown>, currentSettings.tts as unknown as Record<string, unknown>, 'gemini_api_key'],
-    ];
-
-    for (const [target, existing, key] of pairs) {
+    for (const [section, key] of SECRET_FIELD_PATHS) {
+      const target = merged[section] as unknown as Record<string, unknown>;
+      const existing = currentSettings[section] as unknown as Record<string, unknown> | undefined;
       if (restoreSecretIfEmpty(target, existing, key)) {
         preservedSecretsCount += 1;
       }

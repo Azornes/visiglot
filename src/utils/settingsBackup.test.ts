@@ -315,3 +315,17 @@ test('parseAndMergeSettingsBackup remains 100% backwards-compatible with v1 back
   assert.equal(restored.history, undefined);
 });
 
+test('redactSettingsSecrets and parseAndMergeSettingsBackup cover all 9 core secret fields including tts.gemini_api_key', () => {
+  const local = makeSampleSettings();
+  (local.tts as unknown as Record<string, unknown>).gemini_api_key = 'gm-tts-secret-key';
+
+  const { sanitized, redactedCount } = redactSettingsSecrets(local);
+  assert.equal((sanitized.tts as unknown as Record<string, unknown>).gemini_api_key, '');
+  assert.equal(redactedCount, 12);
+
+  const exported = serializeSettingsBackup(local, { includeSecrets: false });
+  const restored = parseAndMergeSettingsBackup(exported.json, local);
+  assert.equal(restored.preservedSecretsCount, 12);
+  assert.equal((restored.settings.tts as unknown as Record<string, unknown>).gemini_api_key, 'gm-tts-secret-key');
+});
+

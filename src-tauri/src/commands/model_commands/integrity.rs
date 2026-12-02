@@ -83,11 +83,7 @@ pub fn verify_and_commit_part(
     expected_sha256: Option<&str>,
 ) -> Result<String, String> {
     let digest = verify_file_sha256(part_path, expected_sha256)?;
-    if final_target.exists() {
-        let _ = fs::remove_file(final_target);
-    }
-    fs::rename(part_path, final_target)
-        .map_err(|e| format!("Failed to commit verified model file: {}", e))?;
+    crate::runtime_utils::replace_file_atomically(part_path, final_target)?;
     Ok(digest)
 }
 
@@ -136,5 +132,27 @@ mod tests {
     fn resolves_part_path_preserving_extension() {
         let p = resolve_part_path(Path::new("models/piper/pl_PL-gosia-medium.onnx"));
         assert_eq!(p, PathBuf::from("models/piper/pl_PL-gosia-medium.onnx.part"));
+    }
+
+    #[test]
+    fn verify_and_commit_part_overwrites_existing_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let part_path = dir.path().join("weights.onnx.part");
+        let final_path = dir.path().join("weights.onnx");
+        fs::write(&final_path, b"stale").unwrap();
+        fs::write(&part_path, b"abc").unwrap();
+
+        let digest = verify_and_commit_part(
+            &part_path,
+            &final_path,
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        )
+        .unwrap();
+        assert_eq!(
+            digest,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert!(!part_path.exists());
+        assert_eq!(fs::read(&final_path).unwrap(), b"abc");
     }
 }

@@ -155,12 +155,7 @@ pub(crate) async fn commit_part_file_async(
     part_path: &Path,
     final_path: &Path,
 ) -> Result<(), String> {
-    if final_path.exists() {
-        let _ = tokio::fs::remove_file(final_path).await;
-    }
-    tokio::fs::rename(part_path, final_path)
-        .await
-        .map_err(|e| format!("Failed to finalize {}: {e}", final_path.display()))
+    crate::runtime_utils::replace_file_atomically_async(part_path, final_path).await
 }
 
 pub(crate) async fn stream_response_to_part_and_commit<F>(
@@ -283,6 +278,23 @@ mod tests {
             })
         ));
         assert_eq!(std::fs::read(&part_path).unwrap(), b"only-ten!!");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn commit_part_file_async_overwrites_existing_target() {
+        let dir = std::env::temp_dir().join(format!("visiglot_commit_part_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part_path = dir.join("model.bin.part");
+        let final_path = dir.join("model.bin");
+
+        std::fs::write(&final_path, b"old-bytes").unwrap();
+        std::fs::write(&part_path, b"new-bytes").unwrap();
+
+        commit_part_file_async(&part_path, &final_path).await.unwrap();
+        assert!(!part_path.exists());
+        assert_eq!(std::fs::read(&final_path).unwrap(), b"new-bytes");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

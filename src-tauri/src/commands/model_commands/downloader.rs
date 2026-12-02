@@ -230,16 +230,8 @@ async fn download_from_single_url(
         }
 
         if remote_total == Some(existing_size) {
-            if target_path.exists() {
-                let _ = std::fs::remove_file(target_path);
-            }
-            std::fs::rename(&tmp_path, target_path).map_err(|e| {
-                DownloadAttemptError::FatalForUrl(format!(
-                    "Błąd zapisu docelowego pliku {}: {}",
-                    target_path.display(),
-                    e
-                ))
-            })?;
+            crate::runtime_utils::replace_file_atomically(&tmp_path, target_path)
+                .map_err(DownloadAttemptError::FatalForUrl)?;
             emit_progress(meta, file_name, existing_size, existing_size, 100.0, "downloading", None);
             return Ok(existing_size);
         }

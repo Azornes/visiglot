@@ -50,6 +50,33 @@ pub(crate) fn unix_timestamp_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Atomically replaces `dst` with `src`, removing any existing `dst` first on Windows.
+pub(crate) fn replace_file_atomically(
+    src: &std::path::Path,
+    dst: &std::path::Path,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if dst.exists() {
+        let _ = std::fs::remove_file(dst);
+    }
+    std::fs::rename(src, dst)
+        .map_err(|e| format!("Failed finalizing {}: {e}", dst.display()))
+}
+
+/// Async counterpart to `replace_file_atomically` for streaming downloads.
+pub(crate) async fn replace_file_atomically_async(
+    src: &std::path::Path,
+    dst: &std::path::Path,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if dst.exists() {
+        let _ = tokio::fs::remove_file(dst).await;
+    }
+    tokio::fs::rename(src, dst)
+        .await
+        .map_err(|e| format!("Failed finalizing {}: {e}", dst.display()))
+}
+
 /// Atomically writes `bytes` to `path` via a sibling `.tmp` file (removing any existing
 /// target first on Windows so `rename` succeeds reliably).
 pub(crate) fn atomic_write_bytes(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
@@ -67,13 +94,7 @@ pub(crate) fn atomic_write_bytes(path: &std::path::Path, bytes: &[u8]) -> Result
     let tmp_path = path.with_extension(format!("{ext}.tmp"));
     std::fs::write(&tmp_path, bytes)
         .map_err(|e| format!("Failed writing temp file {}: {e}", tmp_path.display()))?;
-    #[cfg(target_os = "windows")]
-    if path.exists() {
-        let _ = std::fs::remove_file(path);
-    }
-    std::fs::rename(&tmp_path, path)
-        .map_err(|e| format!("Failed finalizing {}: {e}", path.display()))?;
-    Ok(())
+    replace_file_atomically(&tmp_path, path)
 }
 
 #[cfg(test)]
@@ -112,6 +133,25 @@ mod tests {
 
         super::atomic_write_bytes(&target, br#"{"v":2}"#).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), br#"{"v":2}"#);
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn replace_file_atomically_async_overwrites_existing_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "visiglot_atomic_async_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("incoming.part");
+        let dst = dir.join("final.dat");
+        std::fs::write(&dst, b"old").unwrap();
+        std::fs::write(&src, b"new").unwrap();
+
+        super::replace_file_atomically_async(&src, &dst).await.unwrap();
+        assert!(!src.exists());
+        assert_eq!(std::fs::read(&dst).unwrap(), b"new");
 
         let _ = std::fs::remove_dir_all(dir);
     }
