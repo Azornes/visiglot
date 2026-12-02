@@ -13,7 +13,6 @@ use rapidocr_core::{
 };
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
 
 #[derive(Default, Deserialize, Clone)]
 struct RapidOcrConfig {
@@ -25,18 +24,14 @@ struct RapidOcrConfig {
     device: String,
 }
 
-struct RapidEngineHolder {
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RapidCacheKey {
     model_set: String,
     device: String,
     models_dir: PathBuf,
-    engine: RapidOcr,
 }
 
-static ENGINE_HOLDER: OnceLock<Mutex<Option<RapidEngineHolder>>> = OnceLock::new();
-
-fn get_engine_mutex() -> &'static Mutex<Option<RapidEngineHolder>> {
-    ENGINE_HOLDER.get_or_init(|| Mutex::new(None))
-}
+static ENGINE_SLOT: CachedEngineSlot<RapidCacheKey, RapidOcr> = CachedEngineSlot::new();
 
 pub struct RapidOcrPlugin {
     config: RapidOcrConfig,
@@ -129,65 +124,34 @@ impl OcrEngine for RapidOcrPlugin {
             return ROk(RString::from(""));
         }
 
-        let mut lock = match get_engine_mutex().lock() {
-            Ok(l) => l,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string()))),
-        };
-
         let models_dir = self.resolve_models_dir();
         let set_name = if self.config.model_set.trim().is_empty() {
             "ppocrv6-small"
         } else {
             self.config.model_set.trim()
         };
-        let device = self.config.device.trim().to_lowercase();
-
-        let needs_reload = match lock.as_ref() {
-            Some(h) => h.model_set != set_name || h.device != device || h.models_dir != models_dir,
-            None => true,
+        let cache_key = RapidCacheKey {
+            model_set: set_name.to_string(),
+            device: self.config.device.trim().to_lowercase(),
+            models_dir,
         };
 
-        if needs_reload {
-            match self.build_engine() {
-                Ok(engine) => *lock = Some(RapidEngineHolder {
-                    model_set: set_name.to_string(),
-                    device,
-                    models_dir,
+        match ENGINE_SLOT.with_or_init(
+            cache_key,
+            |_| self.build_engine(),
+            |engine| {
+                run_rapidocr_structured(
                     engine,
-                }),
-                Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
-            }
+                    rgba_ptr.as_slice(),
+                    width,
+                    height,
+                    "Błąd inferencji RapidOCR",
+                )
+            },
+        ) {
+            Ok(result_json) => ROk(RString::from(result_json)),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(err))),
         }
-
-        let engine = &mut lock.as_mut().unwrap().engine;
-
-        // Konwersja bufora RGBA do RgbImage w pamięci RAM (zero zapisu na dysk!)
-        let rgb_vec = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
-            Ok(v) => v,
-            Err(err) => return RResult::RErr(RBoxError::new(std::io::Error::other(err))),
-        };
-
-        let rgb_img = match image::RgbImage::from_raw(width, height, rgb_vec) {
-            Some(img) => img,
-            None => {
-                return RResult::RErr(RBoxError::new(std::io::Error::other("Niepoprawny bufor obrazu RGB")));
-            }
-        };
-
-        let output = match engine.run_image(&rgb_img) {
-            Ok(out) => out,
-            Err(err) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::other(format!("Błąd inferencji RapidOCR: {}", err))));
-            }
-        };
-
-        let result_json = build_ocr_structured_json_from_quads(
-            output
-                .lines
-                .iter()
-                .map(|l| (l.text.as_str(), l.bbox.points.as_slice())),
-        );
-        ROk(RString::from(result_json))
     }
 }
 
@@ -240,8 +204,8 @@ mod tests {
     #[test]
     fn test_rapid_ocr_recognize_empty() {
         let plugin = RapidOcrPlugin::new();
-        let res = plugin.recognize(RSlice::from_slice(&[]), 0, 0);
-        assert!(matches!(res, ROk(_)));
+        let res = plugin.recognize(RSlice::from_slice(&[]), 0, 0).unwrap();
+        assert_eq!(res.as_str(), "");
     }
 
     #[test]
