@@ -1,4 +1,4 @@
-import type { AppSettings, LlmProviderProfile, LlmSettings, TtsSettings } from '../types';
+import type { AppSettings, LlmProviderProfile, LlmSettings, OcrSettings, TtsSettings } from '../types';
 
 export const DEFAULT_LLM_SETTINGS: Readonly<LlmSettings> = {
   api_url: 'https://api.openai.com/v1',
@@ -690,5 +690,66 @@ export function createInitialSettingsWithCachedUi(
   return {
     ...defaults,
     ui: mergedUi,
+  };
+}
+
+const OCR_BOOLEAN_FLAG_ENTRIES: ReadonlyArray<readonly [keyof OcrSettings, string]> = [
+  ['windows_local', 'windows_ocr'],
+  ['one_ocr', 'one_ocr'],
+  ['google_free', 'google_free'],
+  ['tesseract', 'tesseract'],
+  ['rapid_ocr', 'rapid_ocr'],
+  ['mirage_ocr', 'mirage_ocr'],
+  ['pp_ocrv6', 'pp_ocrv6'],
+  ['pp_doclayout', 'pp_doclayout'],
+  ['baidu', 'baidu'],
+  ['capture2text', 'capture2text'],
+];
+
+function normalizeOcrFlagMatchId(id: string): string {
+  const trimmed = id.trim();
+  if (trimmed.startsWith('pp_ocrv6:') || trimmed.startsWith('ppocrv6:')) return 'pp_ocrv6';
+  if (trimmed === 'google_vision_free') return 'google_free';
+  if (trimmed === 'windows_local') return 'windows_ocr';
+  return trimmed;
+}
+
+function buildOcrBooleanFlags(enabledIds: readonly string[]): Partial<OcrSettings> {
+  const activeSet = new Set(enabledIds.map(normalizeOcrFlagMatchId));
+  const flags: Record<string, boolean> = {};
+  for (const [field, engineId] of OCR_BOOLEAN_FLAG_ENTRIES) {
+    flags[field] = activeSet.has(engineId);
+  }
+  return flags as Partial<OcrSettings>;
+}
+
+/**
+ * Returns an updated `OcrSettings` snapshot with `active_engine` and all
+ * engine boolean flags synchronized for single-engine OCR mode.
+ */
+export function syncOcrSettingsForSingleEngine(
+  ocr: OcrSettings,
+  engineId: string
+): OcrSettings {
+  return {
+    ...ocr,
+    active_engine: engineId,
+    ...buildOcrBooleanFlags([engineId]),
+  };
+}
+
+/**
+ * Returns an updated `OcrSettings` snapshot with `selected_multi_engines` and
+ * all engine boolean flags synchronized for multi-engine OCR mode.
+ */
+export function syncOcrSettingsForMultiEngines(
+  ocr: OcrSettings,
+  selectedIds: readonly string[]
+): OcrSettings {
+  const selected_multi_engines = [...selectedIds];
+  return {
+    ...ocr,
+    selected_multi_engines,
+    ...buildOcrBooleanFlags(selected_multi_engines),
   };
 }

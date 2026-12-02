@@ -14,6 +14,7 @@ function makeSettings(): AppSettings {
     ocr: {
       active_engine: 'windows_ocr',
       windows_local: true,
+      one_ocr: true,
       google_free: false,
       tesseract: false,
       rapid_ocr: false,
@@ -67,8 +68,28 @@ test('applyOcrBenchmarkSelection activates target OCR flag and clears others imm
   assert.equal(next.ocr.pp_ocrv6_tier, 'medium');
   assert.equal(next.ocr.pp_ocrv6, true);
   assert.equal(next.ocr.windows_local, false);
+  assert.equal(next.ocr.one_ocr, false);
   assert.equal(next.ocr.rapid_ocr, false);
   assert.equal(next.ocr.google_free, false);
+  assert.equal(next.ocr.tesseract, false);
+  assert.equal(next.ocr.mirage_ocr, false);
+  assert.equal(next.ocr.pp_doclayout, false);
+  assert.equal(next.ocr.baidu, false);
+  assert.equal(next.ocr.capture2text, false);
+});
+
+test('applyOcrBenchmarkSelection activates pp_doclayout and clears all other OCR flags', () => {
+  const initial = makeSettings();
+  initial.ocr.tesseract = true;
+  initial.ocr.baidu = true;
+  const next = applyOcrBenchmarkSelection(initial, 'pp_doclayout');
+
+  assert.equal(next.ocr.active_engine, 'pp_doclayout');
+  assert.equal(next.ocr.pp_doclayout, true);
+  assert.equal(next.ocr.windows_local, false);
+  assert.equal(next.ocr.tesseract, false);
+  assert.equal(next.ocr.baidu, false);
+  assert.equal(next.ocr.pp_ocrv6, false);
 });
 
 test('applyComboBenchmarkSelection updates both OCR engine and translator provider', () => {

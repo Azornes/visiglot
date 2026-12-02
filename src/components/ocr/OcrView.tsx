@@ -50,6 +50,10 @@ import { soundEffects } from '../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../common/SearchableSelect';
 import { getLanguageDisplayName, loadLanguagePresets, type LanguagePreset } from '../../utils/languages';
 import { applyGlossaryPostProcess, type QuickGlossaryDraft } from '../../utils/glossary';
+import {
+  syncOcrSettingsForMultiEngines,
+  syncOcrSettingsForSingleEngine,
+} from '../../utils/settings';
 import { getOcrDisplayName, buildTranslationSelectGroups, buildOcrSelectGroups, canonicalizeOcrId } from '../../utils/engineCategories';
 import {
   getOcrModelConfig,
@@ -434,18 +438,7 @@ export const OcrView = memo(({
 
         onUpdateSettings({
           ...settings,
-          ocr: {
-            ...settings.ocr,
-            selected_multi_engines: updated,
-            windows_local: updated.includes('windows_ocr'),
-            one_ocr: updated.includes('one_ocr'),
-            google_free: updated.includes('google_free'),
-            tesseract: updated.includes('tesseract'),
-            rapid_ocr: updated.includes('rapid_ocr'),
-            mirage_ocr: updated.includes('mirage_ocr'),
-            baidu: updated.includes('baidu'),
-            capture2text: updated.includes('capture2text'),
-          },
+          ocr: syncOcrSettingsForMultiEngines(settings.ocr, updated),
         });
         return updated;
       });
@@ -472,20 +465,7 @@ export const OcrView = memo(({
       const canonical = canonicalizeOcrId(engineId);
       onUpdateSettings({
         ...settings,
-        ocr: {
-          ...settings.ocr,
-          active_engine: canonical,
-          windows_local: canonical === 'windows_ocr',
-          one_ocr: canonical === 'one_ocr',
-          google_free: canonical === 'google_free',
-          tesseract: canonical === 'tesseract',
-          rapid_ocr: canonical === 'rapid_ocr',
-          mirage_ocr: canonical === 'mirage_ocr',
-          pp_ocrv6: canonical === 'pp_ocrv6',
-          pp_doclayout: canonical === 'pp_doclayout',
-          baidu: canonical === 'baidu',
-          capture2text: canonical === 'capture2text',
-        },
+        ocr: syncOcrSettingsForSingleEngine(settings.ocr, canonical),
       });
     },
     [settings, onUpdateSettings]
