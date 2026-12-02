@@ -647,6 +647,7 @@ pub fn run() {
             commands::open_google_captcha_resolver,
             commands::close_google_captcha_resolver,
             commands::test_llm_connection,
+            commands::evaluate_llm_judge,
             commands::fetch_llm_models,
             commands::launch_grok_web,
             commands::get_grok_web_status,

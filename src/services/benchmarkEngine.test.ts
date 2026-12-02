@@ -930,6 +930,13 @@ test('getTranslatorBenchmarkById resolves legacy aliases and prefixed plugin IDs
   assert.equal(getTranslatorBenchmarkById('custom_llm').id, 'CustomLLM');
   assert.equal(getTranslatorBenchmarkById('custom_llm_translator').id, 'CustomLLM');
   assert.equal(getTranslatorBenchmarkById('opus_mt_translator').id, 'opus_mt');
+  assert.equal(getTranslatorBenchmarkById('Grok').id, 'Grok');
+  assert.equal(getTranslatorBenchmarkById('GrokWeb').id, 'GrokWeb');
+  assert.equal(getTranslatorBenchmarkById('grok_translator').id, 'Grok');
+  assert.equal(getTranslatorBenchmarkById('grok').id, 'Grok');
+  assert.equal(getTranslatorBenchmarkById('deepl').id, 'DeepL');
+  assert.equal(getTranslatorBenchmarkById('googlefree').id, 'GoogleFree');
+  assert.equal(getTranslatorBenchmarkById('opus').id, 'opus_mt');
 });
 
 
