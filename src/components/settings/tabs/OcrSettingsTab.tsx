@@ -8,7 +8,7 @@ import type {
   TextCleanSettings,
 } from '../../../types';
 import { useTranslation } from '../../../i18n';
-import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { SettingRow, SettingSection, Switch } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { canonicalizeOcrId } from '../../../utils/engineCategories';
 import {
@@ -16,7 +16,7 @@ import {
   resolvePluginModelState,
 } from '../../../utils/pluginSchemas';
 import { OcrTestSection } from '../EngineTestSections';
-import { PluginShortcutRow } from '../PluginShortcutRow';
+import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import {
   resolveActiveEngineCardArgs,
@@ -202,123 +202,106 @@ export const OcrSettingsTab: React.FC<OcrSettingsTabProps> = ({
         );
       })()}
 
-      <CollapsibleCard
+      <DedicatedPluginsSection
         title={t('settings.ocrDedicatedPluginsSection')}
-        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
-        isCollapsed={!pluginsOpen}
-        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
-        bodyClassName="!p-0"
-      >
-        {!formData.disabled_plugins?.includes('one_ocr') && (
-          <PluginShortcutRow
-            label="Windows OneOCR (Snipping Tool / Photos AI)"
-            description={t('settings.ocrPluginOneOcrDesc')}
-            badgeLabel="Windows 11 AI"
-            badgeTone="info"
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Windows OneOCR' })}
-            onClick={() => onNavigateToPluginSettings('one_ocr')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('tesseract_ocr') && (
-          <PluginShortcutRow
-            label="Tesseract OCR"
-            description={t('settings.ocrPluginTesseractDesc')}
-            badgeLabel={
-              modelStatuses['tesseract_ocr:tesseract']?.installed
-                ? t('settings.badgeConfigured')
-                : t('settings.badgeRequiresPath')
-            }
-            badgeTone={modelStatuses['tesseract_ocr:tesseract']?.installed ? 'success' : 'warning'}
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Tesseract OCR' })}
-            onClick={() => onNavigateToPluginSettings('tesseract_ocr')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('capture2text_ocr') && (
-          <PluginShortcutRow
-            label="Capture2Text CLI"
-            description={t('settings.ocrPluginCapture2TextDesc')}
-            badgeLabel={
-              modelStatuses['capture2text_ocr:capture2text']?.installed
-                ? t('settings.badgeConfigured')
-                : t('settings.badgeRequiresPath')
-            }
-            badgeTone={
-              modelStatuses['capture2text_ocr:capture2text']?.installed ? 'success' : 'warning'
-            }
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Capture2Text' })}
-            onClick={() => onNavigateToPluginSettings('capture2text_ocr')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('pp_ocrv6') && (
-          <PluginShortcutRow
-            label="PP-OCRv6 (PaddlePaddle ONNX)"
-            description={t('settings.ocrPluginPpOcrv6Desc')}
-            badgeLabel={
+        isOpen={pluginsOpen}
+        onToggle={() => setPluginsOpen((prev) => !prev)}
+        items={[
+          {
+            key: 'one_ocr',
+            visible: !formData.disabled_plugins?.includes('one_ocr'),
+            label: 'Windows OneOCR (Snipping Tool / Photos AI)',
+            description: t('settings.ocrPluginOneOcrDesc'),
+            badgeLabel: 'Windows 11 AI',
+            badgeTone: 'info',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Windows OneOCR' }),
+            onClick: () => onNavigateToPluginSettings('one_ocr'),
+          },
+          {
+            key: 'tesseract_ocr',
+            visible: !formData.disabled_plugins?.includes('tesseract_ocr'),
+            label: 'Tesseract OCR',
+            description: t('settings.ocrPluginTesseractDesc'),
+            badgeLabel: modelStatuses['tesseract_ocr:tesseract']?.installed
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresPath'),
+            badgeTone: modelStatuses['tesseract_ocr:tesseract']?.installed ? 'success' : 'warning',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Tesseract OCR' }),
+            onClick: () => onNavigateToPluginSettings('tesseract_ocr'),
+          },
+          {
+            key: 'capture2text_ocr',
+            visible: !formData.disabled_plugins?.includes('capture2text_ocr'),
+            label: 'Capture2Text CLI',
+            description: t('settings.ocrPluginCapture2TextDesc'),
+            badgeLabel: modelStatuses['capture2text_ocr:capture2text']?.installed
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresPath'),
+            badgeTone: modelStatuses['capture2text_ocr:capture2text']?.installed
+              ? 'success'
+              : 'warning',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Capture2Text' }),
+            onClick: () => onNavigateToPluginSettings('capture2text_ocr'),
+          },
+          {
+            key: 'pp_ocrv6',
+            visible: !formData.disabled_plugins?.includes('pp_ocrv6'),
+            label: 'PP-OCRv6 (PaddlePaddle ONNX)',
+            description: t('settings.ocrPluginPpOcrv6Desc'),
+            badgeLabel:
               (formData.ocr.pp_ocrv6_tier === 'base'
                 ? 'MEDIUM'
-                : formData.ocr.pp_ocrv6_tier?.toUpperCase()) || 'SMALL'
-            }
-            badgeTone="success"
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'PP-OCRv6' })}
-            onClick={() => onNavigateToPluginSettings('pp_ocrv6')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('pp_doclayout') && (
-          <PluginShortcutRow
-            label={t('settings.ocrPluginDocLayoutLabel')}
-            description={t('settings.ocrPluginDocLayoutDesc')}
-            badgeLabel="DocLayout ONNX"
-            badgeTone="purple"
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'PP-DocLayout' })}
-            onClick={() => onNavigateToPluginSettings('pp_doclayout')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('mirage_ocr') && (
-          <PluginShortcutRow
-            label="Mirage OCR (Cactus Compute VLM)"
-            description={t('settings.ocrPluginMirageDesc')}
-            badgeLabel="VLM Model"
-            badgeTone="warning"
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Mirage OCR' })}
-            onClick={() => onNavigateToPluginSettings('mirage_ocr')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('baidu_ocr') && (
-          <PluginShortcutRow
-            label="Baidu AIP OCR"
-            description={t('settings.ocrPluginBaiduDesc')}
-            badgeLabel={
-              formData.ocr.baidu_api_key
-                ? t('settings.badgeConfigured')
-                : t('settings.badgeRequiresApiKey')
-            }
-            badgeTone={formData.ocr.baidu_api_key ? 'success' : 'warning'}
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Baidu OCR' })}
-            onClick={() => onNavigateToPluginSettings('baidu_ocr')}
-          />
-        )}
-
-        {!formData.disabled_plugins?.includes('google_vision_ocr') && (
-          <PluginShortcutRow
-            label="Google Cloud Vision OCR"
-            description={t('settings.ocrPluginGoogleVisionDesc')}
-            badgeLabel={
-              formData.ocr.google_vision_creds_path
-                ? t('settings.badgeConfigured')
-                : t('settings.badgeRequiresCredentials')
-            }
-            badgeTone={formData.ocr.google_vision_creds_path ? 'success' : 'warning'}
-            buttonTooltip={t('settings.configurePluginTooltip', { name: 'Google Cloud Vision' })}
-            onClick={() => onNavigateToPluginSettings('google_vision_ocr')}
-          />
-        )}
-      </CollapsibleCard>
+                : formData.ocr.pp_ocrv6_tier?.toUpperCase()) || 'SMALL',
+            badgeTone: 'success',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'PP-OCRv6' }),
+            onClick: () => onNavigateToPluginSettings('pp_ocrv6'),
+          },
+          {
+            key: 'pp_doclayout',
+            visible: !formData.disabled_plugins?.includes('pp_doclayout'),
+            label: t('settings.ocrPluginDocLayoutLabel'),
+            description: t('settings.ocrPluginDocLayoutDesc'),
+            badgeLabel: 'DocLayout ONNX',
+            badgeTone: 'purple',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'PP-DocLayout' }),
+            onClick: () => onNavigateToPluginSettings('pp_doclayout'),
+          },
+          {
+            key: 'mirage_ocr',
+            visible: !formData.disabled_plugins?.includes('mirage_ocr'),
+            label: 'Mirage OCR (Cactus Compute VLM)',
+            description: t('settings.ocrPluginMirageDesc'),
+            badgeLabel: 'VLM Model',
+            badgeTone: 'warning',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Mirage OCR' }),
+            onClick: () => onNavigateToPluginSettings('mirage_ocr'),
+          },
+          {
+            key: 'baidu_ocr',
+            visible: !formData.disabled_plugins?.includes('baidu_ocr'),
+            label: 'Baidu AIP OCR',
+            description: t('settings.ocrPluginBaiduDesc'),
+            badgeLabel: formData.ocr.baidu_api_key
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresApiKey'),
+            badgeTone: formData.ocr.baidu_api_key ? 'success' : 'warning',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Baidu OCR' }),
+            onClick: () => onNavigateToPluginSettings('baidu_ocr'),
+          },
+          {
+            key: 'google_vision_ocr',
+            visible: !formData.disabled_plugins?.includes('google_vision_ocr'),
+            label: 'Google Cloud Vision OCR',
+            description: t('settings.ocrPluginGoogleVisionDesc'),
+            badgeLabel: formData.ocr.google_vision_creds_path
+              ? t('settings.badgeConfigured')
+              : t('settings.badgeRequiresCredentials'),
+            badgeTone: formData.ocr.google_vision_creds_path ? 'success' : 'warning',
+            buttonTooltip: t('settings.configurePluginTooltip', { name: 'Google Cloud Vision' }),
+            onClick: () => onNavigateToPluginSettings('google_vision_ocr'),
+          },
+        ]}
+      />
       </>
       )}
 

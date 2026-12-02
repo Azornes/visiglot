@@ -4,6 +4,7 @@ import { useTranslation } from '../../../i18n';
 import type { AppSettings, NativePluginInfo } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
 import { SegmentedToggle } from '../../common/SegmentedToggle';
+import { ComputeDeviceToggle } from '../../common/ComputeDeviceToggle';
 import { buildSpeechSelectGroups } from '../../../utils/engineCategories';
 import {
   checkEdgeModelStatus,
@@ -421,21 +422,14 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
               </div>
 
               {/* Segmented CPU / GPU Toggle */}
-              <SegmentedToggle
-                value={whisperDevice}
-                className="shrink-0"
-                options={[
-                  {
-                    value: 'cpu',
-                    label: 'CPU',
-                    title: t('ocr.middleCard.cpuSimdTooltip', { defaultValue: 'Run transcription on CPU (SIMD)' }),
-                  },
-                  {
-                    value: 'gpu',
-                    label: 'GPU',
-                    title: t('ocr.middleCard.gpuAccelTooltip', { defaultValue: 'Run transcription on GPU accelerator' }),
-                  },
-                ]}
+              <ComputeDeviceToggle
+                value={whisperDevice === 'gpu' ? 'gpu' : 'cpu'}
+                cpuTitle={t('ocr.middleCard.cpuSimdTooltip', {
+                  defaultValue: 'Run transcription on CPU (SIMD)',
+                })}
+                gpuTitle={t('ocr.middleCard.gpuAccelTooltip', {
+                  defaultValue: 'Run transcription on GPU accelerator',
+                })}
                 onChange={(device) =>
                   onUpdateSettings({
                     ...settings,
@@ -505,23 +499,14 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
               </div>
 
               {/* Segmented CPU / GPU Toggle */}
-              <SegmentedToggle
-                value={whisperDevice}
-                className="shrink-0"
-                options={[
-                  {
-                    value: 'cpu',
-                    label: 'CPU',
-                    title: t('ocr.middleCard.cpuTooltip', { defaultValue: 'Run transcription on CPU' }),
-                  },
-                  {
-                    value: 'gpu',
-                    label: 'GPU',
-                    title: t('ocr.middleCard.gpuCudaTooltip', {
-                      defaultValue: 'Run transcription with GPU acceleration (CUDA / DirectML)',
-                    }),
-                  },
-                ]}
+              <ComputeDeviceToggle
+                value={whisperDevice === 'gpu' ? 'gpu' : 'cpu'}
+                cpuTitle={t('ocr.middleCard.cpuTooltip', {
+                  defaultValue: 'Run transcription on CPU',
+                })}
+                gpuTitle={t('ocr.middleCard.gpuCudaTooltip', {
+                  defaultValue: 'Run transcription with GPU acceleration (CUDA / DirectML)',
+                })}
                 onChange={(device) =>
                   onUpdateSettings({
                     ...settings,

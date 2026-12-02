@@ -38,7 +38,6 @@ import {
   registerDynamicExtensionMetadata,
   exportAllMeasuredBenchmarksJson,
   getMergedEmpiricalStore,
-  classifyBenchmarkError,
   assessProfileConsistency,
   evaluateHybridPipelineCombo,
   collectBrowserHardwareSnapshot,
@@ -78,6 +77,7 @@ import type { InspectorLayerMode } from './OverlayInspectorCanvas';
 import {
   buildPendingEnginesViewModel,
   computeMissingBenchmarksSummary,
+  filterAndSortBenchmarkProfiles,
   getSeriesColor,
   resolveDefaultComparedIds,
   type MissingBenchmarksSummary,
@@ -867,106 +867,42 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = React.memo(({
   // Filtered & sorted OCR or Translator list for Heatmap Matrix
   const filteredOcrList = useMemo(() => {
     void catalogRevision;
-    const q = searchQuery.trim().toLowerCase();
-    return OCR_ENGINE_BENCHMARKS.filter((e) => {
-      if (!includeSimulated && e.tested && e.isSimulated) return false;
-      if (statusFilter === 'tested' && !e.tested) return false;
-      if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
-      if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
-      if (
-        statusFilter === 'missing_config' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'missing_config')
-      )
-        return false;
-      if (
-        statusFilter === 'cloudflare_captcha' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'cloudflare_captcha')
-      )
-        return false;
-      if (
-        statusFilter === 'rate_limit' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'rate_limit')
-      )
-        return false;
-      if (
-        statusFilter === 'script_bug' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'script_bug')
-      )
-        return false;
-      if (q && !e.name.toLowerCase().includes(q) && !e.id.toLowerCase().includes(q))
-        return false;
-      return true;
-    }).sort((a, b) => {
-      // Tested engines always come before untested engines
-      if (a.tested !== b.tested) return a.tested ? -1 : 1;
-      if (!a.tested && !b.tested) return a.name.localeCompare(b.name);
-      const getVal = (item: OcrEngineBenchmarkProfile) => {
-        if (sortColumn === 'avgLatencyMs') return item.avgLatencyMs;
-        if (sortColumn === 'warmP50Ms') return item.warmP50Ms;
-        if (sortColumn === 'separationScore') return item.separationScore ?? 0;
-        if (sortColumn in item.scores) {
-          return item.scores[sortColumn as keyof OcrEngineBenchmarkProfile['scores']];
+    return filterAndSortBenchmarkProfiles(OCR_ENGINE_BENCHMARKS, {
+      statusFilter,
+      searchQuery,
+      includeSimulated,
+      sortColumn,
+      sortAsc,
+      getSortValue: (item, col) => {
+        if (col === 'avgLatencyMs') return item.avgLatencyMs;
+        if (col === 'warmP50Ms') return item.warmP50Ms;
+        if (col === 'separationScore') return item.separationScore ?? 0;
+        if (col in item.scores) {
+          return item.scores[col as keyof OcrEngineBenchmarkProfile['scores']];
         }
         return item.overallScore;
-      };
-      const diff = getVal(a) - getVal(b);
-      return sortAsc ? diff : -diff;
+      },
     });
   }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision, includeSimulated]);
 
   const filteredTranslatorList = useMemo(() => {
     void catalogRevision;
-    const q = searchQuery.trim().toLowerCase();
-    return TRANSLATOR_ENGINE_BENCHMARKS.filter((e) => {
-      if (!includeSimulated && e.tested && e.isSimulated) return false;
-      if (statusFilter === 'tested' && !e.tested) return false;
-      if (statusFilter === 'pending' && (e.tested || e.failedOnUserPc)) return false;
-      if (statusFilter === 'failed' && (!e.failedOnUserPc || e.tested)) return false;
-      if (
-        statusFilter === 'missing_config' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'missing_config')
-      )
-        return false;
-      if (
-        statusFilter === 'cloudflare_captcha' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'cloudflare_captcha')
-      )
-        return false;
-      if (
-        statusFilter === 'rate_limit' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'rate_limit')
-      )
-        return false;
-      if (
-        statusFilter === 'script_bug' &&
-        (e.tested || classifyBenchmarkError(e.pendingReason, e.failedOnUserPc).category !== 'script_bug')
-      )
-        return false;
-      if (
-        q &&
-        !e.name.toLowerCase().includes(q) &&
-        !e.id.toLowerCase().includes(q) &&
-        !e.specialization.toLowerCase().includes(q)
-      )
-        return false;
-      return true;
-    }).sort((a, b) => {
-      // Tested engines always come before untested engines
-      if (a.tested !== b.tested) return a.tested ? -1 : 1;
-      if (!a.tested && !b.tested) return a.name.localeCompare(b.name);
-      const getVal = (item: TranslatorEngineBenchmarkProfile) => {
-        if (sortColumn === 'avgLatencyMs') return item.avgLatencyMs;
-        if (sortColumn === 'warmP50Ms') return item.warmP50Ms;
-        if (sortColumn === 'supportedQualityScore') return item.supportedQualityScore;
-        if (sortColumn in item.scores) {
-          return item.scores[
-            sortColumn as keyof TranslatorEngineBenchmarkProfile['scores']
-          ];
+    return filterAndSortBenchmarkProfiles(TRANSLATOR_ENGINE_BENCHMARKS, {
+      statusFilter,
+      searchQuery,
+      includeSimulated,
+      sortColumn,
+      sortAsc,
+      getExtraSearchText: (item) => item.specialization,
+      getSortValue: (item, col) => {
+        if (col === 'avgLatencyMs') return item.avgLatencyMs;
+        if (col === 'warmP50Ms') return item.warmP50Ms;
+        if (col === 'supportedQualityScore') return item.supportedQualityScore;
+        if (col in item.scores) {
+          return item.scores[col as keyof TranslatorEngineBenchmarkProfile['scores']];
         }
         return item.overallScore;
-      };
-      const diff = getVal(a) - getVal(b);
-      return sortAsc ? diff : -diff;
+      },
     });
   }, [statusFilter, searchQuery, sortColumn, sortAsc, catalogRevision, includeSimulated]);
 

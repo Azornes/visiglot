@@ -9,7 +9,6 @@ import {
   Mic,
   Play,
   Plus,
-  Puzzle,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -22,7 +21,6 @@ import { api } from '../../../api/tauri';
 import { logger } from '../../../services/logger';
 import { useTranslation } from '../../../i18n';
 import {
-  CollapsibleCard,
   SecretInput,
   SettingRow,
   SettingSection,
@@ -37,7 +35,7 @@ import {
 } from '../../../utils/dubbingSettings';
 import type { UnifiedPluginItem } from '../settingsPluginMetadata';
 import { CudaRuntimeSettingsRows } from '../CudaRuntimeSettingsRows';
-import { PluginShortcutRow } from '../PluginShortcutRow';
+import { DedicatedPluginsSection } from '../DedicatedPluginsSection';
 import { SettingsSubTabBar } from '../SettingsSubTabBar';
 import { useCudaGpus } from '../../../hooks/useCudaGpus';
 import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample';
@@ -815,78 +813,69 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         />
       </SettingSection>
 
-      <CollapsibleCard
-        title={t('settings.ttsDedicatedPluginsSection')}
-        icon={<Puzzle size={15} className="text-[var(--accent)] shrink-0" />}
-        isCollapsed={!pluginsOpen}
-        onToggleCollapse={() => setPluginsOpen((prev) => !prev)}
-        bodyClassName="!p-0"
-      >
-        {(() => {
-          const piperInstalled = Boolean(
-            modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]
-              ?.installed
-          );
-          const pocketInstalled = Boolean(
-            modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed
-          );
-          const openaiConfigured = Boolean(
-            formData.tts.openai_api_key || formData.llm?.api_key
-          );
-          return (
-            <>
-              <PluginShortcutRow
-                label="Piper Neural TTS"
-                description={t('settings.ttsPluginPiperDesc')}
-                badgeLabel={
-                  piperInstalled ? t('settings.badgeInstalled') : t('settings.badgeRequiresModel')
-                }
-                badgeTone={piperInstalled ? 'success' : 'warning'}
-                buttonTooltip={t('settings.configurePluginTooltip', { name: 'Piper TTS' })}
-                onClick={() => onNavigateToPluginSettings('piper_tts')}
-              />
-
-              <PluginShortcutRow
-                label="Pocket TTS"
-                description={t('settings.ttsPluginPocketDesc')}
-                badgeLabel={
-                  pocketInstalled
-                    ? t('settings.badgeInstalled')
-                    : t('settings.badgeRequiresWeights')
-                }
-                badgeTone={pocketInstalled ? 'success' : 'warning'}
-                buttonTooltip={t('settings.configurePluginTooltip', { name: 'Pocket TTS' })}
-                onClick={() => onNavigateToPluginSettings('pocket_tts')}
-              />
-
-              <PluginShortcutRow
-                label={t('settings.ttsPluginCustomHttpLabel')}
-                description={t('settings.ttsPluginCustomHttpDesc')}
-                badgeLabel={formData.tts.custom_endpoint || 'Port 8880'}
-                badgeTone={formData.tts.custom_endpoint ? 'success' : 'blue'}
-                badgeClassName={
-                  formData.tts.custom_endpoint ? 'font-mono max-w-[120px] truncate' : undefined
-                }
-                buttonTooltip={t('settings.configurePluginTooltip', { name: 'Kokoro / HTTP TTS' })}
-                onClick={() => onNavigateToPluginSettings('custom_http_tts')}
-              />
-
-              <PluginShortcutRow
-                label="OpenAI Cloud TTS"
-                description={t('settings.ttsPluginOpenaiDesc')}
-                badgeLabel={
-                  openaiConfigured
-                    ? t('settings.badgeConfigured')
-                    : t('settings.badgeRequiresApiKey')
-                }
-                badgeTone={openaiConfigured ? 'success' : 'warning'}
-                buttonTooltip={t('settings.configurePluginTooltip', { name: 'OpenAI TTS' })}
-                onClick={() => onNavigateToPluginSettings('openai_tts')}
-              />
-            </>
-          );
-        })()}
-      </CollapsibleCard>
+      {(() => {
+        const piperInstalled = Boolean(
+          modelStatuses[`piper_tts:${formData.tts.piper_voice || 'pl_PL-gosia-medium'}`]?.installed
+        );
+        const pocketInstalled = Boolean(
+          modelStatuses[`pocket_tts:${formData.tts.pocket_tier || '18.2m'}`]?.installed
+        );
+        const openaiConfigured = Boolean(formData.tts.openai_api_key || formData.llm?.api_key);
+        return (
+          <DedicatedPluginsSection
+            title={t('settings.ttsDedicatedPluginsSection')}
+            isOpen={pluginsOpen}
+            onToggle={() => setPluginsOpen((prev) => !prev)}
+            items={[
+              {
+                key: 'piper_tts',
+                label: 'Piper Neural TTS',
+                description: t('settings.ttsPluginPiperDesc'),
+                badgeLabel: piperInstalled
+                  ? t('settings.badgeInstalled')
+                  : t('settings.badgeRequiresModel'),
+                badgeTone: piperInstalled ? 'success' : 'warning',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'Piper TTS' }),
+                onClick: () => onNavigateToPluginSettings('piper_tts'),
+              },
+              {
+                key: 'pocket_tts',
+                label: 'Pocket TTS',
+                description: t('settings.ttsPluginPocketDesc'),
+                badgeLabel: pocketInstalled
+                  ? t('settings.badgeInstalled')
+                  : t('settings.badgeRequiresWeights'),
+                badgeTone: pocketInstalled ? 'success' : 'warning',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'Pocket TTS' }),
+                onClick: () => onNavigateToPluginSettings('pocket_tts'),
+              },
+              {
+                key: 'custom_http_tts',
+                label: t('settings.ttsPluginCustomHttpLabel'),
+                description: t('settings.ttsPluginCustomHttpDesc'),
+                badgeLabel: formData.tts.custom_endpoint || 'Port 8880',
+                badgeTone: formData.tts.custom_endpoint ? 'success' : 'blue',
+                badgeClassName: formData.tts.custom_endpoint
+                  ? 'font-mono max-w-[120px] truncate'
+                  : undefined,
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'Kokoro / HTTP TTS' }),
+                onClick: () => onNavigateToPluginSettings('custom_http_tts'),
+              },
+              {
+                key: 'openai_tts',
+                label: 'OpenAI Cloud TTS',
+                description: t('settings.ttsPluginOpenaiDesc'),
+                badgeLabel: openaiConfigured
+                  ? t('settings.badgeConfigured')
+                  : t('settings.badgeRequiresApiKey'),
+                badgeTone: openaiConfigured ? 'success' : 'warning',
+                buttonTooltip: t('settings.configurePluginTooltip', { name: 'OpenAI TTS' }),
+                onClick: () => onNavigateToPluginSettings('openai_tts'),
+              },
+            ]}
+          />
+        );
+      })()}
       </>
       )}
 

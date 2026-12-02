@@ -31,6 +31,7 @@ import { speakText } from '../../utils/speech';
 import { formatTimestamp, getTextStats, highlightMatch } from './historyHelpers';
 
 export interface HistoryEntryCardProps {
+  variant?: 'card' | 'compact';
   item: HistoryItem;
   idx: number;
   currentLocale: string;
@@ -63,6 +64,7 @@ export interface HistoryEntryCardProps {
 }
 
 export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
+  variant = 'card',
   item,
   idx,
   currentLocale,
@@ -104,6 +106,233 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
   const srcLangCode = normalizeLanguageCode(item.source_lang);
   const trLangCode = normalizeLanguageCode(item.target_lang || 'pl');
   const thumbnailBase64 = (item as PersistentHistoryItem).thumbnail_base64;
+  const isCompact = variant === 'compact';
+
+  const selectionCheckbox = (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(e, item, idx, true);
+      }}
+      className={`w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
+        isSelected
+          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs opacity-100'
+          : isSelectionMode
+          ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
+          : isCompact
+          ? 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover:opacity-70 hover:!opacity-100'
+          : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover/card:opacity-70 hover:!opacity-100'
+      }`}
+      title={
+        isSelected
+          ? t('history.deselectAll')
+          : isCompact
+          ? `${t('history.selectAll')} (Ctrl+Klik / Shift+Klik)`
+          : t('history.selectAll')
+      }
+    >
+      <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
+    </button>
+  );
+
+  const favoriteButton = onToggleFavorite && (
+    <button
+      type="button"
+      data-testid={`history-pin-btn-${item.id}`}
+      aria-pressed={Boolean(item.is_favorite)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggleFavorite(item.id);
+      }}
+      className={`${
+        isCompact ? 'p-1 rounded hover:bg-white/10' : 'p-0.5 rounded'
+      } transition-colors ${
+        item.is_favorite
+          ? 'text-amber-400 hover:text-amber-300'
+          : isCompact
+          ? 'text-[var(--fg-dim)]/50 hover:text-amber-300'
+          : 'text-[var(--fg-dim)]/40 hover:text-amber-300'
+      }`}
+      title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
+    >
+      <Star size={isCompact ? 12 : 13} className={item.is_favorite ? 'fill-current' : ''} />
+    </button>
+  );
+
+  const sharedTailActions = (
+    <>
+      {onSelectForOcr && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectForOcr(item.source_text);
+          }}
+          className={
+            isCompact
+              ? 'icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]'
+              : 'icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors'
+          }
+          title={t('history.useInOcr')}
+        >
+          <ArrowUpRight size={isCompact ? 12 : 13} />
+        </button>
+      )}
+
+      {onOpenGlossaryDraft && (
+        <button
+          type="button"
+          data-testid={`history-glossary-btn-${item.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenGlossaryDraft({
+              source: item.source_text,
+              target: item.translated_text || '',
+              source_lang: item.source_lang,
+              target_lang: item.target_lang,
+            });
+          }}
+          className={
+            isCompact
+              ? 'icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]'
+              : 'px-2 py-0.5 rounded-md text-[11px] text-[var(--fg)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/12 border border-[var(--border)] hover:border-[var(--accent)]/40 transition-colors flex items-center gap-1 font-medium cursor-pointer'
+          }
+          title={t('quickGlossary.buttonTooltip')}
+        >
+          <BookOpen size={isCompact ? 12 : 11} className={isCompact ? undefined : 'text-[var(--accent)]'} />
+          {!isCompact && <span>{t('quickGlossary.buttonLabel')}</span>}
+        </button>
+      )}
+
+      {onAskAiExplain && (
+        <button
+          type="button"
+          data-testid={`history-explain-ai-btn-${item.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAskAiExplain({
+              sourceText: item.source_text,
+              translatedText: item.translated_text,
+              sourceLang: item.source_lang,
+              targetLang: item.target_lang,
+              origin: 'history',
+            });
+          }}
+          className={
+            isCompact
+              ? 'icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)] cursor-pointer'
+              : 'icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors cursor-pointer'
+          }
+          title={t('chat.explainInAiTooltip')}
+          aria-label={t('chat.explainInAiTooltip')}
+        >
+          <Bot size={isCompact ? 12 : 13} />
+        </button>
+      )}
+
+      {onAddToBenchmark && (
+        <button
+          type="button"
+          data-testid={`history-add-benchmark-btn-${item.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddToBenchmark(item);
+          }}
+          className={
+            isCompact
+              ? 'icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-emerald-400'
+              : 'icon-btn p-1.5 rounded hover:bg-emerald-500/15 text-emerald-400 hover:text-emerald-300 transition-colors'
+          }
+          title={t('history.addToBenchmark')}
+        >
+          <FlaskConical size={isCompact ? 12 : 13} />
+        </button>
+      )}
+
+      {onDeleteWithUndo && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDeleteWithUndo(item);
+          }}
+          className="icon-btn p-1.5 rounded hover:bg-red-500/15 text-[var(--fg-dim)] hover:text-red-400 transition-colors"
+          title={t('history.deleteItem')}
+        >
+          <Trash2 size={12} />
+        </button>
+      )}
+    </>
+  );
+
+  if (isCompact) {
+    return (
+      <div
+        data-testid={`history-entry-card-${item.id}`}
+        onClick={(e) => onSelect(e, item, idx, false)}
+        className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 p-2.5 hover:bg-[var(--panel)]/40 transition-colors group cursor-pointer ${
+          isSelected ? 'bg-[var(--accent)]/[0.12] border-l-2 border-l-[var(--accent)]' : ''
+        }`}
+      >
+        {/* Left: Checkbox, Star, Time & Provider */}
+        <div className="flex items-center gap-2 min-w-[210px] shrink-0">
+          {selectionCheckbox}
+          {favoriteButton}
+          <div className="flex flex-col">
+            <span className="text-[11px] font-medium text-[var(--fg-heading)]">{formatted}</span>
+            {relative && <span className="text-[9.5px] text-[var(--fg-dim)]">{relative}</span>}
+          </div>
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg)] shrink-0">
+            <EngineIcon id={item.provider} size={10} />
+            <span>{item.provider}</span>
+          </span>
+        </div>
+
+        {/* Middle: Content Previews */}
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2 min-w-0 w-full text-xs">
+          <div className="truncate text-[var(--fg)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--border)]/60 select-text">
+            <span className="text-[9.5px] uppercase font-semibold text-[var(--fg-dim)] mr-1">
+              SRC:
+            </span>
+            {highlightMatch(item.source_text.replace(/\s+/g, ' '), searchTerm)}
+          </div>
+          {item.translated_text ? (
+            <div className="truncate text-[var(--fg-heading)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--accent)]/30 select-text">
+              <span className="text-[9.5px] uppercase font-semibold text-[var(--accent)] mr-1">
+                TR:
+              </span>
+              {highlightMatch(item.translated_text.replace(/\s+/g, ' '), searchTerm)}
+            </div>
+          ) : (
+            <div className="text-[var(--fg-dim)] text-[10.5px] italic px-2 py-1">
+              {t('history.noTranslation')}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Quick Actions */}
+        <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopyText(`${item.id}-trans`, item.translated_text || item.source_text);
+            }}
+            className="icon-btn p-1.5 rounded hover:bg-[var(--panel)] text-[var(--accent)]"
+            title={t('ocr.copyTranslation')}
+          >
+            {copiedId === `${item.id}-trans` ? (
+              <Check size={12} className="text-emerald-400" />
+            ) : (
+              <Copy size={12} />
+            )}
+          </button>
+          {sharedTailActions}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -123,45 +352,8 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
       <div className="dense-card-header !bg-[var(--panel)] !min-h-[36px] !py-1.5 !px-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
         {/* Left: Star, Date, Relative Time, Engine Chip, Flag Badges */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Batch Selection Checkbox */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(e, item, idx, true);
-            }}
-            className={`w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
-              isSelected
-                ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs opacity-100'
-                : isSelectionMode
-                ? 'border-[var(--border-strong)] bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-100'
-                : 'border-[var(--border-strong)]/80 bg-[var(--control-bg)] hover:border-[var(--accent)] text-transparent opacity-0 group-hover/card:opacity-70 hover:!opacity-100'
-            }`}
-            title={isSelected ? t('history.deselectAll') : t('history.selectAll')}
-          >
-            <Check size={11} strokeWidth={3} className={isSelected ? 'block' : 'opacity-0'} />
-          </button>
-
-          {/* Star Favorite Button */}
-          {onToggleFavorite && (
-            <button
-              type="button"
-              data-testid={`history-pin-btn-${item.id}`}
-              aria-pressed={Boolean(item.is_favorite)}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleFavorite(item.id);
-              }}
-              className={`p-0.5 rounded transition-colors ${
-                item.is_favorite
-                  ? 'text-amber-400 hover:text-amber-300'
-                  : 'text-[var(--fg-dim)]/40 hover:text-amber-300'
-              }`}
-              title={item.is_favorite ? t('history.unpinFavorite') : t('history.pinFavorite')}
-            >
-              <Star size={13} className={item.is_favorite ? 'fill-current' : ''} />
-            </button>
-          )}
+          {selectionCheckbox}
+          {favoriteButton}
 
           <span className="flex items-center gap-1.5 font-semibold text-[var(--fg-heading)] text-xs">
             <Calendar size={12} className="text-[var(--accent)] shrink-0" />
@@ -234,91 +426,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
             )}
           </button>
 
-          {onSelectForOcr && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectForOcr(item.source_text);
-              }}
-              className="icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors"
-              title={t('history.useInOcr')}
-            >
-              <ArrowUpRight size={13} />
-            </button>
-          )}
-
-          {onOpenGlossaryDraft && (
-            <button
-              type="button"
-              data-testid={`history-glossary-btn-${item.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenGlossaryDraft({
-                  source: item.source_text,
-                  target: item.translated_text || '',
-                  source_lang: item.source_lang,
-                  target_lang: item.target_lang,
-                });
-              }}
-              className="px-2 py-0.5 rounded-md text-[11px] text-[var(--fg)] hover:text-[var(--accent)] hover:bg-[var(--accent)]/12 border border-[var(--border)] hover:border-[var(--accent)]/40 transition-colors flex items-center gap-1 font-medium cursor-pointer"
-              title={t('quickGlossary.buttonTooltip')}
-            >
-              <BookOpen size={11} className="text-[var(--accent)]" />
-              <span>{t('quickGlossary.buttonLabel')}</span>
-            </button>
-          )}
-
-          {onAskAiExplain && (
-            <button
-              type="button"
-              data-testid={`history-explain-ai-btn-${item.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onAskAiExplain({
-                  sourceText: item.source_text,
-                  translatedText: item.translated_text,
-                  sourceLang: item.source_lang,
-                  targetLang: item.target_lang,
-                  origin: 'history',
-                });
-              }}
-              className="icon-btn p-1.5 rounded hover:bg-[var(--accent)]/15 text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors cursor-pointer"
-              title={t('chat.explainInAiTooltip')}
-              aria-label={t('chat.explainInAiTooltip')}
-            >
-              <Bot size={13} />
-            </button>
-          )}
-
-          {onAddToBenchmark && (
-            <button
-              type="button"
-              data-testid={`history-add-benchmark-btn-${item.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddToBenchmark(item);
-              }}
-              className="icon-btn p-1.5 rounded hover:bg-emerald-500/15 text-emerald-400 hover:text-emerald-300 transition-colors"
-              title={t('history.addToBenchmark')}
-            >
-              <FlaskConical size={13} />
-            </button>
-          )}
-
-          {onDeleteWithUndo && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteWithUndo(item);
-              }}
-              className="icon-btn p-1.5 rounded hover:bg-red-500/15 text-[var(--fg-dim)] hover:text-red-400 transition-colors"
-              title={t('history.deleteItem')}
-            >
-              <Trash2 size={12} />
-            </button>
-          )}
+          {sharedTailActions}
         </div>
       </div>
 
