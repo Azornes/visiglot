@@ -107,7 +107,10 @@ import {
   type BlindAbPairChoice,
 } from '../../services/benchmarkEngine';
 import type { BenchmarkSubTab } from './BenchmarkHeaderBanner';
-import { buildBenchmarkMarkdownReport } from '../../services/benchmarkSnapshotDiff';
+import {
+  buildBenchmarkMarkdownReport,
+  formatBenchmarkHardwareLabel,
+} from '../../services/benchmarkSnapshotDiff';
 import {
   exportAllBenchmarksSnapshotJsonFile,
   uploadAndParseBenchmarkSnapshot,
@@ -1678,7 +1681,7 @@ export function useBenchmarkPhase3Labs(p: UseBenchmarkPhase3LabsParams) {
     const md = buildBenchmarkMarkdownReport({
       schemaVersion: BENCHMARK_SCHEMA_VERSION,
       useCaseTitle,
-      hardwareLabel: `${hardwareInfo.os.toUpperCase()} (${hardwareInfo.arch}) • CPU ${hardwareInfo.cpuCores ?? '?'} threads`,
+      hardwareLabel: formatBenchmarkHardwareLabel(hardwareInfo),
       locale: settings.ui?.app_language || 'en',
       ocrProfiles: OCR_ENGINE_BENCHMARKS,
       translatorProfiles: TRANSLATOR_ENGINE_BENCHMARKS,

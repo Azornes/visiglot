@@ -1062,59 +1062,22 @@ onMeasuredBenchmarkDataLoaded(() => {
 });
 
 /**
- * Extracts normalized per-engine summary rows from any empirical store
- * for Snapshot Diff regression comparison ("Przed vs Po").
+ * Extracts OCR and Translator benchmark profiles solely from the supplied empirical store
+ * for Snapshot Diff regression comparison ("Przed vs Po"), without mixing live `inMemoryUserStore`.
  */
-export interface SnapshotEngineSummary {
-  id: string;
-  name: string;
-  kind: 'ocr' | 'translator';
-  tested: boolean;
-  overallScore: number;
-  qualityScore: number;
-  warmP50Ms: number;
-  p99Ms: number;
-}
-
-/**
- * Extracts normalized per-engine summaries from a measured benchmarks store
- * for Snapshot Diff regression comparison.
- */
-export function buildSnapshotSummariesFromStore(
-  store: UserMeasuredBenchmarksStore
-): SnapshotEngineSummary[] {
+export function buildSnapshotProfilesFromStore(store: UserMeasuredBenchmarksStore): {
+  ocrProfiles: OcrEngineBenchmarkProfile[];
+  translatorProfiles: TranslatorEngineBenchmarkProfile[];
+} {
   const corpus = buildTranslationCorpusFromEmpiricalStore(store);
-  const ocrProfiles = buildOcrProfilesFromStore(store, registeredDynamicOcr, inMemoryUserStore.ocr);
-  const trProfiles = buildTranslatorProfilesFromStore(
+  const ocrProfiles = buildOcrProfilesFromStore(store, registeredDynamicOcr, store.ocr);
+  const translatorProfiles = buildTranslatorProfilesFromStore(
     store,
     corpus,
     registeredDynamicTranslators,
-    inMemoryUserStore.translators
+    store.translators
   );
-
-  const ocrRows: SnapshotEngineSummary[] = ocrProfiles.map((e) => ({
-    id: e.id,
-    name: e.name,
-    kind: 'ocr',
-    tested: e.tested,
-    overallScore: e.overallScore,
-    qualityScore: e.scores.textAccuracy,
-    warmP50Ms: e.warmP50Ms || e.avgLatencyMs,
-    p99Ms: e.p99LatencyMs ?? e.p95LatencyMs,
-  }));
-
-  const trRows: SnapshotEngineSummary[] = trProfiles.map((e) => ({
-    id: e.id,
-    name: e.name,
-    kind: 'translator',
-    tested: e.tested,
-    overallScore: e.overallScore,
-    qualityScore: e.supportedQualityScore,
-    warmP50Ms: e.warmP50Ms || e.avgLatencyMs,
-    p99Ms: e.p99LatencyMs ?? e.p95LatencyMs,
-  }));
-
-  return [...ocrRows, ...trRows];
+  return { ocrProfiles, translatorProfiles };
 }
 
 // Initialize catalogs on module load

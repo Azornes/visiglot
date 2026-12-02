@@ -4,14 +4,17 @@ import {
   buildBenchmarkMarkdownReport,
   compareBenchmarkSnapshotDetailedJson,
   computeDetailedSnapshotDiff,
+  formatBenchmarkHardwareLabel,
   formatEnhancedMarkdownReport,
   parseSnapshotJsonToEnhancedRows,
   serializeEnhancedSnapshotJson,
   type EnhancedSnapshotEngineRow,
 } from './benchmarkSnapshotDiff.ts';
-import type {
-  OcrEngineBenchmarkProfile,
-  TranslatorEngineBenchmarkProfile,
+import {
+  ensureMeasuredBenchmarkDataLoaded,
+  saveUserMeasuredTranslatorEngine,
+  type OcrEngineBenchmarkProfile,
+  type TranslatorEngineBenchmarkProfile,
 } from './benchmarkEngine.ts';
 
 const BASELINE_ROWS: EnhancedSnapshotEngineRow[] = [
@@ -405,4 +408,119 @@ test('buildBenchmarkMarkdownReport sorts top tested profiles with optional cost 
   });
   assert.match(mdMinimal, /\| 1 \| RapidOCR \| GPU \| 91 pts \| 60 ms \| — \| — \|/);
   assert.match(mdMinimal, /\| 1 \| DeepL \| 93 pts \| 95% \| 310 ms \| — \| — \|/);
+});
+
+test('parseSnapshotJsonToEnhancedRows parses Format 2 empirical store JSON using imported store metrics', async () => {
+  await ensureMeasuredBenchmarkDataLoaded();
+  const empiricalJson = JSON.stringify({
+    exportedAt: '2026-07-01T10:00:00.000Z',
+    ocr: {
+      rapid_ocr: {
+        id: 'rapid_ocr',
+        name: 'RapidOCR',
+        tested: true,
+        successCount: 1,
+        totalScenes: 1,
+        avgLatencyMs: 77,
+        p95LatencyMs: 95,
+        warmP50Ms: 72,
+        scenes: {
+          scene_game_main_menu: {
+            success: true,
+            durationMs: 77,
+            recognizedText: 'PLAY\nOPTIONS',
+            lines: [],
+          },
+        },
+      },
+    },
+    translators: {
+      GoogleFree: {
+        id: 'GoogleFree',
+        name: 'Google Free',
+        tested: true,
+        successCount: 1,
+        totalSamples: 1,
+        avgLatencyMs: 185,
+        p95LatencyMs: 240,
+        warmP50Ms: 180,
+        samples: {
+          sample_hud_button: {
+            success: true,
+            translatedText: 'LISTA ŻYCZEŃ NA STEAM',
+            durationMs: 180,
+          },
+        },
+      },
+    },
+  });
+
+  const parsed = parseSnapshotJsonToEnhancedRows(empiricalJson, 'Imported Empirical');
+  assert.ok(parsed);
+  assert.equal(parsed.label, 'Imported Empirical');
+  assert.equal(parsed.exportedAt, '2026-07-01T10:00:00.000Z');
+  const ocrRow = parsed.rows.find((r) => r.id === 'rapid_ocr');
+  const trRow = parsed.rows.find((r) => r.id === 'GoogleFree');
+  assert.ok(ocrRow && ocrRow.tested);
+  assert.equal(ocrRow.warmP50Ms, 72);
+  assert.ok(trRow && trRow.tested);
+  assert.equal(trRow.warmP50Ms, 180);
+
+  // Verify isolation from live inMemoryUserStore and inclusion of snapshot-only custom engines
+  saveUserMeasuredTranslatorEngine({
+    id: 'live_session_only_engine',
+    name: 'Live Session Only',
+    tested: true,
+    testedInEnvironment: 'user_pc_live',
+    testedAt: '2026-07-02T00:00:00.000Z',
+    successCount: 1,
+    totalSamples: 1,
+    avgLatencyMs: 99,
+    p95LatencyMs: 99,
+    errorReason: null,
+    samples: {
+      sample_hud_button: {
+        success: true,
+        translatedText: 'LISTA ŻYCZEŃ NA STEAM',
+        durationMs: 99,
+      },
+    },
+  });
+
+  const snapshotWithCustomEngine = JSON.stringify({
+    exportedAt: '2026-07-01T10:00:00.000Z',
+    ocr: {},
+    translators: {
+      snapshot_custom_tr: {
+        id: 'snapshot_custom_tr',
+        name: 'Snapshot Custom Translator',
+        tested: true,
+        successCount: 1,
+        totalSamples: 1,
+        avgLatencyMs: 123,
+        p95LatencyMs: 150,
+        warmP50Ms: 120,
+        samples: {
+          sample_hud_button: {
+            success: true,
+            translatedText: 'LISTA ŻYCZEŃ NA STEAM',
+            durationMs: 120,
+          },
+        },
+      },
+    },
+  });
+  const parsedIsolated = parseSnapshotJsonToEnhancedRows(snapshotWithCustomEngine, 'Isolated');
+  assert.ok(parsedIsolated);
+  assert.ok(parsedIsolated.rows.some((r) => r.id === 'snapshot_custom_tr' && r.tested));
+  assert.ok(!parsedIsolated.rows.some((r) => r.id === 'live_session_only_engine'));
+
+  assert.equal(
+    formatBenchmarkHardwareLabel({ os: 'windows', arch: 'x86_64', cpuCores: 16 }),
+    'WINDOWS (x86_64) • CPU 16T'
+  );
+  assert.equal(
+    formatBenchmarkHardwareLabel({ os: 'linux', arch: 'aarch64', cpuCores: null }),
+    'LINUX (aarch64) • CPU ?T'
+  );
 });
