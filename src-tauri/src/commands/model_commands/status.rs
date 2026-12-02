@@ -4,10 +4,70 @@ use crate::ocr::tool_detection::{
 };
 use super::types::{
     calculate_tool_size, check_file_info, find_piper_exe, normalize_ppocr_tier,
-    resolve_engine_models_dir, resolve_opus_pair, ModelStatus,
+    resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair, CactusModelSpec,
+    ModelFileInfo, ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+fn build_ppocr_status(
+    engine: String,
+    model_id: String,
+    dir: &Path,
+    f_det: ModelFileInfo,
+    f_rec: ModelFileInfo,
+    f_dict: ModelFileInfo,
+) -> ModelStatus {
+    let installed = f_det.exists && f_rec.exists;
+    let total_size = f_det.size_bytes.unwrap_or(0)
+        + f_rec.size_bytes.unwrap_or(0)
+        + f_dict.size_bytes.unwrap_or(0);
+
+    ModelStatus {
+        engine,
+        model_id,
+        installed,
+        destination_dir: dir.to_string_lossy().to_string(),
+        files: vec![f_det, f_rec, f_dict],
+        total_size_bytes: total_size,
+        has_binary: true,
+        binary_name: None,
+        resolved_binary_path: None,
+    }
+}
+
+fn check_cactus_model_status(
+    engine: String,
+    dir: &Path,
+    configured_model_path: &str,
+    configured_dll_path: &str,
+    spec: &CactusModelSpec,
+) -> ModelStatus {
+    let (model_path, dll_path) = resolve_cactus_paths(
+        dir,
+        configured_model_path,
+        configured_dll_path,
+        spec,
+        true,
+    );
+    let f_model = check_file_info(&model_path);
+    let f_dll = check_file_info(&dll_path);
+    let dll_exists = f_dll.exists;
+    let installed = f_model.exists && dll_exists;
+    let total_size = f_model.size_bytes.unwrap_or(0) + f_dll.size_bytes.unwrap_or(0);
+
+    ModelStatus {
+        engine,
+        model_id: spec.model_id.to_string(),
+        installed,
+        destination_dir: dir.to_string_lossy().to_string(),
+        files: vec![f_model, f_dll],
+        total_size_bytes: total_size,
+        has_binary: dll_exists,
+        binary_name: Some("libcactus.dll".to_string()),
+        resolved_binary_path: None,
+    }
+}
 
 pub(super) fn check_model_status_impl(
     engine: String,
@@ -88,23 +148,12 @@ pub(super) fn check_model_status_impl(
             let f_det = check_file_info(&dir.join("PP-OCRv6_det_small.onnx"));
             let f_rec = check_file_info(&dir.join("PP-OCRv6_rec_small.onnx"));
             let f_dict = check_file_info(&dir.join("ppocrv6_dict.txt"));
-
-            let installed = f_det.exists && f_rec.exists;
-            let total_size = f_det.size_bytes.unwrap_or(0)
-                + f_rec.size_bytes.unwrap_or(0)
-                + f_dict.size_bytes.unwrap_or(0);
-
-            Ok(ModelStatus {
-                engine,
-                model_id: if model_id.trim().is_empty() { "ppocrv6-small".to_string() } else { model_id },
-                installed,
-                destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f_det, f_rec, f_dict],
-                total_size_bytes: total_size,
-                has_binary: true,
-                binary_name: None,
-                resolved_binary_path: None,
-            })
+            let resolved_id = if model_id.trim().is_empty() {
+                "ppocrv6-small".to_string()
+            } else {
+                model_id
+            };
+            Ok(build_ppocr_status(engine, resolved_id, &dir, f_det, f_rec, f_dict))
         }
         "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
             let raw_tier = if model_id.trim().is_empty() {
@@ -145,22 +194,7 @@ pub(super) fn check_model_status_impl(
             };
             let f_dict = check_file_info(&dict_p);
 
-            let installed = f_det.exists && f_rec.exists;
-            let total_size = f_det.size_bytes.unwrap_or(0)
-                + f_rec.size_bytes.unwrap_or(0)
-                + f_dict.size_bytes.unwrap_or(0);
-
-            Ok(ModelStatus {
-                engine,
-                model_id: tier,
-                installed,
-                destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f_det, f_rec, f_dict],
-                total_size_bytes: total_size,
-                has_binary: true,
-                binary_name: None,
-                resolved_binary_path: None,
-            })
+            Ok(build_ppocr_status(engine, tier, &dir, f_det, f_rec, f_dict))
         }
         "pp_doclayout" | "doclayout" => {
             let s = settings_manager.get();
@@ -196,71 +230,23 @@ pub(super) fn check_model_status_impl(
         }
         "mirage" | "mirage_ocr" => {
             let s = settings_manager.get();
-            let model_path = if !s.ocr.mirage_model_path.trim().is_empty() {
-                PathBuf::from(s.ocr.mirage_model_path.trim())
-            } else {
-                dir.join("mirage.cact")
-            };
-            let dll_path = if !s.ocr.mirage_dll_path.trim().is_empty() {
-                PathBuf::from(s.ocr.mirage_dll_path.trim())
-            } else {
-                dir.join("libcactus.dll")
-            };
-
-            let f_model = check_file_info(&model_path);
-            let f_dll = check_file_info(&dll_path);
-            let dll_exists = f_dll.exists;
-            let installed = f_model.exists && dll_exists;
-            let total_size = f_model.size_bytes.unwrap_or(0) + f_dll.size_bytes.unwrap_or(0);
-
-            Ok(ModelStatus {
+            Ok(check_cactus_model_status(
                 engine,
-                model_id: "mirage".to_string(),
-                installed,
-                destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f_model, f_dll],
-                total_size_bytes: total_size,
-                has_binary: dll_exists,
-                binary_name: Some("libcactus.dll".to_string()),
-                resolved_binary_path: None,
-            })
+                &dir,
+                &s.ocr.mirage_model_path,
+                &s.ocr.mirage_dll_path,
+                &MIRAGE_CACTUS_SPEC,
+            ))
         }
         "whistle" | "whistle_stt" | "whistle_speech" => {
             let s = settings_manager.get();
-            let model_path = if !s.speech.whistle_model_path.trim().is_empty() {
-                PathBuf::from(s.speech.whistle_model_path.trim())
-            } else {
-                let cact = dir.join("whistle.cact");
-                if cact.is_file() {
-                    cact
-                } else {
-                    let safe = dir.join("whistle.safetensors");
-                    if safe.is_file() { safe } else { cact }
-                }
-            };
-            let dll_path = if !s.speech.whistle_dll_path.trim().is_empty() {
-                PathBuf::from(s.speech.whistle_dll_path.trim())
-            } else {
-                dir.join("libcactus.dll")
-            };
-
-            let f_model = check_file_info(&model_path);
-            let f_dll = check_file_info(&dll_path);
-            let dll_exists = f_dll.exists;
-            let installed = f_model.exists && dll_exists;
-            let total_size = f_model.size_bytes.unwrap_or(0) + f_dll.size_bytes.unwrap_or(0);
-
-            Ok(ModelStatus {
+            Ok(check_cactus_model_status(
                 engine,
-                model_id: "whistle".to_string(),
-                installed,
-                destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f_model, f_dll],
-                total_size_bytes: total_size,
-                has_binary: dll_exists,
-                binary_name: Some("libcactus.dll".to_string()),
-                resolved_binary_path: None,
-            })
+                &dir,
+                &s.speech.whistle_model_path,
+                &s.speech.whistle_dll_path,
+                &WHISTLE_CACTUS_SPEC,
+            ))
         }
         "opus_mt" | "opus_mt_translator" | "opus" => {
             let pair = resolve_opus_pair(&model_id, settings_manager);

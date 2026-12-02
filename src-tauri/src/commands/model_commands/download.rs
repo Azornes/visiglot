@@ -5,18 +5,109 @@ use crate::ocr::tool_detection::{
 use super::downloader::{
     build_download_clients, download_cactus_dll, download_file_with_progress,
     download_file_with_progress_ua, download_with_mirrors_ua, emit_progress, extract_zip_native,
-    ppocrv6_asset_urls, run_installer_elevated_and_wait, validate_file_magic, DownloadMeta,
-    DEFAULT_BROWSER_USER_AGENT,
+    ppocrv6_asset_urls, run_installer_elevated_and_wait, validate_file_magic, DownloadClients,
+    DownloadMeta, DEFAULT_BROWSER_USER_AGENT,
 };
 use super::integrity::{read_sidecar_sha256, verify_file_sha256};
 use super::status::check_model_status_impl;
 use super::types::{
-    find_piper_exe, normalize_ppocr_tier, parse_piper_voice_id, resolve_engine_models_dir,
-    resolve_opus_pair, sync_ocr_exe_path_in_settings, ModelStatus,
+    find_piper_exe, normalize_ppocr_tier, parse_piper_voice_id, resolve_cactus_paths,
+    resolve_engine_models_dir, resolve_opus_pair, sync_ocr_exe_path_in_settings, CactusModelSpec,
+    ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::AppHandle;
+
+fn flatten_extracted_subdir(dest_dir: &Path, sub_dir: &Path, remove_empty_subdir: bool) {
+    if !sub_dir.is_dir() {
+        return;
+    }
+    if let Ok(entries) = std::fs::read_dir(sub_dir) {
+        for entry in entries.flatten() {
+            let dest = dest_dir.join(entry.file_name());
+            if !dest.exists() {
+                let _ = std::fs::rename(entry.path(), dest);
+            }
+        }
+    }
+    if remove_empty_subdir {
+        let _ = std::fs::remove_dir(sub_dir);
+    }
+}
+
+async fn download_ppocr_assets(
+    client: &DownloadClients,
+    dir: &Path,
+    engine: &str,
+    tier: &str,
+    model_label: &str,
+    app_handle: &AppHandle,
+) -> Result<(PathBuf, PathBuf), String> {
+    let assets = ppocrv6_asset_urls(tier);
+    let target_det = dir.join(assets.det_file);
+    let target_rec = dir.join(assets.rec_file);
+    let target_dict = dir.join(assets.dict_file);
+
+    for (urls, target_path) in [
+        (&assets.det_urls, &target_det),
+        (&assets.rec_urls, &target_rec),
+        (&assets.dict_urls, &target_dict),
+    ] {
+        download_with_mirrors_ua(
+            client,
+            urls,
+            target_path,
+            engine,
+            model_label,
+            app_handle,
+            DEFAULT_BROWSER_USER_AGENT,
+        )
+        .await?;
+    }
+
+    Ok((target_det, target_rec))
+}
+
+async fn download_cactus_model(
+    client: &DownloadClients,
+    dir: &Path,
+    engine: &str,
+    configured_paths: (&str, &str),
+    spec: &CactusModelSpec,
+    app_handle: &AppHandle,
+    settings_manager: &Arc<SettingsManager>,
+) -> Result<(String, ModelStatus), String> {
+    let (configured_model_path, configured_dll_path) = configured_paths;
+    let (model_path, dll_path) = resolve_cactus_paths(
+        dir,
+        configured_model_path,
+        configured_dll_path,
+        spec,
+        false,
+    );
+
+    download_file_with_progress(
+        client,
+        spec.model_url,
+        &model_path,
+        engine,
+        spec.model_id,
+        app_handle,
+    )
+    .await?;
+
+    if !dll_path.is_file() {
+        download_cactus_dll(client, &dll_path, engine, spec.model_id, app_handle).await?;
+    }
+
+    let status = check_model_status_impl(
+        engine.to_string(),
+        spec.model_id.to_string(),
+        settings_manager,
+    )?;
+    Ok((spec.model_id.to_string(), status))
+}
 
 /// Ensures `transcribe.dll` + GGML Vulkan runtime, Silero VAD, and VoxLingua LangID are present in `abs_dir`.
 pub(crate) async fn ensure_transcribe_runtime_assets(
@@ -167,17 +258,7 @@ pub(super) async fn download_model_impl(
                     log::warn!("Failed to extract piper_windows_amd64.zip automatically: {}", e);
                 } else {
                     // If files extracted to models/piper/piper/*, move them up or verify
-                    let sub_piper = dir.join("piper");
-                    if sub_piper.is_dir() {
-                        if let Ok(entries) = std::fs::read_dir(&sub_piper) {
-                            for entry in entries.flatten() {
-                                let dest = dir.join(entry.file_name());
-                                if !dest.exists() {
-                                    let _ = std::fs::rename(entry.path(), dest);
-                                }
-                            }
-                        }
-                    }
+                    flatten_extracted_subdir(&dir, &dir.join("piper"), false);
                 }
             }
 
@@ -209,42 +290,7 @@ pub(super) async fn download_model_impl(
             (tier, status)
         }
         "rapid_ocr" | "rapidocr" => {
-            let assets = ppocrv6_asset_urls("small");
-            let det_path = dir.join(assets.det_file);
-            let rec_path = dir.join(assets.rec_file);
-            let dict_path = dir.join(assets.dict_file);
-
-            download_with_mirrors_ua(
-                client,
-                &assets.det_urls,
-                &det_path,
-                &engine,
-                "ppocrv6-small",
-                &app_handle,
-                DEFAULT_BROWSER_USER_AGENT,
-            )
-            .await?;
-            download_with_mirrors_ua(
-                client,
-                &assets.rec_urls,
-                &rec_path,
-                &engine,
-                "ppocrv6-small",
-                &app_handle,
-                DEFAULT_BROWSER_USER_AGENT,
-            )
-            .await?;
-            download_with_mirrors_ua(
-                client,
-                &assets.dict_urls,
-                &dict_path,
-                &engine,
-                "ppocrv6-small",
-                &app_handle,
-                DEFAULT_BROWSER_USER_AGENT,
-            )
-            .await?;
-
+            download_ppocr_assets(client, &dir, &engine, "small", "ppocrv6-small", &app_handle).await?;
             let status = check_model_status_impl(engine.clone(), "ppocrv6-small".to_string(), settings_manager)?;
             ("ppocrv6-small".to_string(), status)
         }
@@ -256,42 +302,8 @@ pub(super) async fn download_model_impl(
                 model_id.trim().to_string()
             };
             let tier = normalize_ppocr_tier(&raw_tier);
-            let assets = ppocrv6_asset_urls(&tier);
-
-            let target_det = dir.join(assets.det_file);
-            let target_rec = dir.join(assets.rec_file);
-            let target_dict = dir.join(assets.dict_file);
-
-            download_with_mirrors_ua(
-                client,
-                &assets.det_urls,
-                &target_det,
-                &engine,
-                &tier,
-                &app_handle,
-                DEFAULT_BROWSER_USER_AGENT,
-            )
-            .await?;
-            download_with_mirrors_ua(
-                client,
-                &assets.rec_urls,
-                &target_rec,
-                &engine,
-                &tier,
-                &app_handle,
-                DEFAULT_BROWSER_USER_AGENT,
-            )
-            .await?;
-            download_with_mirrors_ua(
-                client,
-                &assets.dict_urls,
-                &target_dict,
-                &engine,
-                &tier,
-                &app_handle,
-                DEFAULT_BROWSER_USER_AGENT,
-            )
-            .await?;
+            let (target_det, target_rec) =
+                download_ppocr_assets(client, &dir, &engine, &tier, &tier, &app_handle).await?;
 
             // Tworzymy również aliasy pod standardową nazwę pliku wtyczki pp_ocrv6
             let alias_det = dir.join(format!("ppocrv6_{}_det.onnx", tier));
@@ -324,49 +336,29 @@ pub(super) async fn download_model_impl(
         }
         "mirage" | "mirage_ocr" => {
             let s = settings_manager.get();
-            let model_path = if !s.ocr.mirage_model_path.trim().is_empty() {
-                PathBuf::from(s.ocr.mirage_model_path.trim())
-            } else {
-                dir.join("mirage.cact")
-            };
-            let dll_path = if !s.ocr.mirage_dll_path.trim().is_empty() {
-                PathBuf::from(s.ocr.mirage_dll_path.trim())
-            } else {
-                dir.join("libcactus.dll")
-            };
-
-            let model_url = "https://huggingface.co/Cactus-Compute/mirage/resolve/main/mirage.cact";
-            download_file_with_progress(client, model_url, &model_path, &engine, "mirage", &app_handle).await?;
-
-            if !dll_path.is_file() {
-                download_cactus_dll(client, &dll_path, &engine, "mirage", &app_handle).await?;
-            }
-
-            let status = check_model_status_impl(engine.clone(), "mirage".to_string(), settings_manager)?;
-            ("mirage".to_string(), status)
+            download_cactus_model(
+                client,
+                &dir,
+                &engine,
+                (&s.ocr.mirage_model_path, &s.ocr.mirage_dll_path),
+                &MIRAGE_CACTUS_SPEC,
+                &app_handle,
+                settings_manager,
+            )
+            .await?
         }
         "whistle" | "whistle_stt" | "whistle_speech" => {
             let s = settings_manager.get();
-            let model_path = if !s.speech.whistle_model_path.trim().is_empty() {
-                PathBuf::from(s.speech.whistle_model_path.trim())
-            } else {
-                dir.join("whistle.cact")
-            };
-            let dll_path = if !s.speech.whistle_dll_path.trim().is_empty() {
-                PathBuf::from(s.speech.whistle_dll_path.trim())
-            } else {
-                dir.join("libcactus.dll")
-            };
-
-            let model_url = "https://huggingface.co/Cactus-Compute/whistle/resolve/main/whistle.cact";
-            download_file_with_progress(client, model_url, &model_path, &engine, "whistle", &app_handle).await?;
-
-            if !dll_path.is_file() {
-                download_cactus_dll(client, &dll_path, &engine, "whistle", &app_handle).await?;
-            }
-
-            let status = check_model_status_impl(engine.clone(), "whistle".to_string(), settings_manager)?;
-            ("whistle".to_string(), status)
+            download_cactus_model(
+                client,
+                &dir,
+                &engine,
+                (&s.speech.whistle_model_path, &s.speech.whistle_dll_path),
+                &WHISTLE_CACTUS_SPEC,
+                &app_handle,
+                settings_manager,
+            )
+            .await?
         }
         "opus_mt" | "opus_mt_translator" | "opus" => {
             let pair = resolve_opus_pair(&model_id, settings_manager);
@@ -564,15 +556,8 @@ pub(super) async fn download_model_impl(
                 && let Some(nested_cli) = find_capture2text_in_dir(&abs_dir)
                 && let Some(nested_dir) = nested_cli.parent()
                 && nested_dir != abs_dir.as_path()
-                && let Ok(entries) = std::fs::read_dir(nested_dir)
             {
-                for entry in entries.flatten() {
-                    let dest = abs_dir.join(entry.file_name());
-                    if !dest.exists() {
-                        let _ = std::fs::rename(entry.path(), dest);
-                    }
-                }
-                let _ = std::fs::remove_dir(nested_dir);
+                flatten_extracted_subdir(&abs_dir, nested_dir, true);
             }
 
             let exe_path = find_capture2text_in_dir(&abs_dir)

@@ -326,3 +326,53 @@ pub fn resolve_opus_pair(model_id: &str, settings_manager: &SettingsManager) -> 
     }
     "pl-en".to_string()
 }
+
+pub(super) struct CactusModelSpec {
+    pub(super) model_id: &'static str,
+    pub(super) default_cact_file: &'static str,
+    pub(super) alt_safetensors_file: Option<&'static str>,
+    pub(super) model_url: &'static str,
+}
+
+pub(super) const MIRAGE_CACTUS_SPEC: CactusModelSpec = CactusModelSpec {
+    model_id: "mirage",
+    default_cact_file: "mirage.cact",
+    alt_safetensors_file: None,
+    model_url: "https://huggingface.co/Cactus-Compute/mirage/resolve/main/mirage.cact",
+};
+
+pub(super) const WHISTLE_CACTUS_SPEC: CactusModelSpec = CactusModelSpec {
+    model_id: "whistle",
+    default_cact_file: "whistle.cact",
+    alt_safetensors_file: Some("whistle.safetensors"),
+    model_url: "https://huggingface.co/Cactus-Compute/whistle/resolve/main/whistle.cact",
+};
+
+pub(super) fn resolve_cactus_paths(
+    dir: &Path,
+    configured_model_path: &str,
+    configured_dll_path: &str,
+    spec: &CactusModelSpec,
+    prefer_existing_alt: bool,
+) -> (PathBuf, PathBuf) {
+    let model_path = if !configured_model_path.trim().is_empty() {
+        PathBuf::from(configured_model_path.trim())
+    } else {
+        let cact = dir.join(spec.default_cact_file);
+        if prefer_existing_alt
+            && !cact.is_file()
+            && let Some(alt_name) = spec.alt_safetensors_file
+        {
+            let alt = dir.join(alt_name);
+            if alt.is_file() { alt } else { cact }
+        } else {
+            cact
+        }
+    };
+    let dll_path = if !configured_dll_path.trim().is_empty() {
+        PathBuf::from(configured_dll_path.trim())
+    } else {
+        dir.join("libcactus.dll")
+    };
+    (model_path, dll_path)
+}
