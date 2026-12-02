@@ -1,16 +1,23 @@
 import {
+  detectStubOrEchoTranslation,
   evaluateFrameStability,
   evaluateHybridCropMetrics,
   type FrameStabilityReport,
   type GroundTruthBlock,
   type HybridCropEvaluation,
   type HybridCropTrial,
+  type RawMeasuredTranslatorSample,
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine.ts';
+import {
+  computeMultiRunStats,
+  type MultiRunStats,
+} from '../../services/benchmarkEnhancements.ts';
 import {
   renderSceneCropToBase64Png,
   renderSceneSourceToBase64Png,
 } from '../../services/sceneCanvasRenderer.ts';
+import { mergeTranslatorSampleMaps } from './benchmarkPresentation.ts';
 
 export interface OcrStabilityPerturbation {
   offsetX: number;
@@ -331,5 +338,175 @@ export async function runTranslatorPackBenchmark<TRes>(
     },
   });
 }
+
+export interface TranslatorCorpusSampleInput {
+  rawSampleKey: string;
+  sourceText: string;
+  sourceLang: string;
+  targetLang: string;
+}
+
+export interface RunTranslatorCorpusEvaluationParams<
+  TSample extends TranslatorCorpusSampleInput = TranslatorCorpusSampleInput,
+> {
+  translatorId: string;
+  samples: ReadonlyArray<TSample>;
+  existingSamples?: Record<string, RawMeasuredTranslatorSample>;
+  repeatCount?: number;
+  earlyAbortZeroSuccessAtIndex?: number;
+  passLangsToStubCheck?: boolean;
+  includeStubDetail?: boolean;
+  emptyOutputMessage?: string;
+  stubErrorMessage?: string;
+  defaultErrorMessage?: string;
+  isCancelled?: () => boolean;
+  onSampleProgress?: (sample: TSample, index: number, total: number) => void;
+  translateText: (
+    text: string,
+    sourceLang: string,
+    targetLang: string,
+    translatorId: string
+  ) => Promise<string | null | undefined>;
+  nowMs?: () => number;
+}
+
+export interface RunTranslatorCorpusEvaluationResult {
+  newSamples: Record<string, RawMeasuredTranslatorSample>;
+  merged: ReturnType<typeof mergeTranslatorSampleMaps>;
+  newSuccessCount: number;
+  lastError: string | null;
+  wasCancelled: boolean;
+  multiRunStats: MultiRunStats | null;
+}
+
+export async function runTranslatorCorpusEvaluation<
+  TSample extends TranslatorCorpusSampleInput = TranslatorCorpusSampleInput,
+>(
+  params: RunTranslatorCorpusEvaluationParams<TSample>
+): Promise<RunTranslatorCorpusEvaluationResult> {
+  const {
+    translatorId,
+    samples,
+    existingSamples,
+    repeatCount = 1,
+    earlyAbortZeroSuccessAtIndex,
+    passLangsToStubCheck = true,
+    includeStubDetail = true,
+    emptyOutputMessage,
+    stubErrorMessage = 'Empty or untranslated output',
+    defaultErrorMessage = 'Connection error',
+    isCancelled,
+    onSampleProgress,
+    translateText,
+    nowMs = () => performance.now(),
+  } = params;
+
+  const effectiveRepeats = Math.max(1, repeatCount);
+  const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
+  const multiRunDurations: number[] = [];
+  let newSuccessCount = 0;
+  let lastError: string | null = null;
+
+  for (let i = 0; i < samples.length; i++) {
+    if (isCancelled?.()) break;
+    const sample = samples[i];
+    onSampleProgress?.(sample, i, samples.length);
+
+    const sampleRunDurations: number[] = [];
+    let lastGoodOut = '';
+    let failedMsg: string | null = null;
+
+    for (let r = 0; r < effectiveRepeats; r++) {
+      if (isCancelled?.()) break;
+      const t0 = nowMs();
+      try {
+        const out = await translateText(
+          sample.sourceText,
+          sample.sourceLang,
+          sample.targetLang,
+          translatorId
+        );
+        if (isCancelled?.()) break;
+        const dur = Math.max(1, Math.round(nowMs() - t0));
+        const cleanOut = (out || '').trim();
+        if (!cleanOut && emptyOutputMessage) {
+          throw new Error(emptyOutputMessage);
+        }
+        const stubCheck = passLangsToStubCheck
+          ? detectStubOrEchoTranslation(
+              cleanOut,
+              sample.sourceText,
+              sample.sourceLang,
+              sample.targetLang
+            )
+          : detectStubOrEchoTranslation(cleanOut, sample.sourceText);
+
+        if (stubCheck.isStubOrEcho) {
+          const message = includeStubDetail
+            ? stubCheck.detail || stubCheck.reason || stubErrorMessage
+            : stubCheck.reason || stubErrorMessage;
+          throw new Error(message);
+        }
+
+        lastGoodOut = cleanOut;
+        sampleRunDurations.push(dur);
+        multiRunDurations.push(dur);
+      } catch (err) {
+        const dur = Math.max(1, Math.round(nowMs() - t0));
+        failedMsg = err instanceof Error ? err.message : String(err);
+        if (sampleRunDurations.length === 0) {
+          sampleRunDurations.push(dur);
+        }
+        break;
+      }
+    }
+
+    if (isCancelled?.()) break;
+    if (lastGoodOut) {
+      const durationMs =
+        sampleRunDurations.length === 1
+          ? sampleRunDurations[0]
+          : computeMultiRunStats(sampleRunDurations).median;
+      newSamples[sample.rawSampleKey] = {
+        success: true,
+        translatedText: lastGoodOut,
+        durationMs,
+      };
+      newSuccessCount++;
+    } else {
+      lastError = failedMsg || defaultErrorMessage;
+      newSamples[sample.rawSampleKey] = {
+        success: false,
+        translatedText: '',
+        durationMs: sampleRunDurations[0] ?? 1,
+        error: lastError,
+      };
+      if (
+        earlyAbortZeroSuccessAtIndex !== undefined &&
+        i === earlyAbortZeroSuccessAtIndex &&
+        newSuccessCount === 0
+      ) {
+        break;
+      }
+    }
+  }
+
+  const wasCancelled = Boolean(isCancelled?.());
+  const multiRunStats =
+    effectiveRepeats > 1 && multiRunDurations.length >= 2
+      ? computeMultiRunStats(multiRunDurations)
+      : null;
+  const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
+
+  return {
+    newSamples,
+    merged,
+    newSuccessCount,
+    lastError,
+    wasCancelled,
+    multiRunStats,
+  };
+}
+
 
 

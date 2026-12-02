@@ -14,7 +14,6 @@ import {
   TRANSLATION_BENCHMARK_CORPUS,
   TRANSLATOR_ENGINE_BENCHMARKS,
   VISUAL_BENCHMARK_SCENES,
-  detectStubOrEchoTranslation,
   evaluateProcessResourceDelta,
   getAllVisualBenchmarkScenesWithCustom,
   getMergedEmpiricalStore,
@@ -29,12 +28,10 @@ import {
   type LiveBenchmarkRunSummary,
   type ProcessResourceDelta,
   type RawMeasuredOcrScene,
-  type RawMeasuredTranslatorSample,
   type VisualBenchmarkScene,
 } from '../../services/benchmarkEngine';
 import {
   buildBenchmarkFailureToastDescriptor,
-  mergeTranslatorSampleMaps,
   type MissingBenchmarksSummary,
 } from './benchmarkPresentation';
 import {
@@ -46,7 +43,10 @@ import {
 } from '../../services/benchmarkEnhancements';
 import { summarizeLatencySample } from '../../services/benchmarkMetrics';
 import { resolveActiveOcrExecutionProfile } from './benchmarkApplyConfig';
-import { runOcrFrameStabilityCheck } from './benchmarkLabRunners';
+import {
+  runOcrFrameStabilityCheck,
+  runTranslatorCorpusEvaluation,
+} from './benchmarkLabRunners';
 
 type ToastKind = 'success' | 'error' | 'info';
 
@@ -252,94 +252,37 @@ export function useBenchmarkRunner({
 
         const resBefore = await api.getProcessResourceMetrics().catch(() => null);
         const tRunStart = performance.now();
-
-        const newSamples: Record<string, RawMeasuredTranslatorSample> = {};
-        const multiRunDurations: number[] = [];
-        let newSuccessCount = 0;
-        let lastError: string | null = null;
         const effectiveRepeats = options?.onlySampleIds ? 1 : repeatMode;
 
-        for (let i = 0; i < samplesToRun.length; i++) {
-          if (cancelBatchRef.current) break;
-          const sample = samplesToRun[i];
-          setTestingProgressText(
-            `Testing ${engineId}: ${i + 1}/${samplesToRun.length} (${sample.domainLabel})${effectiveRepeats > 1 ? ` • ${effectiveRepeats}×` : ''}...`
-          );
+        const {
+          merged,
+          newSuccessCount,
+          lastError,
+          wasCancelled,
+          multiRunStats,
+        } = await runTranslatorCorpusEvaluation({
+          translatorId: engineId,
+          samples: samplesToRun,
+          existingSamples,
+          repeatCount: effectiveRepeats,
+          earlyAbortZeroSuccessAtIndex: 1,
+          isCancelled: () => cancelBatchRef.current,
+          onSampleProgress: (sample, index, total) => {
+            setTestingProgressText(
+              `Testing ${engineId}: ${index + 1}/${total} (${sample.domainLabel})${effectiveRepeats > 1 ? ` • ${effectiveRepeats}×` : ''}...`
+            );
+          },
+          translateText: (text, sourceLang, targetLang, translatorId) =>
+            api.translateText(text, sourceLang, targetLang, translatorId),
+        });
 
-          const sampleRunDurations: number[] = [];
-          let lastGoodOut = '';
-          let failedMsg: string | null = null;
-
-          for (let r = 0; r < effectiveRepeats; r++) {
-            if (cancelBatchRef.current) break;
-            const t0 = performance.now();
-            try {
-              const out = await api.translateText(
-                sample.sourceText,
-                sample.sourceLang,
-                sample.targetLang,
-                engineId
-              );
-              if (cancelBatchRef.current) break;
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              const cleanOut = (out || '').trim();
-              const stubCheck = detectStubOrEchoTranslation(
-                cleanOut,
-                sample.sourceText,
-                sample.sourceLang,
-                sample.targetLang
-              );
-
-              if (stubCheck.isStubOrEcho) {
-                throw new Error(
-                  stubCheck.detail || stubCheck.reason || 'Empty or untranslated output'
-                );
-              }
-              lastGoodOut = cleanOut;
-              sampleRunDurations.push(dur);
-              multiRunDurations.push(dur);
-            } catch (err) {
-              const dur = Math.max(1, Math.round(performance.now() - t0));
-              failedMsg = err instanceof Error ? err.message : String(err);
-              if (sampleRunDurations.length === 0) {
-                sampleRunDurations.push(dur);
-              }
-              break;
-            }
-          }
-
-          if (cancelBatchRef.current) break;
-          if (lastGoodOut) {
-            const stats = computeMultiRunStats(sampleRunDurations);
-            newSamples[sample.rawSampleKey] = {
-              success: true,
-              translatedText: lastGoodOut,
-              durationMs: stats.median,
-            };
-            newSuccessCount++;
-          } else {
-            lastError = failedMsg || 'Connection error';
-            newSamples[sample.rawSampleKey] = {
-              success: false,
-              translatedText: '',
-              durationMs: sampleRunDurations[0] ?? 1,
-              error: lastError,
-            };
-            if (i === 1 && newSuccessCount === 0) {
-              break;
-            }
-          }
-        }
-
-        if (effectiveRepeats > 1 && multiRunDurations.length >= 2) {
+        if (multiRunStats) {
           setLastMultiRunStats({
             engineId,
-            stats: computeMultiRunStats(multiRunDurations),
+            stats: multiRunStats,
           });
         }
 
-        const wasCancelled = cancelBatchRef.current;
-        const merged = mergeTranslatorSampleMaps(existingSamples, newSamples);
         const tested = merged.successCount > 0;
         saveUserMeasuredTranslatorEngine({
           id: engineId,
