@@ -129,6 +129,111 @@ pub fn canonicalize_ocr_id(id: &str) -> Cow<'_, str> {
     }
 }
 
+pub fn is_ocr_engine_disabled(disabled_plugins: &[String], id: &str) -> bool {
+    let canonical_target = canonicalize_ocr_id(id);
+    disabled_plugins.iter().any(|entry| {
+        if entry == id || canonicalize_ocr_id(entry) == canonical_target {
+            return true;
+        }
+        if canonical_target.starts_with("pp_ocrv6:") {
+            let lower = entry.trim().to_ascii_lowercase();
+            let stripped = lower
+                .strip_prefix("plugin:")
+                .or_else(|| lower.strip_prefix("dynamic:"))
+                .unwrap_or(&lower);
+            return matches!(stripped, "pp_ocrv6" | "pp_ocrv6_ocr" | "ppocrv6");
+        }
+        false
+    })
+}
+
+fn first_non_empty_json_str<'a>(
+    obj: &'a serde_json::Map<String, serde_json::Value>,
+    keys: &[&str],
+) -> &'a str {
+    keys.iter()
+        .find_map(|key| obj.get(*key).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()))
+        .unwrap_or("")
+}
+
+/// Validates OCR plugin availability from serialized `OcrSettings` or partial plugin config JSON
+/// using canonical engine IDs consistently across all providers.
+pub fn is_ocr_config_json_available(plugin_id: &str, config_json: &str) -> bool {
+    let canonical = canonicalize_ocr_id(plugin_id);
+    let parsed_obj = serde_json::from_str::<serde_json::Value>(config_json)
+        .ok()
+        .and_then(|v| match v {
+            serde_json::Value::Object(map) => Some(map),
+            _ => None,
+        });
+
+    if canonical == "pp_ocrv6" || canonical.starts_with("pp_ocrv6:") {
+        let Some(obj) = parsed_obj.as_ref() else {
+            return false;
+        };
+        let tier_raw = first_non_empty_json_str(obj, &["pp_ocrv6_tier", "tier"]);
+        let tier = if !tier_raw.is_empty() {
+            tier_raw
+        } else {
+            canonical.strip_prefix("pp_ocrv6:").unwrap_or_default()
+        };
+        let models_dir = first_non_empty_json_str(
+            obj,
+            &["pp_ocrv6_models_dir", "models_dir", "models_path", "model_dir"],
+        );
+        return crate::commands::model_commands::has_ppocrv6_det_in_config(models_dir, tier);
+    }
+
+    match canonical.as_ref() {
+        "tesseract" => parsed_obj
+            .as_ref()
+            .and_then(|obj| {
+                detect_tesseract_exe_from_config(first_non_empty_json_str(
+                    obj,
+                    &["tesseract_exe_path", "executable_path", "exe_path"],
+                ))
+            })
+            .is_some(),
+        "capture2text" => parsed_obj
+            .as_ref()
+            .and_then(|obj| {
+                detect_capture2text_exe_from_config(first_non_empty_json_str(
+                    obj,
+                    &["capture2text_exe_path", "executable_path", "exe_path"],
+                ))
+            })
+            .is_some(),
+        "baidu" => parsed_obj.as_ref().is_some_and(|obj| {
+            !first_non_empty_json_str(obj, &["baidu_api_key"]).trim().is_empty()
+                && !first_non_empty_json_str(obj, &["baidu_secret_key"]).trim().is_empty()
+        }),
+        "google_vision_ocr" => parsed_obj.as_ref().is_some_and(|obj| {
+            !first_non_empty_json_str(obj, &["google_vision_creds_path"])
+                .trim()
+                .is_empty()
+        }),
+        "one_ocr" => {
+            let empty_map = serde_json::Map::new();
+            let obj = parsed_obj.as_ref().unwrap_or(&empty_map);
+            let dll_path = first_non_empty_json_str(obj, &["one_ocr_dll_path", "dll_path"]);
+            let model_path = first_non_empty_json_str(obj, &["one_ocr_model_path", "model_path"]);
+            let models_dir = first_non_empty_json_str(
+                obj,
+                &["one_ocr_models_dir", "models_dir", "models_path", "model_dir"],
+            );
+            let local_data = dirs::data_local_dir();
+            ocr_translator_sdk::detect_one_ocr_artifact(
+                dll_path,
+                model_path,
+                models_dir,
+                local_data.as_deref(),
+            )
+            .is_some()
+        }
+        _ => true,
+    }
+}
+
 fn apply_plugin_override(
     target: &mut String,
     app_settings: &crate::config::AppSettings,
@@ -689,5 +794,38 @@ mod tests {
 
         let cfg_none = OcrEngineManager::resolve_dynamic_ocr_config(&app, "non_existent_plugin");
         assert!(cfg_none.is_none());
+    }
+
+    #[test]
+    fn test_is_ocr_engine_disabled_canonical_and_ppocrv6_parent() {
+        let disabled = vec![
+            "tesseract_ocr".to_string(),
+            "google_vision_free".to_string(),
+            "pp_ocrv6".to_string(),
+        ];
+        assert!(is_ocr_engine_disabled(&disabled, "tesseract"));
+        assert!(is_ocr_engine_disabled(&disabled, "tesseract_ocr"));
+        assert!(is_ocr_engine_disabled(&disabled, "google_free"));
+        assert!(is_ocr_engine_disabled(&disabled, "google_vision_free"));
+        assert!(is_ocr_engine_disabled(&disabled, "pp_ocrv6"));
+        assert!(is_ocr_engine_disabled(&disabled, "pp_ocrv6:tiny"));
+        assert!(is_ocr_engine_disabled(&disabled, "pp_ocrv6:medium"));
+        assert!(!is_ocr_engine_disabled(&disabled, "windows_ocr"));
+    }
+
+    #[test]
+    fn test_is_ocr_config_json_available_rejects_invalid_json_consistently() {
+        assert!(!is_ocr_config_json_available("pp_ocrv6", "{invalid json"));
+        assert!(!is_ocr_config_json_available("baidu_ocr", "{invalid json"));
+        assert!(!is_ocr_config_json_available("tesseract_ocr", "{invalid json"));
+        assert!(!is_ocr_config_json_available("google_vision_ocr", "{invalid json"));
+        assert!(is_ocr_config_json_available(
+            "baidu",
+            r#"{"baidu_api_key":"k","baidu_secret_key":"s"}"#
+        ));
+        assert!(!is_ocr_config_json_available(
+            "baidu_ocr",
+            r#"{"baidu_api_key":"k","baidu_secret_key":""}"#
+        ));
     }
 }

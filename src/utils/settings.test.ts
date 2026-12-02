@@ -430,6 +430,14 @@ test('syncOcrSettingsForSingleEngine synchronizes active_engine and all 10 boole
   assert.equal(ppNext.active_engine, 'pp_ocrv6:medium');
   assert.equal(ppNext.pp_ocrv6, true);
   assert.equal(ppNext.one_ocr, false);
+
+  const gvfNext = syncOcrSettingsForSingleEngine(next, 'google_vision_free');
+  assert.equal(gvfNext.google_free, true);
+  assert.equal(gvfNext.windows_local, false);
+
+  const winNext = syncOcrSettingsForSingleEngine(gvfNext, 'windows_local');
+  assert.equal(winNext.windows_local, true);
+  assert.equal(winNext.google_free, false);
 });
 
 test('syncOcrSettingsForMultiEngines synchronizes selected_multi_engines including pp_ocrv6, pp_doclayout, and one_ocr', () => {

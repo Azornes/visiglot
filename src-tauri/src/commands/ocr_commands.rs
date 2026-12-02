@@ -453,12 +453,7 @@ pub fn check_ocr_engines_availability(
         "google_vision",
     ];
     for id in ids {
-        let is_disabled = disabled.iter().any(|d| {
-            d == id
-                || d == &format!("{}_ocr", id)
-                || (id.starts_with("pp_ocrv6") && (d == "pp_ocrv6" || d == "pp_ocrv6_ocr"))
-        });
-        if is_disabled {
+        if crate::ocr::is_ocr_engine_disabled(disabled, id) {
             map.insert(id.to_string(), false);
             map.insert(format!("{}_ocr", id), false);
             continue;
@@ -475,8 +470,7 @@ pub fn check_ocr_engines_availability(
     let native_mgr = crate::plugins::get_native_plugin_manager();
     for plugin in native_mgr.list_plugins() {
         if plugin.has_ocr {
-            let is_disabled = disabled.iter().any(|d| d == &plugin.id || d == &format!("{}_ocr", plugin.id));
-            if is_disabled {
+            if crate::ocr::is_ocr_engine_disabled(disabled, &plugin.id) {
                 map.insert(plugin.id.clone(), false);
                 map.insert(format!("{}_ocr", plugin.id), false);
             } else {
@@ -493,7 +487,7 @@ pub fn check_ocr_engines_availability(
         }
     }
     for dyn_p in list_dyn_ocr() {
-        let is_disabled = disabled.contains(&dyn_p.id);
+        let is_disabled = crate::ocr::is_ocr_engine_disabled(disabled, &dyn_p.id);
         map.insert(dyn_p.id, dyn_p.enabled && !is_disabled);
     }
     Ok(map)
