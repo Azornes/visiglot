@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '../../../types';
+import { useRecordingTimer } from '../../../hooks/useRecordingTimer';
 import {
   isEdgeLanguageSupported,
   isWebSpeechSupported,
@@ -50,28 +51,19 @@ export function useSttCaptureTest({
 }: UseSttCaptureTestOptions) {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
-  const [seconds, setSeconds] = useState(0);
+  const { seconds, startTimer, stopTimer, resetTimer } = useRecordingTimer();
   const controllerRef = useRef<ReturnType<typeof createAppSttCaptureController> | null>(null);
-  const timerRef = useRef<number | null>(null);
-
-  const clearTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
 
   const cancelRecording = useCallback(() => {
-    clearTimer();
+    resetTimer();
     controllerRef.current?.cancel();
     setIsRecording(false);
-    setSeconds(0);
-  }, [clearTimer]);
+  }, [resetTimer]);
 
   const stopTimerAndRecordingUi = useCallback(() => {
-    clearTimer();
+    stopTimer();
     setIsRecording(false);
-  }, [clearTimer]);
+  }, [stopTimer]);
 
   useEffect(() => {
     return () => {
@@ -162,12 +154,7 @@ export function useSttCaptureTest({
         message: t('settings.sttListeningDesc'),
       });
       setIsRecording(true);
-      setSeconds(0);
-
-      clearTimer();
-      timerRef.current = window.setInterval(() => {
-        setSeconds((prev) => prev + 1);
-      }, 1000);
+      startTimer();
 
       if (isBrowserWebSpeechProvider(providerId)) {
         if (!isWebSpeechSupported()) {
@@ -288,7 +275,6 @@ export function useSttCaptureTest({
       }
     },
     [
-      clearTimer,
       finishRecording,
       formatBrowserFinalMessage,
       includeAudioPreview,
@@ -296,6 +282,7 @@ export function useSttCaptureTest({
       onFeedback,
       playError,
       playSuccess,
+      startTimer,
       stopTimerAndRecordingUi,
       t,
     ]
