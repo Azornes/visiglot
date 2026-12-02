@@ -144,6 +144,41 @@ function speakWithWebSpeech(
   }
 }
 
+export interface TtsAudioPlayerOptions {
+  volume?: number;
+  speed?: number;
+}
+
+export interface TtsAudioPlayerHandlers {
+  onEnded: () => void;
+  onError: (event: string | Event) => void;
+}
+
+/**
+ * Builds a base64 audio data URL from synthesized TTS output.
+ */
+export function buildTtsAudioDataUrl(audioBase64: string, format?: string): string {
+  const mime = format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
+  return `data:${mime};base64,${audioBase64}`;
+}
+
+/**
+ * Creates an `HTMLAudioElement` for a TTS data URL with clamped volume (`[0, 1]`)
+ * and playbackRate (`[0.25, 4.0]`), wired to ended and error handlers.
+ */
+export function createTtsAudioPlayer(
+  dataUrl: string,
+  options: TtsAudioPlayerOptions | undefined,
+  handlers: TtsAudioPlayerHandlers
+): HTMLAudioElement {
+  const audio = new Audio(dataUrl);
+  audio.volume = Math.max(0, Math.min(1, options?.volume ?? 1.0));
+  audio.playbackRate = Math.max(0.25, Math.min(4.0, options?.speed ?? 1.0));
+  audio.onended = () => handlers.onEnded();
+  audio.onerror = (event) => handlers.onError(event);
+  return audio;
+}
+
 export async function speakWithBackend(
   text: string,
   options: SpeakOptions = {}
@@ -176,27 +211,28 @@ export async function speakWithBackend(
       );
     }
 
-    const mime = result.format === 'mp3' ? 'audio/mpeg' : 'audio/wav';
-    const audioUrl = `data:${mime};base64,${result.audio_base64}`;
-    const audio = new Audio(audioUrl);
-
-    activeAudio = audio;
-    audio.volume = Math.max(0, Math.min(1, options.volume ?? 1.0));
-    audio.playbackRate = Math.max(0.25, Math.min(4.0, options.speed ?? 1.0));
+    const audioUrl = buildTtsAudioDataUrl(result.audio_base64, result.format);
 
     return new Promise((resolve) => {
-      audio.onended = () => {
-        activeAudio = null;
-        if (options.onEnd) options.onEnd();
-        resolve(true);
-      };
+      const audio = createTtsAudioPlayer(
+        audioUrl,
+        { volume: options.volume, speed: options.speed },
+        {
+          onEnded: () => {
+            activeAudio = null;
+            if (options.onEnd) options.onEnd();
+            resolve(true);
+          },
+          onError: (e) => {
+            activeAudio = null;
+            if (options.onError) options.onError(e);
+            console.error('Audio playback error:', e);
+            resolve(false);
+          },
+        }
+      );
 
-      audio.onerror = (e) => {
-        activeAudio = null;
-        if (options.onError) options.onError(e);
-        console.error('Audio playback error:', e);
-        resolve(false);
-      };
+      activeAudio = audio;
 
       audio.play().catch((err) => {
         activeAudio = null;
