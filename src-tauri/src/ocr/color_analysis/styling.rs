@@ -1,7 +1,7 @@
 use super::heuristics::{is_action_or_vote_bar, is_user_metadata_header};
 use super::sampling::{
-    color_dist_rgb, measure_block_typography_from_image, parse_hex_color,
-    sample_box_background_color, sample_box_text_color,
+    color_dist_rgb, measure_block_typography_from_image, parse_hex_color, rgb_luminance,
+    sample_box_background_color, sample_box_text_color, trimmed_mean_rgb,
 };
 use crate::ocr::trait_def::{ColorSpan, DetectedLine};
 use image::GenericImageView;
@@ -132,28 +132,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
         }
 
         // Compute median / trimmed average background color
-        let (bg_r, bg_g, bg_b) = if !bg_samples.is_empty() {
-            bg_samples.sort_by(|a, b| {
-                let la = 0.299 * (a.0 as f32) + 0.587 * (a.1 as f32) + 0.114 * (a.2 as f32);
-                let lb = 0.299 * (b.0 as f32) + 0.587 * (b.1 as f32) + 0.114 * (b.2 as f32);
-                la.partial_cmp(&lb).unwrap_or(std::cmp::Ordering::Equal)
-            });
-            let start = bg_samples.len() * 2 / 10;
-            let end = (bg_samples.len() * 8 / 10).max(start + 1);
-            let slice = &bg_samples[start..end];
-            let mut sr: u64 = 0;
-            let mut sg: u64 = 0;
-            let mut sb: u64 = 0;
-            for p in slice {
-                sr += p.0 as u64;
-                sg += p.1 as u64;
-                sb += p.2 as u64;
-            }
-            let len = slice.len() as u64;
-            ((sr / len) as u8, (sg / len) as u8, (sb / len) as u8)
-        } else {
-            (16, 20, 26)
-        };
+        let (bg_r, bg_g, bg_b) = trimmed_mean_rgb(&mut bg_samples, (16, 20, 26));
 
         let (bg_r, bg_g, bg_b) = sample_box_background_color(
             &img,
@@ -166,7 +145,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             (bg_r, bg_g, bg_b),
         );
 
-        let bg_lum = 0.299 * (bg_r as f32) + 0.587 * (bg_g as f32) + 0.114 * (bg_b as f32);
+        let bg_lum = rgb_luminance((bg_r, bg_g, bg_b));
         let is_dark_bg = bg_lum < 128.0;
 
         // Word-level text color sampling & clustering
@@ -202,10 +181,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             for (color, chars) in word_colors {
                 let mut matched = false;
                 for cl in &mut clusters {
-                    let dist = (cl.rep.0 as i32 - color.0 as i32).abs()
-                        + (cl.rep.1 as i32 - color.1 as i32).abs()
-                        + (cl.rep.2 as i32 - color.2 as i32).abs();
-                    if dist <= 45 {
+                    if color_dist_rgb(cl.rep, color) <= 45 {
                         cl.r += (color.0 as u64) * (chars as u64);
                         cl.g += (color.1 as u64) * (chars as u64);
                         cl.b += (color.2 as u64) * (chars as u64);
@@ -236,10 +212,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 
             let acc_rgb = if clusters.len() > 1 {
                 let sec = &clusters[1];
-                let dist = (dom_rgb.0 as i32 - sec.rep.0 as i32).abs()
-                    + (dom_rgb.1 as i32 - sec.rep.1 as i32).abs()
-                    + (dom_rgb.2 as i32 - sec.rep.2 as i32).abs();
-                if dist > 35 {
+                if color_dist_rgb(dom_rgb, sec.rep) > 35 {
                     Some((
                         (sec.r / sec.chars as u64) as u8,
                         (sec.g / sec.chars as u64) as u8,

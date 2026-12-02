@@ -3,6 +3,13 @@ use std::process::Command;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Strips Windows verbatim/UNC path prefixes (`\\?\` or `//?/`) when present.
+pub(crate) fn strip_verbatim_path_prefix(raw: &str) -> &str {
+    raw.strip_prefix(r"\\?\")
+        .or_else(|| raw.strip_prefix("//?/"))
+        .unwrap_or(raw)
+}
+
 /// Build a subprocess `Command` that does not flash a console window on Windows.
 pub(crate) fn background_command(program: &str) -> Command {
     let mut command = Command::new(program);
@@ -99,7 +106,14 @@ pub(crate) fn atomic_write_bytes(path: &std::path::Path, bytes: &[u8]) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::{command_succeeds, unix_timestamp};
+    use super::{command_succeeds, strip_verbatim_path_prefix, unix_timestamp};
+
+    #[test]
+    fn strips_verbatim_path_prefixes() {
+        assert_eq!(strip_verbatim_path_prefix(r"\\?\C:\foo\bar"), r"C:\foo\bar");
+        assert_eq!(strip_verbatim_path_prefix("//?/C:/foo/bar"), "C:/foo/bar");
+        assert_eq!(strip_verbatim_path_prefix(r"C:\foo\bar"), r"C:\foo\bar");
+    }
 
     #[test]
     fn reports_success_and_failure() {

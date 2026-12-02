@@ -9,16 +9,19 @@ use crate::{
     audiocpp::AudioCppState,
     config::SettingsManager,
     project::{package, persistence},
-    runtime_utils::background_command,
+    runtime_utils::{background_command, strip_verbatim_path_prefix},
     subtitles::models::{
         BatchDubbingRequest, DubExportFilterConfig, DubbingAudioSegmentRange,
         DubbingPackageImport, DubbingProjectAssetReport, DubbingProjectDocument,
         ExportDubbedAudioRequest, ExportDubbedVideoRequest, GenerateDubbingRequest,
-        SubtitleEntry, TtsGenerationPhaseEvent,
+        SubtitleEntry,
     },
     time_utils::{export_time_to_seconds, parse_timestamp_seconds},
     tts::{
-        dubbing::{generate_dubbing_batch, generate_dubbing_for_entry, generated_audio_dir},
+        dubbing::{
+            emit_dub_phase, generate_dubbing_batch, generate_dubbing_for_entry,
+            generated_audio_dir,
+        },
         postprocess::postprocess_generated_entry_with_options,
         segments::{split_audio_by_silence, split_audio_segments_ranges},
     },
@@ -56,19 +59,15 @@ pub(crate) async fn postprocess_generated_dub_audio(
     trim_audio_silence: Option<bool>,
 ) -> Result<SubtitleEntry, String> {
     let row = entry.index;
-    use tauri::Emitter;
-    let _ = app.emit(
-        "tts-generation-phase",
-        &TtsGenerationPhaseEvent {
-            phase: "postprocessing".to_string(),
-            model: "postprocess".to_string(),
-            voice: entry.voice_name.clone(),
-            backend: "postprocess".to_string(),
-            row: Some(row),
-            message: "Converting and analyzing audio...".to_string(),
-            progress: Some(0.95),
-            vram_info: None,
-        },
+    emit_dub_phase(
+        &app,
+        "postprocessing",
+        "postprocess",
+        entry.voice_name.as_deref(),
+        "postprocess",
+        Some(row),
+        "Converting and analyzing audio...",
+        Some(0.95),
     );
     let trim = trim_audio_silence.unwrap_or(false);
     let result = tokio::task::spawn_blocking(move || {
@@ -78,18 +77,15 @@ pub(crate) async fn postprocess_generated_dub_audio(
     .map_err(|e| e.to_string())?;
 
     if result.is_ok() {
-        let _ = app.emit(
-            "tts-generation-phase",
-            &TtsGenerationPhaseEvent {
-                phase: "completed".to_string(),
-                model: "postprocess".to_string(),
-                voice: None,
-                backend: "postprocess".to_string(),
-                row: Some(row),
-                message: "Postprocessing completed".to_string(),
-                progress: Some(1.0),
-                vram_info: None,
-            },
+        emit_dub_phase(
+            &app,
+            "completed",
+            "postprocess",
+            None,
+            "postprocess",
+            Some(row),
+            "Postprocessing completed",
+            Some(1.0),
         );
     }
     result
@@ -685,7 +681,7 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
 fn normalize_audio_ref_key(path: &Path) -> String {
     let candidate = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let raw = candidate.to_string_lossy().replace('\\', "/");
-    let stripped = raw.strip_prefix("//?/").unwrap_or(&raw);
+    let stripped = strip_verbatim_path_prefix(&raw);
     if cfg!(windows) {
         stripped.to_ascii_lowercase()
     } else {
@@ -1195,6 +1191,16 @@ mod tests {
             std::fs::write(&file_path, b"AB").unwrap();
             let data_url = read_dubbing_audio_data_url(file_path.to_string_lossy().to_string()).unwrap();
             assert_eq!(data_url, format!("data:{expected_mime};base64,QUI="));
+        }
+    }
+
+    #[test]
+    fn normalize_audio_ref_key_normalizes_separators_and_prefixes() {
+        let key = normalize_audio_ref_key(Path::new(r"\\?\C:\Temp\Audio\Clip.WAV"));
+        if cfg!(windows) {
+            assert_eq!(key, "c:/temp/audio/clip.wav");
+        } else {
+            assert_eq!(key, "//?/C:/Temp/Audio/Clip.WAV".replace("//?/", ""));
         }
     }
 }

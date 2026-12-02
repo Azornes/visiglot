@@ -15,38 +15,62 @@ impl LoadedDynamicExtension {
     }
 }
 
-pub fn default_extensions_dir(subfolder: &str) -> PathBuf {
+fn join_optional_subfolder(base: PathBuf, subfolder: Option<&str>) -> PathBuf {
+    match subfolder {
+        Some(sub) if !sub.is_empty() => base.join(sub),
+        _ => base,
+    }
+}
+
+fn resolve_default_extensions_path(subfolder: Option<&str>) -> PathBuf {
     let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-    let new_dir = base.join("visiglot").join("extensions").join(subfolder);
-    let old_dir = base.join("ocr-subtitle-translator").join("extensions").join(subfolder);
+    let new_dir = join_optional_subfolder(base.join("visiglot").join("extensions"), subfolder);
+    let old_dir = join_optional_subfolder(
+        base.join("ocr-subtitle-translator").join("extensions"),
+        subfolder,
+    );
     if !new_dir.exists() && old_dir.exists() {
         return old_dir;
     }
     new_dir
 }
 
-pub fn project_extensions_dir(subfolder: &str) -> Option<PathBuf> {
-    let cwd_ext = PathBuf::from("extensions").join(subfolder);
+fn resolve_project_extensions_path(subfolder: Option<&str>) -> Option<PathBuf> {
+    let cwd_ext = join_optional_subfolder(PathBuf::from("extensions"), subfolder);
     if cwd_ext.is_dir() {
         return Some(cwd_ext);
     }
-    let parent_ext = PathBuf::from("..").join("extensions").join(subfolder);
+    let parent_ext = join_optional_subfolder(PathBuf::from("..").join("extensions"), subfolder);
     if parent_ext.is_dir() {
         return Some(parent_ext);
     }
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(parent) = exe_path.parent() {
-            let next_to_exe = parent.join("extensions").join(subfolder);
+            let next_to_exe = join_optional_subfolder(parent.join("extensions"), subfolder);
             if next_to_exe.is_dir() {
                 return Some(next_to_exe);
             }
-            let resources_ext = parent.join("resources").join("extensions").join(subfolder);
+            let resources_ext =
+                join_optional_subfolder(parent.join("resources").join("extensions"), subfolder);
             if resources_ext.is_dir() {
                 return Some(resources_ext);
             }
         }
     }
     None
+}
+
+pub fn default_extensions_dir(subfolder: &str) -> PathBuf {
+    resolve_default_extensions_path(Some(subfolder))
+}
+
+pub fn project_extensions_dir(subfolder: &str) -> Option<PathBuf> {
+    resolve_project_extensions_path(Some(subfolder))
+}
+
+pub fn resolve_extensions_root_dir() -> PathBuf {
+    resolve_project_extensions_path(None)
+        .unwrap_or_else(|| resolve_default_extensions_path(None))
 }
 
 pub const PRIMARY_PLUGIN_SCRIPT_FILE: &str = "provider.js";

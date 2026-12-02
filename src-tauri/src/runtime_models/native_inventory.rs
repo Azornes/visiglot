@@ -83,7 +83,7 @@ pub struct ScannedHfCacheEntry {
 
 pub fn clean_path_string(path: &Path) -> String {
     let raw = path.to_string_lossy();
-    raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+    crate::runtime_utils::strip_verbatim_path_prefix(&raw).to_string()
 }
 
 fn dir_contains_hf_models(dir: &Path) -> bool {
@@ -1288,5 +1288,17 @@ mod tests {
 
         fs::write(nested.join("model.safetensors"), b"ready").expect("write model");
         assert!(snapshot_has_files(temp.path()));
+    }
+
+    #[test]
+    fn clean_path_string_strips_windows_verbatim_prefix() {
+        assert_eq!(
+            clean_path_string(Path::new(r"\\?\D:\Models\model.bin")),
+            r"D:\Models\model.bin"
+        );
+        assert_eq!(
+            clean_path_string(Path::new(r"D:\Models\model.bin")),
+            r"D:\Models\model.bin"
+        );
     }
 }

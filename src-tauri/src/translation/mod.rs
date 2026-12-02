@@ -293,17 +293,10 @@ impl TranslationManager {
         }
 
         let provider = Self::build_provider(app_settings, settings, system_prompt);
-        match provider.translate(text, from_lang, to_lang).await {
-            Ok(res) => Ok(res),
-            Err(err) => {
-                let trimmed = err.trim();
-                if trimmed.starts_with('[') {
-                    Err(trimmed.to_string())
-                } else {
-                    Err(format!("[{}] {}", active, trimmed))
-                }
-            }
-        }
+        provider
+            .translate(text, from_lang, to_lang)
+            .await
+            .map_err(|err| crate::commands::normalize_engine_error(active, &err))
     }
 }
 
