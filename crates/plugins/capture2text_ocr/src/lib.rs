@@ -68,19 +68,10 @@ impl OcrEngine for Capture2TextOcrPlugin {
         }
 
         // Konwersja RGBA do RGB na białym tle dla maksymalnej zgodności z silnikiem Leptonica
-        let rgb_bytes = match rgba_to_rgb_white_bg_bytes(rgba_ptr.as_slice(), width, height) {
-            Ok(bytes) => bytes,
+        let rgb_img = match rgba_to_rgb_image(rgba_ptr.as_slice(), width, height) {
+            Ok(img) => img,
             Err(err) => {
                 return RResult::RErr(sdk_io_err(std::io::ErrorKind::InvalidData, err));
-            }
-        };
-        let rgb_img = match image::RgbImage::from_raw(width, height, rgb_bytes) {
-            Some(b) => b,
-            None => {
-                return RResult::RErr(sdk_io_err(
-                    std::io::ErrorKind::InvalidData,
-                    "Niepoprawny bufor obrazu RGBA",
-                ));
             }
         };
 

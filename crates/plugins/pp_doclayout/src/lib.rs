@@ -207,20 +207,10 @@ impl OcrEngine for PpDocLayoutPlugin {
         let target_w = 480u32;
         let target_h = 480u32;
 
-        let rgba_slice = rgba_ptr.as_slice();
-        let expected_bytes = (width as usize).saturating_mul(height as usize).saturating_mul(4);
-        if rgba_slice.len() < expected_bytes {
-            return RResult::RErr(RBoxError::new(std::io::Error::other(
-                "Niekompletny bufor RGBA na wejściu PP-DocLayout",
-            )));
-        }
-
-        let rgba_img = match image::RgbaImage::from_raw(width, height, rgba_slice[..expected_bytes].to_vec()) {
-            Some(img) => img,
-            None => {
-                return RResult::RErr(RBoxError::new(std::io::Error::other(
-                    "Niepoprawny bufor obrazu RGBA",
-                )));
+        let rgba_img = match rgba_slice_to_rgba_image(rgba_ptr.as_slice(), width, height) {
+            Ok(img) => img,
+            Err(err) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::other(err)));
             }
         };
 

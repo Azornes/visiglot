@@ -54,13 +54,10 @@ impl OcrEngine for TesseractOcrPlugin {
             ));
         }
 
-        let img_buffer = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
-            Some(buf) => buf,
-            None => {
-                return RResult::RErr(sdk_io_err(
-                    std::io::ErrorKind::InvalidData,
-                    "Niepoprawny bufor obrazu RGBA",
-                ));
+        let img_buffer = match rgba_slice_to_rgba_image(rgba_ptr.as_slice(), width, height) {
+            Ok(buf) => buf,
+            Err(err) => {
+                return RResult::RErr(sdk_io_err(std::io::ErrorKind::InvalidData, err));
             }
         };
 
