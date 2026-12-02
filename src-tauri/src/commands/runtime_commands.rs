@@ -78,28 +78,69 @@ fn resolve_settings_paths(settings_manager: &SettingsManager) -> ResolvedStorage
     }
 }
 
-fn resolve_search_dirs_and_hf(
+fn collect_asr_search_dirs_with_paths(
+    resolved: &ResolvedStoragePaths,
     settings_manager: &SettingsManager,
-) -> (Vec<PathBuf>, Option<PathBuf>) {
-    let resolved = resolve_settings_paths(settings_manager);
+    prefer_transcribe_subdirs: bool,
+) -> Vec<PathBuf> {
     let project_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let mut search_dirs = collect_models_search_dirs(
+    let base_dirs = collect_models_search_dirs(
         Some(&resolved.app_data_dir),
         resolved.custom_models.as_deref(),
         &resolved.extra_models,
         &project_root,
     );
     let transcribe_dir = resolve_engine_models_dir("transcribe", settings_manager);
-    if !search_dirs.contains(&transcribe_dir) {
-        search_dirs.push(transcribe_dir);
-    }
     let custom_asr = settings_manager.get().speech.local_asr_models_dir;
-    if !custom_asr.trim().is_empty() {
-        let p = PathBuf::from(custom_asr.trim());
-        if !search_dirs.contains(&p) {
-            search_dirs.push(p);
+    let push_unique = |dirs: &mut Vec<PathBuf>, candidate: PathBuf| {
+        if !candidate.as_os_str().is_empty() && !dirs.contains(&candidate) {
+            dirs.push(candidate);
         }
+    };
+
+    if !prefer_transcribe_subdirs {
+        let mut search_dirs = base_dirs;
+        push_unique(&mut search_dirs, transcribe_dir);
+        if !custom_asr.trim().is_empty() {
+            push_unique(&mut search_dirs, PathBuf::from(custom_asr.trim()));
+        }
+        return search_dirs;
     }
+
+    let mut search_dirs = Vec::new();
+    push_unique(&mut search_dirs, transcribe_dir);
+    if !custom_asr.trim().is_empty() {
+        push_unique(&mut search_dirs, PathBuf::from(custom_asr.trim()));
+    }
+    push_unique(&mut search_dirs, PathBuf::from("models/transcribe"));
+    if let Some(local_data) = dirs::data_local_dir() {
+        push_unique(
+            &mut search_dirs,
+            local_data.join("visiglot").join("models").join("transcribe"),
+        );
+    }
+    for base in base_dirs {
+        let nested_transcribe = base.join("transcribe");
+        if nested_transcribe.is_dir() {
+            push_unique(&mut search_dirs, nested_transcribe);
+        }
+        push_unique(&mut search_dirs, base);
+    }
+    search_dirs
+}
+
+pub(crate) fn collect_transcribe_model_search_dirs(
+    settings_manager: &SettingsManager,
+) -> Vec<PathBuf> {
+    let resolved = resolve_settings_paths(settings_manager);
+    collect_asr_search_dirs_with_paths(&resolved, settings_manager, true)
+}
+
+fn resolve_search_dirs_and_hf(
+    settings_manager: &SettingsManager,
+) -> (Vec<PathBuf>, Option<PathBuf>) {
+    let resolved = resolve_settings_paths(settings_manager);
+    let search_dirs = collect_asr_search_dirs_with_paths(&resolved, settings_manager, false);
     let hf_hub_root = resolve_hf_hub_cache_root(resolved.hf_cache_dir.as_deref());
     (search_dirs, hf_hub_root)
 }
@@ -931,5 +972,25 @@ mod tests {
         assert!(!env.is_installed);
         assert!(!env.is_running);
         assert!(env.search_dirs.contains(&expected_dir));
+    }
+
+    #[test]
+    fn resolve_search_dirs_and_hf_includes_extra_and_local_asr_dirs() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let extra_dir = temp.path().join("extra_models");
+        let local_asr_dir = temp.path().join("local_asr");
+        std::fs::create_dir_all(&extra_dir).expect("create extra_models");
+        std::fs::create_dir_all(&local_asr_dir).expect("create local_asr");
+
+        let sm = crate::config::SettingsManager::new(temp.path().to_path_buf());
+        let mut cfg = sm.get();
+        cfg.extra_models_dirs = vec![extra_dir.to_string_lossy().to_string()];
+        cfg.speech.local_asr_models_dir = local_asr_dir.to_string_lossy().to_string();
+        sm.save(cfg).expect("save settings");
+
+        let (dirs, _hf) = super::resolve_search_dirs_and_hf(&sm);
+        let expected_extra = std::fs::canonicalize(&extra_dir).unwrap_or(extra_dir);
+        assert!(dirs.contains(&expected_extra));
+        assert!(dirs.contains(&local_asr_dir));
     }
 }

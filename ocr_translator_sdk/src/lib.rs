@@ -358,14 +358,13 @@ macro_rules! export_visiglot_plugin {
 }
 pub use protocols::*;
 pub use tts::{
-    build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe,
-    synthesize_piper_cli_to_wav_bytes, TtsAudioResponse,
+    build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe, resolve_http_tts_params,
+    resolve_piper_models_dir, resolve_piper_voice_files, run_piper_cli_synthesis,
+    synthesize_piper_cli_to_wav_bytes, HttpTtsEngineConfig, HttpTtsProviderKind,
+    PiperCliSynthesisOutcome, ResolvedHttpTtsParams, TtsAudioResponse,
 };
 #[cfg(feature = "tts_client")]
-pub use tts::{
-    execute_openai_tts, GenericHttpTtsEngine, HttpTtsEngineConfig, HttpTtsProviderKind,
-    OpenAiTtsRequest,
-};
+pub use tts::{execute_openai_tts, GenericHttpTtsEngine, OpenAiTtsRequest};
 pub use whisper::{audio_mime_type, to_whisper_lang};
 #[cfg(feature = "whisper_client")]
 pub use whisper::{
