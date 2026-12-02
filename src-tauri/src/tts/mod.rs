@@ -1,4 +1,4 @@
-use crate::audio::{encode_pcm_s16le_wav_bytes, inspect_wav_info, read_pcm_s16le_wav};
+use crate::audio::{decode_wav_to_s16le_mono, encode_pcm_s16le_wav_bytes, inspect_wav_info};
 use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::audiocpp::AudioCppState;
 use crate::commands::runtime_commands::resolve_audiocpp_runtime_env;
@@ -1174,7 +1174,7 @@ pub(crate) async fn synthesize_gemini_tts_audio(
         .decode(audio_b64)
         .map_err(|e| format!("Invalid Gemini base64 audio payload: {e}"))?;
     if raw_bytes.starts_with(b"RIFF") {
-        read_pcm_s16le_wav(&raw_bytes).map_err(|e| e.to_string())
+        decode_wav_to_s16le_mono(&raw_bytes)
     } else {
         Ok((raw_bytes, 24_000))
     }
