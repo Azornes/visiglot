@@ -164,7 +164,8 @@ pub(super) fn sample_box_text_color(
     Some((((sr / count) as u8, (sg / count) as u8, (sb / count) as u8), count as u32))
 }
 
-pub(super) fn parse_hex_color(hex: &str) -> Option<(u8, u8, u8)> {
+pub(crate) fn parse_hex_color(hex: &str) -> Option<(u8, u8, u8)> {
+    let hex = hex.trim();
     if hex.len() == 7 && hex.starts_with('#') {
         let r = u8::from_str_radix(&hex[1..3], 16).ok()?;
         let g = u8::from_str_radix(&hex[3..5], 16).ok()?;

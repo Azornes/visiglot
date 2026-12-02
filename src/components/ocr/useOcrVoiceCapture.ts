@@ -702,12 +702,7 @@ export function useOcrVoiceCapture({
     isContinuousVadActive,
     audioVolume,
     recordingSeconds,
-    startVoiceRecording,
-    stopVoiceRecording,
-    cancelVoiceRecording,
     transcribeAudioFile,
     toggleVoiceRecording,
-    startContinuousVad,
-    stopContinuousVad,
   };
 }

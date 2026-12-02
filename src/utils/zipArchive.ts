@@ -3,6 +3,8 @@
  * Produces standards-compliant archives compatible with comic readers (CBZ), Windows Explorer, macOS, and 7-Zip.
  */
 
+import { stripDataUrlPrefix } from './imageClipboard.ts';
+
 export interface ZipArchiveEntry {
   name: string;
   data: Uint8Array;
@@ -68,8 +70,7 @@ export function buildComicArchiveFilename(index: number, originalName: string, e
  * Decodes a `data:image/...;base64,...` URL into raw bytes without requiring fetch().
  */
 export function dataUrlToUint8Array(dataUrl: string): Uint8Array {
-  const commaIdx = dataUrl.indexOf(',');
-  const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  const base64 = stripDataUrlPrefix(dataUrl);
   const cleaned = base64.replace(/\s+/g, '');
 
   const binary = atob(cleaned);

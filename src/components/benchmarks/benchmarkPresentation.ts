@@ -1,3 +1,5 @@
+import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
+
 export type SpeedTier = 'instant' | 'fast' | 'medium' | 'slow' | 'unknown';
 export type AccuracyTier = 'high' | 'good' | 'fair' | 'low';
 export type GhostingTier = 'clean' | 'slight' | 'bleed';
@@ -56,9 +58,7 @@ export function resolveCanonicalActiveOcrId(
 export function resolveCanonicalActiveTranslatorId(
   activeProvider: string | undefined
 ): string {
-  return (activeProvider || 'GoogleFree')
-    .replace(/^dynamic:/, '')
-    .trim();
+  return stripPluginPrefixes(activeProvider || 'GoogleFree');
 }
 
 /**
