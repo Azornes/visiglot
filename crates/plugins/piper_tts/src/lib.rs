@@ -47,29 +47,8 @@ impl PiperTtsPlugin {
     }
 
     fn resolve_models_dir(&self) -> PathBuf {
-        let spec = PluginModelDirSpec {
-            configured_dir: &self.config.piper_models_dir,
-            model_subdir: "piper",
-            rel_candidates: &[
-                "models/piper",
-                "src-tauri/models/piper",
-                "models/tts/piper",
-                "plugins/piper",
-                "../models/piper",
-                "../../models/piper",
-                "../../../models/piper",
-            ],
-            ..Default::default()
-        };
         let local_data = dirs::data_local_dir();
-        resolve_plugin_models_dir(&spec, local_data.as_deref())
-    }
-
-    fn find_voice_files(&self, voice_name: &str) -> (PathBuf, PathBuf) {
-        let dir = self.resolve_models_dir();
-        let onnx_path = dir.join(format!("{}.onnx", voice_name));
-        let json_path = dir.join(format!("{}.onnx.json", voice_name));
-        (onnx_path, json_path)
+        resolve_piper_models_dir(&self.config.piper_models_dir, local_data.as_deref())
     }
 }
 
@@ -102,40 +81,40 @@ impl TtsEngine for PiperTtsPlugin {
             "pl_PL-gosia-medium".to_string()
         };
 
-        let (onnx_path, json_path) = self.find_voice_files(&voice_to_use);
-
-        if !onnx_path.exists() {
-            let guide = format!(
-                "[Piper TTS] Głos '{}' nie został odnaleziony w katalogu '{}'.\n\
-                Wymagane pliki: '{}.onnx' (63 MB) oraz '{}.onnx.json'.\n\
-                Pobierz oficjalny model VITS z Ustawień aplikacji (1 kliknięcie) lub z Hugging Face:\n\
-                https://huggingface.co/rhasspy/piper-voices",
-                voice_to_use,
-                self.resolve_models_dir().display(),
-                voice_to_use,
-                voice_to_use
-            );
-            return ROk(RString::from(TtsAudioResponse::guidance_json(22050, guide)));
+        let local_data = dirs::data_local_dir();
+        match run_piper_cli_synthesis(
+            text_str,
+            &voice_to_use,
+            &self.config.piper_models_dir,
+            local_data.as_deref(),
+        ) {
+            PiperCliSynthesisOutcome::Synthesized(wav_bytes) => {
+                ROk(RString::from(TtsAudioResponse::from_wav_bytes_json(&wav_bytes, 22050)))
+            }
+            PiperCliSynthesisOutcome::MissingVoiceModel { models_dir } => {
+                let guide = format!(
+                    "[Piper TTS] Głos '{}' nie został odnaleziony w katalogu '{}'.\n\
+                    Wymagane pliki: '{}.onnx' (63 MB) oraz '{}.onnx.json'.\n\
+                    Pobierz oficjalny model VITS z Ustawień aplikacji (1 kliknięcie) lub z Hugging Face:\n\
+                    https://huggingface.co/rhasspy/piper-voices",
+                    voice_to_use,
+                    models_dir.display(),
+                    voice_to_use,
+                    voice_to_use
+                );
+                ROk(RString::from(TtsAudioResponse::guidance_json(22050, guide)))
+            }
+            PiperCliSynthesisOutcome::MissingPiperExe { models_dir }
+            | PiperCliSynthesisOutcome::Failed { models_dir, .. } => {
+                let guide = format!(
+                    "[Piper TTS] Model głosu '{}' jest dostępny, ale nie odnaleziono silnika 'piper.exe' w katalogu '{}'.\n\
+                    Pobierz model w Ustawieniach aplikacji (aplikacja pobierze i rozpakuje piper_windows_amd64.zip automatycznie) lub umieść plik 'piper.exe' w folderze 'models/piper/'.",
+                    voice_to_use,
+                    models_dir.display()
+                );
+                ROk(RString::from(TtsAudioResponse::guidance_json(22050, guide)))
+            }
         }
-
-        // Sprawdź czy dostępny jest plik wykonywalny piper.exe
-        let models_dir = self.resolve_models_dir();
-        let found_piper_exe = find_piper_exe(&models_dir, dirs::data_local_dir().as_deref());
-
-        if let Some(piper_exe) = found_piper_exe
-            && let Ok(wav_bytes) =
-                synthesize_piper_cli_to_wav_bytes(&piper_exe, &onnx_path, &json_path, text_str)
-        {
-            return ROk(RString::from(TtsAudioResponse::from_wav_bytes_json(&wav_bytes, 22050)));
-        }
-
-        let guide = format!(
-            "[Piper TTS] Model głosu '{}' jest dostępny, ale nie odnaleziono silnika 'piper.exe' w katalogu '{}'.\n\
-            Pobierz model w Ustawieniach aplikacji (aplikacja pobierze i rozpakuje piper_windows_amd64.zip automatycznie) lub umieść plik 'piper.exe' w folderze 'models/piper/'.",
-            voice_to_use,
-            models_dir.display()
-        );
-        ROk(RString::from(TtsAudioResponse::guidance_json(22050, guide)))
     }
 }
 
@@ -223,5 +202,33 @@ mod tests {
         plugin.config.piper_models_dir = tmp.to_string_lossy().to_string();
         assert_eq!(plugin.resolve_models_dir(), tmp);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_piper_missing_exe_returns_guidance_when_voice_exists() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "visiglot_piper_no_exe_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        std::fs::write(tmp_dir.join("custom_voice.onnx"), b"dummy-onnx").unwrap();
+        std::fs::write(tmp_dir.join("custom_voice.onnx.json"), b"{}").unwrap();
+
+        let mut plugin = PiperTtsPlugin::new();
+        let cfg = serde_json::json!({
+            "piper_models_dir": tmp_dir.to_string_lossy(),
+            "voice": "custom_voice"
+        })
+        .to_string();
+        plugin.init(RStr::from(cfg.as_str())).unwrap();
+
+        let res = plugin
+            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("custom_voice"))
+            .expect("missing piper.exe should return guidance JSON");
+        let parsed: TtsAudioResponse = serde_json::from_str(res.as_str()).unwrap();
+        assert!(parsed.audio_base64.is_empty());
+        assert!(parsed.message.as_deref().unwrap_or_default().contains("piper.exe"));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

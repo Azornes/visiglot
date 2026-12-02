@@ -29,6 +29,62 @@ pub fn find_piper_exe(models_dir: &Path, local_data_dir: Option<&Path>) -> Optio
     crate::ocr_detection::find_exe_in_path("piper.exe")
 }
 
+/// Resolves the canonical Piper models directory from user override, relative project locations, or local app data.
+pub fn resolve_piper_models_dir(configured_dir: &str, local_data_dir: Option<&Path>) -> PathBuf {
+    let spec = crate::PluginModelDirSpec {
+        configured_dir,
+        model_subdir: "piper",
+        rel_candidates: &[
+            "models/piper",
+            "src-tauri/models/piper",
+            "models/tts/piper",
+            "plugins/piper",
+            "../models/piper",
+            "../../models/piper",
+            "../../../models/piper",
+        ],
+        ..Default::default()
+    };
+    crate::resolve_plugin_models_dir(&spec, local_data_dir)
+}
+
+/// Returns `(onnx_path, json_path)` inside `models_dir` for the given Piper `voice`.
+pub fn resolve_piper_voice_files(models_dir: &Path, voice: &str) -> (PathBuf, PathBuf) {
+    (
+        models_dir.join(format!("{voice}.onnx")),
+        models_dir.join(format!("{voice}.onnx.json")),
+    )
+}
+
+/// Outcome of attempting Piper CLI synthesis from configured/standard directories.
+pub enum PiperCliSynthesisOutcome {
+    Synthesized(Vec<u8>),
+    MissingVoiceModel { models_dir: PathBuf },
+    MissingPiperExe { models_dir: PathBuf },
+    Failed { models_dir: PathBuf, error: std::io::Error },
+}
+
+/// Resolves the Piper voice files and executable and runs CLI synthesis when available.
+pub fn run_piper_cli_synthesis(
+    text: &str,
+    voice: &str,
+    configured_dir: &str,
+    local_data_dir: Option<&Path>,
+) -> PiperCliSynthesisOutcome {
+    let models_dir = resolve_piper_models_dir(configured_dir, local_data_dir);
+    let (onnx_path, json_path) = resolve_piper_voice_files(&models_dir, voice);
+    if !onnx_path.is_file() {
+        return PiperCliSynthesisOutcome::MissingVoiceModel { models_dir };
+    }
+    let Some(piper_exe) = find_piper_exe(&models_dir, local_data_dir) else {
+        return PiperCliSynthesisOutcome::MissingPiperExe { models_dir };
+    };
+    match synthesize_piper_cli_to_wav_bytes(&piper_exe, &onnx_path, &json_path, text) {
+        Ok(wav) => PiperCliSynthesisOutcome::Synthesized(wav),
+        Err(error) => PiperCliSynthesisOutcome::Failed { models_dir, error },
+    }
+}
+
 /// Runs `piper.exe` CLI with an isolated temporary WAV file and returns the generated WAV bytes.
 pub fn synthesize_piper_cli_to_wav_bytes(
     piper_exe: &Path,
@@ -259,35 +315,29 @@ use crate::TtsEngine;
 #[cfg(feature = "tts_client")]
 use std::time::Duration;
 
-#[cfg(feature = "tts_client")]
 fn default_tts_model() -> String {
     "tts-1".to_string()
 }
 
-#[cfg(feature = "tts_client")]
 fn default_tts_voice() -> String {
     "alloy".to_string()
 }
 
-#[cfg(feature = "tts_client")]
 fn default_custom_tts_model() -> String {
     "kokoro".to_string()
 }
 
-#[cfg(feature = "tts_client")]
 fn default_tts_speed() -> f32 {
     1.0
 }
 
-#[cfg(feature = "tts_client")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HttpTtsProviderKind {
     OpenAi,
     Custom,
 }
 
-#[cfg(feature = "tts_client")]
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HttpTtsEngineConfig {
     #[serde(default)]
     pub openai_api_key: String,
@@ -303,7 +353,6 @@ pub struct HttpTtsEngineConfig {
     pub speed: f32,
 }
 
-#[cfg(feature = "tts_client")]
 impl Default for HttpTtsEngineConfig {
     fn default() -> Self {
         Self {
@@ -313,6 +362,90 @@ impl Default for HttpTtsEngineConfig {
             custom_endpoint: String::new(),
             custom_model: default_custom_tts_model(),
             speed: default_tts_speed(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedHttpTtsParams {
+    pub endpoint: String,
+    pub api_key: Option<String>,
+    pub model: String,
+    pub voice: String,
+    pub provider_label: &'static str,
+}
+
+/// Resolves endpoint, API key, model, voice, and display label consistently across plugins and host fallback.
+pub fn resolve_http_tts_params(
+    kind: HttpTtsProviderKind,
+    config: &HttpTtsEngineConfig,
+    voice_override: &str,
+) -> Result<ResolvedHttpTtsParams, std::io::Error> {
+    let trimmed_override = voice_override.trim();
+    let has_voice_override = !trimmed_override.is_empty() && trimmed_override != "default";
+
+    match kind {
+        HttpTtsProviderKind::OpenAi => {
+            let key = config.openai_api_key.trim();
+            if key.is_empty() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "Brak klucza API dla OpenAI TTS w konfiguracji",
+                ));
+            }
+
+            let voice_val = if has_voice_override {
+                trimmed_override
+            } else if !config.openai_voice.trim().is_empty() {
+                config.openai_voice.trim()
+            } else {
+                "alloy"
+            };
+
+            let model_val = if !config.openai_model.trim().is_empty() {
+                config.openai_model.trim()
+            } else {
+                "tts-1"
+            };
+
+            Ok(ResolvedHttpTtsParams {
+                endpoint: "https://api.openai.com/v1/audio/speech".to_string(),
+                api_key: Some(key.to_string()),
+                model: model_val.to_string(),
+                voice: voice_val.to_string(),
+                provider_label: "OpenAI TTS",
+            })
+        }
+        HttpTtsProviderKind::Custom => {
+            let endpoint = if !config.custom_endpoint.trim().is_empty() {
+                config.custom_endpoint.trim()
+            } else {
+                "http://localhost:8880/v1/audio/speech"
+            };
+
+            let voice_val = if has_voice_override {
+                trimmed_override
+            } else {
+                "alloy"
+            };
+
+            let model_val = if !config.custom_model.trim().is_empty() {
+                config.custom_model.trim()
+            } else {
+                "kokoro"
+            };
+
+            let api_key = Some(config.openai_api_key.trim())
+                .filter(|k| !k.is_empty())
+                .map(str::to_string);
+
+            Ok(ResolvedHttpTtsParams {
+                endpoint: endpoint.to_string(),
+                api_key,
+                model: model_val.to_string(),
+                voice: voice_val.to_string(),
+                provider_label: "Serwer TTS",
+            })
         }
     }
 }
@@ -383,77 +516,21 @@ impl TtsEngine for GenericHttpTtsEngine {
             )));
         }
 
-        let (endpoint, api_key, model_to_use, voice_to_use, provider_label) = match self.kind {
-            HttpTtsProviderKind::OpenAi => {
-                let key = self.config.openai_api_key.trim();
-                if key.is_empty() {
-                    return RResult::RErr(RBoxError::new(std::io::Error::new(
-                        std::io::ErrorKind::NotFound,
-                        "Brak klucza API dla OpenAI TTS w konfiguracji",
-                    )));
-                }
-
-                let voice_val = if !voice.as_str().trim().is_empty() && voice.as_str() != "default" {
-                    voice.as_str().trim()
-                } else if !self.config.openai_voice.trim().is_empty() {
-                    self.config.openai_voice.trim()
-                } else {
-                    "alloy"
-                };
-
-                let model_val = if !self.config.openai_model.trim().is_empty() {
-                    self.config.openai_model.trim()
-                } else {
-                    "tts-1"
-                };
-
-                (
-                    "https://api.openai.com/v1/audio/speech",
-                    Some(key),
-                    model_val,
-                    voice_val,
-                    "OpenAI TTS",
-                )
-            }
-            HttpTtsProviderKind::Custom => {
-                let ep = if !self.config.custom_endpoint.trim().is_empty() {
-                    self.config.custom_endpoint.trim()
-                } else {
-                    "http://localhost:8880/v1/audio/speech"
-                };
-
-                let voice_val = if !voice.as_str().trim().is_empty() && voice.as_str() != "default" {
-                    voice.as_str().trim()
-                } else {
-                    "alloy"
-                };
-
-                let model_val = if !self.config.custom_model.trim().is_empty() {
-                    self.config.custom_model.trim()
-                } else {
-                    "kokoro"
-                };
-
-                let key = if !self.config.openai_api_key.trim().is_empty() {
-                    Some(self.config.openai_api_key.trim())
-                } else {
-                    None
-                };
-
-                (ep, key, model_val, voice_val, "Serwer TTS")
-            }
+        let params = match resolve_http_tts_params(self.kind, &self.config, voice.as_str()) {
+            Ok(p) => p,
+            Err(e) => return RResult::RErr(RBoxError::new(e)),
         };
 
         let resp = match execute_openai_tts(
             &self.client,
             OpenAiTtsRequest {
-                endpoint,
-                api_key,
-                model: model_to_use,
+                endpoint: &params.endpoint,
+                api_key: params.api_key.as_deref(),
+                model: &params.model,
                 text: trimmed_text,
-                voice: voice_to_use,
+                voice: &params.voice,
                 speed: self.config.speed,
-                provider_label,
+                provider_label: params.provider_label,
             },
         ) {
             Ok(r) => r,
@@ -518,6 +595,13 @@ mod tests {
         assert!(custom_engine.init(RStr::from(custom_cfg)).is_ok());
         assert_eq!(custom_engine.config().custom_endpoint, "http://localhost:9000/v1/audio/speech");
         assert_eq!(custom_engine.config().custom_model, "my-kokoro");
+
+        let custom_defaults =
+            resolve_http_tts_params(HttpTtsProviderKind::Custom, &HttpTtsEngineConfig::default(), "")
+                .unwrap();
+        assert_eq!(custom_defaults.endpoint, "http://localhost:8880/v1/audio/speech");
+        assert_eq!(custom_defaults.model, "kokoro");
+        assert_eq!(custom_defaults.voice, "alloy");
     }
 
     #[test]

@@ -10,7 +10,10 @@ use crate::speech::transcribe_worker::get_transcribe_supervisor;
 use abi_stable::std_types::{RResult, RStr};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use ocr_translator_sdk::build_openai_tts_payload;
+use ocr_translator_sdk::{
+    build_openai_tts_payload, resolve_http_tts_params, run_piper_cli_synthesis,
+    HttpTtsEngineConfig, HttpTtsProviderKind, PiperCliSynthesisOutcome,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::Path;
@@ -37,36 +40,12 @@ pub fn try_synthesize_with_piper_cli(
     voice: &str,
     piper_dir: &str,
 ) -> Option<TtsAudioResult> {
-    use base64::Engine;
-    use std::path::PathBuf;
-
-    let dir = if !piper_dir.trim().is_empty() {
-        PathBuf::from(piper_dir.trim())
-    } else {
-        let candidates = [
-            PathBuf::from("models/piper"),
-            PathBuf::from("models/tts/piper"),
-            PathBuf::from("../models/piper"),
-        ];
-        candidates
-            .iter()
-            .find(|p| p.exists())
-            .cloned()
-            .unwrap_or_else(|| PathBuf::from("models/piper"))
-    };
-
-    let onnx_path = dir.join(format!("{}.onnx", voice));
-    let json_path = dir.join(format!("{}.onnx.json", voice));
-
-    if !onnx_path.is_file() {
+    let PiperCliSynthesisOutcome::Synthesized(wav_bytes) =
+        run_piper_cli_synthesis(text, voice, piper_dir, dirs::data_local_dir().as_deref())
+    else {
         return None;
-    }
-
-    let piper_exe = ocr_translator_sdk::find_piper_exe(&dir, None)?;
-    let wav_bytes =
-        ocr_translator_sdk::synthesize_piper_cli_to_wav_bytes(&piper_exe, &onnx_path, &json_path, text)
-            .ok()?;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav_bytes);
+    };
+    let b64 = STANDARD.encode(&wav_bytes);
     Some(TtsAudioResult {
         audio_base64: b64,
         format: "wav".to_string(),
@@ -195,61 +174,27 @@ impl TtsManager {
 
         // 4. Fallback awaryjny (gdyby biblioteki .dll w folderze plugins/ nie zostały skompilowane)
         match provider.as_str() {
-            "openai" | "openai_tts" => {
-                let api_key = Self::resolve_openai_api_key(&app_settings);
-                if api_key.trim().is_empty() {
-                    return Err("Brak klucza API dla OpenAI TTS. Uzupełnij go w zakładce Synteza mowy lub Modele LLM & AI.".to_string());
-                }
-
-                let voice_to_use = if !voice.is_empty() && voice != "default" {
-                    voice
-                } else if !tts_cfg.openai_voice.is_empty() {
-                    &tts_cfg.openai_voice
+            "openai" | "openai_tts" | "custom_http" | "custom_http_tts" => {
+                let kind = if matches!(provider.as_str(), "openai" | "openai_tts") {
+                    HttpTtsProviderKind::OpenAi
                 } else {
-                    "alloy"
+                    HttpTtsProviderKind::Custom
                 };
-
-                let model_to_use = Self::resolve_openai_model(&app_settings);
+                let http_cfg = Self::build_http_tts_config(&app_settings, speed);
+                let params =
+                    resolve_http_tts_params(kind, &http_cfg, voice).map_err(|e| e.to_string())?;
+                let endpoint_label = (kind == HttpTtsProviderKind::Custom)
+                    .then_some(params.endpoint.as_str());
 
                 self.synthesize_via_http(
-                    "https://api.openai.com/v1/audio/speech",
-                    Some(api_key.trim()),
-                    model_to_use,
+                    &params.endpoint,
+                    params.api_key.as_deref(),
+                    &params.model,
                     trimmed_text,
-                    voice_to_use,
+                    &params.voice,
                     speed,
-                    "OpenAI TTS",
-                    None,
-                )
-                .await
-            }
-            "custom_http" | "custom_http_tts" => {
-                let endpoint = tts_cfg.custom_endpoint.trim();
-                if endpoint.is_empty() {
-                    return Err("Adres własnego endpointu HTTP TTS jest pusty. Skonfiguruj go w ustawieniach TTS.".to_string());
-                }
-
-                let model = if !tts_cfg.custom_model.trim().is_empty() {
-                    tts_cfg.custom_model.trim()
-                } else {
-                    "tts-1"
-                };
-
-                let voice_to_use = if !voice.is_empty() && voice != "default" {
-                    voice
-                } else {
-                    "alloy"
-                };
-
-                self.synthesize_via_http(
-                    endpoint,
-                    Some(tts_cfg.openai_api_key.trim()).filter(|k| !k.is_empty()),
-                    model,
-                    trimmed_text,
-                    voice_to_use,
-                    speed,
-                    "własny serwer TTS",
-                    Some(endpoint),
+                    params.provider_label,
+                    endpoint_label,
                 )
                 .await
             }
@@ -773,6 +718,26 @@ impl TtsManager {
         }
     }
 
+    fn build_http_tts_config(app_settings: &AppSettings, speed: f32) -> HttpTtsEngineConfig {
+        let tts_cfg = &app_settings.tts;
+        HttpTtsEngineConfig {
+            openai_api_key: Self::resolve_openai_api_key(app_settings).to_string(),
+            openai_model: Self::resolve_openai_model(app_settings).to_string(),
+            openai_voice: if !tts_cfg.openai_voice.trim().is_empty() {
+                tts_cfg.openai_voice.clone()
+            } else {
+                "alloy".to_string()
+            },
+            custom_endpoint: tts_cfg.custom_endpoint.clone(),
+            custom_model: if !tts_cfg.custom_model.trim().is_empty() {
+                tts_cfg.custom_model.clone()
+            } else {
+                "kokoro".to_string()
+            },
+            speed,
+        }
+    }
+
     async fn synthesize_via_native_plugin(
         &self,
         plugin_id: &str,
@@ -786,6 +751,7 @@ impl TtsManager {
         let tts_cfg = &app_settings.tts;
         let text_owned = trimmed_text.to_string();
         let lang_owned = lang.to_string();
+        let http_cfg = Self::build_http_tts_config(app_settings, speed);
         let voice_owned = if voice != "default" && !voice.trim().is_empty() {
             voice.to_string()
         } else if plugin_id == "piper_tts" {
@@ -795,11 +761,7 @@ impl TtsManager {
                 "pl_PL-gosia-medium".to_string()
             }
         } else if plugin_id == "openai_tts" {
-            if !tts_cfg.openai_voice.is_empty() {
-                tts_cfg.openai_voice.clone()
-            } else {
-                "alloy".to_string()
-            }
+            http_cfg.openai_voice.clone()
         } else {
             String::new()
         };
@@ -817,19 +779,11 @@ impl TtsManager {
             .to_string_lossy()
             .to_string()
         };
-        let openai_key = Self::resolve_openai_api_key(app_settings).to_string();
-        let openai_model = Self::resolve_openai_model(app_settings).to_string();
-        let openai_voice = if !tts_cfg.openai_voice.is_empty() {
-            tts_cfg.openai_voice.clone()
-        } else {
-            "alloy".to_string()
-        };
-        let custom_endpoint = tts_cfg.custom_endpoint.clone();
-        let custom_model = if !tts_cfg.custom_model.is_empty() {
-            tts_cfg.custom_model.clone()
-        } else {
-            "kokoro".to_string()
-        };
+        let openai_key = http_cfg.openai_api_key;
+        let openai_model = http_cfg.openai_model;
+        let openai_voice = http_cfg.openai_voice;
+        let custom_endpoint = http_cfg.custom_endpoint;
+        let custom_model = http_cfg.custom_model;
 
         tokio::task::spawn_blocking(move || {
             if try_piper_cli_first && plugin_key == "piper_tts" {
@@ -1004,19 +958,13 @@ mod tests {
             .unwrap_err();
         assert!(err_key.contains("Brak klucza API"));
 
-        let err_ep = manager
-            .synthesize("Hello", "en", Some("custom_http"), None, None)
-            .await
-            .unwrap_err();
-        if get_native_plugin_manager().has_tts("custom_http_tts") {
-            assert!(
-                err_ep.contains("8880") || err_ep.contains("połączenia") || err_ep.contains("custom_http_tts"),
-                "Unexpected custom_http plugin error: {}",
-                err_ep
-            );
-        } else {
-            assert!(err_ep.contains("endpointu HTTP TTS"), "Unexpected fallback error: {}", err_ep);
-        }
+        let default_custom_cfg = TtsManager::build_http_tts_config(&sm.get(), 1.0);
+        let custom_defaults =
+            resolve_http_tts_params(HttpTtsProviderKind::Custom, &default_custom_cfg, "")
+                .expect("custom defaults should resolve");
+        assert_eq!(custom_defaults.endpoint, "http://localhost:8880/v1/audio/speech");
+        assert_eq!(custom_defaults.model, "kokoro");
+        assert_eq!(custom_defaults.voice, "alloy");
 
         let err_missing_plugin = manager
             .synthesize("Hello", "en", Some("nonexistent_tts_plugin"), None, None)

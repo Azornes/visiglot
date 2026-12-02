@@ -33,7 +33,9 @@ mod tests {
         let handle = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut buf = [0u8; 1024];
-            let _ = stream.read(&mut buf).unwrap();
+            let n = stream.read(&mut buf).unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let req_body = req.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
             let body = b"fake-mp3-bytes";
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
@@ -41,6 +43,7 @@ mod tests {
             );
             stream.write_all(resp.as_bytes()).unwrap();
             stream.write_all(body).unwrap();
+            req_body
         });
 
         let mut plugin = GenericHttpTtsEngine::custom();
@@ -56,6 +59,7 @@ mod tests {
         let decoded = STANDARD.decode(&audio_res.audio_base64).unwrap();
         assert_eq!(decoded, b"fake-mp3-bytes");
 
-        handle.join().unwrap();
+        let sent_body: serde_json::Value = serde_json::from_str(&handle.join().unwrap()).unwrap();
+        assert_eq!(sent_body["model"], "kokoro");
     }
 }

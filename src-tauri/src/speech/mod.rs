@@ -17,7 +17,9 @@ use std::sync::Arc;
 
 use crate::audiocpp::AudioCppState;
 use crate::commands::model_commands::types::resolve_engine_models_dir;
-use crate::commands::runtime_commands::{resolve_audiocpp_runtime_env, stop_audiocpp_if_running};
+use crate::commands::runtime_commands::{
+    collect_transcribe_model_search_dirs, resolve_audiocpp_runtime_env, stop_audiocpp_if_running,
+};
 use crate::config::settings::SpeechSettings;
 use crate::config::SettingsManager;
 use crate::runtime_models::{AsrBackend, WhisperVerifyRequest, WhisperVerifyResult};
@@ -290,7 +292,6 @@ impl SpeechManager {
         model_ref: &str,
     ) -> Result<(Option<PathBuf>, PathBuf), String> {
         let runtime_dir = Self::resolve_transcribe_runtime_dir(settings_manager);
-        let speech = settings_manager.get().speech;
 
         if !asr_backend.is_transcribe_cpp() {
             return Err(format!(
@@ -323,15 +324,7 @@ impl SpeechManager {
             AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper => unreachable!(),
         }
 
-        let mut search_dirs: Vec<PathBuf> = Vec::new();
-        search_dirs.push(resolve_engine_models_dir("transcribe", settings_manager));
-        if !speech.local_asr_models_dir.trim().is_empty() {
-            search_dirs.push(PathBuf::from(speech.local_asr_models_dir.trim()));
-        }
-        search_dirs.push(PathBuf::from("models/transcribe"));
-        if let Some(local_data) = dirs::data_local_dir() {
-            search_dirs.push(local_data.join("visiglot").join("models").join("transcribe"));
-        }
+        let search_dirs = collect_transcribe_model_search_dirs(settings_manager);
 
         let mut candidate_filenames: Vec<String> = Vec::new();
         if let Some(spec) = crate::runtime_models::native_inventory::resolve_gguf_download_spec(
@@ -616,5 +609,46 @@ mod tests {
         let applied_fuzzy =
             apply_speech_post_processing_with_prompted("uhm visi glot works", "en", &speech, false);
         assert_eq!(applied_fuzzy, "Visiglot works");
+    }
+
+    #[test]
+    fn resolve_runtime_gguf_for_asr_finds_model_in_local_asr_dir() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let asr_dir = temp.path().join("custom_asr");
+        std::fs::create_dir_all(&asr_dir).expect("create custom_asr");
+        let model_file = asr_dir.join("whisper-base-Q8_0.gguf");
+        std::fs::write(&model_file, b"gguf").expect("write dummy model");
+
+        let sm = SettingsManager::new(temp.path().to_path_buf());
+        let mut cfg = sm.get();
+        cfg.speech.local_asr_models_dir = asr_dir.to_string_lossy().to_string();
+        sm.save(cfg).expect("save settings");
+
+        let (_runtime, resolved) =
+            SpeechManager::resolve_runtime_gguf_for_asr(&sm, AsrBackend::Whisper, "base")
+                .expect("should resolve whisper-base-Q8_0.gguf");
+        assert_eq!(resolved, model_file);
+    }
+
+    #[test]
+    fn resolve_runtime_gguf_for_asr_finds_model_in_extra_models_dir() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let extra_dir = temp.path().join("shared_models");
+        let transcribe_sub = extra_dir.join("transcribe");
+        std::fs::create_dir_all(&transcribe_sub).expect("create shared_models/transcribe");
+        let model_file = transcribe_sub.join("whisper-base-Q8_0.gguf");
+        std::fs::write(&model_file, b"gguf").expect("write dummy model");
+
+        let sm = SettingsManager::new(temp.path().to_path_buf());
+        let mut cfg = sm.get();
+        cfg.extra_models_dirs = vec![extra_dir.to_string_lossy().to_string()];
+        sm.save(cfg).expect("save settings");
+
+        let (_runtime, resolved) =
+            SpeechManager::resolve_runtime_gguf_for_asr(&sm, AsrBackend::Whisper, "base")
+                .expect("should resolve whisper-base-Q8_0.gguf from extra_models_dirs");
+        let canonical_expected = std::fs::canonicalize(&model_file).unwrap_or(model_file);
+        let canonical_actual = std::fs::canonicalize(&resolved).unwrap_or(resolved);
+        assert_eq!(canonical_actual, canonical_expected);
     }
 }
