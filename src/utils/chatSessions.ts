@@ -1,5 +1,9 @@
 import type { ChatMessage } from '../types/index.ts';
-import { generateStableId, hasIndexedDb } from './persistentStore.ts';
+import {
+  createPersistentCollection,
+  filterBySearchTokens,
+  generateStableId,
+} from './persistentStore.ts';
 
 export interface ChatThread {
   id: string;
@@ -26,26 +30,17 @@ const CHAT_IDB_STORE = 'threads';
 const CHAT_IDB_KEY = 'all_threads';
 export const MAX_PERSISTENT_CHAT_THREADS = 120;
 
-const memoryChatFallback = new Map<string, ChatThread[]>();
-
-function openChatDb(): Promise<IDBDatabase | null> {
-  if (!hasIndexedDb()) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      const req = indexedDB.open(CHAT_IDB_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(CHAT_IDB_STORE)) {
-          db.createObjectStore(CHAT_IDB_STORE);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
+const chatThreadsCollection = createPersistentCollection<ChatThread>({
+  dbName: CHAT_IDB_DB_NAME,
+  dbVersion: 1,
+  storeName: CHAT_IDB_STORE,
+  idbKey: CHAT_IDB_KEY,
+  legacyLsKeys: [CHAT_THREADS_LS_KEY],
+  mirrorLsKey: CHAT_THREADS_LS_KEY,
+  mirrorLimit: 30,
+  maxItems: MAX_PERSISTENT_CHAT_THREADS,
+  debounceMs: 150,
+});
 
 export function deriveThreadTitleFromMessage(text: string, fallback: string = 'New conversation'): string {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -95,23 +90,14 @@ export function appendMessageToThread(
 }
 
 export function searchChatThreads(threads: readonly ChatThread[], query: string): ChatThread[] {
-  const tokens = query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (tokens.length === 0) return [...threads];
-  return threads.filter((thread) => {
-    const haystack = [
+  return filterBySearchTokens(threads, query, (thread) =>
+    [
       thread.title,
       thread.channelId,
       thread.provider,
       ...thread.messages.map((m) => m.content),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return tokens.every((tok) => haystack.includes(tok));
-  });
+    ].join(' ')
+  );
 }
 
 /**
@@ -163,54 +149,9 @@ export function formatChatThreadAsMarkdown(thread: ChatThread): string {
 }
 
 export async function loadPersistentChatThreads(): Promise<ChatThread[]> {
-  const db = await openChatDb();
-  if (db) {
-    const fromIdb = await new Promise<ChatThread[] | null>((resolve) => {
-      try {
-        const tx = db.transaction(CHAT_IDB_STORE, 'readonly');
-        const req = tx.objectStore(CHAT_IDB_STORE).get(CHAT_IDB_KEY);
-        req.onsuccess = () => resolve(Array.isArray(req.result) ? (req.result as ChatThread[]) : null);
-        req.onerror = () => resolve(null);
-      } catch {
-        resolve(null);
-      }
-    });
-    if (fromIdb) return fromIdb.slice(0, MAX_PERSISTENT_CHAT_THREADS);
-  }
-
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const raw = window.localStorage.getItem(CHAT_THREADS_LS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return (parsed as ChatThread[]).slice(0, MAX_PERSISTENT_CHAT_THREADS);
-      }
-    } catch {}
-  }
-
-  return memoryChatFallback.get(CHAT_IDB_KEY) || [];
+  return (await chatThreadsCollection.load()) ?? [];
 }
 
-let chatSaveTimer: ReturnType<typeof setTimeout> | null = null;
-
 export function scheduleSavePersistentChatThreads(threads: readonly ChatThread[]): void {
-  const trimmed = threads.slice(0, MAX_PERSISTENT_CHAT_THREADS);
-  memoryChatFallback.set(CHAT_IDB_KEY, [...trimmed]);
-
-  if (chatSaveTimer) clearTimeout(chatSaveTimer);
-  chatSaveTimer = setTimeout(() => {
-    chatSaveTimer = null;
-    void openChatDb().then((db) => {
-      if (!db) return;
-      try {
-        const tx = db.transaction(CHAT_IDB_STORE, 'readwrite');
-        tx.objectStore(CHAT_IDB_STORE).put(trimmed, CHAT_IDB_KEY);
-      } catch {}
-    });
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(CHAT_THREADS_LS_KEY, JSON.stringify(trimmed.slice(0, 30)));
-      } catch {}
-    }
-  }, 150);
+  chatThreadsCollection.scheduleSave(threads);
 }

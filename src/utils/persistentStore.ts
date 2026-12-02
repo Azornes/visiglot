@@ -34,11 +34,12 @@ export function generateStableId(prefix = ''): string {
 }
 
 /**
- * Fast multi-token full-text search across History items (source, translation, provider, tags).
+ * Multi-token full-text substring matcher used across persistent collections.
  */
-export function searchHistoryEntries<T extends PersistentHistoryItem>(
+export function filterBySearchTokens<T>(
   items: readonly T[],
-  query: string
+  query: string,
+  getHaystack: (item: T) => string
 ): T[] {
   const tokens = query
     .trim()
@@ -48,16 +49,26 @@ export function searchHistoryEntries<T extends PersistentHistoryItem>(
   if (tokens.length === 0) return [...items];
 
   return items.filter((item) => {
-    const haystack = [
+    const haystack = getHaystack(item).toLowerCase();
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+}
+
+/**
+ * Fast multi-token full-text search across History items (source, translation, provider, tags).
+ */
+export function searchHistoryEntries<T extends PersistentHistoryItem>(
+  items: readonly T[],
+  query: string
+): T[] {
+  return filterBySearchTokens(items, query, (item) =>
+    [
       item.source_text || '',
       item.translated_text || '',
       item.provider || '',
       ...(item.tags || []),
-    ]
-      .join('\n')
-      .toLowerCase();
-    return tokens.every((tok) => haystack.includes(tok));
-  });
+    ].join('\n')
+  );
 }
 
 /**
@@ -106,15 +117,15 @@ export function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined' && indexedDB !== null;
 }
 
-function openVisiglotDb(): Promise<IDBDatabase | null> {
+function openIdbDatabase(dbName: string, version: number, storeName: string): Promise<IDBDatabase | null> {
   if (!hasIndexedDb()) return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const req = indexedDB.open(dbName, version);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_KV)) {
-          db.createObjectStore(STORE_KV);
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -125,13 +136,18 @@ function openVisiglotDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function idbGet<T>(key: string): Promise<T | null> {
-  const db = await openVisiglotDb();
+async function idbGet<T>(
+  dbName: string,
+  version: number,
+  storeName: string,
+  key: string
+): Promise<T | null> {
+  const db = await openIdbDatabase(dbName, version, storeName);
   if (!db) return null;
   return new Promise((resolve) => {
     try {
-      const tx = db.transaction(STORE_KV, 'readonly');
-      const store = tx.objectStore(STORE_KV);
+      const tx = db.transaction(storeName, 'readonly');
+      const store = tx.objectStore(storeName);
       const req = store.get(key);
       req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
       req.onerror = () => resolve(null);
@@ -141,13 +157,19 @@ async function idbGet<T>(key: string): Promise<T | null> {
   });
 }
 
-async function idbSet<T>(key: string, value: T): Promise<boolean> {
-  const db = await openVisiglotDb();
+async function idbSet<T>(
+  dbName: string,
+  version: number,
+  storeName: string,
+  key: string,
+  value: T
+): Promise<boolean> {
+  const db = await openIdbDatabase(dbName, version, storeName);
   if (!db) return false;
   return new Promise((resolve) => {
     try {
-      const tx = db.transaction(STORE_KV, 'readwrite');
-      const store = tx.objectStore(STORE_KV);
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
       store.put(value, key);
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
@@ -157,13 +179,18 @@ async function idbSet<T>(key: string, value: T): Promise<boolean> {
   });
 }
 
-async function idbDelete(key: string): Promise<boolean> {
-  const db = await openVisiglotDb();
+async function idbDelete(
+  dbName: string,
+  version: number,
+  storeName: string,
+  key: string
+): Promise<boolean> {
+  const db = await openIdbDatabase(dbName, version, storeName);
   if (!db) return false;
   return new Promise((resolve) => {
     try {
-      const tx = db.transaction(STORE_KV, 'readwrite');
-      tx.objectStore(STORE_KV).delete(key);
+      const tx = db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).delete(key);
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
     } catch {
@@ -172,7 +199,7 @@ async function idbDelete(key: string): Promise<boolean> {
   });
 }
 
-function readLegacyLocalStorageArray<T>(keys: string[]): T[] | null {
+function readLegacyLocalStorageArray<T>(keys: readonly string[]): T[] | null {
   if (typeof window === 'undefined' || !window.localStorage) return null;
   for (const key of keys) {
     try {
@@ -187,131 +214,164 @@ function readLegacyLocalStorageArray<T>(keys: string[]): T[] | null {
   return null;
 }
 
-const memoryFallback = new Map<string, unknown>();
+export interface PersistentCollectionOptions<T> {
+  dbName?: string;
+  dbVersion?: number;
+  storeName?: string;
+  idbKey: string;
+  legacyLsKeys?: readonly string[];
+  mirrorLsKey?: string;
+  mirrorLimit?: number;
+  maxItems?: number;
+  debounceMs?: number;
+  toMirrorItem?: (item: T) => unknown;
+}
+
+export interface PersistentCollectionHandle<T> {
+  load: () => Promise<T[] | null>;
+  scheduleSave: (items: readonly T[]) => void;
+  clear: () => Promise<void>;
+}
+
+/**
+ * Creates a resilient IndexedDB-backed collection with legacy localStorage migration,
+ * compact localStorage mirroring for instant boot, in-memory fallback, and debounced writes.
+ */
+export function createPersistentCollection<T>(
+  options: PersistentCollectionOptions<T>
+): PersistentCollectionHandle<T> {
+  const {
+    dbName = DB_NAME,
+    dbVersion = DB_VERSION,
+    storeName = STORE_KV,
+    idbKey,
+    legacyLsKeys = [],
+    mirrorLsKey,
+    mirrorLimit = 200,
+    maxItems,
+    debounceMs = 180,
+    toMirrorItem,
+  } = options;
+
+  const memoryFallback = new Map<string, T[]>();
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingSnapshot: T[] | null = null;
+
+  const capItems = (items: readonly T[]): T[] =>
+    maxItems !== undefined ? items.slice(0, maxItems) : [...items];
+
+  const load = async (): Promise<T[] | null> => {
+    const fromIdb = await idbGet<T[]>(dbName, dbVersion, storeName, idbKey);
+    if (Array.isArray(fromIdb)) {
+      return capItems(fromIdb);
+    }
+
+    if (legacyLsKeys.length > 0) {
+      const fromLegacy = readLegacyLocalStorageArray<T>(legacyLsKeys);
+      if (fromLegacy && fromLegacy.length > 0) {
+        const trimmed = capItems(fromLegacy);
+        await idbSet(dbName, dbVersion, storeName, idbKey, trimmed);
+        return trimmed;
+      }
+    }
+
+    const mem = memoryFallback.get(idbKey);
+    return Array.isArray(mem) ? mem : null;
+  };
+
+  const scheduleSave = (items: readonly T[]): void => {
+    const snapshot = capItems(items);
+    memoryFallback.set(idbKey, snapshot);
+    pendingSnapshot = snapshot;
+
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = setTimeout(() => {
+      const next = pendingSnapshot;
+      flushTimer = null;
+      if (!next) return;
+      void idbSet(dbName, dbVersion, storeName, idbKey, next);
+      if (mirrorLsKey && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const slice = next.slice(0, mirrorLimit);
+          const payload = toMirrorItem ? slice.map(toMirrorItem) : slice;
+          window.localStorage.setItem(mirrorLsKey, JSON.stringify(payload));
+        } catch {
+          // Ignore localStorage quota errors gracefully; IndexedDB holds full store
+        }
+      }
+    }, debounceMs);
+  };
+
+  const clear = async (): Promise<void> => {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    pendingSnapshot = null;
+    memoryFallback.delete(idbKey);
+    await idbDelete(dbName, dbVersion, storeName, idbKey);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      for (const key of new Set([...(mirrorLsKey ? [mirrorLsKey] : []), ...legacyLsKeys])) {
+        try {
+          window.localStorage.removeItem(key);
+        } catch {}
+      }
+    }
+  };
+
+  return { load, scheduleSave, clear };
+}
+
+const historyCollection = createPersistentCollection<PersistentHistoryItem>({
+  idbKey: KEY_HISTORY,
+  legacyLsKeys: ['visiglot_history', 'ocr_translator_history'],
+  mirrorLsKey: 'visiglot_history',
+  mirrorLimit: 200,
+  maxItems: MAX_PERSISTENT_HISTORY_ITEMS,
+  debounceMs: 180,
+  toMirrorItem: (item) => {
+    if (!item.thumbnail_base64) return item;
+    const rest = { ...item };
+    delete rest.thumbnail_base64;
+    return rest;
+  },
+});
+
+const tmCollection = createPersistentCollection<unknown>({
+  idbKey: KEY_TM,
+  legacyLsKeys: ['visiglot_translation_memory_v1'],
+  mirrorLsKey: 'visiglot_translation_memory_v1',
+  mirrorLimit: 250,
+  debounceMs: 220,
+});
 
 /**
  * Loads history from IndexedDB (migrating legacy localStorage seamlessly on first run).
  */
 export async function loadPersistentHistory(): Promise<PersistentHistoryItem[]> {
-  const fromIdb = await idbGet<PersistentHistoryItem[]>(KEY_HISTORY);
-  if (Array.isArray(fromIdb)) {
-    return fromIdb.slice(0, MAX_PERSISTENT_HISTORY_ITEMS);
-  }
-
-  const fromLegacy = readLegacyLocalStorageArray<PersistentHistoryItem>([
-    'visiglot_history',
-    'ocr_translator_history',
-  ]);
-  if (fromLegacy && fromLegacy.length > 0) {
-    const trimmed = fromLegacy.slice(0, MAX_PERSISTENT_HISTORY_ITEMS);
-    await idbSet(KEY_HISTORY, trimmed);
-    return trimmed;
-  }
-
-  const mem = memoryFallback.get(KEY_HISTORY);
-  return Array.isArray(mem) ? (mem as PersistentHistoryItem[]) : [];
+  return (await historyCollection.load()) ?? [];
 }
-
-let historyFlushTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingHistorySnapshot: PersistentHistoryItem[] | null = null;
 
 /**
  * Persists history asynchronously to IndexedDB (debounced to prevent UI jank)
  * and keeps a compact mirror of the newest 200 text-only entries in localStorage for instant first-paint.
  */
 export function scheduleSavePersistentHistory(items: readonly PersistentHistoryItem[]): void {
-  const capped = items.slice(0, MAX_PERSISTENT_HISTORY_ITEMS);
-  memoryFallback.set(KEY_HISTORY, capped);
-  pendingHistorySnapshot = capped;
-
-  if (historyFlushTimer) clearTimeout(historyFlushTimer);
-  historyFlushTimer = setTimeout(() => {
-    const snapshot = pendingHistorySnapshot;
-    historyFlushTimer = null;
-    if (!snapshot) return;
-    void idbSet(KEY_HISTORY, snapshot);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        // Keep lightweight recent mirror (without base64 thumbnails) for instant synchronous boot
-        const lightweight = snapshot.slice(0, 200).map((item) => {
-          if (!item.thumbnail_base64) return item;
-          const rest = { ...item };
-          delete rest.thumbnail_base64;
-          return rest;
-        });
-        window.localStorage.setItem('visiglot_history', JSON.stringify(lightweight));
-      } catch {
-        // Ignore quota errors gracefully
-      }
-    }
-  }, 180);
+  historyCollection.scheduleSave(items);
 }
 
 export async function clearPersistentHistory(): Promise<void> {
-  if (historyFlushTimer) {
-    clearTimeout(historyFlushTimer);
-    historyFlushTimer = null;
-  }
-  pendingHistorySnapshot = null;
-  memoryFallback.delete(KEY_HISTORY);
-  await idbDelete(KEY_HISTORY);
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.removeItem('visiglot_history');
-      window.localStorage.removeItem('ocr_translator_history');
-    } catch {}
-  }
+  await historyCollection.clear();
 }
 
 export async function loadPersistentTmEntries<T>(): Promise<T[] | null> {
-  const fromIdb = await idbGet<T[]>(KEY_TM);
-  if (Array.isArray(fromIdb)) return fromIdb;
-
-  const fromLegacy = readLegacyLocalStorageArray<T>(['visiglot_translation_memory_v1']);
-  if (fromLegacy && fromLegacy.length > 0) {
-    await idbSet(KEY_TM, fromLegacy);
-    return fromLegacy;
-  }
-
-  const mem = memoryFallback.get(KEY_TM);
-  return Array.isArray(mem) ? (mem as T[]) : null;
+  return (await tmCollection.load()) as T[] | null;
 }
 
-let tmFlushTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingTmSnapshot: unknown[] | null = null;
-
 export function scheduleSavePersistentTmEntries<T>(entries: readonly T[]): void {
-  const copy = [...entries];
-  memoryFallback.set(KEY_TM, copy);
-  pendingTmSnapshot = copy;
-
-  if (tmFlushTimer) clearTimeout(tmFlushTimer);
-  tmFlushTimer = setTimeout(() => {
-    const snapshot = pendingTmSnapshot;
-    tmFlushTimer = null;
-    if (!snapshot) return;
-    void idbSet(KEY_TM, snapshot);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem('visiglot_translation_memory_v1', JSON.stringify(snapshot.slice(0, 250)));
-      } catch {
-        // Ignore localStorage quota errors; IndexedDB holds full store
-      }
-    }
-  }, 220);
+  tmCollection.scheduleSave(entries as readonly unknown[]);
 }
 
 export async function clearPersistentTmEntries(): Promise<void> {
-  if (tmFlushTimer) {
-    clearTimeout(tmFlushTimer);
-    tmFlushTimer = null;
-  }
-  pendingTmSnapshot = null;
-  memoryFallback.delete(KEY_TM);
-  await idbDelete(KEY_TM);
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.removeItem('visiglot_translation_memory_v1');
-    } catch {}
-  }
+  await tmCollection.clear();
 }
