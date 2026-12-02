@@ -281,7 +281,8 @@ impl NativeHfDownloadManager {
     }
 }
 
-enum DownloadFailure {
+#[derive(Debug)]
+pub(crate) enum DownloadFailure {
     Cancelled,
     Error(String),
 }
@@ -517,6 +518,66 @@ struct StreamDownloadContext<'a> {
     jobs_map: &'a Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
 }
 
+pub(crate) async fn stream_http_response_to_part_file<F>(
+    resp: reqwest::Response,
+    final_path: &Path,
+    cancel: Option<&AtomicBool>,
+    label: &str,
+    mut on_progress: F,
+) -> Result<u64, DownloadFailure>
+where
+    F: FnMut(u64, Option<u64>),
+{
+    let known_total = resp.content_length();
+    let part_path = PathBuf::from(format!("{}.part", final_path.display()));
+    let mut out_file = tokio::fs::File::create(&part_path).await.map_err(|e| {
+        DownloadFailure::Error(format!("Could not create {}: {e}", part_path.display()))
+    })?;
+    let mut stream = resp.bytes_stream();
+    let mut file_bytes = 0u64;
+
+    while let Some(chunk_res) = stream.next().await {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            drop(out_file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err(DownloadFailure::Cancelled);
+        }
+        let chunk = match chunk_res {
+            Ok(c) => c,
+            Err(e) => {
+                drop(out_file);
+                let _ = tokio::fs::remove_file(&part_path).await;
+                return Err(DownloadFailure::Error(format!(
+                    "Stream error while downloading {label}: {e}"
+                )));
+            }
+        };
+        if let Err(e) = out_file.write_all(&chunk).await {
+            drop(out_file);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err(DownloadFailure::Error(format!(
+                "Disk write error for {label}: {e}"
+            )));
+        }
+        file_bytes = file_bytes.saturating_add(chunk.len() as u64);
+        on_progress(file_bytes, known_total);
+    }
+
+    out_file.flush().await.map_err(|e| {
+        DownloadFailure::Error(format!("Failed to flush {}: {e}", part_path.display()))
+    })?;
+    drop(out_file);
+
+    if final_path.exists() {
+        let _ = tokio::fs::remove_file(final_path).await;
+    }
+    tokio::fs::rename(&part_path, final_path).await.map_err(|e| {
+        DownloadFailure::Error(format!("Failed to finalize {}: {e}", final_path.display()))
+    })?;
+
+    Ok(file_bytes)
+}
+
 async fn stream_http_file_with_progress(
     client: &reqwest::Client,
     url: &str,
@@ -535,41 +596,10 @@ async fn stream_http_file_with_progress(
         )));
     }
 
-    let known_total = ctx.total_bytes_override.or_else(|| resp.content_length());
-    let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-    let mut out_file = tokio::fs::File::create(&part_path).await.map_err(|e| {
-        DownloadFailure::Error(format!("Could not create {}: {e}", part_path.display()))
-    })?;
-    let mut stream = resp.bytes_stream();
-    let mut file_bytes = 0u64;
+    let known_total_override = ctx.total_bytes_override;
     let mut last_emit = Instant::now() - Duration::from_secs(1);
 
-    while let Some(chunk_res) = stream.next().await {
-        if ctx.cancel.load(Ordering::Relaxed) {
-            drop(out_file);
-            let _ = tokio::fs::remove_file(&part_path).await;
-            return Err(DownloadFailure::Cancelled);
-        }
-        let chunk = match chunk_res {
-            Ok(c) => c,
-            Err(e) => {
-                drop(out_file);
-                let _ = tokio::fs::remove_file(&part_path).await;
-                return Err(DownloadFailure::Error(format!(
-                    "Stream error while downloading {}: {e}",
-                    ctx.label
-                )));
-            }
-        };
-        if let Err(e) = out_file.write_all(&chunk).await {
-            drop(out_file);
-            let _ = tokio::fs::remove_file(&part_path).await;
-            return Err(DownloadFailure::Error(format!(
-                "Disk write error for {}: {e}",
-                ctx.label
-            )));
-        }
-        file_bytes = file_bytes.saturating_add(chunk.len() as u64);
+    stream_http_response_to_part_file(resp, final_path, Some(ctx.cancel), ctx.label, |file_bytes, resp_len| {
         if last_emit.elapsed() >= Duration::from_millis(120) {
             last_emit = Instant::now();
             update_job_progress(
@@ -579,26 +609,13 @@ async fn stream_http_file_with_progress(
                 ctx.configured_reference,
                 ctx.repo_id,
                 ctx.base_offset.saturating_add(file_bytes),
-                known_total,
+                known_total_override.or(resp_len),
                 ctx.started_at,
                 Some(ctx.label),
             );
         }
-    }
-
-    out_file.flush().await.map_err(|e| {
-        DownloadFailure::Error(format!("Failed to flush {}: {e}", part_path.display()))
-    })?;
-    drop(out_file);
-
-    if final_path.exists() {
-        let _ = tokio::fs::remove_file(final_path).await;
-    }
-    tokio::fs::rename(&part_path, final_path).await.map_err(|e| {
-        DownloadFailure::Error(format!("Failed to finalize {}: {e}", final_path.display()))
-    })?;
-
-    Ok(file_bytes)
+    })
+    .await
 }
 
 async fn run_gguf_file_download(

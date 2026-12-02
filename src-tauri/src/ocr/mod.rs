@@ -216,27 +216,7 @@ impl OcrEngineManager {
         app_settings: &crate::config::AppSettings,
         plugin_id: &str,
     ) -> Option<serde_json::Value> {
-        let clean_id = plugin_id.strip_prefix("dynamic:").unwrap_or(plugin_id).trim();
-        let lower = clean_id.to_ascii_lowercase();
-        let mut merged = serde_json::Map::new();
-
-        for key in [
-            plugin_id,
-            clean_id,
-            lower.as_str(),
-            &format!("dynamic:{plugin_id}"),
-            &format!("dynamic:{clean_id}"),
-            &format!("dynamic:{lower}"),
-            &format!("{lower}_ocr"),
-            &format!("dynamic:{lower}_ocr"),
-        ] {
-            if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(key) {
-                for (k, v) in map {
-                    merged.insert(k.clone(), v.clone());
-                }
-            }
-        }
-
+        let merged = app_settings.resolve_plugin_config_map(plugin_id, true);
         if merged.is_empty() {
             None
         } else {

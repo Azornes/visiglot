@@ -200,40 +200,12 @@ impl OcrEngine for RapidOcrPlugin {
             }
         };
 
-        let mut detected_lines = Vec::new();
-
-        for line in output.lines {
-            let text = line.text.trim().to_string();
-            if text.is_empty() {
-                continue;
-            }
-
-            let (x, y, w, h) = quad_points_to_rect(&line.bbox.points);
-
-            detected_lines.push(DetectedLine {
-                text: text.clone(),
-                x,
-                y,
-                width: w,
-                height: h,
-                words: vec![DetectedWord {
-                    text,
-                    x,
-                    y,
-                    width: w,
-                    height: h,
-                }],
-            });
-        }
-
-        let full_text = detected_lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
-
-        let structured = OcrStructuredResult {
-            text: full_text,
-            lines: detected_lines,
-        };
-
-        let result_json = serde_json::to_string(&structured).unwrap_or_else(|_| structured.text.clone());
+        let result_json = build_ocr_structured_json_from_quads(
+            output
+                .lines
+                .iter()
+                .map(|l| (l.text.as_str(), l.bbox.points.as_slice())),
+        );
         ROk(RString::from(result_json))
     }
 }

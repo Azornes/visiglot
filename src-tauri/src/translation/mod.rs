@@ -47,21 +47,13 @@ impl TranslationManager {
         app_settings: &AppSettings,
         plugin_id: &str,
     ) -> Option<serde_json::Value> {
-        let lower = plugin_id.trim().to_ascii_lowercase();
-        let mut merged = serde_json::Map::new();
-
-        for key in [
-            plugin_id,
-            lower.as_str(),
-            &format!("dynamic:{plugin_id}"),
-            &format!("dynamic:{lower}"),
-        ] {
-            if let Some(serde_json::Value::Object(map)) = app_settings.plugin_configs.get(key) {
-                for (k, v) in map {
-                    merged.insert(k.clone(), v.clone());
-                }
-            }
-        }
+        let lower = plugin_id
+            .trim()
+            .strip_prefix("dynamic:")
+            .unwrap_or(plugin_id.trim())
+            .trim()
+            .to_ascii_lowercase();
+        let mut merged = app_settings.resolve_plugin_config_map(plugin_id, false);
 
         let has_key = merged
             .get("api_key")

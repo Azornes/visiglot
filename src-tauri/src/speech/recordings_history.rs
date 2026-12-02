@@ -29,7 +29,6 @@ struct RecordingsIndex {
 }
 
 pub struct SpeechRecordingsManager {
-    base_dir: PathBuf,
     audio_dir: PathBuf,
     index_path: PathBuf,
     state: Mutex<RecordingsIndex>,
@@ -48,7 +47,6 @@ impl SpeechRecordingsManager {
             .unwrap_or_default();
 
         Self {
-            base_dir,
             audio_dir,
             index_path,
             state: Mutex::new(index),
@@ -56,15 +54,9 @@ impl SpeechRecordingsManager {
     }
 
     fn persist_locked(&self, idx: &RecordingsIndex) -> Result<(), String> {
-        fs::create_dir_all(&self.base_dir).map_err(|e| format!("Błąd tworzenia katalogu: {e}"))?;
-        let tmp = self.index_path.with_extension("json.tmp");
         let json = serde_json::to_string_pretty(idx).map_err(|e| e.to_string())?;
-        fs::write(&tmp, json).map_err(|e| format!("Błąd zapisu historii nagrań: {e}"))?;
-        if self.index_path.exists() {
-            let _ = fs::remove_file(&self.index_path);
-        }
-        fs::rename(&tmp, &self.index_path).map_err(|e| format!("Błąd zapisu indeksu: {e}"))?;
-        Ok(())
+        crate::runtime_utils::atomic_write_bytes(&self.index_path, json.as_bytes())
+            .map_err(|e| format!("Błąd zapisu historii nagrań: {e}"))
     }
 
     fn delete_audio_file(&self, filename: Option<&str>) {

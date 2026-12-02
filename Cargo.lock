@@ -714,9 +714,7 @@ name = "captcha_resolver"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "base64 0.22.1",
  "dirs 6.0.0",
- "image",
  "log",
  "ocr_translator_sdk",
  "reqwest 0.12.28",
@@ -1161,9 +1159,6 @@ version = "0.1.0"
 dependencies = [
  "abi_stable",
  "ocr_translator_sdk",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -2523,8 +2518,6 @@ name = "google_vision_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "base64 0.22.1",
- "image",
  "ocr_translator_sdk",
  "reqwest 0.12.28",
  "serde",
@@ -2537,9 +2530,6 @@ version = "0.1.0"
 dependencies = [
  "abi_stable",
  "ocr_translator_sdk",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -3825,7 +3815,6 @@ name = "mirage_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "libloading 0.7.4",
  "ocr_translator_sdk",
  "serde",
  "serde_json",
@@ -4567,6 +4556,8 @@ dependencies = [
  "base64 0.22.1",
  "dirs 6.0.0",
  "futures-util",
+ "image",
+ "libloading 0.7.4",
  "rapidocr-core",
  "reqwest 0.12.28",
  "serde",
@@ -8609,7 +8600,6 @@ version = "0.1.0"
 dependencies = [
  "abi_stable",
  "hound",
- "libloading 0.7.4",
  "ocr_translator_sdk",
  "serde",
  "serde_json",

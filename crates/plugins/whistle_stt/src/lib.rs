@@ -5,16 +5,13 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, ROk, ROption, RResult, RSlice, RStr, RString},
 };
+use ocr_translator_sdk::cactus::CactusLoadedLibrary;
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_int, CStr, CString};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
-// Sygnatury C-ABI Cactus Engine dla Speech-to-Text (Whistle)
-type CactusLoadFn = unsafe extern "C" fn(data: *const c_char, size: u64) -> c_int;
-type CactusModelsFn = unsafe extern "C" fn() -> c_int;
-type CactusLastErrorFn = unsafe extern "C" fn() -> *const c_char;
 type CactusTranscribeFn = unsafe extern "C" fn(
     audio_data: *const c_char,
     audio_len: u64,
@@ -24,16 +21,10 @@ type CactusTranscribeFn = unsafe extern "C" fn(
     out_buffer: *mut c_char,
     out_buffer_len: c_int,
 ) -> c_int;
-type CactusSetThreadsFn = unsafe extern "C" fn(threads: c_int);
 
 struct CactusWhistleEngine {
-    _lib: libloading::Library,
-    _fn_load: CactusLoadFn,
-    _fn_models: CactusModelsFn,
-    fn_last_error: CactusLastErrorFn,
+    cactus: CactusLoadedLibrary,
     fn_transcribe: CactusTranscribeFn,
-    _fn_set_threads: Option<CactusSetThreadsFn>,
-    loaded_weights_path: Option<PathBuf>,
 }
 
 unsafe impl Send for CactusWhistleEngine {}
@@ -199,65 +190,32 @@ impl WhistleSttPlugin {
             "Nie znaleziono wag modelu 'whistle.cact' (16.9 MB). Pobierz wagi z https://huggingface.co/Cactus-Compute/whistle i umieść w folderze 'models/whistle/'.".to_string()
         })?;
 
-        // Jeśli silnik już istnieje i ma załadowane te same wagi
-        if lock.as_mut().and_then(|e| e.loaded_weights_path.as_ref()) == Some(&weights_path) {
+        if lock.as_ref().map(|e| &e.cactus.loaded_weights_path) == Some(&weights_path) {
             return Ok(());
         }
 
-        // Ładujemy libcactus.dll
-        unsafe {
-            let lib = libloading::Library::new(&dll_path)
-                .map_err(|e| format!("Błąd ładowania {}: {}", dll_path.display(), e))?;
-
-            let fn_load: CactusLoadFn = *lib
-                .get(b"cactus_load\0")
-                .map_err(|e| format!("Brak symbolu cactus_load w {}: {}", dll_path.display(), e))?;
-            let fn_models: CactusModelsFn = *lib
-                .get(b"cactus_models\0")
-                .map_err(|e| format!("Brak symbolu cactus_models w {}: {}", dll_path.display(), e))?;
-            let fn_last_error: CactusLastErrorFn = *lib
-                .get(b"cactus_last_error\0")
-                .map_err(|e| format!("Brak symbolu cactus_last_error w {}: {}", dll_path.display(), e))?;
-            let fn_transcribe: CactusTranscribeFn = *lib
-                .get(b"cactus_transcribe\0")
-                .map_err(|e| format!("Brak symbolu cactus_transcribe w {}: {}", dll_path.display(), e))?;
-            let fn_set_threads: Option<CactusSetThreadsFn> = lib.get(b"cactus_set_threads\0").ok().map(|s| *s);
-
-            if let Some(set_threads) = fn_set_threads {
-                set_threads(0); // 0 = auto-detect wątków CPU
-            }
-
-            // Wczytanie wag Whistle do pamięci
-            let weights_bytes = std::fs::read(&weights_path)
-                .map_err(|e| format!("Błąd odczytu wag {}: {}", weights_path.display(), e))?;
-
-            let load_res = fn_load(weights_bytes.as_ptr() as *const c_char, weights_bytes.len() as u64);
-            if load_res < 0 {
-                let err_ptr = fn_last_error();
-                let err_msg = if !err_ptr.is_null() {
-                    CStr::from_ptr(err_ptr).to_string_lossy().to_string()
-                } else {
-                    format!("Kod błędu {}", load_res)
-                };
-                return Err(format!("Nie udało się załadować wag Whistle STT: {}", err_msg));
-            }
-
-            let models_mask = fn_models();
-            // Bit 1 = ASR / STT model
-            if (models_mask & 1) == 0 && (models_mask & 2) == 0 && models_mask == 0 {
-                return Err("Załadowane archiwum wag nie jest kompatybilnym modelem ASR Whistle".to_string());
-            }
-
-            *lock = Some(CactusWhistleEngine {
-                _lib: lib,
-                _fn_load: fn_load,
-                _fn_models: fn_models,
-                fn_last_error,
-                fn_transcribe,
-                _fn_set_threads: fn_set_threads,
-                loaded_weights_path: Some(weights_path),
-            });
+        let cactus = CactusLoadedLibrary::load_with_weights(
+            &dll_path,
+            &weights_path,
+            "Whistle STT",
+            0,
+            "",
+        )?;
+        if (cactus.models_mask & 1) == 0 && (cactus.models_mask & 2) == 0 && cactus.models_mask == 0 {
+            return Err("Załadowane archiwum wag nie jest kompatybilnym modelem ASR Whistle".to_string());
         }
+
+        let fn_transcribe: CactusTranscribeFn = unsafe {
+            *cactus
+                .lib
+                .get(b"cactus_transcribe\0")
+                .map_err(|e| format!("Brak symbolu cactus_transcribe w {}: {}", dll_path.display(), e))?
+        };
+
+        *lock = Some(CactusWhistleEngine {
+            cactus,
+            fn_transcribe,
+        });
 
         Ok(())
     }
@@ -339,12 +297,7 @@ impl SpeechEngine for WhistleSttPlugin {
         };
 
         if res < 0 {
-            let err_ptr = unsafe { (engine.fn_last_error)() };
-            let err_msg = if !err_ptr.is_null() {
-                unsafe { CStr::from_ptr(err_ptr).to_string_lossy().to_string() }
-            } else {
-                format!("Kod błędu {}", res)
-            };
+            let err_msg = engine.cactus.last_error_message(res);
             return RResult::RErr(RBoxError::new(std::io::Error::new(
                 std::io::ErrorKind::Other,
                 format!("[Whistle STT] Błąd transkrypcji: {}", err_msg),

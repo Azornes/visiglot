@@ -214,10 +214,8 @@ impl SpeechManager {
             _ => {}
         }
 
-        if let Some(serde_json::Value::Object(override_map)) = app.plugin_configs.get(plugin_id) {
-            for (k, v) in override_map {
-                map.insert(k.clone(), v.clone());
-            }
+        for (k, v) in app.resolve_plugin_config_map(plugin_id, false) {
+            map.insert(k, v);
         }
 
         serde_json::Value::Object(map).to_string()

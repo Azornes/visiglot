@@ -10,12 +10,10 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, ROk, ROption, RResult, RSlice, RStr, RString},
 };
-use base64::Engine;
 use cdp_browser::CdpBrowserManager;
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::Cursor;
 use std::process::Child;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
@@ -268,35 +266,11 @@ impl CaptchaResolverPlugin {
             }
         };
 
-        let img_buf = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
-            Some(b) => b,
-            None => {
-                return Err("Niepoprawny bufor obrazu RGBA".to_string());
-            }
-        };
-
-        let mut png_bytes = Vec::new();
-        if let Err(e) = img_buf.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png) {
-            return Err(format!("Błąd kodowania PNG: {}", e));
-        }
-
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+        let b64 = rgba_to_png_base64(rgba_ptr.as_slice(), width, height)?;
         let encoded_service_url = "https%3A%2F%2Fvision.googleapis.com%2Fv1%2Fimages%3Aannotate";
         let url = format!("https://cxl-services.appspot.com/proxy?url={}&token={}", encoded_service_url, urlencoding_encode(&token));
 
-        let payload = serde_json::json!({
-            "requests": [
-                {
-                    "image": {
-                        "content": b64
-                    },
-                    "features": [
-                        { "type": "DOCUMENT_TEXT_DETECTION", "maxResults": 50 },
-                        { "type": "TEXT_DETECTION", "maxResults": 50 }
-                    ]
-                }
-            ]
-        });
+        let payload = build_google_vision_annotate_payload(&b64);
 
         let client = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(15))

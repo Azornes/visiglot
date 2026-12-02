@@ -9,12 +9,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 abi_stable = "0.11.3"
-ocr_translator_sdk = { path = "../../../ocr_translator_sdk", features = ["cdp_browser"] }
+ocr_translator_sdk = { path = "../../../ocr_translator_sdk", features = ["cdp_browser", "image_png"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", features = ["json", "blocking"] }
 log = "0.4"
-base64 = "0.22"
-image = { version = "0.25", default-features = false, features = ["png"] }
 dirs = "6"

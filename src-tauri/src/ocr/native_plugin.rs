@@ -1,6 +1,6 @@
 use crate::ocr::trait_def::{OcrProvider, OcrStructuredResult};
-use crate::plugins::get_native_plugin_manager;
-use abi_stable::std_types::{RResult, RSlice, RStr};
+use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
+use abi_stable::std_types::RSlice;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -202,31 +202,24 @@ impl NativePluginOcr {
         let config_json = Self::build_runtime_config_json(&self.config_json, lang);
         let bytes_owned = image_bytes.to_vec();
 
-        tokio::task::spawn_blocking(move || {
-            let mgr = get_native_plugin_manager();
-            let mut engine = mgr
-                .create_ocr(&plugin_id)
-                .ok_or_else(|| format!("Nie znaleziono wtyczki OCR '{}'", plugin_id))?;
-
-            // Inicjalizacja konfiguracją JSON
-            let _ = engine.init(RStr::from(config_json.as_str()));
-
-            // Dekodowanie obrazu do surowych pikseli RGBA8
-            let img = image::load_from_memory(&bytes_owned)
-                .map_err(|e| format!("Błąd dekodowania obrazu na potrzeby OCR: {}", e))?;
-            let rgba = img.to_rgba8();
-            let width = rgba.width();
-            let height = rgba.height();
-            let raw_bytes = rgba.into_raw();
-
-            // Wywołanie natywnego silnika wtyczki z zerowym narzutem
-            match engine.recognize(RSlice::from_slice(&raw_bytes), width, height) {
-                RResult::ROk(result) => Ok(result.into_string()),
-                RResult::RErr(err) => Err(err.to_string()),
-            }
-        })
+        run_native_plugin_task(
+            plugin_id,
+            config_json,
+            "Nie znaleziono wtyczki OCR",
+            "Błąd zadania wtyczki OCR",
+            |mgr, id| mgr.create_ocr(id),
+            |engine, cfg| engine.init(cfg),
+            move |engine| {
+                let img = image::load_from_memory(&bytes_owned)
+                    .map_err(|e| format!("Błąd dekodowania obrazu na potrzeby OCR: {}", e))?;
+                let rgba = img.to_rgba8();
+                let width = rgba.width();
+                let height = rgba.height();
+                let raw_bytes = rgba.into_raw();
+                Ok(engine.recognize(RSlice::from_slice(&raw_bytes), width, height))
+            },
+        )
         .await
-        .map_err(|e| format!("Błąd zadania wtyczki OCR: {}", e))?
     }
 }
 

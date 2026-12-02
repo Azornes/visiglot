@@ -5,12 +5,10 @@ use abi_stable::{
     sabi_trait::TD_Opaque,
     std_types::{RBoxError, RNone, ROk, ROption, RResult, RSlice, RSome, RStr, RString},
 };
-use base64::Engine;
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
 use serde::Deserialize;
-use serde_json::{json, Value};
-use std::io::Cursor;
+use serde_json::Value;
 
 #[derive(Default, Deserialize)]
 struct GoogleVisionConfig {
@@ -51,38 +49,18 @@ impl OcrEngine for GoogleVisionOcrPlugin {
             )));
         }
 
-        let img_buf = match image::RgbaImage::from_raw(width, height, rgba_ptr.as_slice().to_vec()) {
-            Some(b) => b,
-            None => {
+        let b64 = match rgba_to_png_base64(rgba_ptr.as_slice(), width, height) {
+            Ok(encoded) => encoded,
+            Err(err) => {
                 return RResult::RErr(RBoxError::new(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
-                    "Niepoprawny bufor obrazu RGBA",
+                    err,
                 )));
             }
         };
-
-        let mut png_bytes = Vec::new();
-        if let Err(e) = img_buf.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png) {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Błąd kodowania PNG: {}", e),
-            )));
-        }
-
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
         let url = format!("https://vision.googleapis.com/v1/images:annotate?key={}", key);
 
-        let payload = json!({
-            "requests": [
-                {
-                    "image": { "content": b64 },
-                    "features": [
-                        { "type": "DOCUMENT_TEXT_DETECTION", "maxResults": 50 },
-                        { "type": "TEXT_DETECTION", "maxResults": 50 }
-                    ]
-                }
-            ]
-        });
+        let payload = build_google_vision_annotate_payload(&b64);
 
         let res = match self.client.post(&url).json(&payload).send() {
             Ok(r) => r,
