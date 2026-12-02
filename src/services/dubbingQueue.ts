@@ -1,4 +1,5 @@
 import type { AudioTakeEntry, SubtitleEntry, VoiceProfile } from '../types/index.ts';
+import type { SubtitleQaIssue } from './subtitleQa.ts';
 import { getActiveDubbingText } from '../utils/dubbingSettings.ts';
 import { computeWordDiff } from '../utils/wordDiff.ts';
 
@@ -46,6 +47,114 @@ export function createBoundedAsyncTaskQueue(maxConcurrency: number): AsyncTaskQu
 
 export function getDubbingRowKey(entry: SubtitleEntry): string {
   return entry.id && entry.id.trim() ? entry.id.trim() : `subtitle-${entry.index}`;
+}
+
+export function resolveEntrySpeakerName(
+  entry: Pick<SubtitleEntry, 'speaker' | 'style_name'>,
+  fallback: string = 'Default',
+  includeStyleName: boolean = true
+): string {
+  const speaker = entry.speaker?.trim();
+  if (speaker) return speaker;
+  if (includeStyleName) {
+    const style = entry.style_name?.trim();
+    if (style) return style;
+  }
+  return fallback;
+}
+
+export interface DubbingEntryDiagnostics {
+  hasAudio: boolean;
+  dubStatus: string | null;
+  dubError: string | null;
+  hasGenerationFailure: boolean;
+  isOverrunError: boolean;
+  isOverrunWarning: boolean;
+  hasTimingIssue: boolean;
+  isAudioCritical: boolean;
+  isAudioWarning: boolean;
+  hasAudioQualityIssue: boolean;
+  similarityPct: number | null;
+  isLowVerification: boolean;
+  qaIssues: readonly SubtitleQaIssue[];
+  qaIssueCount: number;
+  timelineStatus: 'missing' | 'ok' | 'warning' | 'error';
+}
+
+export function assessDubbingEntryDiagnostics(
+  entry?: SubtitleEntry,
+  options?: {
+    qaIssues?: readonly SubtitleQaIssue[];
+    overrunRatio?: number | null;
+    hasOverlap?: boolean;
+    hasAudioOverride?: boolean;
+    timingQualityOverride?: string | null;
+    audioQualityOverride?: string | null;
+  }
+): DubbingEntryDiagnostics {
+  const hasAudio = options?.hasAudioOverride ?? Boolean(entry?.audio_file?.trim());
+  const dubStatus = entry?.dub_status ?? null;
+  const dubError = entry?.dub_error?.trim() || null;
+  const timingQuality = options?.timingQualityOverride !== undefined
+    ? options.timingQualityOverride
+    : (entry?.timing_quality ?? null);
+  const audioQuality = options?.audioQualityOverride !== undefined
+    ? options.audioQualityOverride
+    : (entry?.audio_quality ?? null);
+
+  const hasGenerationFailure = dubStatus === 'failed' || Boolean(dubError);
+  const isOverrunError = timingQuality === 'too-long';
+  const isOverrunWarning = timingQuality === 'needs-speedup';
+  const hasTimingIssue = isOverrunError || isOverrunWarning;
+  const isAudioCritical = audioQuality === 'critical';
+  const isAudioWarning = audioQuality === 'warning';
+  const hasAudioQualityIssue = isAudioCritical || isAudioWarning;
+  const similarityPct =
+    typeof entry?.verification_score === 'number'
+      ? Math.round(entry.verification_score * 100)
+      : null;
+  const isLowVerification = typeof similarityPct === 'number' && similarityPct < 75;
+  const qaIssues = options?.qaIssues ?? [];
+  const qaIssueCount = qaIssues.length;
+
+  let timelineStatus: 'missing' | 'ok' | 'warning' | 'error' = 'missing';
+  if (hasGenerationFailure || isOverrunError || isAudioCritical) {
+    timelineStatus = 'error';
+  } else if (hasAudio) {
+    const hasOverrunRatio =
+      options?.overrunRatio !== null &&
+      options?.overrunRatio !== undefined &&
+      options.overrunRatio > 1.05;
+    if (
+      isOverrunWarning ||
+      Boolean(options?.hasOverlap) ||
+      hasOverrunRatio ||
+      isAudioWarning ||
+      qaIssueCount > 0
+    ) {
+      timelineStatus = 'warning';
+    } else {
+      timelineStatus = 'ok';
+    }
+  }
+
+  return {
+    hasAudio,
+    dubStatus,
+    dubError,
+    hasGenerationFailure,
+    isOverrunError,
+    isOverrunWarning,
+    hasTimingIssue,
+    isAudioCritical,
+    isAudioWarning,
+    hasAudioQualityIssue,
+    similarityPct,
+    isLowVerification,
+    qaIssues,
+    qaIssueCount,
+    timelineStatus,
+  };
 }
 
 export function getSubtitleSlotDurationSeconds(entry: SubtitleEntry): number {
@@ -116,7 +225,7 @@ export function computeTimelineTrackLayout(entries: readonly SubtitleEntry[]): T
     return {
       index: entry.index,
       rowKey: getDubbingRowKey(entry),
-      speaker: (entry.speaker || entry.style_name || 'Narrator').trim() || 'Narrator',
+      speaker: resolveEntrySpeakerName(entry, 'Narrator'),
       startSec,
       endSec,
       slotSec,
@@ -152,7 +261,7 @@ export function collectDubbingSpeakers(entries: readonly SubtitleEntry[]): Speak
   >();
 
   for (const entry of entries) {
-    const speaker = (entry.speaker || entry.style_name || 'Default').trim() || 'Default';
+    const speaker = resolveEntrySpeakerName(entry, 'Default');
     const current = bySpeaker.get(speaker) ?? {
       count: 0,
       voices: new Set<string>(),
@@ -185,7 +294,7 @@ export function applyBulkSpeakerMapping(
 ): SubtitleEntry[] {
   const normalizedTarget = targetSpeaker.trim().toLowerCase();
   return entries.map((entry) => {
-    const rowSpeaker = (entry.speaker || entry.style_name || 'Default').trim().toLowerCase();
+    const rowSpeaker = resolveEntrySpeakerName(entry, 'Default').toLowerCase();
     if (rowSpeaker !== normalizedTarget) return entry;
 
     const voice =
@@ -296,7 +405,8 @@ export function summarizeDubbingAudioQa(
   let clippingOrSilenceRows = 0;
 
   for (const entry of entries) {
-    if (!entry.audio_file || !entry.audio_file.trim()) continue;
+    const diag = assessDubbingEntryDiagnostics(entry);
+    if (!diag.hasAudio) continue;
     const expectedText = getActiveDubbingText(entry).trim();
     const wordDiff =
       entry.transcribed_text && entry.transcribed_text.trim()
@@ -320,10 +430,10 @@ export function summarizeDubbingAudioQa(
     }
     const lufsDelta = lufs !== null ? Number((lufs - targetLufs).toFixed(1)) : null;
 
-    if (entry.timing_quality === 'too-long' || entry.timing_quality === 'needs-speedup') {
+    if (diag.hasTimingIssue) {
       overrunRows += 1;
     }
-    if (entry.audio_quality === 'critical' || entry.audio_quality === 'warning') {
+    if (diag.hasAudioQualityIssue) {
       clippingOrSilenceRows += 1;
     }
 

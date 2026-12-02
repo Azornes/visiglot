@@ -3,10 +3,12 @@ import test from 'node:test';
 import type { SubtitleEntry } from '../types/index.ts';
 import {
   applyBulkSpeakerMapping,
+  assessDubbingEntryDiagnostics,
   collectDubbingSpeakers,
   computeTimelineTrackLayout,
   createBoundedAsyncTaskQueue,
   recordAudioTake,
+  resolveEntrySpeakerName,
   restoreAudioTake,
   summarizeDubbingAudioQa,
 } from './dubbingQueue.ts';
@@ -137,4 +139,48 @@ test('summarizeDubbingAudioQa computes LUFS and wordDiff ASR match stats', () =>
   assert.equal(report.avgVerificationPct, 100);
   assert.equal(report.avgLufs, -15.5);
   assert.equal(report.rows[0].lufsDelta, 0.5);
+
+  const issueReport = summarizeDubbingAudioQa([
+    makeEntry({
+      id: 's2',
+      audio_file: 'b.mp3',
+      timing_quality: 'needs-speedup',
+      audio_quality: 'critical',
+      audio_quality_issues: ['clipping'],
+    }),
+  ]);
+  assert.equal(issueReport.overrunRows, 1);
+  assert.equal(issueReport.clippingOrSilenceRows, 1);
+});
+
+test('resolveEntrySpeakerName and assessDubbingEntryDiagnostics unify speaker fallback and status rules', () => {
+  assert.equal(
+    resolveEntrySpeakerName({ speaker: '  ', style_name: 'Sign' }, 'Default'),
+    'Sign'
+  );
+  assert.equal(
+    resolveEntrySpeakerName({ speaker: '  ', style_name: 'Sign' }, 'Default', false),
+    'Default'
+  );
+  assert.equal(
+    resolveEntrySpeakerName({ speaker: undefined, style_name: '' }, 'Narrator'),
+    'Narrator'
+  );
+
+  const missing = assessDubbingEntryDiagnostics(makeEntry({ audio_file: undefined }));
+  assert.equal(missing.timelineStatus, 'missing');
+
+  const ok = assessDubbingEntryDiagnostics(makeEntry({ audio_file: 'ok.mp3', verification_score: 0.9 }));
+  assert.equal(ok.timelineStatus, 'ok');
+  assert.equal(ok.isLowVerification, false);
+
+  const overrunWarn = assessDubbingEntryDiagnostics(makeEntry({ audio_file: 'ok.mp3' }), {
+    overrunRatio: 1.1,
+  });
+  assert.equal(overrunWarn.timelineStatus, 'warning');
+
+  const critical = assessDubbingEntryDiagnostics(
+    makeEntry({ audio_file: 'ok.mp3', audio_quality: 'critical' })
+  );
+  assert.equal(critical.timelineStatus, 'error');
 });

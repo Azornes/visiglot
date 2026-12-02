@@ -119,4 +119,13 @@ test('viewport zoom, window filtering, ruler ticks, and fit window behave consis
 
   const fit = computeFitWindowForBlock(rich[1], 120);
   assert.ok(fit.startSec <= 50 && fit.startSec + fit.spanSec >= 53);
+
+  const qaMap = new Map([[1, [{ rowIndex: 1, kind: 'cps_high' as const, severity: 'warning' as const, detail: '25 cps' }]]]);
+  const qaRich = buildTimelineRichBlocks(
+    computeTimelineTrackLayout([makeEntry({ id: 'qa1', index: 1, audio_file: 'x.mp3', audio_duration: 1.5 })]).blocks,
+    [makeEntry({ id: 'qa1', index: 1, audio_file: 'x.mp3', audio_duration: 1.5 })],
+    qaMap
+  );
+  assert.equal(qaRich[0].status, 'warning');
+  assert.equal(qaRich[0].qaIssueCount, 1);
 });
