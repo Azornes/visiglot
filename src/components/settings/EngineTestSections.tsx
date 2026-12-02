@@ -1,23 +1,34 @@
 import { useState, type ReactNode } from 'react';
-import { Play, Loader2, CheckCircle2, XCircle, Info, Crop, AlertTriangle, Download } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Crop,
+  Download,
+  HardDrive,
+  Info,
+  Loader2,
+  Play,
+  XCircle,
+} from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
-import { soundEffects } from '../../shared-ui';
+import { CopyButton, soundEffects } from '../../shared-ui';
 import {
   canonicalizeOcrId,
   getOcrDisplayName,
   getTranslatorDisplayName,
 } from '../../utils/engineCategories';
 import type { DynamicExtensionInfo, SubtitleEntry } from '../../types';
-import { renderOcrTestImageBase64, timed } from './engineTestHelpers';
-
-interface TestFeedbackState {
-  type: 'success' | 'error' | 'info';
-  title: string;
-  message: string;
-  durationMs?: number;
-  previewDataUrl?: string;
-}
+import {
+  executeOcrBase64Test,
+  executeOcrSnipTest,
+  executeTranslatorSingleTest,
+  renderOcrTestImageBase64,
+  timed,
+  type TestFeedbackAction,
+  type TestFeedbackState,
+} from './engineTestHelpers';
 
 function formatSrtSeconds(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -52,7 +63,19 @@ function resolveOcrLabel(
   return getOcrDisplayName(canonical);
 }
 
-function TestFeedbackBanner({ feedback }: { feedback: TestFeedbackState }) {
+export interface TestFeedbackBannerProps {
+  feedback: TestFeedbackState;
+  containerClassName?: string;
+  fallbackAction?: TestFeedbackAction;
+  previewMaxHeightClass?: string;
+}
+
+export function TestFeedbackBanner({
+  feedback,
+  containerClassName = 'px-4 py-3',
+  fallbackAction,
+  previewMaxHeightClass = 'max-h-14',
+}: TestFeedbackBannerProps) {
   const boxClass =
     feedback.type === 'success'
       ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
@@ -69,8 +92,10 @@ function TestFeedbackBanner({ feedback }: { feedback: TestFeedbackState }) {
       <Info size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
     );
 
+  const primaryAction = feedback.action ?? fallbackAction;
+
   return (
-    <div className="px-4 py-3">
+    <div className={containerClassName}>
       <div className={`p-3 rounded-lg border text-xs space-y-1.5 ${boxClass}`}>
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0">
@@ -79,22 +104,146 @@ function TestFeedbackBanner({ feedback }: { feedback: TestFeedbackState }) {
               {feedback.title}
             </span>
           </div>
-          {feedback.durationMs !== undefined && (
-            <span className="text-[11px] font-mono text-[var(--fg-dim)] shrink-0">
-              {feedback.durationMs} ms
-            </span>
+          {(feedback.durationMs !== undefined || feedback.copyText) && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {feedback.durationMs !== undefined && (
+                <span className="text-[11px] font-mono text-[var(--fg-dim)]">
+                  {feedback.durationMs} ms
+                </span>
+              )}
+              {feedback.copyText && <CopyButton text={feedback.copyText} size={13} />}
+            </div>
           )}
         </div>
         <div className="text-[var(--fg)] whitespace-pre-wrap break-words select-text leading-relaxed ps-5">
           {feedback.message}
         </div>
-        {feedback.previewDataUrl && (
+        {feedback.previewImageUrl && (
           <div className="ps-5 pt-1">
             <img
-              src={feedback.previewDataUrl}
+              src={feedback.previewImageUrl}
               alt="OCR test sample"
-              className="max-h-14 max-w-full rounded border border-[var(--border)] bg-white object-contain"
+              className={`${previewMaxHeightClass} max-w-full rounded border border-[var(--border)] bg-white object-contain`}
             />
+          </div>
+        )}
+        {feedback.audioUrl && (
+          <div className="ps-5 pt-1 space-y-1">
+            <audio controls src={feedback.audioUrl} className="w-full max-w-md h-8" />
+            {feedback.audioMeta && (
+              <div className="text-[10.5px] font-mono text-[var(--fg-dim)] flex items-center gap-1.5">
+                <ArrowRight size={10} />
+                <span>{feedback.audioMeta}</span>
+              </div>
+            )}
+          </div>
+        )}
+        {(primaryAction || feedback.secondaryAction) && (
+          <div className="ps-5 pt-1 flex items-center gap-2 flex-wrap">
+            {primaryAction && (
+              <button
+                type="button"
+                onClick={primaryAction.onClick}
+                className="btn-secondary !py-1 !px-2 text-xs inline-flex items-center gap-1.5"
+              >
+                {primaryAction.icon === 'hard-drive' && <HardDrive size={12} />}
+                <span>{primaryAction.label}</span>
+              </button>
+            )}
+            {feedback.secondaryAction && (
+              <button
+                type="button"
+                onClick={feedback.secondaryAction.onClick}
+                className="btn-secondary !py-1 !px-2 text-xs inline-flex items-center gap-1.5"
+              >
+                {feedback.secondaryAction.icon === 'hard-drive' && <HardDrive size={12} />}
+                <span>{feedback.secondaryAction.label}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export interface ModelMissingNoticeProps {
+  title: string;
+  description?: string;
+  onDownloadModel?: () => void;
+  isDownloadingModel?: boolean;
+  secondaryAction?: {
+    label: string;
+    onClick: () => void;
+  };
+  containerClassName?: string;
+  inlineDescription?: boolean;
+}
+
+export function ModelMissingNotice({
+  title,
+  description,
+  onDownloadModel,
+  isDownloadingModel = false,
+  secondaryAction,
+  containerClassName = 'px-4 py-2.5',
+  inlineDescription = false,
+}: ModelMissingNoticeProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className={containerClassName}>
+      <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-500/[0.08] text-xs flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <AlertTriangle size={15} className="text-amber-500 shrink-0" />
+          {inlineDescription ? (
+            <div className="min-w-0">
+              <span className="font-semibold text-[var(--fg-heading)]">{title}</span>
+              {description && (
+                <span className="text-[11px] text-[var(--fg-dim)] ms-2">— {description}</span>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-0.5 min-w-0">
+              <div className="font-semibold text-[var(--fg-heading)]">{title}</div>
+              {description && (
+                <div className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
+                  {description}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        {(onDownloadModel || secondaryAction) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {onDownloadModel && (
+              <button
+                type="button"
+                onClick={onDownloadModel}
+                disabled={isDownloadingModel}
+                className="shrink-0 btn-accent text-xs !py-1 !px-2.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isDownloadingModel ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <Download size={12} />
+                )}
+                <span>
+                  {isDownloadingModel
+                    ? t('settings.downloadingModel')
+                    : t('settings.downloadModel')}
+                </span>
+              </button>
+            )}
+            {secondaryAction && (
+              <button
+                type="button"
+                onClick={secondaryAction.onClick}
+                className="btn-secondary text-xs !py-1 !px-2.5 cursor-pointer"
+              >
+                {secondaryAction.label}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -208,41 +357,28 @@ export function OcrTestSection({
     setOcrTestMode('sample');
     setOcrFeedback(null);
 
-    let dataUrl: string | undefined;
     try {
       const rendered = renderOcrTestImageBase64(ocrTestText);
-      dataUrl = rendered.dataUrl;
-      const { value: recognized, elapsedMs: elapsed } = await timed(() =>
-        api.ocrImageBase64(rendered.base64, ocrLang, engineId)
-      );
-      const trimmed = recognized.trim();
-
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setOcrFeedback({
-          type: 'error',
-          title: t('settings.ocrTestEmptyTitle', { engine: engineName }),
-          message: t('settings.ocrTestEmptyDesc'),
-          durationMs: elapsed,
-          previewDataUrl: dataUrl,
-        });
-      } else {
-        soundEffects.playSuccessChime();
-        setOcrFeedback({
-          type: 'success',
-          title: t('settings.ocrTestSuccessTitle', { engine: engineName }),
-          message: trimmed,
-          durationMs: elapsed,
-          previewDataUrl: dataUrl,
-        });
-      }
+      const next = await executeOcrBase64Test({
+        base64: rendered.base64,
+        previewImageUrl: rendered.dataUrl,
+        lang: ocrLang,
+        engineId,
+        engineName,
+        deps: {
+          ocrImageBase64: api.ocrImageBase64,
+          playSuccess: () => soundEffects.playSuccessChime(),
+          playError: () => soundEffects.playErrorTone(),
+          t,
+        },
+      });
+      setOcrFeedback(next);
     } catch (err) {
       soundEffects.playErrorTone();
       setOcrFeedback({
         type: 'error',
         title: t('settings.ocrTestErrorTitle', { engine: engineName }),
         message: String(err),
-        previewDataUrl: dataUrl,
       });
     } finally {
       setIsTestingOcr(false);
@@ -261,62 +397,19 @@ export function OcrTestSection({
     });
 
     try {
-      const { value: res, elapsedMs: elapsed } = await timed(() =>
-        api.startInteractiveSnipping(ocrLang, engineId, isMultiEngine ? [engineId] : undefined)
-      );
-
-      if (!res) {
-        setOcrFeedback({
-          type: 'info',
-          title: t('settings.ocrTestSnipCancelledTitle'),
-          message: t('settings.ocrTestSnipCancelledDesc'),
-        });
-        return;
-      }
-
-      const previewDataUrl = res.image_base64
-        ? `data:image/png;base64,${res.image_base64}`
-        : undefined;
-      const multiFirst = res.multi_results?.[0];
-      if (multiFirst && !multiFirst.success) {
-        soundEffects.playErrorTone();
-        setOcrFeedback({
-          type: 'error',
-          title: t('settings.ocrTestErrorTitle', { engine: engineName }),
-          message: multiFirst.error || t('settings.ocrTestEmptyDesc'),
-          durationMs: multiFirst.duration_ms || elapsed,
-          previewDataUrl,
-        });
-        return;
-      }
-
-      const trimmed = (res.recognized_text || '').trim();
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setOcrFeedback({
-          type: 'error',
-          title: t('settings.ocrTestEmptyTitle', { engine: engineName }),
-          message: t('settings.ocrTestEmptyDesc'),
-          durationMs: elapsed,
-          previewDataUrl,
-        });
-      } else {
-        soundEffects.playSuccessChime();
-        setOcrFeedback({
-          type: 'success',
-          title: t('settings.ocrTestSuccessTitle', { engine: engineName }),
-          message: trimmed,
-          durationMs: elapsed,
-          previewDataUrl,
-        });
-      }
-    } catch (err) {
-      soundEffects.playErrorTone();
-      setOcrFeedback({
-        type: 'error',
-        title: t('settings.ocrTestErrorTitle', { engine: engineName }),
-        message: String(err),
+      const next = await executeOcrSnipTest({
+        lang: ocrLang,
+        engineId,
+        engineName,
+        multiEngines: isMultiEngine ? [engineId] : undefined,
+        deps: {
+          startInteractiveSnipping: api.startInteractiveSnipping,
+          playSuccess: () => soundEffects.playSuccessChime(),
+          playError: () => soundEffects.playErrorTone(),
+          t,
+        },
       });
+      setOcrFeedback(next);
     } finally {
       setIsTestingOcr(false);
       setOcrTestMode(null);
@@ -341,40 +434,12 @@ export function OcrTestSection({
       feedback={ocrFeedback}
       notice={
         isModelMissing ? (
-          <div className="px-4 py-2.5">
-            <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-500/[0.08] text-xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AlertTriangle size={15} className="text-amber-500 shrink-0" />
-                <div className="space-y-0.5 min-w-0">
-                  <div className="font-semibold text-[var(--fg-heading)]">
-                    {t('settings.ocrModelMissingTitle')}
-                  </div>
-                  <div className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
-                    {missingReason || t('settings.ocrModelMissingNotice', { engine: engineName })}
-                  </div>
-                </div>
-              </div>
-              {onDownloadModel && (
-                <button
-                  type="button"
-                  onClick={onDownloadModel}
-                  disabled={isDownloadingModel}
-                  className="shrink-0 btn-accent text-xs !py-1 !px-2.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {isDownloadingModel ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <Download size={12} />
-                  )}
-                  <span>
-                    {isDownloadingModel
-                      ? t('settings.downloadingModel')
-                      : t('settings.downloadModel')}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
+          <ModelMissingNotice
+            title={t('settings.ocrModelMissingTitle')}
+            description={missingReason || t('settings.ocrModelMissingNotice', { engine: engineName })}
+            onDownloadModel={onDownloadModel}
+            isDownloadingModel={isDownloadingModel}
+          />
         ) : null
       }
       runControls={
@@ -537,28 +602,20 @@ export function TranslationTestSection({
         return;
       }
 
-      const { value: translated, elapsedMs: elapsed } = await timed(() =>
-        api.translateText(sample, fromLang, toLang, normalizedProvider || rawProvider)
-      );
-      const trimmed = translated.trim();
-
-      if (!trimmed) {
-        soundEffects.playErrorTone();
-        setTranslationFeedback({
-          type: 'error',
-          title: t('settings.translationTestEmptyOutputTitle', { provider: providerName }),
-          message: t('settings.translationTestEmptyOutputDesc'),
-          durationMs: elapsed,
-        });
-      } else {
-        soundEffects.playSuccessChime();
-        setTranslationFeedback({
-          type: 'success',
-          title: t('settings.translationTestSuccessTitle', { provider: providerName }),
-          message: trimmed,
-          durationMs: elapsed,
-        });
-      }
+      const next = await executeTranslatorSingleTest({
+        sample: translationTestText,
+        fromLang,
+        toLang,
+        providerId: normalizedProvider || rawProvider,
+        providerName,
+        deps: {
+          translateText: api.translateText,
+          playSuccess: () => soundEffects.playSuccessChime(),
+          playError: () => soundEffects.playErrorTone(),
+          t,
+        },
+      });
+      setTranslationFeedback(next);
     } catch (err) {
       soundEffects.playErrorTone();
       setTranslationFeedback({
@@ -593,40 +650,15 @@ export function TranslationTestSection({
       feedback={translationFeedback}
       notice={
         isModelMissing ? (
-          <div className="px-4 py-2.5">
-            <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-500/[0.08] text-xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AlertTriangle size={15} className="text-amber-500 shrink-0" />
-                <div className="space-y-0.5 min-w-0">
-                  <div className="font-semibold text-[var(--fg-heading)]">
-                    {t('settings.translationModelMissingTitle')}
-                  </div>
-                  <div className="text-[11px] text-[var(--fg-dim)] leading-relaxed">
-                    {missingReason || t('settings.translationModelMissingNotice', { engine: providerName })}
-                  </div>
-                </div>
-              </div>
-              {onDownloadModel && (
-                <button
-                  type="button"
-                  onClick={onDownloadModel}
-                  disabled={isDownloadingModel}
-                  className="shrink-0 btn-accent text-xs !py-1 !px-2.5 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {isDownloadingModel ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <Download size={12} />
-                  )}
-                  <span>
-                    {isDownloadingModel
-                      ? t('settings.downloadingModel')
-                      : t('settings.downloadModel')}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
+          <ModelMissingNotice
+            title={t('settings.translationModelMissingTitle')}
+            description={
+              missingReason ||
+              t('settings.translationModelMissingNotice', { engine: providerName })
+            }
+            onDownloadModel={onDownloadModel}
+            isDownloadingModel={isDownloadingModel}
+          />
         ) : null
       }
       runControls={
