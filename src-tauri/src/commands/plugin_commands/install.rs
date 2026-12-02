@@ -245,7 +245,6 @@ pub async fn install_plugin_file(
                             None,
                             "Błąd pobierania payloadURI: ",
                             "Serwer zwrócił błąd HTTP dla payloadURI: ",
-                            "Błąd odczytu payloadURI: ",
                         )
                         .await?;
                         std::fs::write(plugin_dir.join(script_file), code_bytes)
@@ -312,7 +311,6 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
         None,
         "Błąd pobierania wtyczki z adresu URL: ",
         "Serwer zwrócił błąd HTTP: ",
-        "Błąd odczytu danych odpowiedzi: ",
     )
     .await?;
 

@@ -382,7 +382,7 @@ fn update_job_progress(
     }
 }
 
-fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -> String {
+pub(crate) fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -> String {
     match status.as_u16() {
         401 | 403 => format!(
             "Access denied ({status}) for Hugging Face repository '{repo_id}'. If this is a gated/Pro model, set the HF_TOKEN environment variable."
@@ -390,6 +390,57 @@ fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -> String {
         404 => format!("Hugging Face repository or file not found ({status}): '{repo_id}'."),
         _ => format!("Hugging Face request failed with HTTP {status} for '{repo_id}'."),
     }
+}
+
+pub(crate) fn hf_resolve_url(repo_id: &str, repo_file_path: &str) -> String {
+    format!("https://huggingface.co/{repo_id}/resolve/main/{repo_file_path}")
+}
+
+pub(crate) struct HfStreamRequest<'a> {
+    pub url: &'a str,
+    pub final_path: &'a Path,
+    pub repo_id: &'a str,
+    pub label: &'a str,
+    pub cancel: Option<&'a AtomicBool>,
+    pub progress_interval: Option<Duration>,
+}
+
+pub(crate) async fn stream_hf_file_resilient<F>(
+    clients: &ResilientDownloadClients,
+    req: &HfStreamRequest<'_>,
+    on_progress: F,
+) -> Result<u64, DownloadFailure>
+where
+    F: FnMut(crate::download_stream::DownloadProgressEvent),
+{
+    let opts = ResilientDownloadOptions {
+        label: req.label,
+        user_agent: None,
+        cancel: req.cancel,
+        max_reconnects: 2,
+        retry_delay: Duration::from_millis(500),
+        progress_interval: req.progress_interval,
+        verify_sidecar_sha256: false,
+        prefer_http1: false,
+    };
+
+    download_url_resilient(clients, req.url, req.final_path, &opts, on_progress)
+        .await
+        .map_err(|err| match err {
+            DownloadAttemptError::Cancelled => DownloadFailure::Cancelled,
+            DownloadAttemptError::Retryable {
+                http_status: Some(status),
+                ..
+            }
+            | DownloadAttemptError::FatalForUrl {
+                http_status: Some(status),
+                ..
+            } => DownloadFailure::Error(format_hf_http_error(req.repo_id, status)),
+            DownloadAttemptError::Retryable { message, .. }
+            | DownloadAttemptError::FatalForUrl { message, .. } => {
+                DownloadFailure::Error(format!("Download failed for {}: {message}", req.label))
+            }
+        })
 }
 
 async fn fetch_repo_revision_and_files(
@@ -506,46 +557,32 @@ async fn stream_http_file_with_progress(
     ctx: &StreamDownloadContext<'_>,
 ) -> Result<u64, DownloadFailure> {
     let known_total_override = ctx.total_bytes_override;
-    let opts = ResilientDownloadOptions {
+    let req = HfStreamRequest {
+        url,
+        final_path,
+        repo_id: ctx.repo_id,
         label: ctx.label,
-        user_agent: None,
         cancel: Some(ctx.cancel),
-        max_reconnects: 2,
-        retry_delay: Duration::from_millis(500),
         progress_interval: Some(Duration::from_millis(120)),
-        verify_sidecar_sha256: false,
-        prefer_http1: false,
     };
-
-    download_url_resilient(clients, url, final_path, &opts, |evt| {
-        update_job_progress(
-            ctx.jobs_map,
-            ctx.job_id,
-            ctx.backend,
-            ctx.configured_reference,
-            ctx.repo_id,
-            ctx.base_offset.saturating_add(evt.downloaded_bytes),
-            known_total_override.or(evt.total_bytes),
-            ctx.started_at,
-            Some(ctx.label),
-        );
-    })
+    stream_hf_file_resilient(
+        clients,
+        &req,
+        |evt| {
+            update_job_progress(
+                ctx.jobs_map,
+                ctx.job_id,
+                ctx.backend,
+                ctx.configured_reference,
+                ctx.repo_id,
+                ctx.base_offset.saturating_add(evt.downloaded_bytes),
+                known_total_override.or(evt.total_bytes),
+                ctx.started_at,
+                Some(ctx.label),
+            );
+        },
+    )
     .await
-    .map_err(|err| match err {
-        DownloadAttemptError::Cancelled => DownloadFailure::Cancelled,
-        DownloadAttemptError::Retryable {
-            http_status: Some(status),
-            ..
-        }
-        | DownloadAttemptError::FatalForUrl {
-            http_status: Some(status),
-            ..
-        } => DownloadFailure::Error(format_hf_http_error(ctx.repo_id, status)),
-        DownloadAttemptError::Retryable { message, .. }
-        | DownloadAttemptError::FatalForUrl { message, .. } => {
-            DownloadFailure::Error(format!("Download failed for {}: {message}", ctx.label))
-        }
-    })
 }
 
 async fn run_gguf_file_download(
@@ -589,10 +626,7 @@ async fn run_gguf_file_download(
         });
     }
 
-    let url = format!(
-        "https://huggingface.co/{}/resolve/main/{}",
-        spec.repo_id, spec.repo_file_path
-    );
+    let url = hf_resolve_url(&spec.repo_id, &spec.repo_file_path);
     update_job_progress(
         jobs_map,
         job_id,
@@ -788,6 +822,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn formats_hf_http_errors_with_auth_and_not_found_hints() {
+        assert_eq!(
+            hf_resolve_url("owner/repo", "weights/model.gguf"),
+            "https://huggingface.co/owner/repo/resolve/main/weights/model.gguf"
+        );
+        let err_401 = format_hf_http_error("owner/repo", reqwest::StatusCode::UNAUTHORIZED);
+        assert!(err_401.contains("401") && err_401.contains("HF_TOKEN"));
+
+        let err_404 = format_hf_http_error("owner/repo", reqwest::StatusCode::NOT_FOUND);
+        assert!(err_404.contains("404") && err_404.contains("owner/repo"));
+
+        let err_500 = format_hf_http_error("owner/repo", reqwest::StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(err_500.contains("500") && err_500.contains("owner/repo"));
+    }
+
     async fn spawn_mock_http_server(
         content_len: usize,
         body: &'static [u8],
@@ -868,6 +918,23 @@ mod tests {
             updates.last().copied(),
             Some((payload.len() as u64, Some(payload.len() as u64)))
         );
+
+        let via_hf = dir.join("hf-model.gguf");
+        let addr2 = spawn_mock_http_server(payload.len(), payload, None).await;
+        let url2 = format!("http://{addr2}/hf-model.gguf");
+        let req2 = HfStreamRequest {
+            url: &url2,
+            final_path: &via_hf,
+            repo_id: "owner/repo",
+            label: "hf-model.gguf",
+            cancel: None,
+            progress_interval: None,
+        };
+        let written2 = stream_hf_file_resilient(&clients, &req2, |_| {})
+            .await
+            .expect("stream_hf_file_resilient should succeed");
+        assert_eq!(written2, payload.len() as u64);
+        assert_eq!(std::fs::read(&via_hf).unwrap(), payload);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

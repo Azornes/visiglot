@@ -641,7 +641,10 @@ pub(crate) async fn download_drama3_gguf(
         return Ok(entry);
     }
 
-    let url = format!("https://huggingface.co/{DEFAULT_DRAMA3_GGUF_REPO}/resolve/main/{file_name}");
+    let url = crate::runtime_models::native_hf_downloader::hf_resolve_url(
+        DEFAULT_DRAMA3_GGUF_REPO,
+        &file_name,
+    );
     let _ = app.emit(
         "audiocpp-download-progress",
         AudioCppDownloadProgress {
@@ -659,21 +662,17 @@ pub(crate) async fn download_drama3_gguf(
     )?;
     let mut total_bytes: Option<u64> = None;
     let mut last_emitted_bytes: u64 = 0;
-    let dl_opts = crate::download_stream::ResilientDownloadOptions {
+    let req = crate::runtime_models::native_hf_downloader::HfStreamRequest {
+        url: &url,
+        final_path: &final_path,
+        repo_id: DEFAULT_DRAMA3_GGUF_REPO,
         label: &file_name,
-        user_agent: None,
         cancel: None,
-        max_reconnects: 2,
-        retry_delay: std::time::Duration::from_millis(500),
         progress_interval: None,
-        verify_sidecar_sha256: false,
-        prefer_http1: false,
     };
-    let downloaded = crate::download_stream::download_url_resilient(
+    let downloaded = crate::runtime_models::native_hf_downloader::stream_hf_file_resilient(
         &clients,
-        &url,
-        &final_path,
-        &dl_opts,
+        &req,
         |evt| {
             if total_bytes.is_none() {
                 total_bytes = evt.total_bytes;
@@ -696,16 +695,10 @@ pub(crate) async fn download_drama3_gguf(
     )
     .await
     .map_err(|err| match err {
-        crate::download_stream::DownloadAttemptError::Cancelled => "Download cancelled".to_string(),
-        crate::download_stream::DownloadAttemptError::Retryable {
-            http_status: Some(status),
-            ..
+        crate::runtime_models::native_hf_downloader::DownloadFailure::Cancelled => {
+            "Download cancelled".to_string()
         }
-        | crate::download_stream::DownloadAttemptError::FatalForUrl {
-            http_status: Some(status),
-            ..
-        } => {
-            let message = format!("Hugging Face returned HTTP {status} for {file_name}");
+        crate::runtime_models::native_hf_downloader::DownloadFailure::Error(message) => {
             let _ = app.emit(
                 "audiocpp-download-progress",
                 AudioCppDownloadProgress {
@@ -719,8 +712,6 @@ pub(crate) async fn download_drama3_gguf(
             );
             message
         }
-        crate::download_stream::DownloadAttemptError::Retryable { message, .. }
-        | crate::download_stream::DownloadAttemptError::FatalForUrl { message, .. } => message,
     })?;
 
     let entry = AudioCppGgufEntry {
