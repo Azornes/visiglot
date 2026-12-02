@@ -1,6 +1,6 @@
 use crate::config::SettingsManager;
 use crate::ocr::tool_detection::{
-    find_capture2text_in_dir, find_tesseract_exe, to_clean_abs_path,
+    find_capture2text_in_dir, find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool,
 };
 use super::downloader::{
     build_download_clients, download_and_extract_archive, download_cactus_dll,
@@ -395,7 +395,7 @@ pub(super) async fn download_model_impl(
             let installed_exe = if abs_dir.join("tesseract.exe").is_file() {
                 Some(abs_dir.join("tesseract.exe"))
             } else {
-                find_tesseract_exe(&abs_dir, None, false)
+                find_external_ocr_exe(ExternalOcrTool::Tesseract, &abs_dir, None, false)
             };
 
             let Some(exe_path) = installed_exe else {

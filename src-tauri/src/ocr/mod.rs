@@ -10,8 +10,8 @@ pub use cleaner::clean_ocr_text;
 pub use dynamic::{DynamicExtensionInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use native_plugin::NativePluginOcr;
 pub use tool_detection::{
-    detect_capture2text_exe_from_config, detect_tesseract_exe_from_config, find_capture2text_exe,
-    find_tesseract_exe,
+    detect_capture2text_exe_from_config, detect_tesseract_exe_from_config, find_external_ocr_exe,
+    ExternalOcrTool,
 };
 pub use trait_def::{
     BlockKind, ColorSpan, DetectedLine, DetectedWord, HorizontalAlign, OcrProvider,
@@ -229,7 +229,8 @@ impl OcrEngineManager {
         }
 
         if ocr.capture2text_exe_path.trim().is_empty()
-            && let Some(p) = tool_detection::find_capture2text_exe(
+            && let Some(p) = tool_detection::find_external_ocr_exe(
+                tool_detection::ExternalOcrTool::Capture2Text,
                 std::path::Path::new("models/capture2text"),
                 Some(app_settings),
                 false,
@@ -239,7 +240,8 @@ impl OcrEngineManager {
         }
 
         if ocr.tesseract_exe_path.trim().is_empty()
-            && let Some(p) = tool_detection::find_tesseract_exe(
+            && let Some(p) = tool_detection::find_external_ocr_exe(
+                tool_detection::ExternalOcrTool::Tesseract,
                 std::path::Path::new("models/tesseract"),
                 Some(app_settings),
                 false,

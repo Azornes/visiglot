@@ -1,7 +1,5 @@
 use crate::config::SettingsManager;
-use crate::ocr::tool_detection::{
-    find_capture2text_exe, find_tesseract_exe, to_clean_abs_path,
-};
+use crate::ocr::tool_detection::{find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool};
 use super::types::{
     calculate_tool_size, check_file_info, resolve_cactus_paths, resolve_engine_models_dir,
     resolve_opus_pair, resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier,
@@ -66,6 +64,53 @@ fn check_cactus_model_status(
         has_binary: dll_exists,
         binary_name: Some("libcactus.dll".to_string()),
         resolved_binary_path: None,
+    }
+}
+
+fn check_external_ocr_tool_status(
+    tool: ExternalOcrTool,
+    engine: String,
+    dir: &Path,
+    settings_manager: &SettingsManager,
+    extra_files: &[&[&str]],
+) -> ModelStatus {
+    let app_settings = settings_manager.get();
+    let found_exe = find_external_ocr_exe(tool, dir, Some(&app_settings), true);
+    let base_dir = found_exe
+        .as_deref()
+        .and_then(|p| p.parent())
+        .map(to_clean_abs_path)
+        .unwrap_or_else(|| to_clean_abs_path(dir));
+
+    let exe_check = found_exe
+        .as_deref()
+        .map(check_file_info)
+        .unwrap_or_else(|| check_file_info(&base_dir.join(tool.primary_exe_name())));
+    let mut files = Vec::with_capacity(1 + extra_files.len());
+    files.push(exe_check);
+    for segments in extra_files {
+        let extra_path = segments
+            .iter()
+            .fold(base_dir.clone(), |acc, seg| acc.join(seg));
+        files.push(check_file_info(&extra_path));
+    }
+
+    let installed = found_exe.is_some();
+    let total_size = found_exe
+        .as_deref()
+        .map(|p| calculate_tool_size(p, tool.tool_key()))
+        .unwrap_or(0);
+
+    ModelStatus {
+        engine,
+        model_id: tool.tool_key().to_string(),
+        installed,
+        destination_dir: base_dir.to_string_lossy().to_string(),
+        files,
+        total_size_bytes: total_size,
+        has_binary: installed,
+        binary_name: Some(tool.primary_exe_name().to_string()),
+        resolved_binary_path: found_exe.map(|p| p.to_string_lossy().to_string()),
     }
 }
 
@@ -294,40 +339,16 @@ pub(super) fn check_model_status_impl(
                 resolved_binary_path: None,
             })
         }
-        "tesseract" | "tesseract_ocr" => {
-            let app_settings = settings_manager.get();
-            let found_exe = find_tesseract_exe(&dir, Some(&app_settings), true);
-            let base_dir = found_exe
-                .as_deref()
-                .and_then(|p| p.parent())
-                .map(to_clean_abs_path)
-                .unwrap_or_else(|| to_clean_abs_path(&dir));
-
-            let exe_check = found_exe
-                .as_deref()
-                .map(check_file_info)
-                .unwrap_or_else(|| check_file_info(&base_dir.join("tesseract.exe")));
-            let eng_check = check_file_info(&base_dir.join("tessdata").join("eng.traineddata"));
-            let pol_check = check_file_info(&base_dir.join("tessdata").join("pol.traineddata"));
-
-            let installed = found_exe.is_some();
-            let total_size = found_exe
-                .as_deref()
-                .map(|p| calculate_tool_size(p, "tesseract"))
-                .unwrap_or(0);
-
-            Ok(ModelStatus {
-                engine,
-                model_id: "tesseract".to_string(),
-                installed,
-                destination_dir: base_dir.to_string_lossy().to_string(),
-                files: vec![exe_check, eng_check, pol_check],
-                total_size_bytes: total_size,
-                has_binary: installed,
-                binary_name: Some("tesseract.exe".to_string()),
-                resolved_binary_path: found_exe.map(|p| p.to_string_lossy().to_string()),
-            })
-        }
+        "tesseract" | "tesseract_ocr" => Ok(check_external_ocr_tool_status(
+            ExternalOcrTool::Tesseract,
+            engine,
+            &dir,
+            settings_manager,
+            &[
+                &["tessdata", "eng.traineddata"],
+                &["tessdata", "pol.traineddata"],
+            ],
+        )),
         "transcribe" => {
             let requested = if model_id.trim().is_empty() {
                 settings_manager.get().speech.runtime_model
@@ -359,39 +380,13 @@ pub(super) fn check_model_status_impl(
                 resolved_binary_path: dll_path.map(|p| p.to_string_lossy().to_string()),
             })
         }
-        "capture2text" | "capture2text_ocr" => {
-            let app_settings = settings_manager.get();
-            let found_exe = find_capture2text_exe(&dir, Some(&app_settings), true);
-            let base_dir = found_exe
-                .as_deref()
-                .and_then(|p| p.parent())
-                .map(to_clean_abs_path)
-                .unwrap_or_else(|| to_clean_abs_path(&dir));
-
-            let cli_check = found_exe
-                .as_deref()
-                .map(check_file_info)
-                .unwrap_or_else(|| check_file_info(&base_dir.join("Capture2Text_CLI.exe")));
-            let gui_check = check_file_info(&base_dir.join("Capture2Text.exe"));
-
-            let installed = found_exe.is_some();
-            let total_size = found_exe
-                .as_deref()
-                .map(|p| calculate_tool_size(p, "capture2text"))
-                .unwrap_or(0);
-
-            Ok(ModelStatus {
-                engine,
-                model_id: "capture2text".to_string(),
-                installed,
-                destination_dir: base_dir.to_string_lossy().to_string(),
-                files: vec![cli_check, gui_check],
-                total_size_bytes: total_size,
-                has_binary: installed,
-                binary_name: Some("Capture2Text_CLI.exe".to_string()),
-                resolved_binary_path: found_exe.map(|p| p.to_string_lossy().to_string()),
-            })
-        }
+        "capture2text" | "capture2text_ocr" => Ok(check_external_ocr_tool_status(
+            ExternalOcrTool::Capture2Text,
+            engine,
+            &dir,
+            settings_manager,
+            &[&["Capture2Text.exe"]],
+        )),
         _ => Err(format!("Nieobsługiwany silnik modeli: {}", engine)),
     }
 }

@@ -161,11 +161,13 @@ fn test_find_tesseract_and_capture2text_in_custom_dirs() {
     std::fs::write(&tess_exe, b"MZ").unwrap();
     std::fs::write(&c2t_exe, b"MZ").unwrap();
 
-    let found_tess = find_tesseract_exe(&tess_dir, None, false).expect("Should find tesseract.exe in bin/");
+    let found_tess = find_external_ocr_exe(ExternalOcrTool::Tesseract, &tess_dir, None, false)
+        .expect("Should find tesseract.exe in bin/");
     assert!(found_tess.ends_with("tesseract.exe"));
     assert!(!found_tess.to_string_lossy().starts_with(r"\\?\"));
 
-    let found_c2t = find_capture2text_exe(&c2t_dir, None, false).expect("Should find Capture2Text_CLI.exe");
+    let found_c2t = find_external_ocr_exe(ExternalOcrTool::Capture2Text, &c2t_dir, None, false)
+        .expect("Should find Capture2Text_CLI.exe");
     assert!(found_c2t.ends_with("Capture2Text_CLI.exe"));
     assert!(!found_c2t.to_string_lossy().starts_with(r"\\?\"));
 
@@ -366,6 +368,66 @@ fn test_resolve_engine_models_dir_and_opus_pair_from_plugin_configs() {
     );
     assert_eq!(resolve_opus_pair("dynamic_pair", &sm), "en-pl");
     assert_eq!(resolve_opus_pair("JA-EN", &sm), "ja-en");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_check_model_status_tesseract_and_capture2text() {
+    let tmp_dir = std::env::temp_dir().join(format!("visiglot_ext_ocr_status_{}", uuid::Uuid::new_v4()));
+    let tess_dir = tmp_dir.join("tesseract");
+    let tessdata_dir = tess_dir.join("tessdata");
+    let c2t_dir = tmp_dir.join("capture2text");
+    std::fs::create_dir_all(&tessdata_dir).unwrap();
+    std::fs::create_dir_all(&c2t_dir).unwrap();
+
+    let tess_exe = tess_dir.join("tesseract.exe");
+    let eng_data = tessdata_dir.join("eng.traineddata");
+    let c2t_cli = c2t_dir.join("Capture2Text_CLI.exe");
+    let c2t_gui = c2t_dir.join("Capture2Text.exe");
+    std::fs::write(&tess_exe, b"tesseract-binary").unwrap();
+    std::fs::write(&eng_data, b"eng-data").unwrap();
+    std::fs::write(&c2t_cli, b"c2t-cli-binary").unwrap();
+    std::fs::write(&c2t_gui, b"c2t-gui-binary").unwrap();
+
+    let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
+    sm.update(|s| {
+        s.global_models_dir = tmp_dir.to_string_lossy().to_string();
+        s.plugin_configs.insert(
+            "tesseract_ocr".to_string(),
+            serde_json::json!({ "executable_path": tess_exe.to_string_lossy() }),
+        );
+        s.plugin_configs.insert(
+            "capture2text_ocr".to_string(),
+            serde_json::json!({ "executable_path": c2t_cli.to_string_lossy() }),
+        );
+    })
+    .unwrap();
+
+    let tess_status = status::check_model_status_impl("tesseract_ocr".into(), "".into(), &sm).unwrap();
+    assert_eq!(tess_status.engine, "tesseract_ocr");
+    assert_eq!(tess_status.model_id, "tesseract");
+    assert!(tess_status.installed);
+    assert!(tess_status.has_binary);
+    assert_eq!(tess_status.binary_name.as_deref(), Some("tesseract.exe"));
+    assert_eq!(tess_status.files.len(), 3);
+    assert!(tess_status.files[0].exists);
+    assert!(tess_status.files[1].exists);
+    assert!(!tess_status.files[2].exists);
+    assert!(tess_status.total_size_bytes > 0);
+    assert!(tess_status.resolved_binary_path.is_some());
+
+    let c2t_status = status::check_model_status_impl("capture2text_ocr".into(), "".into(), &sm).unwrap();
+    assert_eq!(c2t_status.engine, "capture2text_ocr");
+    assert_eq!(c2t_status.model_id, "capture2text");
+    assert!(c2t_status.installed);
+    assert!(c2t_status.has_binary);
+    assert_eq!(c2t_status.binary_name.as_deref(), Some("Capture2Text_CLI.exe"));
+    assert_eq!(c2t_status.files.len(), 2);
+    assert!(c2t_status.files[0].exists);
+    assert!(c2t_status.files[1].exists);
+    assert!(c2t_status.total_size_bytes > 0);
+    assert!(c2t_status.resolved_binary_path.is_some());
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
