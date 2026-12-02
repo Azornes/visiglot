@@ -10,6 +10,75 @@ const t = (key: string, opts?: Record<string, unknown>): string => String(i18n.t
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();
 
+export type PluginDomainKind = 'ocr' | 'translator' | 'speech' | 'tts';
+
+export function createPluginDisabledChecker(
+  disabledPlugins: readonly string[],
+  domainSuffix: PluginDomainKind
+): (id: string) => boolean {
+  return (id: string) =>
+    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_${domainSuffix}`);
+}
+
+export function hasNativePlugin(
+  nativePlugins: readonly NativePluginInfo[],
+  candidateIds: string | readonly string[],
+  prefixMatch = false
+): boolean {
+  const candidates = Array.isArray(candidateIds) ? candidateIds : [candidateIds];
+  return nativePlugins.some((p) =>
+    prefixMatch
+      ? candidates.some((prefix) => p.id.startsWith(prefix))
+      : candidates.includes(p.id)
+  );
+}
+
+export function filterExternalNativePlugins(
+  nativePlugins: readonly NativePluginInfo[],
+  capabilityFlag: 'has_ocr' | 'has_translator' | 'has_speech' | 'has_tts',
+  builtinIds: ReadonlySet<string>,
+  isDisabled: (id: string) => boolean
+): NativePluginInfo[] {
+  return nativePlugins.filter(
+    (p) => Boolean(p[capabilityFlag]) && !builtinIds.has(p.id) && !isDisabled(p.id)
+  );
+}
+
+export interface BuildExternalPluginOptionConfig {
+  usePluginPrefix?: boolean;
+  getDescription: (plugin: NativePluginInfo) => string;
+  roleKeyword?: string;
+  includeInfoData?: boolean;
+}
+
+export function buildExternalNativePluginOption(
+  plugin: NativePluginInfo,
+  opts: BuildExternalPluginOptionConfig
+): SearchableSelectOption {
+  const value = opts.usePluginPrefix ? `plugin:${plugin.id}` : plugin.id;
+  const cleanName = cleanPluginName(plugin.name);
+  return {
+    value,
+    label: cleanName,
+    description: opts.getDescription(plugin),
+    badge: '.DLL',
+    badgeType: 'dll' as const,
+    iconId: value,
+    keywords: opts.roleKeyword
+      ? [plugin.id, plugin.name, opts.roleKeyword, 'plugin', 'dll']
+      : ['plugin', 'dll', plugin.id, plugin.name],
+    ...(opts.includeInfoData ? { infoData: getTranslatorInfo(value) } : {}),
+    readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanName })),
+  };
+}
+
+export function buildExternalNativePluginOptions(
+  plugins: readonly NativePluginInfo[],
+  opts: BuildExternalPluginOptionConfig
+): SearchableSelectOption[] {
+  return plugins.map((plugin) => buildExternalNativePluginOption(plugin, opts));
+}
+
 export const BUILTIN_TRANSLATOR_IDS = new Set([
   'google_free_translator',
   'deepl_translator',
@@ -174,16 +243,18 @@ export function buildTranslationSelectGroups(
     hideUnready = false,
   } = options;
 
-  const isPluginDisabled = (id: string) =>
-    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_translator`);
+  const isPluginDisabled = createPluginDisabledChecker(disabledPlugins, 'translator');
 
-  const isGoogleDll = nativePlugins.some((p) => p.id === 'google_free_translator');
-  const isDeeplDll = nativePlugins.some((p) => p.id === 'deepl_translator');
-  const isCustomLlmDll = nativePlugins.some((p) => p.id === 'custom_llm_translator');
-  const isGrokDll = nativePlugins.some((p) => p.id.startsWith('grok_translator'));
+  const isGoogleDll = hasNativePlugin(nativePlugins, 'google_free_translator');
+  const isDeeplDll = hasNativePlugin(nativePlugins, 'deepl_translator');
+  const isCustomLlmDll = hasNativePlugin(nativePlugins, 'custom_llm_translator');
+  const isGrokDll = hasNativePlugin(nativePlugins, 'grok_translator', true);
 
-  const externalPlugins = nativePlugins.filter(
-    (p) => p.has_translator && !BUILTIN_TRANSLATOR_IDS.has(p.id) && !isPluginDisabled(p.id)
+  const externalPlugins = filterExternalNativePlugins(
+    nativePlugins,
+    'has_translator',
+    BUILTIN_TRANSLATOR_IDS,
+    isPluginDisabled
   );
 
   const { webFreeDynamic, apiKeyDynamic, llmDynamic } = groupTranslators(
@@ -407,17 +478,11 @@ export function buildTranslationSelectGroups(
     groups.push({
       label: t('engineLabels.externalCAbiPlugins'),
       iconId: 'plugin',
-      options: externalPlugins.map((p) => ({
-        value: `plugin:${p.id}`,
-        label: cleanPluginName(p.name),
-        description: t('engineDescriptions.externalCAbi'),
-        badge: '.DLL',
-        badgeType: 'dll' as const,
-        iconId: `plugin:${p.id}`,
-        keywords: ['plugin', 'dll', p.id, p.name],
-        infoData: getTranslatorInfo(`plugin:${p.id}`),
-        readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })),
-      })),
+      options: buildExternalNativePluginOptions(externalPlugins, {
+        usePluginPrefix: true,
+        getDescription: () => t('engineDescriptions.externalCAbi'),
+        includeInfoData: true,
+      }),
     });
   }
 
@@ -728,23 +793,25 @@ export function buildOcrSelectGroups(
     hideUnready = false,
   } = options;
 
-  const isPluginDisabled = (id: string) =>
-    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_ocr`);
+  const isPluginDisabled = createPluginDisabledChecker(disabledPlugins, 'ocr');
 
   const isProbeUnavailable = (id: string) =>
     ocrAvailability[id] === false || ocrAvailability[`${id}_ocr`] === false;
 
-  const isWindowsDll = nativePlugins.some((p) => p.id === 'windows_ocr');
-  const isOneOcrDll = nativePlugins.some((p) => p.id === 'one_ocr');
-  const isRapidDll = nativePlugins.some((p) => p.id === 'rapid_ocr');
-  const isTessDll = nativePlugins.some((p) => p.id === 'tesseract_ocr' || p.id === 'tesseract');
-  const isC2tDll = nativePlugins.some((p) => p.id === 'capture2text_ocr' || p.id === 'capture2text');
-  const isGoogleDll = nativePlugins.some((p) => p.id === 'google_free' || p.id === 'google_vision_free');
-  const isBaiduDll = nativePlugins.some((p) => p.id === 'baidu_ocr' || p.id === 'baidu');
-  const isGVisionDll = nativePlugins.some((p) => p.id === 'google_vision_ocr' || p.id === 'google_vision');
+  const isWindowsDll = hasNativePlugin(nativePlugins, 'windows_ocr');
+  const isOneOcrDll = hasNativePlugin(nativePlugins, 'one_ocr');
+  const isRapidDll = hasNativePlugin(nativePlugins, 'rapid_ocr');
+  const isTessDll = hasNativePlugin(nativePlugins, ['tesseract_ocr', 'tesseract']);
+  const isC2tDll = hasNativePlugin(nativePlugins, ['capture2text_ocr', 'capture2text']);
+  const isGoogleDll = hasNativePlugin(nativePlugins, ['google_free', 'google_vision_free']);
+  const isBaiduDll = hasNativePlugin(nativePlugins, ['baidu_ocr', 'baidu']);
+  const isGVisionDll = hasNativePlugin(nativePlugins, ['google_vision_ocr', 'google_vision']);
 
-  const externalOcrPlugins = nativePlugins.filter(
-    (p) => p.has_ocr && !BUILTIN_OCR_IDS.has(p.id) && !isPluginDisabled(p.id)
+  const externalOcrPlugins = filterExternalNativePlugins(
+    nativePlugins,
+    'has_ocr',
+    BUILTIN_OCR_IDS,
+    isPluginDisabled
   );
 
   const localOptions: SearchableSelectOption[] = [];
@@ -1040,16 +1107,13 @@ export function buildOcrSelectGroups(
   }
 
   // Native plugin DLLs (.DLL)
-  const pluginOptions: SearchableSelectOption[] = externalOcrPlugins.map((p) => ({
-    value: p.id,
-    label: cleanPluginName(p.name),
-    description: t('engineMeta.options.nativeDllDesc', { fileName: p.file_name }),
-    badge: '.DLL',
-    badgeType: 'dll',
-    iconId: p.id,
-    keywords: [p.id, p.name, 'plugin', 'ocr', 'dll'],
-    readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })),
-  }));
+  const pluginOptions: SearchableSelectOption[] = buildExternalNativePluginOptions(
+    externalOcrPlugins,
+    {
+      getDescription: (p) => t('engineMeta.options.nativeDllDesc', { fileName: p.file_name }),
+      roleKeyword: 'ocr',
+    }
+  );
 
   const groups: SearchableSelectGroup[] = [];
 
@@ -1112,20 +1176,22 @@ export function buildSpeechSelectGroups(
     hideUnready = false,
   } = options;
 
-  const isPluginDisabled = (id: string) =>
-    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_speech`);
+  const isPluginDisabled = createPluginDisabledChecker(disabledPlugins, 'speech');
 
-  const isGroqDll = nativePlugins.some((p) => p.id === 'groq_whisper');
-  const isOpenAiDll = nativePlugins.some((p) => p.id === 'openai_whisper');
-  const isCustomWhisperDll = nativePlugins.some((p) => p.id === 'custom_whisper');
+  const isGroqDll = hasNativePlugin(nativePlugins, 'groq_whisper');
+  const isOpenAiDll = hasNativePlugin(nativePlugins, 'openai_whisper');
+  const isCustomWhisperDll = hasNativePlugin(nativePlugins, 'custom_whisper');
 
   const isGroqReady = !isPluginDisabled('groq_whisper') && (!hideUnready || Boolean(groqApiKey?.trim()));
   const isOpenAiReady = !isPluginDisabled('openai_whisper') && (!hideUnready || Boolean(openaiApiKey?.trim()));
   const isCustomWhisperReady = !isPluginDisabled('custom_whisper');
 
   const builtinSpeechIds = new Set(['groq_whisper', 'openai_whisper', 'custom_whisper', 'chrome_speech']);
-  const externalSpeechPlugins = nativePlugins.filter(
-    (p) => p.has_speech && !builtinSpeechIds.has(p.id) && !isPluginDisabled(p.id)
+  const externalSpeechPlugins = filterExternalNativePlugins(
+    nativePlugins,
+    'has_speech',
+    builtinSpeechIds,
+    isPluginDisabled
   );
 
   const cloudOptions: SearchableSelectOption[] = [];
@@ -1311,33 +1377,28 @@ export function buildSpeechSelectGroups(
   ];
 
   const pluginOptions: SearchableSelectOption[] = externalSpeechPlugins.map((p) => {
-    const isWhistle = p.id.includes('whistle');
-    const label = isWhistle
-      ? t('engineMeta.options.whistleLabel')
-      : cleanPluginName(p.name);
+    if (!p.id.includes('whistle')) {
+      return {
+        ...buildExternalNativePluginOption(p, {
+          getDescription: () => t('engineMeta.options.nativeSpeechDesc'),
+        }),
+        keywords: [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
+      };
+    }
     return {
       value: p.id,
-      label,
-      description: isWhistle
-        ? t('engineMeta.options.whistleDesc')
-        : t('engineMeta.options.nativeSpeechDesc'),
-      badge: isWhistle ? '100% OFFLINE' : '.DLL',
-      badgeType: isWhistle ? ('offline' as const) : ('dll' as const),
-      badges: isWhistle
-        ? [
-            { text: '.DLL', type: 'dll' as const },
-            { text: '100% OFFLINE', type: 'offline' as const },
-            { text: 'WHISPER AI', type: 'neural' as const },
-          ]
-        : undefined,
+      label: t('engineMeta.options.whistleLabel'),
+      description: t('engineMeta.options.whistleDesc'),
+      badge: '100% OFFLINE',
+      badgeType: 'offline' as const,
+      badges: [
+        { text: '.DLL', type: 'dll' as const },
+        { text: '100% OFFLINE', type: 'offline' as const },
+        { text: 'WHISPER AI', type: 'neural' as const },
+      ],
       iconId: p.id,
-      keywords: isWhistle
-        ? [p.id, p.name, 'whistle', 'whisper', 'stt', 'speech', 'lokalny', 'offline', 'cactus', 'ai', 'mowa']
-        : [p.id, p.name, 'plugin', 'stt', 'speech', 'dll'],
-      readiness: createReadiness(
-        'ready',
-        isWhistle ? t('engineMeta.readiness.whistleLocal') : t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })
-      ),
+      keywords: [p.id, p.name, 'whistle', 'whisper', 'stt', 'speech', 'lokalny', 'offline', 'cactus', 'ai', 'mowa'],
+      readiness: createReadiness('ready', t('engineMeta.readiness.whistleLocal')),
     };
   });
 
@@ -1404,16 +1465,18 @@ export function buildTtsSelectGroups(
     hideUnready = false,
   } = options as BuildTtsGroupsOptions & { geminiApiKey?: string };
 
-  const isPluginDisabled = (id: string) =>
-    disabledPlugins.includes(id) || disabledPlugins.includes(`${id}_tts`);
+  const isPluginDisabled = createPluginDisabledChecker(disabledPlugins, 'tts');
 
-  const isPiperDll = nativePlugins.some((p) => p.id === 'piper_tts');
-  const isPocketDll = nativePlugins.some((p) => p.id === 'pocket_tts');
-  const isOpenAiDll = nativePlugins.some((p) => p.id === 'openai_tts' || p.id === 'openai');
-  const isCustomHttpDll = nativePlugins.some((p) => p.id === 'custom_http_tts' || p.id === 'custom_http');
+  const isPiperDll = hasNativePlugin(nativePlugins, 'piper_tts');
+  const isPocketDll = hasNativePlugin(nativePlugins, 'pocket_tts');
+  const isOpenAiDll = hasNativePlugin(nativePlugins, ['openai_tts', 'openai']);
+  const isCustomHttpDll = hasNativePlugin(nativePlugins, ['custom_http_tts', 'custom_http']);
 
-  const externalTtsPlugins = nativePlugins.filter(
-    (p) => p.has_tts && !BUILTIN_TTS_IDS.has(p.id) && !isPluginDisabled(p.id)
+  const externalTtsPlugins = filterExternalNativePlugins(
+    nativePlugins,
+    'has_tts',
+    BUILTIN_TTS_IDS,
+    isPluginDisabled
   );
 
   const localOptions: SearchableSelectOption[] = [];
@@ -1581,16 +1644,13 @@ export function buildTtsSelectGroups(
     });
   }
 
-  const pluginOptions: SearchableSelectOption[] = externalTtsPlugins.map((p) => ({
-    value: p.id,
-    label: cleanPluginName(p.name),
-    description: t('engineMeta.options.nativeTtsDesc'),
-    badge: '.DLL',
-    badgeType: 'dll' as const,
-    iconId: p.id,
-    keywords: [p.id, p.name, 'tts', 'plugin', 'dll'],
-    readiness: createReadiness('ready', t('engineMeta.readiness.nativeDll', { name: cleanPluginName(p.name) })),
-  }));
+  const pluginOptions: SearchableSelectOption[] = buildExternalNativePluginOptions(
+    externalTtsPlugins,
+    {
+      getDescription: () => t('engineMeta.options.nativeTtsDesc'),
+      roleKeyword: 'tts',
+    }
+  );
 
   const groups: SearchableSelectGroup[] = [];
 
