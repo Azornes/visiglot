@@ -2,7 +2,7 @@ use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::gemini_api::GeminiApiClient;
 use crate::runtime_models::TtsSynthesisOptions;
-use crate::tts::{TtsAudioResponse, TtsManager};
+use crate::tts::{resolve_gemini_tts_config, TtsAudioResponse, TtsManager};
 use std::sync::Arc;
 use tauri::State;
 
@@ -40,16 +40,16 @@ pub async fn list_gemini_tts_models(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<String>, String> {
     let settings = settings_manager.get();
-    let resolved_url = api_url
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| settings.tts.gemini_api_url.clone());
-    let resolved_key = api_key
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| settings.tts.gemini_api_key.clone());
+    let gem = resolve_gemini_tts_config(
+        &settings,
+        api_url.as_deref(),
+        api_key.as_deref(),
+        None,
+        None,
+        false,
+    );
 
-    let body = GeminiApiClient::new(resolved_url, resolved_key)
+    let body = GeminiApiClient::new(gem.api_url, gem.api_key)
         .get_json("v1beta/models", "Gemini model list request failed")
         .await
         .map_err(|e| e.to_string())?;

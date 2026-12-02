@@ -395,39 +395,13 @@ impl TtsManager {
         }
 
         if backend_name == "gemini-tts" {
-            let api_url = if !tts_cfg.gemini_api_url.trim().is_empty() {
-                tts_cfg.gemini_api_url.trim().to_string()
-            } else {
-                "https://generativelanguage.googleapis.com".to_string()
-            };
-            let api_key = if !tts_cfg.gemini_api_key.trim().is_empty() {
-                tts_cfg.gemini_api_key.trim().to_string()
-            } else if !app_settings.llm.api_key.trim().is_empty()
-                && app_settings.llm.provider_preset.to_ascii_lowercase().contains("gemini")
-            {
-                app_settings.llm.api_key.trim().to_string()
-            } else {
-                String::new()
-            };
-            let model = if !tts_cfg.gemini_model.trim().is_empty() {
-                tts_cfg.gemini_model.trim()
-            } else {
-                "gemini-2.5-flash-preview-tts"
-            }
-            .trim_start_matches("models/");
-            let gemini_voice = if !voice.trim().is_empty() && voice != "default" {
-                voice.trim()
-            } else if !tts_cfg.gemini_voice.trim().is_empty() {
-                tts_cfg.gemini_voice.trim()
-            } else {
-                "Kore"
-            };
+            let gem = resolve_gemini_tts_config(app_settings, None, None, None, Some(voice), true);
 
             let (pcm_bytes, sample_rate) = synthesize_gemini_tts_audio(
-                &api_url,
-                &api_key,
-                model,
-                gemini_voice,
+                &gem.api_url,
+                &gem.api_key,
+                &gem.model,
+                &gem.voice,
                 text,
                 opts.language_code.as_deref(),
                 opts.temperature,
@@ -1091,6 +1065,175 @@ mod tests {
         assert_eq!(raw_b64.channels, 1);
         assert_eq!(raw_b64.audio_base64, "UklGRg==");
         assert!(raw_b64.message.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_gemini_tts_resolves_llm_key_fallback_model_prefix_and_voice() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let temp_dir = std::env::temp_dir().join(format!("visiglot_tts_gemini_test_{}", uuid::Uuid::new_v4()));
+        let sm = Arc::new(SettingsManager::new(temp_dir.clone()));
+        let manager = TtsManager::new(sm.clone());
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 8192];
+            let n = sock.read(&mut buf).await.unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let body = req.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+            let pcm = [0u8, 1u8, 2u8, 3u8];
+            let resp_json = serde_json::json!({
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "inlineData": { "data": STANDARD.encode(pcm) }
+                        }]
+                    }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                resp_json.len(),
+                resp_json
+            );
+            sock.write_all(resp.as_bytes()).await.unwrap();
+            (req, body)
+        });
+
+        let mut cfg = sm.get();
+        cfg.tts.gemini_api_url = format!("http://{addr}");
+        cfg.tts.gemini_api_key = String::new();
+        cfg.tts.gemini_model = "models/gemini-2.5-pro-tts".to_string();
+        cfg.tts.gemini_voice = "Puck".to_string();
+        cfg.llm.provider_preset = "gemini".to_string();
+        cfg.llm.api_key = "llm-gem-key".to_string();
+        sm.save(cfg).unwrap();
+
+        let res = manager
+            .synthesize("Hello Gemini", "en", Some("gemini"), Some("default"), None)
+            .await
+            .unwrap();
+        let (req, body) = srv.await.unwrap();
+        assert!(req.starts_with("POST /v1beta/models/gemini-2.5-pro-tts:generateContent "));
+        assert!(req.to_lowercase().contains("authorization: bearer llm-gem-key"));
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            sent["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
+            "Puck"
+        );
+        assert_eq!(res.format, "wav");
+        assert_eq!(res.sample_rate, 24000);
+
+        let _ = std::fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
+    fn resolve_gemini_tts_config_handles_overrides_empty_strings_and_fallbacks() {
+        let mut settings = AppSettings::default();
+        settings.tts.gemini_api_url = "  ".to_string();
+        settings.tts.gemini_api_key = "".to_string();
+        settings.tts.gemini_model = "models/gemini-2.5-pro-preview-tts".to_string();
+        settings.tts.gemini_voice = "Aoede".to_string();
+        settings.llm.provider_preset = "Gemini AI Studio".to_string();
+        settings.llm.api_key = " llm-key ".to_string();
+
+        let resolved = resolve_gemini_tts_config(&settings, None, None, None, Some("default"), true);
+        assert_eq!(resolved.api_url, "https://generativelanguage.googleapis.com");
+        assert_eq!(resolved.api_key, "llm-key");
+        assert_eq!(resolved.model, "gemini-2.5-pro-preview-tts");
+        assert_eq!(resolved.voice, "Aoede");
+
+        let no_llm_fallback = resolve_gemini_tts_config(
+            &settings,
+            Some(" https://proxy.example.com "),
+            Some(" override-key "),
+            Some("models/gemini-2.5-flash-tts"),
+            Some("Charon"),
+            false,
+        );
+        assert_eq!(no_llm_fallback.api_url, "https://proxy.example.com");
+        assert_eq!(no_llm_fallback.api_key, "override-key");
+        assert_eq!(no_llm_fallback.model, "gemini-2.5-flash-tts");
+        assert_eq!(no_llm_fallback.voice, "Charon");
+
+        settings.tts.gemini_voice = "  ".to_string();
+        let default_voice = resolve_gemini_tts_config(&settings, None, None, None, Some(""), false);
+        assert_eq!(default_voice.api_key, "");
+        assert_eq!(default_voice.voice, "Kore");
+    }
+}
+
+pub(crate) struct GeminiTtsConfig {
+    pub api_url: String,
+    pub api_key: String,
+    pub model: String,
+    pub voice: String,
+}
+
+pub(crate) fn resolve_gemini_tts_config(
+    app_settings: &AppSettings,
+    override_url: Option<&str>,
+    override_key: Option<&str>,
+    override_model: Option<&str>,
+    override_voice: Option<&str>,
+    allow_llm_gemini_key_fallback: bool,
+) -> GeminiTtsConfig {
+    let tts_cfg = &app_settings.tts;
+    let first_non_empty = |primary: Option<&str>, fallback: &str| -> Option<String> {
+        primary
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                let f = fallback.trim();
+                (!f.is_empty()).then(|| f.to_string())
+            })
+    };
+
+    let api_url = first_non_empty(override_url, &tts_cfg.gemini_api_url)
+        .unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
+
+    let api_key = first_non_empty(override_key, &tts_cfg.gemini_api_key)
+        .or_else(|| {
+            if allow_llm_gemini_key_fallback
+                && !app_settings.llm.api_key.trim().is_empty()
+                && app_settings
+                    .llm
+                    .provider_preset
+                    .to_ascii_lowercase()
+                    .contains("gemini")
+            {
+                Some(app_settings.llm.api_key.trim().to_string())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
+
+    let model = first_non_empty(override_model, &tts_cfg.gemini_model)
+        .unwrap_or_else(|| "gemini-2.5-flash-preview-tts".to_string())
+        .trim_start_matches("models/")
+        .to_string();
+
+    let voice = override_voice
+        .map(str::trim)
+        .filter(|v| !v.is_empty() && *v != "default")
+        .map(str::to_string)
+        .or_else(|| {
+            let v = tts_cfg.gemini_voice.trim();
+            (!v.is_empty()).then(|| v.to_string())
+        })
+        .unwrap_or_else(|| "Kore".to_string());
+
+    GeminiTtsConfig {
+        api_url,
+        api_key,
+        model,
+        voice,
     }
 }
 
