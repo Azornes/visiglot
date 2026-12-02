@@ -34,11 +34,7 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
     let mut all_extensions = crate::translation::dynamic::get_manager().list();
     all_extensions.extend(crate::ocr::dynamic::get_dynamic_ocr_engines());
 
-    let client = reqwest::Client::builder()
-        .user_agent("Visiglot-Plugin-Updater/1.0")
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+    let client = super::build_plugin_http_client("Visiglot-Plugin-Updater/1.0", Some(10))?;
 
     let mut updates = Vec::new();
 
@@ -83,11 +79,7 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
 pub async fn update_plugin_from_manifest(
     manifest_uri: String,
 ) -> Result<InstallPluginResponse, String> {
-    let client = reqwest::Client::builder()
-        .user_agent("Visiglot-Plugin-Updater/1.0")
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+    let client = super::build_plugin_http_client("Visiglot-Plugin-Updater/1.0", Some(15))?;
 
     let resp = client
         .get(&manifest_uri)
@@ -143,11 +135,7 @@ pub async fn fetch_marketplace_plugins(
                 .to_string()
         });
 
-    let client = reqwest::Client::builder()
-        .user_agent("Visiglot-Marketplace/1.0")
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("Błąd klienta HTTP: {}", e))?;
+    let client = super::build_plugin_http_client("Visiglot-Marketplace/1.0", Some(10))?;
 
     let mut remote_plugins_raw: Vec<serde_json::Value> = Vec::new();
     let mut catalog_name = "Katalog Społeczności Visiglot".to_string();
@@ -298,18 +286,21 @@ pub async fn export_plugin_bundle(
     let mut manifest_val: serde_json::Value = serde_json::from_str(&manifest_content)
         .map_err(|e| format!("Nieprawidłowa struktura manifest.json: {}", e))?;
 
-    let entrypoint_name = manifest_val
-        .get("entrypoint")
-        .and_then(|v| v.as_str())
-        .unwrap_or("index.js");
-    let entrypoint_path = dir.join(entrypoint_name);
-
-    if !entrypoint_path.exists() {
-        return Err(format!(
-            "Nie znaleziono pliku skryptu wejściowego: {:?}",
-            entrypoint_path
-        ));
-    }
+    let explicit_entrypoint = manifest_val.get("entrypoint").and_then(|v| v.as_str());
+    let entrypoint_path =
+        crate::dynamic_extensions::loader::resolve_plugin_script_path(&dir, explicit_entrypoint)
+            .ok_or_else(|| {
+                let fallback_name = explicit_entrypoint
+                    .unwrap_or(crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE);
+                format!(
+                    "Nie znaleziono pliku skryptu wejściowego: {:?}",
+                    dir.join(fallback_name)
+                )
+            })?;
+    let entrypoint_name = entrypoint_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(crate::dynamic_extensions::loader::PRIMARY_PLUGIN_SCRIPT_FILE);
 
     let script_content = std::fs::read_to_string(&entrypoint_path)
         .map_err(|e| format!("Błąd odczytu pliku skryptu {}: {}", entrypoint_name, e))?;

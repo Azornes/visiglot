@@ -78,6 +78,37 @@ pub(crate) fn parse_export_time(value: &str) -> (u32, u32, u32, u32) {
     (hours, minutes, seconds, millis)
 }
 
+/// Strictly parses `MM:SS.fff` or `HH:MM:SS.fff` timestamps (`minutes < 60`, `seconds < 60`,
+/// non-empty ASCII digit fraction) and pads/truncates sub-second digits to milliseconds.
+pub(crate) fn parse_validated_hms_ms(value: &str) -> Option<(u32, u32, u32, u32)> {
+    let parts = value.trim().split(':').collect::<Vec<_>>();
+    if !(2..=3).contains(&parts.len()) {
+        return None;
+    }
+
+    let (hours, minutes, seconds_part) = if parts.len() == 3 {
+        (
+            parts[0].parse::<u32>().ok()?,
+            parts[1].parse::<u32>().ok()?,
+            parts[2],
+        )
+    } else {
+        (0, parts[0].parse::<u32>().ok()?, parts[1])
+    };
+    let (seconds, fraction) = seconds_part.split_once('.')?;
+    let seconds = seconds.parse::<u32>().ok()?;
+    if minutes >= 60
+        || seconds >= 60
+        || fraction.is_empty()
+        || !fraction.chars().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let padded = format!("{fraction:0<3}");
+    let millis = padded[..3.min(padded.len())].parse::<u32>().ok()?;
+    Some((hours, minutes, seconds, millis))
+}
+
 pub(crate) fn export_time_to_seconds(value: &str) -> f32 {
     let (hours, minutes, seconds, millis) = parse_export_time(value);
     (hours * 3600 + minutes * 60 + seconds) as f32 + millis as f32 / 1000.0

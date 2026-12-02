@@ -49,16 +49,42 @@ pub fn project_extensions_dir(subfolder: &str) -> Option<PathBuf> {
     None
 }
 
+pub const PRIMARY_PLUGIN_SCRIPT_FILE: &str = "provider.js";
+pub const FALLBACK_PLUGIN_SCRIPT_FILE: &str = "index.js";
+
+/// Resolves the script entrypoint path inside a dynamic extension directory.
+/// When `explicit_entrypoint` is provided and non-empty, only that relative path is checked;
+/// otherwise `provider.js` takes priority over the legacy `index.js` fallback.
+pub fn resolve_plugin_script_path(dir: &Path, explicit_entrypoint: Option<&str>) -> Option<PathBuf> {
+    if let Some(entrypoint) = explicit_entrypoint.map(str::trim).filter(|s| !s.is_empty()) {
+        let candidate = dir.join(entrypoint);
+        return candidate.exists().then_some(candidate);
+    }
+    for filename in [PRIMARY_PLUGIN_SCRIPT_FILE, FALLBACK_PLUGIN_SCRIPT_FILE] {
+        let candidate = dir.join(filename);
+        if candidate.exists() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 pub fn load_single_extension(dir: &Path) -> Result<LoadedDynamicExtension, String> {
     let manifest_path = dir.join("manifest.json");
-    let script_path = dir.join("provider.js");
+    let script_path = resolve_plugin_script_path(dir, None);
 
-    if !manifest_path.exists() || !script_path.exists() {
+    if !manifest_path.exists() {
         return Err(format!(
             "Brak manifest.json lub provider.js w katalogu wtyczki: {}",
             dir.display()
         ));
     }
+    let script_path = script_path.ok_or_else(|| {
+        format!(
+            "Brak manifest.json lub provider.js w katalogu wtyczki: {}",
+            dir.display()
+        )
+    })?;
 
     let manifest_content = fs::read_to_string(&manifest_path)
         .map_err(|e| format!("Błąd odczytu {}: {e}", manifest_path.display()))?;
@@ -81,4 +107,26 @@ pub fn save_extension_manifest(dir: &Path, manifest: &DynamicExtensionManifest) 
         .map_err(|e| format!("Błąd serializacji manifestu: {e}"))?;
     fs::write(&manifest_path, json)
         .map_err(|e| format!("Błąd zapisu manifestu {}: {e}", manifest_path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_single_extension_reads_provider_js_with_index_fallback_and_errors_when_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = r#"{"id":"ext_a","name":"Ext A","version":"1.0.0","kind":"translator"}"#;
+        fs::write(dir.path().join("manifest.json"), manifest).unwrap();
+        assert!(load_single_extension(dir.path()).is_err());
+
+        fs::write(dir.path().join("index.js"), "export default 'fallback';").unwrap();
+        let fallback_loaded = load_single_extension(dir.path()).unwrap();
+        assert_eq!(fallback_loaded.script_code, "export default 'fallback';");
+
+        fs::write(dir.path().join("provider.js"), "export default {};").unwrap();
+        let loaded = load_single_extension(dir.path()).unwrap();
+        assert_eq!(loaded.manifest.id, "ext_a");
+        assert_eq!(loaded.script_code, "export default {};");
+    }
 }

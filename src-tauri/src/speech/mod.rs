@@ -453,7 +453,7 @@ impl SpeechManager {
             .and_then(|e| e.to_str())
             .unwrap_or("wav")
             .to_string();
-        let pcm = audio_decode::decode_audio_bytes_to_16khz_mono(&audio_bytes, &ext)?;
+        let pcm = audio_decode::decode_audio_bytes_to_mono_pcm(&audio_bytes, &ext, 16_000)?;
 
         let supervisor = Arc::clone(get_transcribe_supervisor());
         let lang = request.language.clone().unwrap_or_else(|| "auto".to_string());

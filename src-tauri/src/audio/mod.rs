@@ -147,7 +147,25 @@ pub(crate) fn encode_pcm_s16le_wav_bytes(
     Ok(out)
 }
 
-pub(crate) fn read_pcm_s16le_wav(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), Box<dyn Error>> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WavInfo {
+    pub sample_rate: u32,
+    pub byte_rate: u32,
+    pub data_offset: usize,
+    pub data_len: usize,
+}
+
+impl WavInfo {
+    pub(crate) fn duration_ms(&self) -> u64 {
+        if self.byte_rate > 0 {
+            (self.data_len as u64 * 1000) / self.byte_rate as u64
+        } else {
+            0
+        }
+    }
+}
+
+pub(crate) fn inspect_wav_info(wav_bytes: &[u8]) -> Result<WavInfo, Box<dyn Error>> {
     if wav_bytes.len() < 44 {
         return Err("WAV data is too short".into());
     }
@@ -157,7 +175,8 @@ pub(crate) fn read_pcm_s16le_wav(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), Box
 
     let mut cursor = 12;
     let mut sample_rate = 24_000;
-    let mut data_slice: Option<&[u8]> = None;
+    let mut byte_rate = 0;
+    let mut data_bounds: Option<(usize, usize)> = None;
 
     while cursor + 8 <= wav_bytes.len() {
         let chunk_id = &wav_bytes[cursor..cursor + 4];
@@ -174,17 +193,40 @@ pub(crate) fn read_pcm_s16le_wav(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), Box
                     .try_into()
                     .map_err(|_| "Invalid sample rate")?,
             );
+            byte_rate = u32::from_le_bytes(
+                wav_bytes[cursor + 8..cursor + 12]
+                    .try_into()
+                    .map_err(|_| "Invalid byte rate")?,
+            );
         } else if chunk_id == b"data" {
             let end = cursor.saturating_add(chunk_len).min(wav_bytes.len());
-            data_slice = Some(&wav_bytes[cursor..end]);
+            data_bounds = Some((cursor, end - cursor));
             break;
         }
 
-        cursor = cursor.saturating_add(chunk_len);
+        let pad = usize::from(chunk_len % 2 == 1 && cursor.saturating_add(chunk_len) < wav_bytes.len());
+        cursor = cursor.saturating_add(chunk_len).saturating_add(pad);
     }
 
-    let pcm = data_slice.ok_or("Missing WAV data chunk")?.to_vec();
-    Ok((pcm, sample_rate))
+    let (data_offset, data_len) = data_bounds.ok_or("Missing WAV data chunk")?;
+    Ok(WavInfo {
+        sample_rate,
+        byte_rate,
+        data_offset,
+        data_len,
+    })
+}
+
+pub(crate) fn read_pcm_s16le_wav(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), Box<dyn Error>> {
+    let info = inspect_wav_info(wav_bytes)?;
+    let pcm = wav_bytes[info.data_offset..info.data_offset + info.data_len].to_vec();
+    Ok((pcm, info.sample_rate))
+}
+
+pub(crate) fn wav_duration_ms(wav_bytes: &[u8]) -> u64 {
+    inspect_wav_info(wav_bytes)
+        .map(|info| info.duration_ms())
+        .unwrap_or(0)
 }
 
 pub(crate) fn convert_audio_to_mp3(
@@ -360,6 +402,17 @@ mod tests {
         let (pcm2, sr2) = read_pcm_s16le_wav(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(sr2, sample_rate);
         assert_eq!(pcm2, test_pcm);
+
+        // Verify chunk walker skips non-data LIST chunk before reading PCM & duration
+        let mut with_list = bytes[..36].to_vec();
+        with_list.extend_from_slice(b"LIST");
+        with_list.extend_from_slice(&4u32.to_le_bytes());
+        with_list.extend_from_slice(b"INFO");
+        with_list.extend_from_slice(&bytes[36..]);
+        let info = super::inspect_wav_info(&with_list).unwrap();
+        assert_eq!(info.sample_rate, sample_rate);
+        assert_eq!(info.data_len, test_pcm.len());
+        assert!(info.duration_ms() > 0);
     }
 
     #[test]

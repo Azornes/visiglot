@@ -15,7 +15,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia_opus::OpusDecoder;
 
-use crate::speech::transcribe_worker::{decode_wav_to_16khz_mono, resample_mono_to_16khz};
+use crate::speech::transcribe_worker::{decode_wav_to_mono_at_rate, resample_mono_to_rate};
 
 fn codecs() -> &'static CodecRegistry {
     static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
@@ -28,10 +28,11 @@ fn codecs() -> &'static CodecRegistry {
 }
 
 /// Decodes arbitrary encoded audio bytes (`wav`, `mp3`, `m4a`, `aac`, `flac`, `ogg`, `opus`, `webm`, `aiff`)
-/// into 16 kHz mono `f32` PCM samples.
-pub fn decode_audio_bytes_to_16khz_mono(
+/// into `target_sample_rate` Hz mono `f32` PCM samples.
+pub fn decode_audio_bytes_to_mono_pcm(
     audio_bytes: &[u8],
     format_hint: &str,
+    target_sample_rate: u32,
 ) -> Result<Vec<f32>, String> {
     if audio_bytes.is_empty() {
         return Err("Dane audio są puste".to_string());
@@ -39,7 +40,7 @@ pub fn decode_audio_bytes_to_16khz_mono(
 
     let fmt = format_hint.trim().trim_start_matches('.').to_ascii_lowercase();
     if fmt == "wav" || audio_bytes.starts_with(b"RIFF") {
-        if let Ok(pcm) = decode_wav_to_16khz_mono(audio_bytes) {
+        if let Ok(pcm) = decode_wav_to_mono_at_rate(audio_bytes, target_sample_rate) {
             return Ok(pcm);
         }
     }
@@ -121,7 +122,7 @@ pub fn decode_audio_bytes_to_16khz_mono(
     }
 
     let rate = sample_rate.ok_or_else(|| "Brak zdekodowanych ramek audio".to_string())?;
-    resample_mono_to_16khz(&mono, rate)
+    resample_mono_to_rate(&mono, rate, target_sample_rate)
 }
 
 #[cfg(test)]
@@ -130,7 +131,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_audio_payload() {
-        let err = decode_audio_bytes_to_16khz_mono(b"not valid audio", "mp3").unwrap_err();
+        let err = decode_audio_bytes_to_mono_pcm(b"not valid audio", "mp3", 16_000).unwrap_err();
         assert!(!err.is_empty());
     }
 
@@ -151,7 +152,10 @@ mod tests {
             }
             w.finalize().unwrap();
         }
-        let pcm = decode_audio_bytes_to_16khz_mono(buf.get_ref(), "wav").unwrap();
+        let pcm = decode_audio_bytes_to_mono_pcm(buf.get_ref(), "wav", 16_000).unwrap();
         assert_eq!(pcm.len(), 800);
+
+        let pcm_24k = decode_audio_bytes_to_mono_pcm(buf.get_ref(), "wav", 24_000).unwrap();
+        assert_eq!(pcm_24k.len(), 1200);
     }
 }
