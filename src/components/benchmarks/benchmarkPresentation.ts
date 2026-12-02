@@ -1,4 +1,5 @@
 import { stripPluginPrefixes } from '../../utils/pluginSchemas.ts';
+import { summarizeLatencySample } from '../../services/benchmarkMetrics.ts';
 
 export type SpeedTier = 'instant' | 'fast' | 'medium' | 'slow' | 'unknown';
 export type AccuracyTier = 'high' | 'good' | 'fair' | 'low';
@@ -430,17 +431,9 @@ export function mergeTranslatorSampleMaps(
       }
     }
   }
-  succeededLatencies.sort((a, b) => a - b);
-  const avgLatencyMs =
-    succeededLatencies.length > 0
-      ? Math.round(succeededLatencies.reduce((a, b) => a + b, 0) / succeededLatencies.length)
-      : null;
-  const p95LatencyMs =
-    succeededLatencies.length > 0
-      ? succeededLatencies[
-          Math.min(succeededLatencies.length - 1, Math.floor(succeededLatencies.length * 0.95))
-        ]
-      : null;
+  const summary = summarizeLatencySample(succeededLatencies);
+  const avgLatencyMs = summary?.avgMs ?? null;
+  const p95LatencyMs = summary?.p95Ms ?? null;
 
   return { samples: merged, successCount, avgLatencyMs, p95LatencyMs };
 }
