@@ -144,9 +144,41 @@ impl NativePluginManager {
         pending
     }
 
+    /// Rozpoznaje systemowe/runtime biblioteki `.dll` (niebędące wtyczkami `abi_stable`), aby nie mapować ich niepotrzebnie przy skanowaniu.
+    fn is_known_non_plugin_dll(file_name: &str) -> bool {
+        let lower = file_name.to_ascii_lowercase();
+        const EXACT_NON_PLUGINS: &[&str] = &[
+            "app_lib.dll",
+            "visiglot.dll",
+            "directml.dll",
+            "libcactus.dll",
+            "oneocr.dll",
+            "transcribe.dll",
+            "onnxruntime.dll",
+            "microsoft.ml.onnxruntime.dll",
+            "vulkan-1.dll",
+            "espeak-ng.dll",
+            "piper_phonemize.dll",
+        ];
+        if EXACT_NON_PLUGINS.contains(&lower.as_str()) {
+            return true;
+        }
+        const NON_PLUGIN_PREFIXES: &[&str] = &[
+            "onnxruntime_",
+            "ggml",
+            "vcruntime",
+            "msvcp",
+            "ucrtbase",
+            "api-ms-win-",
+            "d3dcompiler_",
+            "concrt",
+        ];
+        NON_PLUGIN_PREFIXES.iter().any(|prefix| lower.starts_with(prefix))
+    }
+
     fn try_load_dll_into_map(path: &Path, loaded: &mut HashMap<String, LoadedPlugin>) -> bool {
         let file_name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-        if file_name.eq_ignore_ascii_case("app_lib.dll") {
+        if Self::is_known_non_plugin_dll(&file_name) {
             return false;
         }
         let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
@@ -177,8 +209,8 @@ impl NativePluginManager {
                 }
 
                 log::info!(
-                    "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}) z {}",
-                    id, name, has_ocr, has_translator, has_speech, has_text_hook, path.display()
+                    "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}, TTS: {}) z {}",
+                    id, name, has_ocr, has_translator, has_speech, has_text_hook, has_tts, path.display()
                 );
 
                 let info = NativePluginInfo {
@@ -195,9 +227,16 @@ impl NativePluginManager {
                 loaded.insert(id, LoadedPlugin { info, module_ref });
                 true
             }
+            Err(abi_stable::library::LibraryError::GetSymbolError { .. }) => {
+                log::debug!(
+                    "Pominięto plik .dll {} (brak symbolu wtyczki abi_stable — prawdopodobnie biblioteka runtime)",
+                    path.display()
+                );
+                false
+            }
             Err(err) => {
                 log::warn!(
-                    "Pominięto plik .dll {} (nie jest wtyczką ocr_translator lub niekompatybilne ABI): {:?}",
+                    "Pominięto plik .dll {} (niekompatybilne ABI lub błąd ładowania wtyczki): {:?}",
                     path.display(),
                     err
                 );
@@ -619,6 +658,36 @@ mod tests {
             after_build.iter().any(|p| p.id == "grok_translator"),
             "Subsequent disk scan without skip set must load newly available DLL"
         );
+    }
+
+    #[test]
+    fn known_non_plugin_runtime_dlls_are_skipped_without_probing() {
+        for runtime_dll in [
+            "DirectML.dll",
+            "directml.dll",
+            "app_lib.dll",
+            "onnxruntime.dll",
+            "onnxruntime_providers_shared.dll",
+            "Microsoft.ML.OnnxRuntime.dll",
+            "ggml-vulkan.dll",
+            "oneocr.dll",
+            "libcactus.dll",
+            "transcribe.dll",
+        ] {
+            assert!(
+                NativePluginManager::is_known_non_plugin_dll(runtime_dll),
+                "{} should be treated as a non-plugin runtime DLL",
+                runtime_dll
+            );
+        }
+
+        for plugin_dll in ["pocket_tts.dll", "one_ocr.dll", "pp_ocrv6.dll", "rapid_ocr.dll"] {
+            assert!(
+                !NativePluginManager::is_known_non_plugin_dll(plugin_dll),
+                "{} must NOT be skipped as a non-plugin DLL",
+                plugin_dll
+            );
+        }
     }
 }
 
