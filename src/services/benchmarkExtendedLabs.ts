@@ -4,6 +4,7 @@ import {
   computeLineAlignmentPct,
   computePlaceholderPreservation,
   matchOcrLinesToBlocks,
+  matchesTermBoundary,
   parseSubtitleChunkResponse,
   type GtBlockLike,
   type OcrLineLike,
@@ -906,13 +907,13 @@ export function evaluateGlossaryCompliance(params: {
 
   for (let i = 0; i < pack.lines.length; i++) {
     const spec = pack.lines[i];
-    const hypLower = (parsed.lines[i] || '').toLowerCase();
+    const hyp = parsed.lines[i] || '';
 
     for (const rule of spec.expectedTerms) {
       termsExpected++;
       const entry = perTermHits.get(rule.sourceTerm) || { total: 0, hits: 0 };
       entry.total++;
-      if (hypLower.includes(rule.targetRoot.toLowerCase())) {
+      if (matchesTermBoundary(hyp, rule.targetRoot)) {
         termsMatched++;
         entry.hits++;
       } else {

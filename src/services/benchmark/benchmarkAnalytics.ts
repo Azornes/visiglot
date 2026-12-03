@@ -441,6 +441,72 @@ function scoreSingleOcrSceneForReport(
   return { score, recognizedText, referenceText, issues, durationMs };
 }
 
+function finalizeDrilldownReport(params: {
+  engineType: 'ocr' | 'translator';
+  profile: OcrEngineBenchmarkProfile | TranslatorEngineBenchmarkProfile;
+  items: EngineDrilldownSampleItem[];
+  cloneEvidence?: CloneMatchEvidence[];
+  extra?: Pick<
+    EngineDrilldownReport,
+    'cloneOfEngineId' | 'cloneOverlapPct' | 'similarToOcrId' | 'ocrSimilarityPct'
+  >;
+}): EngineDrilldownReport {
+  const { engineType, profile, items, cloneEvidence, extra } = params;
+  const sortedAsc = [...items].sort((a, b) => a.score - b.score);
+  const worstSamples = sortedAsc.slice(0, 3);
+  const bestSamples = [...sortedAsc].reverse().slice(0, 2);
+  const tailStability = computeTailLatencyStability(
+    profile.warmP50Ms || profile.avgLatencyMs,
+    profile.p95LatencyMs
+  );
+
+  return {
+    engineType,
+    engineId: profile.id,
+    engineName: profile.name,
+    badge: profile.badge,
+    tested: profile.tested,
+    provenanceLabel: profile.provenanceLabel || 'Nieznane',
+    overallScore: profile.overallScore,
+    warmP50Ms: profile.warmP50Ms || profile.avgLatencyMs,
+    p95LatencyMs: profile.p95LatencyMs,
+    p99LatencyMs: profile.p99LatencyMs ?? profile.p95LatencyMs,
+    coldStartMs: profile.coldStartMs,
+    tailStability,
+    attribution: profile.scoreAttribution ?? null,
+    worstSamples,
+    bestSamples,
+    ...(extra ?? {}),
+    cloneEvidence,
+  };
+}
+
+function buildHeatmapRowFromBuckets(
+  profile: { id: string; name: string; badge: string; overallScore: number },
+  columns: readonly HeatmapColumn[],
+  buckets: Readonly<Record<string, readonly number[]>>,
+  formatDetail: (colKey: string, avg: number | null, count: number) => string
+): HeatmapRow {
+  const cells: Record<string, HeatmapCell> = {};
+  for (const col of columns) {
+    const vals = buckets[col.key] || [];
+    const avg =
+      vals.length > 0 ? Math.round(vals.reduce((s, x) => s + x, 0) / vals.length) : null;
+    cells[col.key] = {
+      score: avg,
+      count: vals.length,
+      detail: formatDetail(col.key, avg, vals.length),
+    };
+  }
+  return {
+    engineId: profile.id,
+    engineName: profile.name,
+    badge: profile.badge,
+    overallScore: profile.overallScore,
+    cells,
+  };
+}
+
 export function buildEngineDrilldownReportWithContext(
   ctx: BenchmarkAnalyticsContext,
   engineType: 'ocr' | 'translator',
@@ -505,10 +571,6 @@ export function buildEngineDrilldownReportWithContext(
       });
     }
 
-    const sortedAsc = [...items].sort((a, b) => a.score - b.score);
-    const worstSamples = sortedAsc.slice(0, 3);
-    const bestSamples = [...sortedAsc].reverse().slice(0, 2);
-
     let cloneEvidence: CloneMatchEvidence[] | undefined;
     if (profile.cloneOfEngineId) {
       const canRaw = store.translators[profile.cloneOfEngineId];
@@ -521,31 +583,16 @@ export function buildEngineDrilldownReportWithContext(
       }
     }
 
-    const tailStability = computeTailLatencyStability(
-      profile.warmP50Ms || profile.avgLatencyMs,
-      profile.p95LatencyMs
-    );
-
-    return {
+    return finalizeDrilldownReport({
       engineType: 'translator',
-      engineId: profile.id,
-      engineName: profile.name,
-      badge: profile.badge,
-      tested: profile.tested,
-      provenanceLabel: profile.provenanceLabel || 'Nieznane',
-      overallScore: profile.overallScore,
-      warmP50Ms: profile.warmP50Ms || profile.avgLatencyMs,
-      p95LatencyMs: profile.p95LatencyMs,
-      p99LatencyMs: profile.p99LatencyMs ?? profile.p95LatencyMs,
-      coldStartMs: profile.coldStartMs,
-      tailStability,
-      attribution: profile.scoreAttribution ?? null,
-      worstSamples,
-      bestSamples,
-      cloneOfEngineId: profile.cloneOfEngineId ?? null,
-      cloneOverlapPct: profile.cloneOverlapPct ?? 0,
+      profile,
+      items,
       cloneEvidence,
-    };
+      extra: {
+        cloneOfEngineId: profile.cloneOfEngineId ?? null,
+        cloneOverlapPct: profile.cloneOverlapPct ?? 0,
+      },
+    });
   }
 
   const profile = ctx.ocrBenchmarks.find((o) => o.id === engineId);
@@ -581,10 +628,6 @@ export function buildEngineDrilldownReportWithContext(
     });
   }
 
-  const sortedAsc = [...items].sort((a, b) => a.score - b.score);
-  const worstSamples = sortedAsc.slice(0, 3);
-  const bestSamples = [...sortedAsc].reverse().slice(0, 2);
-
   let cloneEvidence: CloneMatchEvidence[] | undefined;
   if (profile.similarToOcrId) {
     const canRaw = store.ocr[profile.similarToOcrId];
@@ -613,31 +656,16 @@ export function buildEngineDrilldownReportWithContext(
     }
   }
 
-  const tailStability = computeTailLatencyStability(
-    profile.warmP50Ms || profile.avgLatencyMs,
-    profile.p95LatencyMs
-  );
-
-  return {
+  return finalizeDrilldownReport({
     engineType: 'ocr',
-    engineId: profile.id,
-    engineName: profile.name,
-    badge: profile.badge,
-    tested: profile.tested,
-    provenanceLabel: profile.provenanceLabel || 'Nieznane',
-    overallScore: profile.overallScore,
-    warmP50Ms: profile.warmP50Ms || profile.avgLatencyMs,
-    p95LatencyMs: profile.p95LatencyMs,
-    p99LatencyMs: profile.p99LatencyMs ?? profile.p95LatencyMs,
-    coldStartMs: profile.coldStartMs,
-    tailStability,
-    attribution: profile.scoreAttribution ?? null,
-    worstSamples,
-    bestSamples,
-    similarToOcrId: profile.similarToOcrId ?? null,
-    ocrSimilarityPct: profile.ocrSimilarityPct ?? 0,
+    profile,
+    items,
     cloneEvidence,
-  };
+    extra: {
+      similarToOcrId: profile.similarToOcrId ?? null,
+      ocrSimilarityPct: profile.ocrSimilarityPct ?? 0,
+    },
+  });
 }
 
 export function buildLanguageDomainHeatmapWithContext(
@@ -702,24 +730,9 @@ export function buildLanguageDomainHeatmapWithContext(
         }
       }
 
-      const cells: Record<string, HeatmapCell> = {};
-      for (const col of columns) {
-        const vals = buckets[col.key] || [];
-        const avg =
-          vals.length > 0 ? Math.round(vals.reduce((s, x) => s + x, 0) / vals.length) : null;
-        cells[col.key] = {
-          score: avg,
-          count: vals.length,
-          detail: avg !== null ? `${avg} pkt (${vals.length} próbek)` : 'Brak próbek',
-        };
-      }
-      return {
-        engineId: tr.id,
-        engineName: tr.name,
-        badge: tr.badge,
-        overallScore: tr.overallScore,
-        cells,
-      };
+      return buildHeatmapRowFromBuckets(tr, columns, buckets, (_colKey, avg, count) =>
+        avg !== null ? `${avg} pkt (${count} próbek)` : 'Brak próbek'
+      );
     });
 
     return { mode: 'translator', columns, rows };
@@ -783,30 +796,13 @@ export function buildLanguageDomainHeatmapWithContext(
       }
     }
 
-    const cells: Record<string, HeatmapCell> = {};
-    for (const col of columns) {
-      const vals = buckets[col.key] || [];
-      const avg =
-        vals.length > 0 ? Math.round(vals.reduce((s, x) => s + x, 0) / vals.length) : null;
-      cells[col.key] = {
-        score: avg,
-        count: vals.length,
-        detail:
-          avg !== null
-            ? col.key === 'rw_png'
-              ? `${avg} pkt (${ocr.realWorldTestedCount ?? 1} scen PNG)`
-              : `${avg}% (${vals.length})`
-            : 'Nieprzetestowane',
-      };
-    }
-
-    return {
-      engineId: ocr.id,
-      engineName: ocr.name,
-      badge: ocr.badge,
-      overallScore: ocr.overallScore,
-      cells,
-    };
+    return buildHeatmapRowFromBuckets(ocr, columns, buckets, (colKey, avg, count) =>
+      avg !== null
+        ? colKey === 'rw_png'
+          ? `${avg} pkt (${ocr.realWorldTestedCount ?? 1} scen PNG)`
+          : `${avg}% (${count})`
+        : 'Nieprzetestowane'
+    );
   });
 
   return { mode: 'ocr', columns, rows };
