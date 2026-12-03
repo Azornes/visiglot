@@ -36,7 +36,7 @@ import {
   categorizeDroppedFiles,
   createQueueItemsFromPaths,
   isDragEventWithFiles,
-  isGraphicSubtitleCodec,
+  tryAutoExtractSingleVideoTrack,
   resolveSuggestedExportPath,
 } from '../../services/subtitleOperations';
 import {
@@ -640,35 +640,38 @@ export const SubtitleView = memo(({
     }
   };
 
+  const applyLoadedProject = (loaded: SubtitleProject, statusMsg: string) => {
+    setProject(loaded);
+    setUndoState(createSubtitleUndoState());
+    setQaFilterOnlyIssues(false);
+    setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
+    setStatusMessage(statusMsg);
+  };
+
   const processVideoSubtitleExtraction = async (filePath: string) => {
     try {
       setStatusMessage(
         t('subtitles.scanningVideoTracks', { defaultValue: 'Detecting subtitle tracks in video...' })
       );
       const tracks = await api.listVideoSubtitleTracks(filePath);
-      if (tracks.length === 1) {
-        const isGraphic = isGraphicSubtitleCodec(tracks[0].codec_name);
-
-        if (!isGraphic) {
+      const autoExtracted = await tryAutoExtractSingleVideoTrack(
+        filePath,
+        tracks,
+        api.extractVideoSubtitles,
+        (track) => {
           const trackLabel =
-            tracks[0].display_name ||
-            tracks[0].language ||
-            tracks[0].codec_name.toUpperCase();
+            track.display_name || track.language || track.codec_name.toUpperCase();
           setStatusMessage(
             t('subtitles.extractingSingleTrack', {
               defaultValue: 'Detected 1 subtitle track ({{name}}). Extracting...',
               name: trackLabel,
             })
           );
-          const extractedPath = await api.extractVideoSubtitles(
-            filePath,
-            tracks[0].track_index,
-            undefined,
-            tracks[0].codec_name
-          );
-          await handleSubtitlesExtracted(extractedPath, filePath);
-          return;
         }
+      );
+      if (autoExtracted) {
+        await handleSubtitlesExtracted(autoExtracted.extractedPath, filePath);
+        return;
       }
     } catch (err: unknown) {
       logger.warn('SubtitleView', 'Auto-scan of video subtitle tracks failed', err);
@@ -679,11 +682,8 @@ export const SubtitleView = memo(({
 
   const loadProjectDirect = async (filePath: string) => {
     const loaded = await api.loadSubtitles(filePath);
-    setProject(loaded);
-    setUndoState(createSubtitleUndoState());
-    setQaFilterOnlyIssues(false);
-    setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-    setStatusMessage(
+    applyLoadedProject(
+      loaded,
       t('subtitles.loadedSuccessCount', {
         count: loaded.entries.length,
         defaultValue: 'Successfully loaded {{count}} subtitles',
@@ -707,11 +707,8 @@ export const SubtitleView = memo(({
         const ext = loaded.format || (extractedPath.toLowerCase().endsWith('.srt') ? 'srt' : 'ass');
         loaded.source_file = originVideoPath.replace(/\.[^.]+$/, `.${ext}`);
       }
-      setProject(loaded);
-      setUndoState(createSubtitleUndoState());
-      setQaFilterOnlyIssues(false);
-      setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-      setStatusMessage(
+      applyLoadedProject(
+        loaded,
         t('subtitles.loadedSuccessCount', {
           count: loaded.entries.length,
           defaultValue: 'Successfully loaded {{count}} subtitles',
@@ -737,11 +734,8 @@ export const SubtitleView = memo(({
     if (resume) {
       try {
         const loaded = await api.loadProgress(path);
-        setProject(loaded);
-        setUndoState(createSubtitleUndoState());
-        setQaFilterOnlyIssues(false);
-        setSelectedIndices(loaded.entries.length > 0 ? [loaded.entries[0].index] : []);
-        setStatusMessage(
+        applyLoadedProject(
+          loaded,
           t('subtitles.resumedProjectStatus', {
             count: loaded.entries.length,
             defaultValue: 'Resumed project state ({{count}} subtitles)',

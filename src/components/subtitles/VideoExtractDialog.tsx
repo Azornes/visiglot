@@ -4,7 +4,11 @@ import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { SubtitleTrackInfo, SubtitleEntry } from '../../types';
-import { extractFileNameFromPath, isGraphicSubtitleCodec } from '../../services/subtitleOperations';
+import {
+  extractFileNameFromPath,
+  isGraphicSubtitleCodec,
+  tryAutoExtractSingleVideoTrack,
+} from '../../services/subtitleOperations';
 import { logger } from '../../services/logger';
 
 interface VideoExtractDialogProps {
@@ -109,27 +113,21 @@ export const VideoExtractDialog = ({
       try {
         const result = await api.listVideoSubtitleTracks(filePath);
         setTracks(result);
-        if (result.length === 1) {
-          const firstTrack = result[0];
-          const isGraphic = isGraphicSubtitleCodec(firstTrack.codec_name);
-
-          if (!isGraphic) {
-            setIsExtracting(true);
-            try {
-              const extractedPath = await api.extractVideoSubtitles(
-                filePath,
-                firstTrack.track_index,
-                undefined,
-                firstTrack.codec_name
-              );
-              onSubtitlesExtracted(extractedPath, filePath);
-              return;
-            } catch (err) {
-              logger.warn('VideoExtractDialog', 'Auto-extract single track failed', err);
-            } finally {
-              setIsExtracting(false);
-            }
+        try {
+          const autoExtracted = await tryAutoExtractSingleVideoTrack(
+            filePath,
+            result,
+            api.extractVideoSubtitles,
+            () => setIsExtracting(true)
+          );
+          if (autoExtracted) {
+            onSubtitlesExtracted(autoExtracted.extractedPath, filePath);
+            return;
           }
+        } catch (err) {
+          logger.warn('VideoExtractDialog', 'Auto-extract single track failed', err);
+        } finally {
+          setIsExtracting(false);
         }
         if (result.length > 0) {
           const firstIdx = result[0].track_index;
