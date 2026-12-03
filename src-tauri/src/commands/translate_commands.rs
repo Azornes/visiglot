@@ -112,6 +112,7 @@ pub fn get_game_hud_state() -> Option<serde_json::Value> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn show_game_hud(
     app_handle: tauri::AppHandle,
     text: String,

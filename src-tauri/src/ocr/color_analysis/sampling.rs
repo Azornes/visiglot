@@ -127,6 +127,7 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
 }
 
 /// Samples core text color within a given box against background luminance.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn sample_box_text_color(
     img: &image::DynamicImage,
     img_w: u32,
@@ -194,6 +195,7 @@ pub(super) fn color_dist_rgb(c1: (u8, u8, u8), c2: (u8, u8, u8)) -> i32 {
 
 /// Detects local container background fill (e.g. for pill badges, buttons, tags)
 /// by analyzing dominant color clusters directly within the bounding box interior.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn sample_box_background_color(
     img: &image::DynamicImage,
     img_w: u32,
@@ -259,7 +261,7 @@ pub(super) fn sample_box_background_color(
         return outer_bg;
     }
 
-    clusters.sort_by(|a, b| b.count.cmp(&a.count));
+    clusters.sort_by_key(|c| std::cmp::Reverse(c.count));
 
     if let Some(dominant) = clusters.first() {
         let fill_pct = dominant.count * 100 / total_samples;
@@ -298,6 +300,7 @@ pub struct MeasuredTypography {
 
 /// Measures physical glyph typography directly from image pixels using Horizontal Projection Profile (HPP).
 /// Detects physical text bands, line counts, cap-height, stroke fill factor (bold), and header scale without guessing.
+#[allow(clippy::too_many_arguments)]
 pub fn measure_block_typography_from_image(
     img: &image::DynamicImage,
     img_w: u32,

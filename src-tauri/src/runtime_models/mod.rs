@@ -18,13 +18,12 @@ pub(crate) fn find_catalog_path() -> Result<PathBuf, String> {
     }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     candidates.push(manifest.join("../catalog.json"));
-    if let Ok(executable) = std::env::current_exe() {
-        if let Some(parent) = executable.parent() {
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(parent) = executable.parent() {
             candidates.push(parent.join("catalog.json"));
             candidates.push(parent.join("resources/catalog.json"));
             candidates.push(parent.join("_up_/catalog.json"));
         }
-    }
     candidates
         .into_iter()
         .find(|path| path.is_file())
@@ -32,19 +31,16 @@ pub(crate) fn find_catalog_path() -> Result<PathBuf, String> {
 }
 
 pub(crate) fn find_project_root() -> Result<PathBuf, String> {
-    if let Ok(catalog) = find_catalog_path() {
-        if let Some(root) = catalog.parent() {
-            if root.join("scripts").is_dir() || root.join("src-tauri").is_dir() {
+    if let Ok(catalog) = find_catalog_path()
+        && let Some(root) = catalog.parent()
+            && (root.join("scripts").is_dir() || root.join("src-tauri").is_dir()) {
                 return Ok(root.to_path_buf());
             }
-        }
-    }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    if let Some(root) = manifest.parent() {
-        if root.join("scripts").is_dir() {
+    if let Some(root) = manifest.parent()
+        && root.join("scripts").is_dir() {
             return Ok(root.to_path_buf());
         }
-    }
     std::env::current_dir().map_err(|error| error.to_string())
 }
 

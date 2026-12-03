@@ -201,8 +201,8 @@ impl NativeHfDownloadManager {
         tauri::async_runtime::spawn(async move {
             let outcome = task_fn(job_id_clone.clone(), cancel_clone, jobs_map.clone()).await;
 
-            if let Ok(mut guard) = jobs_map.lock() {
-                if let Some(record) = guard.get_mut(&job_id_clone) {
+            if let Ok(mut guard) = jobs_map.lock()
+                && let Some(record) = guard.get_mut(&job_id_clone) {
                     match outcome {
                         Ok((resolved_repo, op_result)) => {
                             let final_bytes = op_result.size_bytes.unwrap_or(0);
@@ -242,7 +242,6 @@ impl NativeHfDownloadManager {
                         }
                     }
                 }
-            }
         });
 
         Ok(PythonBackendJobStart {
@@ -323,15 +322,15 @@ pub(crate) fn parse_next_link_header(link_header: &str) -> Option<String> {
                 is_next = true;
             }
         }
-        if is_next {
-            if let Some(url) = url_part {
+        if is_next
+            && let Some(url) = url_part {
                 return Some(url.to_string());
             }
-        }
     }
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_job_progress(
     jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
     job_id: &str,
@@ -359,8 +358,8 @@ fn update_job_progress(
         }
     });
 
-    if let Ok(mut guard) = jobs_map.lock() {
-        if let Some(record) = guard.get_mut(job_id) {
+    if let Ok(mut guard) = jobs_map.lock()
+        && let Some(record) = guard.get_mut(job_id) {
             record.status.status = "running".to_string();
             if let Some(p) = progress {
                 record.status.progress = p as f32;
@@ -379,7 +378,6 @@ fn update_job_progress(
                 error: None,
             });
         }
-    }
 }
 
 pub(crate) fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -> String {

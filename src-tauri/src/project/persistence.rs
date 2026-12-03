@@ -41,22 +41,20 @@ fn map_optional_path<F>(value: &mut Option<String>, transform: F)
 where
     F: Fn(&str) -> String + Copy,
 {
-    if let Some(path) = value.as_deref() {
-        if !path.trim().is_empty() {
+    if let Some(path) = value.as_deref()
+        && !path.trim().is_empty() {
             *value = Some(transform(path));
         }
-    }
 }
 
 fn map_json_path<F>(value: &mut Value, transform: F)
 where
     F: Fn(&str) -> String + Copy,
 {
-    if let Value::String(path) = value {
-        if !path.trim().is_empty() {
+    if let Value::String(path) = value
+        && !path.trim().is_empty() {
             *value = Value::String(transform(path));
         }
-    }
 }
 
 fn transform_project_asset_paths<F>(document: &mut DubbingProjectDocument, transform: F)
@@ -190,11 +188,10 @@ pub(crate) fn contains_non_empty_secret_key(value: &Value) -> Option<&'static st
     match value {
         Value::Object(map) => {
             for key in FORBIDDEN_SECRET_KEYS {
-                if let Some(secret) = map.get(*key).and_then(Value::as_str) {
-                    if !secret.trim().is_empty() {
+                if let Some(secret) = map.get(*key).and_then(Value::as_str)
+                    && !secret.trim().is_empty() {
                         return Some(*key);
                     }
-                }
             }
             for child in map.values() {
                 if let Some(found) = contains_non_empty_secret_key(child) {
@@ -352,6 +349,7 @@ pub(crate) fn validate_dubbing_project(document: &DubbingProjectDocument) -> Res
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_project_asset(
     assets: &mut Vec<DubbingProjectAsset>,
     kind: &str,

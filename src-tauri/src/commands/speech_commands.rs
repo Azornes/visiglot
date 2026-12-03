@@ -54,23 +54,21 @@ pub async fn start_chrome_speech(
                     while CHROME_LISTENING.load(Ordering::SeqCst) {
                         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                         let mgr = get_native_plugin_manager();
-                        if let Some(engine) = mgr.create_speech("chrome_speech") {
-                            if let RResult::ROk(evt_str) = engine.transcribe(
+                        if let Some(engine) = mgr.create_speech("chrome_speech")
+                            && let RResult::ROk(evt_str) = engine.transcribe(
                                 RSlice::from_slice(&[]),
                                 RStr::from("__CMD__"),
                                 RStr::from("poll"),
                             ) {
                                 let s = evt_str.as_str().trim();
-                                if !s.is_empty() {
-                                    if let Ok(event) = serde_json::from_str::<ChromeSpeechEvent>(s) {
+                                if !s.is_empty()
+                                    && let Ok(event) = serde_json::from_str::<ChromeSpeechEvent>(s) {
                                         if event.r#type == "ended" || event.r#type == "error" {
                                             CHROME_LISTENING.store(false, Ordering::SeqCst);
                                         }
                                         let _ = app.emit("chrome-speech-event", event);
                                     }
-                                }
                             }
-                        }
                     }
                 });
                 Ok(())
@@ -214,6 +212,7 @@ fn record_transcription_if_nonempty(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn transcribe_audio(
     audio_base64: String,
     format: String,
@@ -458,7 +457,7 @@ pub fn inspect_local_gguf_model(
     }
     let path = SpeechManager::resolve_streaming_gguf_model_path(&settings_manager, &speech)
         .ok_or_else(|| {
-            let label = explicit_id.unwrap_or_else(|| speech.runtime_model.as_str());
+            let label = explicit_id.unwrap_or(speech.runtime_model.as_str());
             format!("Model GGUF '{}' nie jest zainstalowany.", label)
         })?;
     inspect_gguf_file(&path)
@@ -474,6 +473,7 @@ pub fn notify_dictation_processing_state(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn transcribe_audio_file(
     file_path: String,
     lang: String,
@@ -637,6 +637,7 @@ pub fn get_speech_recording_audio(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn retranscribe_speech_recording(
     id: String,
     provider_override: Option<String>,

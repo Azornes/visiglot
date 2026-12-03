@@ -236,11 +236,10 @@ impl DictationHotkeyManager {
 
         if is_busy && !is_recording_now(app) {
             if pressed {
-                if let Some(prev) = state.last_press_time {
-                    if now.duration_since(prev) < DEBOUNCE {
+                if let Some(prev) = state.last_press_time
+                    && now.duration_since(prev) < DEBOUNCE {
                         return;
                     }
-                }
                 state.last_press_time = Some(now);
                 match mode {
                     "toggle" | "vad" => {
@@ -264,22 +263,20 @@ impl DictationHotkeyManager {
         match mode {
             "vad" => {
                 if pressed {
-                    if let Some(prev) = state.last_press_time {
-                        if now.duration_since(prev) < DEBOUNCE {
+                    if let Some(prev) = state.last_press_time
+                        && now.duration_since(prev) < DEBOUNCE {
                             return;
                         }
-                    }
                     state.last_press_time = Some(now);
                     emit_action(app, "toggle_vad", "vad", "handy_keys");
                 }
             }
             "toggle" => {
                 if pressed {
-                    if let Some(prev) = state.last_press_time {
-                        if now.duration_since(prev) < DEBOUNCE {
+                    if let Some(prev) = state.last_press_time
+                        && now.duration_since(prev) < DEBOUNCE {
                             return;
                         }
-                    }
                     state.last_press_time = Some(now);
                     emit_action(app, "toggle", "toggle", "handy_keys");
                 }
@@ -290,11 +287,10 @@ impl DictationHotkeyManager {
                     if state.pending_release.take().is_some() {
                         return;
                     }
-                    if let Some(prev) = state.last_press_time {
-                        if now.duration_since(prev) < DEBOUNCE {
+                    if let Some(prev) = state.last_press_time
+                        && now.duration_since(prev) < DEBOUNCE {
                             return;
                         }
-                    }
                     state.last_press_time = Some(now);
 
                     if state.locked_session || is_recording_now(app) {
@@ -319,11 +315,10 @@ impl DictationHotkeyManager {
                     if state.pending_release.take().is_some() {
                         return;
                     }
-                    if let Some(prev) = state.last_press_time {
-                        if now.duration_since(prev) < DEBOUNCE {
+                    if let Some(prev) = state.last_press_time
+                        && now.duration_since(prev) < DEBOUNCE {
                             return;
                         }
-                    }
                     state.last_press_time = Some(now);
                     state.press_started_at = Some(now);
                     emit_action(app, "start", "push_to_talk", "handy_keys");
@@ -394,6 +389,7 @@ impl DictationHotkeyManager {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn worker_loop(
         rx: mpsc::Receiver<CoordinatorCmd>,
         app: AppHandle,

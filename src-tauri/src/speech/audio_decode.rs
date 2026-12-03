@@ -39,11 +39,10 @@ pub fn decode_audio_bytes_to_mono_pcm(
     }
 
     let fmt = format_hint.trim().trim_start_matches('.').to_ascii_lowercase();
-    if fmt == "wav" || audio_bytes.starts_with(b"RIFF") {
-        if let Ok(pcm) = decode_wav_to_mono_at_rate(audio_bytes, target_sample_rate) {
+    if (fmt == "wav" || audio_bytes.starts_with(b"RIFF"))
+        && let Ok(pcm) = decode_wav_to_mono_at_rate(audio_bytes, target_sample_rate) {
             return Ok(pcm);
         }
-    }
 
     let owned = audio_bytes.to_vec();
     let source = MediaSourceStream::new(Box::new(Cursor::new(owned)), Default::default());

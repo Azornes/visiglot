@@ -23,13 +23,12 @@ pub(super) fn install_fetch_and_context<'js>(
             let mut timeout_secs: u64 = 60;
 
             if let Some(opts) = options.0.and_then(|v| v.into_object()) {
-                if let Ok(m) = opts.get::<_, String>("method") {
-                    if let Ok(parsed_method) =
+                if let Ok(m) = opts.get::<_, String>("method")
+                    && let Ok(parsed_method) =
                         reqwest::Method::from_bytes(m.to_uppercase().as_bytes())
                     {
                         method = parsed_method;
                     }
-                }
                 if let Ok(body) = opts.get::<_, String>("body") {
                     body_str = Some(body);
                 }
@@ -77,13 +76,11 @@ pub(super) fn install_fetch_and_context<'js>(
                     let key = name.as_str().to_ascii_lowercase();
                     if let Ok(val_str) = value.to_str() {
                         header_pairs.push((key.clone(), val_str.to_string()));
-                        if key == "set-cookie" {
-                            if let Some(pair) = val_str.split(';').next().map(str::trim) {
-                                if !pair.is_empty() {
+                        if key == "set-cookie"
+                            && let Some(pair) = val_str.split(';').next().map(str::trim)
+                                && !pair.is_empty() {
                                     cookie_parts.push(pair.to_string());
                                 }
-                            }
-                        }
                     }
                 }
                 let headers_json =

@@ -316,8 +316,8 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
         }
         return;
     }
-    if let Some(model_id) = event_id.strip_prefix("tray_model:") {
-        if let Some(sm) = app.try_state::<Arc<SettingsManager>>() {
+    if let Some(model_id) = event_id.strip_prefix("tray_model:")
+        && let Some(sm) = app.try_state::<Arc<SettingsManager>>() {
             let mut next = sm.get();
             next.speech.active_provider =
                 SpeechManager::canonical_provider_for_gguf_model(model_id).to_string();
@@ -326,7 +326,6 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
             let _ = app.emit("settings-updated-from-backend", next);
             refresh_tray(app);
         }
-    }
 }
 
 pub fn init_tray(app: &AppHandle) -> Result<(), String> {

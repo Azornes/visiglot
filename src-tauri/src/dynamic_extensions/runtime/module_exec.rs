@@ -138,13 +138,12 @@ pub fn extract_text_or_fields<'js>(
     }
 
     if let Some(obj) = val.as_object() {
-        if let Some(key) = serialize_if_key {
-            if obj.contains_key(key).unwrap_or(false) {
+        if let Some(key) = serialize_if_key
+            && obj.contains_key(key).unwrap_or(false) {
                 let json_fn: Function = ctx.eval("JSON.stringify")?;
                 let json_str: String = json_fn.call((obj.clone(),))?;
                 return Ok(json_str);
             }
-        }
 
         for &field in candidate_fields {
             if let Ok(text) = obj.get::<_, String>(field) {

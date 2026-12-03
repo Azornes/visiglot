@@ -133,11 +133,10 @@ impl TranslationManager {
                 })
                 .cloned()
                 .collect();
-            if !active_glossary.is_empty() {
-                if let Ok(val) = serde_json::to_value(active_glossary) {
+            if !active_glossary.is_empty()
+                && let Ok(val) = serde_json::to_value(active_glossary) {
                     merged.insert("glossary_entries".to_string(), val);
                 }
-            }
         }
 
         if merged.is_empty() {

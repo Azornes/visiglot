@@ -88,7 +88,6 @@ fn parse_lufs_metric(output: &str) -> Option<f32> {
         let value = line
             .trim()
             .strip_prefix("I:")?
-            .trim()
             .split_whitespace()
             .next()?;
         value.parse::<f32>().ok()
@@ -100,7 +99,6 @@ fn parse_true_peak_metric(output: &str) -> Option<f32> {
         let value = line
             .trim()
             .strip_prefix("Peak:")?
-            .trim()
             .split_whitespace()
             .next()?;
         value.parse::<f32>().ok()
@@ -112,7 +110,6 @@ fn parse_db_metric(output: &str, marker: &str) -> Option<f32> {
         let value = line
             .split_once(marker)?
             .1
-            .trim()
             .split_whitespace()
             .next()?;
         value.parse::<f32>().ok()

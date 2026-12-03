@@ -239,11 +239,10 @@ pub fn cleanup_before_exit(app: &tauri::AppHandle) {
     }
     speech::transcribe_worker::get_transcribe_supervisor().unload();
 
-    if let Some(ac_state) = app.try_state::<audiocpp::AudioCppState>() {
-        if let Ok(mut ac) = ac_state.lock() {
+    if let Some(ac_state) = app.try_state::<audiocpp::AudioCppState>()
+        && let Ok(mut ac) = ac_state.lock() {
             ac.stop();
         }
-    }
 
     let mgr = plugins::get_native_plugin_manager();
     if let Some(engine) = mgr.create_speech("chrome_speech") {
@@ -308,29 +307,27 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        if let Some(settings_manager) = app.try_state::<Arc<SettingsManager>>() {
+                    if event.state() == ShortcutState::Pressed
+                        && let Some(settings_manager) = app.try_state::<Arc<SettingsManager>>() {
                             let s = settings_manager.get();
-                            if let Ok(sel_sc) = s.ui.selection_hotkey.parse::<Shortcut>() {
-                                if shortcut == &sel_sc {
+                            if let Ok(sel_sc) = s.ui.selection_hotkey.parse::<Shortcut>()
+                                && shortcut == &sel_sc {
                                     let app_clone = app.clone();
                                     tauri::async_runtime::spawn(async move {
                                         clipboard_watcher::trigger_selection_translate(&app_clone).await;
                                     });
                                     return;
                                 }
-                            }
-                            if let Ok(rep_sc) = s.ui.replace_hotkey.parse::<Shortcut>() {
-                                if shortcut == &rep_sc {
+                            if let Ok(rep_sc) = s.ui.replace_hotkey.parse::<Shortcut>()
+                                && shortcut == &rep_sc {
                                     let app_clone = app.clone();
                                     tauri::async_runtime::spawn(async move {
                                         clipboard_watcher::trigger_selection_replace(&app_clone).await;
                                     });
                                     return;
                                 }
-                            }
-                            if let Ok(dict_sc) = s.ui.dictation_hotkey.parse::<Shortcut>() {
-                                if shortcut == &dict_sc {
+                            if let Ok(dict_sc) = s.ui.dictation_hotkey.parse::<Shortcut>()
+                                && shortcut == &dict_sc {
                                     let _ = app.emit(
                                         "dictation-hotkey-action",
                                         speech::hotkey_coordinator::DictationHotkeyActionEvent {
@@ -346,13 +343,11 @@ pub fn run() {
                                     let _ = app.emit("trigger-dictation-toggle", ());
                                     return;
                                 }
-                            }
-                            if let Ok(glob_sc) = s.ui.global_hotkey.parse::<Shortcut>() {
-                                if shortcut == &glob_sc {
+                            if let Ok(glob_sc) = s.ui.global_hotkey.parse::<Shortcut>()
+                                && shortcut == &glob_sc {
                                     let _ = app.emit("trigger-global-capture", ());
                                     return;
                                 }
-                            }
                             if !s.ui.repaste_last_hotkey.trim().is_empty()
                                 && let Ok(repaste_sc) = s.ui.repaste_last_hotkey.parse::<Shortcut>()
                                 && shortcut == &repaste_sc
@@ -363,7 +358,6 @@ pub fn run() {
                                 });
                             }
                         }
-                    }
                 })
                 .build(),
         )
@@ -712,8 +706,8 @@ pub fn run() {
                 tauri::WindowEvent::Focused(f) => {
                     log::info!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
                 }
-                tauri::WindowEvent::CloseRequested { api, .. } => {
-                    if window.label() == "main" {
+                tauri::WindowEvent::CloseRequested { api, .. }
+                    if window.label() == "main" => {
                         let minimize_to_tray = !tray::is_exiting()
                             && window
                                 .try_state::<Arc<SettingsManager>>()
@@ -728,7 +722,6 @@ pub fn run() {
                             window.app_handle().exit(0);
                         }
                     }
-                }
                 tauri::WindowEvent::Destroyed => {
                     log::info!("[Startup::Window] Window '{}' destroyed", window.label());
                     if window.label() == "main" {
@@ -800,15 +793,14 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
     }
 
     // Optional global hotkey to re-paste the last speech transcript into the active window
-    if !settings.ui.repaste_last_hotkey.trim().is_empty() {
-        if let Ok(repaste_sc) = settings.ui.repaste_last_hotkey.parse::<Shortcut>() {
+    if !settings.ui.repaste_last_hotkey.trim().is_empty()
+        && let Ok(repaste_sc) = settings.ui.repaste_last_hotkey.parse::<Shortcut>() {
             if let Err(e) = global_shortcut.register(repaste_sc) {
                 log::warn!("[Shortcut] Failed to register repaste shortcut '{}': {}", settings.ui.repaste_last_hotkey, e);
             } else {
                 log::info!("[Shortcut] Registered repaste last transcript shortcut: {}", settings.ui.repaste_last_hotkey);
             }
         }
-    }
 }
 
 #[cfg(test)]

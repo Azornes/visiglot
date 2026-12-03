@@ -39,8 +39,8 @@ pub fn is_key_value_or_metadata_row(text: &str) -> bool {
     let trimmed = text.trim();
     if let Some(colon_pos) = trimmed.find(':') {
         let key = trimmed[..colon_pos].trim();
-        if !key.eq_ignore_ascii_case("http") && !key.eq_ignore_ascii_case("https") {
-            if !key.is_empty()
+        if !key.eq_ignore_ascii_case("http") && !key.eq_ignore_ascii_case("https")
+            && !key.is_empty()
                 && key.len() <= 35
                 && !key.contains('.')
                 && !key.contains('?')
@@ -48,7 +48,6 @@ pub fn is_key_value_or_metadata_row(text: &str) -> bool {
             {
                 return true;
             }
-        }
     }
 
     let lower = trimmed.to_lowercase();

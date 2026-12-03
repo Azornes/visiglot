@@ -44,8 +44,8 @@ fn resolve_project_extensions_path(subfolder: Option<&str>) -> Option<PathBuf> {
     if parent_ext.is_dir() {
         return Some(parent_ext);
     }
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(parent) = exe_path.parent() {
+    if let Ok(exe_path) = std::env::current_exe()
+        && let Some(parent) = exe_path.parent() {
             let next_to_exe = join_optional_subfolder(parent.join("extensions"), subfolder);
             if next_to_exe.is_dir() {
                 return Some(next_to_exe);
@@ -56,7 +56,6 @@ fn resolve_project_extensions_path(subfolder: Option<&str>) -> Option<PathBuf> {
                 return Some(resources_ext);
             }
         }
-    }
     None
 }
 

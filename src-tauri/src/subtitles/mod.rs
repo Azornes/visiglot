@@ -94,6 +94,7 @@ impl SubtitleService {
         serde_json::from_str(&content).map_err(|e| format!("Parse progress error: {}", e))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn export_subtitles(
         output_path: &str,
         project: &SubtitleProject,

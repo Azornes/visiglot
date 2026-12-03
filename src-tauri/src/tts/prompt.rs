@@ -174,7 +174,7 @@ fn expand_polish_decimals_and_units(text: &str) -> String {
     multi_or_single_decimal_re
         .replace_all(&result, |caps: &regex::Captures| {
             let raw = &caps[0];
-            let sep_count = raw.matches(|c| c == ',' || c == '.').count();
+            let sep_count = raw.matches([',', '.']).count();
             if sep_count != 1 {
                 return raw.to_string();
             }

@@ -560,15 +560,14 @@ impl LiveWorker {
                 self.stderr_summary()
             )));
         }
-        if let Some(samples) = pcm {
-            if let Err(e) = write_pcm(&mut self.stdin, samples) {
+        if let Some(samples) = pcm
+            && let Err(e) = write_pcm(&mut self.stdin, samples) {
                 active_pid.store(0, Ordering::Release);
                 return Err(WorkerCallError::WorkerLost(format!(
                     "{e}{}",
                     self.stderr_summary()
                 )));
             }
-        }
 
         let recv_res = self.resp_rx.recv_timeout(deadline);
         active_pid.store(0, Ordering::Release);

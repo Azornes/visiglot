@@ -89,14 +89,13 @@ pub(crate) fn postprocess_generated_entry_with_options(
         .into());
     }
 
-    if trim_silence {
-        if let Err(err) = trim_leading_trailing_silence(&source_path) {
+    if trim_silence
+        && let Err(err) = trim_leading_trailing_silence(&source_path) {
             log::warn!(
                 "[POSTPROCESS][subtitle {}][trim:skipped] error={err}",
                 entry.index + 1
             );
         }
-    }
 
     let final_path = if source_path.extension().and_then(|value| value.to_str()) == Some("wav") {
         let file_name = source_path

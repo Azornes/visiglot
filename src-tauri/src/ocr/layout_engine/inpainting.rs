@@ -260,12 +260,12 @@ pub fn inpaint_stroke_patch_clean(
                     }
                 }
 
-                if weight_sum > 0 {
+                if let Some(r_avg) = r_sum.checked_div(weight_sum) {
                     work_patch.put_pixel(
                         x,
                         y,
                         Rgba([
-                            (r_sum / weight_sum) as u8,
+                            r_avg as u8,
                             (g_sum / weight_sum) as u8,
                             (b_sum / weight_sum) as u8,
                             255,

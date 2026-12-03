@@ -195,11 +195,10 @@ pub fn apply_custom_words(text: &str, custom_words: &[String], threshold: f64) -
                 }
             } else if n == 1 {
                 // Exact normalized match fallback for non-ASCII terms (e.g. "żółć" / "Łódź")
-                if let Some((_, replacement)) = unicode_keys.iter().find(|(k, _)| *k == ngram) {
-                    if best_match.is_none() {
+                if let Some((_, replacement)) = unicode_keys.iter().find(|(k, _)| *k == ngram)
+                    && best_match.is_none() {
                         best_match = Some((1, replacement, 0.0));
                     }
-                }
             }
         }
 
