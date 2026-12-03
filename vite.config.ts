@@ -125,8 +125,13 @@ export default defineConfig({
               priority: 25,
             },
             {
-              name: 'benchmark-data',
-              test: /[\\/]src[\\/]data[\\/]measured(Ocr|Translator)Raw\.json/,
+              name: 'benchmark-data-ocr',
+              test: /[\\/]src[\\/]data[\\/]measuredOcrRaw\.json/,
+              priority: 20,
+            },
+            {
+              name: 'benchmark-data-translator',
+              test: /[\\/]src[\\/]data[\\/]measuredTranslatorRaw\.json/,
               priority: 20,
             },
             {
