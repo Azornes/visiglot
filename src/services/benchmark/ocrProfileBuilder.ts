@@ -32,7 +32,9 @@ import {
   type OcrEngineStaticMeta,
 } from './engineStaticMeta.ts';
 import {
+  averageRoundedMetric,
   buildBaseUntestedEngineFields,
+  buildEngineWeaknessesWithProvenance,
   computeAdaptiveInpaintPad,
   evaluateSceneBlockLayoutCore,
   mergeEngineCatalogMeta,
@@ -361,28 +363,12 @@ export function buildOcrProfilesFromStore(
       (r) => r.ocrEngineId === meta.id
     );
     const pixelAuditScenesCount = pixelReportsForEngine.length;
-    const avgPixelCleanScore100 =
-      pixelAuditScenesCount > 0
-        ? Math.round(
-            pixelReportsForEngine.reduce((s, r) => s + r.cleanScore100, 0) / pixelAuditScenesCount
-          )
-        : null;
-    const avgPixelPsnrDb =
-      pixelAuditScenesCount > 0
-        ? Number(
-            (
-              pixelReportsForEngine.reduce((s, r) => s + r.psnrDb, 0) / pixelAuditScenesCount
-            ).toFixed(1)
-          )
-        : null;
-    const avgPixelSsimPct =
-      pixelAuditScenesCount > 0
-        ? Number(
-            (
-              pixelReportsForEngine.reduce((s, r) => s + r.ssimPct, 0) / pixelAuditScenesCount
-            ).toFixed(1)
-          )
-        : null;
+    const avgPixelCleanScore100 = averageRoundedMetric(
+      pixelReportsForEngine,
+      (r) => r.cleanScore100
+    );
+    const avgPixelPsnrDb = averageRoundedMetric(pixelReportsForEngine, (r) => r.psnrDb, 1);
+    const avgPixelSsimPct = averageRoundedMetric(pixelReportsForEngine, (r) => r.ssimPct, 1);
     const ghostingFree =
       hasGeometryData && avgPixelCleanScore100 !== null
         ? Math.max(0, Math.min(100, Math.round(geometricGhostingFree * 0.65 + avgPixelCleanScore100 * 0.35)))
@@ -436,17 +422,15 @@ export function buildOcrProfilesFromStore(
     const envStr = raw.testedInEnvironment ?? 'linux_chromium_canvas_live';
     const provenance = classifyExecutionProvenance(envStr, true);
     const ocrSim = ocrSimilarityMap[meta.id];
-    const weaknesses = [...meta.weaknesses];
-    if (ocrSim) {
-      weaknesses.unshift(
-        `Wysokie podobieństwo tekstowe OCR: ${ocrSim.similarityPct}% wspólnych odczytów z ${ocrSim.similarToEngineId}`
-      );
-    }
-    if (provenance.isSimulated) {
-      weaknesses.unshift(
-        'Pomiar z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego'
-      );
-    }
+    const weaknesses = buildEngineWeaknessesWithProvenance({
+      baseWeaknesses: meta.weaknesses,
+      isSimulated: provenance.isSimulated,
+      simulatedMessage:
+        'Pomiar z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego',
+      similarityWarning: ocrSim
+        ? `Wysokie podobieństwo tekstowe OCR: ${ocrSim.similarityPct}% wspólnych odczytów z ${ocrSim.similarToEngineId}`
+        : null,
+    });
 
     const tailStats = computeTailLatencyStability(warmP50Ms || avgLatencyMs, p95LatencyMs);
     const scoreAttribution = buildOcrScoreAttribution({

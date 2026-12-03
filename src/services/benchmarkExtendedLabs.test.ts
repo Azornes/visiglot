@@ -237,6 +237,23 @@ test('5. Glossary compliance prompt injection & adherence scoring catch term dri
   assert.ok(drifted.glossaryAdherencePct < 60);
   assert.ok(drifted.violations.length >= 4);
   assert.ok(drifted.compositeScore < perfect.compositeScore);
+
+  const falseSubstringRaw = [
+    '1. Wspólny wyraz przedeteriowy i nienależny.',
+    '2. Tylko Strażnicy mogą przekroczyć Cienistą Zasłonę.',
+    '3. Eteria pamięta pierwszych Strażników.',
+    '4. Cienista Zasłona rozciąga się nad północną Eterią.',
+    '5. Porozmawiaj ze Strażnikami przed wejściem w Cienistą Zasłonę.',
+  ].join('\n');
+  const boundaryCheck = evaluateGlossaryCompliance({
+    pack,
+    translatorId: 'BoundaryMT',
+    rawResponse: falseSubstringRaw,
+  });
+  assert.ok(
+    boundaryCheck.violations.some((v) => v.lineIndex === 1 && v.sourceTerm === 'Aetheria'),
+    'matchesTermBoundary must reject mid-word substring false positives like przedeteriowy'
+  );
 });
 
 test('6. Fuzzy cache simulator with cleaner.rs cuts API calls with 0 false hits on RPG jitter frames', () => {

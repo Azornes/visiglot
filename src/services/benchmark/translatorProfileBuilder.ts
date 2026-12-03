@@ -27,6 +27,7 @@ import {
 } from './engineStaticMeta.ts';
 import {
   buildBaseUntestedEngineFields,
+  buildEngineWeaknessesWithProvenance,
   mergeEngineCatalogMeta,
   resolveMeasuredLatencyStats,
   resolveUntestedEngineMeta,
@@ -331,17 +332,15 @@ export function buildTranslatorProfilesFromStore(
     const envStr = raw.testedInEnvironment ?? 'linux_node_live';
     const provenance = classifyExecutionProvenance(envStr, true);
     const cloneInfo = cloneOverlapMap[meta.id];
-    const weaknesses = [...meta.weaknesses];
-    if (cloneInfo) {
-      weaknesses.unshift(
-        `Podejrzenie klonu/aliasu: ${cloneInfo.overlapPct}% identycznych wyników jak ${cloneInfo.cloneOfEngineId}`
-      );
-    }
-    if (provenance.isSimulated) {
-      weaknesses.unshift(
-        'Pomiar pochodzi z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego'
-      );
-    }
+    const weaknesses = buildEngineWeaknessesWithProvenance({
+      baseWeaknesses: meta.weaknesses,
+      isSimulated: provenance.isSimulated,
+      simulatedMessage:
+        'Pomiar pochodzi z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego',
+      similarityWarning: cloneInfo
+        ? `Podejrzenie klonu/aliasu: ${cloneInfo.overlapPct}% identycznych wyników jak ${cloneInfo.cloneOfEngineId}`
+        : null,
+    });
 
     const tailStats = computeTailLatencyStability(warmP50Ms || avgLatencyMs, p95LatencyMs);
     const scoreAttribution = buildTranslatorScoreAttribution({

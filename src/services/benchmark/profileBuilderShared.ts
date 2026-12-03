@@ -394,3 +394,41 @@ export function computeOverlayTypographyScore(params: {
     typographyScore,
   };
 }
+
+/**
+ * Computes a rounded mean of numeric values extracted from items, returning `null` when empty.
+ */
+export function averageRoundedMetric<T>(
+  items: readonly T[],
+  pick: (item: T) => number,
+  decimals = 0
+): number | null {
+  if (items.length === 0) return null;
+  let sum = 0;
+  for (const item of items) {
+    sum += pick(item);
+  }
+  const avg = sum / items.length;
+  if (decimals <= 0) return Math.round(avg);
+  const factor = 10 ** decimals;
+  return Math.round(avg * factor) / factor;
+}
+
+/**
+ * Prepends similarity/clone and browser-simulation warnings to base engine weaknesses.
+ */
+export function buildEngineWeaknessesWithProvenance(params: {
+  baseWeaknesses: readonly string[];
+  isSimulated: boolean;
+  simulatedMessage: string;
+  similarityWarning?: string | null;
+}): string[] {
+  const weaknesses = [...params.baseWeaknesses];
+  if (params.similarityWarning) {
+    weaknesses.unshift(params.similarityWarning);
+  }
+  if (params.isSimulated) {
+    weaknesses.unshift(params.simulatedMessage);
+  }
+  return weaknesses;
+}
