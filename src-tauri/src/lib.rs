@@ -537,6 +537,22 @@ pub fn run() {
                     .ok();
             }
 
+            // Warm native plugins asynchronously and rebuild stale plugin crates off the main UI thread
+            {
+                let app_plugins = app.handle().clone();
+                std::thread::Builder::new()
+                    .name("plugin-auto-builder".into())
+                    .spawn(move || {
+                        let mgr = plugins::get_native_plugin_manager();
+                        let initial = mgr.list_plugins();
+                        let _ = app_plugins.emit("native-plugins-updated", &initial);
+                        mgr.run_background_auto_build(|updated| {
+                            let _ = app_plugins.emit("native-plugins-updated", updated);
+                        });
+                    })
+                    .ok();
+            }
+
             log::info!("[Startup::Setup] All backend setup completed in +{:?}. Main UI loop starting...", t_setup.elapsed());
             Ok(())
         })

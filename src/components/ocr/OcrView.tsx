@@ -904,6 +904,8 @@ export const OcrView = memo(({
     api.getNativePlugins().then(setNativePlugins).catch(console.error);
 
     let unlisten: (() => void) | undefined;
+    let unlistenPlugins: (() => void) | undefined;
+    let active = true;
     listen('google-captcha-solved', async () => {
       const msg = t('ocr.recaptchaSolvedStatus');
       setStatusMessage(msg);
@@ -913,11 +915,25 @@ export const OcrView = memo(({
         await api.closeGoogleCaptchaResolver();
       } catch {}
     }).then((un) => {
-      unlisten = un;
+      if (active) unlisten = un;
+      else un();
     });
 
+    listen<NativePluginInfo[]>('native-plugins-updated', (event) => {
+      if (active && Array.isArray(event.payload)) {
+        setNativePlugins(event.payload);
+      }
+    })
+      .then((un) => {
+        if (active) unlistenPlugins = un;
+        else un();
+      })
+      .catch(() => {});
+
     return () => {
+      active = false;
       if (unlisten) unlisten();
+      if (unlistenPlugins) unlistenPlugins();
     };
   }, [setStatusMessage, onShowToast, t]);
 

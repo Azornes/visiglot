@@ -4,6 +4,7 @@ export interface UsePluginReloaderOptions<T> {
   load: () => Promise<T[]>;
   reload: () => Promise<T[]>;
   formatSuccessMessage: (count: number) => string;
+  subscribeUpdates?: (onUpdate: (items: T[]) => void) => () => void;
   successTimeoutMs?: number;
   errorTimeoutMs?: number;
 }
@@ -43,6 +44,7 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
     load,
     reload,
     formatSuccessMessage,
+    subscribeUpdates,
     successTimeoutMs = 3500,
     errorTimeoutMs = 4000,
   } = options;
@@ -71,11 +73,21 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
         console.error(err);
       });
 
+    let unlisten: (() => void) | undefined;
+    if (subscribeUpdates) {
+      unlisten = subscribeUpdates((updated) => {
+        if (isMounted) {
+          setPlugins(updated);
+        }
+      });
+    }
+
     return () => {
       isMounted = false;
+      if (unlisten) unlisten();
       clearTimer();
     };
-  }, [load, clearTimer]);
+  }, [load, clearTimer, subscribeUpdates]);
 
   const handleReload = useCallback(async () => {
     setIsReloading(true);

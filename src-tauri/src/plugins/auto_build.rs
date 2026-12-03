@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 /// Aktualizuje czas modyfikacji pliku na bieżący czas systemowy, zapobiegając fałszywym rekompilacjom
 pub fn touch_file(path: &Path) {
@@ -10,13 +12,23 @@ pub fn touch_file(path: &Path) {
     }
 }
 
-/// Sprawdza, czy kompilator cargo jest zainstalowany i dostępny w zmiennej PATH
+/// Zwraca `true` w środowisku testowym Cargo, gdzie auto-kompilacja wtyczek powinna być pomijana.
+pub fn should_skip_auto_build() -> bool {
+    cfg!(test)
+        || std::env::var_os("RUST_TEST_THREADS").is_some()
+        || std::env::var_os("CARGO_TARGET_TMPDIR").is_some()
+}
+
+/// Sprawdza (z cache'owaniem w procesie), czy kompilator cargo jest dostępny w zmiennej PATH.
 pub fn is_cargo_available() -> bool {
-    Command::new("cargo")
-        .arg("--version")
-        .output()
-        .map(|out| out.status.success())
-        .unwrap_or(false)
+    static CARGO_AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *CARGO_AVAILABLE.get_or_init(|| {
+        Command::new("cargo")
+            .arg("--version")
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false)
+    })
 }
 
 /// Sprawdza, czy plik docelowy (.dll) wymaga rekompilacji względem źródeł
@@ -87,53 +99,91 @@ pub fn resolve_sdk_path() -> Option<PathBuf> {
     None
 }
 
+fn resolve_abs_dir(dir: &Path) -> PathBuf {
+    fs::canonicalize(dir).unwrap_or_else(|_| {
+        if dir.is_relative() {
+            std::env::current_dir().unwrap_or_default().join(dir)
+        } else {
+            dir.to_path_buf()
+        }
+    })
+}
+
+/// Szybko wyznacza nazwy plików `.dll` wymagających rekompilacji względem źródeł (bez uruchamiania `cargo`).
+pub fn collect_pending_dll_names(src_dir: &Path, bin_dir: &Path) -> HashSet<String> {
+    let mut pending = HashSet::new();
+    if should_skip_auto_build() || !src_dir.exists() {
+        return pending;
+    }
+
+    let abs_bin_dir = resolve_abs_dir(bin_dir);
+    let Ok(entries) = fs::read_dir(src_dir) else {
+        return pending;
+    };
+
+    for entry in entries.flatten() {
+        let item_path = entry.path();
+        if item_path.is_dir() {
+            let cargo_toml = item_path.join("Cargo.toml");
+            let src_lib = item_path.join("src").join("lib.rs");
+            if cargo_toml.exists() && src_lib.exists() {
+                let folder_name = item_path.file_name().unwrap_or_default().to_string_lossy();
+                let dll_name = format!("{}.dll", folder_name.replace('-', "_"));
+                if needs_recompile(&item_path, &abs_bin_dir.join(&dll_name)) {
+                    pending.insert(dll_name.to_ascii_lowercase());
+                }
+            }
+        } else if item_path.is_file()
+            && item_path.extension().and_then(|s| s.to_str()) == Some("rs")
+        {
+            let file_stem = item_path.file_stem().unwrap_or_default().to_string_lossy();
+            let dll_name = format!("{}.dll", file_stem.replace('-', "_"));
+            if needs_recompile(&item_path, &abs_bin_dir.join(&dll_name)) {
+                pending.insert(dll_name.to_ascii_lowercase());
+            }
+        }
+    }
+
+    pending
+}
+
 /// Automatycznie kompiluje wtyczki ze źródeł (foldery z Cargo.toml lub pojedyncze pliki .rs)
 pub fn auto_compile_plugins(src_dir: &Path, bin_dir: &Path, cache_dir: &Path) {
+    let _ = auto_compile_plugins_with_callback(src_dir, bin_dir, cache_dir, &mut |_| {});
+}
+
+/// Automatycznie kompiluje wtyczki ze źródeł i powiadamia callbackiem po każdym pomyślnie skopiowanym `.dll`.
+pub fn auto_compile_plugins_with_callback(
+    src_dir: &Path,
+    bin_dir: &Path,
+    cache_dir: &Path,
+    on_compiled: &mut dyn FnMut(&Path),
+) -> usize {
+    if should_skip_auto_build() || !src_dir.exists() {
+        return 0;
+    }
+
     if !is_cargo_available() {
         log::debug!("Kompilator cargo nie jest dostępny. Pomijanie auto-kompilacji wtyczek.");
-        return;
-    }
-
-    // Jeśli wykonujemy testy jednostkowe w Cargo, unikajmy blokad na katalogu target
-    if cfg!(test)
-        || std::env::var_os("RUST_TEST_THREADS").is_some()
-        || std::env::var_os("CARGO_TARGET_TMPDIR").is_some()
-    {
-        return;
-    }
-
-    if !src_dir.exists() {
-        return;
+        return 0;
     }
 
     let _ = fs::create_dir_all(bin_dir);
     let _ = fs::create_dir_all(cache_dir);
 
-    let abs_cache_dir = fs::canonicalize(cache_dir).unwrap_or_else(|_| {
-        if cache_dir.is_relative() {
-            std::env::current_dir().unwrap_or_default().join(cache_dir)
-        } else {
-            cache_dir.to_path_buf()
-        }
-    });
-
-    let abs_bin_dir = fs::canonicalize(bin_dir).unwrap_or_else(|_| {
-        if bin_dir.is_relative() {
-            std::env::current_dir().unwrap_or_default().join(bin_dir)
-        } else {
-            bin_dir.to_path_buf()
-        }
-    });
-
+    let abs_cache_dir = resolve_abs_dir(cache_dir);
+    let abs_bin_dir = resolve_abs_dir(bin_dir);
     let sdk_path = resolve_sdk_path();
 
     let entries = match fs::read_dir(src_dir) {
         Ok(e) => e,
         Err(err) => {
             log::warn!("Nie można odczytać folderu wtyczek {}: {}", src_dir.display(), err);
-            return;
+            return 0;
         }
     };
+
+    let mut compiled_count = 0usize;
 
     for entry in entries.flatten() {
         let item_path = entry.path();
@@ -166,10 +216,16 @@ pub fn auto_compile_plugins(src_dir: &Path, bin_dir: &Path, cache_dir: &Path) {
                             let compiled_dll = abs_cache_dir.join("release").join(&dll_name);
                             if compiled_dll.exists() {
                                 if let Err(e) = fs::copy(&compiled_dll, &target_dll) {
-                                    log::error!("Błąd kopiowania pliku {}: {}", dll_name, e);
+                                    log::warn!(
+                                        "Nie można nadpisać {} (prawdopodobnie wtyczka jest już załadowana w pamięci — zrestartuj aplikację): {}",
+                                        dll_name,
+                                        e
+                                    );
                                 } else {
                                     touch_file(&target_dll);
                                     log::info!("Wtyczka '{}' skompilowana pomyślnie!", folder_name);
+                                    compiled_count += 1;
+                                    on_compiled(&target_dll);
                                 }
                             }
                         }
@@ -192,8 +248,12 @@ pub fn auto_compile_plugins(src_dir: &Path, bin_dir: &Path, cache_dir: &Path) {
             if needs_recompile(&item_path, &target_dll) {
                 if let Some(sdk) = &sdk_path {
                     log::info!("Wykryto pojedynczy plik wtyczki '{}.rs'. Kompilowanie...", file_stem);
-                    if let Err(e) = compile_single_rs_file(&item_path, &file_stem, &target_dll, &abs_cache_dir, sdk) {
-                        log::error!("Błąd kompilacji pliku {}: {}", item_path.display(), e);
+                    match compile_single_rs_file(&item_path, &file_stem, &target_dll, &abs_cache_dir, sdk) {
+                        Ok(()) => {
+                            compiled_count += 1;
+                            on_compiled(&target_dll);
+                        }
+                        Err(e) => log::error!("Błąd kompilacji pliku {}: {}", item_path.display(), e),
                     }
                 } else {
                     log::warn!("Nie znaleziono ocr_translator_sdk, nie można skompilować {}.rs", file_stem);
@@ -201,6 +261,8 @@ pub fn auto_compile_plugins(src_dir: &Path, bin_dir: &Path, cache_dir: &Path) {
             }
         }
     }
+
+    compiled_count
 }
 
 /// Buduje w locie projekt Cargo dla pojedynczego pliku .rs

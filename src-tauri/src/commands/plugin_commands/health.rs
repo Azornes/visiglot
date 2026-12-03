@@ -17,13 +17,20 @@ pub struct PluginTestResult {
 }
 
 #[tauri::command]
-pub fn get_native_plugins() -> Vec<NativePluginInfo> {
-    get_native_plugin_manager().list_plugins()
+pub async fn get_native_plugins() -> Result<Vec<NativePluginInfo>, String> {
+    tokio::task::spawn_blocking(|| get_native_plugin_manager().list_plugins())
+        .await
+        .map_err(|e| format!("Failed to list native plugins: {e}"))
 }
 
 #[tauri::command]
-pub fn reload_native_plugins() -> Vec<NativePluginInfo> {
-    get_native_plugin_manager().reload()
+pub async fn reload_native_plugins(app: tauri::AppHandle) -> Result<Vec<NativePluginInfo>, String> {
+    use tauri::Emitter;
+    let list = tokio::task::spawn_blocking(|| get_native_plugin_manager().reload())
+        .await
+        .map_err(|e| format!("Failed to reload native plugins: {e}"))?;
+    let _ = app.emit("native-plugins-updated", &list);
+    Ok(list)
 }
 
 fn create_test_image_png() -> Vec<u8> {
