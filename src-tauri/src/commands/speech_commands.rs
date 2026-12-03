@@ -1,5 +1,4 @@
 use crate::audiocpp::AudioCppState;
-use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
 use crate::speech::audio_capture::{
@@ -7,11 +6,10 @@ use crate::speech::audio_capture::{
 };
 use crate::speech::gguf_meta::{inspect_gguf_file, GgufInspectResult};
 use crate::speech::hotkey_coordinator::DictationHotkeyManager;
-use crate::speech::post_process::run_llm_speech_post_process;
 use crate::speech::recordings_history::{SpeechRecordingEntry, SpeechRecordingsManager};
 use crate::speech::transcribe_ffi::TranscribeDeviceInfo;
 use crate::speech::transcribe_worker::get_transcribe_supervisor;
-use crate::speech::{apply_speech_post_processing_with_prompted, SpeechManager};
+use crate::speech::SpeechManager;
 use base64::Engine;
 use std::path::PathBuf;
 use abi_stable::std_types::{RResult, RSlice, RStr};
@@ -137,6 +135,26 @@ impl Drop for SettingsRestoreGuard<'_> {
     }
 }
 
+struct ProcessingBusyGuard<'a> {
+    app_handle: &'a AppHandle,
+    hk_mgr: &'a DictationHotkeyManager,
+}
+
+impl<'a> ProcessingBusyGuard<'a> {
+    fn acquire(app_handle: &'a AppHandle, hk_mgr: &'a DictationHotkeyManager) -> Self {
+        crate::tray::set_tray_phase(app_handle, crate::tray::TrayPhase::Transcribing);
+        hk_mgr.set_processing_busy(true);
+        Self { app_handle, hk_mgr }
+    }
+}
+
+impl Drop for ProcessingBusyGuard<'_> {
+    fn drop(&mut self) {
+        self.hk_mgr.set_processing_busy(false);
+        crate::tray::set_tray_phase(self.app_handle, crate::tray::TrayPhase::Idle);
+    }
+}
+
 struct ManagedTranscriptionCtx<'a> {
     app_handle: &'a AppHandle,
     settings_manager: &'a Arc<SettingsManager>,
@@ -151,14 +169,10 @@ async fn execute_managed_transcription(
     lang: &str,
     provider: Option<&str>,
 ) -> Result<String, String> {
-    crate::tray::set_tray_phase(ctx.app_handle, crate::tray::TrayPhase::Transcribing);
-    ctx.hk_mgr.set_processing_busy(true);
+    let _busy_guard = ProcessingBusyGuard::acquire(ctx.app_handle, ctx.hk_mgr);
     let manager = SpeechManager::new(ctx.settings_manager.clone())
         .with_runtime_states(Some(ctx.audiocpp_state.clone()));
-    let res = manager.transcribe(audio_bytes, format, lang, provider).await;
-    ctx.hk_mgr.set_processing_busy(false);
-    crate::tray::set_tray_phase(ctx.app_handle, crate::tray::TrayPhase::Idle);
-    res
+    manager.transcribe(audio_bytes, format, lang, provider).await
 }
 
 struct TranscriptionHistoryInput<'a> {
@@ -308,8 +322,7 @@ pub async fn stop_native_recording(
     hk_mgr: State<'_, Arc<DictationHotkeyManager>>,
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Result<NativeRecordingResult, String> {
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Transcribing);
-    hk_mgr.set_processing_busy(true);
+    let _busy_guard = ProcessingBusyGuard::acquire(&app_handle, &hk_mgr);
     let mgr = Arc::clone(audio_mgr.inner());
     let stop_res = tokio::task::spawn_blocking(move || mgr.stop_recording())
         .await
@@ -317,39 +330,24 @@ pub async fn stop_native_recording(
 
     let mut result = match stop_res {
         Ok(Ok(r)) => r,
-        Ok(Err(e)) => {
-            hk_mgr.set_processing_busy(false);
-            crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
-            return Err(e);
-        }
-        Err(e) => {
-            hk_mgr.set_processing_busy(false);
-            crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
-            return Err(e);
-        }
+        Ok(Err(e)) | Err(e) => return Err(e),
     };
 
     if let Some(raw_stream) = result.stream_text.take() {
-        let all_settings = settings_manager.get();
-        let speech = &all_settings.speech;
+        let speech = settings_manager.get().speech;
         let lang_code = lang.unwrap_or_else(|| speech.language.clone());
-        let cleaned = apply_speech_post_processing_with_prompted(
+        let final_text = SpeechManager::finalize_transcript(
+            &settings_manager,
             &raw_stream,
             &lang_code,
-            speech,
             result.stream_vocabulary_prompted,
-        );
-        let final_text = if speech.llm_post_process_enabled && !cleaned.is_empty() {
-            run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
-                .await
-        } else {
-            cleaned
-        };
+        )
+        .await;
         if !final_text.is_empty() {
             let wav_bytes = base64::engine::general_purpose::STANDARD
                 .decode(&result.wav_base64)
                 .ok();
-            let used_model = resolve_used_speech_model_label(speech, &speech.active_provider);
+            let used_model = resolve_used_speech_model_label(&speech, &speech.active_provider);
             let _ = rec_mgr.record_entry(
                 wav_bytes.as_deref(),
                 "wav",
@@ -371,8 +369,6 @@ pub async fn stop_native_recording(
         };
     }
 
-    hk_mgr.set_processing_busy(false);
-    crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
     Ok(result)
 }
 
@@ -441,16 +437,7 @@ pub async fn list_local_asr_devices(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<TranscribeDeviceInfo>, String> {
     let speech = settings_manager.get().speech;
-    let runtime_dir = {
-        let d = resolve_engine_models_dir("transcribe", &settings_manager);
-        if d.exists() {
-            Some(d)
-        } else if !speech.local_asr_models_dir.trim().is_empty() {
-            Some(PathBuf::from(speech.local_asr_models_dir.trim()))
-        } else {
-            None
-        }
-    };
+    let runtime_dir = SpeechManager::resolve_transcribe_runtime_dir(&settings_manager);
     let cpu_only = speech.local_asr_device.eq_ignore_ascii_case("cpu");
     tokio::task::spawn_blocking(move || {
         get_transcribe_supervisor().list_devices(runtime_dir.as_deref(), cpu_only)
