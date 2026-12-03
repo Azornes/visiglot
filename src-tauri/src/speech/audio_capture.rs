@@ -21,7 +21,7 @@ use crate::speech::chunking::{join_transcripts, Chunker};
 use crate::speech::transcribe_ffi::{find_runtime_dll, find_silero_vad_model};
 use crate::speech::transcribe_worker::{
     encode_16khz_mono_wav, get_transcribe_supervisor, make_vad_scorer_factory, open_vad_scorer,
-    TranscribeSupervisor,
+    ChunkTranscribeRequest, StreamBeginRequest, TranscribeSupervisor,
 };
 use crate::speech::vad::{
     frames_for_duration_ms, SmoothedVad, VadFrame, VoiceActivityDetector, SAMPLE_RATE,
@@ -343,33 +343,34 @@ struct CaptureSink {
     visualiser: AudioVisualiser,
 }
 
+struct CaptureSinkConfig {
+    vad: Option<SmoothedVad>,
+    vad_enabled: bool,
+    vad_backend_name: &'static str,
+    continuous_mode: bool,
+    mic_test_only: bool,
+    app_handle: tauri::AppHandle,
+    stream_tx: Option<mpsc::SyncSender<Vec<f32>>>,
+    first_sample_tx: Option<mpsc::SyncSender<()>>,
+}
+
 impl CaptureSink {
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        vad: Option<SmoothedVad>,
-        vad_enabled: bool,
-        vad_backend_name: &'static str,
-        continuous_mode: bool,
-        mic_test_only: bool,
-        app_handle: tauri::AppHandle,
-        stream_tx: Option<mpsc::SyncSender<Vec<f32>>>,
-        first_sample_tx: Option<mpsc::SyncSender<()>>,
-    ) -> Self {
+    fn new(cfg: CaptureSinkConfig) -> Self {
         Self {
-            vad,
-            vad_enabled,
+            vad: cfg.vad,
+            vad_enabled: cfg.vad_enabled,
             samples: Vec::new(),
             heard_sound: false,
-            continuous_mode,
-            mic_test_only,
+            continuous_mode: cfg.continuous_mode,
+            mic_test_only: cfg.mic_test_only,
             in_utterance: false,
             utterance_buf: Vec::new(),
-            app_handle,
-            vad_backend_name,
+            app_handle: cfg.app_handle,
+            vad_backend_name: cfg.vad_backend_name,
             last_level_emit: Instant::now() - Duration::from_secs(1),
-            stream_tx,
+            stream_tx: cfg.stream_tx,
             had_any_chunk: false,
-            first_sample_tx,
+            first_sample_tx: cfg.first_sample_tx,
             visualiser: AudioVisualiser::new(),
         }
     }
@@ -853,15 +854,15 @@ impl NativeAudioManager {
                 &settings.preferred_languages,
             );
             if !matches!(
-                supervisor.stream_begin_with_device(
-                    explicit_dir.as_deref(),
-                    &model_path,
-                    &effective_stream_lang,
-                    &settings.local_asr_device,
-                    settings.local_asr_device_index,
-                    &settings.custom_words,
-                    &settings.whisper_initial_prompt,
-                ),
+                supervisor.stream_begin_with_device(StreamBeginRequest {
+                    runtime_dir: explicit_dir.as_deref(),
+                    model_path: &model_path,
+                    lang: &effective_stream_lang,
+                    device_pref: &settings.local_asr_device,
+                    device_index: settings.local_asr_device_index,
+                    vocabulary: &settings.custom_words,
+                    prompt: &settings.whisper_initial_prompt,
+                }),
                 Ok(true)
             ) {
                 return (None, None);
@@ -976,17 +977,18 @@ impl NativeAudioManager {
                             &preferred_languages,
                         )
                     });
-                    let res = supervisor.transcribe_chunk_with_device_and_mark(
-                        &dll_path,
-                        &model_path,
-                        &chunk,
-                        eff_lang,
-                        force_cpu,
-                        device_index,
-                        &custom_words,
-                        &prompt,
-                        mark,
-                    )?;
+                    let res =
+                        supervisor.transcribe_chunk_with_device_and_mark(ChunkTranscribeRequest {
+                            dll_path: &dll_path,
+                            model_path: &model_path,
+                            pcm: &chunk,
+                            lang: eff_lang,
+                            force_cpu,
+                            device_index,
+                            vocabulary: &custom_words,
+                            prompt: &prompt,
+                            mark,
+                        })?;
                     any_vocab_prompted |= res.vocabulary_prompted;
                     if !res.text.trim().is_empty() {
                         parts.push(res.text);
@@ -1130,16 +1132,16 @@ impl NativeAudioManager {
         };
 
         let (ready_tx, ready_rx) = mpsc::sync_channel::<()>(1);
-        let sink = CaptureSink::new(
-            Some(vad),
+        let sink = CaptureSink::new(CaptureSinkConfig {
+            vad: Some(vad),
             vad_enabled,
-            vad_backend,
+            vad_backend_name: vad_backend,
             continuous_mode,
             mic_test_only,
-            app_handle.clone(),
+            app_handle: app_handle.clone(),
             stream_tx,
-            Some(ready_tx),
-        );
+            first_sample_tx: Some(ready_tx),
+        });
 
         let mic = match mic.recorder.start(sink) {
             Ok(()) => mic,
@@ -1152,16 +1154,16 @@ impl NativeAudioManager {
                     Ok(fresh_mic) => {
                         let (retry_tx, _retry_rx) = mpsc::sync_channel::<()>(1);
                         let retry_vad = build_smoothed_vad(settings, hangover_ms, continuous_mode).0;
-                        let retry_sink = CaptureSink::new(
-                            Some(retry_vad),
+                        let retry_sink = CaptureSink::new(CaptureSinkConfig {
+                            vad: Some(retry_vad),
                             vad_enabled,
-                            vad_backend,
+                            vad_backend_name: vad_backend,
                             continuous_mode,
                             mic_test_only,
-                            app_handle.clone(),
-                            None,
-                            Some(retry_tx),
-                        );
+                            app_handle: app_handle.clone(),
+                            stream_tx: None,
+                            first_sample_tx: Some(retry_tx),
+                        });
                         if let Err(retry_err) = fresh_mic.recorder.start(retry_sink) {
                             let _ = fresh_mic.recorder.close();
                             if stream_bridge.is_some() {

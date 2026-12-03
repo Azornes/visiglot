@@ -27,7 +27,7 @@ use native_plugin::NativePluginSpeech;
 use post_process::{post_process_text, run_llm_speech_post_process, PostProcessOptions};
 use trait_def::SpeechProvider;
 use transcribe_ffi::find_silero_vad_model;
-use transcribe_worker::get_transcribe_supervisor;
+use transcribe_worker::{get_transcribe_supervisor, BatchTranscribeRequest};
 
 pub struct SpeechManager {
     settings: Arc<SettingsManager>,
@@ -457,18 +457,18 @@ impl SpeechManager {
         };
 
         let res = tokio::task::spawn_blocking(move || {
-            supervisor.transcribe_pcm_with_options(
-                runtime_dir.as_deref(),
-                silero_path.as_deref(),
-                &model_path,
-                &pcm,
-                &lang,
-                &device,
+            supervisor.transcribe_pcm_with_options(BatchTranscribeRequest {
+                runtime_dir: runtime_dir.as_deref(),
+                silero_path: silero_path.as_deref(),
+                model_path: &model_path,
+                pcm: &pcm,
+                lang: &lang,
+                device_pref: &device,
                 device_index,
-                &custom_words,
-                &preferred_languages,
-                &prompt,
-            )
+                vocabulary: &custom_words,
+                preferred_languages: &preferred_languages,
+                prompt: &prompt,
+            })
         })
         .await
         .map_err(|e| format!("Native ASR verification thread failed: {e}"))??;

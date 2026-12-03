@@ -18,8 +18,15 @@ use client::{AudioCppClient, AudioCppSpeechOptions};
 use process::{
     collect_models_search_dirs, find_audiocpp_binary_with_app_data, find_free_port,
     is_audiocpp_installed, spawn_audiocpp_server_with_dirs_and_hf, wait_for_server_healthy,
-    ActiveAudioCppProcess,
+    ActiveAudioCppProcess, AudioCppSpawnOptions,
 };
+
+pub struct AudioCppRuntimeOverrides<'a> {
+    pub cpu_expert_layers: Option<u32>,
+    pub backend_override: Option<&'a str>,
+    pub drama_model_override: Option<&'a str>,
+    pub device_id: Option<i32>,
+}
 
 pub type AudioCppState = Arc<Mutex<AudioCppServer>>;
 pub type AudioCppSetupState = Arc<Mutex<process::AudioCppSetupProcess>>;
@@ -152,16 +159,16 @@ impl AudioCppServer {
             .or(self.drama_model.as_deref());
         let effective_device = requested_device.or(self.device_id);
 
-        let process = spawn_audiocpp_server_with_dirs_and_hf(
-            &binary_path,
+        let process = spawn_audiocpp_server_with_dirs_and_hf(AudioCppSpawnOptions {
+            binary_path: &binary_path,
             port,
-            requested_backend,
-            &search_dirs,
-            hf_hub_root.as_deref(),
-            requested_expert_layers.or(self.cpu_expert_layers),
-            effective_drama_model,
-            effective_device,
-        )?;
+            backend: requested_backend,
+            search_dirs: &search_dirs,
+            hf_hub_root: hf_hub_root.as_deref(),
+            cpu_expert_layers: requested_expert_layers.or(self.cpu_expert_layers),
+            drama_model: effective_drama_model,
+            device_id: effective_device,
+        })?;
 
         block_on_current_thread(wait_for_server_healthy(port, Duration::from_secs(10)))??;
 
@@ -180,22 +187,18 @@ impl AudioCppServer {
         Ok(port)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn synthesize_with_options(
         &mut self,
         model_id: &str,
         text: &str,
         speech_options: &AudioCppSpeechOptions<'_>,
-        cpu_expert_layers: Option<u32>,
-        backend_override: Option<&str>,
-        drama_model_override: Option<&str>,
-        device_id: Option<i32>,
+        runtime: AudioCppRuntimeOverrides<'_>,
     ) -> Result<(Vec<u8>, u32), String> {
         let port = self.ensure_started_full(
-            backend_override,
-            cpu_expert_layers,
-            drama_model_override,
-            device_id,
+            runtime.backend_override,
+            runtime.cpu_expert_layers,
+            runtime.drama_model_override,
+            runtime.device_id,
         )?;
         let client = AudioCppClient::new(port);
 

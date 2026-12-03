@@ -1,6 +1,7 @@
 use crate::config::SettingsManager;
 use crate::subtitles::{
-    ChunkManager, SubtitleEntry, SubtitleProject, SubtitlePrompts, SubtitleService,
+    ChunkManager, ExportSubtitlesParams, SubtitleEntry, SubtitleProject, SubtitlePrompts,
+    SubtitleService,
 };
 use crate::translation::TranslationManager;
 use serde::{Deserialize, Serialize};
@@ -14,18 +15,6 @@ pub struct ChunkTranslationResponse {
     pub error_message: String,
     pub raw_response: String,
     pub chunk_indices: Vec<usize>,
-}
-
-#[derive(Deserialize)]
-pub struct ExportSubtitlesParams {
-    pub output_path: String,
-    pub project: SubtitleProject,
-    pub use_translated: bool,
-    pub merge_dual: bool,
-    pub secondary_on_top: bool,
-    pub secondary_scale: u32,
-    pub secondary_alpha: u32,
-    pub line_char_limit: u32,
 }
 
 #[tauri::command]
@@ -50,16 +39,7 @@ pub fn save_progress(project: SubtitleProject) -> Result<(), String> {
 
 #[tauri::command]
 pub fn export_subtitles(params: ExportSubtitlesParams) -> Result<(), String> {
-    SubtitleService::export_subtitles(
-        &params.output_path,
-        &params.project,
-        params.use_translated,
-        params.merge_dual,
-        params.secondary_on_top,
-        params.secondary_scale,
-        params.secondary_alpha,
-        params.line_char_limit,
-    )
+    SubtitleService::export_subtitles(&params)
 }
 
 #[tauri::command]

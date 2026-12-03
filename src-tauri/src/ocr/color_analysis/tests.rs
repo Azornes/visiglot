@@ -1,4 +1,4 @@
-use super::sampling::{parse_hex_color, sample_box_background_color};
+use super::sampling::{parse_hex_color, sample_box_background_color, ImageBoxRegion};
 use super::*;
 use crate::ocr::trait_def::{DetectedLine, OcrProvider};
 use crate::ocr::NativePluginOcr;
@@ -239,7 +239,18 @@ fn test_badge_background_sampling() {
     let dyn_img = image::DynamicImage::ImageRgba8(img);
     let outer_bg = (14, 17, 19);
     // The text box is [28, 18, 44, 14]
-    let bg = sample_box_background_color(&dyn_img, 100, 50, 28, 18, 44, 14, outer_bg);
+    let bg = sample_box_background_color(
+        &dyn_img,
+        ImageBoxRegion {
+            img_w: 100,
+            img_h: 50,
+            lx: 28,
+            ly: 18,
+            lw: 44,
+            lh: 14,
+        },
+        outer_bg,
+    );
     assert_eq!(bg, (45, 130, 137), "Must detect cyan pill container background, NOT black page background!");
 }
 

@@ -1,7 +1,8 @@
 use super::heuristics::{is_action_or_vote_bar, is_user_metadata_header};
 use super::sampling::{
     color_dist_rgb, measure_block_typography_from_image, parse_hex_color, rgb_luminance,
-    sample_box_background_color, sample_box_text_color, trimmed_mean_rgb,
+    sample_box_background_color, sample_box_text_color, trimmed_mean_rgb, BoxLuminanceContext,
+    ImageBoxRegion,
 };
 use crate::ocr::trait_def::{ColorSpan, DetectedLine};
 use image::GenericImageView;
@@ -134,19 +135,20 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
         // Compute median / trimmed average background color
         let (bg_r, bg_g, bg_b) = trimmed_mean_rgb(&mut bg_samples, (16, 20, 26));
 
-        let (bg_r, bg_g, bg_b) = sample_box_background_color(
-            &img,
+        let line_region = ImageBoxRegion {
             img_w,
             img_h,
             lx,
             ly,
             lw,
             lh,
-            (bg_r, bg_g, bg_b),
-        );
+        };
+        let (bg_r, bg_g, bg_b) =
+            sample_box_background_color(&img, line_region, (bg_r, bg_g, bg_b));
 
         let bg_lum = rgb_luminance((bg_r, bg_g, bg_b));
         let is_dark_bg = bg_lum < 128.0;
+        let line_lum_ctx = BoxLuminanceContext { bg_lum, is_dark_bg };
 
         // Word-level text color sampling & clustering
         let mut word_colors: Vec<((u8, u8, u8), usize)> = Vec::new();
@@ -159,9 +161,18 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
                 let wh = w.height.min(img_h.saturating_sub(wy)).max(1);
                 let char_len = w.text.trim().chars().count().max(1);
 
-                if let Some((color, _count)) =
-                    sample_box_text_color(&img, img_w, img_h, wx, wy, ww, wh, bg_lum, is_dark_bg)
-                {
+                if let Some((color, _count)) = sample_box_text_color(
+                    &img,
+                    ImageBoxRegion {
+                        img_w,
+                        img_h,
+                        lx: wx,
+                        ly: wy,
+                        lw: ww,
+                        lh: wh,
+                    },
+                    line_lum_ctx,
+                ) {
                     w.color = Some(format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2));
                     word_colors.push((color, char_len));
                 }
@@ -226,8 +237,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             };
 
             (dom_rgb, acc_rgb)
-        } else if let Some((color, _count)) =
-            sample_box_text_color(&img, img_w, img_h, lx, ly, lw, lh, bg_lum, is_dark_bg)
+        } else if let Some((color, _count)) = sample_box_text_color(&img, line_region, line_lum_ctx)
         {
             (color, None)
         } else if is_dark_bg {
@@ -276,17 +286,8 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 
         // Measure per-line typography before grouping so headers and body lines keep distinct roles
         if line.font_size.is_none() || line.is_bold.is_none() {
-            let line_typo = measure_block_typography_from_image(
-                &img,
-                img_w,
-                img_h,
-                lx,
-                ly,
-                lw,
-                lh,
-                bg_lum,
-                is_dark_bg,
-            );
+            let line_typo =
+                measure_block_typography_from_image(&img, line_region, bg_lum, is_dark_bg);
             if line.font_size.is_none() {
                 line.font_size = Some(line_typo.font_size);
             }
@@ -320,12 +321,14 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
 
         let typo = measure_block_typography_from_image(
             &img,
-            img_w,
-            img_h,
-            lx,
-            ly,
-            lw,
-            lh,
+            ImageBoxRegion {
+                img_w,
+                img_h,
+                lx,
+                ly,
+                lw,
+                lh,
+            },
             bg_lum,
             is_dark_bg,
         );

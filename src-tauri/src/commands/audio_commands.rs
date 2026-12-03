@@ -19,7 +19,7 @@ use crate::{
     time_utils::{export_time_to_seconds, parse_timestamp_seconds},
     tts::{
         dubbing::{
-            emit_dub_phase, generate_dubbing_batch, generate_dubbing_for_entry,
+            DubPhaseUpdate, emit_dub_phase, generate_dubbing_batch, generate_dubbing_for_entry,
             generated_audio_dir,
         },
         postprocess::postprocess_generated_entry_with_options,
@@ -61,13 +61,15 @@ pub(crate) async fn postprocess_generated_dub_audio(
     let row = entry.index;
     emit_dub_phase(
         &app,
-        "postprocessing",
-        "postprocess",
-        entry.voice_name.as_deref(),
-        "postprocess",
-        Some(row),
-        "Converting and analyzing audio...",
-        Some(0.95),
+        DubPhaseUpdate {
+            phase: "postprocessing",
+            model: "postprocess",
+            voice: entry.voice_name.as_deref(),
+            backend: "postprocess",
+            row: Some(row),
+            message: "Converting and analyzing audio...",
+            progress: Some(0.95),
+        },
     );
     let trim = trim_audio_silence.unwrap_or(false);
     let result = tokio::task::spawn_blocking(move || {
@@ -79,13 +81,15 @@ pub(crate) async fn postprocess_generated_dub_audio(
     if result.is_ok() {
         emit_dub_phase(
             &app,
-            "completed",
-            "postprocess",
-            None,
-            "postprocess",
-            Some(row),
-            "Postprocessing completed",
-            Some(1.0),
+            DubPhaseUpdate {
+                phase: "completed",
+                model: "postprocess",
+                voice: None,
+                backend: "postprocess",
+                row: Some(row),
+                message: "Postprocessing completed",
+                progress: Some(1.0),
+            },
         );
     }
     result

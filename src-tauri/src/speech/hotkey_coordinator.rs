@@ -124,6 +124,17 @@ pub struct DictationHotkeyManager {
     processing_busy: Arc<AtomicBool>,
 }
 
+struct WorkerLoopContext {
+    rx: mpsc::Receiver<CoordinatorCmd>,
+    app: AppHandle,
+    manager: HotkeyManager,
+    initial_mode: String,
+    initial_hold_ms: u32,
+    initial_cancel_on_escape: bool,
+    registered_flag: Arc<AtomicBool>,
+    processing_busy: Arc<AtomicBool>,
+}
+
 impl DictationHotkeyManager {
     pub fn new(app: AppHandle, initial_speech: &SpeechSettings) -> Self {
         let (tx, rx) = mpsc::channel::<CoordinatorCmd>();
@@ -137,16 +148,16 @@ impl DictationHotkeyManager {
                 let hold_ms = initial_speech.hold_threshold_ms;
                 let cancel_on_escape = initial_speech.cancel_dictation_on_escape;
                 let handle = thread::spawn(move || {
-                    Self::worker_loop(
+                    Self::worker_loop(WorkerLoopContext {
                         rx,
                         app,
-                        hk_manager,
-                        mode,
-                        hold_ms,
-                        cancel_on_escape,
-                        reg_clone,
-                        busy_clone,
-                    );
+                        manager: hk_manager,
+                        initial_mode: mode,
+                        initial_hold_ms: hold_ms,
+                        initial_cancel_on_escape: cancel_on_escape,
+                        registered_flag: reg_clone,
+                        processing_busy: busy_clone,
+                    });
                 });
                 return Self {
                     tx: Mutex::new(tx),
@@ -389,17 +400,17 @@ impl DictationHotkeyManager {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn worker_loop(
-        rx: mpsc::Receiver<CoordinatorCmd>,
-        app: AppHandle,
-        manager: HotkeyManager,
-        initial_mode: String,
-        initial_hold_ms: u32,
-        initial_cancel_on_escape: bool,
-        registered_flag: Arc<AtomicBool>,
-        processing_busy: Arc<AtomicBool>,
-    ) {
+    fn worker_loop(ctx: WorkerLoopContext) {
+        let WorkerLoopContext {
+            rx,
+            app,
+            manager,
+            initial_mode,
+            initial_hold_ms,
+            initial_cancel_on_escape,
+            registered_flag,
+            processing_busy,
+        } = ctx;
         let mut active_id: Option<handy_keys::HotkeyId> = None;
         let mut cancel_id: Option<handy_keys::HotkeyId> = None;
         let mut state =

@@ -25,6 +25,18 @@ use std::path::{Path, PathBuf};
 
 pub struct SubtitleService;
 
+#[derive(serde::Deserialize)]
+pub struct ExportSubtitlesParams {
+    pub output_path: String,
+    pub project: SubtitleProject,
+    pub use_translated: bool,
+    pub merge_dual: bool,
+    pub secondary_on_top: bool,
+    pub secondary_scale: u32,
+    pub secondary_alpha: u32,
+    pub line_char_limit: u32,
+}
+
 impl SubtitleService {
     pub fn load_file(file_path: &str) -> Result<SubtitleProject, String> {
         let path = Path::new(file_path);
@@ -94,44 +106,39 @@ impl SubtitleService {
         serde_json::from_str(&content).map_err(|e| format!("Parse progress error: {}", e))
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn export_subtitles(
-        output_path: &str,
-        project: &SubtitleProject,
-        use_translated: bool,
-        merge_dual: bool,
-        secondary_on_top: bool,
-        secondary_scale: u32,
-        secondary_alpha: u32,
-        line_char_limit: u32,
-    ) -> Result<(), String> {
-        let entries_to_save = if merge_dual {
+    pub fn export_subtitles(params: &ExportSubtitlesParams) -> Result<(), String> {
+        let entries_to_save = if params.merge_dual {
             DualSubMerger::merge_entries(
-                &project.entries,
-                secondary_on_top,
-                secondary_scale,
-                secondary_alpha,
-                line_char_limit,
+                &params.project.entries,
+                params.secondary_on_top,
+                params.secondary_scale,
+                params.secondary_alpha,
+                params.line_char_limit,
             )
         } else {
-            project.entries.clone()
+            params.project.entries.clone()
         };
 
-        let path = Path::new(output_path);
+        let path = Path::new(&params.output_path);
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
 
-        if ext == "ass" || ext == "ssa" || merge_dual {
-            AssParser::write_ass(path, &project.headers, &entries_to_save, use_translated)
+        if ext == "ass" || ext == "ssa" || params.merge_dual {
+            AssParser::write_ass(
+                path,
+                &params.project.headers,
+                &entries_to_save,
+                params.use_translated,
+            )
         } else if ext == "vtt" {
-            VttParser::write_vtt(path, &entries_to_save, use_translated)
+            VttParser::write_vtt(path, &entries_to_save, params.use_translated)
         } else if ext == "csv" {
-            CsvParser::write_csv(path, &entries_to_save, use_translated)
+            CsvParser::write_csv(path, &entries_to_save, params.use_translated)
         } else {
-            SrtParser::write_srt(path, &entries_to_save, use_translated)
+            SrtParser::write_srt(path, &entries_to_save, params.use_translated)
         }
     }
 }

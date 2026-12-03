@@ -955,17 +955,30 @@ pub fn build_server_config_for_search_dirs_with_hf(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct AudioCppSpawnOptions<'a> {
+    pub binary_path: &'a Path,
+    pub port: u16,
+    pub backend: &'a str,
+    pub search_dirs: &'a [PathBuf],
+    pub hf_hub_root: Option<&'a Path>,
+    pub cpu_expert_layers: Option<u32>,
+    pub drama_model: Option<&'a str>,
+    pub device_id: Option<i32>,
+}
+
 pub fn spawn_audiocpp_server_with_dirs_and_hf(
-    binary_path: &Path,
-    port: u16,
-    backend: &str,
-    search_dirs: &[PathBuf],
-    hf_hub_root: Option<&Path>,
-    cpu_expert_layers: Option<u32>,
-    drama_model: Option<&str>,
-    device_id: Option<i32>,
+    opts: AudioCppSpawnOptions<'_>,
 ) -> Result<ActiveAudioCppProcess, String> {
+    let AudioCppSpawnOptions {
+        binary_path,
+        port,
+        backend,
+        search_dirs,
+        hf_hub_root,
+        cpu_expert_layers,
+        drama_model,
+        device_id,
+    } = opts;
     if let Some(vox_path) = resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
         && vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
             super::pth_converter::ensure_audiovae_safetensors(&vox_path)

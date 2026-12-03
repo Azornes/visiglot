@@ -196,18 +196,18 @@ fn record_transcription_if_nonempty(
     let used_provider = input.provider.unwrap_or_else(|| speech.active_provider.clone());
     let used_model = resolve_used_speech_model_label(&speech, &used_provider);
     let duration_ms = crate::audio::wav_duration_ms(input.source_bytes);
-    let _ = rec_mgr.record_entry(
-        input.stored_bytes,
-        input.format,
-        input.source_path,
+    let _ = rec_mgr.record_entry(crate::speech::recordings_history::RecordSpeechEntryRequest {
+        audio_bytes: input.stored_bytes,
+        audio_ext: input.format,
+        source_file: input.source_path,
         duration_ms,
-        &used_provider,
-        &used_model,
-        input.lang,
-        input.text,
-        speech.save_recordings_history,
-        &speech.recording_retention,
-    );
+        provider: &used_provider,
+        model: &used_model,
+        language: input.lang,
+        text: input.text,
+        save_to_history: speech.save_recordings_history,
+        retention: &speech.recording_retention,
+    });
     crate::tray::refresh_tray(app_handle);
 }
 
@@ -348,16 +348,18 @@ pub async fn stop_native_recording(
                 .ok();
             let used_model = resolve_used_speech_model_label(&speech, &speech.active_provider);
             let _ = rec_mgr.record_entry(
-                wav_bytes.as_deref(),
-                "wav",
-                None,
-                result.duration_ms,
-                &speech.active_provider,
-                &used_model,
-                &lang_code,
-                &final_text,
-                speech.save_recordings_history,
-                &speech.recording_retention,
+                crate::speech::recordings_history::RecordSpeechEntryRequest {
+                    audio_bytes: wav_bytes.as_deref(),
+                    audio_ext: "wav",
+                    source_file: None,
+                    duration_ms: result.duration_ms,
+                    provider: &speech.active_provider,
+                    model: &used_model,
+                    language: &lang_code,
+                    text: &final_text,
+                    save_to_history: speech.save_recordings_history,
+                    retention: &speech.recording_retention,
+                },
             );
             crate::tray::refresh_tray(&app_handle);
         }
