@@ -204,20 +204,44 @@ pub fn build_custom_llm_prompt(to_lang: &str, from_lang: &str, custom_prompt: Op
     }
 }
 
+pub fn build_chat_completion_payload_with_options(
+    model: &str,
+    system_prompt: Option<&str>,
+    user_text: &str,
+    temperature: f64,
+    max_tokens: Option<u32>,
+) -> (String, Value) {
+    let target_model = normalize_model_name(model);
+    let mut messages = Vec::with_capacity(2);
+    if let Some(sys) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        messages.push(json!({ "role": "system", "content": sys }));
+    }
+    messages.push(json!({ "role": "user", "content": user_text }));
+    let mut payload = json!({
+        "model": target_model,
+        "messages": messages,
+        "temperature": temperature
+    });
+    if let Some(tokens) = max_tokens {
+        payload["max_tokens"] = json!(tokens);
+    }
+    (target_model, payload)
+}
+
 pub fn build_chat_completion_payload(
     model: &str,
     system_prompt: &str,
     user_text: &str,
     temperature: f64,
 ) -> Value {
-    json!({
-        "model": normalize_model_name(model),
-        "messages": [
-            { "role": "system", "content": system_prompt },
-            { "role": "user", "content": user_text }
-        ],
-        "temperature": temperature
-    })
+    build_chat_completion_payload_with_options(
+        model,
+        Some(system_prompt),
+        user_text,
+        temperature,
+        None,
+    )
+    .1
 }
 
 pub fn parse_chat_completion_response(resp: &ChatCompletionResponse) -> Result<String, String> {
@@ -545,6 +569,17 @@ mod tests {
         let payload = build_chat_completion_payload("gpt-4o", "sys", "usr", 0.5);
         assert_eq!(payload["model"], "gpt-4o");
         assert_eq!(payload["temperature"], 0.5);
+
+        let (norm_model, opt_payload) = build_chat_completion_payload_with_options(
+            "  ",
+            Some("  "),
+            "usr",
+            0.2,
+            Some(300),
+        );
+        assert_eq!(norm_model, DEFAULT_OPENAI_MODEL);
+        assert_eq!(opt_payload["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(opt_payload["max_tokens"], 300);
 
         let success_resp: ChatCompletionResponse = serde_json::from_str(
             r#"{"choices":[{"message":{"role":"assistant","content":"  Tłumaczenie tekstu  "}}]}"#

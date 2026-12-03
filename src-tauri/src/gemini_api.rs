@@ -1,54 +1,34 @@
 use std::{error::Error, fmt, time::Duration};
 
 use crate::llm_client::{send_json_request, HttpJsonError};
-use reqwest::{RequestBuilder, StatusCode};
+use reqwest::RequestBuilder;
 use serde::Serialize;
 use serde_json::Value;
 
 #[derive(Debug)]
-pub(crate) enum GeminiApiError {
-    Request(reqwest::Error),
-    Http {
-        prefix: &'static str,
-        status: StatusCode,
-        body: String,
-    },
-    Response(reqwest::Error),
+pub(crate) struct GeminiApiError {
+    inner: HttpJsonError,
+    prefix: &'static str,
 }
 
 impl GeminiApiError {
-    pub(crate) fn from_http_json(err: HttpJsonError, error_prefix: &'static str) -> Self {
-        match err {
-            HttpJsonError::Request(error) => Self::Request(error),
-            HttpJsonError::HttpStatus { status, body } => Self::Http {
-                prefix: error_prefix,
-                status,
-                body,
-            },
-            HttpJsonError::JsonParse(error) => Self::Response(error),
+    pub(crate) fn from_http_json(inner: HttpJsonError, error_prefix: &'static str) -> Self {
+        Self {
+            inner,
+            prefix: error_prefix,
         }
     }
 }
 
 impl fmt::Display for GeminiApiError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Request(error) | Self::Response(error) => error.fmt(formatter),
-            Self::Http {
-                prefix,
-                status,
-                body,
-            } => write!(formatter, "{prefix} {status}: {body}"),
-        }
+        formatter.write_str(&self.inner.format_with_prefix(self.prefix))
     }
 }
 
 impl Error for GeminiApiError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Request(error) | Self::Response(error) => Some(error),
-            Self::Http { .. } => None,
-        }
+        self.inner.source_error()
     }
 }
 
@@ -137,7 +117,7 @@ mod tests {
 
         let err = GeminiApiError::from_http_json(
             crate::llm_client::HttpJsonError::HttpStatus {
-                status: StatusCode::FORBIDDEN,
+                status: reqwest::StatusCode::FORBIDDEN,
                 body: "denied".to_string(),
             },
             "Gemini TTS HTTP",
