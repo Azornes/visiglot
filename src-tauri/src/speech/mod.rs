@@ -256,22 +256,29 @@ impl SpeechManager {
             provider.transcribe(audio_bytes, format, lang).await?
         };
 
+        Ok(Self::finalize_transcript(&self.settings, &raw_text, lang, false).await)
+    }
+
+    pub async fn finalize_transcript(
+        settings_manager: &SettingsManager,
+        raw_text: &str,
+        lang: &str,
+        vocabulary_prompted: bool,
+    ) -> String {
+        let all_settings = settings_manager.get();
+        let speech = &all_settings.speech;
         let cleaned = apply_speech_post_processing_with_prompted(
-            &raw_text,
+            raw_text,
             lang,
-            &speech_settings,
-            false,
+            speech,
+            vocabulary_prompted,
         );
-        if speech_settings.llm_post_process_enabled {
-            let llm_settings = self.settings.get().llm;
-            return Ok(run_llm_speech_post_process(
-                &llm_settings,
-                &cleaned,
-                &speech_settings.llm_post_process_prompt,
-            )
-            .await);
+        if speech.llm_post_process_enabled && !cleaned.is_empty() {
+            run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
+                .await
+        } else {
+            cleaned
         }
-        Ok(cleaned)
     }
 
     pub fn resolve_transcribe_runtime_dir(settings_manager: &SettingsManager) -> Option<PathBuf> {
@@ -650,5 +657,33 @@ mod tests {
         let canonical_expected = std::fs::canonicalize(&model_file).unwrap_or(model_file);
         let canonical_actual = std::fs::canonicalize(&resolved).unwrap_or(resolved);
         assert_eq!(canonical_actual, canonical_expected);
+    }
+
+    #[tokio::test]
+    async fn finalize_transcript_applies_post_processing_and_llm_guard() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let sm = SettingsManager::new(temp.path().to_path_buf());
+        let mut cfg = sm.get();
+        cfg.speech.custom_words = vec!["Visiglot".to_string()];
+        cfg.speech.word_correction_threshold = 0.45;
+        cfg.speech.filler_word_removal_enabled = true;
+        cfg.speech.llm_post_process_enabled = false;
+        sm.save(cfg.clone()).expect("save settings");
+
+        let plain = SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", false).await;
+        assert_eq!(plain, "Visiglot works");
+
+        let prompted = SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", true).await;
+        assert_eq!(prompted, "visi glot works");
+
+        cfg.speech.llm_post_process_enabled = true;
+        cfg.llm.api_url = "https://api.openai.com/v1".to_string();
+        cfg.llm.api_key = String::new();
+        sm.save(cfg).expect("save settings");
+        let fallback_llm = SpeechManager::finalize_transcript(&sm, "   ", "en", false).await;
+        assert_eq!(fallback_llm, "");
+        let fallback_missing_key =
+            SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", false).await;
+        assert_eq!(fallback_missing_key, "Visiglot works");
     }
 }
