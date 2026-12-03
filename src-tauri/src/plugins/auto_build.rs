@@ -40,24 +40,21 @@ pub fn needs_recompile(src_path: &Path, dll_file: &Path) -> bool {
 
     // Jeśli to folder wtyczki, rekursywnie sprawdzamy Cargo.toml oraz pliki w folderze src
     let cargo_toml = src_path.join("Cargo.toml");
-    if let Ok(t) = fs::metadata(&cargo_toml).and_then(|m| m.modified()) {
-        if t > dll_time {
+    if let Ok(t) = fs::metadata(&cargo_toml).and_then(|m| m.modified())
+        && t > dll_time {
             return true;
         }
-    }
 
     let src_dir = src_path.join("src");
-    if src_dir.exists() {
-        if let Ok(entries) = fs::read_dir(&src_dir) {
+    if src_dir.exists()
+        && let Ok(entries) = fs::read_dir(&src_dir) {
             for entry in entries.flatten() {
-                if let Ok(t) = fs::metadata(entry.path()).and_then(|m| m.modified()) {
-                    if t > dll_time {
+                if let Ok(t) = fs::metadata(entry.path()).and_then(|m| m.modified())
+                    && t > dll_time {
                         return true;
                     }
-                }
             }
         }
-    }
 
     false
 }
@@ -79,14 +76,13 @@ pub fn resolve_sdk_path() -> Option<PathBuf> {
     }
 
     // Sprawdź obok pliku wykonywalnego
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent() {
             let p = parent.join("ocr_translator_sdk");
             if p.exists() {
                 return Some(p);
             }
         }
-    }
 
     None
 }

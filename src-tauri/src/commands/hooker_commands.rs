@@ -30,6 +30,12 @@ pub struct TextHookerService {
     polling_running: Arc<AtomicBool>,
 }
 
+impl Default for TextHookerService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TextHookerService {
     pub fn new() -> Self {
         Self {

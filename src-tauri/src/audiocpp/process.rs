@@ -41,8 +41,8 @@ pub fn find_audiocpp_binary_with_app_data(app_data_dir: Option<&Path>) -> Result
         }
     }
 
-    if let Ok(current_exe) = std::env::current_exe() {
-        if let Some(parent) = current_exe.parent() {
+    if let Ok(current_exe) = std::env::current_exe()
+        && let Some(parent) = current_exe.parent() {
             let candidate = parent.join("bin/audio-cpp/audiocpp_server.exe");
             if candidate.is_file() {
                 return Ok(candidate);
@@ -52,7 +52,6 @@ pub fn find_audiocpp_binary_with_app_data(app_data_dir: Option<&Path>) -> Result
                 return Ok(candidate2);
             }
         }
-    }
 
     Err(
         "audiocpp_server executable not found. Run scripts\\setup-audiocpp.bat or click Setup in Model Center."
@@ -967,20 +966,17 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
     drama_model: Option<&str>,
     device_id: Option<i32>,
 ) -> Result<ActiveAudioCppProcess, String> {
-    if let Some(vox_path) = resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root) {
-        if vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
+    if let Some(vox_path) = resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
+        && vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
             super::pth_converter::ensure_audiovae_safetensors(&vox_path)
                 .map_err(|e| format!("Failed preparing VoxCPM2 AudioVAE safetensors: {e}"))?;
         }
-    }
     if let Some(dots_path) =
         resolve_audiocpp_tts_path_with_hf("dots-tts", "", search_dirs, hf_hub_root)
-    {
-        if dots_path.is_dir() && dots_path.join("latent_stats.pt").is_file() {
+        && dots_path.is_dir() && dots_path.join("latent_stats.pt").is_file() {
             super::pth_converter::ensure_dots_latent_stats_safetensors(&dots_path)
                 .map_err(|e| format!("Failed preparing dots.tts latent_stats safetensors: {e}"))?;
         }
-    }
 
     let temp_dir = std::env::temp_dir();
     let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
@@ -1023,11 +1019,10 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         .arg("--log")
         .arg("--load-progress")
         .arg("1");
-    if backend != "cpu" {
-        if let Some(dev) = device_id.filter(|d| *d >= 0) {
+    if backend != "cpu"
+        && let Some(dev) = device_id.filter(|d| *d >= 0) {
             command.arg("--device").arg(dev.to_string());
         }
-    }
     let mut child = command
         .current_dir(bin_dir)
         .stdin(Stdio::null())
@@ -1040,7 +1035,7 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader};
             let reader = BufReader::new(stdout);
-            for line in reader.lines().flatten() {
+            for line in reader.lines().map_while(Result::ok) {
                 log::debug!("[audiocpp] {}", line);
             }
         });
@@ -1050,7 +1045,7 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader};
             let reader = BufReader::new(stderr);
-            for line in reader.lines().flatten() {
+            for line in reader.lines().map_while(Result::ok) {
                 log::info!("[audiocpp] {}", line);
             }
         });
@@ -1073,12 +1068,11 @@ pub async fn wait_for_server_healthy(port: u16, timeout: Duration) -> Result<(),
     let start = Instant::now();
 
     while start.elapsed() < timeout {
-        if let Ok(resp) = client.get(&health_url).send().await {
-            if resp.status().is_success() {
+        if let Ok(resp) = client.get(&health_url).send().await
+            && resp.status().is_success() {
                 log::info!("audio.cpp server is healthy on port {port}");
                 return Ok(());
             }
-        }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 

@@ -94,11 +94,10 @@ fn audio_cache_key(
     hasher.update(entry.reference_text.as_deref().unwrap_or_default().as_bytes());
     hasher.update(b"\x1f");
     hasher.update(entry.style_prompt.as_deref().unwrap_or_default().as_bytes());
-    if let Some(opts) = options {
-        if let Ok(json) = serde_json::to_vec(opts) {
+    if let Some(opts) = options
+        && let Ok(json) = serde_json::to_vec(opts) {
             hasher.update(&json);
         }
-    }
     let hex: String = hasher
         .finalize()
         .iter()
@@ -112,6 +111,7 @@ fn reusable_cached_audio(path: &Path, force_regenerate: bool) -> bool {
     !force_regenerate && fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 256)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_dub_phase(
     app: &tauri::AppHandle,
     phase: &str,
@@ -391,7 +391,6 @@ pub(crate) async fn generate_dubbing_for_entry(
         torch_compile: opts.torch_compile,
         language_code: opts.language_code.clone(),
         extra_references: opts.extra_references.clone(),
-        ..Default::default()
     };
 
     let tts_manager =
@@ -483,14 +482,13 @@ pub(crate) async fn generate_dubbing_for_entry(
     );
     convert_pcm_at_sample_rate(audio.bytes, audio.sample_rate, &output_path, PcmFormat::Mp3)
         .map_err(|e| e.to_string())?;
-    if settings.trim_audio_silence {
-        if let Err(err) = trim_leading_trailing_silence(&output_path) {
+    if settings.trim_audio_silence
+        && let Err(err) = trim_leading_trailing_silence(&output_path) {
             log::warn!(
                 "[POSTPROCESS][subtitle {}][trim:skipped] error={err}",
                 entry.index + 1
             );
         }
-    }
     annotate_audio(
         &mut entry,
         &output_path,

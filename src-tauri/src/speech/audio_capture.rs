@@ -293,9 +293,11 @@ enum LiveBridgeKind {
     Chunked,
 }
 
+type LiveFinalizeRx = Mutex<Option<mpsc::Receiver<Result<Option<LiveFinalizeResult>, String>>>>;
+
 struct LiveStreamBridge {
     kind: LiveBridgeKind,
-    result_rx: Mutex<Option<mpsc::Receiver<Result<Option<LiveFinalizeResult>, String>>>>,
+    result_rx: LiveFinalizeRx,
     stop_flag: Arc<AtomicBool>,
 }
 
@@ -596,15 +598,13 @@ impl NativeAudioManager {
         }
         {
             let mut idle_guard = self.open_mic.lock().unwrap();
-            if let Some(mic) = idle_guard.as_ref() {
-                if mic.device_pref != pref
+            if let Some(mic) = idle_guard.as_ref()
+                && (mic.device_pref != pref
                     || mic.channel != speech.microphone_channel
-                    || mic.failed.load(Ordering::Acquire)
-                {
-                    if let Some(old) = idle_guard.take() {
-                        let _ = old.recorder.close();
-                    }
-                }
+                    || mic.failed.load(Ordering::Acquire))
+                && let Some(old) = idle_guard.take()
+            {
+                let _ = old.recorder.close();
             }
         }
 
@@ -670,8 +670,8 @@ impl NativeAudioManager {
                 if close_gen.load(Ordering::SeqCst) != target_gen {
                     return;
                 }
-                if let Some(mgr) = app.try_state::<Arc<NativeAudioManager>>() {
-                    if close_gen.load(Ordering::SeqCst) == target_gen
+                if let Some(mgr) = app.try_state::<Arc<NativeAudioManager>>()
+                    && close_gen.load(Ordering::SeqCst) == target_gen
                         && !mgr.always_on.load(Ordering::Acquire)
                         && mgr.active.lock().unwrap().is_none()
                     {
@@ -681,7 +681,6 @@ impl NativeAudioManager {
                         );
                         mgr.close_idle_stream();
                     }
-                }
             });
     }
 
@@ -709,17 +708,16 @@ impl NativeAudioManager {
             };
         }
 
-        if let Some((cached_pref, cached_id)) = self.cached_device.lock().unwrap().as_ref() {
-            if cached_pref == trimmed {
+        if let Some((cached_pref, cached_id)) = self.cached_device.lock().unwrap().as_ref()
+            && cached_pref == trimmed {
                 return DeviceResolution {
                     id: Some(cached_id.clone()),
                     from_cache: true,
                 };
             }
-        }
 
-        if let Ok(devices) = handy_recorder::list_input_devices() {
-            if let Some(d) = devices
+        if let Ok(devices) = handy_recorder::list_input_devices()
+            && let Some(d) = devices
                 .iter()
                 .find(|d| d.id == trimmed || d.name.eq_ignore_ascii_case(trimmed))
             {
@@ -729,7 +727,6 @@ impl NativeAudioManager {
                     from_cache: false,
                 };
             }
-        }
 
         DeviceResolution {
             id: None,

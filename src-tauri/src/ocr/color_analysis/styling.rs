@@ -201,7 +201,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
                 }
             }
 
-            clusters.sort_by(|a, b| b.chars.cmp(&a.chars));
+            clusters.sort_by_key(|c| std::cmp::Reverse(c.chars));
 
             let dom = &clusters[0];
             let dom_rgb = (
@@ -250,13 +250,12 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
                     false
                 };
 
-                if let Some(last_span) = color_spans.last_mut() {
-                    if last_span.color == *col && last_span.is_accent == is_accent {
+                if let Some(last_span) = color_spans.last_mut()
+                    && last_span.color == *col && last_span.is_accent == is_accent {
                         last_span.text.push(' ');
                         last_span.text.push_str(&w.text);
                         continue;
                     }
-                }
                 color_spans.push(ColorSpan {
                     text: w.text.clone(),
                     color: col.clone(),
@@ -356,13 +355,11 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             let median_font = sorted[sorted.len() / 2];
 
             for b in lines.iter_mut() {
-                if b.font_size.unwrap_or(0) <= 17 {
-                    if let Some(fs) = b.font_size {
-                        if (fs as i32 - median_font as i32).abs() <= 2 {
+                if b.font_size.unwrap_or(0) <= 17
+                    && let Some(fs) = b.font_size
+                        && (fs as i32 - median_font as i32).abs() <= 2 {
                             b.font_size = Some(median_font);
                         }
-                    }
-                }
             }
         }
 
@@ -411,11 +408,11 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             let col_i = lines[i].text_color.as_deref().and_then(parse_hex_color);
             if let Some(c_i) = col_i {
                 let mut cluster: Vec<usize> = vec![i];
-                for j in (i + 1)..lines.len() {
-                    if let Some(c_j) = lines[j].text_color.as_deref().and_then(parse_hex_color) {
-                        if color_dist_rgb(c_i, c_j) <= 30 {
-                            cluster.push(j);
-                        }
+                for (j, line_j) in lines.iter().enumerate().skip(i + 1) {
+                    if let Some(c_j) = line_j.text_color.as_deref().and_then(parse_hex_color)
+                        && color_dist_rgb(c_i, c_j) <= 30
+                    {
+                        cluster.push(j);
                     }
                 }
                 if cluster.len() >= 3 {

@@ -246,8 +246,8 @@ fn find_gguf_spec_on_disk(
             if exact.is_file() {
                 return Some(PathBuf::from(clean_path_string(&exact)));
             }
-            if allow_any_gguf_in_target_dir && folder.is_dir() {
-                if let Ok(entries) = fs::read_dir(&folder) {
+            if allow_any_gguf_in_target_dir && folder.is_dir()
+                && let Ok(entries) = fs::read_dir(&folder) {
                     let mut matches: Vec<PathBuf> = entries
                         .flatten()
                         .map(|e| e.path())
@@ -263,7 +263,6 @@ fn find_gguf_spec_on_disk(
                         return Some(PathBuf::from(clean_path_string(&first)));
                     }
                 }
-            }
         }
     }
     None
@@ -303,8 +302,8 @@ fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCa
     let snapshots = repo_dir.join("snapshots");
     let mut downloaded = false;
     let mut snapshot_names = Vec::new();
-    if snapshots.is_dir() {
-        if let Ok(entries) = fs::read_dir(&snapshots) {
+    if snapshots.is_dir()
+        && let Ok(entries) = fs::read_dir(&snapshots) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
@@ -317,7 +316,6 @@ fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCa
                 }
             }
         }
-    }
     let refs_main = repo_dir.join("refs").join("main");
     let mut revision = fs::read_to_string(&refs_main)
         .ok()
@@ -363,7 +361,7 @@ fn collect_hf_entries_from_root(
             Some((name, path))
         })
         .collect();
-    dirs.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    dirs.sort_by_key(|a| a.0.to_lowercase());
 
     for (folder_name, path) in dirs {
         let key = folder_name.to_lowercase();
@@ -399,13 +397,11 @@ pub fn scan_hf_cache_entries(
 }
 
 fn load_catalog() -> CatalogFile {
-    if let Ok(path) = super::find_catalog_path() {
-        if let Ok(content) = fs::read_to_string(&path) {
-            if let Ok(parsed) = serde_json::from_str::<CatalogFile>(&content) {
+    if let Ok(path) = super::find_catalog_path()
+        && let Ok(content) = fs::read_to_string(&path)
+            && let Ok(parsed) = serde_json::from_str::<CatalogFile>(&content) {
                 return parsed;
             }
-        }
-    }
     serde_json::from_str::<CatalogFile>(EMBEDDED_CATALOG_JSON).unwrap_or(CatalogFile {
         models: HashMap::new(),
         backends: HashMap::new(),
@@ -436,19 +432,16 @@ fn is_valid_hf_repo_id(reference: &str) -> bool {
 }
 
 fn resolve_alias(catalog: &CatalogFile, backend: &str, reference: &str) -> String {
-    if matches!(backend, "whisper" | "crisperwhisper") {
-        if let Some(entries) = catalog.models.get(backend) {
+    if matches!(backend, "whisper" | "crisperwhisper")
+        && let Some(entries) = catalog.models.get(backend) {
             for entry in entries {
-                if entry.value.eq_ignore_ascii_case(reference) {
-                    if let Some(model_id) = &entry.model_id {
-                        if model_id != &entry.value {
+                if entry.value.eq_ignore_ascii_case(reference)
+                    && let Some(model_id) = &entry.model_id
+                        && model_id != &entry.value {
                             return model_id.clone();
                         }
-                    }
-                }
             }
         }
-    }
     reference.to_string()
 }
 
@@ -978,8 +971,8 @@ pub fn native_delete_hf_cache_model(
 ) -> Result<PythonModelOperationResult, String> {
     if let Some(spec) = resolve_gguf_download_spec(backend, model_path) {
         let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
-        if let Some(gguf_path) = find_gguf_spec_on_disk(&spec, search_dirs, allow_any) {
-            if gguf_path.is_file() && !gguf_path.is_symlink() {
+        if let Some(gguf_path) = find_gguf_spec_on_disk(&spec, search_dirs, allow_any)
+            && gguf_path.is_file() && !gguf_path.is_symlink() {
                 fs::remove_file(&gguf_path)
                     .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
                 return Ok(PythonModelOperationResult {
@@ -994,7 +987,6 @@ pub fn native_delete_hf_cache_model(
                     message: "Local GGUF model removed".to_string(),
                 });
             }
-        }
     }
 
     let catalog = load_catalog();

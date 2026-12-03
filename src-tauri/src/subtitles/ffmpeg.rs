@@ -35,11 +35,11 @@ impl FfmpegExtractor {
 
         let mut tracks = Vec::new();
 
-        if let Ok(out) = output {
-            if out.status.success() {
+        if let Ok(out) = output
+            && out.status.success() {
                 let json_str = String::from_utf8_lossy(&out.stdout);
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&json_str) {
-                    if let Some(streams) = val.get("streams").and_then(|s| s.as_array()) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&json_str)
+                    && let Some(streams) = val.get("streams").and_then(|s| s.as_array()) {
                         for (idx, stream) in streams.iter().enumerate() {
                             let stream_idx = stream
                                 .get("index")
@@ -79,9 +79,7 @@ impl FfmpegExtractor {
                             });
                         }
                     }
-                }
             }
-        }
 
         // Fallback: parse ffmpeg -i stderr if ffprobe returned no tracks or failed
         if tracks.is_empty() {
@@ -135,15 +133,12 @@ impl FfmpegExtractor {
             ])
             .output();
 
-        if let Ok(out) = copy_result {
-            if out.status.success() {
-                if let Ok(meta) = std::fs::metadata(output_sub_path) {
-                    if meta.len() > 0 {
+        if let Ok(out) = copy_result
+            && out.status.success()
+                && let Ok(meta) = std::fs::metadata(output_sub_path)
+                    && meta.len() > 0 {
                         return Ok(());
                     }
-                }
-            }
-        }
 
         // 2. Fallback path: Standard subtitle extraction with -vn -an (skipping video & audio decode).
         // Used when transcoding between subtitle codecs is required.

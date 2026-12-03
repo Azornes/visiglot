@@ -169,11 +169,10 @@ fn merge_and_write_benchmark_map(
         }
     }
 
-    if changed {
-        if let Ok(pretty) = serde_json::to_string_pretty(&current_map) {
+    if changed
+        && let Ok(pretty) = serde_json::to_string_pretty(&current_map) {
             let _ = std::fs::write(file_path, format!("{pretty}\n"));
         }
-    }
 }
 
 #[tauri::command]
@@ -419,8 +418,8 @@ pub fn get_system_font_families() -> Vec<SystemFontFamily> {
         let factory_res: Result<IDWriteFactory, _> = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) };
         if let Ok(factory) = factory_res {
             let mut collection: Option<IDWriteFontCollection> = None;
-            if unsafe { factory.GetSystemFontCollection(&mut collection, false) }.is_ok() {
-                if let Some(collection) = collection {
+            if unsafe { factory.GetSystemFontCollection(&mut collection, false) }.is_ok()
+                && let Some(collection) = collection {
                     let count = unsafe { collection.GetFontFamilyCount() };
                     let mut family_map: BTreeMap<String, Vec<SystemFontStyle>> = BTreeMap::new();
 
@@ -477,7 +476,6 @@ pub fn get_system_font_families() -> Vec<SystemFontFamily> {
                             .collect();
                     }
                 }
-            }
         }
 
         get_fallback_system_font_families()

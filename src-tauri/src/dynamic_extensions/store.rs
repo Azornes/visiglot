@@ -34,12 +34,12 @@ impl DynamicExtensionStore {
         let mut loaded = HashMap::new();
 
         // 1. Załaduj wtyczki z katalogu projektu / instalacji bundla
-        if let Some(proj_dir) = project_extensions_dir(self.category) {
-            if let Ok(entries) = fs::read_dir(&proj_dir) {
+        if let Some(proj_dir) = project_extensions_dir(self.category)
+            && let Ok(entries) = fs::read_dir(&proj_dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();
-                    if path.is_dir() {
-                        if let Ok(provider) = load_single_extension(&path) {
+                    if path.is_dir()
+                        && let Ok(provider) = load_single_extension(&path) {
                             log::info!(
                                 "[DynamicExtensionStore:{}] Załadowano wtyczkę z projektu '{}' v{} ({})",
                                 self.category,
@@ -49,10 +49,8 @@ impl DynamicExtensionStore {
                             );
                             loaded.insert(provider.manifest.id.to_lowercase(), provider);
                         }
-                    }
                 }
             }
-        }
 
         // 2. Załaduj wtyczki z katalogu użytkownika (AppData)
         if !self.extensions_dir.exists() {

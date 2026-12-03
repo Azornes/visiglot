@@ -439,13 +439,11 @@ pub(crate) async fn unload_runtime_model(
             unloaded += 1;
         }
     }
-    if target.is_empty() || !is_transcribe_target {
-        if let Ok(mut server) = audiocpp_state.inner().lock() {
-            if server.is_running() && server.stop() {
+    if (target.is_empty() || !is_transcribe_target)
+        && let Ok(mut server) = audiocpp_state.inner().lock()
+            && server.is_running() && server.stop() {
                 unloaded += 1;
             }
-        }
-    }
     Ok(unloaded)
 }
 

@@ -498,11 +498,10 @@ impl TtsManager {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
-        if let Some(ref p) = voice_ref_arg {
-            if !Path::new(p).is_file() {
+        if let Some(ref p) = voice_ref_arg
+            && !Path::new(p).is_file() {
                 return Err(format!("Configured reference audio file does not exist: {p}"));
             }
-        }
         let ref_text_arg = opts
             .prompt_text
             .as_deref()
@@ -730,6 +729,7 @@ impl TtsManager {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn synthesize_via_native_plugin(
         &self,
         plugin_id: &str,
@@ -772,13 +772,12 @@ impl TtsManager {
             .to_string()
         };
 
-        if try_piper_cli_first {
-            if let Some(cli_res) =
+        if try_piper_cli_first
+            && let Some(cli_res) =
                 try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir).await
             {
                 return Ok(cli_res);
             }
-        }
 
         let config_json = serde_json::json!({
             "voice": voice_owned,
@@ -815,14 +814,13 @@ impl TtsManager {
         {
             Ok(json_str) => {
                 let resp = parse_native_tts_output(&json_str);
-                if resp.audio_base64.trim().is_empty() {
-                    if let Some(cli_res) =
+                if resp.audio_base64.trim().is_empty()
+                    && let Some(cli_res) =
                         try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir)
                             .await
                     {
                         return Ok(cli_res);
                     }
-                }
                 Ok(resp)
             }
             Err(err) => {

@@ -44,13 +44,12 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
             if !clean_uri.starts_with("http://") && !clean_uri.starts_with("https://") {
                 continue;
             }
-            if let Ok(resp) = client.get(clean_uri).send().await {
-                if resp.status().is_success() {
-                    if let Ok(remote_val) = resp.json::<serde_json::Value>().await {
-                        if let Some(remote_ver) =
+            if let Ok(resp) = client.get(clean_uri).send().await
+                && resp.status().is_success()
+                    && let Ok(remote_val) = resp.json::<serde_json::Value>().await
+                        && let Some(remote_ver) =
                             remote_val.get("version").and_then(|v| v.as_str())
-                        {
-                            if compare_semver(remote_ver, &ext.version)
+                            && compare_semver(remote_ver, &ext.version)
                                 == std::cmp::Ordering::Greater
                             {
                                 updates.push(PluginUpdateInfo {
@@ -65,10 +64,6 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
                                         .map(ToString::to_string),
                                 });
                             }
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -131,9 +126,9 @@ pub async fn fetch_marketplace_plugins(
     let mut remote_plugins_raw: Vec<serde_json::Value> = Vec::new();
     let mut catalog_name = "Katalog Społeczności Visiglot".to_string();
 
-    if let Ok(resp) = client.get(&target_url).send().await {
-        if resp.status().is_success() {
-            if let Ok(val) = resp.json::<serde_json::Value>().await {
+    if let Ok(resp) = client.get(&target_url).send().await
+        && resp.status().is_success()
+            && let Ok(val) = resp.json::<serde_json::Value>().await {
                 if let Some(n) = val.get("name").and_then(|v| v.as_str()) {
                     catalog_name = n.to_string();
                 }
@@ -141,8 +136,6 @@ pub async fn fetch_marketplace_plugins(
                     remote_plugins_raw = arr.clone();
                 }
             }
-        }
-    }
 
     let installed_translators = crate::translation::dynamic::get_manager().list();
     let installed_ocr = crate::ocr::dynamic::get_dynamic_ocr_engines();

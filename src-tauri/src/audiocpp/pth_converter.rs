@@ -470,11 +470,10 @@ impl<'a> PickleVm<'a> {
                 b'b' => {
                     // BUILD (mutate state of top object)
                     let state = self.pop()?;
-                    if let Some(PickleValue::Dict(dict)) = self.stack.last_mut() {
-                        if let PickleValue::Dict(extra) = state {
+                    if let Some(PickleValue::Dict(dict)) = self.stack.last_mut()
+                        && let PickleValue::Dict(extra) = state {
                             dict.extend(extra);
                         }
-                    }
                 }
                 0x99 => {
                     // FROZENSET
@@ -536,19 +535,17 @@ fn eval_reduce(callable: &PickleValue, args: &PickleValue) -> Result<PickleValue
     };
 
     if module == "collections" && name == "OrderedDict" {
-        if let PickleValue::Tuple(arg_items) = args {
-            if let Some(PickleValue::List(pairs)) = arg_items.first() {
+        if let PickleValue::Tuple(arg_items) = args
+            && let Some(PickleValue::List(pairs)) = arg_items.first() {
                 let mut dict = Vec::with_capacity(pairs.len());
                 for item in pairs {
-                    if let PickleValue::Tuple(kv) = item {
-                        if kv.len() == 2 {
+                    if let PickleValue::Tuple(kv) = item
+                        && kv.len() == 2 {
                             dict.push((kv[0].clone(), kv[1].clone()));
                         }
-                    }
                 }
                 return Ok(PickleValue::Dict(dict));
             }
-        }
         return Ok(PickleValue::Dict(Vec::new()));
     }
 

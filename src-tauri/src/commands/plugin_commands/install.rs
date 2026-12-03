@@ -320,7 +320,7 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
     let default_name = "downloaded_plugin.js";
     let mut file_name = url_parsed
         .path_segments()
-        .and_then(|segments| segments.last())
+        .and_then(|mut segments| segments.next_back())
         .filter(|name| !name.trim().is_empty())
         .unwrap_or(default_name)
         .to_string();

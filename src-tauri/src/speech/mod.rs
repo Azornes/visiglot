@@ -417,11 +417,10 @@ impl SpeechManager {
         }
 
         // Native transcribe.cpp execution (Whisper GGUF, or Qwen3-ASR GGUF fallback)
-        if request.use_gpu && request.auto_release_models {
-            if let Some(ac) = audiocpp_backend {
+        if request.use_gpu && request.auto_release_models
+            && let Some(ac) = audiocpp_backend {
                 stop_audiocpp_if_running(ac);
             }
-        }
 
         let (runtime_dir, model_path) = Self::resolve_runtime_gguf_for_asr(
             settings_manager,

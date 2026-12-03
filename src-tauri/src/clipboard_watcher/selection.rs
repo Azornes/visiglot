@@ -135,14 +135,13 @@ pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
         #[cfg(not(windows))]
         let changed = true;
 
-        if changed {
-            if let Ok(t) = app_handle.clipboard().read_text() {
+        if changed
+            && let Ok(t) = app_handle.clipboard().read_text() {
                 let trimmed = t.trim();
                 if !trimmed.is_empty() {
                     return Some(trimmed.to_string());
                 }
             }
-        }
     }
 
     None
@@ -594,11 +593,10 @@ mod delayed_paste {
                     LRESULT(0)
                 }
                 WM_DESTROYCLIPBOARD => {
-                    if !ptr.is_null() {
-                        if let Ok(mut st) = (&*ptr).state.lock() {
+                    if !ptr.is_null()
+                        && let Ok(mut st) = (&*ptr).state.lock() {
                             st.ownership_lost = true;
                         }
-                    }
                     LRESULT(0)
                 }
                 WM_TIMER => {
@@ -623,14 +621,13 @@ mod delayed_paste {
                             if !lost && get_clipboard_sequence_number() == seq {
                                 settle_shared(shared);
                             }
-                            if let Ok(mut slot) = PENDING.lock() {
-                                if slot
+                            if let Ok(mut slot) = PENDING.lock()
+                                && slot
                                     .as_ref()
-                                    .is_some_and(|p| Arc::as_ptr(p) == shared as *const _)
+                                    .is_some_and(|p| std::ptr::eq(Arc::as_ptr(p), shared))
                                 {
                                     *slot = None;
                                 }
-                            }
                             PostQuitMessage(0);
                         }
                     }
@@ -673,11 +670,10 @@ mod delayed_paste {
                     }
                 }
                 SetLastError(ERROR_SUCCESS);
-                if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE::default()) {
-                    if e.code().is_err() {
+                if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE::default())
+                    && e.code().is_err() {
                         return Err(format!("SetClipboardData(NULL) failed: {e}"));
                     }
-                }
                 Ok(())
             })();
             let closed = CloseClipboard();

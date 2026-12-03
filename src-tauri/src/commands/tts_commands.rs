@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn synthesize_speech(
     text: String,
     lang: Option<String>,

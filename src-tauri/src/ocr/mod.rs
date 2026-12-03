@@ -483,11 +483,10 @@ impl OcrEngineManager {
             }
         }
 
-        if providers.is_empty() {
-            if let Some((name, provider)) = Self::build_provider_for_app(app_settings, "windows_ocr", settings) {
+        if providers.is_empty()
+            && let Some((name, provider)) = Self::build_provider_for_app(app_settings, "windows_ocr", settings) {
                 providers.push(("windows_ocr".to_string(), name, provider));
             }
-        }
 
         let bytes_arc = Arc::new(image_bytes.to_vec());
         let lang_string = lang.to_string();

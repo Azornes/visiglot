@@ -55,14 +55,13 @@ impl NativePluginManager {
         ];
 
         // 3. Folder obok pliku wykonywalnego .exe
-        if let Ok(exe_path) = std::env::current_exe() {
-            if let Some(parent) = exe_path.parent() {
+        if let Ok(exe_path) = std::env::current_exe()
+            && let Some(parent) = exe_path.parent() {
                 let p = parent.join("plugins");
                 if !dirs.contains(&p) {
                     dirs.push(p);
                 }
             }
-        }
 
         // 4. Folder w AppData użytkownika (%LOCALAPPDATA%/visiglot/plugins)
         if let Some(local_data) = dirs::data_local_dir() {

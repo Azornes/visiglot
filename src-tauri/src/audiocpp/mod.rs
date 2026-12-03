@@ -91,11 +91,10 @@ impl AudioCppServer {
     }
 
     pub fn is_running(&mut self) -> bool {
-        if let Some(proc) = self.active_process.as_mut() {
-            if let Ok(None) = proc.child.try_wait() {
+        if let Some(proc) = self.active_process.as_mut()
+            && let Ok(None) = proc.child.try_wait() {
                 return true;
             }
-        }
         false
     }
 
@@ -130,9 +129,9 @@ impl AudioCppServer {
             .map(ToOwned::to_owned);
         let requested_device = device_id.filter(|d| *d >= 0);
 
-        if let Some(proc) = self.active_process.as_mut() {
-            if let Ok(None) = proc.child.try_wait() {
-                if self.backend_type.as_deref() == Some(requested_backend)
+        if let Some(proc) = self.active_process.as_mut()
+            && let Ok(None) = proc.child.try_wait()
+                && self.backend_type.as_deref() == Some(requested_backend)
                     && (requested_expert_layers.is_none()
                         || self.cpu_expert_layers == requested_expert_layers)
                     && (requested_drama_model.is_none()
@@ -141,8 +140,6 @@ impl AudioCppServer {
                 {
                     return Ok(proc.port);
                 }
-            }
-        }
 
         self.active_process = None;
 
@@ -183,6 +180,7 @@ impl AudioCppServer {
         Ok(port)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn synthesize_with_options(
         &mut self,
         model_id: &str,
@@ -226,13 +224,10 @@ impl AudioCppServer {
             .as_deref()
             .unwrap_or(&request.model_path);
         let model_id = match request.asr_backend {
-            crate::runtime_models::AsrBackend::Qwen3Asr => {
-                if qwen_ref.to_ascii_lowercase().contains("1.7b") {
+            crate::runtime_models::AsrBackend::Qwen3Asr
+                if qwen_ref.to_ascii_lowercase().contains("1.7b") => {
                     "qwen3-asr-1.7b"
-                } else {
-                    "qwen3-asr"
                 }
-            }
             crate::runtime_models::AsrBackend::CrisperWhisper => "crisperwhisper",
             _ => "qwen3-asr",
         };
