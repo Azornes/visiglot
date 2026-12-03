@@ -1,4 +1,5 @@
 import { memo, Suspense, useCallback, useEffect, useState, useRef, useMemo } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import {
   Camera,
   Languages,
@@ -25,6 +26,7 @@ import type {
   LlmSettings,
   PluginConfigField,
   SystemFontFamily,
+  NativePluginInfo,
 } from '../../types';
 import { api } from '../../api/tauri';
 import { usePluginReloader } from '../../hooks/usePluginReloader';
@@ -510,6 +512,28 @@ export const SettingsView = memo(({
     [toggleTranslatorEngine, t]
   );
 
+  const subscribeNativePluginUpdates = useCallback((onUpdate: (items: NativePluginInfo[]) => void) => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    listen<NativePluginInfo[]>('native-plugins-updated', (event) => {
+      if (active && Array.isArray(event.payload)) {
+        onUpdate(event.payload);
+      }
+    })
+      .then((un) => {
+        if (active) {
+          unlisten = un;
+        } else {
+          un();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
   const {
     plugins: nativePlugins,
     isReloading: isReloadingNative,
@@ -518,6 +542,7 @@ export const SettingsView = memo(({
   } = usePluginReloader({
     load: api.getNativePlugins,
     reload: api.reloadNativePlugins,
+    subscribeUpdates: subscribeNativePluginUpdates,
     formatSuccessMessage: (count) => t('plugin.reloadedNative', { count }),
   });
 

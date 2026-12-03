@@ -1,11 +1,14 @@
-use crate::plugins::auto_build::auto_compile_plugins;
+use crate::plugins::auto_build::{
+    auto_compile_plugins_with_callback, collect_pending_dll_names, is_cargo_available,
+    should_skip_auto_build,
+};
 use abi_stable::std_types::ROption;
 use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TextHookEngineBox, TranslatorEngineBox, TtsEngineBox};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativePluginInfo {
@@ -30,16 +33,19 @@ pub struct LoadedPlugin {
 
 pub struct NativePluginManager {
     plugins: RwLock<HashMap<String, LoadedPlugin>>,
+    build_lock: Mutex<()>,
 }
 
 static MANAGER: OnceLock<Arc<NativePluginManager>> = OnceLock::new();
 
+/// Zwraca menedżer wtyczek natywnych, ładując przy inicjalizacji gotowe `.dll` bez blokującej kompilacji `cargo`.
 pub fn get_native_plugin_manager() -> &'static Arc<NativePluginManager> {
     MANAGER.get_or_init(|| {
         let mgr = Arc::new(NativePluginManager {
             plugins: RwLock::new(HashMap::new()),
+            build_lock: Mutex::new(()),
         });
-        mgr.reload();
+        mgr.load_initial_plugins();
         mgr
     })
 }
@@ -90,112 +96,150 @@ impl NativePluginManager {
         }
     }
 
-    /// Skanuje foldery i ładuje wszystkie wykryte kompatybilne wtyczki .dll
-    pub fn reload(&self) -> Vec<NativePluginInfo> {
-        // 1. Automatyczna kompilacja źródeł (Auto-Build Loader) jeśli kompilator jest dostępny
+    fn plugin_build_roots() -> Vec<(PathBuf, PathBuf, PathBuf)> {
+        let mut roots = Vec::new();
         let search_bases = [PathBuf::from("."), PathBuf::from("..")];
         for base in &search_bases {
-            let src_dir = base.join("plugins_src");
             let bin_dir = base.join("plugins");
             let cache_dir = base.join("plugins_cache");
-            let crates_plugins = base.join("crates").join("plugins");
-
+            let src_dir = base.join("plugins_src");
             if src_dir.exists() {
-                auto_compile_plugins(&src_dir, &bin_dir, &cache_dir);
+                roots.push((src_dir, bin_dir.clone(), cache_dir.clone()));
             }
+            let crates_plugins = base.join("crates").join("plugins");
             if crates_plugins.exists() {
-                auto_compile_plugins(&crates_plugins, &bin_dir, &cache_dir);
+                roots.push((crates_plugins, bin_dir, cache_dir));
             }
         }
 
         if let Some(local_data) = dirs::data_local_dir() {
             let app_src = local_data.join("visiglot").join("plugins_src");
-            let app_bin = local_data.join("visiglot").join("plugins");
-            let app_cache = local_data.join("visiglot").join("plugins_cache");
             if app_src.exists() {
-                auto_compile_plugins(&app_src, &app_bin, &app_cache);
+                roots.push((
+                    app_src,
+                    local_data.join("visiglot").join("plugins"),
+                    local_data.join("visiglot").join("plugins_cache"),
+                ));
             }
             let legacy_src = local_data.join("ocr-subtitle-translator").join("plugins_src");
-            let legacy_bin = local_data.join("ocr-subtitle-translator").join("plugins");
-            let legacy_cache = local_data.join("ocr-subtitle-translator").join("plugins_cache");
             if legacy_src.exists() {
-                auto_compile_plugins(&legacy_src, &legacy_bin, &legacy_cache);
+                roots.push((
+                    legacy_src,
+                    local_data.join("ocr-subtitle-translator").join("plugins"),
+                    local_data.join("ocr-subtitle-translator").join("plugins_cache"),
+                ));
             }
         }
+        roots
+    }
 
-        let mut loaded: HashMap<String, LoadedPlugin> = HashMap::new();
+    fn collect_all_pending_dll_names(roots: &[(PathBuf, PathBuf, PathBuf)]) -> HashSet<String> {
+        let mut pending = HashSet::new();
+        if should_skip_auto_build() || !is_cargo_available() {
+            return pending;
+        }
+        for (src_dir, bin_dir, _) in roots {
+            pending.extend(collect_pending_dll_names(src_dir, bin_dir));
+        }
+        pending
+    }
+
+    fn try_load_dll_into_map(path: &Path, loaded: &mut HashMap<String, LoadedPlugin>) -> bool {
+        let file_name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if file_name.eq_ignore_ascii_case("app_lib.dll") {
+            return false;
+        }
+        let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        if loaded.contains_key(&id) {
+            return false;
+        }
+
+        match abi_stable::library::lib_header_from_path(path)
+            .and_then(|h| h.init_root_module::<PluginModule_Ref>())
+        {
+            Ok(module_ref) => {
+                let name = (module_ref.plugin_name())().to_string();
+                let has_ocr = (module_ref.create_ocr())().is_some();
+                let has_translator = (module_ref.create_translator())().is_some();
+                let has_speech = Self::probe_optional_capability(module_ref.create_speech());
+                let has_text_hook = Self::probe_optional_capability(module_ref.create_text_hook());
+                let has_tts = Self::probe_optional_capability(module_ref.create_tts());
+
+                if let Some((existing_id, existing_plugin)) = loaded
+                    .iter()
+                    .find(|(k, p)| *k == &id || p.info.name.eq_ignore_ascii_case(&name))
+                {
+                    log::warn!(
+                        "Pominięto duplikat wtyczki natywnej '{}' [{}] z pliku {} (wtyczka jest już załadowana jako [{}] z {})",
+                        name, id, path.display(), existing_id, existing_plugin.info.path
+                    );
+                    return false;
+                }
+
+                log::info!(
+                    "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}) z {}",
+                    id, name, has_ocr, has_translator, has_speech, has_text_hook, path.display()
+                );
+
+                let info = NativePluginInfo {
+                    id: id.clone(),
+                    name,
+                    file_name,
+                    path: path.to_string_lossy().to_string(),
+                    has_ocr,
+                    has_translator,
+                    has_speech,
+                    has_text_hook,
+                    has_tts,
+                };
+                loaded.insert(id, LoadedPlugin { info, module_ref });
+                true
+            }
+            Err(err) => {
+                log::warn!(
+                    "Pominięto plik .dll {} (nie jest wtyczką ocr_translator lub niekompatybilne ABI): {:?}",
+                    path.display(),
+                    err
+                );
+                false
+            }
+        }
+    }
+
+    fn load_plugins_from_disk(&self, skip_dll_names: &HashSet<String>) -> Vec<NativePluginInfo> {
         let search_dirs = Self::get_plugin_directories();
+        let existing_snapshot: HashMap<String, LoadedPlugin> =
+            self.plugins.read().unwrap().clone();
+        let mut loaded = existing_snapshot;
 
         for dir in search_dirs {
             if !dir.exists() {
-                // Jeśli to domyślny folder "plugins", upewnijmy się, że istnieje
                 if dir == Path::new("plugins") {
                     let _ = fs::create_dir_all(&dir);
                 }
                 continue;
             }
 
-            let entries = match fs::read_dir(&dir) {
-                Ok(e) => e,
-                Err(_) => continue,
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
             };
 
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("dll")).unwrap_or(false) {
-                    let file_name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                    if file_name.eq_ignore_ascii_case("app_lib.dll") {
+                if path
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| s.eq_ignore_ascii_case("dll"))
+                {
+                    let file_name_lower = path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_ascii_lowercase();
+                    if skip_dll_names.contains(&file_name_lower) {
                         continue;
                     }
-                    let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
-
-                    // Bezpieczna weryfikacja i załadowanie modułu RootModule z abi_stable (wielu niezależnych wtyczek)
-                    match abi_stable::library::lib_header_from_path(&path)
-                        .and_then(|h| h.init_root_module::<PluginModule_Ref>())
-                    {
-                        Ok(module_ref) => {
-                            let name = (module_ref.plugin_name())().to_string();
-                            let has_ocr = (module_ref.create_ocr())().is_some();
-                            let has_translator = (module_ref.create_translator())().is_some();
-                            let has_speech = Self::probe_optional_capability(module_ref.create_speech());
-                            let has_text_hook = Self::probe_optional_capability(module_ref.create_text_hook());
-                            let has_tts = Self::probe_optional_capability(module_ref.create_tts());
-
-                            // Sprawdź, czy wtyczka o identycznej nazwie lub ID nie została już załadowana z katalogu o wyższym priorytecie
-                            if let Some((existing_id, existing_plugin)) = loaded.iter().find(|(k, p)| *k == &id || p.info.name.eq_ignore_ascii_case(&name)) {
-                                log::warn!(
-                                    "Pominięto duplikat wtyczki natywnej '{}' [{}] z pliku {} (wtyczka jest już załadowana jako [{}] z {})",
-                                    name, id, path.display(), existing_id, existing_plugin.info.path
-                                );
-                                continue;
-                            }
-
-                            log::info!(
-                                "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}) z {}",
-                                id, name, has_ocr, has_translator, has_speech, has_text_hook, path.display()
-                            );
-
-                            let info = NativePluginInfo {
-                                id: id.clone(),
-                                name,
-                                file_name,
-                                path: path.to_string_lossy().to_string(),
-                                has_ocr,
-                                has_translator,
-                                has_speech,
-                                has_text_hook,
-                                has_tts,
-                            };
-
-                            loaded.insert(id, LoadedPlugin {
-                                info,
-                                module_ref,
-                            });
-                        }
-                        Err(err) => {
-                            log::warn!("Pominięto plik .dll {} (nie jest wtyczką ocr_translator lub niekompatybilne ABI): {:?}", path.display(), err);
-                        }
-                    }
+                    Self::try_load_dll_into_map(&path, &mut loaded);
                 }
             }
         }
@@ -206,6 +250,57 @@ impl NativePluginManager {
         let mut list: Vec<NativePluginInfo> = lock.values().map(|p| p.info.clone()).collect();
         list.sort_by_key(|a| a.name.to_lowercase());
         list
+    }
+
+    fn load_initial_plugins(&self) -> Vec<NativePluginInfo> {
+        let roots = Self::plugin_build_roots();
+        let pending = Self::collect_all_pending_dll_names(&roots);
+        if !pending.is_empty() {
+            log::info!(
+                "[Plugins] Pomijanie wczesnego mapowania {} nieaktualnych .dll przed auto-kompilacją w tle",
+                pending.len()
+            );
+        }
+        self.load_plugins_from_disk(&pending)
+    }
+
+    /// Kompiluje nieaktualne wtyczki w tle bez blokowania UI i doładowuje każdy nowy `.dll` na żywo.
+    pub fn run_background_auto_build(&self, mut on_updated: impl FnMut(&[NativePluginInfo])) {
+        if should_skip_auto_build() {
+            return;
+        }
+        let roots = Self::plugin_build_roots();
+        let pending = Self::collect_all_pending_dll_names(&roots);
+        if pending.is_empty() {
+            return;
+        }
+
+        let _guard = self.build_lock.lock().unwrap();
+        for (src_dir, bin_dir, cache_dir) in &roots {
+            auto_compile_plugins_with_callback(src_dir, bin_dir, cache_dir, &mut |dll_path| {
+                let mut loaded = self.plugins.read().unwrap().clone();
+                if Self::try_load_dll_into_map(dll_path, &mut loaded) {
+                    *self.plugins.write().unwrap() = loaded;
+                    on_updated(&self.list_plugins());
+                }
+            });
+        }
+
+        // Fallback: załaduj wszystkie pozostałe .dll z dysku (np. gdy kompilacja którejś wtyczki nie powiodła się)
+        let list = self.load_plugins_from_disk(&HashSet::new());
+        on_updated(&list);
+    }
+
+    /// Skanuje foldery, kompiluje ewentualne zmiany i ładuje wszystkie wykryte kompatybilne wtyczki .dll
+    pub fn reload(&self) -> Vec<NativePluginInfo> {
+        {
+            let _guard = self.build_lock.lock().unwrap();
+            let roots = Self::plugin_build_roots();
+            for (src_dir, bin_dir, cache_dir) in &roots {
+                auto_compile_plugins_with_callback(src_dir, bin_dir, cache_dir, &mut |_| {});
+            }
+        }
+        self.load_plugins_from_disk(&HashSet::new())
     }
 
     /// Zwraca listę informacji o załadowanych wtyczkach posortowaną alfabetycznie
@@ -502,6 +597,28 @@ mod tests {
             assert_eq!(mgr.has_tts(&info.id), info.has_tts);
             assert_eq!(mgr.has_text_hook(&info.id), info.has_text_hook);
         }
+    }
+
+    #[test]
+    fn load_plugins_from_disk_honors_skip_set_and_recovers_on_subsequent_scan() {
+        let fresh = NativePluginManager {
+            plugins: RwLock::new(HashMap::new()),
+            build_lock: Mutex::new(()),
+        };
+        let mut skip = HashSet::new();
+        skip.insert("grok_translator.dll".to_string());
+
+        let initial = fresh.load_plugins_from_disk(&skip);
+        assert!(
+            !initial.iter().any(|p| p.id == "grok_translator"),
+            "Skipped DLL must remain unmapped before background rebuild finishes"
+        );
+
+        let after_build = fresh.load_plugins_from_disk(&HashSet::new());
+        assert!(
+            after_build.iter().any(|p| p.id == "grok_translator"),
+            "Subsequent disk scan without skip set must load newly available DLL"
+        );
     }
 }
 
