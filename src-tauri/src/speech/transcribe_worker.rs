@@ -89,6 +89,49 @@ pub struct BatchTranscribeResult {
     pub vocabulary_prompted: bool,
 }
 
+pub struct StreamBeginRequest<'a> {
+    pub runtime_dir: Option<&'a Path>,
+    pub model_path: &'a Path,
+    pub lang: &'a str,
+    pub device_pref: &'a str,
+    pub device_index: Option<usize>,
+    pub vocabulary: &'a [String],
+    pub prompt: &'a str,
+}
+
+pub struct BatchTranscribeRequest<'a> {
+    pub runtime_dir: Option<&'a Path>,
+    pub silero_path: Option<&'a Path>,
+    pub model_path: &'a Path,
+    pub pcm: &'a [f32],
+    pub lang: &'a str,
+    pub device_pref: &'a str,
+    pub device_index: Option<usize>,
+    pub vocabulary: &'a [String],
+    pub preferred_languages: &'a [String],
+    pub prompt: &'a str,
+}
+
+pub struct ChunkTranscribeRequest<'a> {
+    pub dll_path: &'a Path,
+    pub model_path: &'a Path,
+    pub pcm: &'a [f32],
+    pub lang: &'a str,
+    pub force_cpu: bool,
+    pub device_index: Option<usize>,
+    pub vocabulary: &'a [String],
+    pub prompt: &'a str,
+    pub mark: u64,
+}
+
+struct WorkerLoadTarget<'a> {
+    dll_path: &'a Path,
+    model_path: &'a Path,
+    force_cpu: bool,
+    device_index: Option<usize>,
+    mark: u64,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 enum WorkerReq {
@@ -737,17 +780,19 @@ impl TranscribeSupervisor {
             || is_windows_x64_emulated_on_arm64()
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn ensure_worker_with_cpu_fallback<'a>(
         &self,
         guard: &'a mut Option<LiveWorker>,
-        dll_path: &Path,
-        model_path: &Path,
-        force_cpu: bool,
-        device_index: Option<usize>,
-        mark: u64,
+        target: WorkerLoadTarget<'_>,
         context_label: &str,
     ) -> Result<&'a mut LiveWorker, WorkerCallError> {
+        let WorkerLoadTarget {
+            dll_path,
+            model_path,
+            force_cpu,
+            device_index,
+            mark,
+        } = target;
         let err = match self.ensure_worker(guard, dll_path, model_path, force_cpu, device_index, mark) {
             Ok(_) => return Ok(guard.as_mut().unwrap()),
             Err(e) => e,
@@ -865,11 +910,13 @@ impl TranscribeSupervisor {
         };
         self.ensure_worker_with_cpu_fallback(
             &mut guard,
-            &dll_path,
-            model_path,
-            force_cpu,
-            device_index,
-            mark,
+            WorkerLoadTarget {
+                dll_path: &dll_path,
+                model_path,
+                force_cpu,
+                device_index,
+                mark,
+            },
             " during capability probe",
         )
         .ok()
@@ -884,28 +931,27 @@ impl TranscribeSupervisor {
         device_pref: &str,
         vocabulary: &[String],
     ) -> Result<bool, String> {
-        self.stream_begin_with_device(
+        self.stream_begin_with_device(StreamBeginRequest {
             runtime_dir,
             model_path,
             lang,
             device_pref,
-            None,
+            device_index: None,
             vocabulary,
-            "",
-        )
+            prompt: "",
+        })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn stream_begin_with_device(
-        &self,
-        runtime_dir: Option<&Path>,
-        model_path: &Path,
-        lang: &str,
-        device_pref: &str,
-        device_index: Option<usize>,
-        vocabulary: &[String],
-        prompt: &str,
-    ) -> Result<bool, String> {
+    pub fn stream_begin_with_device(&self, req: StreamBeginRequest<'_>) -> Result<bool, String> {
+        let StreamBeginRequest {
+            runtime_dir,
+            model_path,
+            lang,
+            device_pref,
+            device_index,
+            vocabulary,
+            prompt,
+        } = req;
         self.touch();
         let dll_path = find_runtime_dll(runtime_dir).ok_or_else(|| {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
@@ -917,11 +963,13 @@ impl TranscribeSupervisor {
         let worker = self
             .ensure_worker_with_cpu_fallback(
                 &mut guard,
-                &dll_path,
-                model_path,
-                force_cpu,
-                device_index,
-                mark,
+                WorkerLoadTarget {
+                    dll_path: &dll_path,
+                    model_path,
+                    force_cpu,
+                    device_index,
+                    mark,
+                },
                 "",
             )
             .map_err(WorkerCallError::into_message)?;
@@ -1168,20 +1216,22 @@ impl TranscribeSupervisor {
 
     /// Runs batch transcription with optional GPU device index, VoxLingua107 auto language
     /// detection (constrained by `preferred_languages`), context prompt, and VAD-guided chunking.
-    #[allow(clippy::too_many_arguments)]
     pub fn transcribe_pcm_with_options(
         &self,
-        runtime_dir: Option<&Path>,
-        silero_path: Option<&Path>,
-        model_path: &Path,
-        pcm: &[f32],
-        lang: &str,
-        device_pref: &str,
-        device_index: Option<usize>,
-        vocabulary: &[String],
-        preferred_languages: &[String],
-        prompt: &str,
+        req: BatchTranscribeRequest<'_>,
     ) -> Result<BatchTranscribeResult, String> {
+        let BatchTranscribeRequest {
+            runtime_dir,
+            silero_path,
+            model_path,
+            pcm,
+            lang,
+            device_pref,
+            device_index,
+            vocabulary,
+            preferred_languages,
+            prompt,
+        } = req;
         self.touch();
         if pcm.is_empty() {
             return Ok(BatchTranscribeResult {
@@ -1230,17 +1280,17 @@ impl TranscribeSupervisor {
             if self.is_cancelled_since(mark) {
                 return Err("Transkrypcja została anulowana".to_string());
             }
-            let chunk_res = self.transcribe_chunk_with_device_and_mark(
-                &dll_path,
+            let chunk_res = self.transcribe_chunk_with_device_and_mark(ChunkTranscribeRequest {
+                dll_path: &dll_path,
                 model_path,
-                &chunk,
-                &effective_lang,
+                pcm: &chunk,
+                lang: &effective_lang,
                 force_cpu,
                 device_index,
                 vocabulary,
                 prompt,
                 mark,
-            )?;
+            })?;
             any_vocab_prompted |= chunk_res.vocabulary_prompted;
             if !chunk_res.text.trim().is_empty() {
                 parts.push(chunk_res.text);
@@ -1253,19 +1303,21 @@ impl TranscribeSupervisor {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn transcribe_chunk_with_device_and_mark(
         &self,
-        dll_path: &Path,
-        model_path: &Path,
-        pcm: &[f32],
-        lang: &str,
-        force_cpu: bool,
-        device_index: Option<usize>,
-        vocabulary: &[String],
-        prompt: &str,
-        mark: u64,
+        req: ChunkTranscribeRequest<'_>,
     ) -> Result<BatchTranscribeResult, String> {
+        let ChunkTranscribeRequest {
+            dll_path,
+            model_path,
+            pcm,
+            lang,
+            force_cpu,
+            device_index,
+            vocabulary,
+            prompt,
+            mark,
+        } = req;
         let attempt = |cpu_flag: bool| -> Result<(BatchTranscribeResult, bool), (WorkerCallError, bool)> {
             let mut guard = self.worker.lock().unwrap();
             let worker_was_alive = guard.is_some();

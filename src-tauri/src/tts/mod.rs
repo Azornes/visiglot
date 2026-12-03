@@ -25,6 +25,27 @@ pub(crate) mod postprocess;
 pub(crate) mod prompt;
 pub(crate) mod segments;
 
+struct NativePluginTtsRequest<'a> {
+    plugin_id: &'a str,
+    trimmed_text: &'a str,
+    lang: &'a str,
+    voice: &'a str,
+    speed: f32,
+    app_settings: &'a AppSettings,
+    try_piper_cli_first: bool,
+}
+
+struct HttpTtsSynthesisRequest<'a> {
+    endpoint: &'a str,
+    api_key: Option<&'a str>,
+    model: &'a str,
+    text: &'a str,
+    voice: &'a str,
+    speed: f32,
+    provider_label: &'a str,
+    endpoint_label: Option<&'a str>,
+}
+
 pub fn try_synthesize_with_piper_cli(
     text: &str,
     voice: &str,
@@ -178,15 +199,15 @@ impl TtsManager {
         let mgr = get_native_plugin_manager();
         if mgr.has_tts(&provider) {
             return self
-                .synthesize_via_native_plugin(
-                    &provider,
+                .synthesize_via_native_plugin(NativePluginTtsRequest {
+                    plugin_id: &provider,
                     trimmed_text,
                     lang,
                     voice,
                     speed,
-                    &app_settings,
-                    false,
-                )
+                    app_settings: &app_settings,
+                    try_piper_cli_first: false,
+                })
                 .await;
         }
 
@@ -204,28 +225,28 @@ impl TtsManager {
                 let endpoint_label = (kind == HttpTtsProviderKind::Custom)
                     .then_some(params.endpoint.as_str());
 
-                self.synthesize_via_http(
-                    &params.endpoint,
-                    params.api_key.as_deref(),
-                    &params.model,
-                    trimmed_text,
-                    &params.voice,
+                self.synthesize_via_http(HttpTtsSynthesisRequest {
+                    endpoint: &params.endpoint,
+                    api_key: params.api_key.as_deref(),
+                    model: &params.model,
+                    text: trimmed_text,
+                    voice: &params.voice,
                     speed,
-                    params.provider_label,
+                    provider_label: params.provider_label,
                     endpoint_label,
-                )
+                })
                 .await
             }
             plugin_id => {
-                self.synthesize_via_native_plugin(
+                self.synthesize_via_native_plugin(NativePluginTtsRequest {
                     plugin_id,
                     trimmed_text,
                     lang,
                     voice,
                     speed,
-                    &app_settings,
-                    true,
-                )
+                    app_settings: &app_settings,
+                    try_piper_cli_first: true,
+                })
                 .await
             }
         }
@@ -557,10 +578,12 @@ impl TtsManager {
                     &model_id,
                     &text_owned,
                     &speech_options,
-                    cpu_expert_layers,
-                    Some(&backend_type),
-                    drama_override.as_deref(),
-                    gpu_device,
+                    crate::audiocpp::AudioCppRuntimeOverrides {
+                        cpu_expert_layers,
+                        backend_override: Some(&backend_type),
+                        drama_model_override: drama_override.as_deref(),
+                        device_id: gpu_device,
+                    },
                 )
         })
         .await
@@ -729,17 +752,19 @@ impl TtsManager {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn synthesize_via_native_plugin(
         &self,
-        plugin_id: &str,
-        trimmed_text: &str,
-        lang: &str,
-        voice: &str,
-        speed: f32,
-        app_settings: &AppSettings,
-        try_piper_cli_first: bool,
+        req: NativePluginTtsRequest<'_>,
     ) -> Result<TtsAudioResponse, String> {
+        let NativePluginTtsRequest {
+            plugin_id,
+            trimmed_text,
+            lang,
+            voice,
+            speed,
+            app_settings,
+            try_piper_cli_first,
+        } = req;
         let tts_cfg = &app_settings.tts;
         let text_owned = trimmed_text.to_string();
         let lang_owned = lang.to_string();
@@ -841,18 +866,20 @@ impl TtsManager {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn synthesize_via_http(
         &self,
-        endpoint: &str,
-        api_key: Option<&str>,
-        model: &str,
-        text: &str,
-        voice: &str,
-        speed: f32,
-        provider_label: &str,
-        endpoint_label: Option<&str>,
+        req: HttpTtsSynthesisRequest<'_>,
     ) -> Result<TtsAudioResponse, String> {
+        let HttpTtsSynthesisRequest {
+            endpoint,
+            api_key,
+            model,
+            text,
+            voice,
+            speed,
+            provider_label,
+            endpoint_label,
+        } = req;
         let request_payload = build_openai_tts_payload(model, text, voice, speed);
         let mut req = self
             .http_client

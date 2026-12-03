@@ -34,6 +34,19 @@ pub struct SpeechRecordingsManager {
     state: Mutex<RecordingsIndex>,
 }
 
+pub struct RecordSpeechEntryRequest<'a> {
+    pub audio_bytes: Option<&'a [u8]>,
+    pub audio_ext: &'a str,
+    pub source_file: Option<String>,
+    pub duration_ms: u64,
+    pub provider: &'a str,
+    pub model: &'a str,
+    pub language: &'a str,
+    pub text: &'a str,
+    pub save_to_history: bool,
+    pub retention: &'a str,
+}
+
 impl SpeechRecordingsManager {
     pub fn new(app_data_dir: &Path) -> Self {
         let base_dir = app_data_dir.join("speech_recordings");
@@ -100,20 +113,22 @@ impl SpeechRecordingsManager {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn record_entry(
         &self,
-        audio_bytes: Option<&[u8]>,
-        audio_ext: &str,
-        source_file: Option<String>,
-        duration_ms: u64,
-        provider: &str,
-        model: &str,
-        language: &str,
-        text: &str,
-        save_to_history: bool,
-        retention: &str,
+        req: RecordSpeechEntryRequest<'_>,
     ) -> Result<Option<SpeechRecordingEntry>, String> {
+        let RecordSpeechEntryRequest {
+            audio_bytes,
+            audio_ext,
+            source_file,
+            duration_ms,
+            provider,
+            model,
+            language,
+            text,
+            save_to_history,
+            retention,
+        } = req;
         let mut guard = self.state.lock().unwrap();
         if !text.trim().is_empty() {
             guard.last_transcript = Some(text.trim().to_string());
@@ -286,18 +301,18 @@ mod tests {
 
         for i in 0..23 {
             let res = mgr
-                .record_entry(
-                    Some(dummy_wav),
-                    "wav",
-                    None,
-                    1200,
-                    "cohere-transcribe",
-                    "cohere-transcribe-03-2026",
-                    "pl",
-                    &format!("Wpis #{i}"),
-                    true,
-                    "max_20",
-                )
+                .record_entry(RecordSpeechEntryRequest {
+                    audio_bytes: Some(dummy_wav),
+                    audio_ext: "wav",
+                    source_file: None,
+                    duration_ms: 1200,
+                    provider: "cohere-transcribe",
+                    model: "cohere-transcribe-03-2026",
+                    language: "pl",
+                    text: &format!("Wpis #{i}"),
+                    save_to_history: true,
+                    retention: "max_20",
+                })
                 .unwrap();
             assert!(res.is_some());
         }

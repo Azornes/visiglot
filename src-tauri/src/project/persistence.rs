@@ -349,29 +349,29 @@ pub(crate) fn validate_dubbing_project(document: &DubbingProjectDocument) -> Res
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn push_project_asset(
-    assets: &mut Vec<DubbingProjectAsset>,
-    kind: &str,
+struct ProjectAssetSpec<'a> {
+    kind: &'a str,
     label: String,
-    path: Option<&str>,
+    path: Option<&'a str>,
     required: bool,
     row: Option<usize>,
     profile_id: Option<String>,
     setting_key: Option<String>,
-) {
-    let Some(path) = path.map(str::trim).filter(|path| !path.is_empty()) else {
+}
+
+fn push_project_asset(assets: &mut Vec<DubbingProjectAsset>, spec: ProjectAssetSpec<'_>) {
+    let Some(path) = spec.path.map(str::trim).filter(|path| !path.is_empty()) else {
         return;
     };
     assets.push(DubbingProjectAsset {
-        kind: kind.to_string(),
-        label,
+        kind: spec.kind.to_string(),
+        label: spec.label,
         path: path.to_string(),
         exists: Path::new(path).is_file(),
-        required,
-        row,
-        profile_id,
-        setting_key,
+        required: spec.required,
+        row: spec.row,
+        profile_id: spec.profile_id,
+        setting_key: spec.setting_key,
     });
 }
 
@@ -382,55 +382,65 @@ pub(crate) fn build_dubbing_asset_report(
     let mut assets = Vec::new();
     push_project_asset(
         &mut assets,
-        "subtitle-source",
-        "Subtitle source".to_string(),
-        Some(document.project.source_file.as_str()),
-        false,
-        None,
-        None,
-        None,
+        ProjectAssetSpec {
+            kind: "subtitle-source",
+            label: "Subtitle source".to_string(),
+            path: Some(document.project.source_file.as_str()),
+            required: false,
+            row: None,
+            profile_id: None,
+            setting_key: None,
+        },
     );
     push_project_asset(
         &mut assets,
-        "origin-video",
-        "Source video".to_string(),
-        document.project.origin_video_file.as_deref(),
-        false,
-        None,
-        None,
-        None,
+        ProjectAssetSpec {
+            kind: "origin-video",
+            label: "Source video".to_string(),
+            path: document.project.origin_video_file.as_deref(),
+            required: false,
+            row: None,
+            profile_id: None,
+            setting_key: None,
+        },
     );
 
     for (row, entry) in document.project.entries.iter().enumerate() {
         push_project_asset(
             &mut assets,
-            "audio",
-            format!("Subtitle row {} audio", row + 1),
-            entry.audio_file.as_deref(),
-            true,
-            Some(row),
-            None,
-            None,
+            ProjectAssetSpec {
+                kind: "audio",
+                label: format!("Subtitle row {} audio", row + 1),
+                path: entry.audio_file.as_deref(),
+                required: true,
+                row: Some(row),
+                profile_id: None,
+                setting_key: None,
+            },
         );
         push_project_asset(
             &mut assets,
-            "batch-audio",
-            format!("Subtitle row {} batch source", row + 1),
-            entry.batch_audio_file.as_deref(),
-            false,
-            Some(row),
-            None,
-            None,
+            ProjectAssetSpec {
+                kind: "batch-audio",
+                label: format!("Subtitle row {} batch source", row + 1),
+                path: entry.batch_audio_file.as_deref(),
+                required: false,
+                row: Some(row),
+                profile_id: None,
+                setting_key: None,
+            },
         );
         push_project_asset(
             &mut assets,
-            "row-reference-audio",
-            format!("Subtitle row {} reference audio", row + 1),
-            entry.reference_audio_path.as_deref(),
-            false,
-            Some(row),
-            None,
-            None,
+            ProjectAssetSpec {
+                kind: "row-reference-audio",
+                label: format!("Subtitle row {} reference audio", row + 1),
+                path: entry.reference_audio_path.as_deref(),
+                required: false,
+                row: Some(row),
+                profile_id: None,
+                setting_key: None,
+            },
         );
     }
 
@@ -438,13 +448,15 @@ pub(crate) fn build_dubbing_asset_report(
         for key in PROJECT_ASSET_SETTING_KEYS {
             push_project_asset(
                 &mut assets,
-                "setting-audio",
-                format!("Setting {key}"),
-                settings.get(*key).and_then(Value::as_str),
-                false,
-                None,
-                None,
-                Some((*key).to_string()),
+                ProjectAssetSpec {
+                    kind: "setting-audio",
+                    label: format!("Setting {key}"),
+                    path: settings.get(*key).and_then(Value::as_str),
+                    required: false,
+                    row: None,
+                    profile_id: None,
+                    setting_key: Some((*key).to_string()),
+                },
             );
         }
     }
@@ -461,19 +473,21 @@ pub(crate) fn build_dubbing_asset_report(
                 .and_then(Value::as_str);
             push_project_asset(
                 &mut assets,
-                "voice-sample",
-                format!(
-                    "Voice profile {} sample",
-                    profile
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("unnamed")
-                ),
-                sample,
-                false,
-                None,
-                profile_id,
-                None,
+                ProjectAssetSpec {
+                    kind: "voice-sample",
+                    label: format!(
+                        "Voice profile {} sample",
+                        profile
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unnamed")
+                    ),
+                    path: sample,
+                    required: false,
+                    row: None,
+                    profile_id,
+                    setting_key: None,
+                },
             );
         }
     }

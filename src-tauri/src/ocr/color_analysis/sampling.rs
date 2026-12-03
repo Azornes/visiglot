@@ -1,6 +1,22 @@
 use crate::ocr::trait_def::TextColorProfile;
 use image::GenericImageView;
 
+#[derive(Debug, Clone, Copy)]
+pub struct ImageBoxRegion {
+    pub img_w: u32,
+    pub img_h: u32,
+    pub lx: u32,
+    pub ly: u32,
+    pub lw: u32,
+    pub lh: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct BoxLuminanceContext {
+    pub bg_lum: f32,
+    pub is_dark_bg: bool,
+}
+
 pub(crate) fn rgb_luminance(rgb: (u8, u8, u8)) -> f32 {
     0.299 * (rgb.0 as f32) + 0.587 * (rgb.1 as f32) + 0.114 * (rgb.2 as f32)
 }
@@ -127,18 +143,20 @@ pub fn analyze_image_colors(image_bytes: &[u8]) -> Option<TextColorProfile> {
 }
 
 /// Samples core text color within a given box against background luminance.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn sample_box_text_color(
     img: &image::DynamicImage,
-    img_w: u32,
-    img_h: u32,
-    lx: u32,
-    ly: u32,
-    lw: u32,
-    lh: u32,
-    bg_lum: f32,
-    is_dark_bg: bool,
+    region: ImageBoxRegion,
+    lum_ctx: BoxLuminanceContext,
 ) -> Option<((u8, u8, u8), u32)> {
+    let ImageBoxRegion {
+        img_w,
+        img_h,
+        lx,
+        ly,
+        lw,
+        lh,
+    } = region;
+    let BoxLuminanceContext { bg_lum, is_dark_bg } = lum_ctx;
     let mut candidates: Vec<(u8, u8, u8, f32)> = Vec::new();
     for y in ly..(ly + lh).min(img_h) {
         for x in lx..(lx + lw).min(img_w) {
@@ -195,17 +213,19 @@ pub(super) fn color_dist_rgb(c1: (u8, u8, u8), c2: (u8, u8, u8)) -> i32 {
 
 /// Detects local container background fill (e.g. for pill badges, buttons, tags)
 /// by analyzing dominant color clusters directly within the bounding box interior.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn sample_box_background_color(
     img: &image::DynamicImage,
-    img_w: u32,
-    img_h: u32,
-    lx: u32,
-    ly: u32,
-    lw: u32,
-    lh: u32,
+    region: ImageBoxRegion,
     outer_bg: (u8, u8, u8),
 ) -> (u8, u8, u8) {
+    let ImageBoxRegion {
+        img_w,
+        img_h,
+        lx,
+        ly,
+        lw,
+        lh,
+    } = region;
     if lw == 0 || lh == 0 {
         return outer_bg;
     }
@@ -300,18 +320,20 @@ pub struct MeasuredTypography {
 
 /// Measures physical glyph typography directly from image pixels using Horizontal Projection Profile (HPP).
 /// Detects physical text bands, line counts, cap-height, stroke fill factor (bold), and header scale without guessing.
-#[allow(clippy::too_many_arguments)]
 pub fn measure_block_typography_from_image(
     img: &image::DynamicImage,
-    img_w: u32,
-    img_h: u32,
-    lx: u32,
-    ly: u32,
-    lw: u32,
-    lh: u32,
+    region: ImageBoxRegion,
     bg_lum: f32,
     is_dark_bg: bool,
 ) -> MeasuredTypography {
+    let ImageBoxRegion {
+        img_w,
+        img_h,
+        lx,
+        ly,
+        lw,
+        lh,
+    } = region;
     if lw == 0 || lh == 0 {
         return MeasuredTypography {
             line_count: 1,

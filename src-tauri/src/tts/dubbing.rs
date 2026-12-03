@@ -111,26 +111,26 @@ fn reusable_cached_audio(path: &Path, force_regenerate: bool) -> bool {
     !force_regenerate && fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 256)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn emit_dub_phase(
-    app: &tauri::AppHandle,
-    phase: &str,
-    model: &str,
-    voice: Option<&str>,
-    backend: &str,
-    row: Option<usize>,
-    message: &str,
-    progress: Option<f32>,
-) {
+pub(crate) struct DubPhaseUpdate<'a> {
+    pub phase: &'a str,
+    pub model: &'a str,
+    pub voice: Option<&'a str>,
+    pub backend: &'a str,
+    pub row: Option<usize>,
+    pub message: &'a str,
+    pub progress: Option<f32>,
+}
+
+pub(crate) fn emit_dub_phase(app: &tauri::AppHandle, update: DubPhaseUpdate<'_>) {
     use tauri::Emitter;
     let event = TtsGenerationPhaseEvent {
-        phase: phase.to_string(),
-        model: model.to_string(),
-        voice: voice.map(ToOwned::to_owned),
-        backend: backend.to_string(),
-        row,
-        message: message.to_string(),
-        progress,
+        phase: update.phase.to_string(),
+        model: update.model.to_string(),
+        voice: update.voice.map(ToOwned::to_owned),
+        backend: update.backend.to_string(),
+        row: update.row,
+        message: update.message.to_string(),
+        progress: update.progress,
         vram_info: None,
     };
     if let Err(err) = app.emit("tts-generation-phase", &event) {
@@ -299,13 +299,15 @@ pub(crate) async fn generate_dubbing_for_entry(
     entry.dub_error = None;
     emit_dub_phase(
         app,
-        "starting",
-        &model,
-        Some(&voice),
-        &backend,
-        Some(entry.index),
-        "Preparing synthesis...",
-        Some(0.1),
+        DubPhaseUpdate {
+            phase: "starting",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            row: Some(entry.index),
+            message: "Preparing synthesis...",
+            progress: Some(0.1),
+        },
     );
 
     let out_dir = generated_audio_dir(settings_manager)?;
@@ -329,26 +331,30 @@ pub(crate) async fn generate_dubbing_for_entry(
         }
         emit_dub_phase(
             app,
-            "completed",
-            &model,
-            Some(&voice),
-            &backend,
-            Some(entry.index),
-            "Loaded cached audio",
-            Some(1.0),
+            DubPhaseUpdate {
+                phase: "completed",
+                model: &model,
+                voice: Some(&voice),
+                backend: &backend,
+                row: Some(entry.index),
+                message: "Loaded cached audio",
+                progress: Some(1.0),
+            },
         );
         return Ok(entry);
     }
 
     emit_dub_phase(
         app,
-        "synthesizing",
-        &model,
-        Some(&voice),
-        &backend,
-        Some(entry.index),
-        "Synthesizing audio...",
-        Some(0.4),
+        DubPhaseUpdate {
+            phase: "synthesizing",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            row: Some(entry.index),
+            message: "Synthesizing audio...",
+            progress: Some(0.4),
+        },
     );
 
     let synthesis_opts = TtsSynthesisOptions {
@@ -444,13 +450,15 @@ pub(crate) async fn generate_dubbing_for_entry(
         Err(err) => {
             emit_dub_phase(
                 app,
-                "failed",
-                &model,
-                Some(&voice),
-                &backend,
-                Some(entry.index),
-                &format!("Generation failed: {err}"),
-                None,
+                DubPhaseUpdate {
+                    phase: "failed",
+                    model: &model,
+                    voice: Some(&voice),
+                    backend: &backend,
+                    row: Some(entry.index),
+                    message: &format!("Generation failed: {err}"),
+                    progress: None,
+                },
             );
             return Err(err);
         }
@@ -472,13 +480,15 @@ pub(crate) async fn generate_dubbing_for_entry(
 
     emit_dub_phase(
         app,
-        "postprocessing",
-        &model,
-        Some(&voice),
-        &backend,
-        Some(entry.index),
-        "Encoding and analyzing audio...",
-        Some(0.8),
+        DubPhaseUpdate {
+            phase: "postprocessing",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            row: Some(entry.index),
+            message: "Encoding and analyzing audio...",
+            progress: Some(0.8),
+        },
     );
     convert_pcm_at_sample_rate(audio.bytes, audio.sample_rate, &output_path, PcmFormat::Mp3)
         .map_err(|e| e.to_string())?;
@@ -500,13 +510,15 @@ pub(crate) async fn generate_dubbing_for_entry(
 
     emit_dub_phase(
         app,
-        "completed",
-        &model,
-        Some(&voice),
-        &backend,
-        Some(entry.index),
-        "Generation finished",
-        Some(1.0),
+        DubPhaseUpdate {
+            phase: "completed",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            row: Some(entry.index),
+            message: "Generation finished",
+            progress: Some(1.0),
+        },
     );
     Ok(entry)
 }
@@ -563,13 +575,15 @@ pub(crate) async fn generate_dubbing_batch(
 
     emit_dub_phase(
         app,
-        "synthesizing",
-        &model,
-        Some(&voice),
-        "gemini-tts",
-        None,
-        &format!("Batch synthesizing {} subtitle rows...", entries.len()),
-        Some(0.3),
+        DubPhaseUpdate {
+            phase: "synthesizing",
+            model: &model,
+            voice: Some(&voice),
+            backend: "gemini-tts",
+            row: None,
+            message: &format!("Batch synthesizing {} subtitle rows...", entries.len()),
+            progress: Some(0.3),
+        },
     );
 
     let out_dir = generated_audio_dir(settings_manager)?;
@@ -641,13 +655,15 @@ pub(crate) async fn generate_dubbing_batch(
 
     emit_dub_phase(
         app,
-        "completed",
-        &model,
-        Some(&voice),
-        "gemini-tts",
-        None,
-        "Batch synthesis completed",
-        Some(1.0),
+        DubPhaseUpdate {
+            phase: "completed",
+            model: &model,
+            voice: Some(&voice),
+            backend: "gemini-tts",
+            row: None,
+            message: "Batch synthesis completed",
+            progress: Some(1.0),
+        },
     );
     Ok(updated)
 }

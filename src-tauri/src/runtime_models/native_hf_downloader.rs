@@ -330,18 +330,31 @@ pub(crate) fn parse_next_link_header(link_header: &str) -> Option<String> {
     None
 }
 
-#[allow(clippy::too_many_arguments)]
-fn update_job_progress(
-    jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
-    job_id: &str,
-    backend: &str,
-    configured_reference: &str,
-    repo_id: &str,
+struct JobProgressUpdate<'a> {
+    job_id: &'a str,
+    backend: &'a str,
+    configured_reference: &'a str,
+    repo_id: &'a str,
     downloaded_bytes: u64,
     total_bytes: Option<u64>,
     started_at: Instant,
-    current_file: Option<&str>,
+    current_file: Option<&'a str>,
+}
+
+fn update_job_progress(
+    jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
+    update: JobProgressUpdate<'_>,
 ) {
+    let JobProgressUpdate {
+        job_id,
+        backend,
+        configured_reference,
+        repo_id,
+        downloaded_bytes,
+        total_bytes,
+        started_at,
+        current_file,
+    } = update;
     let elapsed = started_at.elapsed().as_secs_f64().max(0.001);
     let bounded = total_bytes
         .map(|t| downloaded_bytes.min(t))
@@ -561,14 +574,16 @@ async fn stream_http_file_with_progress(
         |evt| {
             update_job_progress(
                 ctx.jobs_map,
-                ctx.job_id,
-                ctx.backend,
-                ctx.configured_reference,
-                ctx.repo_id,
-                ctx.base_offset.saturating_add(evt.downloaded_bytes),
-                known_total_override.or(evt.total_bytes),
-                ctx.started_at,
-                Some(ctx.label),
+                JobProgressUpdate {
+                    job_id: ctx.job_id,
+                    backend: ctx.backend,
+                    configured_reference: ctx.configured_reference,
+                    repo_id: ctx.repo_id,
+                    downloaded_bytes: ctx.base_offset.saturating_add(evt.downloaded_bytes),
+                    total_bytes: known_total_override.or(evt.total_bytes),
+                    started_at: ctx.started_at,
+                    current_file: Some(ctx.label),
+                },
             );
         },
     )
@@ -619,14 +634,16 @@ async fn run_gguf_file_download(
     let url = hf_resolve_url(&spec.repo_id, &spec.repo_file_path);
     update_job_progress(
         jobs_map,
-        job_id,
-        backend,
-        configured_reference,
-        &spec.repo_id,
-        0,
-        None,
-        started_at,
-        Some(&spec.local_filename),
+        JobProgressUpdate {
+            job_id,
+            backend,
+            configured_reference,
+            repo_id: &spec.repo_id,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            started_at,
+            current_file: Some(&spec.local_filename),
+        },
     );
 
     let ctx = StreamDownloadContext {
@@ -670,14 +687,16 @@ async fn run_hf_snapshot_download(
 
     update_job_progress(
         jobs_map,
-        job_id,
-        backend,
-        configured_reference,
-        repo_id,
-        0,
-        None,
-        started_at,
-        Some("Fetching file list..."),
+        JobProgressUpdate {
+            job_id,
+            backend,
+            configured_reference,
+            repo_id,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            started_at,
+            current_file: Some("Fetching file list..."),
+        },
     );
 
     let (revision, files) = fetch_repo_revision_and_files(clients.primary(), repo_id, cancel).await?;
@@ -721,14 +740,16 @@ async fn run_hf_snapshot_download(
                 downloaded_total = downloaded_total.saturating_add(existing_len);
                 update_job_progress(
                     jobs_map,
-                    job_id,
-                    backend,
-                    configured_reference,
-                    repo_id,
-                    downloaded_total,
-                    total_bytes,
-                    started_at,
-                    Some(&file.rel_path),
+                    JobProgressUpdate {
+                        job_id,
+                        backend,
+                        configured_reference,
+                        repo_id,
+                        downloaded_bytes: downloaded_total,
+                        total_bytes,
+                        started_at,
+                        current_file: Some(&file.rel_path),
+                    },
                 );
                 continue;
             }
