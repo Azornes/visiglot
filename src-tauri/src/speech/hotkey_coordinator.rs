@@ -465,7 +465,7 @@ impl DictationHotkeyManager {
                             Ok(id) => {
                                 active_id = Some(id);
                                 registered_flag.store(true, Ordering::Release);
-                                log::info!("[DictationHotkey] Registered handy-keys: {hk_str}");
+                                log::debug!("[DictationHotkey] Registered handy-keys: {hk_str}");
                             }
                             Err(e) => {
                                 log::warn!(

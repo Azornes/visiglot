@@ -13,6 +13,12 @@
         try {
           debugPerfConsole = localStorage.getItem('visiglot_debug_perf') === '1';
         } catch {}
+        const isSecondaryWindow = /(?:^|[?&])window=/.test(window.location.search);
+        function shouldForwardPerfToBackend(stage) {
+          if (debugPerfConsole) return true;
+          if (stage.includes('ERROR') || stage.includes('RETRY')) return true;
+          return !isSecondaryWindow && stage === 'APP_COMPONENT_MOUNTED';
+        }
         function logStage(stage, detail) {
           const ms = Math.round(performance.now() - start);
           const msg = `[UI-Perf +${ms}ms] [${stage}] ${detail || ''}`;
@@ -20,10 +26,13 @@
           if (debugPerfConsole) {
             console.log(msg);
           }
+          if (!shouldForwardPerfToBackend(stage)) {
+            return;
+          }
           try {
             if (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) {
               window.__TAURI_INTERNALS__.invoke('log_client_message', {
-                level: 'info',
+                level: stage.includes('ERROR') ? 'error' : 'info',
                 source: 'Perf',
                 message: `+${ms}ms [${stage}] ${detail || ''}`
               }).catch(() => {});
@@ -43,6 +52,9 @@
 
         window.addEventListener('load', () => {
           logStage('WINDOW_LOAD', 'window.load fired');
+          if (!debugPerfConsole) {
+            return;
+          }
           try {
             const resources = performance.getEntriesByType('resource');
             for (const r of resources) {

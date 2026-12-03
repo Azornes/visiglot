@@ -287,6 +287,24 @@ pub fn cleanup_before_exit(app: &tauri::AppHandle) {
     }
 }
 
+fn parse_log_level(raw: &str) -> log::LevelFilter {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "trace" => log::LevelFilter::Trace,
+        "debug" => log::LevelFilter::Debug,
+        "warn" => log::LevelFilter::Warn,
+        "error" => log::LevelFilter::Error,
+        "off" => log::LevelFilter::Off,
+        _ => log::LevelFilter::Info,
+    }
+}
+
+fn default_log_level() -> log::LevelFilter {
+    std::env::var("VISIGLOT_LOG")
+        .or_else(|_| std::env::var("RUST_LOG"))
+        .map(|v| parse_log_level(&v))
+        .unwrap_or(log::LevelFilter::Info)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if std::env::args().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
@@ -299,7 +317,11 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_log::Builder::default().build())
+        .plugin(
+            tauri_plugin_log::Builder::default()
+                .level(default_log_level())
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -363,17 +385,17 @@ pub fn run() {
         )
         .setup(|app| {
             let t_setup = std::time::Instant::now();
-            log::info!("[Startup::Setup] Entered setup handler (+0ms)");
+            log::debug!("[Startup::Setup] Entered setup handler (+0ms)");
 
             let app_data_dir = app
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("visiglot"));
-            log::info!("[Startup::Setup] App data dir resolved (+{:?}): {:?}", t_setup.elapsed(), app_data_dir);
+            log::debug!("[Startup::Setup] App data dir resolved (+{:?}): {:?}", t_setup.elapsed(), app_data_dir);
 
             let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
-            log::info!("[Startup::Setup] SettingsManager initialized (+{:?})", t_setup.elapsed());
+            log::debug!("[Startup::Setup] SettingsManager initialized (+{:?})", t_setup.elapsed());
 
             let recordings_manager =
                 Arc::new(speech::recordings_history::SpeechRecordingsManager::new(&app_data_dir));
@@ -383,7 +405,7 @@ pub fn run() {
 
             // Restore saved window state (position, size, maximized)
             if let Some(window) = app.get_webview_window("main") {
-                log::info!("[Startup::Setup] Main window handle obtained (+{:?})", t_setup.elapsed());
+                log::debug!("[Startup::Setup] Main window handle obtained (+{:?})", t_setup.elapsed());
                 if let Some(icon) = app.default_window_icon() {
                     let _ = window.set_icon(icon.clone());
                 }
@@ -443,7 +465,7 @@ pub fn run() {
                     let _ = window.set_focus();
                 }
 
-                log::info!("[Startup::Setup] Main window geometry restored (+{:?})", t_setup.elapsed());
+                log::debug!("[Startup::Setup] Main window geometry restored (+{:?})", t_setup.elapsed());
             }
 
             let settings = settings_manager.get();
@@ -491,13 +513,13 @@ pub fn run() {
             app.manage(dictation_hotkey_manager);
 
             update_global_shortcuts(app.handle(), &settings);
-            log::info!("[Startup::Setup] Shortcuts configured (+{:?})", t_setup.elapsed());
+            log::debug!("[Startup::Setup] Shortcuts configured (+{:?})", t_setup.elapsed());
 
             // Start background Clipboard Watcher
             let clipboard_watcher = Arc::new(clipboard_watcher::ClipboardWatcher::new());
             clipboard_watcher.start(app.handle().clone(), settings_manager.clone());
             app.manage(clipboard_watcher);
-            log::info!("[Startup::Setup] ClipboardWatcher started (+{:?})", t_setup.elapsed());
+            log::debug!("[Startup::Setup] ClipboardWatcher started (+{:?})", t_setup.elapsed());
 
             // Initialize Game Text Hooker Service
             let hooker_service = Arc::new(commands::hooker_commands::TextHookerService::new());
@@ -553,16 +575,16 @@ pub fn run() {
                     .ok();
             }
 
-            log::info!("[Startup::Setup] All backend setup completed in +{:?}. Main UI loop starting...", t_setup.elapsed());
+            log::info!("[Startup] Backend initialized in {:?}", t_setup.elapsed());
             Ok(())
         })
         .on_page_load(|window, payload| {
             match payload.event() {
                 tauri::webview::PageLoadEvent::Started => {
-                    log::info!("[Startup::Webview] Window '{}' started page load: {:?}", window.label(), payload.url());
+                    log::debug!("[Startup::Webview] Window '{}' started page load: {:?}", window.label(), payload.url());
                 }
                 tauri::webview::PageLoadEvent::Finished => {
-                    log::info!("[Startup::Webview] Window '{}' finished page load: {:?}", window.label(), payload.url());
+                    log::debug!("[Startup::Webview] Window '{}' finished page load: {:?}", window.label(), payload.url());
                     if window.label() == "main" {
                         let launched_minimized = std::env::args().any(|a| a == "--minimized");
                         let start_minimized = window
@@ -720,7 +742,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             match event {
                 tauri::WindowEvent::Focused(f) => {
-                    log::info!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
+                    log::debug!("[Startup::Window] Window '{}' focused: {}", window.label(), f);
                 }
                 tauri::WindowEvent::CloseRequested { api, .. }
                     if window.label() == "main" => {
@@ -729,17 +751,17 @@ pub fn run() {
                                 .try_state::<Arc<SettingsManager>>()
                                 .is_some_and(|sm| sm.get().ui.minimize_to_tray);
                         if minimize_to_tray {
-                            log::info!("[Startup::Window] Main window minimize-to-tray triggered; hiding instead of exiting.");
+                            log::debug!("[Startup::Window] Main window minimize-to-tray triggered; hiding instead of exiting.");
                             api.prevent_close();
                             let _ = window.hide();
                         } else {
-                            log::info!("[Startup::Window] Window 'main' closing cleanly.");
+                            log::debug!("[Startup::Window] Window 'main' closing cleanly.");
                             cleanup_before_exit(window.app_handle());
                             window.app_handle().exit(0);
                         }
                     }
                 tauri::WindowEvent::Destroyed => {
-                    log::info!("[Startup::Window] Window '{}' destroyed", window.label());
+                    log::debug!("[Startup::Window] Window '{}' destroyed", window.label());
                     if window.label() == "main" {
                         cleanup_before_exit(window.app_handle());
                         window.app_handle().exit(0);
@@ -761,7 +783,7 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
         if let Err(e) = global_shortcut.register(shortcut) {
             log::warn!("[Shortcut] Failed to register global shortcut '{}': {}", settings.ui.global_hotkey, e);
         } else {
-            log::info!("[Shortcut] Registered global shortcut: {}", settings.ui.global_hotkey);
+            log::debug!("[Shortcut] Registered global shortcut: {}", settings.ui.global_hotkey);
         }
     } else if let Ok(fallback) = "Control+Alt+Q".parse::<Shortcut>() {
         let _ = global_shortcut.register(fallback);
@@ -772,7 +794,7 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
         if let Err(e) = global_shortcut.register(sel_shortcut) {
             log::warn!("[Shortcut] Failed to register selection shortcut '{}': {}", settings.ui.selection_hotkey, e);
         } else {
-            log::info!("[Shortcut] Registered selection translate shortcut: {}", settings.ui.selection_hotkey);
+            log::debug!("[Shortcut] Registered selection translate shortcut: {}", settings.ui.selection_hotkey);
         }
     } else if let Ok(fallback) = "Control+Alt+T".parse::<Shortcut>() {
         let _ = global_shortcut.register(fallback);
@@ -783,7 +805,7 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
         if let Err(e) = global_shortcut.register(rep_shortcut) {
             log::warn!("[Shortcut] Failed to register replace shortcut '{}': {}", settings.ui.replace_hotkey, e);
         } else {
-            log::info!("[Shortcut] Registered selection replace shortcut: {}", settings.ui.replace_hotkey);
+            log::debug!("[Shortcut] Registered selection replace shortcut: {}", settings.ui.replace_hotkey);
         }
     } else if let Ok(fallback) = "Control+Alt+R".parse::<Shortcut>() {
         let _ = global_shortcut.register(fallback);
@@ -801,7 +823,7 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
             if let Err(e) = global_shortcut.register(dict_shortcut) {
                 log::warn!("[Shortcut] Failed to register fallback dictation shortcut '{}': {}", settings.ui.dictation_hotkey, e);
             } else {
-                log::info!("[Shortcut] Registered fallback dictation shortcut: {}", settings.ui.dictation_hotkey);
+                log::debug!("[Shortcut] Registered fallback dictation shortcut: {}", settings.ui.dictation_hotkey);
             }
         } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
             let _ = global_shortcut.register(fallback);
@@ -814,7 +836,7 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
             if let Err(e) = global_shortcut.register(repaste_sc) {
                 log::warn!("[Shortcut] Failed to register repaste shortcut '{}': {}", settings.ui.repaste_last_hotkey, e);
             } else {
-                log::info!("[Shortcut] Registered repaste last transcript shortcut: {}", settings.ui.repaste_last_hotkey);
+                log::debug!("[Shortcut] Registered repaste last transcript shortcut: {}", settings.ui.repaste_last_hotkey);
             }
         }
 }
@@ -843,5 +865,16 @@ mod shortcut_tests {
         assert!("Control+Alt+Equal".parse::<Shortcut>().is_ok());
         assert!("Control+Alt+Home".parse::<Shortcut>().is_ok());
         assert!("Control+Alt+PageUp".parse::<Shortcut>().is_ok());
+    }
+
+    #[test]
+    fn parse_log_level_handles_known_values_and_defaults_to_info() {
+        assert_eq!(parse_log_level("debug"), log::LevelFilter::Debug);
+        assert_eq!(parse_log_level(" TRACE "), log::LevelFilter::Trace);
+        assert_eq!(parse_log_level("warn"), log::LevelFilter::Warn);
+        assert_eq!(parse_log_level("error"), log::LevelFilter::Error);
+        assert_eq!(parse_log_level("off"), log::LevelFilter::Off);
+        assert_eq!(parse_log_level(""), log::LevelFilter::Info);
+        assert_eq!(parse_log_level("unknown"), log::LevelFilter::Info);
     }
 }

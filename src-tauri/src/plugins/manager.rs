@@ -208,7 +208,7 @@ impl NativePluginManager {
                     return false;
                 }
 
-                log::info!(
+                log::debug!(
                     "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}, TTS: {}) z {}",
                     id, name, has_ocr, has_translator, has_speech, has_text_hook, has_tts, path.display()
                 );
@@ -246,9 +246,11 @@ impl NativePluginManager {
     }
 
     fn load_plugins_from_disk(&self, skip_dll_names: &HashSet<String>) -> Vec<NativePluginInfo> {
+        let started = std::time::Instant::now();
         let search_dirs = Self::get_plugin_directories();
         let existing_snapshot: HashMap<String, LoadedPlugin> =
             self.plugins.read().unwrap().clone();
+        let previous_count = existing_snapshot.len();
         let mut loaded = existing_snapshot;
 
         for dir in search_dirs {
@@ -281,6 +283,16 @@ impl NativePluginManager {
                     Self::try_load_dll_into_map(&path, &mut loaded);
                 }
             }
+        }
+
+        let newly_loaded = loaded.len().saturating_sub(previous_count);
+        if newly_loaded > 0 {
+            log::info!(
+                "[Plugins] Załadowano {} nowych wtyczek natywnych (łącznie aktywnych: {}) w {:?}",
+                newly_loaded,
+                loaded.len(),
+                started.elapsed()
+            );
         }
 
         let mut lock = self.plugins.write().unwrap();
