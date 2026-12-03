@@ -79,7 +79,7 @@ impl ClipboardWatcher {
                 };
                 use windows::core::w;
 
-                log::info!("[ClipboardWatcher] Starting Windows event-driven clipboard listener...");
+                log::debug!("[ClipboardWatcher] Starting Windows event-driven clipboard listener...");
 
                 let class_name = w!("VisiglotClipboardWatcherClass");
 
@@ -136,7 +136,7 @@ impl ClipboardWatcher {
                         return;
                     }
 
-                    log::info!(
+                    log::debug!(
                         "[ClipboardWatcher] Event-driven clipboard listener registered successfully (HWND: {:?}). Zero polling active.",
                         hwnd.0
                     );
@@ -144,7 +144,7 @@ impl ClipboardWatcher {
                     let mut msg = MSG::default();
                     while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                         if msg.message == WM_USER_STOP {
-                            log::info!("[ClipboardWatcher] Received stop signal, terminating message loop.");
+                            log::debug!("[ClipboardWatcher] Received stop signal, terminating message loop.");
                             break;
                         }
 
