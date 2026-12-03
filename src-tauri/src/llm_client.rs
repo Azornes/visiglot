@@ -2,8 +2,9 @@ use serde::de::DeserializeOwned;
 use std::time::Duration;
 
 pub use ocr_translator_sdk::protocols::{
-    build_openai_endpoint, extract_chat_completion_content, format_bearer_header,
-    normalize_model_name, normalize_openai_base_url, DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MODEL,
+    build_chat_completion_payload_with_options, build_openai_endpoint,
+    extract_chat_completion_content, format_bearer_header, normalize_model_name,
+    normalize_openai_base_url, DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MODEL,
 };
 
 #[derive(Debug)]
@@ -14,6 +15,22 @@ pub(crate) enum HttpJsonError {
         body: String,
     },
     JsonParse(reqwest::Error),
+}
+
+impl HttpJsonError {
+    pub(crate) fn format_with_prefix(&self, prefix: &str) -> String {
+        match self {
+            Self::Request(error) | Self::JsonParse(error) => error.to_string(),
+            Self::HttpStatus { status, body } => format!("{prefix} {status}: {body}"),
+        }
+    }
+
+    pub(crate) fn source_error(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Request(error) | Self::JsonParse(error) => Some(error),
+            Self::HttpStatus { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,19 +166,13 @@ pub fn build_chat_completion_payload(
     temperature: f32,
     max_tokens: u32,
 ) -> (String, serde_json::Value) {
-    let target_model = normalize_model_name(model);
-    let mut messages = Vec::with_capacity(2);
-    if let Some(sys) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
-        messages.push(serde_json::json!({ "role": "system", "content": sys }));
-    }
-    messages.push(serde_json::json!({ "role": "user", "content": user_prompt }));
-    let payload = serde_json::json!({
-        "model": target_model,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    });
-    (target_model, payload)
+    build_chat_completion_payload_with_options(
+        model,
+        system_prompt,
+        user_prompt,
+        f64::from(temperature),
+        Some(max_tokens),
+    )
 }
 
 /// Sends a POST request to an OpenAI-compatible `/chat/completions` endpoint.
@@ -278,10 +289,15 @@ mod tests {
 
     #[test]
     fn maps_shared_http_json_status_error_to_openai_http_error() {
-        let converted = OpenAiHttpError::from(HttpJsonError::HttpStatus {
+        let http_err = HttpJsonError::HttpStatus {
             status: reqwest::StatusCode::TOO_MANY_REQUESTS,
             body: "rate limit".to_string(),
-        });
+        };
+        assert_eq!(
+            http_err.format_with_prefix("LLM API"),
+            "LLM API 429 Too Many Requests: rate limit"
+        );
+        let converted = OpenAiHttpError::from(http_err);
         assert_eq!(
             converted,
             OpenAiHttpError::HttpStatus {
