@@ -82,12 +82,11 @@ export function useSubtitleTranslation({
     });
   };
 
-  const requestChunkTranslation = async (
-    chunk: SubtitleEntry[]
-  ): Promise<
+  type ChunkRequestResult =
     | { ok: true; translations: string[] }
-    | { ok: false; rawResponse: string; errorMessage: string; mismatchedCount?: number }
-  > => {
+    | { ok: false; rawResponse: string; errorMessage: string; mismatchedCount?: number };
+
+  const requestChunkTranslation = async (chunk: SubtitleEntry[]): Promise<ChunkRequestResult> => {
     setActiveTranslatingIndices(chunk.map((e) => e.index));
     try {
       const res = await api.translateSubtitleChunk(
@@ -124,10 +123,46 @@ export function useSubtitleTranslation({
     }
   };
 
-  const translateSingleChunk = async (chunk: SubtitleEntry[]): Promise<boolean> => {
+  const processProjectChunk = async (
+    chunk: SubtitleEntry[],
+    options?: {
+      targetProject?: SubtitleProject;
+      markEmptyAsTranslated?: boolean;
+      awaitProgressSave?: boolean;
+    }
+  ): Promise<
+    | { ok: true; updatedProject: SubtitleProject | null }
+    | ({ ok: false } & Extract<ChunkRequestResult, { ok: false }>)
+  > => {
     const result = await requestChunkTranslation(chunk);
+    if (!result.ok) {
+      return result;
+    }
+    if (options?.targetProject) {
+      const updatedProject: SubtitleProject = {
+        ...options.targetProject,
+        entries: mergeSubtitleChunkTranslations(
+          options.targetProject.entries,
+          chunk,
+          result.translations,
+          { markEmptyAsTranslated: options.markEmptyAsTranslated }
+        ),
+      };
+      if (options.awaitProgressSave) {
+        await api.saveProgress(updatedProject);
+      } else {
+        api.saveProgress(updatedProject);
+      }
+      setProject(updatedProject);
+      return { ok: true, updatedProject };
+    }
+    applyChunkTranslations(chunk, result.translations);
+    return { ok: true, updatedProject: null };
+  };
+
+  const translateSingleChunk = async (chunk: SubtitleEntry[]): Promise<boolean> => {
+    const result = await processProjectChunk(chunk);
     if (result.ok) {
-      applyChunkTranslations(chunk, result.translations);
       return true;
     }
     openManualInput({
@@ -302,7 +337,11 @@ export function useSubtitleTranslation({
           })
         );
 
-        const chunkResult = await requestChunkTranslation(chunk);
+        const chunkResult = await processProjectChunk(chunk, {
+          targetProject: currentProject,
+          markEmptyAsTranslated: true,
+          awaitProgressSave: true,
+        });
         if (!chunkResult.ok) {
           if (typeof chunkResult.mismatchedCount === 'number') {
             logger.warn(
@@ -329,18 +368,9 @@ export function useSubtitleTranslation({
           break;
         }
 
-        currentProject = {
-          ...currentProject,
-          entries: mergeSubtitleChunkTranslations(
-            currentProject.entries,
-            chunk,
-            chunkResult.translations,
-            { markEmptyAsTranslated: true }
-          ),
-        };
-
-        await api.saveProgress(currentProject);
-        setProject(currentProject);
+        if (chunkResult.updatedProject) {
+          currentProject = chunkResult.updatedProject;
+        }
 
         const newlyTranslated = currentProject.entries.filter((e) => e.is_translated).length;
         const newPct = totalLines > 0 ? Math.round((newlyTranslated / totalLines) * 100) : 0;

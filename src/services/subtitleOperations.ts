@@ -1,4 +1,4 @@
-import type { SubtitleEntry, QueueItem } from '../types';
+import type { SubtitleEntry, SubtitleTrackInfo, QueueItem } from '../types';
 import subtitlePrompts from '../../subtitle_prompts.json' with { type: 'json' };
 import { normalizeLanguageCode, SUPPORTED_APP_LANGUAGES } from '../utils/languages.ts';
 import { formatSubtitleTimestampMs } from './dubbingQualityReview.ts';
@@ -691,6 +691,42 @@ export function insertSubtitleRow(
 export function isGraphicSubtitleCodec(codecName: string | undefined | null): boolean {
   const lower = (codecName || '').toLowerCase();
   return lower.includes('pgs') || lower.includes('dvd') || lower.includes('vob');
+}
+
+/**
+ * Returns the single text-based track when a video contains exactly one auto-extractable subtitle track.
+ */
+export function findSingleAutoExtractableTrack(
+  tracks: readonly SubtitleTrackInfo[]
+): SubtitleTrackInfo | null {
+  if (tracks.length !== 1) return null;
+  return isGraphicSubtitleCodec(tracks[0].codec_name) ? null : tracks[0];
+}
+
+/**
+ * Automatically extracts the subtitle file when a video has a single non-graphic subtitle track.
+ */
+export async function tryAutoExtractSingleVideoTrack(
+  filePath: string,
+  tracks: readonly SubtitleTrackInfo[],
+  extractSubtitles: (
+    videoPath: string,
+    trackIndex: number,
+    outputFormat: undefined,
+    codecName: string
+  ) => Promise<string>,
+  onBeforeExtract?: (track: SubtitleTrackInfo) => void
+): Promise<{ track: SubtitleTrackInfo; extractedPath: string } | null> {
+  const track = findSingleAutoExtractableTrack(tracks);
+  if (!track) return null;
+  onBeforeExtract?.(track);
+  const extractedPath = await extractSubtitles(
+    filePath,
+    track.track_index,
+    undefined,
+    track.codec_name
+  );
+  return { track, extractedPath };
 }
 
 /**

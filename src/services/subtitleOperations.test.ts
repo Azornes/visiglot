@@ -17,6 +17,8 @@ import {
   resolveSuggestedExportPath,
   alignSubtitleSequences,
   isGraphicSubtitleCodec,
+  findSingleAutoExtractableTrack,
+  tryAutoExtractSingleVideoTrack,
   normalizeSecondaryScalePercent,
   normalizeSecondaryAlphaPercent,
   mergeSubtitleChunkTranslations,
@@ -486,6 +488,47 @@ test('mergeSubtitleChunkTranslations merges chunk outputs and honors markEmptyAs
     markEmptyAsTranslated: true,
   });
   assert.equal(queued[3].is_translated, true);
+});
+
+test('findSingleAutoExtractableTrack and tryAutoExtractSingleVideoTrack handle single text vs graphic/multi tracks', async () => {
+  const textTrack = {
+    track_index: 2,
+    codec_name: 'subrip',
+    language: 'eng',
+    display_name: 'English',
+  };
+  const pgsTrack = {
+    track_index: 3,
+    codec_name: 'hdmv_pgs_subtitle',
+    language: 'jpn',
+    display_name: 'PGS',
+  };
+
+  assert.equal(findSingleAutoExtractableTrack([]), null);
+  assert.equal(findSingleAutoExtractableTrack([pgsTrack]), null);
+  assert.equal(findSingleAutoExtractableTrack([textTrack, pgsTrack]), null);
+  assert.equal(findSingleAutoExtractableTrack([textTrack]), textTrack);
+
+  let calledWith: unknown[] | null = null;
+  const extracted = await tryAutoExtractSingleVideoTrack(
+    'video.mkv',
+    [textTrack],
+    async (...args) => {
+      calledWith = args;
+      return 'out.srt';
+    }
+  );
+  assert.deepEqual(calledWith, ['video.mkv', 2, undefined, 'subrip']);
+  assert.deepEqual(extracted, { track: textTrack, extractedPath: 'out.srt' });
+
+  const skipped = await tryAutoExtractSingleVideoTrack(
+    'video.mkv',
+    [pgsTrack],
+    async () => {
+      throw new Error('should not extract graphic track automatically');
+    }
+  );
+  assert.equal(skipped, null);
 });
 
 
