@@ -99,14 +99,70 @@ pub fn resolve_sdk_path() -> Option<PathBuf> {
     None
 }
 
+fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let raw = path.to_string_lossy();
+        if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = raw.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
 fn resolve_abs_dir(dir: &Path) -> PathBuf {
-    fs::canonicalize(dir).unwrap_or_else(|_| {
+    let resolved = fs::canonicalize(dir).unwrap_or_else(|_| {
         if dir.is_relative() {
             std::env::current_dir().unwrap_or_default().join(dir)
         } else {
             dir.to_path_buf()
         }
-    })
+    });
+    strip_windows_verbatim_prefix(resolved)
+}
+
+fn summarize_cargo_stderr(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let tail: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .rev()
+        .take(8)
+        .collect();
+    tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
+}
+
+fn run_cargo_release_build(project_dir: &Path, cache_dir: &Path) -> Result<(), String> {
+    let clean_project_dir = strip_windows_verbatim_prefix(project_dir.to_path_buf());
+    let clean_cache_dir = strip_windows_verbatim_prefix(cache_dir.to_path_buf());
+
+    let output = Command::new("cargo")
+        .args(["build", "--release"])
+        .current_dir(&clean_project_dir)
+        .env("CARGO_TARGET_DIR", &clean_cache_dir)
+        // Gdy aplikacja działa pod `cargo run` (`tauri dev`), usuwamy zmienne bieżącego crate'a rodzica
+        .env_remove("CARGO_MANIFEST_DIR")
+        .env_remove("CARGO_PKG_NAME")
+        .env_remove("CARGO_PKG_VERSION")
+        .env_remove("CARGO_CRATE_NAME")
+        .env_remove("CARGO_BIN_NAME")
+        .output()
+        .map_err(|e| format!("Uruchomienie cargo nie powiodło się: {e}"))?;
+
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let detail = summarize_cargo_stderr(&output.stderr);
+    if detail.is_empty() {
+        Err(format!("kod {:?}", output.status.code()))
+    } else {
+        Err(format!("kod {:?}: {}", output.status.code(), detail))
+    }
 }
 
 /// Szybko wyznacza nazwy plików `.dll` wymagających rekompilacji względem źródeł (bez uruchamiania `cargo`).
@@ -205,14 +261,8 @@ pub fn auto_compile_plugins_with_callback(
                 if needs_recompile(&item_path, &target_dll) {
                     log::info!("Wykryto zmiany w kodzie wtyczki '{}'. Kompilowanie...", folder_name);
 
-                    let status = Command::new("cargo")
-                        .args(["build", "--release"])
-                        .current_dir(&item_path)
-                        .env("CARGO_TARGET_DIR", &abs_cache_dir)
-                        .status();
-
-                    match status {
-                        Ok(s) if s.success() => {
+                    match run_cargo_release_build(&item_path, &abs_cache_dir) {
+                        Ok(()) => {
                             let compiled_dll = abs_cache_dir.join("release").join(&dll_name);
                             if compiled_dll.exists() {
                                 if let Err(e) = fs::copy(&compiled_dll, &target_dll) {
@@ -229,8 +279,7 @@ pub fn auto_compile_plugins_with_callback(
                                 }
                             }
                         }
-                        Ok(s) => log::error!("Błąd kompilacji wtyczki '{}': kod {:?}", folder_name, s.code()),
-                        Err(e) => log::error!("Nie udało się uruchomić cargo build dla '{}': {}", folder_name, e),
+                        Err(err) => log::error!("Błąd kompilacji wtyczki '{}': {}", folder_name, err),
                     }
                 }
             }
@@ -278,10 +327,8 @@ fn compile_single_rs_file(
     fs::create_dir_all(&gen_src).map_err(|e| e.to_string())?;
 
     // Formatowanie ścieżki SDK z ukośnikami dla Cargo.toml (działa na Windows)
-    let raw_sdk_str = sdk_path.to_string_lossy().replace('\\', "/");
-    let sdk_path_str = raw_sdk_str
-        .strip_prefix("//?/")
-        .unwrap_or(&raw_sdk_str);
+    let clean_sdk = strip_windows_verbatim_prefix(sdk_path.to_path_buf());
+    let sdk_path_str = clean_sdk.to_string_lossy().replace('\\', "/");
 
     let cargo_toml_content = format!(
         r#"[package]
@@ -305,16 +352,8 @@ serde_json = "1.0"
     fs::write(gen_dir.join("Cargo.toml"), cargo_toml_content).map_err(|e| e.to_string())?;
     fs::copy(rs_file, gen_src.join("lib.rs")).map_err(|e| e.to_string())?;
 
-    let status = Command::new("cargo")
-        .args(["build", "--release"])
-        .current_dir(&gen_dir)
-        .env("CARGO_TARGET_DIR", cache_dir)
-        .status()
-        .map_err(|e| format!("Uruchomienie cargo nie powiodło się: {}", e))?;
-
-    if !status.success() {
-        return Err(format!("cargo build zakończył się błędem: {:?}", status.code()));
-    }
+    run_cargo_release_build(&gen_dir, cache_dir)
+        .map_err(|err| format!("cargo build zakończył się błędem: {err}"))?;
 
     let dll_name = format!("{}.dll", plugin_name.replace('-', "_"));
     let compiled_dll = cache_dir.join("release").join(&dll_name);
@@ -331,5 +370,38 @@ serde_json = "1.0"
         Ok(())
     } else {
         Err(format!("Nie znaleziono wyjściowego pliku {}", source_dll.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_windows_verbatim_prefix_normalizes_drive_paths() {
+        let regular = PathBuf::from(r"D:\Programowanie\Visiglot\plugins_cache");
+        assert_eq!(strip_windows_verbatim_prefix(regular.clone()), regular);
+
+        #[cfg(windows)]
+        {
+            let verbatim = PathBuf::from(r"\\?\D:\Programowanie\Visiglot\plugins_cache");
+            assert_eq!(strip_windows_verbatim_prefix(verbatim), regular);
+
+            let unc = PathBuf::from(r"\\?\UNC\server\share\plugins_cache");
+            assert_eq!(
+                strip_windows_verbatim_prefix(unc),
+                PathBuf::from(r"\\server\share\plugins_cache")
+            );
+        }
+    }
+
+    #[test]
+    fn summarize_cargo_stderr_keeps_tail_errors() {
+        let stderr = b"  line 1 \n\n  error[E0425]: cannot find value `x`\n  error: could not compile `pocket_tts` \n";
+        let summary = summarize_cargo_stderr(stderr);
+        assert_eq!(
+            summary,
+            "line 1 | error[E0425]: cannot find value `x` | error: could not compile `pocket_tts`"
+        );
     }
 }
