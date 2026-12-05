@@ -1123,7 +1123,10 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
           {activeSubTab === 'export' && (
             <div className="bg-[var(--panel)] border border-[var(--border)] rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <label className="inline-flex items-center gap-1 cursor-pointer">
+                <label
+                  className="inline-flex items-center gap-1 cursor-pointer"
+                  title={t('subtitles.dubbingSmartPlacementTooltip')}
+                >
                   <input
                     type="checkbox"
                     checked={smartPlacement}
@@ -1132,7 +1135,10 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                   />
                   <span>{t('subtitles.dubbingSmartPlacement')}</span>
                 </label>
-                <label className="inline-flex items-center gap-1 cursor-pointer">
+                <label
+                  className="inline-flex items-center gap-1 cursor-pointer"
+                  title={t('subtitles.dubbingTargetLufsTooltip')}
+                >
                   <input
                     type="checkbox"
                     checked={normalizeLoudness}
@@ -1150,8 +1156,12 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                   onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
                   className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
                   aria-label={t('subtitles.dubbingTargetLufsAria')}
+                  title={t('subtitles.dubbingTargetLufsTooltip')}
                 />
-                <label className="inline-flex items-center gap-1 cursor-pointer">
+                <label
+                  className="inline-flex items-center gap-1 cursor-pointer"
+                  title={t('subtitles.dubbingNormalizePerClipTooltip')}
+                >
                   <input
                     type="checkbox"
                     checked={normalizePerClip}
@@ -1160,7 +1170,12 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                   />
                   <span>{t('subtitles.dubbingNormalizePerClip')}</span>
                 </label>
-                <span className="text-[var(--fg-dim)]">fade {clipFadeMs}ms:</span>
+                <span
+                  className="text-[var(--fg-dim)] cursor-help"
+                  title={t('subtitles.dubbingClipFadeTooltip')}
+                >
+                  fade {clipFadeMs}ms:
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -1168,8 +1183,14 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                   value={clipFadeMs}
                   onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
                   className="form-input w-12 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                  title={t('subtitles.dubbingClipFadeTooltip')}
                 />
-                <span className="text-[var(--fg-dim)]">max speed:</span>
+                <span
+                  className="text-[var(--fg-dim)] cursor-help"
+                  title={t('subtitles.dubbingMaxSpeedTooltip')}
+                >
+                  max speed:
+                </span>
                 <input
                   type="number"
                   min={1}
@@ -1178,11 +1199,13 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                   value={maxSpeedup}
                   onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
                   className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                  title={t('subtitles.dubbingMaxSpeedTooltip')}
                 />
                 <select
                   value={audioMixMode}
                   onChange={(e) => setAudioMixMode(e.target.value as 'duck' | 'mix' | 'replace')}
                   className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5"
+                  title={t('subtitles.dubbingMixModeTooltip')}
                 >
                   <option value="duck">{t('subtitles.dubbingMixDuck')}</option>
                   <option value="mix">{t('subtitles.dubbingMixOverlay')}</option>
