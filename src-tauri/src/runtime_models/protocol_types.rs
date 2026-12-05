@@ -96,6 +96,8 @@ pub struct WhisperVerifyRequest {
     pub whisper_initial_prompt: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_release_models: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_stt_provider: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

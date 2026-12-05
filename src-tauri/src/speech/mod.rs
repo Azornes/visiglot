@@ -185,11 +185,17 @@ impl SpeechManager {
                     );
                 }
             }
-            "whistle_speech" => {
+            "whistle_speech" | "whistle_stt" | "whistle" => {
+                let resolved_dir = resolve_engine_models_dir("whistle_stt", &self.settings);
                 if !speech.whistle_models_dir.trim().is_empty() {
                     map.insert(
                         "models_dir".to_string(),
                         serde_json::Value::String(speech.whistle_models_dir.clone()),
+                    );
+                } else if resolved_dir.is_dir() {
+                    map.insert(
+                        "models_dir".to_string(),
+                        serde_json::Value::String(resolved_dir.to_string_lossy().to_string()),
                     );
                 }
                 if !speech.whistle_model_path.trim().is_empty() {
@@ -197,12 +203,31 @@ impl SpeechManager {
                         "model_path".to_string(),
                         serde_json::Value::String(speech.whistle_model_path.clone()),
                     );
+                } else {
+                    for candidate in ["whistle.cact", "whistle.safetensors"] {
+                        let p = resolved_dir.join(candidate);
+                        if p.is_file() {
+                            map.insert(
+                                "model_path".to_string(),
+                                serde_json::Value::String(p.to_string_lossy().to_string()),
+                            );
+                            break;
+                        }
+                    }
                 }
                 if !speech.whistle_dll_path.trim().is_empty() {
                     map.insert(
                         "dll_path".to_string(),
                         serde_json::Value::String(speech.whistle_dll_path.clone()),
                     );
+                } else {
+                    let dll = resolved_dir.join("libcactus.dll");
+                    if dll.is_file() {
+                        map.insert(
+                            "dll_path".to_string(),
+                            serde_json::Value::String(dll.to_string_lossy().to_string()),
+                        );
+                    }
                 }
                 map.insert(
                     "tier".to_string(),
@@ -224,12 +249,14 @@ impl SpeechManager {
     }
 
     pub fn get_provider(&self, provider_name: &str) -> Result<Box<dyn SpeechProvider>, String> {
-        let plugin_id = match provider_name {
+        let stripped = provider_name.trim().strip_prefix("plugin:").unwrap_or(provider_name.trim());
+        let plugin_id = match stripped {
             "GroqWhisper" | "groq_whisper" => "groq_whisper",
             "OpenAIWhisper" | "openai_whisper" => "openai_whisper",
             "CustomWhisper" | "custom_whisper" => "custom_whisper",
             "EdgeSpeech" | "WebSpeech" | "chrome_speech" => "chrome_speech",
-            other => other.strip_prefix("plugin:").unwrap_or(other),
+            "whistle_speech" | "whistle_stt" | "whistle" => "whistle_stt",
+            other => other,
         };
 
         let config_json = self.build_plugin_config_json(plugin_id);
@@ -373,6 +400,20 @@ impl SpeechManager {
         audiocpp_backend: Option<&AudioCppState>,
         request: WhisperVerifyRequest,
     ) -> Result<WhisperVerifyResult, String> {
+        // When transcribing a reference voice sample without expected text and the user
+        // explicitly selected a file-capable STT plugin (e.g. Whistle, Groq, OpenAI, Custom),
+        // run that selected STT engine directly rather than requiring Whisper GGUF.
+        if request.expected_text.trim().is_empty()
+            && request
+                .preferred_stt_provider
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty())
+            && let Some(plugin_res) =
+                Self::try_configured_stt_plugin_transcription(settings_manager, &request).await?
+        {
+            return Ok(plugin_res);
+        }
+
         let try_audiocpp = matches!(
             request.asr_backend,
             AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper
@@ -554,6 +595,7 @@ impl SpeechManager {
             whisper_initial_prompt: (!speech.whisper_initial_prompt.trim().is_empty())
                 .then(|| speech.whisper_initial_prompt.trim().to_string()),
             auto_release_models: speech.auto_release_models,
+            preferred_stt_provider: None,
         };
 
         let verified =
@@ -562,52 +604,106 @@ impl SpeechManager {
         Ok(verified.transcribed_text)
     }
 
+    async fn try_configured_stt_plugin_transcription(
+        settings_manager: &Arc<SettingsManager>,
+        request: &WhisperVerifyRequest,
+    ) -> Result<Option<WhisperVerifyResult>, String> {
+        let app_settings = settings_manager.get();
+        let speech = &app_settings.speech;
+        let raw_provider = request
+            .preferred_stt_provider
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| speech.active_provider.trim());
+        let stripped = raw_provider
+            .strip_prefix("plugin:")
+            .unwrap_or(raw_provider)
+            .to_ascii_lowercase();
+
+        let (canonical_provider, is_ready) = match stripped.as_str() {
+            "groq_whisper" | "groqwhisper" => (
+                "groq_whisper",
+                !speech.groq_api_key.trim().is_empty(),
+            ),
+            "openai_whisper" | "openaiwhisper" => (
+                "openai_whisper",
+                !speech.openai_api_key.trim().is_empty()
+                    || !app_settings.llm.api_key.trim().is_empty(),
+            ),
+            "custom_whisper" | "customwhisper" => (
+                "custom_whisper",
+                !speech.custom_endpoint.trim().is_empty(),
+            ),
+            "whistle_speech" | "whistle_stt" | "whistle" => {
+                let model_installed = crate::commands::model_commands::check_model_status_impl(
+                    "whistle_stt".to_string(),
+                    String::new(),
+                    settings_manager,
+                )
+                .is_ok_and(|s| s.installed);
+                let has_explicit_path = !speech.whistle_model_path.trim().is_empty()
+                    || !speech.whistle_models_dir.trim().is_empty();
+                let plugin_loaded = crate::plugins::get_native_plugin_manager().has_speech("whistle_stt");
+                ("whistle_stt", plugin_loaded && (model_installed || has_explicit_path))
+            }
+            _ => return Ok(None),
+        };
+
+        if !is_ready {
+            return Ok(None);
+        }
+
+        let raw_bytes = tokio::fs::read(&request.audio_path)
+            .await
+            .map_err(|e| format!("Failed to read audio file for ASR: {e}"))?;
+        let raw_ext = Path::new(&request.audio_path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("wav")
+            .to_ascii_lowercase();
+
+        let (audio_bytes, format_str): (Vec<u8>, &str) = if canonical_provider == "whistle_stt" {
+            let pcm_f32 = audio_decode::decode_audio_bytes_to_mono_pcm(&raw_bytes, &raw_ext, 16_000)?;
+            let mut s16le = Vec::with_capacity(pcm_f32.len() * 2);
+            for sample in pcm_f32 {
+                let clamped = sample.clamp(-1.0, 1.0);
+                let q = (clamped * 32767.0).round() as i16;
+                s16le.extend_from_slice(&q.to_le_bytes());
+            }
+            let wav = crate::audio::encode_pcm_s16le_wav_bytes(&s16le, 16_000)?;
+            (wav, "wav")
+        } else {
+            (raw_bytes, raw_ext.as_str())
+        };
+
+        let lang = request.language.as_deref().unwrap_or("auto");
+        let manager = SpeechManager::new(settings_manager.clone());
+        let provider = manager.get_provider(canonical_provider)?;
+        let transcribed_text = provider.transcribe(&audio_bytes, format_str, lang).await?;
+
+        Ok(Some(WhisperVerifyResult {
+            available: true,
+            transcribed_text,
+            similarity: 0.0,
+            confidence: 0.0,
+            best_match_start_offset: None,
+            best_match_end_offset: None,
+            best_match_similarity: None,
+            best_match_text: None,
+            backend: canonical_provider.to_string(),
+        }))
+    }
+
     async fn try_fallback_reference_transcription(
         settings_manager: &Arc<SettingsManager>,
         audiocpp_backend: Option<&AudioCppState>,
         request: &WhisperVerifyRequest,
     ) -> Result<Option<WhisperVerifyResult>, String> {
-        let app_settings = settings_manager.get();
-        let speech = &app_settings.speech;
-        let active_provider = speech.active_provider.trim().to_ascii_lowercase();
-
-        let is_file_plugin_configured = match active_provider.as_str() {
-            "groq_whisper" | "groqwhisper" => !speech.groq_api_key.trim().is_empty(),
-            "openai_whisper" | "openaiwhisper" => {
-                !speech.openai_api_key.trim().is_empty()
-                    || !app_settings.llm.api_key.trim().is_empty()
-            }
-            "custom_whisper" | "customwhisper" => !speech.custom_endpoint.trim().is_empty(),
-            "whistle_speech" => {
-                !speech.whistle_model_path.trim().is_empty()
-                    || !speech.whistle_models_dir.trim().is_empty()
-            }
-            _ => false,
-        };
-
-        if is_file_plugin_configured {
-            let audio_bytes = tokio::fs::read(&request.audio_path)
-                .await
-                .map_err(|e| format!("Failed to read audio file for ASR: {e}"))?;
-            let ext = Path::new(&request.audio_path)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("wav");
-            let lang = request.language.as_deref().unwrap_or("auto");
-            let manager = SpeechManager::new(settings_manager.clone());
-            let provider = manager.get_provider(&speech.active_provider)?;
-            let transcribed_text = provider.transcribe(&audio_bytes, ext, lang).await?;
-            return Ok(Some(WhisperVerifyResult {
-                available: true,
-                transcribed_text,
-                similarity: 0.0,
-                confidence: 0.0,
-                best_match_start_offset: None,
-                best_match_end_offset: None,
-                best_match_similarity: None,
-                best_match_text: None,
-                backend: speech.active_provider.clone(),
-            }));
+        if let Some(plugin_res) =
+            Self::try_configured_stt_plugin_transcription(settings_manager, request).await?
+        {
+            return Ok(Some(plugin_res));
         }
 
         if request.asr_backend == AsrBackend::Whisper {

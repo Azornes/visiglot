@@ -114,7 +114,7 @@ fn check_external_ocr_tool_status(
     }
 }
 
-pub(super) fn check_model_status_impl(
+pub(crate) fn check_model_status_impl(
     engine: String,
     model_id: String,
     settings_manager: &Arc<SettingsManager>,

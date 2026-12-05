@@ -21,6 +21,7 @@ pub use types::{
     resolve_engine_models_dir, resolve_opus_pair, ModelDownloadProgress, ModelFileInfo,
     ModelStatus,
 };
+pub(crate) use status::check_model_status_impl;
 
 #[tauri::command]
 pub async fn check_model_status(
