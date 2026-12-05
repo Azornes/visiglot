@@ -37,8 +37,11 @@ struct WhistleConfig {
 #[derive(Debug, Serialize, Deserialize)]
 struct WhistleWordTimestamp {
     pub word: String,
-    pub start_ms: u64,
-    pub end_ms: u64,
+    #[serde(default, alias = "start")]
+    pub start_ms: f64,
+    #[serde(default, alias = "end")]
+    pub end_ms: f64,
+    #[serde(default, alias = "probability")]
     pub confidence: Option<f32>,
 }
 
@@ -49,6 +52,19 @@ struct WhistleOutput {
     pub language: Option<String>,
     #[serde(default)]
     pub words: Vec<WhistleWordTimestamp>,
+}
+
+fn extract_whistle_text(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Ok(parsed) = serde_json::from_str::<WhistleOutput>(trimmed) {
+        return parsed.text.trim().to_string();
+    }
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed)
+        && let Some(text) = val.get("text").and_then(|v| v.as_str())
+    {
+        return text.trim().to_string();
+    }
+    trimmed.to_string()
 }
 
 /// Normalizuje kod języka do obsługiwanych przez Whistle (Cactus Compute): pl, en, de, fr, es, it, nl.
@@ -201,12 +217,7 @@ impl SpeechEngine for WhistleSttPlugin {
             Err((kind, msg)) => return RResult::RErr(sdk_io_err(kind, msg)),
         };
 
-        // Jeśli Whistle zwrócił sformatowany obiekt JSON z polem 'text'
-        if let Ok(parsed) = serde_json::from_str::<WhistleOutput>(&json_or_text) {
-            return ROk(RString::from(parsed.text.trim()));
-        }
-
-        ROk(RString::from(json_or_text.trim()))
+        ROk(RString::from(extract_whistle_text(&json_or_text)))
     }
 }
 
@@ -259,6 +270,9 @@ mod tests {
         let res = parsed.unwrap();
         assert_eq!(res.text, "Witaj świecie w Visiglot");
         assert_eq!(res.words.len(), 2);
+
+        let cactus_json = r#"{"text":"Dziękuję bardzo.","language":"pl","words":[{"word":"Dziękuję","start":14.96,"end":15.12,"probability":0.934},{"word":"bardzo.","start":15.12,"end":15.20,"probability":0.986}],"ttft_ms":2724.5,"decode_tps":134.1}"#;
+        assert_eq!(extract_whistle_text(cactus_json), "Dziękuję bardzo.");
     }
 
     #[test]

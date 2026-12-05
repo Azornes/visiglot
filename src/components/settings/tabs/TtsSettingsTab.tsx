@@ -118,7 +118,10 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   } = useReferenceAudioSample({
     audioPath: formData.tts.reference_audio_path || '',
     speechSettings: formData.speech,
-    targetLanguage: formData.translation?.target_language,
+    targetLanguage:
+      formData.speech.language && formData.speech.language !== 'auto'
+        ? formData.speech.language
+        : undefined,
     onSelectPath: (path) => updateSetting('tts', 'reference_audio_path', path),
     onTranscribed: (text) => {
       updateSetting('tts', 'reference_text', text);
@@ -1218,7 +1221,11 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         <VoiceProfileEditorModal
           profile={editingProfile}
           speechSettings={formData.speech}
-          targetLanguage={formData.translation?.target_language}
+          targetLanguage={
+            formData.speech.language && formData.speech.language !== 'auto'
+              ? formData.speech.language
+              : undefined
+          }
           onSave={handleSaveEditedProfile}
           onClose={() => setEditingProfile(null)}
         />
