@@ -3,7 +3,6 @@ import {
   Check,
   Cpu,
   Edit3,
-  FolderOpen,
   HardDrive,
   Loader2,
   Mic,
@@ -44,6 +43,8 @@ import { ModelCenterCardActions, TestFeedbackBanner } from '../EngineTestSection
 import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
+import { ManagedPathInput } from '../../common/ManagedPathInput';
+import { REFERENCE_AUDIO_DIALOG_FILTERS } from '../../../hooks/useReferenceAudioSample';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 import {
   buildModelCenterActiveCardArgs,
@@ -110,7 +111,6 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const {
     isPlaying: isPlayingRef,
     isTranscribing: isTranscribingSample,
-    handleBrowse: handleBrowseReferenceAudio,
     handleTogglePlay: handleTogglePlayRef,
     handleTranscribe: handleTranscribeGlobalSample,
   } = useReferenceAudioSample({
@@ -881,34 +881,28 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               label={t('settings.ttsReferenceAudioLabel')}
               description={t('settings.ttsReferenceAudioDesc')}
               control={
-                <div className="w-full sm:w-80 flex items-stretch gap-1.5">
-                  <input
-                    type="text"
-                    value={formData.tts.reference_audio_path || ''}
-                    onChange={(e) => updateSetting('tts', 'reference_audio_path', e.target.value)}
-                    placeholder="voices/sample.wav"
-                    className="form-input text-xs flex-1 min-w-0 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleBrowseReferenceAudio}
-                    className="btn-secondary !py-0 !px-2.5 text-xs shrink-0"
-                    title={t('subtitles.browse')}
-                  >
-                    <FolderOpen size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!(formData.tts.reference_audio_path || '').trim()}
-                    onClick={handleTogglePlayRef}
-                    className={`btn-secondary !py-0 !px-2.5 text-xs shrink-0 disabled:opacity-45 ${
-                      isPlayingRef ? 'text-[var(--accent)] border-[var(--accent)]' : ''
-                    }`}
-                    title={t('settings.ttsPlayReferenceSample')}
-                  >
-                    {isPlayingRef ? <Square size={12} /> : <Play size={12} />}
-                  </button>
-                </div>
+                <ManagedPathInput
+                  category="voices"
+                  value={formData.tts.reference_audio_path || ''}
+                  onChange={(path) => updateSetting('tts', 'reference_audio_path', path)}
+                  filters={REFERENCE_AUDIO_DIALOG_FILTERS}
+                  dialogTitle={t('settings.ttsReferenceAudioLabel')}
+                  placeholder="voices/sample.wav"
+                  className="w-full sm:w-80"
+                  extraActions={
+                    <button
+                      type="button"
+                      disabled={!(formData.tts.reference_audio_path || '').trim()}
+                      onClick={handleTogglePlayRef}
+                      className={`btn-secondary !py-0 !px-2.5 h-[30px] text-xs shrink-0 disabled:opacity-45 ${
+                        isPlayingRef ? 'text-[var(--accent)] border-[var(--accent)]' : ''
+                      }`}
+                      title={t('settings.ttsPlayReferenceSample')}
+                    >
+                      {isPlayingRef ? <Square size={12} /> : <Play size={12} />}
+                    </button>
+                  }
+                />
               }
             />
 

@@ -673,6 +673,7 @@ pub fn run() {
             commands::extract_video_subtitles,
             commands::get_settings,
             commands::save_settings,
+            commands::import_setting_file,
             commands::get_system_font_families,
             commands::set_window_title,
             commands::set_window_theme_color,

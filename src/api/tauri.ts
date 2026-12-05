@@ -963,6 +963,19 @@ export const api = {
     return await invoke<void>('save_settings', { settings });
   },
 
+  async importSettingFile(
+    sourcePath: string,
+    category: 'voices' | 'sounds' | 'model',
+    options?: { engineId?: string; allowedExtensions?: string[] }
+  ): Promise<string> {
+    return await invoke<string>('import_setting_file', {
+      sourcePath,
+      category,
+      engineId: options?.engineId ?? null,
+      allowedExtensions: options?.allowedExtensions ?? null,
+    });
+  },
+
   async getSystemFontFamilies(): Promise<SystemFontFamily[]> {
     try {
       return await invoke<SystemFontFamily[]>('get_system_font_families');
