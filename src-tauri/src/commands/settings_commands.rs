@@ -144,7 +144,39 @@ pub(crate) fn import_setting_file_impl(
 
     let clean_src = crate::ocr::tool_detection::to_clean_abs_path(&src);
     let clean_dest_dir = crate::ocr::tool_detection::to_clean_abs_path(&dest_dir);
-    if clean_src.parent() == Some(clean_dest_dir.as_path()) {
+
+    let is_voices_category = category.trim().eq_ignore_ascii_case("voices");
+    let converted_wav_bytes: Option<Vec<u8>> = if is_voices_category {
+        let raw_bytes = std::fs::read(&src).map_err(|e| {
+            format!("Failed to read source voice file '{}': {e}", src.display())
+        })?;
+        let ext_lower = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let is_wav = (raw_bytes.len() >= 12
+            && &raw_bytes[0..4] == b"RIFF"
+            && &raw_bytes[8..12] == b"WAVE")
+            || (ext_lower == "wav" && raw_bytes.starts_with(b"RIFF"));
+        if is_wav {
+            None
+        } else {
+            let ext = if ext_lower.is_empty() { "mp3" } else { ext_lower.as_str() };
+            let pcm = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(
+                &raw_bytes,
+                ext,
+                44_100,
+            )
+            .map_err(|e| format!("Failed to decode voice file '{}': {e}", src.display()))?;
+            let wav = crate::audio::encode_mono_s16le_wav_from_f32(&pcm, 44_100)?;
+            Some(wav)
+        }
+    } else {
+        None
+    };
+
+    if clean_src.parent() == Some(clean_dest_dir.as_path()) && converted_wav_bytes.is_none() {
         return Ok(clean_src.to_string_lossy().to_string());
     }
 
@@ -167,19 +199,38 @@ pub(crate) fn import_setting_file_impl(
         return Err("Invalid source file name".to_string());
     }
 
-    let mut dest_path = dest_dir.join(safe_name);
-    if dest_path.exists() {
-        if files_have_identical_bytes(&src, &dest_path).unwrap_or(false) {
-            return Ok(crate::ocr::tool_detection::to_clean_abs_path(&dest_path)
-                .to_string_lossy()
-                .to_string());
-        }
+    let target_name = if converted_wav_bytes.is_some() {
         let stem = std::path::Path::new(safe_name)
             .file_stem()
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
+            .unwrap_or("voice");
+        format!("{stem}.wav")
+    } else {
+        safe_name.to_string()
+    };
+
+    let mut dest_path = dest_dir.join(&target_name);
+    let matches_existing = |candidate: &std::path::Path| -> bool {
+        if let Some(ref wav) = converted_wav_bytes {
+            std::fs::read(candidate).map(|b| b == *wav).unwrap_or(false)
+        } else {
+            files_have_identical_bytes(&src, candidate).unwrap_or(false)
+        }
+    };
+
+    if dest_path.exists() {
+        if matches_existing(&dest_path) {
+            return Ok(crate::ocr::tool_detection::to_clean_abs_path(&dest_path)
+                .to_string_lossy()
+                .to_string());
+        }
+        let stem = std::path::Path::new(&target_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
             .unwrap_or("file");
-        let ext = std::path::Path::new(safe_name)
+        let ext = std::path::Path::new(&target_name)
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("");
@@ -192,9 +243,7 @@ pub(crate) fn import_setting_file_impl(
                 format!("{stem}_{idx}.{ext}")
             };
             let candidate = dest_dir.join(candidate_name);
-            if !candidate.exists()
-                || files_have_identical_bytes(&src, &candidate).unwrap_or(false)
-            {
+            if !candidate.exists() || matches_existing(&candidate) {
                 resolved = Some(candidate);
                 break;
             }
@@ -203,13 +252,22 @@ pub(crate) fn import_setting_file_impl(
     }
 
     if !dest_path.exists() {
-        std::fs::copy(&src, &dest_path).map_err(|e| {
-            format!(
-                "Failed to copy '{}' to '{}': {e}",
-                src.display(),
-                dest_path.display()
-            )
-        })?;
+        if let Some(ref wav) = converted_wav_bytes {
+            std::fs::write(&dest_path, wav).map_err(|e| {
+                format!(
+                    "Failed to write converted WAV '{}': {e}",
+                    dest_path.display()
+                )
+            })?;
+        } else {
+            std::fs::copy(&src, &dest_path).map_err(|e| {
+                format!(
+                    "Failed to copy '{}' to '{}': {e}",
+                    src.display(),
+                    dest_path.display()
+                )
+            })?;
+        }
     }
 
     Ok(crate::ocr::tool_detection::to_clean_abs_path(&dest_path)
