@@ -562,9 +562,13 @@ impl TtsManager {
         let gpu_device = opts.gpu_device;
 
         let (pcm, sample_rate) = tokio::task::spawn_blocking(move || {
+            let resolved_voice_ref = match voice_ref_arg {
+                Some(ref p) => Some(ensure_audiocpp_wav_reference(p)?),
+                None => None,
+            };
             let speech_options = AudioCppSpeechOptions {
                 voice: None,
-                voice_ref: voice_ref_arg.as_deref(),
+                voice_ref: resolved_voice_ref.as_deref(),
                 reference_text: ref_text_arg.as_deref(),
                 temperature,
                 top_p,
@@ -925,5 +929,78 @@ impl TtsManager {
             channels: 1,
             message: None,
         })
+    }
+}
+
+/// Ensures reference audio passed to `audio.cpp` is a PCM s16le WAV file.
+/// Non-WAV inputs (e.g. MP3/OGG/FLAC) are decoded to mono 44.1 kHz WAV and cached in temp dir.
+fn ensure_audiocpp_wav_reference(path: &str) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+
+    let src_path = Path::new(path);
+    let raw_bytes = std::fs::read(src_path)
+        .map_err(|e| format!("Failed to read reference audio file '{}': {e}", path))?;
+
+    if raw_bytes.len() >= 12 && &raw_bytes[0..4] == b"RIFF" && &raw_bytes[8..12] == b"WAVE" {
+        return Ok(path.to_string());
+    }
+
+    let metadata = std::fs::metadata(src_path).ok();
+    let len = metadata.as_ref().map(|m| m.len()).unwrap_or(raw_bytes.len() as u64);
+    let mtime_nanos = metadata
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hasher);
+    len.hash(&mut hasher);
+    mtime_nanos.hash(&mut hasher);
+    let cache_dir = std::env::temp_dir().join("visiglot_audiocpp_refs");
+    let cached_wav = cache_dir.join(format!("ref_{:016x}.wav", hasher.finish()));
+
+    if cached_wav.is_file() {
+        return Ok(cached_wav.to_string_lossy().to_string());
+    }
+
+    let ext = src_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp3");
+    let pcm = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(&raw_bytes, ext, 44_100)
+        .map_err(|e| format!("Failed to decode reference audio '{}': {e}", path))?;
+    let wav_bytes = crate::audio::encode_mono_s16le_wav_from_f32(&pcm, 44_100)?;
+
+    std::fs::create_dir_all(&cache_dir)
+        .map_err(|e| format!("Failed to create reference WAV cache dir: {e}"))?;
+    std::fs::write(&cached_wav, &wav_bytes)
+        .map_err(|e| format!("Failed to write cached reference WAV '{}': {e}", cached_wav.display()))?;
+
+    Ok(cached_wav.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod audiocpp_ref_tests {
+    use super::*;
+
+    #[test]
+    fn test_ensure_audiocpp_wav_reference_keeps_wav_and_converts_mp3_if_present() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav_path = dir.path().join("sample.wav");
+        let wav_bytes = crate::audio::encode_mono_s16le_wav_from_f32(&[0.0, 0.1, -0.1], 44_100).unwrap();
+        std::fs::write(&wav_path, &wav_bytes).unwrap();
+
+        let resolved = ensure_audiocpp_wav_reference(&wav_path.to_string_lossy()).unwrap();
+        assert_eq!(resolved, wav_path.to_string_lossy());
+
+        let mp3_path = Path::new(r"C:\Users\User\AppData\Roaming\com.azornes.visiglot\voices\Jacek Brzostyński lektor serialu Alf.mp3");
+        if mp3_path.is_file() {
+            let converted = ensure_audiocpp_wav_reference(&mp3_path.to_string_lossy()).unwrap();
+            assert!(converted.ends_with(".wav"));
+            let bytes = std::fs::read(&converted).unwrap();
+            assert_eq!(&bytes[0..4], b"RIFF");
+            assert_eq!(&bytes[8..12], b"WAVE");
+        }
     }
 }
