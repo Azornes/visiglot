@@ -155,4 +155,18 @@ test('runTranscribeReferenceAudio guards missing path/speech, manages loading, a
   assert.deepEqual(transcribingStates, [true, false]);
   assert.equal(asrErrors[0], '');
   assert.match(asrErrors[1], /ASR offline/);
+
+  asrErrors = [];
+  await runTranscribeReferenceAudio({
+    audioPath: 'voices/a.wav',
+    speechSettings: createSpeechSettings(),
+    transcribeSample: async () => '   ',
+    setIsTranscribing: () => {},
+    setAsrError: (e) => asrErrors.push(e),
+    onTranscribed: () => {
+      throw new Error('should not call onTranscribed for empty result');
+    },
+    emptyResultMessage: 'No speech detected',
+  });
+  assert.deepEqual(asrErrors, ['', 'No speech detected']);
 });
