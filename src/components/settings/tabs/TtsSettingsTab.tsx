@@ -45,6 +45,7 @@ import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
 import { REFERENCE_AUDIO_DIALOG_FILTERS } from '../../../hooks/useReferenceAudioSample';
+import { soundEffects } from '../../../shared-ui';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
 import {
   buildModelCenterActiveCardArgs,
@@ -111,6 +112,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
   const {
     isPlaying: isPlayingRef,
     isTranscribing: isTranscribingSample,
+    asrError,
     handleTogglePlay: handleTogglePlayRef,
     handleTranscribe: handleTranscribeGlobalSample,
   } = useReferenceAudioSample({
@@ -118,8 +120,16 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
     speechSettings: formData.speech,
     targetLanguage: formData.translation?.target_language,
     onSelectPath: (path) => updateSetting('tts', 'reference_audio_path', path),
-    onTranscribed: (text) => updateSetting('tts', 'reference_text', text),
+    onTranscribed: (text) => {
+      updateSetting('tts', 'reference_text', text);
+      soundEffects.playSuccessChime();
+    },
     onPlayError: (err) => logger.warn('TtsSettingsTab', 'Failed playing reference sample', err),
+    onAsrError: (err) => {
+      logger.warn('TtsSettingsTab', 'Failed transcribing reference sample', err);
+      soundEffects.playErrorTone();
+    },
+    emptyAsrMessage: t('settings.ttsAsrEmptyResult'),
   });
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const [subTab, setSubTab] = useControlledSubTab<TtsSettingsSubTab>(
@@ -910,28 +920,35 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
               label={t('settings.ttsReferenceTextLabel')}
               description={t('settings.ttsReferenceTextDesc')}
               control={
-                <div className="w-full sm:w-80 flex items-stretch gap-1.5">
-                  <input
-                    type="text"
-                    value={formData.tts.reference_text || ''}
-                    onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
-                    placeholder={t('settings.ttsReferenceTextPlaceholder')}
-                    className="form-input text-xs flex-1 min-w-0"
-                  />
-                  <button
-                    type="button"
-                    disabled={!(formData.tts.reference_audio_path || '').trim() || isTranscribingSample}
-                    onClick={handleTranscribeGlobalSample}
-                    className="btn-secondary !py-0 !px-2.5 text-xs disabled:opacity-45 shrink-0 inline-flex items-center gap-1"
-                    title={t('settings.ttsTranscribeReferenceBtn')}
-                  >
-                    {isTranscribingSample ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Mic size={13} className="text-[var(--accent)]" />
-                    )}
-                    <span className="hidden sm:inline text-[11px]">ASR</span>
-                  </button>
+                <div className="w-full sm:w-80 space-y-1">
+                  <div className="flex items-stretch gap-1.5">
+                    <input
+                      type="text"
+                      value={formData.tts.reference_text || ''}
+                      onChange={(e) => updateSetting('tts', 'reference_text', e.target.value)}
+                      placeholder={t('settings.ttsReferenceTextPlaceholder')}
+                      className="form-input text-xs flex-1 min-w-0"
+                    />
+                    <button
+                      type="button"
+                      disabled={!(formData.tts.reference_audio_path || '').trim() || isTranscribingSample}
+                      onClick={handleTranscribeGlobalSample}
+                      className="btn-secondary !py-0 !px-2.5 text-xs disabled:opacity-45 shrink-0 inline-flex items-center gap-1"
+                      title={t('settings.ttsTranscribeReferenceBtn')}
+                    >
+                      {isTranscribingSample ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Mic size={13} className="text-[var(--accent)]" />
+                      )}
+                      <span className="hidden sm:inline text-[11px]">ASR</span>
+                    </button>
+                  </div>
+                  {asrError && (
+                    <div role="alert" className="text-[11px] text-[var(--c-errored)] leading-snug">
+                      {asrError}
+                    </div>
+                  )}
                 </div>
               }
             />

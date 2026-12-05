@@ -95,6 +95,7 @@ export interface RunTranscribeReferenceAudioParams {
   setAsrError?: (message: string) => void;
   onTranscribed: (text: string) => void;
   onError?: (err: unknown) => void;
+  emptyResultMessage?: string;
 }
 
 /**
@@ -109,16 +110,24 @@ export async function runTranscribeReferenceAudio({
   setAsrError,
   onTranscribed,
   onError,
+  emptyResultMessage,
 }: RunTranscribeReferenceAudioParams): Promise<void> {
   if (!audioPath.trim() || !speechSettings) return;
   setIsTranscribing(true);
   setAsrError?.('');
   try {
     const text = await transcribeSample(audioPath, speechSettings, targetLanguage);
-    if (text) onTranscribed(text);
+    const trimmed = text.trim();
+    if (trimmed) {
+      onTranscribed(trimmed);
+    } else if (emptyResultMessage) {
+      setAsrError?.(emptyResultMessage);
+      onError?.(new Error(emptyResultMessage));
+    }
   } catch (err) {
     if (setAsrError) {
-      setAsrError(String(err));
+      setAsrError(err instanceof Error ? err.message : String(err));
+      onError?.(err);
     } else if (onError) {
       onError(err);
     } else {
@@ -137,6 +146,8 @@ export interface UseReferenceAudioSampleOptions {
   onTranscribed: (text: string) => void;
   onPlayError?: (err: unknown) => void;
   onBrowseError?: (err: unknown) => void;
+  onAsrError?: (err: unknown) => void;
+  emptyAsrMessage?: string;
   captureAsrError?: boolean;
 }
 
@@ -172,6 +183,8 @@ export function useReferenceAudioSample(
     onTranscribed,
     onPlayError,
     onBrowseError,
+    onAsrError,
+    emptyAsrMessage,
     captureAsrError = true,
   } = options;
 
@@ -202,8 +215,18 @@ export function useReferenceAudioSample(
       setIsTranscribing,
       setAsrError: captureAsrError ? setAsrError : undefined,
       onTranscribed,
+      onError: onAsrError,
+      emptyResultMessage: emptyAsrMessage,
     });
-  }, [audioPath, captureAsrError, onTranscribed, speechSettings, targetLanguage]);
+  }, [
+    audioPath,
+    captureAsrError,
+    emptyAsrMessage,
+    onAsrError,
+    onTranscribed,
+    speechSettings,
+    targetLanguage,
+  ]);
 
   return {
     isPlaying,

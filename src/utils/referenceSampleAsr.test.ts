@@ -92,3 +92,34 @@ test('transcribeReferenceAudioSample falls back unsupported providers to whisper
     delete (globalThis as unknown as { window?: unknown }).window;
   }
 });
+
+test('transcribeReferenceAudioSample normalizes language names and preserves local transcribe.cpp providers', async () => {
+  let capturedReq: Record<string, unknown> | null = null;
+  (globalThis as unknown as { window: unknown }).window = {
+    __TAURI_INTERNALS__: {
+      invoke: async (_cmd: string, args: { request: Record<string, unknown> }) => {
+        capturedReq = args.request;
+        return { transcribedText: 'Dzien dobry' };
+      },
+    },
+  };
+
+  try {
+    const text = await transcribeReferenceAudioSample(
+      'sample.wav',
+      createBaseSpeechSettings({
+        active_provider: 'parakeet',
+        runtime_model: '',
+        language: 'auto',
+      }),
+      'Polish'
+    );
+
+    assert.equal(text, 'Dzien dobry');
+    assert.equal(capturedReq?.asrBackend, 'parakeet');
+    assert.equal(capturedReq?.modelPath, 'parakeet-ultra');
+    assert.equal(capturedReq?.language, 'pl');
+  } finally {
+    delete (globalThis as unknown as { window?: unknown }).window;
+  }
+});

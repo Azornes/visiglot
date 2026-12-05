@@ -47,6 +47,7 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     onTranscribed: (text) => setDraft((prev) => ({ ...prev, reference_text: text })),
     onBrowseError: (err) => logger.warn('VoiceProfileEditor', 'Reference audio picker failed', err),
     onPlayError: (err) => logger.warn('VoiceProfileEditor', 'Failed playing reference sample', err),
+    emptyAsrMessage: t('settings.ttsAsrEmptyResult'),
   });
 
   const handleSubmit = (e: React.FormEvent) => {

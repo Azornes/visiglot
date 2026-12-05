@@ -1526,6 +1526,7 @@
     "ttsCpuExpertLayersTitle": "MoE CPU-Expertenschichten (0-40)",
     "ttsReferenceAudioLabel": "Referenz-Audiodatei (Stimmklonen)",
     "ttsReferenceAudioDesc": "Sauberes 3–12s WAV-Sample zum Klonen von Stimmfarbe und Sprechrhythmus.",
+    "ttsAsrEmptyResult": "In der Audiodatei wurde keine Sprache erkannt. Prüfe die Aufnahme oder gib das Transkript manuell ein.",
     "copyingDroppedFile": "Datei wird in den Anwendungsordner kopiert...",
     "dropFileToCopyHint": "Datei hier ablegen, um sie in den App-Ordner zu kopieren und den Pfad zu setzen",
     "ttsReferenceTextLabel": "Transkript der Referenzdatei",

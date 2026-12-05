@@ -422,11 +422,26 @@ impl SpeechManager {
                 stop_audiocpp_if_running(ac);
             }
 
-        let (runtime_dir, model_path) = Self::resolve_runtime_gguf_for_asr(
+        let (runtime_dir, model_path) = match Self::resolve_runtime_gguf_for_asr(
             settings_manager,
             request.asr_backend,
             &request.model_path,
-        )?;
+        ) {
+            Ok(found) => found,
+            Err(gguf_err) => {
+                if request.expected_text.trim().is_empty()
+                    && let Some(fallback_res) = Self::try_fallback_reference_transcription(
+                        settings_manager,
+                        audiocpp_backend,
+                        &request,
+                    )
+                    .await?
+                {
+                    return Ok(fallback_res);
+                }
+                return Err(gguf_err);
+            }
+        };
         let speech = settings_manager.get().speech;
         let audio_bytes = tokio::fs::read(&request.audio_path)
             .await
@@ -545,6 +560,112 @@ impl SpeechManager {
             Self::verify_with_runtime_asr(&self.settings, self.audiocpp_backend.as_ref(), request)
                 .await?;
         Ok(verified.transcribed_text)
+    }
+
+    async fn try_fallback_reference_transcription(
+        settings_manager: &Arc<SettingsManager>,
+        audiocpp_backend: Option<&AudioCppState>,
+        request: &WhisperVerifyRequest,
+    ) -> Result<Option<WhisperVerifyResult>, String> {
+        let app_settings = settings_manager.get();
+        let speech = &app_settings.speech;
+        let active_provider = speech.active_provider.trim().to_ascii_lowercase();
+
+        let is_file_plugin_configured = match active_provider.as_str() {
+            "groq_whisper" | "groqwhisper" => !speech.groq_api_key.trim().is_empty(),
+            "openai_whisper" | "openaiwhisper" => {
+                !speech.openai_api_key.trim().is_empty()
+                    || !app_settings.llm.api_key.trim().is_empty()
+            }
+            "custom_whisper" | "customwhisper" => !speech.custom_endpoint.trim().is_empty(),
+            "whistle_speech" => {
+                !speech.whistle_model_path.trim().is_empty()
+                    || !speech.whistle_models_dir.trim().is_empty()
+            }
+            _ => false,
+        };
+
+        if is_file_plugin_configured {
+            let audio_bytes = tokio::fs::read(&request.audio_path)
+                .await
+                .map_err(|e| format!("Failed to read audio file for ASR: {e}"))?;
+            let ext = Path::new(&request.audio_path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("wav");
+            let lang = request.language.as_deref().unwrap_or("auto");
+            let manager = SpeechManager::new(settings_manager.clone());
+            let provider = manager.get_provider(&speech.active_provider)?;
+            let transcribed_text = provider.transcribe(&audio_bytes, ext, lang).await?;
+            return Ok(Some(WhisperVerifyResult {
+                available: true,
+                transcribed_text,
+                similarity: 0.0,
+                confidence: 0.0,
+                best_match_start_offset: None,
+                best_match_end_offset: None,
+                best_match_similarity: None,
+                best_match_text: None,
+                backend: speech.active_provider.clone(),
+            }));
+        }
+
+        if request.asr_backend == AsrBackend::Whisper {
+            if let Some(audiocpp) = audiocpp_backend {
+                let env = resolve_audiocpp_runtime_env(audiocpp, settings_manager);
+                if env.is_installed
+                    && crate::audiocpp::process::has_local_asr_model_in_dirs_with_hf(
+                        AsrBackend::Qwen3Asr.model_name(),
+                        &env.search_dirs,
+                        env.hf_hub_root.as_deref(),
+                    )
+                {
+                    let mut qwen_req = request.clone();
+                    qwen_req.asr_backend = AsrBackend::Qwen3Asr;
+                    qwen_req.model_path = AsrBackend::Qwen3Asr.default_model_ref().to_string();
+                    let ac_clone = audiocpp.clone();
+                    if let Ok(Ok(res)) = tokio::task::spawn_blocking(move || {
+                        ac_clone
+                            .lock()
+                            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+                            .verify(qwen_req)
+                    })
+                    .await
+                    {
+                        return Ok(Some(res));
+                    }
+                }
+            }
+
+            for alt_backend in [
+                AsrBackend::Parakeet,
+                AsrBackend::CohereTranscribe,
+                AsrBackend::Canary,
+                AsrBackend::NemotronAsr,
+                AsrBackend::Voxtral,
+            ] {
+                if Self::resolve_runtime_gguf_for_asr(
+                    settings_manager,
+                    alt_backend,
+                    alt_backend.default_model_ref(),
+                )
+                .is_ok()
+                {
+                    let mut alt_req = request.clone();
+                    alt_req.asr_backend = alt_backend;
+                    alt_req.model_path = alt_backend.default_model_ref().to_string();
+                    return Box::pin(Self::verify_with_runtime_asr(
+                        settings_manager,
+                        audiocpp_backend,
+                        alt_req,
+                    ))
+                    .await
+                    .map(Some);
+                }
+            }
+        }
+
+        Ok(None)
     }
 }
 
