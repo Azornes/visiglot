@@ -57,6 +57,17 @@ pub const VOXLINGUA_LANGID_SPEC: RuntimeAssetSpec = RuntimeAssetSpec {
     sha256: "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a",
 };
 
+pub(crate) fn unwrap_json_transcript_if_needed(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with('{')
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed)
+        && let Some(text) = val.get("text").and_then(|v| v.as_str())
+    {
+        return text.trim().to_string();
+    }
+    trimmed.to_string()
+}
+
 pub fn apply_speech_post_processing_with_prompted(
     text: &str,
     lang: &str,
@@ -280,7 +291,8 @@ impl SpeechManager {
                 .await?
         } else {
             let provider = self.get_provider(&provider_name)?;
-            provider.transcribe(audio_bytes, format, lang).await?
+            let raw = provider.transcribe(audio_bytes, format, lang).await?;
+            unwrap_json_transcript_if_needed(&raw)
         };
 
         Ok(Self::finalize_transcript(&self.settings, &raw_text, lang, false).await)
@@ -665,13 +677,7 @@ impl SpeechManager {
 
         let (audio_bytes, format_str): (Vec<u8>, &str) = if canonical_provider == "whistle_stt" {
             let pcm_f32 = audio_decode::decode_audio_bytes_to_mono_pcm(&raw_bytes, &raw_ext, 16_000)?;
-            let mut s16le = Vec::with_capacity(pcm_f32.len() * 2);
-            for sample in pcm_f32 {
-                let clamped = sample.clamp(-1.0, 1.0);
-                let q = (clamped * 32767.0).round() as i16;
-                s16le.extend_from_slice(&q.to_le_bytes());
-            }
-            let wav = crate::audio::encode_pcm_s16le_wav_bytes(&s16le, 16_000)?;
+            let wav = transcribe_worker::encode_16khz_mono_wav(&pcm_f32)?;
             (wav, "wav")
         } else {
             (raw_bytes, raw_ext.as_str())
@@ -680,7 +686,8 @@ impl SpeechManager {
         let lang = request.language.as_deref().unwrap_or("auto");
         let manager = SpeechManager::new(settings_manager.clone());
         let provider = manager.get_provider(canonical_provider)?;
-        let transcribed_text = provider.transcribe(&audio_bytes, format_str, lang).await?;
+        let raw_transcript = provider.transcribe(&audio_bytes, format_str, lang).await?;
+        let transcribed_text = unwrap_json_transcript_if_needed(&raw_transcript);
 
         Ok(Some(WhisperVerifyResult {
             available: true,
@@ -901,5 +908,12 @@ mod tests {
         let fallback_missing_key =
             SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", false).await;
         assert_eq!(fallback_missing_key, "Visiglot works");
+    }
+
+    #[test]
+    fn unwrap_json_transcript_extracts_text_payload() {
+        let json_payload = r#"{"text":"Dziękuję bardzo.","language":"pl","words":[{"word":"Dziękuję","start":14.96,"end":15.12,"probability":0.934}]}"#;
+        assert_eq!(unwrap_json_transcript_if_needed(json_payload), "Dziękuję bardzo.");
+        assert_eq!(unwrap_json_transcript_if_needed("  Plain transcript  "), "Plain transcript");
     }
 }
