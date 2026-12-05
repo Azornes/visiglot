@@ -152,6 +152,9 @@ pub struct CactusLoadedLibrary {
     pub fn_last_error: CactusLastErrorFn,
     pub models_mask: std::ffi::c_int,
     pub loaded_weights_path: PathBuf,
+    /// Keeps the weight buffer alive for the lifetime of `lib` in case `cactus_load`
+    /// retains a pointer to the caller's memory instead of copying the weights internally.
+    _weights_bytes: Vec<u8>,
 }
 
 #[cfg(feature = "cactus_ffi")]
@@ -218,6 +221,7 @@ impl CactusLoadedLibrary {
                 fn_last_error,
                 models_mask,
                 loaded_weights_path: weights_path.to_path_buf(),
+                _weights_bytes: weights_bytes,
             })
         }
     }

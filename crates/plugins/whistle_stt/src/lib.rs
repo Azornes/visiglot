@@ -5,17 +5,23 @@ use serde::{Deserialize, Serialize};
 use std::ffi::{c_char, c_int, CString};
 use std::path::PathBuf;
 
-type CactusTranscribeFn = unsafe extern "C" fn(
-    audio_data: *const c_char,
-    audio_len: u64,
+type CactusStreamProcessFn = unsafe extern "C" fn(
+    audio_samples: *const f32,
+    num_samples: c_int,
     language: *const c_char,
     options_json: *const c_char,
-    keywords: *const c_char,
     out_buffer: *mut c_char,
     out_buffer_len: c_int,
 ) -> c_int;
 
-static ENGINE_SLOT: CactusEngineSlot<CactusTranscribeFn> = CactusEngineSlot::new();
+type CactusStreamStopFn = unsafe extern "C" fn(
+    out_buffer: *mut c_char,
+    out_buffer_len: c_int,
+) -> c_int;
+
+type CactusResetFn = unsafe extern "C" fn();
+
+static ENGINE_SLOT: CactusEngineSlot<CactusStreamProcessFn> = CactusEngineSlot::new();
 
 #[derive(Default, Deserialize, Clone)]
 struct WhistleConfig {
@@ -153,6 +159,53 @@ impl WhistleSttPlugin {
     }
 }
 
+fn decode_wav_to_16khz_mono_f32(audio_bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let mut reader = hound::WavReader::new(std::io::Cursor::new(audio_bytes))
+        .map_err(|e| format!("Nieprawidłowy strumień WAV: {e}"))?;
+    let spec = reader.spec();
+    let channels = spec.channels.max(1) as usize;
+    let src_rate = spec.sample_rate.max(1);
+
+    let interleaved: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader
+            .samples::<f32>()
+            .collect::<Result<Vec<f32>, _>>()
+            .map_err(|e| format!("Błąd odczytu próbek WAV (float): {e}"))?,
+        hound::SampleFormat::Int => {
+            let max_val = ((1i64 << (spec.bits_per_sample.saturating_sub(1).min(31))) as f32).max(1.0);
+            reader
+                .samples::<i32>()
+                .map(|s| s.map(|v| (v as f32 / max_val).clamp(-1.0, 1.0)))
+                .collect::<Result<Vec<f32>, _>>()
+                .map_err(|e| format!("Błąd odczytu próbek WAV (int): {e}"))?
+        }
+    };
+
+    let mono: Vec<f32> = if channels == 1 {
+        interleaved
+    } else {
+        interleaved
+            .chunks(channels)
+            .map(|frame| frame.iter().copied().sum::<f32>() / frame.len() as f32)
+            .collect()
+    };
+
+    if src_rate == 16_000 || mono.is_empty() {
+        return Ok(mono);
+    }
+
+    let out_len = ((mono.len() as f64) * 16_000.0 / (src_rate as f64)).round().max(1.0) as usize;
+    let mut resampled = Vec::with_capacity(out_len);
+    for i in 0..out_len {
+        let src_pos = (i as f64) * (src_rate as f64) / 16_000.0;
+        let idx = (src_pos.floor() as usize).min(mono.len() - 1);
+        let next = (idx + 1).min(mono.len() - 1);
+        let frac = (src_pos - idx as f64) as f32;
+        resampled.push(mono[idx] * (1.0 - frac) + mono[next] * frac);
+    }
+    Ok(resampled)
+}
+
 impl SpeechEngine for WhistleSttPlugin {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError> {
         init_json_config(&mut self.config, config_json)
@@ -171,16 +224,27 @@ impl SpeechEngine for WhistleSttPlugin {
             ));
         }
 
+        let samples = match decode_wav_to_16khz_mono_f32(&audio_bytes) {
+            Ok(s) => s,
+            Err(err) => {
+                return RResult::RErr(sdk_io_err(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("[Whistle STT] {err}"),
+                ))
+            }
+        };
+        if samples.is_empty() {
+            return ROk(RString::from(""));
+        }
+
         // Przygotowanie języka transkrypcji (Whistle obsługuje: pl, en, de, fr, es, it, nl)
         let target_lang = normalize_whistle_lang(lang.as_str(), &self.config.language);
-
         let lang_c = CString::new(target_lang).unwrap_or_else(|_| CString::new("pl").unwrap());
-        let keywords_c = CString::new(self.config.keywords.clone()).unwrap_or_else(|_| CString::new("").unwrap());
+        let _keywords = &self.config.keywords;
 
         // Opcje Whistle w formacie JSON
         let options_json = serde_json::json!({
             "return_timestamps": self.config.return_timestamps,
-            "sample_rate": 16000,
             "temperature": 0.0
         })
         .to_string();
@@ -195,29 +259,60 @@ impl SpeechEngine for WhistleSttPlugin {
             required_mask_bits: 0,
             require_nonzero_mask: true,
             invalid_mask_msg: "[Whistle STT] Inicjalizacja silnika lokalnego nie powiodła się: Załadowane archiwum wag nie jest kompatybilnym modelem ASR Whistle",
-            symbol_name: b"cactus_transcribe\0",
-            symbol_label: "cactus_transcribe",
+            symbol_name: b"cactus_stream_transcribe_process\0",
+            symbol_label: "cactus_stream_transcribe_process",
         };
 
-        let json_or_text = match ENGINE_SLOT.with_loaded(&spec, |engine| {
-            call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
-                (engine.func)(
-                    audio_bytes.as_ptr() as *const c_char,
-                    audio_bytes.len() as u64,
-                    lang_c.as_ptr(),
-                    options_c.as_ptr(),
-                    keywords_c.as_ptr(),
-                    out_ptr,
-                    out_len,
-                )
+        let text = match ENGINE_SLOT.with_loaded(&spec, |engine| {
+            // Resetujemy stan strumienia przed każdym zadaniem, aby uniknąć stanu z poprzedniego nagrania.
+            if let Ok(reset_fn) = unsafe { engine.cactus.lib.get::<CactusResetFn>(b"cactus_reset\0") } {
+                unsafe { reset_fn() };
+            }
+            let stop_fn: CactusStreamStopFn = unsafe {
+                *engine.cactus.lib.get(b"cactus_stream_transcribe_stop\0").map_err(|e| {
+                    (
+                        std::io::ErrorKind::NotFound,
+                        format!("[Whistle STT] Brak symbolu cactus_stream_transcribe_stop: {e}"),
+                    )
+                })?
+            };
+
+            let mut collected: Vec<String> = Vec::new();
+            // cactus_stream_transcribe_process ma wewnętrzny limit okna (480 000 próbek = 30s).
+            for chunk in samples.chunks(400_000) {
+                let proc_out = call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
+                    (engine.func)(
+                        chunk.as_ptr(),
+                        chunk.len() as c_int,
+                        lang_c.as_ptr(),
+                        options_c.as_ptr(),
+                        out_ptr,
+                        out_len,
+                    )
+                })
+                .map_err(|err| (std::io::ErrorKind::Other, format!("[Whistle STT] Błąd transkrypcji: {err}")))?;
+                let proc_text = extract_whistle_text(&proc_out);
+                if !proc_text.is_empty() {
+                    collected.push(proc_text);
+                }
+            }
+
+            let stop_out = call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
+                stop_fn(out_ptr, out_len)
             })
-            .map_err(|err| (std::io::ErrorKind::Other, format!("[Whistle STT] Błąd transkrypcji: {err}")))
+            .map_err(|err| (std::io::ErrorKind::Other, format!("[Whistle STT] Błąd finalizacji strumienia: {err}")))?;
+            let stop_text = extract_whistle_text(&stop_out);
+            if !stop_text.is_empty() {
+                // `stop_text` zawiera pełny zakumulowany tekst lub końcowy segment.
+                return Ok(stop_text);
+            }
+            Ok(collected.join(" "))
         }) {
             Ok(s) => s,
             Err((kind, msg)) => return RResult::RErr(sdk_io_err(kind, msg)),
         };
 
-        ROk(RString::from(extract_whistle_text(&json_or_text)))
+        ROk(RString::from(text))
     }
 }
 
@@ -283,13 +378,20 @@ mod tests {
             return;
         }
 
-        // 16kHz mono 16-bit PCM (1 second of silence)
-        let wav_data = create_wav_pcm16_mono(&vec![0i16; 16000], 16000);
-
-        let res = plugin.transcribe(RSlice::from_slice(&wav_data), RStr::from("wav"), RStr::from("pl"));
-        assert!(res.is_ok(), "Whistle transcribe failed: {:?}", res.err());
-        let res_str = res.unwrap().to_string();
-        eprintln!("Whistle transcribe response: {}", res_str);
+        for secs in [1usize, 3, 12] {
+            let wav = create_wav_pcm16_mono(&vec![0i16; 16000 * secs], 16000);
+            let res = plugin.transcribe(
+                RSlice::from_slice(&wav),
+                RStr::from("wav"),
+                RStr::from("pl"),
+            );
+            assert!(
+                res.is_ok(),
+                "Whistle stream transcribe failed for {}s WAV: {:?}",
+                secs,
+                res.err()
+            );
+        }
     }
 
     #[test]
