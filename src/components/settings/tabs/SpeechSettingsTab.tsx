@@ -20,7 +20,9 @@ import {
   playDictationStopCue,
 } from '../../../utils/speechSoundCues';
 import { useTranslation } from '../../../i18n';
-import { CollapsibleCard, PathInput, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { ManagedPathInput } from '../../common/ManagedPathInput';
+import { AUDIO_SAMPLE_EXTENSIONS } from '../../../utils/managedFileDrop';
 import { LanguageSelect } from '../../common/LanguageSelect';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import { FORCED_ALIGNER_LANGUAGES } from '../../../utils/dubbingSettings';
@@ -851,14 +853,14 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 label={t(labelKey)}
                 description={t(descKey)}
                 control={
-                  <PathInput
+                  <ManagedPathInput
+                    category="sounds"
                     value={currentPath}
                     onChange={(nextPath) => {
                       invalidateCustomSoundCueCache(currentPath);
                       updateSetting('speech', field, nextPath);
                     }}
-                    mode="file"
-                    filters={[{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a'] }]}
+                    filters={[{ name: 'Audio', extensions: [...AUDIO_SAMPLE_EXTENSIONS] }]}
                     dialogTitle={t('settings.speechSoundCustomBrowse')}
                     placeholder={placeholder}
                     className="w-full sm:w-72"

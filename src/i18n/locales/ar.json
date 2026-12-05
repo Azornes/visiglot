@@ -1526,6 +1526,8 @@
     "ttsCpuExpertLayersTitle": "طبقات خبراء MoE على المعالج (0-40)",
     "ttsReferenceAudioLabel": "ملف الصوت المرجعي (استنساخ الصوت)",
     "ttsReferenceAudioDesc": "عينة WAV نقية (3-12 ثانية) لاستنساخ نبرة الصوت وإيقاعه.",
+    "copyingDroppedFile": "جارٍ نسخ الملف إلى مجلد التطبيق...",
+    "dropFileToCopyHint": "أفلت الملف هنا لنسخه إلى مجلد التطبيق وتعيين المسار",
     "ttsReferenceTextLabel": "نص الصوت المرجعي",
     "ttsReferenceTextDesc": "النص الدقيق المنطوق في العينة (مطلوب لـ Drama-3 و Fish Speech).",
     "ttsReferenceTextPlaceholder": "النص المنطوق في ملف WAV المرجعي...",

@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import { FolderOpen, Loader2, Mic, Play, Save, Square } from 'lucide-react';
+import { Loader2, Mic, Play, Save, Square } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import { logger } from '../../../services/logger';
 import { Modal } from '../../../shared-ui';
 import { ACCENT_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
-import { useReferenceAudioSample } from '../../../hooks/useReferenceAudioSample';
+import {
+  REFERENCE_AUDIO_DIALOG_FILTERS,
+  useReferenceAudioSample,
+} from '../../../hooks/useReferenceAudioSample';
+import { ManagedPathInput } from '../../common/ManagedPathInput';
 import type { SpeechSettings, VoiceProfile } from '../../../types';
 
 interface VoiceProfileEditorModalProps {
@@ -33,7 +37,6 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     isTranscribing: isTranscribingRef,
     asrError,
     stopPreview,
-    handleBrowse: handleBrowseReference,
     handleTogglePlay: handleTogglePlayRef,
     handleTranscribe: handleTranscribeReference,
   } = useReferenceAudioSample({
@@ -142,37 +145,30 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
           </label>
         </div>
 
-        <label className="block space-y-1">
-          <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
+        <div className="block space-y-1">
+          <span className="text-[11px] font-semibold text-[var(--fg-heading)] block">
             {t('settings.ttsReferenceAudioLabel')}
           </span>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={draft.reference_audio_path}
-              onChange={(e) => setDraft({ ...draft, reference_audio_path: e.target.value })}
-              placeholder="voices/sample.wav"
-              className="form-input text-xs flex-1 font-mono"
-            />
-            <button
-              type="button"
-              onClick={handleBrowseReference}
-              className="btn-secondary !py-1.5 !px-2.5 text-xs shrink-0"
-              title={t('subtitles.browse')}
-            >
-              <FolderOpen size={13} />
-            </button>
-            <button
-              type="button"
-              disabled={!draft.reference_audio_path.trim()}
-              onClick={handleTogglePlayRef}
-              className="btn-secondary !py-1.5 !px-2.5 text-xs shrink-0 disabled:opacity-45"
-              title={t('settings.ttsPlayReferenceSample')}
-            >
-              {isPlayingRef ? <Square size={12} /> : <Play size={12} />}
-            </button>
-          </div>
-        </label>
+          <ManagedPathInput
+            category="voices"
+            value={draft.reference_audio_path}
+            onChange={(path) => setDraft((prev) => ({ ...prev, reference_audio_path: path }))}
+            filters={REFERENCE_AUDIO_DIALOG_FILTERS}
+            dialogTitle={t('settings.ttsReferenceAudioLabel')}
+            placeholder="voices/sample.wav"
+            extraActions={
+              <button
+                type="button"
+                disabled={!draft.reference_audio_path.trim()}
+                onClick={handleTogglePlayRef}
+                className="btn-secondary !py-1.5 !px-2.5 text-xs shrink-0 disabled:opacity-45"
+                title={t('settings.ttsPlayReferenceSample')}
+              >
+                {isPlayingRef ? <Square size={12} /> : <Play size={12} />}
+              </button>
+            }
+          />
+        </div>
 
         <div className="block space-y-1">
           <div className="flex items-center justify-between gap-2">

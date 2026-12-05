@@ -1526,6 +1526,8 @@
     "ttsCpuExpertLayersTitle": "Warstwy ekspertów MoE na CPU (0-40)",
     "ttsReferenceAudioLabel": "Próbka głosu (Audio referencyjne)",
     "ttsReferenceAudioDesc": "Czysta próbka WAV (3–12 s) do sklonowania barwy głosu i rytmu mowy.",
+    "copyingDroppedFile": "Kopiowanie pliku do folderu aplikacji...",
+    "dropFileToCopyHint": "Upuść plik tutaj, aby skopiować go do folderu aplikacji i ustawić ścieżkę",
     "ttsReferenceTextLabel": "Transkrypcja próbki audio",
     "ttsReferenceTextDesc": "Dokładny tekst wypowiadany w nagraniu (wymagane dla Drama-3 oraz Fish Speech).",
     "ttsReferenceTextPlaceholder": "Tekst wypowiadany w próbce WAV...",

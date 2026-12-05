@@ -1526,6 +1526,8 @@
     "ttsCpuExpertLayersTitle": "MoE CPU expert layers (0-40)",
     "ttsReferenceAudioLabel": "Reference Audio File (Voice Cloning)",
     "ttsReferenceAudioDesc": "Clean 3-12s WAV voice sample to clone timbre and cadence.",
+    "copyingDroppedFile": "Copying file to managed folder...",
+    "dropFileToCopyHint": "Drop file here to copy it to the app folder and set the path",
     "ttsReferenceTextLabel": "Reference Audio Transcript",
     "ttsReferenceTextDesc": "Exact spoken words from the sample (required for Drama-3 and Fish Speech).",
     "ttsReferenceTextPlaceholder": "Transcript of reference WAV...",

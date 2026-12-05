@@ -15,6 +15,7 @@ import {
   FolderSearch,
   Gauge,
   History,
+  Loader2,
   Mic,
   Pause,
   Play,
@@ -33,6 +34,8 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { ProgressBar } from '../../shared-ui';
+import { useManagedFileDrop } from '../../hooks/useManagedFileDrop';
+import { AUDIO_SAMPLE_EXTENSIONS } from '../../utils/managedFileDrop';
 import type {
   AppSettings,
   AudioTakeEntry,
@@ -141,6 +144,80 @@ export interface DubbingStudioPanelProps {
   onImportDubbingPackage: () => void;
   onClose: () => void;
 }
+
+interface RowReferenceAudioInputProps {
+  value: string;
+  placeholder: string;
+  browseTitle: string;
+  onChange: (path: string | null) => void;
+}
+
+const RowReferenceAudioInput: React.FC<RowReferenceAudioInputProps> = ({
+  value,
+  placeholder,
+  browseTitle,
+  onChange,
+}) => {
+  const { dropRef, isDragOver, isImporting, dropError, clearDropError, dragProps } =
+    useManagedFileDrop({
+      category: 'voices',
+      allowedExtensions: AUDIO_SAMPLE_EXTENSIONS,
+      priority: 25,
+      onImported: (importedPath) => onChange(importedPath),
+    });
+
+  return (
+    <div className="space-y-0.5">
+      <div
+        ref={dropRef}
+        {...dragProps}
+        data-drag-over={isDragOver ? 'true' : undefined}
+        className={`flex items-center gap-1 rounded transition-colors ${
+          isDragOver ? 'ring-2 ring-[var(--accent)]/40 bg-[var(--accent)]/10' : ''
+        }`.trim()}
+      >
+        <input
+          type="text"
+          value={value}
+          disabled={isImporting}
+          onChange={(e) => {
+            clearDropError();
+            onChange(e.target.value || null);
+          }}
+          placeholder={placeholder}
+          className={`form-input text-[11px] px-2 py-1 flex-1 font-mono ${
+            isDragOver ? '!border-[var(--accent)]' : ''
+          }`.trim()}
+        />
+        <button
+          type="button"
+          disabled={isImporting}
+          onClick={async () => {
+            const picked = await open({
+              multiple: false,
+              filters: [
+                { name: 'Audio', extensions: [...AUDIO_SAMPLE_EXTENSIONS] },
+              ],
+            });
+            if (typeof picked === 'string' && picked.trim()) {
+              clearDropError();
+              onChange(picked.trim());
+            }
+          }}
+          className="btn-secondary !py-1 !px-1.5 shrink-0"
+          title={browseTitle}
+        >
+          {isImporting ? <Loader2 size={11} className="animate-spin" /> : <FolderOpen size={11} />}
+        </button>
+      </div>
+      {dropError && (
+        <div role="alert" className="text-[10px] text-[var(--c-errored)]">
+          {dropError}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   project,
@@ -955,39 +1032,16 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
                       placeholder={t('subtitles.dubbingVoicePlaceholder')}
                       className="form-input text-[11px] px-2 py-1"
                     />
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        value={selectedEntry.reference_audio_path ?? ''}
-                        onChange={(e) =>
-                          onUpdateRowDubbingMeta(selectedEntry.index, {
-                            reference_audio_path: e.target.value || null,
-                          })
-                        }
-                        placeholder={t('subtitles.dubbingRowRefAudioPlaceholder')}
-                        className="form-input text-[11px] px-2 py-1 flex-1 font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const picked = await open({
-                            multiple: false,
-                            filters: [
-                              { name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] },
-                            ],
-                          });
-                          if (typeof picked === 'string' && picked.trim()) {
-                            onUpdateRowDubbingMeta(selectedEntry.index, {
-                              reference_audio_path: picked.trim(),
-                            });
-                          }
-                        }}
-                        className="btn-secondary !py-1 !px-1.5 shrink-0"
-                        title={t('subtitles.browse')}
-                      >
-                        <FolderOpen size={11} />
-                      </button>
-                    </div>
+                    <RowReferenceAudioInput
+                      value={selectedEntry.reference_audio_path ?? ''}
+                      placeholder={t('subtitles.dubbingRowRefAudioPlaceholder')}
+                      browseTitle={t('subtitles.browse')}
+                      onChange={(nextPath) =>
+                        onUpdateRowDubbingMeta(selectedEntry.index, {
+                          reference_audio_path: nextPath,
+                        })
+                      }
+                    />
                     <input
                       type="text"
                       value={selectedEntry.style_prompt ?? ''}

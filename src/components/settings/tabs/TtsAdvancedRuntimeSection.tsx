@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { BookmarkPlus, Check, FolderOpen, Plus, RotateCcw, Sliders, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Check, FolderOpen, Loader2, Plus, RotateCcw, Sliders, Trash2 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../../i18n';
 import { CollapsibleCard, SettingRow, SettingSection, Switch } from '../../../shared-ui';
+import { useManagedFileDrop } from '../../../hooks/useManagedFileDrop';
+import { AUDIO_SAMPLE_EXTENSIONS } from '../../../utils/managedFileDrop';
 import {
   applyModelProfileToTtsSettings,
   applyQualityPresetToTtsSettings,
@@ -21,6 +23,87 @@ interface TtsAdvancedRuntimeSectionProps {
   updateField: <F extends keyof TtsSettings>(field: F, value: TtsSettings[F]) => void;
   applyPatch: (patch: Partial<TtsSettings>) => void;
 }
+
+interface ExtraReferenceAudioRowProps {
+  audioPath: string;
+  promptText: string;
+  promptPlaceholder: string;
+  onChangeAudioPath: (path: string) => void;
+  onChangePromptText: (text: string) => void;
+  onBrowse: () => void;
+  onRemove: () => void;
+}
+
+const ExtraReferenceAudioRow: React.FC<ExtraReferenceAudioRowProps> = ({
+  audioPath,
+  promptText,
+  promptPlaceholder,
+  onChangeAudioPath,
+  onChangePromptText,
+  onBrowse,
+  onRemove,
+}) => {
+  const { dropRef, isDragOver, isImporting, dropError, clearDropError, dragProps } =
+    useManagedFileDrop({
+      category: 'voices',
+      allowedExtensions: AUDIO_SAMPLE_EXTENSIONS,
+      onImported: onChangeAudioPath,
+    });
+
+  return (
+    <div className="space-y-0.5">
+      <div
+        ref={dropRef}
+        {...dragProps}
+        data-drag-over={isDragOver ? 'true' : undefined}
+        className={`flex items-center gap-1.5 rounded transition-colors ${
+          isDragOver ? 'ring-2 ring-[var(--accent)]/40 bg-[var(--accent)]/10' : ''
+        }`.trim()}
+      >
+        <input
+          type="text"
+          value={audioPath}
+          disabled={isImporting}
+          onChange={(e) => {
+            clearDropError();
+            onChangeAudioPath(e.target.value);
+          }}
+          placeholder="audio.wav"
+          className={`form-input text-[11px] flex-1 font-mono ${
+            isDragOver ? '!border-[var(--accent)]' : ''
+          }`.trim()}
+        />
+        <button
+          type="button"
+          onClick={onBrowse}
+          disabled={isImporting}
+          className="btn-secondary !py-1 !px-1.5"
+        >
+          {isImporting ? <Loader2 size={12} className="animate-spin" /> : <FolderOpen size={12} />}
+        </button>
+        <input
+          type="text"
+          value={promptText}
+          onChange={(e) => onChangePromptText(e.target.value)}
+          placeholder={promptPlaceholder}
+          className="form-input text-[11px] flex-1"
+        />
+        <button
+          type="button"
+          onClick={onRemove}
+          className="p-1 text-[var(--c-errored)] hover:bg-[var(--panel-hover)] rounded cursor-pointer"
+        >
+          <Trash2 size={12} />
+        </button>
+      </div>
+      {dropError && (
+        <div role="alert" className="text-[10px] text-[var(--c-errored)]">
+          {dropError}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps> = ({
   tts,
@@ -568,55 +651,35 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
                       </button>
                     </div>
                     {extraRefs.map((ref, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={ref.audio_path}
-                          onChange={(e) =>
-                            updateField(
-                              'fish_extra_references',
-                              extraRefs.map((item, i) =>
-                                i === idx ? { ...item, audio_path: e.target.value } : item
-                              )
+                      <ExtraReferenceAudioRow
+                        key={idx}
+                        audioPath={ref.audio_path}
+                        promptText={ref.prompt_text}
+                        promptPlaceholder={t('settings.ttsReferenceTextPlaceholder')}
+                        onChangeAudioPath={(nextPath) =>
+                          updateField(
+                            'fish_extra_references',
+                            extraRefs.map((item, i) =>
+                              i === idx ? { ...item, audio_path: nextPath } : item
                             )
-                          }
-                          placeholder="audio.wav"
-                          className="form-input text-[11px] flex-1 font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleBrowseExtraRef(idx)}
-                          className="btn-secondary !py-1 !px-1.5"
-                        >
-                          <FolderOpen size={12} />
-                        </button>
-                        <input
-                          type="text"
-                          value={ref.prompt_text}
-                          onChange={(e) =>
-                            updateField(
-                              'fish_extra_references',
-                              extraRefs.map((item, i) =>
-                                i === idx ? { ...item, prompt_text: e.target.value } : item
-                              )
+                          )
+                        }
+                        onChangePromptText={(nextText) =>
+                          updateField(
+                            'fish_extra_references',
+                            extraRefs.map((item, i) =>
+                              i === idx ? { ...item, prompt_text: nextText } : item
                             )
-                          }
-                          placeholder={t('settings.ttsReferenceTextPlaceholder')}
-                          className="form-input text-[11px] flex-1"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateField(
-                              'fish_extra_references',
-                              extraRefs.filter((_, i) => i !== idx)
-                            )
-                          }
-                          className="p-1 text-[var(--c-errored)] hover:bg-[var(--panel-hover)] rounded cursor-pointer"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
+                          )
+                        }
+                        onBrowse={() => void handleBrowseExtraRef(idx)}
+                        onRemove={() =>
+                          updateField(
+                            'fish_extra_references',
+                            extraRefs.filter((_, i) => i !== idx)
+                          )
+                        }
+                      />
                     ))}
                   </div>
                 </div>

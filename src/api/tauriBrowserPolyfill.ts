@@ -549,6 +549,16 @@ export function installTauriBrowserPolyfill(): void {
           }
           return null;
         }
+        case 'import_setting_file': {
+          const raw = String(args.sourcePath || '').trim();
+          const category = String(args.category || 'voices').trim();
+          const engineId = String(args.engineId || '').trim();
+          const fileName = raw.split(/[\\/]/).pop() || 'sample.wav';
+          if (category === 'model' && engineId) {
+            return `models/${engineId}/${fileName}`;
+          }
+          return `${category}/${fileName}`;
+        }
         case 'set_window_title':
           if (typeof args.title === 'string') {
             document.title = args.title;

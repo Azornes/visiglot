@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertCircle, RotateCcw, FolderOpen } from 'lucide-react';
 import type { AppSettings, PluginDescriptor, ModelStatus, ModelDownloadProgress } from '../../types';
 import { PathInput, SecretInput, Switch } from '../../shared-ui';
+import { ManagedPathInput } from './ManagedPathInput';
 import { ModelStatusCard } from './ModelStatusCard';
 import { EngineStatusBanner } from './ActiveEngineConfigCard';
 import {
@@ -294,18 +295,31 @@ export const PluginConfigRenderer: React.FC<PluginConfigRendererProps> = ({
               />
             )}
 
-            {field.type === 'file_path' && (
-              <PathInput
-                value={String(val || '')}
-                onChange={(newPath) => onUpdateField(field.id, newPath)}
-                mode="file"
-                filters={field.fileFilter ? [field.fileFilter] : undefined}
-                placeholder={field.placeholder}
-                dialogTitle={field.label}
-                extraActions={attachOpenFolder}
-                className={hasError ? '!border-amber-500/80' : undefined}
-              />
-            )}
+            {field.type === 'file_path' &&
+              (field.fileFilter?.extensions?.some((ext) => ext === 'exe' || ext === 'dll') ? (
+                <PathInput
+                  value={String(val || '')}
+                  onChange={(newPath) => onUpdateField(field.id, newPath)}
+                  mode="file"
+                  filters={field.fileFilter ? [field.fileFilter] : undefined}
+                  placeholder={field.placeholder}
+                  dialogTitle={field.label}
+                  extraActions={attachOpenFolder}
+                  className={hasError ? '!border-amber-500/80' : undefined}
+                />
+              ) : (
+                <ManagedPathInput
+                  category="model"
+                  engineId={pluginId}
+                  value={String(val || '')}
+                  onChange={(newPath) => onUpdateField(field.id, newPath)}
+                  filters={field.fileFilter ? [field.fileFilter] : undefined}
+                  placeholder={field.placeholder}
+                  dialogTitle={field.label}
+                  extraActions={attachOpenFolder}
+                  className={hasError ? '!border-amber-500/80' : undefined}
+                />
+              ))}
 
             {field.type === 'directory_path' && (
               <PathInput

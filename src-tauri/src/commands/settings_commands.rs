@@ -30,6 +30,210 @@ pub fn save_settings(
     Ok(())
 }
 
+fn sanitize_managed_subdir(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Missing engine identifier for managed model directory".to_string());
+    }
+    let canonical = crate::commands::model_commands::canonical_engine_name(trimmed);
+    let sanitized: String = canonical
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if sanitized.is_empty() || sanitized.trim_matches('_').is_empty() {
+        return Err("Invalid engine identifier for managed model directory".to_string());
+    }
+    Ok(sanitized)
+}
+
+fn files_have_identical_bytes(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::Read;
+
+    let meta_a = std::fs::metadata(a)?;
+    let meta_b = std::fs::metadata(b)?;
+    if meta_a.len() != meta_b.len() {
+        return Ok(false);
+    }
+
+    let mut reader_a = std::io::BufReader::new(std::fs::File::open(a)?);
+    let mut reader_b = std::io::BufReader::new(std::fs::File::open(b)?);
+    let mut buf_a = [0u8; 64 * 1024];
+    let mut buf_b = [0u8; 64 * 1024];
+
+    loop {
+        let n_a = reader_a.read(&mut buf_a)?;
+        let n_b = reader_b.read(&mut buf_b)?;
+        if n_a != n_b || buf_a[..n_a] != buf_b[..n_b] {
+            return Ok(false);
+        }
+        if n_a == 0 {
+            return Ok(true);
+        }
+    }
+}
+
+fn resolve_managed_import_dir(
+    settings_manager: &SettingsManager,
+    category: &str,
+    engine_id: Option<&str>,
+) -> Result<std::path::PathBuf, String> {
+    let app_data_dir = settings_manager.app_data_dir();
+    match category.trim().to_ascii_lowercase().as_str() {
+        "voices" => Ok(app_data_dir.join("voices")),
+        "sounds" => Ok(app_data_dir.join("sounds")),
+        "model" | "models" => {
+            let subdir = sanitize_managed_subdir(engine_id.unwrap_or(""))?;
+            let app_settings = settings_manager.get();
+            let global_models_dir = app_settings.global_models_dir.trim();
+            if !global_models_dir.is_empty() {
+                Ok(std::path::PathBuf::from(global_models_dir).join(subdir))
+            } else {
+                Ok(app_data_dir.join("models").join(subdir))
+            }
+        }
+        other => Err(format!("Unsupported managed folder category: '{other}'")),
+    }
+}
+
+pub(crate) fn import_setting_file_impl(
+    source_path: &str,
+    category: &str,
+    engine_id: Option<&str>,
+    allowed_extensions: Option<&[String]>,
+    settings_manager: &SettingsManager,
+) -> Result<String, String> {
+    let trimmed = source_path.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return Err("Source file path is empty".to_string());
+    }
+    let src = std::path::PathBuf::from(trimmed);
+    if !src.is_file() {
+        return Err(format!("Source path is not a file: {trimmed}"));
+    }
+
+    if let Some(exts) = allowed_extensions {
+        let normalized_exts: Vec<String> = exts
+            .iter()
+            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect();
+        if !normalized_exts.is_empty() {
+            let actual_ext = src
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if !normalized_exts.contains(&actual_ext) {
+                return Err(format!(
+                    "Unsupported file extension '.{actual_ext}'. Allowed: {}",
+                    normalized_exts.join(", ")
+                ));
+            }
+        }
+    }
+
+    let dest_dir = resolve_managed_import_dir(settings_manager, category, engine_id)?;
+    std::fs::create_dir_all(&dest_dir)
+        .map_err(|e| format!("Failed to create target directory '{}': {e}", dest_dir.display()))?;
+
+    let clean_src = crate::ocr::tool_detection::to_clean_abs_path(&src);
+    let clean_dest_dir = crate::ocr::tool_detection::to_clean_abs_path(&dest_dir);
+    if clean_src.parent() == Some(clean_dest_dir.as_path()) {
+        return Ok(clean_src.to_string_lossy().to_string());
+    }
+
+    let file_name_os = src
+        .file_name()
+        .ok_or_else(|| "Source file has no valid file name".to_string())?;
+    let raw_name = file_name_os.to_string_lossy();
+    let safe_name: String = raw_name
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let safe_name = safe_name.trim();
+    if safe_name.is_empty() || safe_name == "." || safe_name == ".." {
+        return Err("Invalid source file name".to_string());
+    }
+
+    let mut dest_path = dest_dir.join(safe_name);
+    if dest_path.exists() {
+        if files_have_identical_bytes(&src, &dest_path).unwrap_or(false) {
+            return Ok(crate::ocr::tool_detection::to_clean_abs_path(&dest_path)
+                .to_string_lossy()
+                .to_string());
+        }
+        let stem = std::path::Path::new(safe_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("file");
+        let ext = std::path::Path::new(safe_name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+
+        let mut resolved = None;
+        for idx in 2..=9999 {
+            let candidate_name = if ext.is_empty() {
+                format!("{stem}_{idx}")
+            } else {
+                format!("{stem}_{idx}.{ext}")
+            };
+            let candidate = dest_dir.join(candidate_name);
+            if !candidate.exists()
+                || files_have_identical_bytes(&src, &candidate).unwrap_or(false)
+            {
+                resolved = Some(candidate);
+                break;
+            }
+        }
+        dest_path = resolved.ok_or_else(|| "Could not allocate unique target file name".to_string())?;
+    }
+
+    if !dest_path.exists() {
+        std::fs::copy(&src, &dest_path).map_err(|e| {
+            format!(
+                "Failed to copy '{}' to '{}': {e}",
+                src.display(),
+                dest_path.display()
+            )
+        })?;
+    }
+
+    Ok(crate::ocr::tool_detection::to_clean_abs_path(&dest_path)
+        .to_string_lossy()
+        .to_string())
+}
+
+#[tauri::command]
+pub fn import_setting_file(
+    source_path: String,
+    category: String,
+    engine_id: Option<String>,
+    allowed_extensions: Option<Vec<String>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<String, String> {
+    import_setting_file_impl(
+        &source_path,
+        &category,
+        engine_id.as_deref(),
+        allowed_extensions.as_deref(),
+        settings_manager.inner(),
+    )
+}
+
 /// Automatically merges any `user_pc_live` benchmark measurements stored in
 /// `settings.plugin_configs["visiglot_measured_benchmarks"]["json"]` directly into
 /// the repository's `src/data/measuredTranslatorRaw.json` and `src/data/measuredOcrRaw.json`
@@ -522,5 +726,112 @@ mod tests {
             assert!(style_names.contains(&"Regular"), "Arial should have Regular style");
             assert!(style_names.contains(&"Bold"), "Arial should have Bold style");
         }
+    }
+
+    #[test]
+    fn test_import_setting_file_copies_dedups_and_renames_collisions() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let app_data = tmp.path().join("app_data");
+        let source_dir = tmp.path().join("downloads");
+        std::fs::create_dir_all(&app_data).expect("app_data");
+        std::fs::create_dir_all(&source_dir).expect("source_dir");
+
+        let sm = SettingsManager::new(app_data.clone());
+
+        let wav1 = source_dir.join("hero.wav");
+        std::fs::write(&wav1, b"RIFF_HERO_1").expect("write wav1");
+
+        let exts = vec!["wav".to_string(), "mp3".to_string()];
+        let copied_1 = import_setting_file_impl(
+            &wav1.to_string_lossy(),
+            "voices",
+            None,
+            Some(&exts),
+            &sm,
+        )
+        .expect("import wav1");
+        assert_eq!(
+            std::path::Path::new(&copied_1).parent(),
+            Some(crate::ocr::tool_detection::to_clean_abs_path(&app_data.join("voices")).as_path())
+        );
+        assert_eq!(std::fs::read(&copied_1).expect("read copied_1"), b"RIFF_HERO_1");
+
+        // Re-importing the exact same file from source or from inside voices/ returns existing path
+        let copied_dup = import_setting_file_impl(
+            &wav1.to_string_lossy(),
+            "voices",
+            None,
+            Some(&exts),
+            &sm,
+        )
+        .expect("dedup identical wav1");
+        assert_eq!(copied_dup, copied_1);
+
+        let copied_in_place = import_setting_file_impl(
+            &copied_1,
+            "voices",
+            None,
+            Some(&exts),
+            &sm,
+        )
+        .expect("in-place reuse");
+        assert_eq!(copied_in_place, copied_1);
+
+        // Different bytes with the same filename allocates hero_2.wav without overwriting
+        let other_dir = tmp.path().join("other");
+        std::fs::create_dir_all(&other_dir).expect("other_dir");
+        let wav2 = other_dir.join("hero.wav");
+        std::fs::write(&wav2, b"RIFF_HERO_DIFFERENT").expect("write wav2");
+
+        let copied_2 = import_setting_file_impl(
+            &wav2.to_string_lossy(),
+            "voices",
+            None,
+            Some(&exts),
+            &sm,
+        )
+        .expect("import wav2 collision");
+        assert_ne!(copied_2, copied_1);
+        assert!(copied_2.ends_with("hero_2.wav"));
+        assert_eq!(std::fs::read(&copied_1).expect("read original"), b"RIFF_HERO_1");
+        assert_eq!(std::fs::read(&copied_2).expect("read hero_2"), b"RIFF_HERO_DIFFERENT");
+
+        // Disallowed extension fails cleanly
+        let bad_txt = source_dir.join("notes.txt");
+        std::fs::write(&bad_txt, b"hello").expect("write bad_txt");
+        let err = import_setting_file_impl(
+            &bad_txt.to_string_lossy(),
+            "voices",
+            None,
+            Some(&exts),
+            &sm,
+        )
+        .unwrap_err();
+        assert!(err.contains("Unsupported file extension"));
+
+        // Model category respects global_models_dir when configured
+        let custom_models = tmp.path().join("custom_models");
+        let mut s = sm.get();
+        s.global_models_dir = custom_models.to_string_lossy().to_string();
+        sm.save(s).expect("save custom global_models_dir");
+
+        let onnx = source_dir.join("pp_doclayout_s.onnx");
+        std::fs::write(&onnx, b"ONNX_BYTES").expect("write onnx");
+        let model_exts = vec!["onnx".to_string()];
+        let copied_model = import_setting_file_impl(
+            &onnx.to_string_lossy(),
+            "model",
+            Some("pp_doclayout"),
+            Some(&model_exts),
+            &sm,
+        )
+        .expect("import model");
+        assert_eq!(
+            std::path::Path::new(&copied_model).parent(),
+            Some(
+                crate::ocr::tool_detection::to_clean_abs_path(&custom_models.join("pp_doclayout"))
+                    .as_path()
+            )
+        );
     }
 }
