@@ -119,6 +119,7 @@ test('transcribeReferenceAudioSample normalizes language names and preserves loc
     assert.equal(capturedReq?.asrBackend, 'parakeet');
     assert.equal(capturedReq?.modelPath, 'parakeet-ultra');
     assert.equal(capturedReq?.language, 'pl');
+    assert.equal(capturedReq?.preferredSttProvider, 'parakeet');
   } finally {
     delete (globalThis as unknown as { window?: unknown }).window;
   }

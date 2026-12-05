@@ -469,7 +469,15 @@ export interface WhisperVerifyRequest {
   audioPath: string;
   expectedText: string;
   neighborTexts?: WhisperNeighborText[];
-  asrBackend?: 'whisper' | 'qwen3-asr' | 'crisperwhisper';
+  asrBackend?:
+    | 'whisper'
+    | 'qwen3-asr'
+    | 'crisperwhisper'
+    | 'cohere-transcribe'
+    | 'parakeet'
+    | 'canary'
+    | 'nemotron-asr'
+    | 'voxtral';
   modelPath: string;
   qwenModelPath?: string | null;
   language?: string | null;
@@ -480,6 +488,7 @@ export interface WhisperVerifyRequest {
   whisperVadFilter?: boolean | null;
   whisperInitialPrompt?: string | null;
   autoReleaseModels?: boolean;
+  preferredSttProvider?: string | null;
 }
 
 export interface WhisperVerifyResult {

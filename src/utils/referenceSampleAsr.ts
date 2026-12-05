@@ -47,7 +47,8 @@ export async function transcribeReferenceAudioSample(
     throw new Error('Select a reference audio file first.');
   }
   const rawProvider = (speech.active_provider || '').trim().toLowerCase();
-  const asrProvider = SUPPORTED_ASR_BACKENDS.has(rawProvider) ? rawProvider : 'whisper';
+  const cleanProvider = rawProvider.startsWith('plugin:') ? rawProvider.slice(7) : rawProvider;
+  const asrProvider = SUPPORTED_ASR_BACKENDS.has(cleanProvider) ? cleanProvider : 'whisper';
   const rawLang = targetLanguage || speech.language || '';
   const normalizedLang = normalizeOptionalLanguageCode(rawLang) || null;
   const result = await api.verifyAudioWithWhisper({
@@ -64,6 +65,7 @@ export async function transcribeReferenceAudioSample(
     whisperVadFilter: speech.whisper_vad_filter ?? true,
     whisperInitialPrompt: speech.whisper_initial_prompt || null,
     autoReleaseModels: speech.auto_release_models ?? true,
+    preferredSttProvider: cleanProvider || null,
   });
   return result.transcribedText.trim();
 }
