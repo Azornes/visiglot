@@ -485,10 +485,24 @@ fn run_ffmpeg_export_command(
         }
     })?;
     if !output.status.success() {
-        return Err(format!(
-            "{failure_prefix}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
+        let raw_stderr = String::from_utf8_lossy(&output.stderr);
+        let compact_lines: Vec<&str> = raw_stderr
+            .lines()
+            .map(str::trim)
+            .filter(|line| {
+                !line.is_empty()
+                    && !line.starts_with("ffmpeg version ")
+                    && !line.starts_with("built with ")
+                    && !line.starts_with("configuration:")
+                    && !line.starts_with("lib")
+            })
+            .collect();
+        let detail = if compact_lines.is_empty() {
+            raw_stderr.trim().to_string()
+        } else {
+            compact_lines.join(" | ")
+        };
+        return Err(format!("{failure_prefix}: {detail}"));
     }
     Ok(())
 }
@@ -507,6 +521,9 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
 
     let mut command = background_command("ffmpeg");
     command
+        .arg("-hide_banner")
+        .arg("-loglevel")
+        .arg("error")
         .arg("-y")
         .arg("-filter_complex_script")
         .arg(&filter_path)
@@ -578,6 +595,9 @@ fn fit_row_audio_to_slot_blocking(
 
     let mut command = background_command("ffmpeg");
     command
+        .arg("-hide_banner")
+        .arg("-loglevel")
+        .arg("error")
         .arg("-y")
         .arg("-i")
         .arg(&source_path)
@@ -661,6 +681,9 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
 
     let mut command = background_command("ffmpeg");
     command
+        .arg("-hide_banner")
+        .arg("-loglevel")
+        .arg("error")
         .arg("-y")
         .arg("-i")
         .arg(video_path)
@@ -778,7 +801,7 @@ pub(crate) fn build_audio_export_filter_with_config(
 
     filter.replacen(
         "[out]",
-        &format!("loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11[out]"),
+        &format!(",loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11[out]"),
         1,
     )
 }
@@ -1010,6 +1033,7 @@ mod tests {
         assert!(filter.contains(
             "loudnorm=I=-14.0:TP=-1.5:LRA=11,atrim=duration=1.000,afade=t=in:st=0:d=0.015,afade=t=out:st=0.985:d=0.015,apad"
         ));
+        assert!(filter.ends_with(",loudnorm=I=-14.0:TP=-1.5:LRA=11[out]"));
     }
 
     #[test]
