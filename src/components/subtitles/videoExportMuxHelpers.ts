@@ -202,6 +202,7 @@ export interface VideoMuxBuildParams {
   normalizePerClip: boolean;
   clipFadeMs: number;
   maxSpeedup: number | null;
+  allowTailOverlap?: boolean;
 }
 
 export function buildExportDubbedVideoRequest(
@@ -232,5 +233,6 @@ export function buildExportDubbedVideoRequest(
     normalizePerClip: params.normalizePerClip,
     clipFadeMs: params.clipFadeMs,
     maxSpeedup: params.maxSpeedup,
+    allowTailOverlap: Boolean(params.allowTailOverlap),
   };
 }

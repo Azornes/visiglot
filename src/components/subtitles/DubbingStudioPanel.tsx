@@ -134,6 +134,7 @@ export interface DubbingStudioPanelProps {
     normalizePerClip: boolean;
     clipFadeMs: number;
     maxSpeedup: number | null;
+    allowTailOverlap?: boolean;
   }) => void;
   onOpenVideoExport: (opts: VideoExportInitialOptions) => void;
   onCleanupOrphans: () => void;
@@ -282,6 +283,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   const [targetLufs, setTargetLufs] = useState(-16);
   const [clipFadeMs, setClipFadeMs] = useState(15);
   const [maxSpeedup, setMaxSpeedup] = useState<number>(1.35);
+  const [unlimitedSpeedup, setUnlimitedSpeedup] = useState<boolean>(false);
+  const [allowTailOverlap, setAllowTailOverlap] = useState<boolean>(true);
   const [audioMixMode, setAudioMixMode] = useState<'duck' | 'mix' | 'replace'>('duck');
   const [originalVolume, setOriginalVolume] = useState(0.75);
   const [showTimingAssistant, setShowTimingAssistant] = useState(false);
@@ -392,7 +395,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
     targetLufs,
     normalizePerClip,
     clipFadeMs,
-    maxSpeedup: maxSpeedup > 1 ? maxSpeedup : null,
+    maxSpeedup: unlimitedSpeedup ? null : Math.max(1, maxSpeedup),
+    allowTailOverlap,
   });
 
   return (
@@ -1370,6 +1374,21 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                     <HelpTip text={t('subtitles.dubbingSmartPlacementTooltip')} />
                   </div>
                   <div className="flex items-center justify-between gap-2">
+                    <label
+                      className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]"
+                      title={t('subtitles.dubbingAllowTailOverlapTooltip')}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={allowTailOverlap}
+                        onChange={(e) => setAllowTailOverlap(e.target.checked)}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>{t('subtitles.dubbingAllowTailOverlap')}</span>
+                    </label>
+                    <HelpTip text={t('subtitles.dubbingAllowTailOverlapTooltip')} />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-[var(--fg)]">
                       <span>{t('subtitles.dubbingMaxSpeedLabel')}</span>
                       <HelpTip text={t('subtitles.dubbingMaxSpeedTooltip')} />
@@ -1378,14 +1397,29 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       <input
                         type="number"
                         min={1}
-                        max={3}
                         step={0.05}
+                        disabled={unlimitedSpeedup}
                         value={maxSpeedup}
-                        onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
-                        className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setMaxSpeedup(Number.isFinite(v) && v >= 1 ? v : 1);
+                        }}
+                        className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:opacity-45"
                         title={t('subtitles.dubbingMaxSpeedTooltip')}
                       />
                       <span className="text-[10px] text-[var(--fg-dim)] font-mono">×</span>
+                      <button
+                        type="button"
+                        onClick={() => setUnlimitedSpeedup((prev) => !prev)}
+                        title={t('subtitles.dubbingMaxSpeedUnlimitedTooltip')}
+                        className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer font-mono ${
+                          unlimitedSpeedup
+                            ? 'bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-semibold'
+                            : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
+                        }`}
+                      >
+                        ∞
+                      </button>
                     </div>
                   </div>
                 </div>

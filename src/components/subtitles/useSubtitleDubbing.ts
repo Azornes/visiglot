@@ -1069,6 +1069,7 @@ export function useSubtitleDubbing({
       normalizePerClip: boolean;
       clipFadeMs: number;
       maxSpeedup: number | null;
+      allowTailOverlap?: boolean;
     }) => {
       if (!project) return;
       const outPath = await save({

@@ -220,6 +220,7 @@ export const SubtitleView = memo(({
     normalizePerClip: boolean;
     clipFadeMs: number;
     maxSpeedup: number | null;
+    allowTailOverlap?: boolean;
   }>({
     audioMixMode: 'duck',
     originalAudioVolume: 0.75,
@@ -229,6 +230,7 @@ export const SubtitleView = memo(({
     normalizePerClip: true,
     clipFadeMs: 15,
     maxSpeedup: 1.35,
+    allowTailOverlap: true,
   });
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
