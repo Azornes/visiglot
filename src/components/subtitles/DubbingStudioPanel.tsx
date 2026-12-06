@@ -29,11 +29,12 @@ import {
   Trash2,
   UserCheck,
   Users,
+  Volume2,
   Wand2,
   X,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
-import { ProgressBar } from '../../shared-ui';
+import { HelpTip, ProgressBar } from '../../shared-ui';
 import { useManagedFileDrop } from '../../hooks/useManagedFileDrop';
 import { AUDIO_SAMPLE_EXTENSIONS } from '../../utils/managedFileDrop';
 import type {
@@ -1121,135 +1122,192 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
           )}
 
           {activeSubTab === 'export' && (
-            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-md p-2.5 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <label
-                  className="inline-flex items-center gap-1 cursor-pointer"
-                  title={t('subtitles.dubbingSmartPlacementTooltip')}
-                >
-                  <input
-                    type="checkbox"
-                    checked={smartPlacement}
-                    onChange={(e) => setSmartPlacement(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>{t('subtitles.dubbingSmartPlacement')}</span>
-                </label>
-                <label
-                  className="inline-flex items-center gap-1 cursor-pointer"
-                  title={t('subtitles.dubbingTargetLufsTooltip')}
-                >
-                  <input
-                    type="checkbox"
-                    checked={normalizeLoudness}
-                    onChange={(e) => setNormalizeLoudness(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>LUFS</span>
-                </label>
-                <input
-                  type="number"
-                  min={-30}
-                  max={-8}
-                  step={1}
-                  value={targetLufs}
-                  onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
-                  className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
-                  aria-label={t('subtitles.dubbingTargetLufsAria')}
-                  title={t('subtitles.dubbingTargetLufsTooltip')}
-                />
-                <label
-                  className="inline-flex items-center gap-1 cursor-pointer"
-                  title={t('subtitles.dubbingNormalizePerClipTooltip')}
-                >
-                  <input
-                    type="checkbox"
-                    checked={normalizePerClip}
-                    onChange={(e) => setNormalizePerClip(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>{t('subtitles.dubbingNormalizePerClip')}</span>
-                </label>
-                <span
-                  className="text-[var(--fg-dim)] cursor-help"
-                  title={t('subtitles.dubbingClipFadeTooltip')}
-                >
-                  fade {clipFadeMs}ms:
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={clipFadeMs}
-                  onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
-                  className="form-input w-12 text-center font-mono !py-0.5 !px-1 text-[11px]"
-                  title={t('subtitles.dubbingClipFadeTooltip')}
-                />
-                <span
-                  className="text-[var(--fg-dim)] cursor-help"
-                  title={t('subtitles.dubbingMaxSpeedTooltip')}
-                >
-                  max speed:
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  value={maxSpeedup}
-                  onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
-                  className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
-                  title={t('subtitles.dubbingMaxSpeedTooltip')}
-                />
-                <select
-                  value={audioMixMode}
-                  onChange={(e) => setAudioMixMode(e.target.value as 'duck' | 'mix' | 'replace')}
-                  className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5"
-                  title={t('subtitles.dubbingMixModeTooltip')}
-                >
-                  <option value="duck">{t('subtitles.dubbingMixDuck')}</option>
-                  <option value="mix">{t('subtitles.dubbingMixOverlay')}</option>
-                  <option value="replace">{t('subtitles.dubbingMixReplace')}</option>
-                </select>
-                <input
-                  type="number"
-                  min={0}
-                  max={2}
-                  step={0.05}
-                  value={originalVolume}
-                  onChange={(e) => setOriginalVolume(Number(e.target.value) || 0.75)}
-                  className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
-                  title={t('subtitles.dubbingOriginalVolumeLabel')}
-                />
-              </div>
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-md p-2.5 space-y-2.5">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 text-[11px]">
+                <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--fg-dim)]">
+                    <Clock size={12} className="text-[var(--accent)]" />
+                    <span>{t('subtitles.dubbingExportSectionTiming')}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]"
+                      title={t('subtitles.dubbingSmartPlacementTooltip')}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={smartPlacement}
+                        onChange={(e) => setSmartPlacement(e.target.checked)}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>{t('subtitles.dubbingSmartPlacement')}</span>
+                    </label>
+                    <HelpTip text={t('subtitles.dubbingSmartPlacementTooltip')} />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[var(--fg)]">
+                      <span>{t('subtitles.dubbingMaxSpeedLabel')}</span>
+                      <HelpTip text={t('subtitles.dubbingMaxSpeedTooltip')} />
+                    </span>
+                    <div className="inline-flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={1}
+                        max={3}
+                        step={0.05}
+                        value={maxSpeedup}
+                        onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
+                        className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                        title={t('subtitles.dubbingMaxSpeedTooltip')}
+                      />
+                      <span className="text-[10px] text-[var(--fg-dim)] font-mono">×</span>
+                    </div>
+                  </div>
+                </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="dubbing-export-audio-btn"
-                  disabled={timeline.dubbedCount === 0}
-                  onClick={() => onExportDubbedAudio(buildExportOpts())}
-                  className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
-                >
-                  <FileAudio size={12} className="text-[var(--accent)]" />
-                  <span>{t('subtitles.dubbingExportAudioBtn')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="dubbing-export-video-btn"
-                  disabled={timeline.dubbedCount === 0}
-                  onClick={() =>
-                    onExportDubbedVideo({
-                      ...buildExportOpts(),
-                      audioMixMode,
-                      originalAudioVolume: originalVolume,
-                    })
-                  }
-                  className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
-                >
-                  <FileVideo size={12} className="text-[var(--c-new)]" />
-                  <span>{t('subtitles.dubbingExportVideoBtn')}</span>
-                </button>
+                <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--fg-dim)]">
+                    <Volume2 size={12} className="text-[var(--accent)]" />
+                    <span>{t('subtitles.dubbingExportSectionAudio')}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]"
+                      title={t('subtitles.dubbingTargetLufsTooltip')}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={normalizeLoudness}
+                        onChange={(e) => setNormalizeLoudness(e.target.checked)}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>{t('subtitles.dubbingTargetLufsLabel')}</span>
+                      <HelpTip text={t('subtitles.dubbingTargetLufsTooltip')} />
+                    </label>
+                    <div className={`inline-flex items-center gap-1 ${!normalizeLoudness ? 'opacity-45' : ''}`}>
+                      <input
+                        type="number"
+                        min={-30}
+                        max={-8}
+                        step={1}
+                        disabled={!normalizeLoudness}
+                        value={targetLufs}
+                        onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
+                        className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:cursor-not-allowed"
+                        aria-label={t('subtitles.dubbingTargetLufsAria')}
+                        title={t('subtitles.dubbingTargetLufsTooltip')}
+                      />
+                      <span className="text-[10px] text-[var(--fg-dim)] font-mono">LUFS</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]"
+                      title={t('subtitles.dubbingNormalizePerClipTooltip')}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={normalizePerClip}
+                        onChange={(e) => setNormalizePerClip(e.target.checked)}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>{t('subtitles.dubbingNormalizePerClip')}</span>
+                    </label>
+                    <HelpTip text={t('subtitles.dubbingNormalizePerClipTooltip')} />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[var(--fg)]">
+                      <span>{t('subtitles.dubbingClipFadeLabel')}</span>
+                      <HelpTip text={t('subtitles.dubbingClipFadeTooltip')} />
+                    </span>
+                    <div className="inline-flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={clipFadeMs}
+                        onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
+                        className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                        title={t('subtitles.dubbingClipFadeTooltip')}
+                      />
+                      <span className="text-[10px] text-[var(--fg-dim)] font-mono">ms</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 flex flex-col justify-between gap-2">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--fg-dim)]">
+                      <Sliders size={12} className="text-[var(--accent)]" />
+                      <span>{t('subtitles.dubbingExportSectionMix')}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[var(--fg)]">
+                        <span>{t('subtitles.dubbingMixModeLabel')}</span>
+                        <HelpTip text={t('subtitles.dubbingMixModeTooltip')} />
+                      </span>
+                      <select
+                        value={audioMixMode}
+                        onChange={(e) => setAudioMixMode(e.target.value as 'duck' | 'mix' | 'replace')}
+                        className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5"
+                        title={t('subtitles.dubbingMixModeTooltip')}
+                      >
+                        <option value="duck">{t('subtitles.dubbingMixDuck')}</option>
+                        <option value="mix">{t('subtitles.dubbingMixOverlay')}</option>
+                        <option value="replace">{t('subtitles.dubbingMixReplace')}</option>
+                      </select>
+                    </div>
+                    <div className={`flex items-center justify-between gap-2 ${audioMixMode === 'replace' ? 'opacity-45' : ''}`}>
+                      <span className="text-[var(--fg)]">{t('subtitles.dubbingOriginalVolumeLabel')}</span>
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={200}
+                          step={5}
+                          disabled={audioMixMode === 'replace'}
+                          value={Math.round(originalVolume * 100)}
+                          onChange={(e) => {
+                            const pct = Number(e.target.value);
+                            setOriginalVolume(Number.isFinite(pct) ? Math.max(0, Math.min(2, pct / 100)) : 0.75);
+                          }}
+                          className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:cursor-not-allowed"
+                          title={t('subtitles.dubbingOriginalVolumeLabel')}
+                        />
+                        <span className="text-[10px] text-[var(--fg-dim)] font-mono">%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-[var(--border)]">
+                    <button
+                      type="button"
+                      data-testid="dubbing-export-audio-btn"
+                      disabled={timeline.dubbedCount === 0}
+                      onClick={() => onExportDubbedAudio(buildExportOpts())}
+                      className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+                    >
+                      <FileAudio size={12} className="text-[var(--accent)]" />
+                      <span>{t('subtitles.dubbingExportAudioBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="dubbing-export-video-btn"
+                      disabled={timeline.dubbedCount === 0}
+                      onClick={() =>
+                        onExportDubbedVideo({
+                          ...buildExportOpts(),
+                          audioMixMode,
+                          originalAudioVolume: originalVolume,
+                        })
+                      }
+                      className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+                    >
+                      <FileVideo size={12} className="text-[var(--c-new)]" />
+                      <span>{t('subtitles.dubbingExportVideoBtn')}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
