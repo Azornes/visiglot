@@ -88,7 +88,6 @@ export interface DubbingStudioPanelProps {
   assetReport: DubbingProjectAssetReport | null;
   qaIssuesByRow?: ReadonlyMap<number, SubtitleQaIssue[]>;
   playingRowIndex: number | null;
-  hasAutosaveRecovery: boolean;
   validationErrors: string[];
   onDismissValidationErrors: () => void;
   onDubSelected: () => void;
@@ -127,8 +126,6 @@ export interface DubbingStudioPanelProps {
   onClearProblemAudio: (indices: number[]) => void;
   onRefreshAssetReport: () => void;
   onRelinkAsset: (asset: DubbingProjectAsset, newPath: string) => void;
-  onRestoreAutosave: () => void;
-  onDiscardAutosave: () => void;
   onFitRowToSlot: (index: number) => void;
   onVerifyRowAsr: (index: number) => void;
   onAlignRow: (index: number) => void;
@@ -241,7 +238,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   assetReport,
   qaIssuesByRow,
   playingRowIndex,
-  hasAutosaveRecovery,
   validationErrors,
   onDismissValidationErrors,
   onDubSelected,
@@ -266,8 +262,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   onClearProblemAudio,
   onRefreshAssetReport,
   onRelinkAsset,
-  onRestoreAutosave,
-  onDiscardAutosave,
   onFitRowToSlot,
   onVerifyRowAsr,
   onAlignRow,
@@ -438,9 +432,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
       data-testid="subtitles-dubbing-panel"
       className="bg-[var(--bg-card)] border-b border-[var(--border)] px-2.5 py-2 flex flex-col gap-2 shrink-0 text-xs relative"
     >
-      {/* Compact Primary Strip: Status + Core Generation + Sub-Panel Tabs + Compact Menus */}
+      {/* Compact Primary Strip: Status & Core Generation (Left) + Sub-Panel Tabs (Center) + Menus & Close (Right) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-fit xl:flex-1">
           <div className="flex items-center gap-1.5">
             <Sparkles size={14} className="text-[var(--accent)] shrink-0" />
             <span className="font-semibold text-[var(--fg-heading)]">
@@ -533,51 +527,53 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           )}
         </div>
 
-        {/* Right: Progressive Sub-Panel Tabs + 3 Clean Action Menus + Close */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)]">
-            {([
-              {
-                id: 'timeline' as const,
-                icon: (
-                  <Gauge
-                    size={12}
-                    className={timeline.overrunCount > 0 ? 'text-[var(--c-awaiting_permission)]' : 'text-[var(--accent)]'}
-                  />
-                ),
-                label: t('subtitles.dubbingTabTimeline'),
-              },
-              {
-                id: 'row' as const,
-                icon: <Sliders size={12} />,
-                label: t('subtitles.dubbingTabRow', { row: selectedEntry?.index ?? 1 }),
-              },
-              {
-                id: 'speakers' as const,
-                icon: <Users size={12} />,
-                label: t('subtitles.dubbingTabSpeakers', { count: speakers.length }),
-              },
-              {
-                id: 'export' as const,
-                icon: <FileAudio size={12} className="text-[var(--c-new)]" />,
-                label: t('subtitles.dubbingTabExport'),
-              },
-            ]).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => toggleSubTab(tab.id)}
-                className={`px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                  activeSubTab === tab.id
-                    ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs'
-                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
+        {/* Center: Progressive Sub-Panel Tabs */}
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] shrink-0 max-w-full overflow-x-auto">
+          {([
+            {
+              id: 'timeline' as const,
+              icon: (
+                <Gauge
+                  size={12}
+                  className={timeline.overrunCount > 0 ? 'text-[var(--c-awaiting_permission)]' : 'text-[var(--accent)]'}
+                />
+              ),
+              label: t('subtitles.dubbingTabTimeline'),
+            },
+            {
+              id: 'row' as const,
+              icon: <Sliders size={12} />,
+              label: t('subtitles.dubbingTabRow', { row: selectedEntry?.index ?? 1 }),
+            },
+            {
+              id: 'speakers' as const,
+              icon: <Users size={12} />,
+              label: t('subtitles.dubbingTabSpeakers', { count: speakers.length }),
+            },
+            {
+              id: 'export' as const,
+              icon: <FileAudio size={12} className="text-[var(--c-new)]" />,
+              label: t('subtitles.dubbingTabExport'),
+            },
+          ]).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => toggleSubTab(tab.id)}
+              className={`px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                activeSubTab === tab.id
+                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs'
+                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Right: 3 Clean Action Menus + Close */}
+        <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-fit xl:flex-1">
 
           {/* Menu 1: Row Operations */}
           <div className="relative" onClick={(e) => e.stopPropagation()}>
@@ -850,30 +846,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           >
             <X size={12} />
           </button>
-        </div>
-      )}
-
-      {hasAutosaveRecovery && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[11px]">
-          <span className="text-[var(--fg-heading)] font-medium">
-            {t('subtitles.dubbingAutosaveAvailable')}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onRestoreAutosave}
-              className="btn-primary !py-0.5 !px-2 text-[11px]"
-            >
-              {t('subtitles.dubbingRestoreAutosaveBtn')}
-            </button>
-            <button
-              type="button"
-              onClick={onDiscardAutosave}
-              className="btn-secondary !py-0.5 !px-2 text-[11px]"
-            >
-              {t('subtitles.dubbingDiscardAutosaveBtn')}
-            </button>
-          </div>
         </div>
       )}
 
