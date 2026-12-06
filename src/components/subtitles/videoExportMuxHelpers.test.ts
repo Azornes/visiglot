@@ -124,6 +124,7 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
     dubTrackTitle: 'Polski Dubbing',
     defaultAudioTrack: 'dub',
     defaultSubtitleStreamIndex: null,
+    preserveSurroundChannels: true,
     smartPlacement: true,
     normalizeLoudness: false,
     targetLufs: -16,
@@ -138,6 +139,7 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
   assert.equal(externalReq.duckAttenuationPercent, 85);
   assert.deepEqual(externalReq.keptStreamIndices, [0, 1, 2]);
   assert.equal(externalReq.dubTrackDefault, true);
+  assert.equal(externalReq.preserveSurroundChannels, true);
   assert.equal(mapTargetLangToIso639_2('pl'), 'pol');
   assert.equal(mapTargetLangToIso639_2('en-US'), 'eng');
   assert.equal(canStreamCopyExternalDubAudio('dubbed.mp3', 'mkv'), true);

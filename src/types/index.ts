@@ -1447,6 +1447,7 @@ export interface ExportDubbedVideoRequest {
   dubTrackDefault?: boolean | null;
   defaultAudioStreamIndex?: number | null;
   defaultSubtitleStreamIndex?: number | null;
+  preserveSurroundChannels?: boolean;
 }
 
 export interface CleanupOrphanedAudioResult {
