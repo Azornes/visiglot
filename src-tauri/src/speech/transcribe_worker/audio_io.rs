@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
@@ -8,11 +9,24 @@ use crate::speech::vad::{EarshotVad, SpeechScorer, SAMPLE_RATE};
 
 const RESAMPLER_CHUNK_FRAMES: usize = 1024;
 
-/// Resamples mono f32 PCM from `sample_rate` to `target_sample_rate` Hz using `rubato` FFT.
-pub fn resample_mono_to_rate(
+/// Thread-local cache of initialized `rubato::Fft` plans keyed by `(source_rate, target_rate)`.
+#[derive(Default)]
+pub struct ResamplerCache {
+    resamplers: HashMap<(u32, u32), Fft<f32>>,
+}
+
+impl ResamplerCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+/// Resamples mono f32 PCM from `sample_rate` to `target_sample_rate` Hz using a cached `rubato` FFT plan.
+pub fn resample_mono_to_rate_with_cache(
     mono: &[f32],
     sample_rate: u32,
     target_sample_rate: u32,
+    cache: &mut ResamplerCache,
 ) -> Result<Vec<f32>, String> {
     if sample_rate == target_sample_rate || mono.is_empty() {
         return Ok(mono.to_vec());
@@ -21,14 +35,24 @@ pub fn resample_mono_to_rate(
         return Err("Nieprawidłowa częstotliwość próbkowania WAV: 0 Hz".to_string());
     }
 
-    let mut resampler = Fft::<f32>::new(
-        sample_rate as usize,
-        target_sample_rate as usize,
-        RESAMPLER_CHUNK_FRAMES,
-        1,
-        FixedSync::Input,
-    )
-    .map_err(|e| format!("Błąd inicjalizacji resamplera FFT ({sample_rate} Hz): {e}"))?;
+    let resampler = match cache.resamplers.entry((sample_rate, target_sample_rate)) {
+        std::collections::hash_map::Entry::Occupied(entry) => {
+            let existing = entry.into_mut();
+            existing.reset();
+            existing
+        }
+        std::collections::hash_map::Entry::Vacant(entry) => {
+            let created = Fft::<f32>::new(
+                sample_rate as usize,
+                target_sample_rate as usize,
+                RESAMPLER_CHUNK_FRAMES,
+                1,
+                FixedSync::Input,
+            )
+            .map_err(|e| format!("Błąd inicjalizacji resamplera FFT ({sample_rate} Hz): {e}"))?;
+            entry.insert(created)
+        }
+    };
 
     let expected_len = (resampler.resample_ratio() * mono.len() as f64).ceil() as usize;
     let mut pending: Vec<f32> = Vec::with_capacity(2 * resampler.input_frames_max());
@@ -67,7 +91,7 @@ pub fn resample_mono_to_rate(
             taken += step_slice(
                 &pending,
                 &mut scratch,
-                &mut resampler,
+                resampler,
                 &mut delay_left,
                 taken,
                 None,
@@ -82,7 +106,7 @@ pub fn resample_mono_to_rate(
         step_slice(
             &pending,
             &mut scratch,
-            &mut resampler,
+            resampler,
             &mut delay_left,
             0,
             Some(left),
@@ -94,7 +118,7 @@ pub fn resample_mono_to_rate(
         step_slice(
             &[],
             &mut scratch,
-            &mut resampler,
+            resampler,
             &mut delay_left,
             0,
             Some(0),
@@ -106,13 +130,33 @@ pub fn resample_mono_to_rate(
     Ok(output)
 }
 
+/// Resamples mono f32 PCM from `sample_rate` to `target_sample_rate` Hz using `rubato` FFT.
+pub fn resample_mono_to_rate(
+    mono: &[f32],
+    sample_rate: u32,
+    target_sample_rate: u32,
+) -> Result<Vec<f32>, String> {
+    let mut cache = ResamplerCache::new();
+    resample_mono_to_rate_with_cache(mono, sample_rate, target_sample_rate, &mut cache)
+}
+
+/// Decodes a PCM/float WAV buffer into mono `target_sample_rate` Hz f32 samples using `crate::audio` and a cached resampler.
+pub fn decode_wav_to_mono_at_rate_with_cache(
+    wav_bytes: &[u8],
+    target_sample_rate: u32,
+    cache: &mut ResamplerCache,
+) -> Result<Vec<f32>, String> {
+    let (mono, sample_rate) = crate::audio::decode_wav_to_mono_samples(wav_bytes)?;
+    resample_mono_to_rate_with_cache(&mono, sample_rate, target_sample_rate, cache)
+}
+
 /// Decodes a PCM/float WAV buffer into mono `target_sample_rate` Hz f32 samples using `crate::audio` and `rubato`.
 pub fn decode_wav_to_mono_at_rate(
     wav_bytes: &[u8],
     target_sample_rate: u32,
 ) -> Result<Vec<f32>, String> {
-    let (mono, sample_rate) = crate::audio::decode_wav_to_mono_samples(wav_bytes)?;
-    resample_mono_to_rate(&mono, sample_rate, target_sample_rate)
+    let mut cache = ResamplerCache::new();
+    decode_wav_to_mono_at_rate_with_cache(wav_bytes, target_sample_rate, &mut cache)
 }
 
 /// Encodes mono 16 kHz f32 PCM samples into a 16-bit WAV byte buffer.

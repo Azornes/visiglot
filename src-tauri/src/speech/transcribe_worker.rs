@@ -31,7 +31,10 @@ mod protocol;
 #[path = "transcribe_worker/tests.rs"]
 mod tests;
 
-pub use audio_io::{decode_wav_to_mono_at_rate, encode_16khz_mono_wav, resample_mono_to_rate};
+pub use audio_io::{
+    decode_wav_to_mono_at_rate, decode_wav_to_mono_at_rate_with_cache, encode_16khz_mono_wav,
+    resample_mono_to_rate, resample_mono_to_rate_with_cache, ResamplerCache,
+};
 pub(crate) use audio_io::{make_vad_scorer_factory, open_vad_scorer};
 pub use protocol::run_worker_stdio_loop;
 use protocol::{terminate_pid, write_json_line, write_pcm, WorkerReq, WorkerResp};
