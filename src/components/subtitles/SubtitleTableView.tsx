@@ -26,6 +26,7 @@ import { useLazyTooltip } from '../../hooks/useLazyTooltip';
 import { describeSubtitleQaIssue, type SubtitleQaIssue } from '../../services/subtitleQa';
 import type { CleanupCandidate } from '../../services/subtitleCleanup';
 import {
+  computeRecycledTableWindow,
   resolveSubtitleDisplayText,
   resolveSubtitleTableLayout,
 } from './subtitleTableLayout';
@@ -60,11 +61,12 @@ interface SubtitleTableViewProps {
 
 const ROW_HEIGHT = 32;
 const DIRECT_RENDER_THRESHOLD = 80;
-const OVERSCAN = 16;
-const SCROLL_BUCKET_PX = ROW_HEIGHT * 4;
+const OVERSCAN = 48;
+const SCROLL_BUCKET_PX = ROW_HEIGHT * 8;
 
 interface SubtitleTableRowProps {
   entry: SubtitleEntry;
+  rowPosition: number;
   isSelected: boolean;
   isTranslating: boolean;
   isPlayingThis: boolean;
@@ -108,6 +110,7 @@ interface SubtitleTableRowProps {
 const SubtitleTableRow = memo(
   ({
     entry,
+    rowPosition,
     isSelected,
     isTranslating,
     isPlayingThis,
@@ -204,8 +207,16 @@ const SubtitleTableRow = memo(
         id={`sub-row-${entry.index}`}
         onClick={(e) => onRowClick(entry.index, e)}
         onContextMenu={(e) => onRowContextMenu(entry.index, undefined, e)}
-        style={{ height: `${ROW_HEIGHT}px`, contain: 'layout style paint' }}
-        className={`grid ${gridColsClass} gap-x-1.5 px-2.5 items-center cursor-pointer select-none ${rowStyle}`}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: `${ROW_HEIGHT}px`,
+          transform: `translateY(${rowPosition * ROW_HEIGHT}px)`,
+          contain: 'layout style paint',
+        }}
+        className={`grid ${gridColsClass} gap-x-1.5 px-2.5 items-center cursor-pointer select-none border-b border-[var(--border)] ${rowStyle}`}
       >
         {/* Index + QA / Dubbing Audio badge */}
         <div className="flex items-center justify-center gap-1 text-[var(--fg-dim)] select-none font-semibold text-[11px]">
@@ -514,17 +525,20 @@ export const SubtitleTableView = memo(({
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || !isVirtualized) return;
-    setViewportHeight(el.clientHeight || 600);
+    if (!el) return;
+    if (el.clientHeight > 0) {
+      setViewportHeight((prev) => (prev === el.clientHeight ? prev : el.clientHeight));
+    }
 
     const ro = new ResizeObserver((observed) => {
-      if (observed[0]?.contentRect.height) {
-        setViewportHeight(observed[0].contentRect.height);
+      const nextHeight = observed[0]?.contentRect.height;
+      if (nextHeight) {
+        setViewportHeight((prev) => (prev === nextHeight ? prev : nextHeight));
       }
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [isVirtualized]);
+  }, []);
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     if (!isVirtualizedRef.current) return;
@@ -539,16 +553,17 @@ export const SubtitleTableView = memo(({
     [activeTranslatingIndices]
   );
 
-  const totalHeight = entries.length * ROW_HEIGHT;
-  const startIndex = isVirtualized
-    ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
-    : 0;
-  const endIndex = isVirtualized
-    ? Math.min(entries.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN)
-    : entries.length;
-  const visibleEntries = useMemo(
-    () => (isVirtualized ? entries.slice(startIndex, endIndex) : entries),
-    [isVirtualized, entries, startIndex, endIndex]
+  const { totalHeight, slots: recycledSlots } = useMemo(
+    () =>
+      computeRecycledTableWindow({
+        itemCount: entries.length,
+        rowHeight: ROW_HEIGHT,
+        viewportHeight,
+        scrollTop,
+        overscan: OVERSCAN,
+        directRenderThreshold: DIRECT_RENDER_THRESHOLD,
+      }),
+    [entries.length, viewportHeight, scrollTop]
   );
 
   // Auto-scroll strictly inside the virtualized table container (never call DOM scrollIntoView on ancestors)
@@ -972,7 +987,7 @@ export const SubtitleTableView = memo(({
         )}
       </div>
 
-      {/* Table Body (Virtualized Window) */}
+      {/* Table Body (Recycled Fixed-Pool Window) */}
       <div
         ref={containerRef}
         onScroll={handleScroll}
@@ -986,6 +1001,7 @@ export const SubtitleTableView = memo(({
             handleTableContextMenu(e);
           }
         }}
+        style={{ overflowAnchor: 'none' }}
         className="flex-1 overflow-y-auto font-mono text-xs select-text relative"
       >
         {entries.length === 0 ? (
@@ -1006,60 +1022,52 @@ export const SubtitleTableView = memo(({
               }
             }}
           >
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                transform: `translateY(${startIndex * ROW_HEIGHT}px)`,
-              }}
-              className="divide-y divide-[var(--border)]"
-            >
-              {visibleEntries.map((entry) => {
-                const cleanupCandidate = cleanupCandidatesByRow?.get(entry.index);
-                const rowQaIssues = qaIssuesByRow?.get(entry.index);
-                const isEditingRow = editingCell?.index === entry.index;
+            {recycledSlots.map(({ slot, index: rowPos }) => {
+              const entry = entries[rowPos];
+              if (!entry) return null;
+              const cleanupCandidate = cleanupCandidatesByRow?.get(entry.index);
+              const rowQaIssues = qaIssuesByRow?.get(entry.index);
+              const isEditingRow = editingCell?.index === entry.index;
 
-                return (
-                  <SubtitleTableRow
-                    key={entry.index}
-                    entry={entry}
-                    isSelected={selectedSet.has(entry.index)}
-                    isTranslating={activeTranslatingSet.has(entry.index)}
-                    isPlayingThis={playingDubRowIndex === entry.index}
-                    showOriginalCol={showOriginalCol}
-                    showDubCols={showDubCols}
-                    gridColsClass={gridColsClass}
-                    editingField={isEditingRow ? editingCell.field : null}
-                    editValue={isEditingRow ? editValue : ''}
-                    editInputRef={editInputRef}
-                    rowIssues={rowQaIssues}
-                    cleanupCandidate={cleanupCandidate}
-                    translateLabel={t}
-                    noTranslationLabel={t('subtitles.noTranslationPlaceholder', {
-                      defaultValue: '(no translation)',
-                    })}
-                    fallbackOriginalTooltip={t('subtitles.dubbingFallbackOriginalTooltip')}
-                    dubStopTooltip={t('subtitles.dubStopRowTooltip')}
-                    dubPlayTooltip={t('subtitles.dubPlayRowTooltip')}
-                    dubRetryTooltip={t('subtitles.dubRetryRowTooltip')}
-                    dubGenerateTooltip={t('subtitles.dubGenerateRowTooltip')}
-                    hasGenerateSingleDubRow={Boolean(onGenerateSingleDubRow)}
-                    onRowClick={handleRowClick}
-                    onRowContextMenu={handleRowContextMenu}
-                    onStartEditing={startEditing}
-                    onEditValueChange={setEditValue}
-                    onCommitEdit={commitEdit}
-                    onCancelEdit={cancelEdit}
-                    onSelectSingle={handleSelectSingle}
-                    onPlayDubAudio={onPlayDubAudio}
-                    onStopDubAudio={onStopDubAudio}
-                    onGenerateSingleDubRow={onGenerateSingleDubRow}
-                  />
-                );
-              })}
-            </div>
+              return (
+                <SubtitleTableRow
+                  key={slot}
+                  entry={entry}
+                  rowPosition={rowPos}
+                  isSelected={selectedSet.has(entry.index)}
+                  isTranslating={activeTranslatingSet.has(entry.index)}
+                  isPlayingThis={playingDubRowIndex === entry.index}
+                  showOriginalCol={showOriginalCol}
+                  showDubCols={showDubCols}
+                  gridColsClass={gridColsClass}
+                  editingField={isEditingRow ? editingCell.field : null}
+                  editValue={isEditingRow ? editValue : ''}
+                  editInputRef={editInputRef}
+                  rowIssues={rowQaIssues}
+                  cleanupCandidate={cleanupCandidate}
+                  translateLabel={t}
+                  noTranslationLabel={t('subtitles.noTranslationPlaceholder', {
+                    defaultValue: '(no translation)',
+                  })}
+                  fallbackOriginalTooltip={t('subtitles.dubbingFallbackOriginalTooltip')}
+                  dubStopTooltip={t('subtitles.dubStopRowTooltip')}
+                  dubPlayTooltip={t('subtitles.dubPlayRowTooltip')}
+                  dubRetryTooltip={t('subtitles.dubRetryRowTooltip')}
+                  dubGenerateTooltip={t('subtitles.dubGenerateRowTooltip')}
+                  hasGenerateSingleDubRow={Boolean(onGenerateSingleDubRow)}
+                  onRowClick={handleRowClick}
+                  onRowContextMenu={handleRowContextMenu}
+                  onStartEditing={startEditing}
+                  onEditValueChange={setEditValue}
+                  onCommitEdit={commitEdit}
+                  onCancelEdit={cancelEdit}
+                  onSelectSingle={handleSelectSingle}
+                  onPlayDubAudio={onPlayDubAudio}
+                  onStopDubAudio={onStopDubAudio}
+                  onGenerateSingleDubRow={onGenerateSingleDubRow}
+                />
+              );
+            })}
           </div>
         )}
       </div>
