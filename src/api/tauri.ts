@@ -48,6 +48,7 @@ import type {
   ExportDubbedAudioRequest,
   ExportDubbedVideoRequest,
   CleanupOrphanedAudioResult,
+  DubExportProgressEvent,
   TtsGenerationPhaseEvent,
   DubbingProjectDocument,
   DubbingProjectAssetReport,
@@ -866,6 +867,14 @@ export const api = {
     callback: (event: TtsGenerationPhaseEvent) => void
   ): Promise<UnlistenFn> {
     return await listen<TtsGenerationPhaseEvent>('tts-generation-phase', (event) => {
+      callback(event.payload);
+    });
+  },
+
+  async onDubExportProgress(
+    callback: (event: DubExportProgressEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<DubExportProgressEvent>('dub-export-progress', (event) => {
       callback(event.payload);
     });
   },

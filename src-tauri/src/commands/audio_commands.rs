@@ -1,8 +1,11 @@
 use std::collections::HashSet;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::Arc;
 
 use serde::Serialize;
+use tauri::Emitter;
 
 use crate::{
     audio,
@@ -150,18 +153,20 @@ pub(crate) fn split_dub_batch_audio_by_timestamps(
 
 #[tauri::command]
 pub(crate) async fn export_dubbed_audio(
+    app: tauri::AppHandle,
     request: ExportDubbedAudioRequest,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || export_audio_blocking(request))
+    tokio::task::spawn_blocking(move || export_audio_blocking(Some(&app), request))
         .await
         .map_err(|error| format!("Audio export worker failed: {error}"))?
 }
 
 #[tauri::command]
 pub(crate) async fn export_dubbed_video(
+    app: tauri::AppHandle,
     request: ExportDubbedVideoRequest,
 ) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || export_video_blocking(request))
+    tokio::task::spawn_blocking(move || export_video_blocking(Some(&app), request))
         .await
         .map_err(|error| format!("Video export worker failed: {error}"))?
 }
@@ -475,6 +480,55 @@ fn write_temp_filter_script(
     Ok((temp, filter_path))
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DubExportProgressEvent {
+    pub phase: String,
+    pub current: usize,
+    pub total: usize,
+    pub percent: u8,
+}
+
+fn emit_dub_export_progress(
+    app: Option<&tauri::AppHandle>,
+    phase: &str,
+    current: usize,
+    total: usize,
+    percent: u8,
+) {
+    let Some(app_handle) = app else {
+        return;
+    };
+    let _ = app_handle.emit(
+        "dub-export-progress",
+        DubExportProgressEvent {
+            phase: phase.to_string(),
+            current,
+            total,
+            percent: percent.min(100),
+        },
+    );
+}
+
+fn format_compact_ffmpeg_stderr(raw_stderr: &str) -> String {
+    let compact_lines: Vec<&str> = raw_stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            !line.is_empty()
+                && !line.starts_with("ffmpeg version ")
+                && !line.starts_with("built with ")
+                && !line.starts_with("configuration:")
+                && !line.starts_with("lib")
+        })
+        .collect();
+    if compact_lines.is_empty() {
+        raw_stderr.trim().to_string()
+    } else {
+        compact_lines.join(" | ")
+    }
+}
+
 fn run_ffmpeg_export_command(
     command: &mut std::process::Command,
     failure_prefix: &str,
@@ -489,23 +543,71 @@ fn run_ffmpeg_export_command(
     })?;
     if !output.status.success() {
         let raw_stderr = String::from_utf8_lossy(&output.stderr);
-        let compact_lines: Vec<&str> = raw_stderr
-            .lines()
-            .map(str::trim)
-            .filter(|line| {
-                !line.is_empty()
-                    && !line.starts_with("ffmpeg version ")
-                    && !line.starts_with("built with ")
-                    && !line.starts_with("configuration:")
-                    && !line.starts_with("lib")
-            })
-            .collect();
-        let detail = if compact_lines.is_empty() {
-            raw_stderr.trim().to_string()
+        return Err(format!("{failure_prefix}: {}", format_compact_ffmpeg_stderr(&raw_stderr)));
+    }
+    Ok(())
+}
+
+fn run_ffmpeg_export_command_with_progress(
+    command: &mut std::process::Command,
+    failure_prefix: &str,
+    total_duration_sec: f32,
+    app: Option<&tauri::AppHandle>,
+) -> Result<(), String> {
+    command
+        .arg("-progress")
+        .arg("pipe:1")
+        .arg("-nostats")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = command.spawn().map_err(|error| {
+        if error.raw_os_error() == Some(206) {
+            "FFmpeg could not start because the export command is too long for Windows (error 206)."
+                .to_string()
         } else {
-            compact_lines.join(" | ")
-        };
-        return Err(format!("{failure_prefix}: {detail}"));
+            error.to_string()
+        }
+    })?;
+
+    let stderr_handle = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = stderr.read_to_string(&mut buf);
+            buf
+        })
+    });
+
+    if let Some(stdout) = child.stdout.take() {
+        let reader = BufReader::new(stdout);
+        let safe_total = total_duration_sec.max(0.1) as f64;
+        let mut last_pct: u8 = 80;
+        emit_dub_export_progress(app, "encoding", 0, 100, last_pct);
+
+        for line in reader.lines().map_while(Result::ok) {
+            if let Some(us_str) = line.strip_prefix("out_time_us=")
+                && let Ok(us) = us_str.trim().parse::<i64>()
+                && us >= 0
+            {
+                let ratio = ((us as f64 / 1_000_000.0) / safe_total).clamp(0.0, 1.0);
+                let pct = (80 + (ratio * 19.0).round() as u8).min(99);
+                if pct > last_pct {
+                    last_pct = pct;
+                    emit_dub_export_progress(app, "encoding", pct as usize, 100, pct);
+                }
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("{failure_prefix}: {e}"))?;
+    let raw_stderr = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+
+    if !status.success() {
+        return Err(format!("{failure_prefix}: {}", format_compact_ffmpeg_stderr(&raw_stderr)));
     }
     Ok(())
 }
@@ -573,8 +675,12 @@ fn prepare_parallel_dub_export(
     })
 }
 
-fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String> {
+fn export_audio_blocking(
+    app: Option<&tauri::AppHandle>,
+    request: ExportDubbedAudioRequest,
+) -> Result<(), String> {
     validate_audio_export_path(&request.path)?;
+    emit_dub_export_progress(app, "preparing", 0, 1, 2);
     let prepared = prepare_parallel_dub_export(
         &request.path,
         &request.entries,
@@ -589,22 +695,30 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
 
+    let progress_cb = |phase: &str, cur: usize, tot: usize, pct: u8| {
+        emit_dub_export_progress(app, phase, cur, tot, pct);
+    };
+
     if is_wav_output && prepared.options.target_lufs.is_none() {
-        return audio::parallel_export::render_dub_mix_wav_parallel(
+        audio::parallel_export::render_dub_mix_wav_parallel_with_progress(
             &prepared.clips,
             prepared.total_duration,
             prepared.options,
             out_path,
-        );
+            Some(&progress_cb),
+        )?;
+        emit_dub_export_progress(app, "done", 1, 1, 100);
+        return Ok(());
     }
 
     let temp_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mixed_wav_path = temp_dir.path().join("dub_mix_48k.wav");
-    audio::parallel_export::render_dub_mix_wav_parallel(
+    audio::parallel_export::render_dub_mix_wav_parallel_with_progress(
         &prepared.clips,
         prepared.total_duration,
         prepared.options,
         &mixed_wav_path,
+        Some(&progress_cb),
     )?;
 
     let mut command = background_command("ffmpeg");
@@ -629,7 +743,14 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
         .arg(format!("{:.3}", prepared.total_duration));
     append_audio_codec_and_output(&mut command, out_path);
 
-    run_ffmpeg_export_command(&mut command, "FFmpeg audio export failed")
+    run_ffmpeg_export_command_with_progress(
+        &mut command,
+        "FFmpeg audio export failed",
+        prepared.total_duration,
+        app,
+    )?;
+    emit_dub_export_progress(app, "done", 1, 1, 100);
+    Ok(())
 }
 
 fn fit_row_audio_to_slot_blocking(
@@ -748,7 +869,10 @@ pub(crate) fn build_video_mux_filter(
     )
 }
 
-fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String> {
+fn export_video_blocking(
+    app: Option<&tauri::AppHandle>,
+    request: ExportDubbedVideoRequest,
+) -> Result<(), String> {
     validate_audio_export_path(&request.output_path)?;
     let video_path = Path::new(&request.video_path);
     if !video_path.is_file() {
@@ -758,6 +882,7 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         ));
     }
 
+    emit_dub_export_progress(app, "preparing", 0, 1, 2);
     let prepared = prepare_parallel_dub_export(
         &request.output_path,
         &request.entries,
@@ -768,11 +893,15 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
 
     let temp_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mixed_wav_path = temp_dir.path().join("dub_mix_48k.wav");
-    audio::parallel_export::render_dub_mix_wav_parallel(
+    let progress_cb = |phase: &str, cur: usize, tot: usize, pct: u8| {
+        emit_dub_export_progress(app, phase, cur, tot, pct);
+    };
+    audio::parallel_export::render_dub_mix_wav_parallel_with_progress(
         &prepared.clips,
         prepared.total_duration,
         prepared.options,
         &mixed_wav_path,
+        Some(&progress_cb),
     )?;
 
     let has_original_audio = video_has_audio_stream(video_path);
@@ -817,7 +946,14 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         .arg("-shortest")
         .arg(&request.output_path);
 
-    run_ffmpeg_export_command(&mut command, "FFmpeg video dubbing export failed")
+    run_ffmpeg_export_command_with_progress(
+        &mut command,
+        "FFmpeg video dubbing export failed",
+        prepared.total_duration,
+        app,
+    )?;
+    emit_dub_export_progress(app, "done", 1, 1, 100);
+    Ok(())
 }
 
 fn normalize_audio_ref_key(path: &Path) -> String {
@@ -1197,7 +1333,7 @@ mod tests {
                 clip_fade_ms: 10,
             },
         };
-        let audio_err = export_audio_blocking(audio_req).unwrap_err();
+        let audio_err = export_audio_blocking(None, audio_req).unwrap_err();
         assert!(audio_err.contains("valid subtitle duration"));
 
         let missing_video = dir.path().join("missing.mp4");
@@ -1217,27 +1353,33 @@ mod tests {
                 clip_fade_ms: 10,
             },
         };
-        let video_err = export_video_blocking(video_req).unwrap_err();
+        let video_err = export_video_blocking(None, video_req).unwrap_err();
         assert!(video_err.contains("Source video file does not exist"));
 
-        let empty_audio_path_err = export_audio_blocking(ExportDubbedAudioRequest {
-            path: "   ".to_string(),
-            entries: vec![],
-            filter: DubExportFilterConfig::default(),
-        })
+        let empty_audio_path_err = export_audio_blocking(
+            None,
+            ExportDubbedAudioRequest {
+                path: "   ".to_string(),
+                entries: vec![],
+                filter: DubExportFilterConfig::default(),
+            },
+        )
         .unwrap_err();
         assert!(empty_audio_path_err.contains("Audio export path cannot be empty"));
 
         let dummy_video = dir.path().join("dummy.mp4");
         std::fs::write(&dummy_video, b"not-a-real-video").unwrap();
-        let zero_dur_video_err = export_video_blocking(ExportDubbedVideoRequest {
-            video_path: dummy_video.to_string_lossy().to_string(),
-            output_path: video_out.to_string_lossy().to_string(),
-            entries: vec![],
-            audio_mix_mode: "duck".to_string(),
-            original_audio_volume: 0.7,
-            filter: DubExportFilterConfig::default(),
-        })
+        let zero_dur_video_err = export_video_blocking(
+            None,
+            ExportDubbedVideoRequest {
+                video_path: dummy_video.to_string_lossy().to_string(),
+                output_path: video_out.to_string_lossy().to_string(),
+                entries: vec![],
+                audio_mix_mode: "duck".to_string(),
+                original_audio_volume: 0.7,
+                filter: DubExportFilterConfig::default(),
+            },
+        )
         .unwrap_err();
         assert!(zero_dur_video_err.contains("Cannot export video without a valid duration"));
     }

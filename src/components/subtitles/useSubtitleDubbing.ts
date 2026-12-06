@@ -32,6 +32,7 @@ import {
 import type {
   AppSettings,
   AudioTakeEntry,
+  DubExportProgressEvent,
   DubbingProjectAsset,
   DubbingProjectAssetReport,
   DubbingProjectDocument,
@@ -68,6 +69,8 @@ export function useSubtitleDubbing({
   const [dubProgressPct, setDubProgressPct] = useState(0);
   const [dubStats, setDubStats] = useState<DubbingProgressStats | null>(null);
   const [phaseEvent, setPhaseEvent] = useState<TtsGenerationPhaseEvent | null>(null);
+  const [isExporting, setIsExporting] = useState<'audio' | 'video' | null>(null);
+  const [exportProgress, setExportProgress] = useState<DubExportProgressEvent | null>(null);
   const [takeHistory, setTakeHistory] = useState<Record<string, AudioTakeEntry[]>>({});
   const [assetReport, setAssetReport] = useState<DubbingProjectAssetReport | null>(null);
   const {
@@ -142,6 +145,24 @@ export function useSubtitleDubbing({
     void api
       .onTtsGenerationPhase((event) => {
         setPhaseEvent(event);
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {
+        // Ignore in non-event preview environments
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  // Subscribe to backend audio/video dubbing export progress
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void api
+      .onDubExportProgress((event) => {
+        setExportProgress(event);
       })
       .then((fn) => {
         unlisten = fn;
@@ -1055,6 +1076,8 @@ export function useSubtitleDubbing({
         filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'flac'] }],
       });
       if (typeof outPath !== 'string' || !outPath.trim()) return;
+      setIsExporting('audio');
+      setExportProgress({ phase: 'preparing', current: 0, total: 1, percent: 2 });
       try {
         await api.exportDubbedAudio({
           path: outPath,
@@ -1067,6 +1090,9 @@ export function useSubtitleDubbing({
         logger.error('SubtitleDubbing', 'Audio mix export failed', err);
         soundEffects.playErrorTone();
         setStatusMessage(t('subtitles.exportErrorShort', { error: String(err) }));
+      } finally {
+        setIsExporting(null);
+        setExportProgress(null);
       }
     },
     [project, setStatusMessage, t]
@@ -1100,6 +1126,8 @@ export function useSubtitleDubbing({
         filters: [{ name: 'Video', extensions: ['mp4', 'mkv'] }],
       });
       if (typeof outPath !== 'string' || !outPath.trim()) return;
+      setIsExporting('video');
+      setExportProgress({ phase: 'preparing', current: 0, total: 1, percent: 2 });
       try {
         await api.exportDubbedVideo({
           videoPath,
@@ -1113,6 +1141,9 @@ export function useSubtitleDubbing({
         logger.error('SubtitleDubbing', 'Video dubbing export failed', err);
         soundEffects.playErrorTone();
         setStatusMessage(t('subtitles.exportErrorShort', { error: String(err) }));
+      } finally {
+        setIsExporting(null);
+        setExportProgress(null);
       }
     },
     [project, setStatusMessage, t]
@@ -1218,6 +1249,8 @@ export function useSubtitleDubbing({
     dubProgressPct,
     dubStats,
     phaseEvent,
+    isExporting,
+    exportProgress,
     takeHistory,
     assetReport,
     playingRowIndex,

@@ -1432,6 +1432,13 @@ export interface TtsGenerationPhaseEvent {
   vramInfo?: string | null;
 }
 
+export interface DubExportProgressEvent {
+  phase: string;
+  current: number;
+  total: number;
+  percent: number;
+}
+
 export interface DubbingProjectDocument {
   schemaVersion: number;
   app: string;
