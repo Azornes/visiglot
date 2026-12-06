@@ -1078,6 +1078,92 @@ export function installTauriBrowserPolyfill(): void {
         case 'cleanup_orphaned_dub_audio': {
           return { deletedCount: 0, freedBytes: 0, remainingCount: 0 };
         }
+        case 'probe_media_streams': {
+          const path = String(args?.path ?? 'video.mkv');
+          const fileName = path.split(/[\\/]/).pop() || path;
+          const isAudioOnly = /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(fileName);
+          if (isAudioOnly) {
+            return {
+              filePath: path,
+              fileName,
+              container: 'Audio',
+              sizeBytes: 12_500_000,
+              durationSeconds: 180,
+              streams: [
+                {
+                  streamIndex: 0,
+                  typeIndex: 0,
+                  codecType: 'audio',
+                  codecName: 'mp3',
+                  language: 'pl',
+                  title: 'Dubbing',
+                  sampleRate: 48000,
+                  channels: 1,
+                  channelLayout: 'mono',
+                  isDefault: true,
+                  isForced: false,
+                },
+              ],
+            };
+          }
+          return {
+            filePath: path,
+            fileName,
+            container: 'Matroska',
+            sizeBytes: 6_442_450_944,
+            durationSeconds: 5400,
+            streams: [
+              {
+                streamIndex: 0,
+                typeIndex: 0,
+                codecType: 'video',
+                codecName: 'h264',
+                language: 'und',
+                title: '',
+                width: 1920,
+                height: 1080,
+                isDefault: true,
+                isForced: false,
+              },
+              {
+                streamIndex: 1,
+                typeIndex: 0,
+                codecType: 'audio',
+                codecName: 'eac3',
+                language: 'fr',
+                title: 'French',
+                sampleRate: 48000,
+                channels: 6,
+                channelLayout: '5.1',
+                isDefault: true,
+                isForced: false,
+              },
+              {
+                streamIndex: 2,
+                typeIndex: 1,
+                codecType: 'audio',
+                codecName: 'eac3',
+                language: 'fr',
+                title: 'French AD',
+                sampleRate: 48000,
+                channels: 2,
+                channelLayout: 'stereo',
+                isDefault: false,
+                isForced: false,
+              },
+              {
+                streamIndex: 3,
+                typeIndex: 0,
+                codecType: 'subtitle',
+                codecName: 'subrip',
+                language: 'pl',
+                title: 'Polish',
+                isDefault: false,
+                isForced: false,
+              },
+            ],
+          };
+        }
         case 'export_dubbed_audio':
         case 'export_dubbed_video':
         case 'save_dubbing_project':

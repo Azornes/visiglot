@@ -727,6 +727,7 @@ pub fn run() {
             commands::split_dub_batch_audio_source,
             commands::split_dub_batch_audio_by_timestamps,
             commands::export_dubbed_audio,
+            commands::probe_media_streams,
             commands::export_dubbed_video,
             commands::fit_dub_row_audio_to_slot,
             commands::cleanup_orphaned_dub_audio,

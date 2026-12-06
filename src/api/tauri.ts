@@ -49,6 +49,7 @@ import type {
   ExportDubbedVideoRequest,
   CleanupOrphanedAudioResult,
   DubExportProgressEvent,
+  MediaFileProbeResult,
   TtsGenerationPhaseEvent,
   DubbingProjectDocument,
   DubbingProjectAssetReport,
@@ -803,6 +804,10 @@ export const api = {
 
   async exportDubbedAudio(request: ExportDubbedAudioRequest): Promise<void> {
     return await invoke<void>('export_dubbed_audio', { request });
+  },
+
+  async probeMediaStreams(path: string): Promise<MediaFileProbeResult> {
+    return await invoke<MediaFileProbeResult>('probe_media_streams', { path });
   },
 
   async exportDubbedVideo(request: ExportDubbedVideoRequest): Promise<void> {
