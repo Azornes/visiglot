@@ -1,5 +1,8 @@
 use crate::runtime_utils::{background_command, command_succeeds};
+use crate::subtitles::models::{MediaFileProbeResult, MediaStreamInfo};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubtitleTrackInfo {
@@ -160,5 +163,257 @@ impl FfmpegExtractor {
         }
 
         Ok(())
+    }
+
+    pub fn probe_media_streams(media_path: &str) -> Result<MediaFileProbeResult, String> {
+        let trimmed = media_path.trim();
+        if trimmed.is_empty() {
+            return Err("Media path cannot be empty".to_string());
+        }
+        let path = Path::new(trimmed);
+        if !path.is_file() {
+            return Err(format!("Media file does not exist: {}", path.display()));
+        }
+        if !Self::is_available() {
+            return Err(
+                "FFmpeg/FFprobe nie jest zainstalowany lub nie znajduje się w zmiennej PATH"
+                    .to_string(),
+            );
+        }
+
+        let output = background_command("ffprobe")
+            .args([
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
+                "-show_format",
+                "-show_streams",
+            ])
+            .arg(path)
+            .output()
+            .map_err(|e| format!("Failed to run ffprobe: {e}"))?;
+
+        if !output.status.success() {
+            return Err(format!(
+                "FFprobe failed to inspect file: {}",
+                path.display()
+            ));
+        }
+
+        let json_str = String::from_utf8_lossy(&output.stdout);
+        let size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        parse_ffprobe_media_json(trimmed, size_bytes, &json_str)
+    }
+}
+
+fn read_tag_ci(tags: Option<&serde_json::Value>, key: &str) -> String {
+    let Some(obj) = tags.and_then(|v| v.as_object()) else {
+        return String::new();
+    };
+    for (k, v) in obj {
+        if k.eq_ignore_ascii_case(key)
+            && let Some(s) = v.as_str()
+        {
+            return s.trim().to_string();
+        }
+    }
+    String::new()
+}
+
+pub(crate) fn parse_ffprobe_media_json(
+    file_path: &str,
+    fallback_size_bytes: u64,
+    json_str: &str,
+) -> Result<MediaFileProbeResult, String> {
+    let val: serde_json::Value = serde_json::from_str(json_str)
+        .map_err(|e| format!("Failed to parse ffprobe JSON output: {e}"))?;
+
+    let path = Path::new(file_path);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(file_path)
+        .to_string();
+
+    let format_obj = val.get("format");
+    let container = format_obj
+        .and_then(|f| f.get("format_long_name").or_else(|| f.get("format_name")))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let size_bytes = format_obj
+        .and_then(|f| f.get("size"))
+        .and_then(|v| {
+            v.as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        })
+        .unwrap_or(fallback_size_bytes);
+    let duration_seconds = format_obj
+        .and_then(|f| f.get("duration"))
+        .and_then(|v| {
+            v.as_f64()
+                .map(|d| d as f32)
+                .or_else(|| v.as_str().and_then(|s| s.parse::<f32>().ok()))
+        })
+        .filter(|d| d.is_finite() && *d > 0.0);
+
+    let mut type_counters: HashMap<String, usize> = HashMap::new();
+    let mut streams = Vec::new();
+
+    if let Some(raw_streams) = val.get("streams").and_then(|s| s.as_array()) {
+        for (fallback_idx, stream) in raw_streams.iter().enumerate() {
+            let codec_type = stream
+                .get("codec_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("data")
+                .to_ascii_lowercase();
+            let type_counter = type_counters.entry(codec_type.clone()).or_insert(0);
+            let type_index = *type_counter;
+            *type_counter += 1;
+
+            let stream_index = stream
+                .get("index")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(fallback_idx as u64) as usize;
+            let codec_name = stream
+                .get("codec_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string();
+            let tags = stream.get("tags");
+            let mut language = read_tag_ci(tags, "language");
+            if language.is_empty() {
+                language = "und".to_string();
+            }
+            let title = read_tag_ci(tags, "title");
+            let sample_rate = stream.get("sample_rate").and_then(|v| {
+                v.as_u64()
+                    .map(|n| n as u32)
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<u32>().ok()))
+            });
+            let channels = stream
+                .get("channels")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u32);
+            let channel_layout = stream
+                .get("channel_layout")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let width = stream
+                .get("width")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u32);
+            let height = stream
+                .get("height")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u32);
+
+            let disposition = stream.get("disposition");
+            let is_default = disposition
+                .and_then(|d| d.get("default"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0)
+                == 1;
+            let is_forced = disposition
+                .and_then(|d| d.get("forced"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0)
+                == 1;
+
+            streams.push(MediaStreamInfo {
+                stream_index,
+                type_index,
+                codec_type,
+                codec_name,
+                language,
+                title,
+                sample_rate,
+                channels,
+                channel_layout,
+                width,
+                height,
+                is_default,
+                is_forced,
+            });
+        }
+    }
+
+    Ok(MediaFileProbeResult {
+        file_path: file_path.to_string(),
+        file_name,
+        container,
+        size_bytes,
+        duration_seconds,
+        streams,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_ffprobe_media_json;
+
+    #[test]
+    fn parses_ffprobe_video_audio_and_subtitle_streams() {
+        let json = r#"{
+            "format": {
+                "format_long_name": "Matroska / WebM",
+                "size": "6442450944",
+                "duration": "5421.5"
+            },
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "h264",
+                    "width": 1920,
+                    "height": 1080,
+                    "disposition": { "default": 1, "forced": 0 },
+                    "tags": { "language": "und" }
+                },
+                {
+                    "index": 1,
+                    "codec_type": "audio",
+                    "codec_name": "eac3",
+                    "sample_rate": "48000",
+                    "channels": 6,
+                    "channel_layout": "5.1(side)",
+                    "disposition": { "default": 1, "forced": 0 },
+                    "tags": { "language": "fr", "title": "French" }
+                },
+                {
+                    "index": 2,
+                    "codec_type": "audio",
+                    "codec_name": "eac3",
+                    "sample_rate": "48000",
+                    "channels": 2,
+                    "channel_layout": "stereo",
+                    "disposition": { "default": 0, "forced": 0 },
+                    "tags": { "language": "fr", "title": "French AD" }
+                },
+                {
+                    "index": 3,
+                    "codec_type": "subtitle",
+                    "codec_name": "subrip",
+                    "disposition": { "default": 0, "forced": 0 },
+                    "tags": { "language": "pl", "title": "Polish" }
+                }
+            ]
+        }"#;
+
+        let probed = parse_ffprobe_media_json("C:/Movies/Compostelle.mkv", 0, json).unwrap();
+        assert_eq!(probed.file_name, "Compostelle.mkv");
+        assert_eq!(probed.container, "Matroska / WebM");
+        assert_eq!(probed.size_bytes, 6442450944);
+        assert_eq!(probed.streams.len(), 4);
+        assert_eq!(probed.streams[1].type_index, 0);
+        assert_eq!(probed.streams[1].title, "French");
+        assert_eq!(probed.streams[1].channels, Some(6));
+        assert!(probed.streams[1].is_default);
+        assert_eq!(probed.streams[2].type_index, 1);
+        assert_eq!(probed.streams[2].title, "French AD");
+        assert!(!probed.streams[2].is_default);
+        assert_eq!(probed.streams[3].codec_type, "subtitle");
+        assert_eq!(probed.streams[3].type_index, 0);
     }
 }

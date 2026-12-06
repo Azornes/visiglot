@@ -14,11 +14,14 @@ use crate::{
     config::SettingsManager,
     project::{package, persistence},
     runtime_utils::{background_command, strip_verbatim_path_prefix},
-    subtitles::models::{
-        BatchDubbingRequest, DubExportFilterConfig, DubbingAudioSegmentRange,
-        DubbingPackageImport, DubbingProjectAssetReport, DubbingProjectDocument,
-        ExportDubbedAudioRequest, ExportDubbedVideoRequest, GenerateDubbingRequest,
-        SubtitleEntry,
+    subtitles::{
+        FfmpegExtractor,
+        models::{
+            BatchDubbingRequest, DubExportFilterConfig, DubbingAudioSegmentRange,
+            DubbingPackageImport, DubbingProjectAssetReport, DubbingProjectDocument,
+            ExportDubbedAudioRequest, ExportDubbedVideoRequest, GenerateDubbingRequest,
+            MediaFileProbeResult, SubtitleEntry,
+        },
     },
     time_utils::{export_time_to_seconds, parse_timestamp_seconds},
     tts::{
@@ -160,6 +163,13 @@ pub(crate) async fn export_dubbed_audio(
     tokio::task::spawn_blocking(move || export_audio_blocking(Some(&app), request))
         .await
         .map_err(|error| format!("Audio export worker failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn probe_media_streams(path: String) -> Result<MediaFileProbeResult, String> {
+    tokio::task::spawn_blocking(move || FfmpegExtractor::probe_media_streams(&path))
+        .await
+        .map_err(|error| format!("Media probe worker failed: {error}"))?
 }
 
 #[tauri::command]
@@ -556,11 +566,31 @@ fn run_ffmpeg_with_pcm_pipe_and_progress(
     total_duration_sec: f32,
     app: Option<&tauri::AppHandle>,
 ) -> Result<(), String> {
+    run_ffmpeg_with_optional_pcm_pipe_and_progress(
+        command,
+        Some(mix),
+        failure_prefix,
+        total_duration_sec,
+        app,
+    )
+}
+
+fn run_ffmpeg_with_optional_pcm_pipe_and_progress(
+    command: &mut std::process::Command,
+    mix: Option<&audio::parallel_export::PreparedDubMix>,
+    failure_prefix: &str,
+    total_duration_sec: f32,
+    app: Option<&tauri::AppHandle>,
+) -> Result<(), String> {
     command
         .arg("-progress")
         .arg("pipe:1")
         .arg("-nostats")
-        .stdin(Stdio::piped())
+        .stdin(if mix.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -573,7 +603,8 @@ fn run_ffmpeg_with_pcm_pipe_and_progress(
         }
     })?;
 
-    let max_pct = AtomicU8::new(68);
+    let max_pct = AtomicU8::new(if mix.is_some() { 68 } else { 10 });
+    let start_pct: u8 = if mix.is_some() { 68 } else { 10 };
     let emit_monotonic = |phase: &str, cur: usize, tot: usize, raw_pct: u8| {
         let clamped = raw_pct.min(99);
         let mut current = max_pct.load(Ordering::Relaxed);
@@ -619,19 +650,21 @@ fn run_ffmpeg_with_pcm_pipe_and_progress(
                         && us >= 0
                     {
                         let ratio = ((us as f64 / 1_000_000.0) / safe_total).clamp(0.0, 1.0);
-                        let pct = (68 + (ratio * 31.0).round() as u8).min(99);
+                        let span = (99 - start_pct) as f64;
+                        let pct = (start_pct + (ratio * span).round() as u8).min(99);
                         emit_ref("encoding", pct as usize, 100, pct);
                     }
                 }
             })
         });
 
-        if let Some(mut stdin_pipe) = stdin {
+        if let (Some(mut stdin_pipe), Some(mix_data)) = (stdin, mix) {
             let mut buffered = std::io::BufWriter::with_capacity(256 * 1024, &mut stdin_pipe);
             let mix_cb = |phase: &str, cur: usize, tot: usize, pct: u8| {
                 emit_monotonic(phase, cur, tot, pct);
             };
-            if let Err(err) = mix.stream_s16le_to_io(&mut buffered, "mixing", 68, 80, Some(&mix_cb))
+            if let Err(err) =
+                mix_data.stream_s16le_to_io(&mut buffered, "mixing", 68, 80, Some(&mix_cb))
                 && err.kind() != std::io::ErrorKind::BrokenPipe
             {
                 pipe_err = Some(format!("Failed streaming PCM audio to FFmpeg: {err}"));
@@ -895,25 +928,216 @@ fn video_has_audio_stream(video_path: &Path) -> bool {
     output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty()
 }
 
+#[cfg(test)]
 pub(crate) fn build_video_mux_filter(
     dub_filter: &str,
     has_original_audio: bool,
     audio_mix_mode: &str,
     original_audio_volume: f32,
 ) -> String {
+    build_video_mux_filter_with_options(
+        dub_filter,
+        has_original_audio,
+        audio_mix_mode,
+        original_audio_volume,
+        None,
+        None,
+    )
+}
+
+pub(crate) fn build_video_mux_filter_with_options(
+    dub_filter: &str,
+    has_original_audio: bool,
+    audio_mix_mode: &str,
+    original_audio_volume: f32,
+    target_original_stream_index: Option<usize>,
+    duck_attenuation_percent: Option<f32>,
+) -> String {
     let dub_prefixed = dub_filter.replacen("[out]", "[dub]", 1);
     let vol = original_audio_volume.clamp(0.0, 2.0);
     if !has_original_audio || audio_mix_mode == "replace" {
         return format!("{dub_prefixed};[dub]anull[out]");
     }
-    if audio_mix_mode == "mix" {
+    let orig_ref = match target_original_stream_index {
+        Some(idx) => format!("[0:{idx}]"),
+        None => "[0:a:0]".to_string(),
+    };
+    let effective_mix = if audio_mix_mode == "mix" {
+        true
+    } else if let Some(pct) = duck_attenuation_percent {
+        pct.clamp(0.0, 100.0) <= 0.5
+    } else {
+        false
+    };
+    if effective_mix {
         return format!(
-            "{dub_prefixed};[0:a:0]volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
+            "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
         );
     }
+    let (threshold, ratio) = match duck_attenuation_percent {
+        Some(pct) => {
+            let norm = (pct.clamp(0.0, 100.0)) / 100.0;
+            let r = 1.0 + norm * 19.0;
+            let t = (0.045 - norm * 0.040).clamp(0.004, 0.05);
+            (t, r)
+        }
+        None => (0.02_f32, 6.0_f32),
+    };
     format!(
-        "{dub_prefixed};[0:a:0]volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo,asplit=2[dub_sc][dub_mix];[orig][dub_sc]sidechaincompress=threshold=0.02:ratio=6:attack=25:release=250:makeup=1[ducked];[ducked][dub_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
+        "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo,asplit=2[dub_sc][dub_mix];[orig][dub_sc]sidechaincompress=threshold={threshold:.4}:ratio={ratio:.2}:attack=25:release=250:makeup=1[ducked];[ducked][dub_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
     )
+}
+
+fn is_mp4_family_output(output_path: &Path) -> bool {
+    output_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "mp4" | "m4v" | "mov"))
+}
+
+fn is_graphic_subtitle_codec(codec_name: &str) -> bool {
+    matches!(
+        codec_name.to_ascii_lowercase().as_str(),
+        "hdmv_pgs_subtitle" | "pgssub" | "dvd_subtitle" | "dvdsub" | "dvb_subtitle" | "xsub"
+    )
+}
+
+pub(crate) fn append_video_mux_stream_args(
+    command: &mut std::process::Command,
+    request: &ExportDubbedVideoRequest,
+    probed: Option<&MediaFileProbeResult>,
+) -> Result<(), String> {
+    let output_path = Path::new(&request.output_path);
+    let is_mp4 = is_mp4_family_output(output_path);
+
+    let dub_lang = request
+        .dub_track_language
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let dub_title = request
+        .dub_track_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let Some(kept_indices) = request.kept_stream_indices.as_ref() else {
+        command
+            .arg("-map")
+            .arg("0:v:0")
+            .arg("-map")
+            .arg("[out]")
+            .arg("-c:v")
+            .arg("copy")
+            .arg("-c:a")
+            .arg("aac")
+            .arg("-b:a")
+            .arg("192k");
+        if let Some(lang) = dub_lang {
+            command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
+        }
+        if let Some(title) = dub_title {
+            command.arg("-metadata:s:a:0").arg(format!("title={title}"));
+        }
+        if let Some(is_def) = request.dub_track_default {
+            command
+                .arg("-disposition:a:0")
+                .arg(if is_def { "default" } else { "0" });
+        }
+        return Ok(());
+    };
+
+    let probe = probed.ok_or_else(|| "Source video stream metadata is unavailable".to_string())?;
+    let kept_set: HashSet<usize> = kept_indices.iter().copied().collect();
+
+    let kept_videos: Vec<_> = probe
+        .streams
+        .iter()
+        .filter(|s| s.codec_type == "video" && kept_set.contains(&s.stream_index))
+        .collect();
+    if probe.streams.iter().any(|s| s.codec_type == "video") && kept_videos.is_empty() {
+        return Err("Select at least one video stream to export".to_string());
+    }
+
+    let kept_audios: Vec<_> = probe
+        .streams
+        .iter()
+        .filter(|s| s.codec_type == "audio" && kept_set.contains(&s.stream_index))
+        .collect();
+
+    let kept_subs: Vec<_> = probe
+        .streams
+        .iter()
+        .filter(|s| s.codec_type == "subtitle" && kept_set.contains(&s.stream_index))
+        .collect();
+
+    if is_mp4 {
+        for sub in &kept_subs {
+            if is_graphic_subtitle_codec(&sub.codec_name) {
+                return Err(format!(
+                    "Graphic subtitle stream #{} ({}) cannot be muxed into MP4. Switch output format to MKV or uncheck that subtitle track.",
+                    sub.stream_index, sub.codec_name
+                ));
+            }
+        }
+    }
+
+    for v in &kept_videos {
+        command.arg("-map").arg(format!("0:{}", v.stream_index));
+    }
+    command.arg("-map").arg("[out]");
+    for a in &kept_audios {
+        command.arg("-map").arg(format!("0:{}", a.stream_index));
+    }
+    for s in &kept_subs {
+        command.arg("-map").arg(format!("0:{}", s.stream_index));
+    }
+
+    if !kept_videos.is_empty() {
+        command.arg("-c:v").arg("copy");
+    }
+
+    // Output audio stream 0 is always our dubbed/mixed [out] stream.
+    command
+        .arg("-c:a:0")
+        .arg("aac")
+        .arg("-b:a:0")
+        .arg("192k");
+    if let Some(lang) = dub_lang {
+        command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
+    }
+    if let Some(title) = dub_title {
+        command.arg("-metadata:s:a:0").arg(format!("title={title}"));
+    }
+    let dub_is_default = request.dub_track_default.unwrap_or(true);
+    command
+        .arg("-disposition:a:0")
+        .arg(if dub_is_default { "default" } else { "0" });
+
+    for (idx, a) in kept_audios.iter().enumerate() {
+        let out_a_idx = idx + 1;
+        command.arg(format!("-c:a:{out_a_idx}")).arg("copy");
+        let is_default =
+            !dub_is_default && request.default_audio_stream_index == Some(a.stream_index);
+        command
+            .arg(format!("-disposition:a:{out_a_idx}"))
+            .arg(if is_default { "default" } else { "0" });
+    }
+
+    for (idx, s) in kept_subs.iter().enumerate() {
+        let codec_target = if is_mp4 && !s.codec_name.eq_ignore_ascii_case("mov_text") {
+            "mov_text"
+        } else {
+            "copy"
+        };
+        command.arg(format!("-c:s:{idx}")).arg(codec_target);
+        let is_default = request.default_subtitle_stream_index == Some(s.stream_index);
+        command
+            .arg(format!("-disposition:s:{idx}"))
+            .arg(if is_default { "default" } else { "0" });
+    }
+
+    Ok(())
 }
 
 fn export_video_blocking(
@@ -929,7 +1153,101 @@ fn export_video_blocking(
         ));
     }
 
+    let external_dub_audio = request
+        .dub_audio_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    if let Some(ref dub_path) = external_dub_audio
+        && !dub_path.is_file()
+    {
+        return Err(format!(
+            "External dubbed audio file does not exist: {}",
+            dub_path.display()
+        ));
+    }
+
     emit_dub_export_progress(app, "preparing", 0, 1, 2);
+
+    let probed_video = if request.kept_stream_indices.is_some()
+        || request.target_original_audio_stream_index.is_some()
+    {
+        FfmpegExtractor::probe_media_streams(&request.video_path).ok()
+    } else {
+        None
+    };
+
+    let has_original_audio = if let Some(target_idx) = request.target_original_audio_stream_index {
+        if let Some(ref probe) = probed_video {
+            probe
+                .streams
+                .iter()
+                .any(|s| s.codec_type == "audio" && s.stream_index == target_idx)
+        } else {
+            video_has_audio_stream(video_path)
+        }
+    } else {
+        video_has_audio_stream(video_path)
+    };
+
+    if let Some(dub_audio_path) = external_dub_audio {
+        let video_dur = audio::probe_duration(video_path).ok().filter(|d| *d > 0.05);
+        let dub_dur = audio::probe_duration(&dub_audio_path).ok().filter(|d| *d > 0.05);
+        let total_duration = video_dur.or(dub_dur).ok_or_else(|| {
+            "Cannot export video without a valid duration".to_string()
+        })?;
+
+        let target_lufs = if request.filter.normalize_loudness {
+            Some(validate_export_target_lufs(request.filter.target_lufs)?)
+        } else {
+            None
+        };
+        let base_dub_filter = if let Some(lufs) = target_lufs {
+            format!("[1:a:0]asetpts=PTS-STARTPTS,loudnorm=I={lufs:.1}:TP=-1.5:LRA=11,apad[out]")
+        } else {
+            "[1:a:0]asetpts=PTS-STARTPTS,apad[out]".to_string()
+        };
+        let full_filter = build_video_mux_filter_with_options(
+            &base_dub_filter,
+            has_original_audio,
+            &request.audio_mix_mode,
+            request.original_audio_volume,
+            request.target_original_audio_stream_index,
+            request.duck_attenuation_percent,
+        );
+        let (_filter_temp, filter_path) =
+            write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
+
+        let mut command = background_command("ffmpeg");
+        command
+            .arg("-hide_banner")
+            .arg("-loglevel")
+            .arg("error")
+            .arg("-threads")
+            .arg("0")
+            .arg("-y")
+            .arg("-i")
+            .arg(video_path)
+            .arg("-i")
+            .arg(&dub_audio_path)
+            .arg("-filter_complex_script")
+            .arg(&filter_path);
+
+        append_video_mux_stream_args(&mut command, &request, probed_video.as_ref())?;
+        command.arg("-shortest").arg(&request.output_path);
+
+        run_ffmpeg_with_optional_pcm_pipe_and_progress(
+            &mut command,
+            None,
+            "FFmpeg video dubbing export failed",
+            total_duration,
+            app,
+        )?;
+        emit_dub_export_progress(app, "done", 1, 1, 100);
+        return Ok(());
+    }
+
     let prepared = prepare_parallel_dub_export(
         &request.output_path,
         &request.entries,
@@ -948,13 +1266,14 @@ fn export_video_blocking(
         Some(&progress_cb),
     )?;
 
-    let has_original_audio = video_has_audio_stream(video_path);
     let base_dub_filter = "[1:a:0]asetpts=PTS-STARTPTS[out]".to_string();
-    let full_filter = build_video_mux_filter(
+    let full_filter = build_video_mux_filter_with_options(
         &base_dub_filter,
         has_original_audio,
         &request.audio_mix_mode,
         request.original_audio_volume,
+        request.target_original_audio_stream_index,
+        request.duck_attenuation_percent,
     );
 
     let (_filter_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
@@ -978,19 +1297,10 @@ fn export_video_blocking(
         .arg("-i")
         .arg("pipe:0")
         .arg("-filter_complex_script")
-        .arg(&filter_path)
-        .arg("-map")
-        .arg("0:v:0")
-        .arg("-map")
-        .arg("[out]")
-        .arg("-c:v")
-        .arg("copy")
-        .arg("-c:a")
-        .arg("aac")
-        .arg("-b:a")
-        .arg("192k")
-        .arg("-shortest")
-        .arg(&request.output_path);
+        .arg(&filter_path);
+
+    append_video_mux_stream_args(&mut command, &request, probed_video.as_ref())?;
+    command.arg("-shortest").arg(&request.output_path);
 
     run_ffmpeg_with_pcm_pipe_and_progress(
         &mut command,
@@ -1399,6 +1709,7 @@ mod tests {
                 normalize_per_clip: false,
                 clip_fade_ms: 10,
             },
+            ..Default::default()
         };
         let video_err = export_video_blocking(None, video_req).unwrap_err();
         assert!(video_err.contains("Source video file does not exist"));
@@ -1425,10 +1736,158 @@ mod tests {
                 audio_mix_mode: "duck".to_string(),
                 original_audio_volume: 0.7,
                 filter: DubExportFilterConfig::default(),
+                ..Default::default()
             },
         )
         .unwrap_err();
         assert!(zero_dur_video_err.contains("Cannot export video without a valid duration"));
+
+        let missing_dub_audio = dir.path().join("missing_dub.mp3");
+        let missing_dub_err = export_video_blocking(
+            None,
+            ExportDubbedVideoRequest {
+                video_path: dummy_video.to_string_lossy().to_string(),
+                output_path: video_out.to_string_lossy().to_string(),
+                dub_audio_path: Some(missing_dub_audio.to_string_lossy().to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(missing_dub_err.contains("External dubbed audio file does not exist"));
+    }
+
+    #[test]
+    fn video_mux_filter_with_options_targets_stream_and_duck_strength() {
+        let base = "[1:a:0]asetpts=PTS-STARTPTS[out]";
+        let targeted = build_video_mux_filter_with_options(
+            base,
+            true,
+            "duck",
+            0.75,
+            Some(2),
+            Some(90.0),
+        );
+        assert!(targeted.contains("[0:2]volume=0.750"));
+        assert!(targeted.contains("sidechaincompress=threshold=0.0090:ratio=18.10"));
+
+        let zero_duck = build_video_mux_filter_with_options(
+            base,
+            true,
+            "duck",
+            0.6,
+            Some(1),
+            Some(0.0),
+        );
+        assert!(zero_duck.contains("[0:1]volume=0.600"));
+        assert!(!zero_duck.contains("sidechaincompress="));
+    }
+
+    #[test]
+    fn append_video_mux_stream_args_maps_selected_streams_and_rejects_pgs_in_mp4() {
+        use crate::subtitles::models::{MediaFileProbeResult, MediaStreamInfo};
+
+        let probe = MediaFileProbeResult {
+            file_path: "movie.mkv".into(),
+            file_name: "movie.mkv".into(),
+            container: "Matroska".into(),
+            size_bytes: 1000,
+            duration_seconds: Some(120.0),
+            streams: vec![
+                MediaStreamInfo {
+                    stream_index: 0,
+                    type_index: 0,
+                    codec_type: "video".into(),
+                    codec_name: "h264".into(),
+                    language: "und".into(),
+                    title: String::new(),
+                    sample_rate: None,
+                    channels: None,
+                    channel_layout: None,
+                    width: Some(1920),
+                    height: Some(1080),
+                    is_default: true,
+                    is_forced: false,
+                },
+                MediaStreamInfo {
+                    stream_index: 1,
+                    type_index: 0,
+                    codec_type: "audio".into(),
+                    codec_name: "eac3".into(),
+                    language: "fr".into(),
+                    title: "French".into(),
+                    sample_rate: Some(48000),
+                    channels: Some(6),
+                    channel_layout: Some("5.1".into()),
+                    width: None,
+                    height: None,
+                    is_default: true,
+                    is_forced: false,
+                },
+                MediaStreamInfo {
+                    stream_index: 2,
+                    type_index: 1,
+                    codec_type: "audio".into(),
+                    codec_name: "eac3".into(),
+                    language: "fr".into(),
+                    title: "French AD".into(),
+                    sample_rate: Some(48000),
+                    channels: Some(2),
+                    channel_layout: Some("stereo".into()),
+                    width: None,
+                    height: None,
+                    is_default: false,
+                    is_forced: false,
+                },
+                MediaStreamInfo {
+                    stream_index: 3,
+                    type_index: 0,
+                    codec_type: "subtitle".into(),
+                    codec_name: "hdmv_pgs_subtitle".into(),
+                    language: "pl".into(),
+                    title: "Polish PGS".into(),
+                    sample_rate: None,
+                    channels: None,
+                    channel_layout: None,
+                    width: None,
+                    height: None,
+                    is_default: false,
+                    is_forced: false,
+                },
+            ],
+        };
+
+        let mut mkv_cmd = background_command("ffmpeg");
+        let mkv_req = ExportDubbedVideoRequest {
+            video_path: "movie.mkv".into(),
+            output_path: "out.mkv".into(),
+            kept_stream_indices: Some(vec![0, 2, 3]),
+            dub_track_language: Some("pol".into()),
+            dub_track_title: Some("Polski Dubbing".into()),
+            dub_track_default: Some(true),
+            default_subtitle_stream_index: Some(3),
+            ..Default::default()
+        };
+        append_video_mux_stream_args(&mut mkv_cmd, &mkv_req, Some(&probe)).unwrap();
+        let mkv_args: Vec<String> = mkv_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(mkv_args.windows(2).any(|w| w == ["-map", "0:0"]));
+        assert!(mkv_args.windows(2).any(|w| w == ["-map", "[out]"]));
+        assert!(mkv_args.windows(2).any(|w| w == ["-map", "0:2"]));
+        assert!(mkv_args.windows(2).any(|w| w == ["-map", "0:3"]));
+        assert!(!mkv_args.windows(2).any(|w| w == ["-map", "0:1"]));
+        assert!(mkv_args.windows(2).any(|w| w == ["-c:a:1", "copy"]));
+        assert!(mkv_args.windows(2).any(|w| w == ["-c:s:0", "copy"]));
+
+        let mut mp4_cmd = background_command("ffmpeg");
+        let mp4_req = ExportDubbedVideoRequest {
+            output_path: "out.mp4".into(),
+            kept_stream_indices: Some(vec![0, 3]),
+            ..Default::default()
+        };
+        let err = append_video_mux_stream_args(&mut mp4_cmd, &mp4_req, Some(&probe)).unwrap_err();
+        assert!(err.contains("cannot be muxed into MP4"));
     }
 
     #[test]

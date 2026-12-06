@@ -33,6 +33,7 @@ import type {
   AppSettings,
   AudioTakeEntry,
   DubExportProgressEvent,
+  ExportDubbedVideoRequest,
   DubbingProjectAsset,
   DubbingProjectAssetReport,
   DubbingProjectDocument,
@@ -1099,48 +1100,20 @@ export function useSubtitleDubbing({
   );
 
   const handleExportDubbedVideo = useCallback(
-    async (opts: {
-      audioMixMode: 'duck' | 'mix' | 'replace';
-      originalAudioVolume: number;
-      smartPlacement: boolean;
-      normalizeLoudness: boolean;
-      targetLufs: number;
-      normalizePerClip: boolean;
-      clipFadeMs: number;
-      maxSpeedup: number | null;
-    }) => {
-      if (!project) return;
-      let videoPath = project.origin_video_file || '';
-      if (!videoPath) {
-        const picked = await open({
-          multiple: false,
-          filters: [{ name: 'Video', extensions: ['mp4', 'mkv', 'webm', 'mov', 'avi'] }],
-        });
-        if (typeof picked === 'string') videoPath = picked;
-      }
-      if (!videoPath) return;
-
-      const outPath = await save({
-        title: t('subtitles.dubbingExportVideoBtn'),
-        defaultPath: 'dubbed_video.mp4',
-        filters: [{ name: 'Video', extensions: ['mp4', 'mkv'] }],
-      });
-      if (typeof outPath !== 'string' || !outPath.trim()) return;
+    async (request: ExportDubbedVideoRequest): Promise<boolean> => {
+      if (!project) return false;
       setIsExporting('video');
       setExportProgress({ phase: 'preparing', current: 0, total: 1, percent: 2 });
       try {
-        await api.exportDubbedVideo({
-          videoPath,
-          outputPath: outPath,
-          entries: project.entries,
-          ...opts,
-        });
+        await api.exportDubbedVideo(request);
         soundEffects.playSuccessChime();
-        setStatusMessage(t('subtitles.exportedToStatus', { path: outPath }));
+        setStatusMessage(t('subtitles.exportedToStatus', { path: request.outputPath }));
+        return true;
       } catch (err) {
         logger.error('SubtitleDubbing', 'Video dubbing export failed', err);
         soundEffects.playErrorTone();
         setStatusMessage(t('subtitles.exportErrorShort', { error: String(err) }));
+        return false;
       } finally {
         setIsExporting(null);
         setExportProgress(null);

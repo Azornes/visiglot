@@ -410,11 +410,41 @@ pub struct ExportDubbedAudioRequest {
     pub filter: DubExportFilterConfig,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaStreamInfo {
+    pub stream_index: usize,
+    pub type_index: usize,
+    pub codec_type: String,
+    pub codec_name: String,
+    pub language: String,
+    pub title: String,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u32>,
+    pub channel_layout: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub is_default: bool,
+    pub is_forced: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaFileProbeResult {
+    pub file_path: String,
+    pub file_name: String,
+    pub container: String,
+    pub size_bytes: u64,
+    pub duration_seconds: Option<f32>,
+    pub streams: Vec<MediaStreamInfo>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportDubbedVideoRequest {
     pub video_path: String,
     pub output_path: String,
+    #[serde(default)]
     pub entries: Vec<SubtitleEntry>,
     #[serde(flatten)]
     pub filter: DubExportFilterConfig,
@@ -422,6 +452,24 @@ pub struct ExportDubbedVideoRequest {
     pub audio_mix_mode: String,
     #[serde(default = "default_original_audio_volume")]
     pub original_audio_volume: f32,
+    #[serde(default)]
+    pub dub_audio_path: Option<String>,
+    #[serde(default)]
+    pub target_original_audio_stream_index: Option<usize>,
+    #[serde(default)]
+    pub duck_attenuation_percent: Option<f32>,
+    #[serde(default)]
+    pub kept_stream_indices: Option<Vec<usize>>,
+    #[serde(default)]
+    pub dub_track_language: Option<String>,
+    #[serde(default)]
+    pub dub_track_title: Option<String>,
+    #[serde(default)]
+    pub dub_track_default: Option<bool>,
+    #[serde(default)]
+    pub default_audio_stream_index: Option<usize>,
+    #[serde(default)]
+    pub default_subtitle_stream_index: Option<usize>,
 }
 
 fn default_export_target_lufs() -> f32 {
@@ -434,6 +482,28 @@ fn default_audio_mix_mode() -> String {
 
 fn default_original_audio_volume() -> f32 {
     0.85
+}
+
+impl Default for ExportDubbedVideoRequest {
+    fn default() -> Self {
+        Self {
+            video_path: String::new(),
+            output_path: String::new(),
+            entries: Vec::new(),
+            filter: DubExportFilterConfig::default(),
+            audio_mix_mode: default_audio_mix_mode(),
+            original_audio_volume: default_original_audio_volume(),
+            dub_audio_path: None,
+            target_original_audio_stream_index: None,
+            duck_attenuation_percent: None,
+            kept_stream_indices: None,
+            dub_track_language: None,
+            dub_track_title: None,
+            dub_track_default: None,
+            default_audio_stream_index: None,
+            default_subtitle_stream_index: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

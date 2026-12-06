@@ -43,6 +43,7 @@ import type {
   DubExportProgressEvent,
   DubbingProjectAsset,
   DubbingProjectAssetReport,
+  ExportDubbedVideoRequest,
   SubtitleEntry,
   SubtitleProject,
   TtsGenerationPhaseEvent,
@@ -63,6 +64,7 @@ import { computeWordDiff } from '../../utils/wordDiff';
 import { getActiveDubbingText } from '../../utils/dubbingSettings';
 import { DubbingTimingAssistantModal } from './DubbingTimingAssistantModal';
 import { DubbingQualityReviewModal } from './DubbingQualityReviewModal';
+import { VideoExportMuxModal } from './VideoExportMuxModal';
 import { DubbingAssetsModal } from './DubbingAssetsModal';
 import { DubbingTimeline } from './DubbingTimeline';
 
@@ -134,16 +136,7 @@ export interface DubbingStudioPanelProps {
     clipFadeMs: number;
     maxSpeedup: number | null;
   }) => void;
-  onExportDubbedVideo: (opts: {
-    audioMixMode: 'duck' | 'mix' | 'replace';
-    originalAudioVolume: number;
-    smartPlacement: boolean;
-    normalizeLoudness: boolean;
-    targetLufs: number;
-    normalizePerClip: boolean;
-    clipFadeMs: number;
-    maxSpeedup: number | null;
-  }) => void;
+  onExportDubbedVideo: (request: ExportDubbedVideoRequest) => Promise<boolean>;
   onCleanupOrphans: () => void;
   onSaveDubbingProject: () => void;
   onLoadDubbingProject: () => void;
@@ -295,6 +288,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   const [showTimingAssistant, setShowTimingAssistant] = useState(false);
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
+  const [showVideoMuxModal, setShowVideoMuxModal] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'timeline' | 'row' | 'speakers' | 'export' | null>(null);
   const [openMenu, setOpenMenu] = useState<'rows' | 'qa' | 'project' | null>(null);
 
@@ -1530,14 +1524,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                     <button
                       type="button"
                       data-testid="dubbing-export-video-btn"
-                      disabled={timeline.dubbedCount === 0 || Boolean(isExporting)}
-                      onClick={() =>
-                        onExportDubbedVideo({
-                          ...buildExportOpts(),
-                          audioMixMode,
-                          originalAudioVolume: originalVolume,
-                        })
-                      }
+                      disabled={Boolean(isExporting)}
+                      onClick={() => setShowVideoMuxModal(true)}
                       className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
                     >
                       {isExporting === 'video' ? (
@@ -1590,6 +1578,26 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           onClose={() => setShowAssetsModal(false)}
         />
       )}
+
+      <VideoExportMuxModal
+        isOpen={showVideoMuxModal}
+        onClose={() => setShowVideoMuxModal(false)}
+        project={project}
+        dubbedCount={dubbedCount}
+        initialOptions={{
+          ...buildExportOpts(),
+          audioMixMode,
+          originalAudioVolume: originalVolume,
+        }}
+        isExporting={isExporting === 'video'}
+        exportProgress={exportProgress}
+        onStartExport={async (req) => {
+          const ok = await onExportDubbedVideo(req);
+          if (ok) {
+            setShowVideoMuxModal(false);
+          }
+        }}
+      />
     </div>
   );
 });

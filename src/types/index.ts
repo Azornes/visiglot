@@ -1401,6 +1401,31 @@ export interface ExportDubbedAudioRequest {
   clipFadeMs?: number;
 }
 
+export interface MediaStreamInfo {
+  streamIndex: number;
+  typeIndex: number;
+  codecType: 'video' | 'audio' | 'subtitle' | string;
+  codecName: string;
+  language: string;
+  title: string;
+  sampleRate?: number | null;
+  channels?: number | null;
+  channelLayout?: string | null;
+  width?: number | null;
+  height?: number | null;
+  isDefault: boolean;
+  isForced: boolean;
+}
+
+export interface MediaFileProbeResult {
+  filePath: string;
+  fileName: string;
+  container: string;
+  sizeBytes: number;
+  durationSeconds?: number | null;
+  streams: MediaStreamInfo[];
+}
+
 export interface ExportDubbedVideoRequest {
   videoPath: string;
   outputPath: string;
@@ -1413,6 +1438,15 @@ export interface ExportDubbedVideoRequest {
   clipFadeMs?: number;
   audioMixMode?: 'duck' | 'mix' | 'replace' | string;
   originalAudioVolume?: number;
+  dubAudioPath?: string | null;
+  targetOriginalAudioStreamIndex?: number | null;
+  duckAttenuationPercent?: number | null;
+  keptStreamIndices?: number[] | null;
+  dubTrackLanguage?: string | null;
+  dubTrackTitle?: string | null;
+  dubTrackDefault?: boolean | null;
+  defaultAudioStreamIndex?: number | null;
+  defaultSubtitleStreamIndex?: number | null;
 }
 
 export interface CleanupOrphanedAudioResult {
