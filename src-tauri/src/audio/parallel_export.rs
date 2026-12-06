@@ -209,30 +209,77 @@ fn finalize_lufs_from_totals(
     Some((10.0 * mean_sq.log10() - 0.691) as f32)
 }
 
+/// Clean zero-overshoot lookahead peak limiter (2ms backward attack + 60ms forward release).
+/// Prevents clipping and inter-sample MP3/AAC overshoot without sample-by-sample `tanh` distortion.
+fn apply_smooth_peak_limiter(samples: &mut [f32], ceiling: f32, sample_rate: u32) {
+    if samples.is_empty() || !ceiling.is_finite() || ceiling <= 0.0 {
+        return;
+    }
+    let has_over = samples.iter().any(|&s| s.abs() > ceiling);
+    if !has_over {
+        return;
+    }
+
+    let sr = sample_rate.max(8_000) as f32;
+    let attack_coeff = (-1.0_f32 / (sr * 0.002)).exp();
+    let release_coeff = (-1.0_f32 / (sr * 0.060)).exp();
+
+    let mut gains: Vec<f32> = samples
+        .iter()
+        .map(|&s| {
+            let a = s.abs();
+            if a > ceiling {
+                ceiling / a
+            } else {
+                1.0
+            }
+        })
+        .collect();
+
+    // Backward pass: smoothly lower gain ahead of peaks so gain reaches target exactly at the peak
+    for i in (0..(gains.len() - 1)).rev() {
+        let next_att = 1.0 - (1.0 - gains[i + 1]) * attack_coeff;
+        if next_att < gains[i] {
+            gains[i] = next_att;
+        }
+    }
+
+    // Forward pass: smooth exponential release back to unity after peaks
+    let mut env = gains[0];
+    for (sample, &g) in samples.iter_mut().zip(gains.iter()) {
+        if g < env {
+            env = g;
+        } else {
+            env = 1.0 - (1.0 - env) * release_coeff;
+            if env > g {
+                env = g;
+            }
+        }
+        *sample *= env;
+    }
+}
+
 fn normalize_clip_loudness(
     samples: &mut [f32],
     measured_lufs: Option<f32>,
     target_lufs: f32,
 ) {
-    let current_lufs = measured_lufs
-        .filter(|v| v.is_finite() && *v > -60.0 && *v < 0.0)
-        .or_else(|| estimate_active_lufs_approx(samples));
+    // Prefer measuring the actual post-trim/post-stretch speech loudness so stale metadata
+    // from untrimmed clips never over-drives gain.
+    let current_lufs = estimate_active_lufs_approx(samples).or_else(|| {
+        measured_lufs.filter(|v| v.is_finite() && *v > -60.0 && *v < 0.0)
+    });
     let Some(current) = current_lufs else {
         return;
     };
 
-    let gain_db = (target_lufs - current).clamp(-18.0, 18.0);
+    let gain_db = (target_lufs - current).clamp(-18.0, 14.0);
     let gain = 10.0_f32.powf(gain_db / 20.0);
-    // Keep true peak headroom around -1.5 dBFS (~0.841)
-    let ceiling = 0.841_f32;
     for sample in samples.iter_mut() {
-        let scaled = *sample * gain;
-        *sample = if scaled.abs() > ceiling {
-            ceiling * (scaled / ceiling).tanh()
-        } else {
-            scaled
-        };
+        *sample *= gain;
     }
+    // Keep -1.0 dBFS headroom (~0.891) smoothly so MP3/AAC encoding never clips
+    apply_smooth_peak_limiter(samples, 0.891, EXPORT_SAMPLE_RATE);
 }
 
 fn trim_edge_silence_with_padding(
@@ -377,13 +424,8 @@ fn process_single_clip(
 }
 
 #[inline]
-fn soft_limit_and_quantize(sample: f32, ceiling: f32) -> i16 {
-    let limited = if sample.abs() > ceiling {
-        ceiling * (sample / ceiling).tanh()
-    } else {
-        sample
-    };
-    (limited.clamp(-1.0, 1.0) * 32767.0).round() as i16
+fn quantize_s16le(sample: f32) -> i16 {
+    (sample.clamp(-1.0, 1.0) * 32767.0).round() as i16
 }
 
 fn mix_chunk_f32(
@@ -490,9 +532,15 @@ fn render_chunk_s16le_bytes(
     mix_buf: &mut [f32],
 ) -> Vec<u8> {
     let chunk_len = mix_chunk_f32(chunk_idx, total_samples, clips, clip_indices, mix_buf);
+    if (global_gain - 1.0).abs() > 1e-4 {
+        for s in &mut mix_buf[..chunk_len] {
+            *s *= global_gain;
+        }
+    }
+    apply_smooth_peak_limiter(&mut mix_buf[..chunk_len], peak_ceiling, EXPORT_SAMPLE_RATE);
     let mut pcm_bytes = Vec::with_capacity(chunk_len * 2);
     for &sample in &mix_buf[..chunk_len] {
-        let q = soft_limit_and_quantize(sample * global_gain, peak_ceiling);
+        let q = quantize_s16le(sample);
         pcm_bytes.extend_from_slice(&q.to_le_bytes());
     }
     pcm_bytes
@@ -621,12 +669,12 @@ impl PreparedDubMix {
             if let Some(cb) = on_progress {
                 cb("mixing", 0, total_samples, 68);
             }
-            0.841_f32
+            0.891_f32
         } else {
             if let Some(cb) = on_progress {
                 cb("mixing", 0, total_samples, 65);
             }
-            0.95_f32
+            0.891_f32
         };
 
         Ok(Self {
@@ -1024,5 +1072,47 @@ mod tests {
             .iter()
             .fold(0.0_f32, |m, s| m.max(s.abs()));
         assert!(tail_peak > 0.05, "Expected preserved tail audio, got {tail_peak}");
+    }
+
+    #[test]
+    fn smooth_peak_limiter_caps_peaks_without_waveshaping_distortion() {
+        let sr = EXPORT_SAMPLE_RATE;
+        // Loud 440 Hz sine peaking at 1.6 (well above 0.891 ceiling)
+        let mut samples: Vec<f32> = (0..(sr / 2))
+            .map(|i| 1.6 * (TAU * 440.0 * (i as f32 / sr as f32)).sin())
+            .collect();
+
+        super::apply_smooth_peak_limiter(&mut samples, 0.891, sr);
+
+        let peak = samples.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+        assert!(
+            peak <= 0.891 + 1e-4,
+            "Limiter must never overshoot 0.891 ceiling, got {peak}"
+        );
+
+        // Verify sinusoidal shape is preserved (zero-crossings and mid-amplitude ratio stay clean,
+        // unlike tanh waveshaping which flattens peaks relative to RMS)
+        let settled = &samples[((sr / 8) as usize)..((sr / 3) as usize)];
+        let settled_peak = settled.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+        let settled_rms =
+            (settled.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / settled.len() as f64)
+                .sqrt() as f32;
+        let crest = settled_peak / settled_rms.max(1e-6);
+        assert!(
+            (crest - std::f32::consts::SQRT_2).abs() < 0.08,
+            "Expected pure sine crest factor (~1.414) without tanh flattening, got {crest}"
+        );
+
+        // Even with stale low measured_lufs (-35 LUFS), normalize_clip_loudness uses actual
+        // post-trim loudness and caps peaks cleanly below 0.891
+        let mut speech_like: Vec<f32> = (0..sr)
+            .map(|i| 0.55 * (TAU * 300.0 * (i as f32 / sr as f32)).sin())
+            .collect();
+        super::normalize_clip_loudness(&mut speech_like, Some(-35.0), -16.0);
+        let norm_peak = speech_like.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+        assert!(
+            norm_peak <= 0.891 + 1e-4,
+            "Normalized clip peak must stay <= 0.891, got {norm_peak}"
+        );
     }
 }
