@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play, Square, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2 } from 'lucide-react';
+import { Play, Square, Trash2, ListPlus, CheckCircle2, Clock, AlertCircle, Loader2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { markDropEventHandled, usePathDropTarget } from '../../shared-ui';
 import type { QueueItem } from '../../types';
@@ -14,6 +14,7 @@ interface QueuePanelProps {
   onClearQueue: () => void;
   onAddFiles: (paths: string[]) => void;
   onSelectItem?: (filePath: string) => void;
+  onClose?: () => void;
 }
 
 export const QueuePanel = ({
@@ -25,6 +26,7 @@ export const QueuePanel = ({
   onClearQueue,
   onAddFiles,
   onSelectItem,
+  onClose,
 }: QueuePanelProps) => {
   const { t } = useTranslation();
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -128,6 +130,17 @@ export const QueuePanel = ({
           >
             <Trash2 size={13} />
           </button>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close')}
+              className="icon-btn icon-btn-sm"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       </div>
 

@@ -1726,48 +1726,56 @@ export const SubtitleView = memo(({
         }
       />
 
-      {/* Optional Drawers (lazy-loaded on demand) */}
+      {/* Optional Drawers (lazy-loaded on demand, ordered 1:1 with top segmented tabs) */}
       {(showQueuePanel || (project && (showToolsDrawer || showQaPanel || showDubbingPanel || hasOpenedDubbingPanel))) && (
         <Suspense fallback={null}>
-          {showQueuePanel && (
-            <QueuePanel
-              queue={queue}
-              isProcessing={isQueueProcessing}
-              onStartQueue={handleStartQueue}
-              onStopQueue={handleStopQueue}
-              onRemoveItem={(id) => setQueue((prev) => prev.filter((q) => q.id !== id))}
-              onClearQueue={() => setQueue([])}
-              onSelectItem={(filePath) => handleOpenFile(filePath)}
-              onAddFiles={(paths) => {
-                handleProcessDroppedPaths(paths);
-              }}
-            />
-          )}
+          {(showQueuePanel || (project && (showToolsDrawer || showQaPanel))) && (
+            <div
+              data-testid="subtitles-drawers-scroll-region"
+              className="shrink-0 max-h-[36vh] overflow-y-auto"
+            >
+              {project && showToolsDrawer && (
+                <SubtitleTimeShiftBar
+                  selectedCount={selectedIndices.length}
+                  untranslatedCount={Math.max(0, totalCount - translatedCount)}
+                  tmEntryCount={translationMemory.getStats().entryCount}
+                  glossaryCandidates={glossaryCandidates}
+                  onShiftTime={handleTimeShift}
+                  onApplyTmPrefill={handleApplyTmPrefill}
+                  onAddGlossaryCandidate={handleAddDiscoveredGlossary}
+                  onClose={() => setShowToolsDrawer(false)}
+                />
+              )}
 
-          {project && showToolsDrawer && (
-            <SubtitleTimeShiftBar
-              selectedCount={selectedIndices.length}
-              untranslatedCount={Math.max(0, totalCount - translatedCount)}
-              tmEntryCount={translationMemory.getStats().entryCount}
-              glossaryCandidates={glossaryCandidates}
-              onShiftTime={handleTimeShift}
-              onApplyTmPrefill={handleApplyTmPrefill}
-              onAddGlossaryCandidate={handleAddDiscoveredGlossary}
-              onClose={() => setShowToolsDrawer(false)}
-            />
-          )}
+              {project && showQaPanel && (
+                <SubtitleQaPanel
+                  summary={qaSummary}
+                  filterOnlyIssues={qaFilterOnlyIssues}
+                  onToggleFilterOnlyIssues={() => setQaFilterOnlyIssues((prev) => !prev)}
+                  onJumpToRow={handleJumpToQaRow}
+                  onAutoFixAll={handleQaAutoFixAll}
+                  onShortenHighCps={handleShortenHighCps}
+                  shorteningIndex={shorteningRowIndex}
+                  onClose={() => setShowQaPanel(false)}
+                />
+              )}
 
-          {project && showQaPanel && (
-            <SubtitleQaPanel
-              summary={qaSummary}
-              filterOnlyIssues={qaFilterOnlyIssues}
-              onToggleFilterOnlyIssues={() => setQaFilterOnlyIssues((prev) => !prev)}
-              onJumpToRow={handleJumpToQaRow}
-              onAutoFixAll={handleQaAutoFixAll}
-              onShortenHighCps={handleShortenHighCps}
-              shorteningIndex={shorteningRowIndex}
-              onClose={() => setShowQaPanel(false)}
-            />
+              {showQueuePanel && (
+                <QueuePanel
+                  queue={queue}
+                  isProcessing={isQueueProcessing}
+                  onStartQueue={handleStartQueue}
+                  onStopQueue={handleStopQueue}
+                  onRemoveItem={(id) => setQueue((prev) => prev.filter((q) => q.id !== id))}
+                  onClearQueue={() => setQueue([])}
+                  onSelectItem={(filePath) => handleOpenFile(filePath)}
+                  onAddFiles={(paths) => {
+                    handleProcessDroppedPaths(paths);
+                  }}
+                  onClose={() => setShowQueuePanel(false)}
+                />
+              )}
+            </div>
           )}
 
           {project && (showDubbingPanel || hasOpenedDubbingPanel) && (

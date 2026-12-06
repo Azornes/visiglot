@@ -135,58 +135,8 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
           </button>
         </div>
 
-        {/* Segmented Workspace Panels (Centered) */}
+        {/* Segmented Workspace Panels (Centered, ordered 1:1 with drawers below) */}
         <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] shrink-0 max-w-full overflow-x-auto">
-          <button
-            type="button"
-            data-testid="subtitles-tools-toggle-btn"
-            disabled={!project}
-            onClick={onToggleToolsDrawer}
-            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
-              showToolsDrawer
-                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-            title={t('subtitles.toolsToggleTooltip')}
-          >
-            <Clock size={13} />
-            <span>{t('subtitles.toolsBtn')}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="subtitles-qa-toggle-btn"
-            disabled={!project}
-            onClick={onToggleQaPanel}
-            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
-              showQaPanel
-                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-            title={t('subtitles.qaToggleTooltip')}
-          >
-            <ShieldAlert
-              size={13}
-              className={
-                qaErrorCount > 0 ? 'text-[var(--c-errored)]' : qaWarningCount > 0 ? 'text-[var(--c-awaiting_permission)]' : ''
-              }
-            />
-            <span>{t('subtitles.qaBtn', { count: qaIssuesCount })}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleQueuePanel}
-            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer ${
-              showQueuePanel
-                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
-          >
-            <Layers size={13} />
-            <span>{t('subtitles.queueBtn', { count: queueLength, defaultValue: `Queue (${queueLength})` })}</span>
-          </button>
-
           {onToggleTranslationPanel && (
             <button
               type="button"
@@ -205,6 +155,65 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
               <span>{t('subtitles.translationToggleBtn')}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            data-testid="subtitles-tools-toggle-btn"
+            disabled={!project}
+            onClick={onToggleToolsDrawer}
+            aria-pressed={showToolsDrawer}
+            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
+              showToolsDrawer
+                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+            title={t('subtitles.toolsToggleTooltip')}
+          >
+            <Clock size={13} className={showToolsDrawer ? 'text-[var(--accent)]' : ''} />
+            <span>{t('subtitles.toolsBtn')}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="subtitles-qa-toggle-btn"
+            disabled={!project}
+            onClick={onToggleQaPanel}
+            aria-pressed={showQaPanel}
+            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
+              showQaPanel
+                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+            title={t('subtitles.qaToggleTooltip')}
+          >
+            <ShieldAlert
+              size={13}
+              className={
+                qaErrorCount > 0
+                  ? 'text-[var(--c-errored)]'
+                  : qaWarningCount > 0
+                    ? 'text-[var(--c-awaiting_permission)]'
+                    : showQaPanel
+                      ? 'text-[var(--accent)]'
+                      : ''
+              }
+            />
+            <span>{t('subtitles.qaBtn', { count: qaIssuesCount })}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleQueuePanel}
+            aria-pressed={showQueuePanel}
+            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer ${
+              showQueuePanel
+                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Layers size={13} className={showQueuePanel ? 'text-[var(--accent)]' : ''} />
+            <span>{t('subtitles.queueBtn', { count: queueLength, defaultValue: `Queue (${queueLength})` })}</span>
+          </button>
 
           {onToggleDubbingPanel && (
             <button
