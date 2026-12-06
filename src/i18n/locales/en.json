@@ -950,6 +950,8 @@
     "dubbingMixModeLabel": "Original track",
     "dubbingExportAudioBtn": "Export Audio",
     "dubbingExportVideoBtn": "Export Video",
+    "dubbingExportRestoreDefaultsBtn": "Restore defaults",
+    "dubbingExportRestoreDefaultsTooltip": "Reset all dubbing export and mix options back to recommended defaults",
     "dubbingMuxModalTitle": "Video Muxer & Dubbing Export",
     "dubbingMuxModalSubtitle": "Inspect video streams, keep or drop tracks, load pre-exported dubbing audio, and configure audio ducking.",
     "dubbingMuxVideoCopyHint": "Video stream is copied 1:1 without re-encoding (-c:v copy).",

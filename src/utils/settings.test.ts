@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_DUB_EXPORT_SETTINGS,
   DEFAULT_LLM_SETTINGS,
   DEFAULT_TTS_SETTINGS,
   UI_SETTINGS_CACHE_KEY,
@@ -8,6 +9,7 @@ import {
   createInitialSettingsWithCachedUi,
   hydrateAppSettingsForm,
   loadCachedUiSettings,
+  resolveDubExportDefaults,
   saveCachedUiSettings,
   setSettingField,
   switchLlmProvider,
@@ -478,5 +480,35 @@ test('resolveSelectedMultiOcrEngines falls back to DEFAULT_MULTI_OCR_ENGINES whe
   assert.deepEqual(resolved, ['tesseract', 'rapid_ocr']);
   resolved.push('one_ocr');
   assert.deepEqual(custom, ['tesseract', 'rapid_ocr']);
+});
+
+test('resolveDubExportDefaults preserves persisted choices including unlimited null speedup and restores defaults cleanly', () => {
+  const defaults = resolveDubExportDefaults(undefined);
+  assert.equal(defaults.smartPlacement, true);
+  assert.equal(defaults.allowTailOverlap, true);
+  assert.equal(defaults.maxSpeedup, 1.35);
+  assert.equal(defaults.audioMixMode, 'duck');
+  assert.equal(defaults.duckAttenuationPercent, 75);
+  assert.equal(defaults.preserveSurroundChannels, true);
+
+  const customUnlimited = resolveDubExportDefaults({
+    dub_export_smart_placement: false,
+    dub_export_allow_tail_overlap: false,
+    dub_export_max_speedup: null,
+    dub_export_audio_mix_mode: 'mix',
+    dub_export_original_volume: 1.25,
+    dub_export_duck_attenuation_pct: 90,
+    dub_export_preserve_surround: false,
+  });
+  assert.equal(customUnlimited.smartPlacement, false);
+  assert.equal(customUnlimited.allowTailOverlap, false);
+  assert.equal(customUnlimited.maxSpeedup, null);
+  assert.equal(customUnlimited.audioMixMode, 'mix');
+  assert.equal(customUnlimited.originalAudioVolume, 1.25);
+  assert.equal(customUnlimited.duckAttenuationPercent, 90);
+  assert.equal(customUnlimited.preserveSurroundChannels, false);
+
+  const reset = resolveDubExportDefaults(DEFAULT_DUB_EXPORT_SETTINGS);
+  assert.deepEqual(reset, defaults);
 });
 

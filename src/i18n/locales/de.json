@@ -950,6 +950,8 @@
     "dubbingMixModeLabel": "Originalspur",
     "dubbingExportAudioBtn": "Audio exportieren",
     "dubbingExportVideoBtn": "Video exportieren",
+    "dubbingExportRestoreDefaultsBtn": "Standard wiederherstellen",
+    "dubbingExportRestoreDefaultsTooltip": "Setzt alle Synchron-Export- und Mix-Einstellungen auf die empfohlenen Standardwerte zurück",
     "dubbingMuxModalTitle": "Video-Muxer & Synchron-Export",
     "dubbingMuxModalSubtitle": "Videostreams prüfen, Spuren auswählen, fertiges Synchron-Audio laden und Ducking konfigurieren.",
     "dubbingMuxVideoCopyHint": "Videostream wird 1:1 ohne Neukodierung kopiert (-c:v copy).",

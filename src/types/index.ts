@@ -238,6 +238,17 @@ export interface SubtitleSettings {
   line_char_limit: number;
   smart_cleanup_enabled?: boolean;
   learned_cleanup_rules?: SubtitleCleanupRule[];
+  dub_export_smart_placement?: boolean;
+  dub_export_allow_tail_overlap?: boolean;
+  dub_export_max_speedup?: number | null;
+  dub_export_normalize_loudness?: boolean;
+  dub_export_target_lufs?: number;
+  dub_export_normalize_per_clip?: boolean;
+  dub_export_clip_fade_ms?: number;
+  dub_export_audio_mix_mode?: 'duck' | 'mix' | 'replace' | string;
+  dub_export_original_volume?: number;
+  dub_export_duck_attenuation_pct?: number;
+  dub_export_preserve_surround?: boolean;
 }
 
 export interface SpeechSettings {

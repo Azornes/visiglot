@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   Activity,
@@ -45,9 +45,14 @@ import type {
   DubbingProjectAssetReport,
   SubtitleEntry,
   SubtitleProject,
+  SubtitleSettings,
   TtsGenerationPhaseEvent,
   VoiceProfile,
 } from '../../types';
+import {
+  DEFAULT_DUB_EXPORT_SETTINGS,
+  resolveDubExportDefaults,
+} from '../../utils/settings';
 import {
   applyBulkSpeakerMapping,
   collectDubbingSpeakers,
@@ -70,6 +75,7 @@ import { DubbingTimeline } from './DubbingTimeline';
 export interface DubbingStudioPanelProps {
   project: SubtitleProject;
   settings: AppSettings;
+  onUpdateSettings: (settings: AppSettings) => void;
   selectedIndices: number[];
   isDubbing: boolean;
   isPaused: boolean;
@@ -222,6 +228,7 @@ const RowReferenceAudioInput: React.FC<RowReferenceAudioInputProps> = ({
 export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   project,
   settings,
+  onUpdateSettings,
   selectedIndices,
   isDubbing,
   isPaused,
@@ -276,17 +283,44 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
 }) => {
   const { t } = useTranslation();
 
-  // Export & Mix Tuning Controls
-  const [smartPlacement, setSmartPlacement] = useState(true);
-  const [normalizeLoudness, setNormalizeLoudness] = useState(true);
-  const [normalizePerClip, setNormalizePerClip] = useState(true);
-  const [targetLufs, setTargetLufs] = useState(-16);
-  const [clipFadeMs, setClipFadeMs] = useState(15);
-  const [maxSpeedup, setMaxSpeedup] = useState<number>(1.35);
-  const [unlimitedSpeedup, setUnlimitedSpeedup] = useState<boolean>(false);
-  const [allowTailOverlap, setAllowTailOverlap] = useState<boolean>(true);
-  const [audioMixMode, setAudioMixMode] = useState<'duck' | 'mix' | 'replace'>('duck');
-  const [originalVolume, setOriginalVolume] = useState(0.75);
+  // Export & Mix Tuning Controls (persisted in AppSettings.subtitles)
+  const resolvedDubExport = resolveDubExportDefaults(settings.subtitles);
+  const smartPlacement = resolvedDubExport.smartPlacement;
+  const normalizeLoudness = resolvedDubExport.normalizeLoudness;
+  const normalizePerClip = resolvedDubExport.normalizePerClip;
+  const targetLufs = resolvedDubExport.targetLufs;
+  const clipFadeMs = resolvedDubExport.clipFadeMs;
+  const unlimitedSpeedup = resolvedDubExport.maxSpeedup === null;
+  const maxSpeedup = resolvedDubExport.maxSpeedup ?? 1.35;
+  const allowTailOverlap = resolvedDubExport.allowTailOverlap;
+  const audioMixMode = resolvedDubExport.audioMixMode;
+  const originalVolume = resolvedDubExport.originalAudioVolume;
+
+  const lastFiniteSpeedupRef = useRef<number>(resolvedDubExport.maxSpeedup ?? 1.35);
+
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  const persistExportPatch = useCallback(
+    (patch: Partial<SubtitleSettings>) => {
+      const cur = settingsRef.current;
+      onUpdateSettings({
+        ...cur,
+        subtitles: {
+          ...cur.subtitles,
+          ...patch,
+        },
+      });
+    },
+    [onUpdateSettings]
+  );
+
+  const handleResetExportDefaults = useCallback(() => {
+    lastFiniteSpeedupRef.current = DEFAULT_DUB_EXPORT_SETTINGS.dub_export_max_speedup ?? 1.35;
+    persistExportPatch({ ...DEFAULT_DUB_EXPORT_SETTINGS });
+  }, [persistExportPatch]);
   const [showTimingAssistant, setShowTimingAssistant] = useState(false);
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
@@ -1366,7 +1400,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       <input
                         type="checkbox"
                         checked={smartPlacement}
-                        onChange={(e) => setSmartPlacement(e.target.checked)}
+                        onChange={(e) =>
+                          persistExportPatch({ dub_export_smart_placement: e.target.checked })
+                        }
                         className="accent-[var(--accent)]"
                       />
                       <span>{t('subtitles.dubbingSmartPlacement')}</span>
@@ -1381,7 +1417,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       <input
                         type="checkbox"
                         checked={allowTailOverlap}
-                        onChange={(e) => setAllowTailOverlap(e.target.checked)}
+                        onChange={(e) =>
+                          persistExportPatch({ dub_export_allow_tail_overlap: e.target.checked })
+                        }
                         className="accent-[var(--accent)]"
                       />
                       <span>{t('subtitles.dubbingAllowTailOverlap')}</span>
@@ -1401,8 +1439,10 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                         disabled={unlimitedSpeedup}
                         value={maxSpeedup}
                         onChange={(e) => {
-                          const v = Number(e.target.value);
-                          setMaxSpeedup(Number.isFinite(v) && v >= 1 ? v : 1);
+                          const raw = Number(e.target.value);
+                          const v = Number.isFinite(raw) && raw >= 1 ? raw : 1;
+                          lastFiniteSpeedupRef.current = v;
+                          persistExportPatch({ dub_export_max_speedup: v });
                         }}
                         className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:opacity-45"
                         title={t('subtitles.dubbingMaxSpeedTooltip')}
@@ -1410,7 +1450,17 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       <span className="text-[10px] text-[var(--fg-dim)] font-mono">×</span>
                       <button
                         type="button"
-                        onClick={() => setUnlimitedSpeedup((prev) => !prev)}
+                        onClick={() => {
+                          const nextUnlimited = !unlimitedSpeedup;
+                          if (!nextUnlimited) {
+                            persistExportPatch({
+                              dub_export_max_speedup: Math.max(1, lastFiniteSpeedupRef.current),
+                            });
+                          } else {
+                            lastFiniteSpeedupRef.current = maxSpeedup;
+                            persistExportPatch({ dub_export_max_speedup: null });
+                          }
+                        }}
                         title={t('subtitles.dubbingMaxSpeedUnlimitedTooltip')}
                         className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer font-mono ${
                           unlimitedSpeedup
@@ -1437,7 +1487,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       <input
                         type="checkbox"
                         checked={normalizeLoudness}
-                        onChange={(e) => setNormalizeLoudness(e.target.checked)}
+                        onChange={(e) =>
+                          persistExportPatch({ dub_export_normalize_loudness: e.target.checked })
+                        }
                         className="accent-[var(--accent)]"
                       />
                       <span>{t('subtitles.dubbingTargetLufsLabel')}</span>
@@ -1451,7 +1503,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                         step={1}
                         disabled={!normalizeLoudness}
                         value={targetLufs}
-                        onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
+                        onChange={(e) =>
+                          persistExportPatch({ dub_export_target_lufs: Number(e.target.value) || -16 })
+                        }
                         className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:cursor-not-allowed"
                         aria-label={t('subtitles.dubbingTargetLufsAria')}
                         title={t('subtitles.dubbingTargetLufsTooltip')}
@@ -1467,7 +1521,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       <input
                         type="checkbox"
                         checked={normalizePerClip}
-                        onChange={(e) => setNormalizePerClip(e.target.checked)}
+                        onChange={(e) =>
+                          persistExportPatch({ dub_export_normalize_per_clip: e.target.checked })
+                        }
                         className="accent-[var(--accent)]"
                       />
                       <span>{t('subtitles.dubbingNormalizePerClip')}</span>
@@ -1485,7 +1541,11 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                         min={0}
                         max={100}
                         value={clipFadeMs}
-                        onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
+                        onChange={(e) =>
+                          persistExportPatch({
+                            dub_export_clip_fade_ms: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
                         className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
                         title={t('subtitles.dubbingClipFadeTooltip')}
                       />
@@ -1507,7 +1567,11 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       </span>
                       <select
                         value={audioMixMode}
-                        onChange={(e) => setAudioMixMode(e.target.value as 'duck' | 'mix' | 'replace')}
+                        onChange={(e) =>
+                          persistExportPatch({
+                            dub_export_audio_mix_mode: e.target.value as 'duck' | 'mix' | 'replace',
+                          })
+                        }
                         className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5"
                         title={t('subtitles.dubbingMixModeTooltip')}
                       >
@@ -1528,7 +1592,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                           value={Math.round(originalVolume * 100)}
                           onChange={(e) => {
                             const pct = Number(e.target.value);
-                            setOriginalVolume(Number.isFinite(pct) ? Math.max(0, Math.min(2, pct / 100)) : 0.75);
+                            const v = Number.isFinite(pct) ? Math.max(0, Math.min(2, pct / 100)) : 0.75;
+                            persistExportPatch({ dub_export_original_volume: v });
                           }}
                           className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:cursor-not-allowed"
                           title={t('subtitles.dubbingOriginalVolumeLabel')}
@@ -1538,7 +1603,19 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-[var(--border)]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[var(--border)]">
+                    <button
+                      type="button"
+                      data-testid="dubbing-export-reset-defaults-btn"
+                      disabled={Boolean(isExporting)}
+                      onClick={handleResetExportDefaults}
+                      title={t('subtitles.dubbingExportRestoreDefaultsTooltip')}
+                      className="btn-secondary !py-1 !px-2 text-[10.5px] disabled:opacity-45"
+                    >
+                      <RotateCcw size={11} />
+                      <span>{t('subtitles.dubbingExportRestoreDefaultsBtn')}</span>
+                    </button>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                     <button
                       type="button"
                       data-testid="dubbing-export-audio-btn"
@@ -1573,6 +1650,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       )}
                       <span>{t('subtitles.dubbingExportVideoBtn')}</span>
                     </button>
+                    </div>
                   </div>
                 </div>
               </div>
