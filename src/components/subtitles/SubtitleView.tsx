@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { memo, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { memo, startTransition, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   FileText,
   FolderOpen,
@@ -214,6 +214,7 @@ export const SubtitleView = memo(({
   const [showToolsDrawer, setShowToolsDrawer] = useState(false);
   const [showTranslationPanel, setShowTranslationPanel] = useState(true);
   const [showDubbingPanel, setShowDubbingPanel] = useState(false);
+  const [hasOpenedDubbingPanel, setHasOpenedDubbingPanel] = useState(false);
   const [scrollToRowRequest, setScrollToRowRequest] = useState<{ index: number; seq: number } | null>(null);
   const scrollSeqRef = useRef(0);
   const [shorteningRowIndex, setShorteningRowIndex] = useState<number | null>(null);
@@ -1603,8 +1604,18 @@ export const SubtitleView = memo(({
         onToggleToolsDrawer={() => setShowToolsDrawer((prev) => !prev)}
         onToggleQaPanel={() => setShowQaPanel((prev) => !prev)}
         onToggleQueuePanel={() => setShowQueuePanel((prev) => !prev)}
-        onToggleTranslationPanel={() => setShowTranslationPanel((prev) => !prev)}
-        onToggleDubbingPanel={() => setShowDubbingPanel((prev) => !prev)}
+        onToggleTranslationPanel={() =>
+          startTransition(() => setShowTranslationPanel((prev) => !prev))
+        }
+        onToggleDubbingPanel={() =>
+          startTransition(() => {
+            setShowDubbingPanel((prev) => {
+              const next = !prev;
+              if (next) setHasOpenedDubbingPanel(true);
+              return next;
+            });
+          })
+        }
         onTranslateSelected={handleTranslateSelected}
         onTranslateAll={() => handleTranslateAll(false)}
         onClearSelection={handleClearSelection}
@@ -1637,7 +1648,7 @@ export const SubtitleView = memo(({
       />
 
       {/* Optional Drawers (lazy-loaded on demand) */}
-      {(showQueuePanel || (project && (showToolsDrawer || showQaPanel || showDubbingPanel))) && (
+      {(showQueuePanel || (project && (showToolsDrawer || showQaPanel || showDubbingPanel || hasOpenedDubbingPanel))) && (
         <Suspense fallback={null}>
           {showQueuePanel && (
             <QueuePanel
@@ -1680,8 +1691,9 @@ export const SubtitleView = memo(({
             />
           )}
 
-          {project && showDubbingPanel && (
-            <DubbingStudioPanel
+          {project && (showDubbingPanel || hasOpenedDubbingPanel) && (
+            <div className={showDubbingPanel ? '' : 'hidden'}>
+              <DubbingStudioPanel
               project={project}
               settings={settings}
               selectedIndices={selectedIndices}
@@ -1733,6 +1745,7 @@ export const SubtitleView = memo(({
               onImportDubbingPackage={dubbing.handleImportDubbingPackage}
               onClose={() => setShowDubbingPanel(false)}
             />
+            </div>
           )}
         </Suspense>
       )}
