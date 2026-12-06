@@ -1101,7 +1101,6 @@ export function useSubtitleDubbing({
 
   const handleExportDubbedVideo = useCallback(
     async (request: ExportDubbedVideoRequest): Promise<boolean> => {
-      if (!project) return false;
       setIsExporting('video');
       setExportProgress({ phase: 'preparing', current: 0, total: 1, percent: 2 });
       try {
@@ -1119,7 +1118,7 @@ export function useSubtitleDubbing({
         setExportProgress(null);
       }
     },
-    [project, setStatusMessage, t]
+    [setStatusMessage, t]
   );
 
   const handleSaveDubbingProject = useCallback(async () => {

@@ -19,7 +19,7 @@ export type SettingsTabId =
 
 export type PluginSubTabId = 'installed' | 'marketplace';
 
-export type SubtitlesSubView = 'table' | 'manual-input' | 'video-extract';
+export type SubtitlesSubView = 'table' | 'manual-input' | 'video-extract' | 'video-export';
 
 export interface NavLocation {
   tab: AppTab;
@@ -72,6 +72,9 @@ export function normalizeNavLocation(target: NavTarget): NavLocation {
     }
     if (raw.subtitlesSubView === 'video-extract') {
       return { tab: 'subtitles', subtitlesSubView: 'video-extract' };
+    }
+    if (raw.subtitlesSubView === 'video-export') {
+      return { tab: 'subtitles', subtitlesSubView: 'video-export' };
     }
     return { tab: 'subtitles' };
   }
