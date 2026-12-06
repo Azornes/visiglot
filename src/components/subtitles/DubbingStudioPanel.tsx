@@ -536,57 +536,47 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
         {/* Right: Progressive Sub-Panel Tabs + 3 Clean Action Menus + Close */}
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--control-bg)] border border-[var(--border)]">
-            <button
-              type="button"
-              onClick={() => toggleSubTab('timeline')}
-              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
-                activeSubTab === 'timeline'
-                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              <Gauge size={12} className={timeline.overrunCount > 0 ? 'text-[var(--c-awaiting_permission)]' : 'text-[var(--accent)]'} />
-              <span>{t('subtitles.dubbingTabTimeline')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleSubTab('row')}
-              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
-                activeSubTab === 'row'
-                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              <Sliders size={12} />
-              <span>{t('subtitles.dubbingTabRow', { row: selectedEntry?.index ?? 1 })}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleSubTab('speakers')}
-              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
-                activeSubTab === 'speakers'
-                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              <Users size={12} />
-              <span>{t('subtitles.dubbingTabSpeakers', { count: speakers.length })}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleSubTab('export')}
-              className={`px-2 py-1 rounded-md text-[11px] inline-flex items-center gap-1 transition cursor-pointer ${
-                activeSubTab === 'export'
-                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              <FileAudio size={12} className="text-[var(--c-new)]" />
-              <span>{t('subtitles.dubbingTabExport')}</span>
-            </button>
+            {([
+              {
+                id: 'timeline' as const,
+                icon: (
+                  <Gauge
+                    size={12}
+                    className={timeline.overrunCount > 0 ? 'text-[var(--c-awaiting_permission)]' : 'text-[var(--accent)]'}
+                  />
+                ),
+                label: t('subtitles.dubbingTabTimeline'),
+              },
+              {
+                id: 'row' as const,
+                icon: <Sliders size={12} />,
+                label: t('subtitles.dubbingTabRow', { row: selectedEntry?.index ?? 1 }),
+              },
+              {
+                id: 'speakers' as const,
+                icon: <Users size={12} />,
+                label: t('subtitles.dubbingTabSpeakers', { count: speakers.length }),
+              },
+              {
+                id: 'export' as const,
+                icon: <FileAudio size={12} className="text-[var(--c-new)]" />,
+                label: t('subtitles.dubbingTabExport'),
+              },
+            ]).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => toggleSubTab(tab.id)}
+                className={`px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  activeSubTab === tab.id
+                    ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            ))}
           </div>
 
           {/* Menu 1: Row Operations */}

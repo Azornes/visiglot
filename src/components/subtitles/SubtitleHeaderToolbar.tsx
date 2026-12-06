@@ -109,6 +109,13 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
 }) => {
   const { t } = useTranslation();
 
+  const getWorkspaceTabClass = (active: boolean) =>
+    `px-2 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 ${
+      active
+        ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs'
+        : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
+    }`;
+
   return (
     <div className="bg-[var(--bg-card)] border-b border-[var(--border)] shrink-0">
       {/* Row 1: File Actions (Left) + Workspace Panels (Center) + Export & AI (Right) */}
@@ -144,11 +151,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
               disabled={!project}
               onClick={onToggleTranslationPanel}
               aria-pressed={showTranslationPanel}
-              className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
-                showTranslationPanel
-                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
+              className={getWorkspaceTabClass(showTranslationPanel)}
               title={t('subtitles.translationToggleTooltip')}
             >
               <Languages size={13} className={showTranslationPanel ? 'text-[var(--accent)]' : ''} />
@@ -162,11 +165,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
             disabled={!project}
             onClick={onToggleToolsDrawer}
             aria-pressed={showToolsDrawer}
-            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
-              showToolsDrawer
-                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
+            className={getWorkspaceTabClass(showToolsDrawer)}
             title={t('subtitles.toolsToggleTooltip')}
           >
             <Clock size={13} className={showToolsDrawer ? 'text-[var(--accent)]' : ''} />
@@ -179,11 +178,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
             disabled={!project}
             onClick={onToggleQaPanel}
             aria-pressed={showQaPanel}
-            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
-              showQaPanel
-                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
+            className={getWorkspaceTabClass(showQaPanel)}
             title={t('subtitles.qaToggleTooltip')}
           >
             <ShieldAlert
@@ -205,11 +200,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
             type="button"
             onClick={onToggleQueuePanel}
             aria-pressed={showQueuePanel}
-            className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer ${
-              showQueuePanel
-                ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-            }`}
+            className={getWorkspaceTabClass(showQueuePanel)}
           >
             <Layers size={13} className={showQueuePanel ? 'text-[var(--accent)]' : ''} />
             <span>{t('subtitles.queueBtn', { count: queueLength, defaultValue: `Queue (${queueLength})` })}</span>
@@ -222,11 +213,7 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
               disabled={!project}
               onClick={onToggleDubbingPanel}
               aria-pressed={showDubbingPanel}
-              className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
-                showDubbingPanel
-                  ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
-                  : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
+              className={getWorkspaceTabClass(showDubbingPanel)}
               title={t('subtitles.dubbingToggleTooltip')}
             >
               <Mic size={13} className={showDubbingPanel ? 'text-[var(--accent)]' : ''} />
