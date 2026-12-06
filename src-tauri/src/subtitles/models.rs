@@ -386,6 +386,8 @@ pub struct DubExportFilterConfig {
     pub normalize_per_clip: bool,
     #[serde(default)]
     pub clip_fade_ms: u32,
+    #[serde(default)]
+    pub allow_tail_overlap: bool,
 }
 
 impl Default for DubExportFilterConfig {
@@ -397,6 +399,7 @@ impl Default for DubExportFilterConfig {
             max_speedup: None,
             normalize_per_clip: false,
             clip_fade_ms: 0,
+            allow_tail_overlap: false,
         }
     }
 }

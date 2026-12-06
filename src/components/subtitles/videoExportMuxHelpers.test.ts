@@ -130,7 +130,8 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
     targetLufs: -16,
     normalizePerClip: false,
     clipFadeMs: 15,
-    maxSpeedup: 1.35,
+    maxSpeedup: 6.5,
+    allowTailOverlap: true,
   });
 
   assert.equal(externalReq.dubAudioPath, 'D:\\dubbed.mp3');
@@ -140,6 +141,8 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
   assert.deepEqual(externalReq.keptStreamIndices, [0, 1, 2]);
   assert.equal(externalReq.dubTrackDefault, true);
   assert.equal(externalReq.preserveSurroundChannels, true);
+  assert.equal(externalReq.maxSpeedup, 6.5);
+  assert.equal(externalReq.allowTailOverlap, true);
   assert.equal(mapTargetLangToIso639_2('pl'), 'pol');
   assert.equal(mapTargetLangToIso639_2('en-US'), 'eng');
   assert.equal(canStreamCopyExternalDubAudio('dubbed.mp3', 'mkv'), true);

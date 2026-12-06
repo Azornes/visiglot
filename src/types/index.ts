@@ -1399,6 +1399,7 @@ export interface ExportDubbedAudioRequest {
   maxSpeedup?: number | null;
   normalizePerClip?: boolean;
   clipFadeMs?: number;
+  allowTailOverlap?: boolean;
 }
 
 export interface MediaStreamInfo {
@@ -1436,6 +1437,7 @@ export interface ExportDubbedVideoRequest {
   maxSpeedup?: number | null;
   normalizePerClip?: boolean;
   clipFadeMs?: number;
+  allowTailOverlap?: boolean;
   audioMixMode?: 'duck' | 'mix' | 'replace' | string;
   originalAudioVolume?: number;
   dubAudioPath?: string | null;

@@ -323,12 +323,22 @@ pub(crate) fn collect_export_clips(
 
         let start = export_time_to_seconds(&entry.start_time);
         let end = export_time_to_seconds(&entry.end_time);
-        let next_start = entries
-            .get(idx + 1)
-            .map(|next| export_time_to_seconds(&next.start_time))
-            .unwrap_or(end);
-        let slot_end = if smart_placement && next_start > end {
-            next_start
+        let next_dubbed_start = entries
+            .iter()
+            .skip(idx + 1)
+            .find(|next| {
+                next.audio_file
+                    .as_deref()
+                    .map(str::trim)
+                    .is_some_and(|p| !p.is_empty() && Path::new(p).exists())
+            })
+            .map(|next| export_time_to_seconds(&next.start_time));
+        let slot_end = if smart_placement {
+            match next_dubbed_start {
+                Some(ns) if ns > end => ns,
+                Some(_) => end,
+                None => total_duration.max(end),
+            }
         } else {
             end
         }
@@ -398,8 +408,8 @@ pub(crate) fn validate_optional_max_speedup(
     let Some(value) = max_speedup else {
         return Ok(None);
     };
-    if !value.is_finite() || !(1.0..=3.0).contains(&value) {
-        return Err("Max speedup must be between 1.0 and 3.0".to_string());
+    if !value.is_finite() || value < 1.0 {
+        return Err("Max speedup must be at least 1.0".to_string());
     }
     Ok(Some(value))
 }
@@ -731,6 +741,19 @@ fn prepare_parallel_dub_export(
     let max_speedup = validate_optional_max_speedup(config.max_speedup)?;
     let raw_clips = collect_export_clips(entries, total_duration, config.smart_placement)?;
 
+    let effective_total_duration = if config.allow_tail_overlap && extra_min_duration.is_none() {
+        raw_clips.iter().fold(total_duration, |acc, clip| {
+            let speed = match max_speedup {
+                Some(cap) if cap >= 1.0 => (clip.audio_duration / clip.slot_duration.max(0.05)).max(1.0).min(cap),
+                _ => (clip.audio_duration / clip.slot_duration.max(0.05)).max(1.0),
+            };
+            let fitted_len = clip.audio_duration / speed.max(1.0);
+            acc.max(clip.start + fitted_len)
+        })
+    } else {
+        total_duration
+    };
+
     let lufs_by_path: std::collections::HashMap<PathBuf, f32> = entries
         .iter()
         .filter_map(|e| {
@@ -748,20 +771,20 @@ fn prepare_parallel_dub_export(
                 audio_path: clip.audio_path,
                 start: clip.start,
                 slot_duration: clip.slot_duration,
-                audio_duration: clip.audio_duration,
                 measured_lufs,
             }
         })
         .collect();
 
     Ok(PreparedParallelDubExport {
-        total_duration,
+        total_duration: effective_total_duration,
         clips,
         options: audio::parallel_export::ParallelExportOptions {
             target_lufs,
             max_speedup,
             normalize_per_clip: config.normalize_per_clip,
             clip_fade_ms: config.clip_fade_ms.min(200),
+            allow_tail_overlap: config.allow_tail_overlap,
         },
     })
 }
@@ -1901,6 +1924,7 @@ mod tests {
                 max_speedup: None,
                 normalize_per_clip: false,
                 clip_fade_ms: 10,
+                ..Default::default()
             },
         };
         let audio_err = export_audio_blocking(None, audio_req).unwrap_err();
@@ -1921,6 +1945,7 @@ mod tests {
                 max_speedup: None,
                 normalize_per_clip: false,
                 clip_fade_ms: 10,
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -2166,6 +2191,7 @@ mod tests {
                 max_speedup: None,
                 normalize_per_clip: true,
                 clip_fade_ms: 999,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -2181,6 +2207,7 @@ mod tests {
                 max_speedup: None,
                 normalize_per_clip: false,
                 clip_fade_ms: 10,
+                ..Default::default()
             },
         );
         assert!(bad_lufs.is_err());
@@ -2201,12 +2228,58 @@ mod tests {
                 max_speedup: None,
                 normalize_per_clip: false,
                 clip_fade_ms: 0,
+                ..Default::default()
             },
         )
         .unwrap();
         assert!(nested_out.parent().unwrap().is_dir());
         assert!((prepared.total_duration - 3.5).abs() < 0.001);
         assert!(prepared.filter.contains("atrim=duration=3.500"));
+
+        assert_eq!(validate_optional_max_speedup(Some(6.5)).unwrap(), Some(6.5));
+        assert!(validate_optional_max_speedup(Some(0.5)).is_err());
+
+        // Smart placement should look ahead past un-dubbed subtitle rows to the next dubbed row
+        let clip_a = dir.path().join("a.wav");
+        let clip_c = dir.path().join("c.wav");
+        std::fs::write(&clip_a, b"RIFF").unwrap();
+        std::fs::write(&clip_c, b"RIFF").unwrap();
+
+        let mut row1 = SubtitleEntry::new(
+            1,
+            "00:00:00,000".into(),
+            "00:00:01,000".into(),
+            0,
+            1000,
+            "a".into(),
+        );
+        row1.audio_file = Some(clip_a.to_string_lossy().to_string());
+        row1.audio_duration = Some(1.5);
+
+        let row2_empty = SubtitleEntry::new(
+            2,
+            "00:00:01,200".into(),
+            "00:00:02,000".into(),
+            1200,
+            2000,
+            "[music]".into(),
+        );
+
+        let mut row3 = SubtitleEntry::new(
+            3,
+            "00:00:03,500".into(),
+            "00:00:04,500".into(),
+            3500,
+            4500,
+            "c".into(),
+        );
+        row3.audio_file = Some(clip_c.to_string_lossy().to_string());
+        row3.audio_duration = Some(1.0);
+
+        let collected = collect_export_clips(&[row1, row2_empty, row3], 6.0, true).unwrap();
+        assert_eq!(collected.len(), 2);
+        assert!((collected[0].slot_duration - 3.5).abs() < 0.01);
+        assert!((collected[1].slot_duration - 2.5).abs() < 0.01);
     }
 
     #[test]

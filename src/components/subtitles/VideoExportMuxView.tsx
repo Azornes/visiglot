@@ -56,6 +56,7 @@ export interface VideoExportInitialOptions {
   normalizePerClip: boolean;
   clipFadeMs: number;
   maxSpeedup: number | null;
+  allowTailOverlap?: boolean;
 }
 
 interface VideoExportMuxViewProps {
@@ -121,6 +122,12 @@ export const VideoExportMuxView = ({
   );
   const [clipFadeMs, setClipFadeMs] = useState<number>(initialOptions.clipFadeMs);
   const [maxSpeedup, setMaxSpeedup] = useState<number>(initialOptions.maxSpeedup ?? 1.35);
+  const [unlimitedSpeedup, setUnlimitedSpeedup] = useState<boolean>(
+    initialOptions.maxSpeedup === null
+  );
+  const [allowTailOverlap, setAllowTailOverlap] = useState<boolean>(
+    initialOptions.allowTailOverlap ?? true
+  );
 
   const [container, setContainer] = useState<VideoMuxContainer>('mkv');
   const [outputPath, setOutputPath] = useState<string>('');
@@ -382,7 +389,8 @@ export const VideoExportMuxView = ({
       targetLufs,
       normalizePerClip,
       clipFadeMs,
-      maxSpeedup: maxSpeedup > 1 ? maxSpeedup : null,
+      maxSpeedup: unlimitedSpeedup ? null : Math.max(1, maxSpeedup),
+      allowTailOverlap,
     });
     const ok = await onStartExport(req);
     if (ok) {
@@ -1075,18 +1083,45 @@ export const VideoExportMuxView = ({
                   <span>{t('subtitles.dubbingSmartPlacement')}</span>
                 </label>
 
-                <div className="flex items-center justify-end gap-1.5">
+                <div className="flex items-center justify-end gap-1">
                   <span className="text-[var(--fg-dim)]">{t('subtitles.dubbingMaxSpeedLabel')}</span>
                   <input
                     type="number"
                     min={1}
-                    max={3}
                     step={0.05}
+                    disabled={unlimitedSpeedup}
                     value={maxSpeedup}
-                    onChange={(e) => setMaxSpeedup(Number(e.target.value) || 1.35)}
-                    className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setMaxSpeedup(Number.isFinite(v) && v >= 1 ? v : 1);
+                    }}
+                    className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:opacity-45"
                   />
+                  <span className="text-[10px] text-[var(--fg-dim)] font-mono">×</span>
+                  <button
+                    type="button"
+                    onClick={() => setUnlimitedSpeedup((prev) => !prev)}
+                    title={t('subtitles.dubbingMaxSpeedUnlimitedTooltip')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer font-mono ${
+                      unlimitedSpeedup
+                        ? 'bg-[var(--accent)]/20 border-[var(--accent)] text-[var(--accent)] font-semibold'
+                        : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
+                    }`}
+                  >
+                    ∞
+                  </button>
                 </div>
+
+                <label className="col-span-2 inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]">
+                  <input
+                    type="checkbox"
+                    checked={allowTailOverlap}
+                    onChange={(e) => setAllowTailOverlap(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>{t('subtitles.dubbingAllowTailOverlap')}</span>
+                  <HelpTip text={t('subtitles.dubbingAllowTailOverlapTooltip')} />
+                </label>
 
                 <label className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]">
                   <input

@@ -16,16 +16,16 @@ pub(crate) struct ParallelClipInput {
     pub audio_path: PathBuf,
     pub start: f32,
     pub slot_duration: f32,
-    pub audio_duration: f32,
     pub measured_lufs: Option<f32>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct ParallelExportOptions {
     pub target_lufs: Option<f32>,
     pub max_speedup: Option<f32>,
     pub normalize_per_clip: bool,
     pub clip_fade_ms: u32,
+    pub allow_tail_overlap: bool,
 }
 
 struct PreparedPcmClip {
@@ -235,6 +235,23 @@ fn normalize_clip_loudness(
     }
 }
 
+fn trim_edge_silence_with_padding(
+    samples: &[f32],
+    pad_samples: usize,
+    threshold: f32,
+) -> &[f32] {
+    let Some(first_active) = samples.iter().position(|&s| s.abs() > threshold) else {
+        return &[];
+    };
+    let last_active = samples
+        .iter()
+        .rposition(|&s| s.abs() > threshold)
+        .unwrap_or(first_active);
+    let start = first_active.saturating_sub(pad_samples);
+    let end = (last_active + 1 + pad_samples).min(samples.len());
+    &samples[start..end]
+}
+
 fn apply_edge_fades(samples: &mut [f32], fade_ms: u32) {
     if fade_ms == 0 || samples.len() < 4 {
         return;
@@ -312,13 +329,20 @@ fn process_single_clip(
         return Ok(None);
     }
 
-    let raw_speed = if clip.audio_duration > clip.slot_duration && clip.slot_duration > 0.05 {
-        clip.audio_duration / clip.slot_duration
+    let trimmed = trim_edge_silence_with_padding(&samples, 720, 0.00316);
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    samples = trimmed.to_vec();
+
+    let actual_duration = (samples.len() as f32) / EXPORT_SAMPLE_RATE as f32;
+    let raw_speed = if actual_duration > clip.slot_duration && clip.slot_duration > 0.05 {
+        actual_duration / clip.slot_duration
     } else {
         1.0
     };
     let speed = match options.max_speedup {
-        Some(cap) if cap > 1.0 => raw_speed.min(cap),
+        Some(cap) if cap >= 1.0 => raw_speed.min(cap),
         _ => raw_speed,
     };
     if speed > 1.001 {
@@ -327,7 +351,11 @@ fn process_single_clip(
 
     let slot_samples = (clip.slot_duration * EXPORT_SAMPLE_RATE as f32).round().max(1.0) as usize;
     let remaining_in_timeline = total_samples - start_sample;
-    let keep_len = samples.len().min(slot_samples).min(remaining_in_timeline);
+    let keep_len = if options.allow_tail_overlap {
+        samples.len().min(remaining_in_timeline)
+    } else {
+        samples.len().min(slot_samples).min(remaining_in_timeline)
+    };
     if keep_len == 0 {
         return Ok(None);
     }
@@ -826,14 +854,12 @@ mod tests {
                     audio_path: clip1_path,
                     start: 0.2,
                     slot_duration: 0.8,
-                    audio_duration: 1.2,
                     measured_lufs: Some(-20.0),
                 },
                 ParallelClipInput {
                     audio_path: clip2_path,
                     start: 1.5,
                     slot_duration: 1.0,
-                    audio_duration: 0.8,
                     measured_lufs: None,
                 },
             ],
@@ -843,6 +869,7 @@ mod tests {
                 max_speedup: Some(1.5),
                 normalize_per_clip: true,
                 clip_fade_ms: 15,
+                allow_tail_overlap: false,
             },
             &out_wav,
         )
@@ -893,14 +920,12 @@ mod tests {
                     audio_path: c1,
                     start: 9.5,
                     slot_duration: 1.5,
-                    audio_duration: 1.5,
                     measured_lufs: None,
                 },
                 ParallelClipInput {
                     audio_path: c2,
                     start: 20.5,
                     slot_duration: 1.2,
-                    audio_duration: 1.2,
                     measured_lufs: None,
                 },
             ],
@@ -910,6 +935,7 @@ mod tests {
                 max_speedup: None,
                 normalize_per_clip: false,
                 clip_fade_ms: 5,
+                allow_tail_overlap: false,
             },
             &out_wav,
         )
@@ -943,5 +969,60 @@ mod tests {
             (gain - 1.0).abs() < 0.25,
             "Expected near-unity gain for already -16 LUFS sparse track, got {gain}"
         );
+    }
+
+    #[test]
+    fn trim_edge_silence_and_tail_overlap_preserve_speech() {
+        let dir = tempfile::tempdir().unwrap();
+        let sr = EXPORT_SAMPLE_RATE;
+
+        // 0.4s silence + 1.2s active tone + 0.4s silence = 2.0s total
+        let mut samples = vec![0.0_f32; (sr as f32 * 0.4) as usize];
+        for i in 0..((sr as f32 * 1.2) as usize) {
+            samples.push(0.25 * (TAU * 440.0 * (i as f32 / sr as f32)).sin());
+        }
+        samples.extend(vec![0.0_f32; (sr as f32 * 0.4) as usize]);
+
+        let trimmed = super::trim_edge_silence_with_padding(&samples, 720, 0.00316);
+        // ~1.2s speech + 30ms total padding = ~1.23s (far less than 2.0s)
+        assert!(trimmed.len() < ((sr as f32 * 1.3) as usize));
+        assert!(trimmed.len() > ((sr as f32 * 1.15) as usize));
+
+        // Now test allow_tail_overlap when slot is 0.5s, cap is 1.5x, active audio is 1.2s
+        // -> 1.2s / 1.5 = 0.8s (longer than 0.5s slot): with allow_tail_overlap=true, tail stays intact!
+        let clip_path = dir.path().join("long_speech.wav");
+        std::fs::write(
+            &clip_path,
+            crate::audio::encode_mono_s16le_wav_from_f32(&samples, sr).unwrap(),
+        )
+        .unwrap();
+
+        let out_overlap = dir.path().join("overlap.wav");
+        render_dub_mix_wav_parallel(
+            &[ParallelClipInput {
+                audio_path: clip_path,
+                start: 0.0,
+                slot_duration: 0.5,
+                measured_lufs: None,
+            }],
+            2.0,
+            ParallelExportOptions {
+                max_speedup: Some(1.5),
+                allow_tail_overlap: true,
+                ..Default::default()
+            },
+            &out_overlap,
+        )
+        .unwrap();
+        let (decoded, _) =
+            crate::audio::decode_wav_to_mono_samples(&std::fs::read(&out_overlap).unwrap())
+                .unwrap();
+        // Tail at 0.65s..0.75s must NOT be truncated at 0.5s!
+        let tail_start = (0.65 * sr as f32) as usize;
+        let tail_end = (0.75 * sr as f32) as usize;
+        let tail_peak = decoded[tail_start..tail_end]
+            .iter()
+            .fold(0.0_f32, |m, s| m.max(s.abs()));
+        assert!(tail_peak > 0.05, "Expected preserved tail audio, got {tail_peak}");
     }
 }
