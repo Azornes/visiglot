@@ -470,6 +470,35 @@ export interface DubbingProgressStats {
   remainingMs: number | null;
   estimatedFinishAtMs: number | null;
   avgSecPerItem: number | null;
+  avgWordsPerSec: number | null;
+  remainingWords: number | null;
+}
+
+export interface DubbingTextWeight {
+  words: number;
+  chars: number;
+  units: number;
+}
+
+export interface DubbingTimingSample {
+  units: number;
+  durationMs: number;
+}
+
+const BASE_OVERHEAD_UNITS_PER_LINE = 25;
+
+/**
+ * Estimates relative TTS synthesis workload for a subtitle line from its word and non-space character counts.
+ */
+export function estimateSubtitleTextWeight(text: string): DubbingTextWeight {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { words: 0, chars: 0, units: 0 };
+  }
+  const words = trimmed.split(/\s+/).filter(Boolean).length;
+  const chars = trimmed.replace(/\s+/g, '').length;
+  const units = Math.max(4, chars + words * 3);
+  return { words, chars, units };
 }
 
 /**
@@ -491,7 +520,8 @@ export function formatCompactDuration(ms: number): string {
 }
 
 /**
- * Computes smoothed dubbing progress ETA metrics from active (non-paused) runtime and EMA pace.
+ * Computes text-length-aware dubbing ETA metrics using fixed per-line overhead + word/char workload
+ * and bounded linear regression over completed samples when available.
  */
 export function computeDubbingProgressStats(params: {
   completed: number;
@@ -499,11 +529,19 @@ export function computeDubbingProgressStats(params: {
   activeElapsedMs: number;
   emaMsPerItem: number | null;
   nowMs: number;
+  completedUnits?: number;
+  remainingUnits?: number;
+  completedWords?: number;
+  remainingWords?: number;
+  samples?: readonly DubbingTimingSample[];
+  concurrency?: number;
 }): DubbingProgressStats {
   const total = Math.max(0, Math.floor(params.total));
   const completed = Math.max(0, Math.min(total, Math.floor(params.completed)));
   const elapsedMs = Math.max(0, Math.round(params.activeElapsedMs));
   const remainingCount = Math.max(0, total - completed);
+  const remainingWords =
+    typeof params.remainingWords === 'number' ? Math.max(0, Math.round(params.remainingWords)) : null;
 
   if (completed <= 0 || total <= 0) {
     return {
@@ -513,6 +551,8 @@ export function computeDubbingProgressStats(params: {
       remainingMs: total === 0 ? 0 : null,
       estimatedFinishAtMs: null,
       avgSecPerItem: null,
+      avgWordsPerSec: null,
+      remainingWords,
     };
   }
 
@@ -523,7 +563,66 @@ export function computeDubbingProgressStats(params: {
       : cumulativeAvg;
 
   const avgSecPerItem = Number((blendedMsPerItem / 1000).toFixed(1));
-  const remainingMs = remainingCount === 0 ? 0 : Math.round(blendedMsPerItem * remainingCount);
+  const avgWordsPerSec =
+    typeof params.completedWords === 'number' && params.completedWords > 0 && elapsedMs > 0
+      ? Number((params.completedWords / (elapsedMs / 1000)).toFixed(1))
+      : null;
+
+  let remainingMs: number;
+  if (remainingCount === 0) {
+    remainingMs = 0;
+  } else if (
+    typeof params.completedUnits === 'number' &&
+    typeof params.remainingUnits === 'number' &&
+    params.completedUnits > 0
+  ) {
+    const completedWork = completed * BASE_OVERHEAD_UNITS_PER_LINE + params.completedUnits;
+    const remainingWork = remainingCount * BASE_OVERHEAD_UNITS_PER_LINE + params.remainingUnits;
+    const weightedRemainingMs = elapsedMs * (remainingWork / Math.max(1, completedWork));
+
+    const samples = params.samples;
+    const concurrency = params.concurrency ?? 1;
+    let regressionRemainingMs: number | null = null;
+    if (concurrency <= 1 && samples && samples.length >= 4) {
+      const n = samples.length;
+      let sumU = 0;
+      let sumT = 0;
+      for (const s of samples) {
+        sumU += s.units;
+        sumT += s.durationMs;
+      }
+      const meanU = sumU / n;
+      const meanT = sumT / n;
+      let sUU = 0;
+      let sUT = 0;
+      for (const s of samples) {
+        const du = s.units - meanU;
+        sUU += du * du;
+        sUT += du * (s.durationMs - meanT);
+      }
+      if (sUU > 50 && sUT > 0) {
+        const rawSlope = sUT / sUU;
+        const slope = Math.max(1, Math.min(5_000, rawSlope));
+        const intercept = Math.max(0, Math.min(meanT * 0.9, meanT - slope * meanU));
+        regressionRemainingMs = Math.max(
+          0,
+          remainingCount * intercept + slope * params.remainingUnits
+        );
+      }
+    }
+
+    if (regressionRemainingMs !== null && samples) {
+      const regWeight = Math.min(0.8, samples.length / 15);
+      remainingMs = Math.round(
+        weightedRemainingMs * (1 - regWeight) + regressionRemainingMs * regWeight
+      );
+    } else {
+      remainingMs = Math.round(weightedRemainingMs);
+    }
+  } else {
+    remainingMs = Math.round(blendedMsPerItem * remainingCount);
+  }
+
   const estimatedFinishAtMs = remainingCount === 0 ? params.nowMs : params.nowMs + remainingMs;
 
   return {
@@ -533,5 +632,7 @@ export function computeDubbingProgressStats(params: {
     remainingMs,
     estimatedFinishAtMs,
     avgSecPerItem,
+    avgWordsPerSec,
+    remainingWords,
   };
 }

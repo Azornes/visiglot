@@ -879,6 +879,7 @@
     "dubbingEtaFinish": "Ends ~{{time}}",
     "dubbingEtaCalculating": "Estimating...",
     "dubbingEtaRate": "~{{sec}}s/line",
+    "dubbingEtaWordsRate": "{{wps}} words/s · {{rem}} words left (text-length weighted ETA)",
     "dubbingTimelineTitle": "Dubbing Timeline",
     "dubbingTimelineDuration": "Total: {{sec}}s",
     "dubbingOverrunsCount": "{{count}} overruns",

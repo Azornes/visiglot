@@ -889,7 +889,17 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
               {isDubbing && dubStats && (
                 dubStats.remainingMs !== null ? (
                   <>
-                    <span className="text-[var(--fg)] font-semibold">
+                    <span
+                      className="text-[var(--fg)] font-semibold"
+                      title={
+                        dubStats.avgWordsPerSec !== null && dubStats.remainingWords !== null
+                          ? t('subtitles.dubbingEtaWordsRate', {
+                              wps: dubStats.avgWordsPerSec.toFixed(1),
+                              rem: dubStats.remainingWords,
+                            })
+                          : undefined
+                      }
+                    >
                       {t('subtitles.dubbingEtaRemaining', {
                         time: formatCompactDuration(dubStats.remainingMs),
                       })}
@@ -908,8 +918,19 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       </span>
                     )}
                     {dubStats.avgSecPerItem !== null && (
-                      <span className="opacity-80">
-                        ({t('subtitles.dubbingEtaRate', { sec: dubStats.avgSecPerItem.toFixed(1) })})
+                      <span
+                        className="opacity-80"
+                        title={
+                          dubStats.avgWordsPerSec !== null && dubStats.remainingWords !== null
+                            ? t('subtitles.dubbingEtaWordsRate', {
+                                wps: dubStats.avgWordsPerSec.toFixed(1),
+                                rem: dubStats.remainingWords,
+                              })
+                            : undefined
+                        }
+                      >
+                        ({t('subtitles.dubbingEtaRate', { sec: dubStats.avgSecPerItem.toFixed(1) })}
+                        {dubStats.avgWordsPerSec !== null ? ` · ${dubStats.avgWordsPerSec.toFixed(1)} w/s` : ''})
                       </span>
                     )}
                   </>

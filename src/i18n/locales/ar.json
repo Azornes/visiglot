@@ -879,6 +879,7 @@
     "dubbingEtaFinish": "ينتهي ~{{time}}",
     "dubbingEtaCalculating": "جاري التقدير...",
     "dubbingEtaRate": "~{{sec}}ث/سطر",
+    "dubbingEtaWordsRate": "{{wps}} كلمة/ث · متبقي {{rem}} كلمة (تقدير مرجّح بطول النص)",
     "dubbingTimelineTitle": "الخط الزمني للدبلجة",
     "dubbingTimelineDuration": "الإجمالي: {{sec}} ث",
     "dubbingOverrunsCount": "{{count}} تجاوزات",

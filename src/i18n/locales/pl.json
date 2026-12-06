@@ -879,6 +879,7 @@
     "dubbingEtaFinish": "Koniec ok. {{time}}",
     "dubbingEtaCalculating": "Szacowanie...",
     "dubbingEtaRate": "~{{sec}}s/linia",
+    "dubbingEtaWordsRate": "{{wps}} słów/s · zostało {{rem}} słów (szacowanie ważone długością tekstu)",
     "dubbingTimelineTitle": "Oś czasu dubbingu",
     "dubbingTimelineDuration": "Łącznie: {{sec}}s",
     "dubbingOverrunsCount": "{{count}} przekroczeń",

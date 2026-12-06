@@ -879,6 +879,7 @@
     "dubbingEtaFinish": "Ende ca. {{time}}",
     "dubbingEtaCalculating": "Schätzung...",
     "dubbingEtaRate": "~{{sec}}s/Zeile",
+    "dubbingEtaWordsRate": "{{wps}} Wörter/s · noch {{rem}} Wörter (nach Textlänge gewichtet)",
     "dubbingTimelineTitle": "Dubbing-Zeitleiste",
     "dubbingTimelineDuration": "Gesamt: {{sec}}s",
     "dubbingOverrunsCount": "{{count}} Überschreitungen",
