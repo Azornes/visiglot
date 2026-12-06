@@ -449,6 +449,31 @@ test('alignSubtitleSequences handles large 600-line batches quickly and finds sk
   assert.ok(elapsedMs < 250, `Expected 600-line alignment under 250ms, took ${elapsedMs.toFixed(1)}ms`);
 });
 
+test('alignSubtitleSequences aligns 1346-line batch quickly using banded DP', () => {
+  const N = 1346;
+  const originals: string[] = [];
+  const translations: string[] = [];
+  const skippedIndices = new Set([110, 405, 780, 1113, 1290]);
+
+  for (let i = 0; i < N; i++) {
+    const isQ = i % 5 === 0;
+    const isExcl = i % 11 === 0;
+    originals.push(isQ ? `Line ${i + 1}?` : isExcl ? '!' : `Dialog line number ${i + 1}.`);
+    if (!skippedIndices.has(i)) {
+      translations.push(isQ ? `Linia ${i + 1}?` : isExcl ? '!' : `Linia dialogowa numer ${i + 1}.`);
+    }
+  }
+
+  const start = performance.now();
+  const result = alignSubtitleSequences(originals, translations);
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(result.alignedTranslations.length, N);
+  assert.equal(result.hasGapsInserted, true);
+  assert.equal(result.driftPoints.length, skippedIndices.size);
+  assert.ok(elapsedMs < 250, `Expected 1346-line banded alignment under 250ms, took ${elapsedMs.toFixed(1)}ms`);
+});
+
 test('isGraphicSubtitleCodec identifies bitmap subtitle tracks accurately', () => {
   assert.equal(isGraphicSubtitleCodec('hdmv_pgs_subtitle'), true);
   assert.equal(isGraphicSubtitleCodec('DVD_SUBTITLE'), true);

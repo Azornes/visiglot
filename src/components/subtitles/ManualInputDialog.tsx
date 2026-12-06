@@ -13,6 +13,8 @@ import {
   Plus,
   Minus,
   AlertTriangle,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useClipboard, useVirtualList, soundEffects } from '../../shared-ui';
@@ -41,7 +43,7 @@ interface ManualInputDialogProps {
 
 const LINE_HEIGHT_PX = 24;
 const DRIFT_DEBOUNCE_MS = 350;
-const MAX_LIVE_DRIFT_CELLS = 1_500_000;
+const MAX_LIVE_DRIFT_CELLS = 25_000_000;
 
 function countNewlineRows(text: string): number {
   let count = 1;
@@ -56,6 +58,7 @@ interface ManualInputLeftRowProps {
   idx: number;
   isEven: boolean;
   isProbableDrift: boolean;
+  isActiveMismatch: boolean;
   shortStartTime: string;
   flatOrig: string;
   probableGapTooltip: string;
@@ -69,6 +72,7 @@ const ManualInputLeftRow = memo(
     idx,
     isEven,
     isProbableDrift,
+    isActiveMismatch,
     shortStartTime,
     flatOrig,
     probableGapTooltip,
@@ -89,9 +93,11 @@ const ManualInputLeftRow = memo(
         onClick={() => onRowClick(idx)}
         style={{ contain: 'layout style' }}
         className={`h-6 flex items-center px-2 whitespace-pre cursor-pointer ${
-          isProbableDrift
-            ? 'bg-amber-500/15 border-l-2 border-amber-500'
-            : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
+          isActiveMismatch
+            ? 'bg-[var(--accent)]/20 border-l-4 border-[var(--accent)]'
+            : isProbableDrift
+              ? 'bg-amber-500/20 border-l-2 border-amber-500'
+              : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
         }`}
       >
         <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
@@ -294,6 +300,66 @@ export const ManualInputDialog = ({
     return new Set(driftResult.driftPoints.map((d) => d.originalIndex));
   }, [driftResult]);
 
+  const mismatchIndices = useMemo(() => {
+    if (isMatch) return [];
+    const seen = new Set<number>();
+    if (driftResult?.driftPoints) {
+      for (const dp of driftResult.driftPoints) {
+        if (dp.originalIndex >= 0 && dp.originalIndex < expectedCount) {
+          seen.add(dp.originalIndex);
+        }
+      }
+    }
+    if (seen.size === 0) {
+      if (difference < 0 && expectedCount > 0) {
+        seen.add(Math.min(Math.max(0, currentCount), expectedCount - 1));
+      } else if (difference > 0) {
+        seen.add(expectedCount);
+      }
+    }
+    return Array.from(seen).sort((a, b) => a - b);
+  }, [isMatch, driftResult, expectedCount, difference, currentCount]);
+
+  const [activeMismatchPos, setActiveMismatchPos] = useState(0);
+  const safeMismatchPos =
+    mismatchIndices.length > 0 ? Math.min(activeMismatchPos, mismatchIndices.length - 1) : 0;
+  const activeMismatchLine =
+    !isMatch && mismatchIndices.length > 0 ? mismatchIndices[safeMismatchPos] : null;
+
+  const focusAndScrollToLine = useCallback((lineIndex: number) => {
+    const scrollContainer = unifiedScrollRef.current;
+    if (scrollContainer) {
+      const targetTop = Math.max(
+        0,
+        lineIndex * LINE_HEIGHT_PX - Math.floor(scrollContainer.clientHeight * 0.35)
+      );
+      scrollContainer.scrollTop = targetTop;
+    }
+
+    const textarea = rightTextareaRef.current;
+    if (!textarea) return;
+    const lines = editedTextRef.current.split('\n');
+    const clampedLine = Math.min(lineIndex, Math.max(0, lines.length - 1));
+    let charPos = 0;
+    for (let i = 0; i < clampedLine; i++) {
+      charPos += lines[i].length + 1;
+    }
+    const lineLen = lines[clampedLine]?.length || 0;
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(charPos, charPos + lineLen);
+  }, []);
+
+  const jumpToMismatchAt = useCallback(
+    (nextPos: number) => {
+      if (mismatchIndices.length === 0) return;
+      const len = mismatchIndices.length;
+      const wrapped = ((nextPos % len) + len) % len;
+      setActiveMismatchPos(wrapped);
+      focusAndScrollToLine(mismatchIndices[wrapped]);
+    },
+    [mismatchIndices, focusAndScrollToLine]
+  );
+
   const handleAutoAlign = useCallback(() => {
     const result = alignSubtitleSequences(origTexts, parsedLines);
     if (result.hasGapsInserted || result.alignedTranslations.length === expectedCount) {
@@ -387,11 +453,14 @@ export const ManualInputDialog = ({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+      } else if (e.key === 'F8' && mismatchIndices.length > 0) {
+        e.preventDefault();
+        jumpToMismatchAt(e.shiftKey ? safeMismatchPos - 1 : safeMismatchPos + 1);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleSubmit, onCancel, handleUndo, handleRedo]);
+  }, [handleSubmit, onCancel, handleUndo, handleRedo, mismatchIndices.length, jumpToMismatchAt, safeMismatchPos]);
 
   const handleCopyPrompt = () => {
     const promptText = buildSubtitlePrompt(chunk, {
@@ -554,6 +623,7 @@ export const ManualInputDialog = ({
       const idx = startIndex + offset;
       const isEven = idx % 2 === 0;
       const isProbableDrift = probableDriftIndices.has(idx);
+      const isActiveMismatch = activeMismatchLine === idx;
       const commaIdx = entry.start_time.indexOf(',');
       const shortStartTime = commaIdx === -1 ? entry.start_time : entry.start_time.slice(0, commaIdx);
       const flatOrig = flattenedOriginals[idx];
@@ -565,6 +635,7 @@ export const ManualInputDialog = ({
           idx={idx}
           isEven={isEven}
           isProbableDrift={isProbableDrift}
+          isActiveMismatch={isActiveMismatch}
           shortStartTime={shortStartTime}
           flatOrig={flatOrig}
           probableGapTooltip={probableGapTooltip}
@@ -579,6 +650,7 @@ export const ManualInputDialog = ({
     leftEndIndex,
     chunk,
     probableDriftIndices,
+    activeMismatchLine,
     flattenedOriginals,
     handleLeftLineClick,
     probableGapTooltip,
@@ -595,6 +667,7 @@ export const ManualInputDialog = ({
       const isMissing = idx >= rawLineCount && idx < expectedCount;
       const isEven = idx % 2 === 0;
       const isProbableDrift = probableDriftIndices.has(idx);
+      const isActiveMismatch = activeMismatchLine === idx;
 
       return (
         <div
@@ -602,9 +675,11 @@ export const ManualInputDialog = ({
           data-row-idx={idx}
           style={{ contain: 'layout style' }}
           className={`group/gutter h-6 flex items-center justify-between px-1 font-mono ${
-            isProbableDrift
-              ? 'bg-amber-500/15'
-              : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)] hover:bg-[var(--panel-hover)]`
+            isActiveMismatch
+              ? 'bg-[var(--accent)]/25'
+              : isProbableDrift
+                ? 'bg-amber-500/20'
+                : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)] hover:bg-[var(--panel-hover)]`
           }`}
         >
           <div
@@ -662,12 +737,45 @@ export const ManualInputDialog = ({
     expectedCount,
     rawLineCount,
     probableDriftIndices,
+    activeMismatchLine,
     handleInsertRowAt,
     handleDeleteRowAt,
     handleLeftLineClick,
     insertLineHereTitle,
     deleteLineHereTitle,
     probableGapTooltip,
+  ]);
+
+  const rightBackdropRows = useMemo(() => {
+    if (!hasVisibleGutterRows) return null;
+    const count = endIndex - startIndex + 1;
+    return Array.from({ length: count }, (_, offset) => {
+      const idx = startIndex + offset;
+      const isExtra = idx >= expectedCount;
+      const isMissing = idx >= rawLineCount && idx < expectedCount;
+      const isProbableDrift = probableDriftIndices.has(idx);
+      const isActiveMismatch = activeMismatchLine === idx;
+      const isEven = idx % 2 === 0;
+
+      let rowBg = isEven ? '' : 'bg-[var(--control-bg)]/15';
+      if (isActiveMismatch) {
+        rowBg = 'bg-[var(--accent)]/18 border-l-2 border-[var(--accent)]';
+      } else if (isProbableDrift) {
+        rowBg = 'bg-amber-500/15 border-l-2 border-amber-500/75';
+      } else if (isExtra || isMissing) {
+        rowBg = 'bg-[var(--c-errored)]/10 border-l-2 border-[var(--c-errored)]/60';
+      }
+
+      return <div key={idx} className={`h-6 w-full ${rowBg}`} />;
+    });
+  }, [
+    hasVisibleGutterRows,
+    startIndex,
+    endIndex,
+    expectedCount,
+    rawLineCount,
+    probableDriftIndices,
+    activeMismatchLine,
   ]);
 
   const isCopiedOriginal = isCopied('manual-dialog-orig');
@@ -720,6 +828,47 @@ export const ManualInputDialog = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {!isMatch && mismatchIndices.length > 0 && (
+            <div className="inline-flex items-center rounded border border-[var(--c-awaiting_permission)]/50 bg-[var(--c-awaiting_permission)]/12 h-6 overflow-hidden text-[11px]">
+              <button
+                type="button"
+                data-testid="manual-mismatch-prev-btn"
+                onClick={() => jumpToMismatchAt(safeMismatchPos - 1)}
+                title={t('subtitles.manualMismatchPrevTooltip')}
+                className="px-1.5 h-full flex items-center text-[var(--c-awaiting_permission)] hover:bg-[var(--c-awaiting_permission)]/20 cursor-pointer"
+              >
+                <ChevronUp size={13} />
+              </button>
+              <button
+                type="button"
+                data-testid="manual-mismatch-jump-btn"
+                onClick={() => jumpToMismatchAt(safeMismatchPos)}
+                title={t('subtitles.manualMismatchJumpTooltip', {
+                  line: (activeMismatchLine ?? 0) + 1,
+                })}
+                className="px-2 h-full inline-flex items-center gap-1 border-x border-[var(--c-awaiting_permission)]/30 font-mono text-[var(--fg-heading)] hover:bg-[var(--c-awaiting_permission)]/20 cursor-pointer whitespace-nowrap"
+              >
+                <AlertTriangle size={11} className="text-[var(--c-awaiting_permission)] shrink-0" />
+                <span>
+                  {t('subtitles.manualMismatchCounter', {
+                    current: safeMismatchPos + 1,
+                    total: mismatchIndices.length,
+                    line: (activeMismatchLine ?? 0) + 1,
+                  })}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="manual-mismatch-next-btn"
+                onClick={() => jumpToMismatchAt(safeMismatchPos + 1)}
+                title={t('subtitles.manualMismatchNextTooltip')}
+                className="px-1.5 h-full flex items-center text-[var(--c-awaiting_permission)] hover:bg-[var(--c-awaiting_permission)]/20 cursor-pointer"
+              >
+                <ChevronDown size={13} />
+              </button>
+            </div>
+          )}
+
           {!isMatch && driftResult?.hasGapsInserted && (
             <button
               type="button"
@@ -923,23 +1072,36 @@ export const ManualInputDialog = ({
               </div>
             </div>
 
-            <textarea
-              ref={rightTextareaRef}
-              value={editedText}
-              onChange={handleTextareaChange}
-              onClick={handleTextareaClick}
-              onPaste={handlePaste}
-              placeholder={t('subtitles.placeholderManualInput', {
-                defaultValue: 'Paste or fix translation lines...',
-              })}
-              wrap="off"
-              spellCheck={false}
-              className="flex-1 p-0 py-2 px-2.5 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
-              style={{
-                lineHeight: `${LINE_HEIGHT_PX}px`,
-                height: `${totalGutterLines * LINE_HEIGHT_PX + 16}px`,
-              }}
-            />
+            <div className="relative flex-1 min-w-0">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 py-2 overflow-hidden"
+                style={{
+                  paddingTop: `${gutterTopPadding + 8}px`,
+                  paddingBottom: `${gutterBottomPadding + 8}px`,
+                }}
+              >
+                {rightBackdropRows}
+              </div>
+
+              <textarea
+                ref={rightTextareaRef}
+                value={editedText}
+                onChange={handleTextareaChange}
+                onClick={handleTextareaClick}
+                onPaste={handlePaste}
+                placeholder={t('subtitles.placeholderManualInput', {
+                  defaultValue: 'Paste or fix translation lines...',
+                })}
+                wrap="off"
+                spellCheck={false}
+                className="relative z-10 w-full p-0 py-2 px-2.5 bg-transparent border-none outline-none font-mono text-xs text-[var(--fg)] placeholder:text-[var(--fg-dim)] overflow-y-hidden overflow-x-auto resize-none whitespace-pre"
+                style={{
+                  lineHeight: `${LINE_HEIGHT_PX}px`,
+                  height: `${totalGutterLines * LINE_HEIGHT_PX + 16}px`,
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
