@@ -79,13 +79,11 @@ export function useSubtitleDubbing({
     playFromPath: playRowAudioFromPath,
     stopPreview: stopPlayback,
   } = useAudioDataUrlPreview<number>(api.readDubbingAudioDataUrl);
-  const [hasAutosaveRecovery, setHasAutosaveRecovery] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
   const entriesRef = useRef<SubtitleEntry[]>([]);
-  const pendingAutosaveDocRef = useRef<DubbingProjectDocument | null>(null);
   const runTimingRef = useRef<{
     startedAtMs: number;
     pausedAccumMs: number;
@@ -176,24 +174,6 @@ export function useSubtitleDubbing({
     };
   }, []);
 
-  // Detect interrupted dubbing autosave on mount
-  useEffect(() => {
-    const controller = new AbortController();
-    void api
-      .loadDubbingAutosave()
-      .then((doc) => {
-        if (controller.signal.aborted || !doc?.project?.entries?.length) return;
-        pendingAutosaveDocRef.current = doc;
-        setHasAutosaveRecovery(true);
-      })
-      .catch(() => {
-        // Autosave unavailable in preview or absent
-      });
-    return () => {
-      controller.abort();
-    };
-  }, []);
-
   const buildRequestSettings = useCallback(
     (entry: SubtitleEntry, forceRegenerate = false, repairAttempt = 0): DubbingRequestSettings => {
       const targetLanguage = settings.translation.target_language || 'Polish';
@@ -264,19 +244,6 @@ export function useSubtitleDubbing({
     }),
     [settings.translation.target_language, settings.tts, takeHistory]
   );
-
-  // Debounced autosave of active dubbing sessions
-  useEffect(() => {
-    if (!project || isDubbing) return;
-    const hasDubContent = project.entries.some((e) => Boolean(e.audio_file || e.batch_audio_file));
-    if (!hasDubContent) return;
-    const timer = window.setTimeout(() => {
-      void api.saveDubbingAutosave(buildDocument(project)).catch(() => {
-        // Ignore autosave errors in non-Tauri preview
-      });
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [buildDocument, isDubbing, project]);
 
   const waitWhilePaused = useCallback(async () => {
     while (pauseRef.current && !stopRef.current) {
@@ -1043,24 +1010,6 @@ export function useSubtitleDubbing({
     [setProject, setStatusMessage]
   );
 
-  const handleRestoreDubbingAutosave = useCallback(() => {
-    const doc = pendingAutosaveDocRef.current;
-    if (!doc?.project) return;
-    pendingAutosaveDocRef.current = null;
-    setHasAutosaveRecovery(false);
-    void applyLoadedDubbingDocument(
-      doc,
-      t('subtitles.dubbingProjectLoadedStatus', { count: doc.project.entries.length }),
-      false
-    );
-  }, [applyLoadedDubbingDocument, t]);
-
-  const handleDiscardDubbingAutosave = useCallback(() => {
-    pendingAutosaveDocRef.current = null;
-    setHasAutosaveRecovery(false);
-    void api.clearDubbingAutosave().catch(() => {});
-  }, []);
-
   const handleExportDubbedAudio = useCallback(
     async (opts: {
       smartPlacement: boolean;
@@ -1227,7 +1176,6 @@ export function useSubtitleDubbing({
     takeHistory,
     assetReport,
     playingRowIndex,
-    hasAutosaveRecovery,
     validationErrors,
     dismissValidationErrors: () => setValidationErrors([]),
     handlePlayRowAudio,
@@ -1278,8 +1226,6 @@ export function useSubtitleDubbing({
     handleRefreshAssetReport,
     handleRelinkAsset,
     handleRestoreTake,
-    handleRestoreDubbingAutosave,
-    handleDiscardDubbingAutosave,
     handleExportDubbedAudio,
     handleExportDubbedVideo,
     handleSaveDubbingProject,
