@@ -1705,11 +1705,6 @@ export const SubtitleView = memo(({
         onClearSelection={handleClearSelection}
         onSelectAll={handleSelectAll}
         onStopActive={isQueueProcessing ? handleStopQueue : handleStopTranslation}
-        onSaveProgress={() => {
-          if (project) {
-            void api.saveProgress(project);
-          }
-        }}
         onOpenExportDialog={() => setShowExportDialog(true)}
         onUpdateSettings={onUpdateSettings}
         onExplainSelectedInAi={
