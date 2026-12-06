@@ -59,9 +59,9 @@ interface SubtitleTableViewProps {
 }
 
 const ROW_HEIGHT = 32;
-const DIRECT_RENDER_THRESHOLD = 1500;
-const OVERSCAN = 80;
-const SCROLL_BUCKET_PX = ROW_HEIGHT * 16;
+const DIRECT_RENDER_THRESHOLD = 80;
+const OVERSCAN = 16;
+const SCROLL_BUCKET_PX = ROW_HEIGHT * 4;
 
 interface SubtitleTableRowProps {
   entry: SubtitleEntry;

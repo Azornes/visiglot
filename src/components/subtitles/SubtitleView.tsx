@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n';
-import { memo, startTransition, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { memo, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   FileText,
   FolderOpen,
@@ -1388,6 +1388,26 @@ export const SubtitleView = memo(({
     t,
   });
 
+  const { handleRetryDubbingIndices } = dubbing;
+
+  const handleGenerateSingleDubRow = useCallback(
+    (idx: number) => handleRetryDubbingIndices([idx]),
+    [handleRetryDubbingIndices]
+  );
+
+  const handleDubbingSelectRows = useCallback((indices: number[]) => {
+    setSelectedIndices(indices);
+  }, []);
+
+  const handleDubbingUpdateEntries = useCallback(
+    (nextEntries: SubtitleEntry[]) => commitProjectEntries(nextEntries, true),
+    [commitProjectEntries]
+  );
+
+  const handleCloseDubbingPanel = useCallback(() => {
+    setShowDubbingPanel(false);
+  }, []);
+
   const dubbedCount = useMemo(() => {
     if (!project) return 0;
     let count = 0;
@@ -1604,18 +1624,14 @@ export const SubtitleView = memo(({
         onToggleToolsDrawer={() => setShowToolsDrawer((prev) => !prev)}
         onToggleQaPanel={() => setShowQaPanel((prev) => !prev)}
         onToggleQueuePanel={() => setShowQueuePanel((prev) => !prev)}
-        onToggleTranslationPanel={() =>
-          startTransition(() => setShowTranslationPanel((prev) => !prev))
-        }
-        onToggleDubbingPanel={() =>
-          startTransition(() => {
-            setShowDubbingPanel((prev) => {
-              const next = !prev;
-              if (next) setHasOpenedDubbingPanel(true);
-              return next;
-            });
-          })
-        }
+        onToggleTranslationPanel={() => setShowTranslationPanel((prev) => !prev)}
+        onToggleDubbingPanel={() => {
+          setShowDubbingPanel((prev) => {
+            const next = !prev;
+            if (next) setHasOpenedDubbingPanel(true);
+            return next;
+          });
+        }}
         onTranslateSelected={handleTranslateSelected}
         onTranslateAll={() => handleTranslateAll(false)}
         onClearSelection={handleClearSelection}
@@ -1723,8 +1739,8 @@ export const SubtitleView = memo(({
               onPlayRowAudio={dubbing.handlePlayRowAudio}
               onStopPlayback={dubbing.handleStopPlayback}
               onJumpToRow={handleJumpToQaRow}
-              onSelectRows={(indices) => setSelectedIndices(indices)}
-              onUpdateEntries={(nextEntries) => commitProjectEntries(nextEntries, true)}
+              onSelectRows={handleDubbingSelectRows}
+              onUpdateEntries={handleDubbingUpdateEntries}
               onUpdateRowDubbingMeta={dubbing.handleUpdateRowDubbingMeta}
               onUpdateRowTiming={dubbing.handleUpdateRowTiming}
               onClearProblemAudio={dubbing.handleClearProblemAudio}
@@ -1743,7 +1759,7 @@ export const SubtitleView = memo(({
               onLoadDubbingProject={dubbing.handleLoadDubbingProject}
               onExportDubbingPackage={dubbing.handleExportDubbingPackage}
               onImportDubbingPackage={dubbing.handleImportDubbingPackage}
-              onClose={() => setShowDubbingPanel(false)}
+              onClose={handleCloseDubbingPanel}
             />
             </div>
           )}
@@ -1884,7 +1900,7 @@ export const SubtitleView = memo(({
           scrollToRowRequest={scrollToRowRequest}
           onPlayDubAudio={dubbing.handlePlayRowAudio}
           onStopDubAudio={dubbing.handleStopPlayback}
-          onGenerateSingleDubRow={(idx) => dubbing.handleRetryDubbingIndices([idx])}
+          onGenerateSingleDubRow={handleGenerateSingleDubRow}
           qaIssuesByRow={qaIssuesByRow}
           cleanupCandidatesByRow={cleanupAnalysis.byRow}
           onIgnoreCleanupCandidate={handleIgnoreCleanupCandidate}

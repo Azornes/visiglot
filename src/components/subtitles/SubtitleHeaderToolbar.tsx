@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   ArrowUpDown,
   Bot,
@@ -68,7 +68,7 @@ export interface SubtitleHeaderToolbarProps {
   onExplainSelectedInAi?: () => void;
 }
 
-export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
+export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(({
   project,
   settings,
   selectedIndices,
@@ -272,10 +272,14 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
       </div>
 
       {/* Row 2: Translate Actions + Grouped Edit Tools + Language/Batch Config */}
-      {project && showTranslationPanel && (
+      {project && (
         <div
           data-testid="subtitles-translation-panel"
-          className="px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--panel)]/60 flex flex-wrap items-center justify-between gap-2"
+          className={
+            showTranslationPanel
+              ? 'px-2.5 py-1.5 border-t border-[var(--border)] bg-[var(--panel)]/60 flex flex-wrap items-center justify-between gap-2'
+              : 'hidden'
+          }
         >
           <div className="flex items-center gap-2 flex-wrap">
             {/* Group A: Primary Translation Actions */}
@@ -527,4 +531,4 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = ({
       )}
     </div>
   );
-};
+});
