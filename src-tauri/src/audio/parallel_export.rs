@@ -302,24 +302,43 @@ fn soft_limit_and_quantize(sample: f32) -> i16 {
     (limited.clamp(-1.0, 1.0) * 32767.0).round() as i16
 }
 
-/// Decodes, stretches, normalizes, fades, and mixes all dubbing clips across all CPU cores,
-/// streaming the resulting 48 kHz mono PCM WAV in bounded 30s memory windows.
+pub(crate) type ExportProgressCallback<'a> = &'a (dyn Fn(&str, usize, usize, u8) + Sync);
+
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn render_dub_mix_wav_parallel(
     clips: &[ParallelClipInput],
     total_duration: f32,
     options: ParallelExportOptions,
     output_wav_path: &Path,
 ) -> Result<(), String> {
+    render_dub_mix_wav_parallel_with_progress(clips, total_duration, options, output_wav_path, None)
+}
+
+/// Decodes, stretches, normalizes, fades, and mixes all dubbing clips across all CPU cores,
+/// streaming the resulting 48 kHz mono PCM WAV in bounded 30s memory windows and reporting progress.
+pub(crate) fn render_dub_mix_wav_parallel_with_progress(
+    clips: &[ParallelClipInput],
+    total_duration: f32,
+    options: ParallelExportOptions,
+    output_wav_path: &Path,
+    on_progress: Option<ExportProgressCallback<'_>>,
+) -> Result<(), String> {
     let total_samples = (total_duration.max(0.05) * EXPORT_SAMPLE_RATE as f32).ceil() as usize;
     let mut prepared: Vec<PreparedPcmClip> = Vec::new();
 
     if !clips.is_empty() {
+        let total_clips = clips.len();
+        if let Some(cb) = on_progress {
+            cb("processing_clips", 0, total_clips, 5);
+        }
         let workers = std::thread::available_parallelism()
             .map(|n| n.get().clamp(2, 16))
             .unwrap_or(4)
-            .min(clips.len());
+            .min(total_clips);
         let next_idx = AtomicUsize::new(0);
-        let results: Mutex<Vec<PreparedPcmClip>> = Mutex::new(Vec::with_capacity(clips.len()));
+        let completed_count = AtomicUsize::new(0);
+        let last_emitted_pct = AtomicUsize::new(5);
+        let results: Mutex<Vec<PreparedPcmClip>> = Mutex::new(Vec::with_capacity(total_clips));
         let first_err: Mutex<Option<String>> = Mutex::new(None);
 
         std::thread::scope(|scope| {
@@ -331,7 +350,7 @@ pub(crate) fn render_dub_mix_wav_parallel(
                             break;
                         }
                         let idx = next_idx.fetch_add(1, Ordering::Relaxed);
-                        if idx >= clips.len() {
+                        if idx >= total_clips {
                             break;
                         }
                         match process_single_clip(&clips[idx], options, total_samples) {
@@ -344,6 +363,18 @@ pub(crate) fn render_dub_mix_wav_parallel(
                                     *guard = Some(err);
                                 }
                                 break;
+                            }
+                        }
+                        let done = completed_count.fetch_add(1, Ordering::Relaxed) + 1;
+                        if let Some(cb) = on_progress {
+                            let pct = 5 + ((done * 60) / total_clips).min(60);
+                            let prev = last_emitted_pct.load(Ordering::Relaxed);
+                            if (pct > prev || done == total_clips)
+                                && last_emitted_pct
+                                    .compare_exchange(prev, pct, Ordering::Relaxed, Ordering::Relaxed)
+                                    .is_ok()
+                            {
+                                cb("processing_clips", done, total_clips, pct as u8);
                             }
                         }
                     }
@@ -365,6 +396,10 @@ pub(crate) fn render_dub_mix_wav_parallel(
         prepared.sort_by_key(|c| c.start_sample);
     }
 
+    if let Some(cb) = on_progress {
+        cb("mixing", 0, total_samples, 65);
+    }
+
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate: EXPORT_SAMPLE_RATE,
@@ -379,6 +414,7 @@ pub(crate) fn render_dub_mix_wav_parallel(
     let mut window = vec![0.0_f32; MIX_WINDOW_SAMPLES.min(total_samples).max(1)];
     let mut cursor = 0usize;
     let mut active_start_idx = 0usize;
+    let mut last_mix_pct = 65u8;
 
     while cursor < total_samples {
         let win_len = (total_samples - cursor).min(MIX_WINDOW_SAMPLES);
@@ -416,6 +452,14 @@ pub(crate) fn render_dub_mix_wav_parallel(
                 .map_err(|e| format!("Failed writing mixed WAV sample: {e}"))?;
         }
         cursor = win_end;
+
+        if let Some(cb) = on_progress {
+            let pct = (65 + ((cursor * 15) / total_samples).min(15)) as u8;
+            if pct > last_mix_pct || cursor >= total_samples {
+                last_mix_pct = pct;
+                cb("mixing", cursor, total_samples, pct);
+            }
+        }
     }
 
     writer

@@ -40,6 +40,7 @@ import { AUDIO_SAMPLE_EXTENSIONS } from '../../utils/managedFileDrop';
 import type {
   AppSettings,
   AudioTakeEntry,
+  DubExportProgressEvent,
   DubbingProjectAsset,
   DubbingProjectAssetReport,
   SubtitleEntry,
@@ -74,6 +75,8 @@ export interface DubbingStudioPanelProps {
   dubProgressPct: number;
   dubStats?: DubbingProgressStats | null;
   phaseEvent: TtsGenerationPhaseEvent | null;
+  isExporting?: 'audio' | 'video' | null;
+  exportProgress?: DubExportProgressEvent | null;
   takeHistory: Record<string, AudioTakeEntry[]>;
   assetReport: DubbingProjectAssetReport | null;
   qaIssuesByRow?: ReadonlyMap<number, SubtitleQaIssue[]>;
@@ -232,6 +235,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   dubProgressPct,
   dubStats = null,
   phaseEvent,
+  isExporting = null,
+  exportProgress = null,
   takeHistory,
   assetReport,
   qaIssuesByRow,
@@ -849,6 +854,34 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
               {t('subtitles.dubbingDiscardAutosaveBtn')}
             </button>
           </div>
+        </div>
+      )}
+
+      {isExporting && exportProgress && (
+        <div className="flex flex-col gap-1.5 bg-[var(--panel)] border border-[var(--accent)]/40 rounded-md p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-medium text-[var(--fg-heading)] inline-flex items-center gap-1.5">
+              <Loader2 size={12} className="animate-spin text-[var(--accent)] shrink-0" />
+              <span>
+                {exportProgress.phase === 'processing_clips'
+                  ? t('subtitles.dubbingExportPhaseProcessingClips', {
+                      current: exportProgress.current,
+                      total: exportProgress.total,
+                    })
+                  : exportProgress.phase === 'mixing'
+                    ? t('subtitles.dubbingExportPhaseMixing')
+                    : exportProgress.phase === 'encoding'
+                      ? t('subtitles.dubbingExportPhaseEncoding')
+                      : exportProgress.phase === 'done'
+                        ? t('subtitles.dubbingExportPhaseDone')
+                        : t('subtitles.dubbingExportPhasePreparing')}
+              </span>
+            </span>
+            <span className="font-mono text-[10.5px] font-semibold text-[var(--accent)]">
+              {Math.round(exportProgress.percent)}%
+            </span>
+          </div>
+          <ProgressBar percent={exportProgress.percent} variant="bar" />
         </div>
       )}
 
@@ -1483,17 +1516,21 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                     <button
                       type="button"
                       data-testid="dubbing-export-audio-btn"
-                      disabled={timeline.dubbedCount === 0}
+                      disabled={timeline.dubbedCount === 0 || Boolean(isExporting)}
                       onClick={() => onExportDubbedAudio(buildExportOpts())}
                       className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
                     >
-                      <FileAudio size={12} className="text-[var(--accent)]" />
+                      {isExporting === 'audio' ? (
+                        <Loader2 size={12} className="animate-spin text-[var(--accent)]" />
+                      ) : (
+                        <FileAudio size={12} className="text-[var(--accent)]" />
+                      )}
                       <span>{t('subtitles.dubbingExportAudioBtn')}</span>
                     </button>
                     <button
                       type="button"
                       data-testid="dubbing-export-video-btn"
-                      disabled={timeline.dubbedCount === 0}
+                      disabled={timeline.dubbedCount === 0 || Boolean(isExporting)}
                       onClick={() =>
                         onExportDubbedVideo({
                           ...buildExportOpts(),
@@ -1503,7 +1540,11 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       }
                       className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
                     >
-                      <FileVideo size={12} className="text-[var(--c-new)]" />
+                      {isExporting === 'video' ? (
+                        <Loader2 size={12} className="animate-spin text-[var(--c-new)]" />
+                      ) : (
+                        <FileVideo size={12} className="text-[var(--c-new)]" />
+                      )}
                       <span>{t('subtitles.dubbingExportVideoBtn')}</span>
                     </button>
                   </div>
