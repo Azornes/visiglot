@@ -470,6 +470,8 @@ pub struct ExportDubbedVideoRequest {
     pub default_audio_stream_index: Option<usize>,
     #[serde(default)]
     pub default_subtitle_stream_index: Option<usize>,
+    #[serde(default)]
+    pub preserve_surround_channels: bool,
 }
 
 fn default_export_target_lufs() -> f32 {
@@ -502,6 +504,7 @@ impl Default for ExportDubbedVideoRequest {
             dub_track_default: None,
             default_audio_stream_index: None,
             default_subtitle_stream_index: None,
+            preserve_surround_channels: false,
         }
     }
 }

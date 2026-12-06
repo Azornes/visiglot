@@ -109,6 +109,7 @@ export const VideoExportMuxView = ({
     initialOptions.originalAudioVolume
   );
   const [duckAttenuationPercent, setDuckAttenuationPercent] = useState<number>(75);
+  const [preserveSurroundChannels, setPreserveSurroundChannels] = useState<boolean>(true);
 
   const [smartPlacement, setSmartPlacement] = useState<boolean>(initialOptions.smartPlacement);
   const [normalizeLoudness, setNormalizeLoudness] = useState<boolean>(
@@ -328,6 +329,18 @@ export const VideoExportMuxView = ({
   const hasValidDubSource =
     dubSourceMode === 'external' ? dubAudioPath.trim().length > 0 : dubbedCount > 0;
 
+  const targetOriginalAudioStream = useMemo(
+    () =>
+      audioStreams.find((s) => s.streamIndex === targetOriginalAudioStreamIndex) ||
+      audioStreams[0] ||
+      null,
+    [audioStreams, targetOriginalAudioStreamIndex]
+  );
+
+  const hasMultiChannelTargetAudio = (targetOriginalAudioStream?.channels ?? 2) > 2;
+  const isSurroundOutputActive =
+    audioMixMode !== 'replace' && hasMultiChannelTargetAudio && preserveSurroundChannels;
+
   const isDirectStreamCopy = useMemo(
     () =>
       dubSourceMode === 'external' &&
@@ -363,6 +376,7 @@ export const VideoExportMuxView = ({
       dubTrackTitle,
       defaultAudioTrack,
       defaultSubtitleStreamIndex,
+      preserveSurroundChannels: isSurroundOutputActive,
       smartPlacement,
       normalizeLoudness,
       targetLufs,
@@ -688,7 +702,14 @@ export const VideoExportMuxView = ({
                     </span>
                   </td>
                   <td className="py-1.5 px-2 font-mono text-[11px] text-[var(--fg)]">
-                    {isDirectStreamCopy ? 'Copy 1:1' : 'AAC 192k'} •{' '}
+                    {isDirectStreamCopy
+                      ? 'Copy 1:1'
+                      : isSurroundOutputActive
+                        ? `AAC ${
+                            (targetOriginalAudioStream?.channels ?? 6) >= 8 ? '448k' : '384k'
+                          } (${targetOriginalAudioStream?.channels ?? 6} ch)`
+                        : 'AAC 192k'}{' '}
+                    •{' '}
                     {dubSourceMode === 'external' && dubAudioPath
                       ? firstDubAudioStream
                         ? `${firstDubAudioStream.codecName.toUpperCase()} (${formatMediaStreamProperties(firstDubAudioStream)})`
@@ -949,6 +970,45 @@ export const VideoExportMuxView = ({
                       onChange={(e) => setDuckAttenuationPercent(Number(e.target.value))}
                       className="w-full accent-[var(--accent)]"
                     />
+                  </div>
+                )}
+
+                {hasMultiChannelTargetAudio && (
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]">
+                    <span className="inline-flex items-center gap-1 text-[var(--fg)]">
+                      <span>{t('subtitles.dubbingMuxChannelLayoutLabel')}</span>
+                      <HelpTip text={t('subtitles.dubbingMuxChannelLayoutTooltip')} />
+                    </span>
+                    <div className="inline-flex rounded border border-[var(--border)] overflow-hidden shrink-0">
+                      <button
+                        type="button"
+                        data-testid="dubbing-mux-surround-preserve-btn"
+                        onClick={() => setPreserveSurroundChannels(true)}
+                        disabled={isExporting}
+                        className={`px-2 py-0.5 text-[10.5px] cursor-pointer ${
+                          preserveSurroundChannels
+                            ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-semibold'
+                            : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                        }`}
+                      >
+                        {t('subtitles.dubbingMuxKeepSurroundBtn', {
+                          channels: targetOriginalAudioStream?.channels ?? 6,
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="dubbing-mux-surround-stereo-btn"
+                        onClick={() => setPreserveSurroundChannels(false)}
+                        disabled={isExporting}
+                        className={`px-2 py-0.5 text-[10.5px] cursor-pointer ${
+                          !preserveSurroundChannels
+                            ? 'bg-[var(--accent)]/20 text-[var(--accent)] font-semibold'
+                            : 'bg-[var(--control-bg)] text-[var(--fg-dim)]'
+                        }`}
+                      >
+                        Stereo (2 ch)
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

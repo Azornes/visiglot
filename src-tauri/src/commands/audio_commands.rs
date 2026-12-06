@@ -945,6 +945,86 @@ pub(crate) fn build_video_mux_filter(
     )
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SurroundLayoutSpec {
+    pub layout: &'static str,
+    pub all_channels_pan: &'static str,
+    pub voice_pan: &'static str,
+    pub aac_bitrate: &'static str,
+}
+
+pub(crate) fn resolve_surround_layout_spec(
+    channels: u32,
+    raw_layout: Option<&str>,
+) -> Option<SurroundLayoutSpec> {
+    if channels <= 2 {
+        return None;
+    }
+    let normalized = raw_layout.unwrap_or("").trim().to_ascii_lowercase();
+    if normalized.contains("5.1(side)") || (channels == 6 && normalized.is_empty()) {
+        return Some(SurroundLayoutSpec {
+            layout: "5.1(side)",
+            all_channels_pan: "FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0",
+            voice_pan: "FC=c0",
+            aac_bitrate: "384k",
+        });
+    }
+    if normalized.contains("5.1") || channels == 6 {
+        return Some(SurroundLayoutSpec {
+            layout: "5.1",
+            all_channels_pan: "FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0",
+            voice_pan: "FC=c0",
+            aac_bitrate: "384k",
+        });
+    }
+    if normalized.contains("7.1") || channels >= 8 {
+        return Some(SurroundLayoutSpec {
+            layout: "7.1",
+            all_channels_pan: "FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0|SL=c0|SR=c0",
+            voice_pan: "FC=c0",
+            aac_bitrate: "448k",
+        });
+    }
+    if normalized.contains("quad") || channels == 4 {
+        return Some(SurroundLayoutSpec {
+            layout: "quad",
+            all_channels_pan: "FL=c0|FR=c0|BL=c0|BR=c0",
+            voice_pan: "FL=0.707*c0|FR=0.707*c0",
+            aac_bitrate: "320k",
+        });
+    }
+    if channels == 3 {
+        return Some(SurroundLayoutSpec {
+            layout: "3.0",
+            all_channels_pan: "FL=c0|FR=c0|FC=c0",
+            voice_pan: "FC=c0",
+            aac_bitrate: "256k",
+        });
+    }
+    None
+}
+
+fn resolve_target_surround_spec(
+    request: &ExportDubbedVideoRequest,
+    probed: Option<&MediaFileProbeResult>,
+) -> Option<SurroundLayoutSpec> {
+    if !request.preserve_surround_channels || request.audio_mix_mode == "replace" {
+        return None;
+    }
+    let probe = probed?;
+    let target_stream = if let Some(idx) = request.target_original_audio_stream_index {
+        probe
+            .streams
+            .iter()
+            .find(|s| s.codec_type == "audio" && s.stream_index == idx)
+    } else {
+        probe.streams.iter().find(|s| s.codec_type == "audio")
+    }?;
+    let channels = target_stream.channels.unwrap_or(2);
+    resolve_surround_layout_spec(channels, target_stream.channel_layout.as_deref())
+}
+
+#[cfg(test)]
 pub(crate) fn build_video_mux_filter_with_options(
     dub_filter: &str,
     has_original_audio: bool,
@@ -952,6 +1032,26 @@ pub(crate) fn build_video_mux_filter_with_options(
     original_audio_volume: f32,
     target_original_stream_index: Option<usize>,
     duck_attenuation_percent: Option<f32>,
+) -> String {
+    build_video_mux_filter_with_surround(
+        dub_filter,
+        has_original_audio,
+        audio_mix_mode,
+        original_audio_volume,
+        target_original_stream_index,
+        duck_attenuation_percent,
+        None,
+    )
+}
+
+pub(crate) fn build_video_mux_filter_with_surround(
+    dub_filter: &str,
+    has_original_audio: bool,
+    audio_mix_mode: &str,
+    original_audio_volume: f32,
+    target_original_stream_index: Option<usize>,
+    duck_attenuation_percent: Option<f32>,
+    surround_spec: Option<&SurroundLayoutSpec>,
 ) -> String {
     let dub_prefixed = dub_filter.replacen("[out]", "[dub]", 1);
     let vol = original_audio_volume.clamp(0.0, 2.0);
@@ -969,6 +1069,29 @@ pub(crate) fn build_video_mux_filter_with_options(
     } else {
         false
     };
+    if let Some(spec) = surround_spec {
+        let layout = spec.layout;
+        if effective_mix {
+            return format!(
+                "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts={layout}[orig];[dub]aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,pan={layout}|{voice_pan}[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:attack=5:release=50:level=disabled[out]",
+                voice_pan = spec.voice_pan
+            );
+        }
+        let (threshold, ratio) = match duck_attenuation_percent {
+            Some(pct) => {
+                let norm = (pct.clamp(0.0, 100.0)) / 100.0;
+                let r = 1.0 + norm * 19.0;
+                let t = (0.045 - norm * 0.040).clamp(0.004, 0.05);
+                (t, r)
+            }
+            None => (0.02_f32, 6.0_f32),
+        };
+        return format!(
+            "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts={layout}[orig];[dub]aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,asplit=2[dub_m_sc][dub_m_mix];[dub_m_sc]pan={layout}|{all_pan}[dub_sc];[dub_m_mix]pan={layout}|{voice_pan}[dub_mix];[orig][dub_sc]sidechaincompress=threshold={threshold:.4}:ratio={ratio:.2}:attack=5:release=300:makeup=1[ducked];[ducked][dub_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:attack=5:release=50:level=disabled[out]",
+            all_pan = spec.all_channels_pan,
+            voice_pan = spec.voice_pan
+        );
+    }
     if effective_mix {
         return format!(
             "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:attack=5:release=50:level=disabled[out]"
@@ -1046,6 +1169,10 @@ pub(crate) fn append_video_mux_stream_args_with_options(
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
+    let dub_aac_bitrate = resolve_target_surround_spec(request, probed)
+        .map(|s| s.aac_bitrate)
+        .unwrap_or("192k");
+
     let Some(kept_indices) = request.kept_stream_indices.as_ref() else {
         command
             .arg("-map")
@@ -1057,7 +1184,11 @@ pub(crate) fn append_video_mux_stream_args_with_options(
         if stream_copy_dub_audio {
             command.arg("-c:a").arg("copy");
         } else {
-            command.arg("-c:a").arg("aac").arg("-b:a").arg("192k");
+            command
+                .arg("-c:a")
+                .arg("aac")
+                .arg("-b:a")
+                .arg(dub_aac_bitrate);
         }
         if let Some(lang) = dub_lang {
             command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
@@ -1131,7 +1262,7 @@ pub(crate) fn append_video_mux_stream_args_with_options(
             .arg("-c:a:0")
             .arg("aac")
             .arg("-b:a:0")
-            .arg("192k");
+            .arg(dub_aac_bitrate);
     }
     if let Some(lang) = dub_lang {
         command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
@@ -1202,11 +1333,14 @@ fn export_video_blocking(
 
     let probed_video = if request.kept_stream_indices.is_some()
         || request.target_original_audio_stream_index.is_some()
+        || request.preserve_surround_channels
     {
         FfmpegExtractor::probe_media_streams(&request.video_path).ok()
     } else {
         None
     };
+
+    let surround_spec = resolve_target_surround_spec(&request, probed_video.as_ref());
 
     let has_original_audio = if let Some(target_idx) = request.target_original_audio_stream_index {
         if let Some(ref probe) = probed_video {
@@ -1280,13 +1414,14 @@ fn export_video_blocking(
         } else {
             "[1:a:0]asetpts=PTS-STARTPTS,apad[out]".to_string()
         };
-        let full_filter = build_video_mux_filter_with_options(
+        let full_filter = build_video_mux_filter_with_surround(
             &base_dub_filter,
             has_original_audio,
             &request.audio_mix_mode,
             request.original_audio_volume,
             request.target_original_audio_stream_index,
             request.duck_attenuation_percent,
+            surround_spec.as_ref(),
         );
         let (_filter_temp, filter_path) =
             write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
@@ -1344,13 +1479,14 @@ fn export_video_blocking(
     )?;
 
     let base_dub_filter = "[1:a:0]asetpts=PTS-STARTPTS[out]".to_string();
-    let full_filter = build_video_mux_filter_with_options(
+    let full_filter = build_video_mux_filter_with_surround(
         &base_dub_filter,
         has_original_audio,
         &request.audio_mix_mode,
         request.original_audio_volume,
         request.target_original_audio_stream_index,
         request.duck_attenuation_percent,
+        surround_spec.as_ref(),
     );
 
     let (_filter_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
@@ -1858,6 +1994,23 @@ mod tests {
         );
         assert!(zero_duck.contains("[0:1]volume=0.600"));
         assert!(!zero_duck.contains("sidechaincompress="));
+
+        let spec_51 = resolve_surround_layout_spec(6, Some("5.1(side)")).unwrap();
+        assert_eq!(spec_51.layout, "5.1(side)");
+        assert_eq!(spec_51.aac_bitrate, "384k");
+        let surround_duck = build_video_mux_filter_with_surround(
+            base,
+            true,
+            "duck",
+            0.75,
+            Some(1),
+            Some(75.0),
+            Some(&spec_51),
+        );
+        assert!(surround_duck.contains("channel_layouts=5.1(side)[orig]"));
+        assert!(surround_duck.contains("pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0[dub_sc]"));
+        assert!(surround_duck.contains("pan=5.1(side)|FC=c0[dub_mix]"));
+        assert!(surround_duck.contains("alimiter=limit=0.89:attack=5:release=50:level=disabled"));
     }
 
     #[test]

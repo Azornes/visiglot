@@ -195,6 +195,7 @@ export interface VideoMuxBuildParams {
   dubTrackTitle: string;
   defaultAudioTrack: 'dub' | number | null;
   defaultSubtitleStreamIndex: number | null;
+  preserveSurroundChannels?: boolean;
   smartPlacement: boolean;
   normalizeLoudness: boolean;
   targetLufs: number;
@@ -224,6 +225,7 @@ export function buildExportDubbedVideoRequest(
     defaultAudioStreamIndex:
       typeof params.defaultAudioTrack === 'number' ? params.defaultAudioTrack : null,
     defaultSubtitleStreamIndex: params.defaultSubtitleStreamIndex,
+    preserveSurroundChannels: Boolean(params.preserveSurroundChannels),
     smartPlacement: params.smartPlacement,
     normalizeLoudness: params.normalizeLoudness,
     targetLufs: params.targetLufs,
