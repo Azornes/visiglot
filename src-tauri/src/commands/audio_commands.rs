@@ -412,11 +412,13 @@ fn max_subtitle_end_seconds(entries: &[SubtitleEntry]) -> f32 {
         .fold(0.0_f32, f32::max)
 }
 
+#[allow(dead_code)]
 struct PreparedDubExport {
     total_duration: f32,
     filter: String,
 }
 
+#[allow(dead_code)]
 fn prepare_dub_export_job(
     output_path: &str,
     entries: &[SubtitleEntry],
@@ -437,6 +439,7 @@ fn prepare_dub_export_job(
     })
 }
 
+#[allow(dead_code)]
 fn prepare_dub_export_filter(
     entries: &[SubtitleEntry],
     total_duration: f32,
@@ -507,9 +510,72 @@ fn run_ffmpeg_export_command(
     Ok(())
 }
 
+struct PreparedParallelDubExport {
+    total_duration: f32,
+    clips: Vec<audio::parallel_export::ParallelClipInput>,
+    options: audio::parallel_export::ParallelExportOptions,
+}
+
+fn prepare_parallel_dub_export(
+    output_path: &str,
+    entries: &[SubtitleEntry],
+    extra_min_duration: Option<f32>,
+    empty_duration_error: &str,
+    config: &DubExportFilterConfig,
+) -> Result<PreparedParallelDubExport, String> {
+    let sub_duration = max_subtitle_end_seconds(entries);
+    let total_duration = extra_min_duration.map_or(sub_duration, |d| d.max(sub_duration));
+    if total_duration <= 0.0 {
+        return Err(empty_duration_error.to_string());
+    }
+    ensure_export_parent_dir(output_path)?;
+
+    let target_lufs = if config.normalize_loudness {
+        Some(validate_export_target_lufs(config.target_lufs)?)
+    } else {
+        None
+    };
+    let max_speedup = validate_optional_max_speedup(config.max_speedup)?;
+    let raw_clips = collect_export_clips(entries, total_duration, config.smart_placement)?;
+
+    let lufs_by_path: std::collections::HashMap<PathBuf, f32> = entries
+        .iter()
+        .filter_map(|e| {
+            let p = e.audio_file.as_deref().map(str::trim).filter(|s| !s.is_empty())?;
+            let lufs = e.audio_lufs.filter(|v| v.is_finite())?;
+            Some((PathBuf::from(p), lufs))
+        })
+        .collect();
+
+    let clips = raw_clips
+        .into_iter()
+        .map(|clip| {
+            let measured_lufs = lufs_by_path.get(&clip.audio_path).copied();
+            audio::parallel_export::ParallelClipInput {
+                audio_path: clip.audio_path,
+                start: clip.start,
+                slot_duration: clip.slot_duration,
+                audio_duration: clip.audio_duration,
+                measured_lufs,
+            }
+        })
+        .collect();
+
+    Ok(PreparedParallelDubExport {
+        total_duration,
+        clips,
+        options: audio::parallel_export::ParallelExportOptions {
+            target_lufs,
+            max_speedup,
+            normalize_per_clip: config.normalize_per_clip,
+            clip_fade_ms: config.clip_fade_ms.min(200),
+        },
+    })
+}
+
 fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String> {
     validate_audio_export_path(&request.path)?;
-    let prepared = prepare_dub_export_job(
+    let prepared = prepare_parallel_dub_export(
         &request.path,
         &request.entries,
         None,
@@ -517,21 +583,51 @@ fn export_audio_blocking(request: ExportDubbedAudioRequest) -> Result<(), String
         &request.filter,
     )?;
 
-    let (_temp, filter_path) = write_temp_filter_script("audio-export-filter.txt", &prepared.filter)?;
+    let out_path = Path::new(&request.path);
+    let is_wav_output = out_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+
+    if is_wav_output && prepared.options.target_lufs.is_none() {
+        return audio::parallel_export::render_dub_mix_wav_parallel(
+            &prepared.clips,
+            prepared.total_duration,
+            prepared.options,
+            out_path,
+        );
+    }
+
+    let temp_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mixed_wav_path = temp_dir.path().join("dub_mix_48k.wav");
+    audio::parallel_export::render_dub_mix_wav_parallel(
+        &prepared.clips,
+        prepared.total_duration,
+        prepared.options,
+        &mixed_wav_path,
+    )?;
 
     let mut command = background_command("ffmpeg");
     command
         .arg("-hide_banner")
         .arg("-loglevel")
         .arg("error")
+        .arg("-threads")
+        .arg("0")
         .arg("-y")
-        .arg("-filter_complex_script")
-        .arg(&filter_path)
-        .arg("-map")
-        .arg("[out]")
+        .arg("-i")
+        .arg(&mixed_wav_path);
+
+    if let Some(target_lufs) = prepared.options.target_lufs {
+        command
+            .arg("-af")
+            .arg(format!("loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11"));
+    }
+
+    command
         .arg("-t")
         .arg(format!("{:.3}", prepared.total_duration));
-    append_audio_codec_and_output(&mut command, Path::new(&request.path));
+    append_audio_codec_and_output(&mut command, out_path);
 
     run_ffmpeg_export_command(&mut command, "FFmpeg audio export failed")
 }
@@ -662,31 +758,50 @@ fn export_video_blocking(request: ExportDubbedVideoRequest) -> Result<(), String
         ));
     }
 
-    let prepared = prepare_dub_export_job(
+    let prepared = prepare_parallel_dub_export(
         &request.output_path,
         &request.entries,
         audio::probe_duration(video_path).ok(),
         "Cannot export video without a valid duration",
         &request.filter,
     )?;
+
+    let temp_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mixed_wav_path = temp_dir.path().join("dub_mix_48k.wav");
+    audio::parallel_export::render_dub_mix_wav_parallel(
+        &prepared.clips,
+        prepared.total_duration,
+        prepared.options,
+        &mixed_wav_path,
+    )?;
+
     let has_original_audio = video_has_audio_stream(video_path);
+    let base_dub_filter = if let Some(target_lufs) = prepared.options.target_lufs {
+        format!("[1:a:0]asetpts=PTS-STARTPTS,loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11[out]")
+    } else {
+        "[1:a:0]asetpts=PTS-STARTPTS[out]".to_string()
+    };
     let full_filter = build_video_mux_filter(
-        &prepared.filter,
+        &base_dub_filter,
         has_original_audio,
         &request.audio_mix_mode,
         request.original_audio_volume,
     );
 
-    let (_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
+    let (_filter_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
 
     let mut command = background_command("ffmpeg");
     command
         .arg("-hide_banner")
         .arg("-loglevel")
         .arg("error")
+        .arg("-threads")
+        .arg("0")
         .arg("-y")
         .arg("-i")
         .arg(video_path)
+        .arg("-i")
+        .arg(&mixed_wav_path)
         .arg("-filter_complex_script")
         .arg(&filter_path)
         .arg("-map")
