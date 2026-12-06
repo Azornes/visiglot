@@ -383,11 +383,20 @@ export function alignSubtitleSequences(
   }
 
   // Use rolling 1D Float64Arrays for DP scores and a flat Uint8Array for traceback.
+  // For large batches (>1M cells), constrain the inner loop to a diagonal band for ~10x speedup.
+  const useBanded = N * M > 1_000_000;
+  const halfBand = useBanded ? Math.max(96, Math.abs(N - M) + 64) : M;
+
   let prevRow = new Float64Array(stride);
   let currRow = new Float64Array(stride);
+  if (useBanded) {
+    prevRow.fill(-1e12);
+    prevRow[0] = 0;
+  }
   const trace = new Uint8Array((N + 1) * stride);
 
-  for (let j = 1; j <= M; j++) {
+  const initCols = useBanded ? Math.min(M, halfBand) : M;
+  for (let j = 1; j <= initCols; j++) {
     prevRow[j] = j * GAP_PENALTY;
     trace[j] = TRACE_LEFT;
   }
@@ -395,10 +404,17 @@ export function alignSubtitleSequences(
   for (let i = 1; i <= N; i++) {
     const rowOffset = i * stride;
     const oFeat = origFeatures[i - 1];
+    if (useBanded) {
+      currRow.fill(-1e12);
+    }
     currRow[0] = i * GAP_PENALTY;
     trace[rowOffset] = TRACE_UP;
 
-    for (let j = 1; j <= M; j++) {
+    const center = useBanded ? Math.round((i * M) / N) : 0;
+    const jStart = useBanded ? Math.max(1, center - halfBand) : 1;
+    const jEnd = useBanded ? Math.min(M, center + halfBand) : M;
+
+    for (let j = jStart; j <= jEnd; j++) {
       const matchScore = prevRow[j - 1] + scoreLineFeatures(oFeat, transFeatures[j - 1]);
       const upScore = prevRow[j] + GAP_PENALTY; // Gap in translation (original line skipped by AI)
       const leftScore = currRow[j - 1] + GAP_PENALTY; // Extra line in translation
@@ -443,27 +459,38 @@ export function alignSubtitleSequences(
 
   const aligned: string[] = new Array(N).fill('');
   const driftPoints: SequenceDriftPoint[] = [];
+  let gapsInsertedCount = 0;
+  let lastOrigIdx = 0;
 
   for (let p = 0; p < pairs.length; p++) {
     const pair = pairs[p];
     if (pair.origIdx !== null) {
+      lastOrigIdx = pair.origIdx;
       if (pair.transIdx !== null) {
         aligned[pair.origIdx] = translations[pair.transIdx];
       } else {
         aligned[pair.origIdx] = '';
+        gapsInsertedCount++;
         driftPoints.push({
           originalIndex: pair.origIdx,
           reason: 'Prawdopodobnie pominięta linia przez AI',
           confidence: 0.9,
         });
       }
+    } else {
+      const anchorIdx = Math.min(N - 1, lastOrigIdx);
+      driftPoints.push({
+        originalIndex: anchorIdx,
+        reason: 'Prawdopodobnie nadmiarowa lub rozbita linia w tłumaczeniu',
+        confidence: 0.85,
+      });
     }
   }
 
   return {
     alignedTranslations: aligned,
     driftPoints,
-    hasGapsInserted: driftPoints.length > 0,
+    hasGapsInserted: gapsInsertedCount > 0,
   };
 }
 
