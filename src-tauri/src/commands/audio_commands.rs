@@ -1,7 +1,8 @@
 use std::collections::HashSet;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -548,8 +549,9 @@ fn run_ffmpeg_export_command(
     Ok(())
 }
 
-fn run_ffmpeg_export_command_with_progress(
+fn run_ffmpeg_with_pcm_pipe_and_progress(
     command: &mut std::process::Command,
+    mix: &audio::parallel_export::PreparedDubMix,
     failure_prefix: &str,
     total_duration_sec: f32,
     app: Option<&tauri::AppHandle>,
@@ -558,6 +560,7 @@ fn run_ffmpeg_export_command_with_progress(
         .arg("-progress")
         .arg("pipe:1")
         .arg("-nostats")
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -570,44 +573,99 @@ fn run_ffmpeg_export_command_with_progress(
         }
     })?;
 
-    let stderr_handle = child.stderr.take().map(|mut stderr| {
-        std::thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = stderr.read_to_string(&mut buf);
-            buf
-        })
-    });
-
-    if let Some(stdout) = child.stdout.take() {
-        let reader = BufReader::new(stdout);
-        let safe_total = total_duration_sec.max(0.1) as f64;
-        let mut last_pct: u8 = 80;
-        emit_dub_export_progress(app, "encoding", 0, 100, last_pct);
-
-        for line in reader.lines().map_while(Result::ok) {
-            if let Some(us_str) = line.strip_prefix("out_time_us=")
-                && let Ok(us) = us_str.trim().parse::<i64>()
-                && us >= 0
-            {
-                let ratio = ((us as f64 / 1_000_000.0) / safe_total).clamp(0.0, 1.0);
-                let pct = (80 + (ratio * 19.0).round() as u8).min(99);
-                if pct > last_pct {
-                    last_pct = pct;
-                    emit_dub_export_progress(app, "encoding", pct as usize, 100, pct);
+    let max_pct = AtomicU8::new(68);
+    let emit_monotonic = |phase: &str, cur: usize, tot: usize, raw_pct: u8| {
+        let clamped = raw_pct.min(99);
+        let mut current = max_pct.load(Ordering::Relaxed);
+        while clamped > current {
+            match max_pct.compare_exchange_weak(
+                current,
+                clamped,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => {
+                    emit_dub_export_progress(app, phase, cur, tot, clamped);
+                    break;
                 }
+                Err(actual) => current = actual,
             }
         }
-    }
+    };
+
+    let stdin = child.stdin.take();
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let safe_total = total_duration_sec.max(0.1) as f64;
+    let mut raw_stderr = String::new();
+    let mut pipe_err: Option<String> = None;
+
+    std::thread::scope(|scope| {
+        let stderr_handle = stderr.map(|mut s| {
+            scope.spawn(move || {
+                let mut buf = String::new();
+                let _ = s.read_to_string(&mut buf);
+                buf
+            })
+        });
+
+        let stdout_handle = stdout.map(|out| {
+            let emit_ref = &emit_monotonic;
+            scope.spawn(move || {
+                let reader = BufReader::new(out);
+                for line in reader.lines().map_while(Result::ok) {
+                    if let Some(us_str) = line.strip_prefix("out_time_us=")
+                        && let Ok(us) = us_str.trim().parse::<i64>()
+                        && us >= 0
+                    {
+                        let ratio = ((us as f64 / 1_000_000.0) / safe_total).clamp(0.0, 1.0);
+                        let pct = (68 + (ratio * 31.0).round() as u8).min(99);
+                        emit_ref("encoding", pct as usize, 100, pct);
+                    }
+                }
+            })
+        });
+
+        if let Some(mut stdin_pipe) = stdin {
+            let mut buffered = std::io::BufWriter::with_capacity(256 * 1024, &mut stdin_pipe);
+            let mix_cb = |phase: &str, cur: usize, tot: usize, pct: u8| {
+                emit_monotonic(phase, cur, tot, pct);
+            };
+            if let Err(err) = mix.stream_s16le_to_io(&mut buffered, "mixing", 68, 80, Some(&mix_cb))
+                && err.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                pipe_err = Some(format!("Failed streaming PCM audio to FFmpeg: {err}"));
+            }
+            if pipe_err.is_none()
+                && let Err(err) = buffered.flush()
+                && err.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                pipe_err = Some(format!("Failed flushing PCM audio to FFmpeg: {err}"));
+            }
+        }
+
+        if let Some(h) = stdout_handle {
+            let _ = h.join();
+        }
+        if let Some(h) = stderr_handle
+            && let Ok(text) = h.join()
+        {
+            raw_stderr = text;
+        }
+    });
 
     let status = child
         .wait()
         .map_err(|e| format!("{failure_prefix}: {e}"))?;
-    let raw_stderr = stderr_handle
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
 
     if !status.success() {
-        return Err(format!("{failure_prefix}: {}", format_compact_ffmpeg_stderr(&raw_stderr)));
+        return Err(format!(
+            "{failure_prefix}: {}",
+            format_compact_ffmpeg_stderr(&raw_stderr)
+        ));
+    }
+    if let Some(err) = pipe_err {
+        return Err(err);
     }
     Ok(())
 }
@@ -698,28 +756,18 @@ fn export_audio_blocking(
     let progress_cb = |phase: &str, cur: usize, tot: usize, pct: u8| {
         emit_dub_export_progress(app, phase, cur, tot, pct);
     };
-
-    if is_wav_output && prepared.options.target_lufs.is_none() {
-        audio::parallel_export::render_dub_mix_wav_parallel_with_progress(
-            &prepared.clips,
-            prepared.total_duration,
-            prepared.options,
-            out_path,
-            Some(&progress_cb),
-        )?;
-        emit_dub_export_progress(app, "done", 1, 1, 100);
-        return Ok(());
-    }
-
-    let temp_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let mixed_wav_path = temp_dir.path().join("dub_mix_48k.wav");
-    audio::parallel_export::render_dub_mix_wav_parallel_with_progress(
+    let mix = audio::parallel_export::PreparedDubMix::build(
         &prepared.clips,
         prepared.total_duration,
         prepared.options,
-        &mixed_wav_path,
         Some(&progress_cb),
     )?;
+
+    if is_wav_output {
+        mix.write_wav_file(out_path, Some(&progress_cb))?;
+        emit_dub_export_progress(app, "done", 1, 1, 100);
+        return Ok(());
+    }
 
     let mut command = background_command("ffmpeg");
     command
@@ -729,22 +777,21 @@ fn export_audio_blocking(
         .arg("-threads")
         .arg("0")
         .arg("-y")
+        .arg("-f")
+        .arg("s16le")
+        .arg("-ar")
+        .arg(audio::parallel_export::EXPORT_SAMPLE_RATE.to_string())
+        .arg("-ac")
+        .arg("1")
         .arg("-i")
-        .arg(&mixed_wav_path);
-
-    if let Some(target_lufs) = prepared.options.target_lufs {
-        command
-            .arg("-af")
-            .arg(format!("loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11"));
-    }
-
-    command
+        .arg("pipe:0")
         .arg("-t")
         .arg(format!("{:.3}", prepared.total_duration));
     append_audio_codec_and_output(&mut command, out_path);
 
-    run_ffmpeg_export_command_with_progress(
+    run_ffmpeg_with_pcm_pipe_and_progress(
         &mut command,
+        &mix,
         "FFmpeg audio export failed",
         prepared.total_duration,
         app,
@@ -891,25 +938,18 @@ fn export_video_blocking(
         &request.filter,
     )?;
 
-    let temp_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let mixed_wav_path = temp_dir.path().join("dub_mix_48k.wav");
     let progress_cb = |phase: &str, cur: usize, tot: usize, pct: u8| {
         emit_dub_export_progress(app, phase, cur, tot, pct);
     };
-    audio::parallel_export::render_dub_mix_wav_parallel_with_progress(
+    let mix = audio::parallel_export::PreparedDubMix::build(
         &prepared.clips,
         prepared.total_duration,
         prepared.options,
-        &mixed_wav_path,
         Some(&progress_cb),
     )?;
 
     let has_original_audio = video_has_audio_stream(video_path);
-    let base_dub_filter = if let Some(target_lufs) = prepared.options.target_lufs {
-        format!("[1:a:0]asetpts=PTS-STARTPTS,loudnorm=I={target_lufs:.1}:TP=-1.5:LRA=11[out]")
-    } else {
-        "[1:a:0]asetpts=PTS-STARTPTS[out]".to_string()
-    };
+    let base_dub_filter = "[1:a:0]asetpts=PTS-STARTPTS[out]".to_string();
     let full_filter = build_video_mux_filter(
         &base_dub_filter,
         has_original_audio,
@@ -929,8 +969,14 @@ fn export_video_blocking(
         .arg("-y")
         .arg("-i")
         .arg(video_path)
+        .arg("-f")
+        .arg("s16le")
+        .arg("-ar")
+        .arg(audio::parallel_export::EXPORT_SAMPLE_RATE.to_string())
+        .arg("-ac")
+        .arg("1")
         .arg("-i")
-        .arg(&mixed_wav_path)
+        .arg("pipe:0")
         .arg("-filter_complex_script")
         .arg(&filter_path)
         .arg("-map")
@@ -946,8 +992,9 @@ fn export_video_blocking(
         .arg("-shortest")
         .arg(&request.output_path);
 
-    run_ffmpeg_export_command_with_progress(
+    run_ffmpeg_with_pcm_pipe_and_progress(
         &mut command,
+        &mix,
         "FFmpeg video dubbing export failed",
         prepared.total_duration,
         app,
@@ -1546,5 +1593,63 @@ amovie=filename=one.wav,aresample=48000,aformat=sample_rates=48000:channel_layou
 amovie=filename=two.wav,aresample=48000,aformat=sample_rates=48000:channel_layouts=mono,atrim=duration=1.000,asetpts=PTS-STARTPTS,adelay=500|500[a1];\
 [base][a0][a1]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,atrim=duration=3.000,alimiter=limit=0.95[out]"
         );
+    }
+
+    #[test]
+    fn export_audio_blocking_exports_wav_and_mp3_via_pipe() {
+        let dir = tempfile::tempdir().unwrap();
+        let clip_wav = dir.path().join("clip.wav");
+        let sr = 24_000;
+        let samples: Vec<f32> = (0..sr)
+            .map(|i| 0.2 * (std::f32::consts::TAU * 330.0 * (i as f32 / sr as f32)).sin())
+            .collect();
+        std::fs::write(
+            &clip_wav,
+            crate::audio::encode_mono_s16le_wav_from_f32(&samples, sr).unwrap(),
+        )
+        .unwrap();
+
+        let mut entry = SubtitleEntry::new(
+            1,
+            "00:00:00,200".into(),
+            "00:00:01,500".into(),
+            200,
+            1500,
+            "src".into(),
+        );
+        entry.translated_text = "pl".into();
+        entry.is_translated = true;
+        entry.audio_file = Some(clip_wav.to_string_lossy().to_string());
+        entry.audio_duration = Some(1.0);
+
+        let out_wav = dir.path().join("out.wav");
+        export_audio_blocking(
+            None,
+            ExportDubbedAudioRequest {
+                path: out_wav.to_string_lossy().to_string(),
+                entries: vec![entry.clone()],
+                filter: DubExportFilterConfig::default(),
+            },
+        )
+        .unwrap();
+        let wav_bytes = std::fs::read(&out_wav).unwrap();
+        let (decoded, out_sr) = crate::audio::decode_wav_to_mono_samples(&wav_bytes).unwrap();
+        assert_eq!(out_sr, 48_000);
+        assert_eq!(decoded.len(), 48_000 * 1500 / 1000);
+
+        if background_command("ffmpeg").arg("-version").output().is_ok() {
+            let out_mp3 = dir.path().join("out.mp3");
+            export_audio_blocking(
+                None,
+                ExportDubbedAudioRequest {
+                    path: out_mp3.to_string_lossy().to_string(),
+                    entries: vec![entry],
+                    filter: DubExportFilterConfig::default(),
+                },
+            )
+            .unwrap();
+            let mp3_meta = std::fs::metadata(&out_mp3).unwrap();
+            assert!(mp3_meta.len() > 5_000, "Expected non-empty piped MP3 output");
+        }
     }
 }

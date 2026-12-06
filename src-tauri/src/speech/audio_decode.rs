@@ -15,7 +15,9 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia_opus::OpusDecoder;
 
-use crate::speech::transcribe_worker::{decode_wav_to_mono_at_rate, resample_mono_to_rate};
+use crate::speech::transcribe_worker::{
+    decode_wav_to_mono_at_rate_with_cache, resample_mono_to_rate_with_cache, ResamplerCache,
+};
 
 fn codecs() -> &'static CodecRegistry {
     static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
@@ -27,12 +29,13 @@ fn codecs() -> &'static CodecRegistry {
     &CODECS
 }
 
-/// Decodes arbitrary encoded audio bytes (`wav`, `mp3`, `m4a`, `aac`, `flac`, `ogg`, `opus`, `webm`, `aiff`)
-/// into `target_sample_rate` Hz mono `f32` PCM samples.
-pub fn decode_audio_bytes_to_mono_pcm(
-    audio_bytes: &[u8],
+/// Decodes owned audio bytes (`wav`, `mp3`, `m4a`, `aac`, `flac`, `ogg`, `opus`, `webm`, `aiff`)
+/// into `target_sample_rate` Hz mono `f32` PCM samples using a reusable per-worker `ResamplerCache`.
+pub fn decode_audio_owned_bytes_to_mono_pcm_cached(
+    audio_bytes: Vec<u8>,
     format_hint: &str,
     target_sample_rate: u32,
+    cache: &mut ResamplerCache,
 ) -> Result<Vec<f32>, String> {
     if audio_bytes.is_empty() {
         return Err("Dane audio są puste".to_string());
@@ -40,12 +43,13 @@ pub fn decode_audio_bytes_to_mono_pcm(
 
     let fmt = format_hint.trim().trim_start_matches('.').to_ascii_lowercase();
     if (fmt == "wav" || audio_bytes.starts_with(b"RIFF"))
-        && let Ok(pcm) = decode_wav_to_mono_at_rate(audio_bytes, target_sample_rate) {
-            return Ok(pcm);
-        }
+        && let Ok(pcm) =
+            decode_wav_to_mono_at_rate_with_cache(&audio_bytes, target_sample_rate, cache)
+    {
+        return Ok(pcm);
+    }
 
-    let owned = audio_bytes.to_vec();
-    let source = MediaSourceStream::new(Box::new(Cursor::new(owned)), Default::default());
+    let source = MediaSourceStream::new(Box::new(Cursor::new(audio_bytes)), Default::default());
     let mut hint = Hint::new();
     if !fmt.is_empty() {
         hint.with_extension(&fmt);
@@ -119,7 +123,23 @@ pub fn decode_audio_bytes_to_mono_pcm(
     }
 
     let rate = sample_rate.ok_or_else(|| "Brak zdekodowanych ramek audio".to_string())?;
-    resample_mono_to_rate(&mono, rate, target_sample_rate)
+    resample_mono_to_rate_with_cache(&mono, rate, target_sample_rate, cache)
+}
+
+/// Decodes arbitrary encoded audio bytes (`wav`, `mp3`, `m4a`, `aac`, `flac`, `ogg`, `opus`, `webm`, `aiff`)
+/// into `target_sample_rate` Hz mono `f32` PCM samples.
+pub fn decode_audio_bytes_to_mono_pcm(
+    audio_bytes: &[u8],
+    format_hint: &str,
+    target_sample_rate: u32,
+) -> Result<Vec<f32>, String> {
+    let mut cache = ResamplerCache::new();
+    decode_audio_owned_bytes_to_mono_pcm_cached(
+        audio_bytes.to_vec(),
+        format_hint,
+        target_sample_rate,
+        &mut cache,
+    )
 }
 
 #[cfg(test)]
