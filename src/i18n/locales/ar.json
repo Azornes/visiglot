@@ -950,6 +950,7 @@
     "dubbingMuxModalTitle": "مدمج الفيديو وتصدير الدبلجة",
     "dubbingMuxModalSubtitle": "فحص مسارات الفيديو، اختيار المسارات، تحميل ملف صوت دبلجة جاهز، وضبط خفض الصوت الأصلي.",
     "dubbingMuxVideoCopyHint": "يتم نسخ مسار الفيديو 1:1 دون إعادة ترميز (-c:v copy).",
+    "dubbingMuxDirectCopyHint": "الوضع الفوري (Direct Stream Copy): يتم نسخ الفيديو وصوت الدبلجة 1:1 دون إعادة ترميز.",
     "dubbingMuxCancelBtn": "إلغاء",
     "dubbingMuxBackBtn": "رجوع",
     "dubbingMuxStartBtn": "بدء الدمج والتصدير",

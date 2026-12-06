@@ -151,6 +151,20 @@ export function mapTargetLangToIso639_2(lang?: string | null): string {
   return map[base] || base || 'und';
 }
 
+export function canStreamCopyExternalDubAudio(
+  dubAudioPath: string,
+  container: VideoMuxContainer
+): boolean {
+  const lower = dubAudioPath.trim().toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  if (dotIdx === -1) return false;
+  const ext = lower.slice(dotIdx + 1);
+  if (container === 'mp4') {
+    return ['aac', 'm4a', 'mp3', 'ac3', 'eac3'].includes(ext);
+  }
+  return ['mp3', 'aac', 'm4a', 'opus', 'ogg', 'vorbis', 'flac', 'ac3', 'eac3', 'dts'].includes(ext);
+}
+
 export function getIncompatibleMp4Streams(
   probe: MediaFileProbeResult | null,
   keptStreamIndices: number[],
