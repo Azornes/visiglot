@@ -54,6 +54,7 @@ import {
   type NavLocation,
   type SettingsTabId,
   type PluginSubTabId,
+  type SubtitlesSubView,
   DEFAULT_SETTINGS_TAB,
   MAX_TAB_HISTORY,
   isValidAppTab,
@@ -240,6 +241,9 @@ export function App() {
         if (loc.subtitlesSubView === 'video-extract') {
           return `${getTabLabel('subtitles')} › ${t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' })}`;
         }
+        if (loc.subtitlesSubView === 'video-export') {
+          return `${getTabLabel('subtitles')} › ${t('subtitles.videoExportBreadcrumb', { defaultValue: 'Export Video' })}`;
+        }
       }
       if (loc.tab !== 'settings') {
         return getTabLabel(loc.tab);
@@ -318,7 +322,7 @@ export function App() {
   );
 
   const handleNavigateSubtitles = useCallback(
-    (subView: 'table' | 'manual-input' | 'video-extract') => {
+    (subView: SubtitlesSubView) => {
       pushLocation(
         normalizeNavLocation({
           tab: 'subtitles',
@@ -881,7 +885,9 @@ export function App() {
           label:
             currentLocation.subtitlesSubView === 'manual-input'
               ? t('subtitles.manualCorrectionBreadcrumb', { defaultValue: 'Correction' })
-              : t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' }),
+              : currentLocation.subtitlesSubView === 'video-export'
+                ? t('subtitles.videoExportBreadcrumb', { defaultValue: 'Export Video' })
+                : t('subtitles.videoExtractBreadcrumb', { defaultValue: 'Video tracks' }),
         },
       ];
     }

@@ -71,6 +71,10 @@ const VideoExtractDialog = lazyWithRetry(
   () => import('./VideoExtractDialog').then((m) => ({ default: m.VideoExtractDialog })),
   { label: 'VideoExtractDialog', reloadPath: '/src/components/subtitles/VideoExtractDialog.tsx' }
 );
+const VideoExportMuxView = lazyWithRetry(
+  () => import('./VideoExportMuxView').then((m) => ({ default: m.VideoExportMuxView })),
+  { label: 'VideoExportMuxView', reloadPath: '/src/components/subtitles/VideoExportMuxView.tsx' }
+);
 const BulkPasteDialog = lazyWithRetry(
   () => import('./BulkPasteDialog').then((m) => ({ default: m.BulkPasteDialog })),
   { label: 'BulkPasteDialog', reloadPath: '/src/components/subtitles/BulkPasteDialog.tsx' }
@@ -116,8 +120,8 @@ interface SubtitleViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   isActive?: boolean;
-  subtitlesSubView?: 'table' | 'manual-input' | 'video-extract';
-  onNavigateSubView?: (subView: 'table' | 'manual-input' | 'video-extract') => void;
+  subtitlesSubView?: 'table' | 'manual-input' | 'video-extract' | 'video-export';
+  onNavigateSubView?: (subView: 'table' | 'manual-input' | 'video-extract' | 'video-export') => void;
   onGoBack?: () => void;
   onAskAiExplain?: (req: Omit<ExplainNuanceRequest, 'id'>) => void;
 }
@@ -206,6 +210,26 @@ export const SubtitleView = memo(({
   const [showVideoExtract, setShowVideoExtract] = useState(false);
   const [extractVideoPath, setExtractVideoPath] = useState<string | null>(null);
   const activeVideoPathRef = useRef<string | null>(null);
+  const [showVideoExport, setShowVideoExport] = useState(false);
+  const videoExportInitialOptsRef = useRef<{
+    audioMixMode: 'duck' | 'mix' | 'replace';
+    originalAudioVolume: number;
+    smartPlacement: boolean;
+    normalizeLoudness: boolean;
+    targetLufs: number;
+    normalizePerClip: boolean;
+    clipFadeMs: number;
+    maxSpeedup: number | null;
+  }>({
+    audioMixMode: 'duck',
+    originalAudioVolume: 0.75,
+    smartPlacement: true,
+    normalizeLoudness: true,
+    targetLufs: -16,
+    normalizePerClip: true,
+    clipFadeMs: 15,
+    maxSpeedup: 1.35,
+  });
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
 
@@ -259,6 +283,34 @@ export const SubtitleView = memo(({
       });
     }
   }, [subtitlesSubView, showVideoExtract]);
+
+  const openVideoExport = useCallback(
+    (opts: typeof videoExportInitialOptsRef.current) => {
+      videoExportInitialOptsRef.current = opts;
+      setShowVideoExport(true);
+      onNavigateSubView?.('video-export');
+    },
+    [onNavigateSubView]
+  );
+
+  const handleVideoExportBack = useCallback(() => {
+    setShowVideoExport(false);
+    if (onGoBack) {
+      onGoBack();
+    } else {
+      onNavigateSubView?.('table');
+    }
+  }, [onGoBack, onNavigateSubView]);
+
+  if (subtitlesSubView !== 'video-export' && showVideoExport) {
+    setShowVideoExport(false);
+  }
+
+  useEffect(() => {
+    if (subtitlesSubView === 'video-export' && !showVideoExport) {
+      queueMicrotask(() => setShowVideoExport(true));
+    }
+  }, [subtitlesSubView, showVideoExport]);
 
   // Queue State
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -515,7 +567,7 @@ export const SubtitleView = memo(({
   };
 
   const { dropRef: nativeDropRef, isDragOver: isNativeDragOver } = usePathDropTarget({
-    disabled: !isActive || Boolean(showManualInput) || showVideoExtract,
+    disabled: !isActive || Boolean(showManualInput) || showVideoExtract || showVideoExport,
     priority: 5,
     onDropPaths: (paths) => {
       setIsDraggingOver(false);
@@ -1464,6 +1516,27 @@ export const SubtitleView = memo(({
     );
   }
 
+  if (subtitlesSubView === 'video-export' && showVideoExport) {
+    const dubbedCount = project
+      ? project.entries.reduce((acc, e) => (e.audio_file?.trim() ? acc + 1 : acc), 0)
+      : 0;
+    return (
+      <div className="flex flex-col h-full overflow-hidden p-3 bg-[var(--bg)]">
+        <Suspense fallback={null}>
+          <VideoExportMuxView
+            onBack={handleVideoExportBack}
+            project={project}
+            dubbedCount={dubbedCount}
+            initialOptions={videoExportInitialOptsRef.current}
+            isExporting={dubbing.isExporting === 'video'}
+            exportProgress={dubbing.exportProgress}
+            onStartExport={dubbing.handleExportDubbedVideo}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={nativeDropRef}
@@ -1756,7 +1829,7 @@ export const SubtitleView = memo(({
               onAlignRow={dubbing.handleAlignRow}
               onRestoreTake={dubbing.handleRestoreTake}
               onExportDubbedAudio={dubbing.handleExportDubbedAudio}
-              onExportDubbedVideo={dubbing.handleExportDubbedVideo}
+              onOpenVideoExport={openVideoExport}
               onCleanupOrphans={dubbing.handleCleanupOrphans}
               onSaveDubbingProject={dubbing.handleSaveDubbingProject}
               onLoadDubbingProject={dubbing.handleLoadDubbingProject}

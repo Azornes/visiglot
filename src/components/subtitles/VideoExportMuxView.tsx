@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Captions,
   Check,
   FileAudio,
@@ -15,12 +16,13 @@ import {
   Upload,
   Volume2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
-import { HelpTip, Modal, usePathDropTarget } from '../../shared-ui';
+import { HelpTip, usePathDropTarget } from '../../shared-ui';
 import type {
   DubExportProgressEvent,
   ExportDubbedVideoRequest,
@@ -55,27 +57,25 @@ export interface VideoExportInitialOptions {
   maxSpeedup: number | null;
 }
 
-interface VideoExportMuxModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  project: SubtitleProject;
+interface VideoExportMuxViewProps {
+  onBack: () => void;
+  project: SubtitleProject | null;
   dubbedCount: number;
   initialOptions: VideoExportInitialOptions;
   isExporting: boolean;
   exportProgress: DubExportProgressEvent | null;
-  onStartExport: (request: ExportDubbedVideoRequest) => Promise<void>;
+  onStartExport: (request: ExportDubbedVideoRequest) => Promise<boolean>;
 }
 
-export const VideoExportMuxModal = ({
-  isOpen,
-  onClose,
+export const VideoExportMuxView = ({
+  onBack,
   project,
   dubbedCount,
   initialOptions,
   isExporting,
   exportProgress,
   onStartExport,
-}: VideoExportMuxModalProps) => {
+}: VideoExportMuxViewProps) => {
   const { t } = useTranslation();
 
   const [videoPath, setVideoPath] = useState<string>('');
@@ -90,14 +90,14 @@ export const VideoExportMuxModal = ({
   const [isProbingDubAudio, setIsProbingDubAudio] = useState(false);
 
   const [keptStreamIndices, setKeptStreamIndices] = useState<number[]>([]);
-  const [targetOriginalAudioStreamIndex, setTargetOriginalAudioStreamIndex] = useState<number | null>(
-    null
-  );
+  const [targetOriginalAudioStreamIndex, setTargetOriginalAudioStreamIndex] = useState<
+    number | null
+  >(null);
   const [defaultAudioTrack, setDefaultAudioTrack] = useState<'dub' | number | null>('dub');
   const [defaultSubtitleStreamIndex, setDefaultSubtitleStreamIndex] = useState<number | null>(null);
 
   const [dubTrackLanguage, setDubTrackLanguage] = useState<string>(() =>
-    mapTargetLangToIso639_2(project.target_language)
+    mapTargetLangToIso639_2(project?.target_language)
   );
   const [dubTrackTitle, setDubTrackTitle] = useState<string>('Dubbing');
 
@@ -158,7 +158,7 @@ export const VideoExportMuxModal = ({
         setContainer(lowerExt);
         setOutputPath(buildSuggestedOutputPath(trimmed, lowerExt));
       } catch (err) {
-        logger.error('VideoExportMuxModal', 'Failed to probe video streams', err);
+        logger.error('VideoExportMuxView', 'Failed to probe video streams', err);
         setVideoProbe(null);
         setProbeError(String(err));
         setOutputPath((prev) => prev || buildSuggestedOutputPath(trimmed, container));
@@ -180,7 +180,7 @@ export const VideoExportMuxModal = ({
       const result = await api.probeMediaStreams(trimmed);
       setDubAudioProbe(result);
     } catch (err) {
-      logger.warn('VideoExportMuxModal', 'Failed to probe external dub audio', err);
+      logger.warn('VideoExportMuxView', 'Failed to probe external dub audio', err);
       setDubAudioProbe(null);
     } finally {
       setIsProbingDubAudio(false);
@@ -188,28 +188,23 @@ export const VideoExportMuxModal = ({
   }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setAudioMixMode(initialOptions.audioMixMode);
-    setOriginalAudioVolume(initialOptions.originalAudioVolume);
-    setSmartPlacement(initialOptions.smartPlacement);
-    setNormalizeLoudness(initialOptions.normalizeLoudness);
-    setTargetLufs(initialOptions.targetLufs);
-    setNormalizePerClip(initialOptions.normalizePerClip);
-    setClipFadeMs(initialOptions.clipFadeMs);
-    setMaxSpeedup(initialOptions.maxSpeedup ?? 1.35);
-    setDubTrackLanguage(mapTargetLangToIso639_2(project.target_language));
-    setDubSourceMode(dubbedCount > 0 ? 'project' : 'external');
-    if (project.origin_video_file) {
+    setDubTrackLanguage(mapTargetLangToIso639_2(project?.target_language));
+    if (project?.origin_video_file) {
       void loadVideoFile(project.origin_video_file);
-    } else {
-      setVideoPath('');
-      setVideoProbe(null);
-      setKeptStreamIndices([]);
-      setOutputPath('');
     }
-    // Only re-initialize when modal opens
+    // Load project origin video on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [project?.origin_video_file]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isExporting) {
+        onBack();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isExporting, onBack]);
 
   const handleDroppedPaths = useCallback(
     (paths: string[]) => {
@@ -232,7 +227,7 @@ export const VideoExportMuxModal = ({
   );
 
   const { dropRef, isDragOver, dragProps } = usePathDropTarget({
-    disabled: !isOpen || isExporting,
+    disabled: isExporting,
     priority: 40,
     onDropPaths: handleDroppedPaths,
   });
@@ -344,7 +339,7 @@ export const VideoExportMuxModal = ({
     const req = buildExportDubbedVideoRequest({
       videoPath,
       outputPath,
-      entries: project.entries,
+      entries: project?.entries ?? [],
       dubSourceMode,
       dubAudioPath,
       audioMixMode,
@@ -363,7 +358,10 @@ export const VideoExportMuxModal = ({
       clipFadeMs,
       maxSpeedup: maxSpeedup > 1 ? maxSpeedup : null,
     });
-    await onStartExport(req);
+    const ok = await onStartExport(req);
+    if (ok) {
+      onBack();
+    }
   };
 
   const renderStreamTypeBadge = (stream: MediaStreamInfo) => {
@@ -411,71 +409,51 @@ export const VideoExportMuxModal = ({
     : '';
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={() => {
-        if (!isExporting) onClose();
-      }}
-      closeOnEscape={!isExporting}
-      title={t('subtitles.dubbingMuxModalTitle')}
-      subtitle={t('subtitles.dubbingMuxModalSubtitle')}
-      icon={<Layers size={16} className="text-[var(--accent)]" />}
-      maxWidth="1040px"
-      maxHeight="90vh"
-      bodyClassName="!p-0 flex flex-col min-h-0 overflow-hidden"
-      footer={
-        <div className="w-full flex flex-wrap items-center justify-between gap-3">
-          <div className="flex-1 min-w-[220px]">
-            {isExporting && exportProgress ? (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
-                  <span>{exportPhaseText}</span>
-                  <span className="font-mono">{exportProgress.percent}%</span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-[var(--control-bg)] overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--accent)] transition-all duration-150"
-                    style={{ width: `${Math.max(2, exportProgress.percent)}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="text-[11px] text-[var(--fg-dim)]">
-                {t('subtitles.dubbingMuxVideoCopyHint')}
-              </div>
-            )}
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shadow-md">
+      {/* Sub-view Header */}
+      <div className="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--panel)] flex items-center justify-between gap-3 shrink-0 select-none">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            data-testid="dubbing-mux-back-btn"
+            onClick={onBack}
+            disabled={isExporting}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] inline-flex items-center gap-1 shrink-0 disabled:opacity-45"
+          >
+            <ArrowLeft size={13} />
+            <span>{t('subtitles.dubbingMuxBackBtn')}</span>
+          </button>
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--control-bg)] border border-[var(--border)] shrink-0">
+            <Layers size={16} className="text-[var(--accent)]" />
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isExporting}
-              className="btn-secondary !py-1.5 !px-3 text-xs disabled:opacity-45"
-            >
-              {t('subtitles.dubbingMuxCancelBtn')}
-            </button>
-            <button
-              type="button"
-              data-testid="dubbing-mux-start-export-btn"
-              onClick={() => void handleConfirmExport()}
-              disabled={!canExport}
-              className="btn-primary !py-1.5 !px-4 text-xs inline-flex items-center gap-1.5 disabled:opacity-45"
-            >
-              {isExporting ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <FileVideo size={13} />
-              )}
-              <span>{t('subtitles.dubbingMuxStartBtn')}</span>
-            </button>
+          <div className="flex flex-col min-w-0">
+            <h2 className="text-sm font-bold text-[var(--fg-heading)] truncate">
+              {t('subtitles.dubbingMuxModalTitle')}
+            </h2>
+            <p className="text-[11px] text-[var(--fg-dim)] truncate">
+              {t('subtitles.dubbingMuxModalSubtitle')}
+            </p>
           </div>
         </div>
-      }
-    >
+
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={isExporting}
+          className="icon-btn disabled:opacity-45"
+          style={{ width: '28px', height: '28px' }}
+          title={t('subtitles.dubbingMuxBackBtn')}
+          aria-label={t('subtitles.dubbingMuxBackBtn')}
+        >
+          <X size={15} />
+        </button>
+      </div>
+
+      {/* Main Scrollable Workspace Area */}
       <div
         ref={dropRef}
         {...dragProps}
-        className={`flex-1 overflow-y-auto p-3.5 space-y-3 transition-colors ${
+        className={`flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 transition-colors ${
           isDragOver ? 'bg-[var(--accent)]/10 ring-2 ring-inset ring-[var(--accent)]' : ''
         }`}
       >
@@ -664,13 +642,19 @@ export const VideoExportMuxModal = ({
             <table className="w-full text-left border-collapse text-[11.5px]">
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--bg-card)]/60 text-[10px] uppercase tracking-wide text-[var(--fg-dim)]">
-                  <th className="py-1.5 px-2.5 w-14 text-center">{t('subtitles.dubbingMuxColKeep')}</th>
+                  <th className="py-1.5 px-2.5 w-14 text-center">
+                    {t('subtitles.dubbingMuxColKeep')}
+                  </th>
                   <th className="py-1.5 px-2 w-24">{t('subtitles.dubbingMuxColType')}</th>
                   <th className="py-1.5 px-2">{t('subtitles.dubbingMuxColCodec')}</th>
                   <th className="py-1.5 px-2 w-20">{t('subtitles.dubbingMuxColLang')}</th>
                   <th className="py-1.5 px-2">{t('subtitles.dubbingMuxColName')}</th>
-                  <th className="py-1.5 px-2 w-24 text-center">{t('subtitles.dubbingMuxColDefault')}</th>
-                  <th className="py-1.5 px-2.5 w-36 text-center">{t('subtitles.dubbingMuxColIntegrate')}</th>
+                  <th className="py-1.5 px-2 w-24 text-center">
+                    {t('subtitles.dubbingMuxColDefault')}
+                  </th>
+                  <th className="py-1.5 px-2.5 w-36 text-center">
+                    {t('subtitles.dubbingMuxColIntegrate')}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -724,7 +708,9 @@ export const VideoExportMuxModal = ({
                           : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
                       }`}
                     >
-                      {defaultAudioTrack === 'dub' ? t('subtitles.dubbingMuxYes') : t('subtitles.dubbingMuxNo')}
+                      {defaultAudioTrack === 'dub'
+                        ? t('subtitles.dubbingMuxYes')
+                        : t('subtitles.dubbingMuxNo')}
                     </button>
                   </td>
                   <td className="py-1.5 px-2.5 text-center text-[10.5px] text-[var(--accent)] font-medium">
@@ -885,7 +871,9 @@ export const VideoExportMuxModal = ({
             {audioMixMode !== 'replace' && audioStreams.length > 0 && (
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[var(--fg)]">{t('subtitles.dubbingMuxTargetTrackLabel')}</span>
+                  <span className="text-[var(--fg)]">
+                    {t('subtitles.dubbingMuxTargetTrackLabel')}
+                  </span>
                   <select
                     value={targetOriginalAudioStreamIndex ?? ''}
                     onChange={(e) =>
@@ -893,7 +881,7 @@ export const VideoExportMuxModal = ({
                         e.target.value === '' ? null : Number(e.target.value)
                       )
                     }
-                    className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1 max-w-[240px]"
+                    className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1 max-w-[260px]"
                   >
                     {audioStreams.map((s) => (
                       <option key={s.streamIndex} value={s.streamIndex}>
@@ -982,7 +970,9 @@ export const VideoExportMuxModal = ({
                     />
                     <span>{t('subtitles.dubbingTargetLufsLabel')}</span>
                   </label>
-                  <div className={`inline-flex items-center gap-1 ${!normalizeLoudness ? 'opacity-45' : ''}`}>
+                  <div
+                    className={`inline-flex items-center gap-1 ${!normalizeLoudness ? 'opacity-45' : ''}`}
+                  >
                     <input
                       type="number"
                       min={-30}
@@ -1032,7 +1022,9 @@ export const VideoExportMuxModal = ({
                   <span>{t('subtitles.dubbingTargetLufsLabel')}</span>
                 </label>
 
-                <div className={`flex items-center justify-end gap-1 ${!normalizeLoudness ? 'opacity-45' : ''}`}>
+                <div
+                  className={`flex items-center justify-end gap-1 ${!normalizeLoudness ? 'opacity-45' : ''}`}
+                >
                   <input
                     type="number"
                     min={-30}
@@ -1136,6 +1128,54 @@ export const VideoExportMuxModal = ({
           </button>
         </div>
       </div>
-    </Modal>
+
+      {/* Sub-view Sticky Footer */}
+      <div className="px-4 py-2.5 border-t border-[var(--border)] bg-[var(--panel)] flex flex-wrap items-center justify-between gap-3 shrink-0 select-none">
+        <div className="flex-1 min-w-[220px]">
+          {isExporting && exportProgress ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-[var(--fg-dim)]">
+                <span>{exportPhaseText}</span>
+                <span className="font-mono">{exportProgress.percent}%</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[var(--control-bg)] overflow-hidden">
+                <div
+                  className="h-full bg-[var(--accent)] transition-all duration-150"
+                  style={{ width: `${Math.max(2, exportProgress.percent)}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="text-[11px] text-[var(--fg-dim)]">
+              {t('subtitles.dubbingMuxVideoCopyHint')}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onBack}
+            disabled={isExporting}
+            className="btn-secondary !py-1.5 !px-3 text-xs disabled:opacity-45"
+          >
+            {t('subtitles.dubbingMuxCancelBtn')}
+          </button>
+          <button
+            type="button"
+            data-testid="dubbing-mux-start-export-btn"
+            onClick={() => void handleConfirmExport()}
+            disabled={!canExport}
+            className="btn-primary !py-1.5 !px-4 text-xs inline-flex items-center gap-1.5 disabled:opacity-45"
+          >
+            {isExporting ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <FileVideo size={13} />
+            )}
+            <span>{t('subtitles.dubbingMuxStartBtn')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };

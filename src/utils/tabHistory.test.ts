@@ -328,4 +328,10 @@ test('pushNavHistory tracks subtitlesSubView manual-input and allows going back 
   assert.strictEqual(currentNavLocation(state).subtitlesSubView, 'video-extract');
   state = goBack(state);
   assert.strictEqual(currentNavLocation(state).subtitlesSubView, 'manual-input');
+
+  // Navigate to video-export subview
+  state = pushNavHistory(state, { tab: 'subtitles', subtitlesSubView: 'video-export' });
+  assert.strictEqual(currentNavLocation(state).subtitlesSubView, 'video-export');
+  state = goBack(state);
+  assert.strictEqual(currentNavLocation(state).subtitlesSubView, 'manual-input');
 });
