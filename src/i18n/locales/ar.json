@@ -950,6 +950,8 @@
     "dubbingMixModeLabel": "المسار الأصلي",
     "dubbingExportAudioBtn": "تصدير صوت",
     "dubbingExportVideoBtn": "تصدير فيديو",
+    "dubbingExportRestoreDefaultsBtn": "استعادة الافتراضي",
+    "dubbingExportRestoreDefaultsTooltip": "إعادة تعيين جميع خيارات تصدير الدبلجة والمزج إلى الإعدادات الافتراضية الموصى بها",
     "dubbingMuxModalTitle": "مدمج الفيديو وتصدير الدبلجة",
     "dubbingMuxModalSubtitle": "فحص مسارات الفيديو، اختيار المسارات، تحميل ملف صوت دبلجة جاهز، وضبط خفض الصوت الأصلي.",
     "dubbingMuxVideoCopyHint": "يتم نسخ مسار الفيديو 1:1 دون إعادة ترميز (-c:v copy).",

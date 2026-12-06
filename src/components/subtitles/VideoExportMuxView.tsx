@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Layers,
   Loader2,
   Mic,
+  RotateCcw,
   Sliders,
   Trash2,
   Upload,
@@ -24,12 +25,18 @@ import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { HelpTip, usePathDropTarget } from '../../shared-ui';
 import type {
+  AppSettings,
   DubExportProgressEvent,
   ExportDubbedVideoRequest,
   MediaFileProbeResult,
   MediaStreamInfo,
   SubtitleProject,
+  SubtitleSettings,
 } from '../../types';
+import {
+  DEFAULT_DUB_EXPORT_SETTINGS,
+  resolveDubExportDefaults,
+} from '../../utils/settings';
 import {
   AUDIO_DUB_EXTENSIONS,
   buildExportDubbedVideoRequest,
@@ -62,6 +69,8 @@ export interface VideoExportInitialOptions {
 interface VideoExportMuxViewProps {
   onBack: () => void;
   project: SubtitleProject | null;
+  settings: AppSettings;
+  onUpdateSettings: (settings: AppSettings) => void;
   dubbedCount: number;
   initialOptions: VideoExportInitialOptions;
   isExporting: boolean;
@@ -72,6 +81,8 @@ interface VideoExportMuxViewProps {
 export const VideoExportMuxView = ({
   onBack,
   project,
+  settings,
+  onUpdateSettings,
   dubbedCount,
   initialOptions,
   isExporting,
@@ -103,14 +114,19 @@ export const VideoExportMuxView = ({
   );
   const [dubTrackTitle, setDubTrackTitle] = useState<string>('Dubbing');
 
+  const persistedDefaults = resolveDubExportDefaults(settings.subtitles);
   const [audioMixMode, setAudioMixMode] = useState<'duck' | 'mix' | 'replace'>(
     initialOptions.audioMixMode
   );
   const [originalAudioVolume, setOriginalAudioVolume] = useState<number>(
     initialOptions.originalAudioVolume
   );
-  const [duckAttenuationPercent, setDuckAttenuationPercent] = useState<number>(75);
-  const [preserveSurroundChannels, setPreserveSurroundChannels] = useState<boolean>(true);
+  const [duckAttenuationPercent, setDuckAttenuationPercent] = useState<number>(
+    persistedDefaults.duckAttenuationPercent
+  );
+  const [preserveSurroundChannels, setPreserveSurroundChannels] = useState<boolean>(
+    persistedDefaults.preserveSurroundChannels
+  );
 
   const [smartPlacement, setSmartPlacement] = useState<boolean>(initialOptions.smartPlacement);
   const [normalizeLoudness, setNormalizeLoudness] = useState<boolean>(
@@ -126,8 +142,64 @@ export const VideoExportMuxView = ({
     initialOptions.maxSpeedup === null
   );
   const [allowTailOverlap, setAllowTailOverlap] = useState<boolean>(
-    initialOptions.allowTailOverlap ?? true
+    initialOptions.allowTailOverlap ?? persistedDefaults.allowTailOverlap
   );
+
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+      }
+    };
+  }, []);
+
+  const persistExportPatch = useCallback(
+    (patch: Partial<SubtitleSettings>, immediate = false) => {
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      const apply = () => {
+        const cur = settingsRef.current;
+        onUpdateSettings({
+          ...cur,
+          subtitles: {
+            ...cur.subtitles,
+            ...patch,
+          },
+        });
+      };
+      if (immediate) {
+        apply();
+      } else {
+        persistTimerRef.current = setTimeout(apply, 220);
+      }
+    },
+    [onUpdateSettings]
+  );
+
+  const handleResetExportDefaults = useCallback(() => {
+    const defaults = resolveDubExportDefaults(DEFAULT_DUB_EXPORT_SETTINGS);
+    setAudioMixMode(defaults.audioMixMode);
+    setOriginalAudioVolume(defaults.originalAudioVolume);
+    setDuckAttenuationPercent(defaults.duckAttenuationPercent);
+    setPreserveSurroundChannels(defaults.preserveSurroundChannels);
+    setSmartPlacement(defaults.smartPlacement);
+    setAllowTailOverlap(defaults.allowTailOverlap);
+    setMaxSpeedup(defaults.maxSpeedup ?? 1.35);
+    setUnlimitedSpeedup(defaults.maxSpeedup === null);
+    setNormalizeLoudness(dubSourceMode === 'external' ? false : defaults.normalizeLoudness);
+    setTargetLufs(defaults.targetLufs);
+    setNormalizePerClip(defaults.normalizePerClip);
+    setClipFadeMs(defaults.clipFadeMs);
+    persistExportPatch({ ...DEFAULT_DUB_EXPORT_SETTINGS }, true);
+  }, [dubSourceMode, persistExportPatch]);
 
   const [container, setContainer] = useState<VideoMuxContainer>('mkv');
   const [outputPath, setOutputPath] = useState<string>('');
@@ -900,7 +972,10 @@ export const VideoExportMuxView = ({
                   key={mode.id}
                   type="button"
                   data-testid={`dubbing-mux-mix-${mode.id}`}
-                  onClick={() => setAudioMixMode(mode.id)}
+                  onClick={() => {
+                    setAudioMixMode(mode.id);
+                    persistExportPatch({ dub_export_audio_mix_mode: mode.id }, true);
+                  }}
                   disabled={isExporting}
                   className={`px-2 py-1.5 rounded border text-[11px] text-center cursor-pointer transition-colors ${
                     audioMixMode === mode.id
@@ -952,7 +1027,11 @@ export const VideoExportMuxView = ({
                     max={200}
                     step={5}
                     value={Math.round(originalAudioVolume * 100)}
-                    onChange={(e) => setOriginalAudioVolume(Number(e.target.value) / 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      setOriginalAudioVolume(v);
+                      persistExportPatch({ dub_export_original_volume: v });
+                    }}
                     className="w-full accent-[var(--accent)]"
                   />
                 </div>
@@ -975,7 +1054,11 @@ export const VideoExportMuxView = ({
                       max={100}
                       step={5}
                       value={duckAttenuationPercent}
-                      onChange={(e) => setDuckAttenuationPercent(Number(e.target.value))}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setDuckAttenuationPercent(v);
+                        persistExportPatch({ dub_export_duck_attenuation_pct: v });
+                      }}
                       className="w-full accent-[var(--accent)]"
                     />
                   </div>
@@ -991,7 +1074,10 @@ export const VideoExportMuxView = ({
                       <button
                         type="button"
                         data-testid="dubbing-mux-surround-preserve-btn"
-                        onClick={() => setPreserveSurroundChannels(true)}
+                        onClick={() => {
+                          setPreserveSurroundChannels(true);
+                          persistExportPatch({ dub_export_preserve_surround: true }, true);
+                        }}
                         disabled={isExporting}
                         className={`px-2 py-0.5 text-[10.5px] cursor-pointer ${
                           preserveSurroundChannels
@@ -1006,7 +1092,10 @@ export const VideoExportMuxView = ({
                       <button
                         type="button"
                         data-testid="dubbing-mux-surround-stereo-btn"
-                        onClick={() => setPreserveSurroundChannels(false)}
+                        onClick={() => {
+                          setPreserveSurroundChannels(false);
+                          persistExportPatch({ dub_export_preserve_surround: false }, true);
+                        }}
                         disabled={isExporting}
                         className={`px-2 py-0.5 text-[10.5px] cursor-pointer ${
                           !preserveSurroundChannels
@@ -1077,7 +1166,11 @@ export const VideoExportMuxView = ({
                   <input
                     type="checkbox"
                     checked={smartPlacement}
-                    onChange={(e) => setSmartPlacement(e.target.checked)}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      setSmartPlacement(v);
+                      persistExportPatch({ dub_export_smart_placement: v }, true);
+                    }}
                     className="accent-[var(--accent)]"
                   />
                   <span>{t('subtitles.dubbingSmartPlacement')}</span>
@@ -1092,15 +1185,24 @@ export const VideoExportMuxView = ({
                     disabled={unlimitedSpeedup}
                     value={maxSpeedup}
                     onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setMaxSpeedup(Number.isFinite(v) && v >= 1 ? v : 1);
+                      const raw = Number(e.target.value);
+                      const v = Number.isFinite(raw) && raw >= 1 ? raw : 1;
+                      setMaxSpeedup(v);
+                      persistExportPatch({ dub_export_max_speedup: v });
                     }}
                     className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px] disabled:opacity-45"
                   />
                   <span className="text-[10px] text-[var(--fg-dim)] font-mono">×</span>
                   <button
                     type="button"
-                    onClick={() => setUnlimitedSpeedup((prev) => !prev)}
+                    onClick={() => {
+                      const nextUnlimited = !unlimitedSpeedup;
+                      setUnlimitedSpeedup(nextUnlimited);
+                      persistExportPatch(
+                        { dub_export_max_speedup: nextUnlimited ? null : Math.max(1, maxSpeedup) },
+                        true
+                      );
+                    }}
                     title={t('subtitles.dubbingMaxSpeedUnlimitedTooltip')}
                     className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer font-mono ${
                       unlimitedSpeedup
@@ -1116,7 +1218,11 @@ export const VideoExportMuxView = ({
                   <input
                     type="checkbox"
                     checked={allowTailOverlap}
-                    onChange={(e) => setAllowTailOverlap(e.target.checked)}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      setAllowTailOverlap(v);
+                      persistExportPatch({ dub_export_allow_tail_overlap: v }, true);
+                    }}
                     className="accent-[var(--accent)]"
                   />
                   <span>{t('subtitles.dubbingAllowTailOverlap')}</span>
@@ -1127,7 +1233,11 @@ export const VideoExportMuxView = ({
                   <input
                     type="checkbox"
                     checked={normalizeLoudness}
-                    onChange={(e) => setNormalizeLoudness(e.target.checked)}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      setNormalizeLoudness(v);
+                      persistExportPatch({ dub_export_normalize_loudness: v }, true);
+                    }}
                     className="accent-[var(--accent)]"
                   />
                   <span>{t('subtitles.dubbingTargetLufsLabel')}</span>
@@ -1143,7 +1253,11 @@ export const VideoExportMuxView = ({
                     step={1}
                     disabled={!normalizeLoudness}
                     value={targetLufs}
-                    onChange={(e) => setTargetLufs(Number(e.target.value) || -16)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) || -16;
+                      setTargetLufs(v);
+                      persistExportPatch({ dub_export_target_lufs: v });
+                    }}
                     className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
                   />
                   <span className="text-[10px] text-[var(--fg-dim)] font-mono">LUFS</span>
@@ -1153,7 +1267,11 @@ export const VideoExportMuxView = ({
                   <input
                     type="checkbox"
                     checked={normalizePerClip}
-                    onChange={(e) => setNormalizePerClip(e.target.checked)}
+                    onChange={(e) => {
+                      const v = e.target.checked;
+                      setNormalizePerClip(v);
+                      persistExportPatch({ dub_export_normalize_per_clip: v }, true);
+                    }}
                     className="accent-[var(--accent)]"
                   />
                   <span>{t('subtitles.dubbingNormalizePerClip')}</span>
@@ -1166,7 +1284,11 @@ export const VideoExportMuxView = ({
                     min={0}
                     max={100}
                     value={clipFadeMs}
-                    onChange={(e) => setClipFadeMs(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(e) => {
+                      const v = Math.max(0, Number(e.target.value) || 0);
+                      setClipFadeMs(v);
+                      persistExportPatch({ dub_export_clip_fade_ms: v });
+                    }}
                     className="form-input w-14 text-center font-mono !py-0.5 !px-1 text-[11px]"
                   />
                   <span className="text-[10px] text-[var(--fg-dim)] font-mono">ms</span>
@@ -1269,6 +1391,17 @@ export const VideoExportMuxView = ({
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="dubbing-mux-reset-defaults-btn"
+            onClick={handleResetExportDefaults}
+            disabled={isExporting}
+            title={t('subtitles.dubbingExportRestoreDefaultsTooltip')}
+            className="btn-secondary !py-1.5 !px-2.5 text-xs inline-flex items-center gap-1 disabled:opacity-45"
+          >
+            <RotateCcw size={12} />
+            <span>{t('subtitles.dubbingExportRestoreDefaultsBtn')}</span>
+          </button>
           <button
             type="button"
             onClick={onBack}

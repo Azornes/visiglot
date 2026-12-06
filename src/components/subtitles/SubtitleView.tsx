@@ -16,6 +16,7 @@ import type {
 import { api } from '../../api/tauri';
 import { open } from '@tauri-apps/plugin-dialog';
 import { logger } from '../../services/logger';
+import { resolveDubExportDefaults } from '../../utils/settings';
 import { SubtitleTableView } from './SubtitleTableView';
 import { SubtitleHeaderToolbar } from './SubtitleHeaderToolbar';
 import { shouldShowOriginalSubtitleColumn } from './subtitleTableLayout';
@@ -221,17 +222,7 @@ export const SubtitleView = memo(({
     clipFadeMs: number;
     maxSpeedup: number | null;
     allowTailOverlap?: boolean;
-  }>({
-    audioMixMode: 'duck',
-    originalAudioVolume: 0.75,
-    smartPlacement: true,
-    normalizeLoudness: true,
-    targetLufs: -16,
-    normalizePerClip: true,
-    clipFadeMs: 15,
-    maxSpeedup: 1.35,
-    allowTailOverlap: true,
-  });
+  }>(resolveDubExportDefaults(settings.subtitles));
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
 
@@ -1528,6 +1519,8 @@ export const SubtitleView = memo(({
           <VideoExportMuxView
             onBack={handleVideoExportBack}
             project={project}
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
             dubbedCount={dubbedCount}
             initialOptions={videoExportInitialOptsRef.current}
             isExporting={dubbing.isExporting === 'video'}
@@ -1787,6 +1780,7 @@ export const SubtitleView = memo(({
               <DubbingStudioPanel
               project={project}
               settings={settings}
+              onUpdateSettings={onUpdateSettings}
               selectedIndices={selectedIndices}
               isDubbing={dubbing.isDubbing}
               isPaused={dubbing.isPaused}

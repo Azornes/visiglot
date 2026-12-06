@@ -186,6 +186,30 @@ fn default_one_u32() -> u32 {
     1
 }
 
+fn default_dub_export_max_speedup() -> Option<f32> {
+    Some(1.35)
+}
+
+fn default_dub_export_target_lufs() -> f32 {
+    -16.0
+}
+
+fn default_dub_export_clip_fade_ms() -> u32 {
+    15
+}
+
+fn default_dub_export_audio_mix_mode() -> String {
+    "duck".to_string()
+}
+
+fn default_dub_export_original_volume() -> f32 {
+    0.75
+}
+
+fn default_dub_export_duck_attenuation_pct() -> f32 {
+    75.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubtitleSettings {
     pub default_chunk_size: usize,
@@ -201,6 +225,28 @@ pub struct SubtitleSettings {
     pub smart_cleanup_enabled: bool,
     #[serde(default)]
     pub learned_cleanup_rules: Vec<SubtitleCleanupRule>,
+    #[serde(default = "default_true")]
+    pub dub_export_smart_placement: bool,
+    #[serde(default = "default_true")]
+    pub dub_export_allow_tail_overlap: bool,
+    #[serde(default = "default_dub_export_max_speedup")]
+    pub dub_export_max_speedup: Option<f32>,
+    #[serde(default = "default_true")]
+    pub dub_export_normalize_loudness: bool,
+    #[serde(default = "default_dub_export_target_lufs")]
+    pub dub_export_target_lufs: f32,
+    #[serde(default = "default_true")]
+    pub dub_export_normalize_per_clip: bool,
+    #[serde(default = "default_dub_export_clip_fade_ms")]
+    pub dub_export_clip_fade_ms: u32,
+    #[serde(default = "default_dub_export_audio_mix_mode")]
+    pub dub_export_audio_mix_mode: String,
+    #[serde(default = "default_dub_export_original_volume")]
+    pub dub_export_original_volume: f32,
+    #[serde(default = "default_dub_export_duck_attenuation_pct")]
+    pub dub_export_duck_attenuation_pct: f32,
+    #[serde(default = "default_true")]
+    pub dub_export_preserve_surround: bool,
 }
 
 impl Default for SubtitleSettings {
@@ -217,6 +263,17 @@ impl Default for SubtitleSettings {
             line_char_limit: 35,
             smart_cleanup_enabled: true,
             learned_cleanup_rules: Vec::new(),
+            dub_export_smart_placement: true,
+            dub_export_allow_tail_overlap: true,
+            dub_export_max_speedup: default_dub_export_max_speedup(),
+            dub_export_normalize_loudness: true,
+            dub_export_target_lufs: default_dub_export_target_lufs(),
+            dub_export_normalize_per_clip: true,
+            dub_export_clip_fade_ms: default_dub_export_clip_fade_ms(),
+            dub_export_audio_mix_mode: default_dub_export_audio_mix_mode(),
+            dub_export_original_volume: default_dub_export_original_volume(),
+            dub_export_duck_attenuation_pct: default_dub_export_duck_attenuation_pct(),
+            dub_export_preserve_surround: true,
         }
     }
 }
@@ -895,5 +952,47 @@ impl Default for TtsSettings {
             defer_postprocess: true,
             remote_generation_concurrency: default_remote_generation_concurrency(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SubtitleSettings;
+
+    #[test]
+    fn subtitle_settings_deserializes_dub_export_defaults_and_null_speedup() {
+        let legacy_json = r#"{
+            "default_chunk_size": 50,
+            "auto_save_interval_mins": 5,
+            "prompt_profile": "general",
+            "custom_prompt": "",
+            "merge_dual_subs": false,
+            "secondary_on_top": false,
+            "secondary_scale": 80,
+            "secondary_alpha": 50,
+            "line_char_limit": 35
+        }"#;
+        let legacy: SubtitleSettings = serde_json::from_str(legacy_json).unwrap();
+        assert!(legacy.dub_export_smart_placement);
+        assert!(legacy.dub_export_allow_tail_overlap);
+        assert_eq!(legacy.dub_export_max_speedup, Some(1.35));
+        assert_eq!(legacy.dub_export_audio_mix_mode, "duck");
+
+        let unlimited_json = r#"{
+            "default_chunk_size": 50,
+            "auto_save_interval_mins": 5,
+            "prompt_profile": "general",
+            "custom_prompt": "",
+            "merge_dual_subs": false,
+            "secondary_on_top": false,
+            "secondary_scale": 80,
+            "secondary_alpha": 50,
+            "line_char_limit": 35,
+            "dub_export_max_speedup": null,
+            "dub_export_duck_attenuation_pct": 90.0
+        }"#;
+        let unlimited: SubtitleSettings = serde_json::from_str(unlimited_json).unwrap();
+        assert_eq!(unlimited.dub_export_max_speedup, None);
+        assert!((unlimited.dub_export_duck_attenuation_pct - 90.0).abs() < f32::EPSILON);
     }
 }

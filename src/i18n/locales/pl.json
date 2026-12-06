@@ -950,6 +950,8 @@
     "dubbingMixModeLabel": "Ścieżka oryginalna",
     "dubbingExportAudioBtn": "Eksport Audio",
     "dubbingExportVideoBtn": "Eksport Wideo",
+    "dubbingExportRestoreDefaultsBtn": "Przywróć domyślne",
+    "dubbingExportRestoreDefaultsTooltip": "Przywraca wszystkie opcje eksportu i miksu dubbingu do zalecanych wartości domyślnych",
     "dubbingMuxModalTitle": "Eksporter Wideo i Ścieżek (Muxer)",
     "dubbingMuxModalSubtitle": "Przeciągnij wideo i gotowe audio dubbingu (lub wyrenderuj z projektu), wybierz ścieżki oraz ustaw wyciszanie głównego dźwięku.",
     "dubbingMuxVideoCopyHint": "Obraz wideo jest kopiowany 1:1 bez ponownego kodowania (-c:v copy).",

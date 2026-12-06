@@ -1,4 +1,11 @@
-import type { AppSettings, LlmProviderProfile, LlmSettings, OcrSettings, TtsSettings } from '../types';
+import type {
+  AppSettings,
+  LlmProviderProfile,
+  LlmSettings,
+  OcrSettings,
+  SubtitleSettings,
+  TtsSettings,
+} from '../types';
 import { canonicalizeOcrId } from './engineCategories.ts';
 
 export const DEFAULT_LLM_SETTINGS: Readonly<LlmSettings> = {
@@ -131,6 +138,72 @@ export interface DefaultAppSettingsOverrides {
  * Creates a fresh default AppSettings object as the single frontend baseline
  * before backend settings finish loading or when running in browser polyfill mode.
  */
+export const DEFAULT_DUB_EXPORT_SETTINGS = {
+  dub_export_smart_placement: true,
+  dub_export_allow_tail_overlap: true,
+  dub_export_max_speedup: 1.35 as number | null,
+  dub_export_normalize_loudness: true,
+  dub_export_target_lufs: -16,
+  dub_export_normalize_per_clip: true,
+  dub_export_clip_fade_ms: 15,
+  dub_export_audio_mix_mode: 'duck' as 'duck' | 'mix' | 'replace',
+  dub_export_original_volume: 0.75,
+  dub_export_duck_attenuation_pct: 75,
+  dub_export_preserve_surround: true,
+};
+
+export function resolveDubExportDefaults(subtitles?: Partial<SubtitleSettings>) {
+  const mixRaw = subtitles?.dub_export_audio_mix_mode;
+  const audioMixMode: 'duck' | 'mix' | 'replace' =
+    mixRaw === 'mix' || mixRaw === 'replace' ? mixRaw : 'duck';
+  const maxSpeedupRaw = subtitles?.dub_export_max_speedup;
+  const maxSpeedup =
+    maxSpeedupRaw === null
+      ? null
+      : typeof maxSpeedupRaw === 'number' && Number.isFinite(maxSpeedupRaw) && maxSpeedupRaw >= 1
+        ? maxSpeedupRaw
+        : DEFAULT_DUB_EXPORT_SETTINGS.dub_export_max_speedup;
+
+  return {
+    smartPlacement:
+      subtitles?.dub_export_smart_placement ?? DEFAULT_DUB_EXPORT_SETTINGS.dub_export_smart_placement,
+    allowTailOverlap:
+      subtitles?.dub_export_allow_tail_overlap ??
+      DEFAULT_DUB_EXPORT_SETTINGS.dub_export_allow_tail_overlap,
+    maxSpeedup,
+    normalizeLoudness:
+      subtitles?.dub_export_normalize_loudness ??
+      DEFAULT_DUB_EXPORT_SETTINGS.dub_export_normalize_loudness,
+    targetLufs:
+      typeof subtitles?.dub_export_target_lufs === 'number' &&
+      Number.isFinite(subtitles.dub_export_target_lufs)
+        ? subtitles.dub_export_target_lufs
+        : DEFAULT_DUB_EXPORT_SETTINGS.dub_export_target_lufs,
+    normalizePerClip:
+      subtitles?.dub_export_normalize_per_clip ??
+      DEFAULT_DUB_EXPORT_SETTINGS.dub_export_normalize_per_clip,
+    clipFadeMs:
+      typeof subtitles?.dub_export_clip_fade_ms === 'number' &&
+      Number.isFinite(subtitles.dub_export_clip_fade_ms)
+        ? Math.max(0, subtitles.dub_export_clip_fade_ms)
+        : DEFAULT_DUB_EXPORT_SETTINGS.dub_export_clip_fade_ms,
+    audioMixMode,
+    originalAudioVolume:
+      typeof subtitles?.dub_export_original_volume === 'number' &&
+      Number.isFinite(subtitles.dub_export_original_volume)
+        ? Math.max(0, Math.min(2, subtitles.dub_export_original_volume))
+        : DEFAULT_DUB_EXPORT_SETTINGS.dub_export_original_volume,
+    duckAttenuationPercent:
+      typeof subtitles?.dub_export_duck_attenuation_pct === 'number' &&
+      Number.isFinite(subtitles.dub_export_duck_attenuation_pct)
+        ? Math.max(0, Math.min(100, subtitles.dub_export_duck_attenuation_pct))
+        : DEFAULT_DUB_EXPORT_SETTINGS.dub_export_duck_attenuation_pct,
+    preserveSurroundChannels:
+      subtitles?.dub_export_preserve_surround ??
+      DEFAULT_DUB_EXPORT_SETTINGS.dub_export_preserve_surround,
+  };
+}
+
 export function createDefaultAppSettings(
   overrides: DefaultAppSettingsOverrides = {}
 ): AppSettings {
@@ -204,6 +277,7 @@ export function createDefaultAppSettings(
       line_char_limit: 35,
       smart_cleanup_enabled: true,
       learned_cleanup_rules: [],
+      ...DEFAULT_DUB_EXPORT_SETTINGS,
       ...overrides.subtitles,
     },
     speech: {
