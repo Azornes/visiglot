@@ -8,6 +8,7 @@ import {
   computeDubbingProgressStats,
   computeTimelineTrackLayout,
   createBoundedAsyncTaskQueue,
+  estimateSubtitleTextWeight,
   formatCompactDuration,
   recordAudioTake,
   resolveEntrySpeakerName,
@@ -223,4 +224,36 @@ test('formatCompactDuration and computeDubbingProgressStats estimate ETA accurat
     nowMs: 1_330_000,
   });
   assert.equal(done.remainingMs, 0);
+
+  // Text-weight & regression awareness: short completed lines vs longer remaining lines
+  const shortWeight = estimateSubtitleTextWeight('Tak.');
+  const longWeight = estimateSubtitleTextWeight(
+    'To jest znacznie dłuższe zdanie z wieloma słowami do wygenerowania.'
+  );
+  assert.ok(longWeight.units > shortWeight.units * 4);
+
+  const weighted = computeDubbingProgressStats({
+    completed: 6,
+    total: 12,
+    activeElapsedMs: 9_000,
+    emaMsPerItem: 1_500,
+    nowMs: 100_000,
+    completedUnits: 60,
+    remainingUnits: 600,
+    completedWords: 18,
+    remainingWords: 90,
+    concurrency: 1,
+    samples: [
+      { units: 10, durationMs: 1300 },
+      { units: 20, durationMs: 1600 },
+      { units: 12, durationMs: 1360 },
+      { units: 40, durationMs: 2200 },
+      { units: 15, durationMs: 1450 },
+      { units: 30, durationMs: 1900 },
+    ],
+  });
+  // Longer remaining text must estimate much more than naive 6 * 1500ms = 9000ms
+  assert.ok((weighted.remainingMs ?? 0) > 15_000);
+  assert.equal(weighted.avgWordsPerSec, 2.0);
+  assert.equal(weighted.remainingWords, 90);
 });

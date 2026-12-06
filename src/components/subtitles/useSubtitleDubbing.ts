@@ -7,9 +7,11 @@ import { soundEffects } from '../../shared-ui';
 import {
   computeDubbingProgressStats,
   createBoundedAsyncTaskQueue,
+  estimateSubtitleTextWeight,
   recordAudioTake,
   restoreAudioTake,
   type DubbingProgressStats,
+  type DubbingTimingSample,
 } from '../../services/dubbingQueue';
 import {
   collectBatchAudioGroups,
@@ -88,6 +90,12 @@ export function useSubtitleDubbing({
     emaMsPerItem: number | null;
     completed: number;
     total: number;
+    completedUnits: number;
+    totalUnits: number;
+    completedWords: number;
+    totalWords: number;
+    concurrency: number;
+    samples: DubbingTimingSample[];
   } | null>(null);
 
   const refreshDubStatsSnapshot = useCallback((nowMs: number = Date.now()) => {
@@ -106,6 +114,12 @@ export function useSubtitleDubbing({
         activeElapsedMs,
         emaMsPerItem: timing.emaMsPerItem,
         nowMs,
+        completedUnits: timing.completedUnits,
+        remainingUnits: Math.max(0, timing.totalUnits - timing.completedUnits),
+        completedWords: timing.completedWords,
+        remainingWords: Math.max(0, timing.totalWords - timing.completedWords),
+        samples: timing.samples,
+        concurrency: timing.concurrency,
       })
     );
   }, []);
@@ -388,6 +402,18 @@ export function useSubtitleDubbing({
       }
 
       const total = candidates.length;
+      const entryByIndex = new Map(workingEntries.map((e) => [e.index, e]));
+      const rowWeights = new Map<number, { units: number; words: number }>();
+      let totalUnits = 0;
+      let totalWords = 0;
+      for (const idx of candidates) {
+        const entry = entryByIndex.get(idx);
+        const w = estimateSubtitleTextWeight(entry ? getActiveDubbingText(entry) : '');
+        rowWeights.set(idx, { units: w.units, words: w.words });
+        totalUnits += w.units;
+        totalWords += w.words;
+      }
+
       const nowStart = Date.now();
       runTimingRef.current = {
         startedAtMs: nowStart,
@@ -397,6 +423,12 @@ export function useSubtitleDubbing({
         emaMsPerItem: null,
         completed: 0,
         total,
+        completedUnits: 0,
+        totalUnits,
+        completedWords: 0,
+        totalWords,
+        concurrency,
+        samples: [],
       };
       setDubStats(
         computeDubbingProgressStats({
@@ -405,6 +437,11 @@ export function useSubtitleDubbing({
           activeElapsedMs: 0,
           emaMsPerItem: null,
           nowMs: nowStart,
+          completedUnits: 0,
+          remainingUnits: totalUnits,
+          completedWords: 0,
+          remainingWords: totalWords,
+          concurrency,
         })
       );
 
@@ -476,6 +513,7 @@ export function useSubtitleDubbing({
               const currentEntry = workingEntries.find((e) => e.index === rowIdx);
               if (!currentEntry) return;
 
+              const itemStartMs = Date.now();
               try {
                 const updatedEntry = await api.generateDubbingAudio(
                   currentEntry,
@@ -524,6 +562,16 @@ export function useSubtitleDubbing({
                 const timing = runTimingRef.current;
                 if (timing) {
                   const rawItemMs = Math.max(200, nowMs - timing.lastItemAtMs);
+                  const singleItemMs = Math.max(150, nowMs - itemStartMs);
+                  const w = rowWeights.get(rowIdx);
+                  if (w) {
+                    timing.completedUnits += w.units;
+                    timing.completedWords += w.words;
+                    timing.samples.push({ units: w.units, durationMs: singleItemMs });
+                    if (timing.samples.length > 60) {
+                      timing.samples.shift();
+                    }
+                  }
                   timing.lastItemAtMs = nowMs;
                   timing.completed = doneSet.size;
                   timing.emaMsPerItem =
