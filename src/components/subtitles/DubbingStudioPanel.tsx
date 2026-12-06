@@ -51,8 +51,10 @@ import {
   applyBulkSpeakerMapping,
   collectDubbingSpeakers,
   computeTimelineTrackLayout,
+  formatCompactDuration,
   getDubbingRowKey,
   summarizeDubbingAudioQa,
+  type DubbingProgressStats,
 } from '../../services/dubbingQueue';
 import { collectBatchAudioGroups } from '../../services/batchAlignment';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
@@ -70,6 +72,7 @@ export interface DubbingStudioPanelProps {
   isDubbing: boolean;
   isPaused: boolean;
   dubProgressPct: number;
+  dubStats?: DubbingProgressStats | null;
   phaseEvent: TtsGenerationPhaseEvent | null;
   takeHistory: Record<string, AudioTakeEntry[]>;
   assetReport: DubbingProjectAssetReport | null;
@@ -227,6 +230,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   isDubbing,
   isPaused,
   dubProgressPct,
+  dubStats = null,
   phaseEvent,
   takeHistory,
   assetReport,
@@ -849,16 +853,75 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
       )}
 
       {(isDubbing || phaseEvent) && (
-        <div className="flex flex-col gap-1 bg-[var(--panel)] border border-[var(--border)] rounded-md p-2">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-medium text-[var(--fg-heading)] flex items-center gap-1.5">
-              <Activity size={12} className="text-[var(--c-processing)]" />
-              <span>{phaseEvent?.message || t('subtitles.dubbingInProgress')}</span>
+        <div className="flex flex-col gap-1.5 bg-[var(--panel)] border border-[var(--border)] rounded-md p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-medium text-[var(--fg-heading)] flex items-center gap-1.5 min-w-0">
+              {isPaused ? (
+                <Pause size={12} className="text-[var(--c-awaiting_permission)] shrink-0" />
+              ) : (
+                <Activity
+                  size={12}
+                  className={`text-[var(--c-processing)] shrink-0 ${isDubbing ? 'animate-pulse' : ''}`}
+                />
+              )}
+              <span className="truncate">
+                {isPaused
+                  ? t('subtitles.dubbingPausedLabel')
+                  : phaseEvent?.message || t('subtitles.dubbingInProgress')}
+              </span>
             </span>
-            <span className="font-mono text-[var(--fg-dim)]">
-              {phaseEvent?.row !== undefined && phaseEvent?.row !== null ? `#${phaseEvent.row} ` : ''}
-              {Math.round(dubProgressPct)}%
-            </span>
+
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--fg-dim)] shrink-0">
+              {dubStats && dubStats.total > 0 && (
+                <span>
+                  <strong className="text-[var(--fg-heading)]">
+                    {dubStats.completed}/{dubStats.total}
+                  </strong>
+                </span>
+              )}
+              {dubStats && (
+                <span>
+                  {t('subtitles.dubbingEtaElapsed', {
+                    time: formatCompactDuration(dubStats.elapsedMs),
+                  })}
+                </span>
+              )}
+              {isDubbing && dubStats && (
+                dubStats.remainingMs !== null ? (
+                  <>
+                    <span className="text-[var(--fg)] font-semibold">
+                      {t('subtitles.dubbingEtaRemaining', {
+                        time: formatCompactDuration(dubStats.remainingMs),
+                      })}
+                    </span>
+                    {dubStats.estimatedFinishAtMs !== null && (
+                      <span className="inline-flex items-center gap-1 text-[var(--accent)] font-semibold">
+                        <Clock size={11} />
+                        <span>
+                          {t('subtitles.dubbingEtaFinish', {
+                            time: new Date(dubStats.estimatedFinishAtMs).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }),
+                          })}
+                        </span>
+                      </span>
+                    )}
+                    {dubStats.avgSecPerItem !== null && (
+                      <span className="opacity-80">
+                        ({t('subtitles.dubbingEtaRate', { sec: dubStats.avgSecPerItem.toFixed(1) })})
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span>{t('subtitles.dubbingEtaCalculating')}</span>
+                )
+              )}
+              <span className="text-[var(--fg-heading)] font-semibold">
+                {phaseEvent?.row !== undefined && phaseEvent?.row !== null ? `#${phaseEvent.row} ` : ''}
+                {Math.round(dubProgressPct)}%
+              </span>
+            </div>
           </div>
           <ProgressBar percent={dubProgressPct} variant="bar" />
         </div>
