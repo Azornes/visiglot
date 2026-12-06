@@ -242,14 +242,14 @@ export const SubtitleHeaderToolbar: React.FC<SubtitleHeaderToolbarProps> = memo(
                 disabled={!project}
                 onClick={onToggleDubbingPanel}
                 aria-pressed={showDubbingPanel}
-                className={`px-2.5 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 font-medium ${
+                className={`px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 ${
                   showDubbingPanel
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg,white)] shadow-xs'
-                    : 'bg-[var(--accent)]/12 text-[var(--accent)] hover:bg-[var(--accent)]/20'
+                    ? 'bg-[var(--bg-card)] text-[var(--fg-heading)] shadow-xs font-medium'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
                 }`}
                 title={t('subtitles.dubbingToggleTooltip')}
               >
-                <Mic size={13} />
+                <Mic size={13} className={showDubbingPanel ? 'text-[var(--accent)]' : ''} />
                 <span>{t('subtitles.dubbingBtn', { count: dubbedCount })}</span>
               </button>
             )}
