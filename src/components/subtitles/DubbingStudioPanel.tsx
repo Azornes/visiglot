@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useState, useTransition } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   Activity,
@@ -287,7 +287,6 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'timeline' | 'row' | 'speakers' | 'export' | null>(null);
-  const [, startSubTabTransition] = useTransition();
   const [openMenu, setOpenMenu] = useState<'rows' | 'qa' | 'project' | null>(null);
 
   useEffect(() => {
@@ -299,9 +298,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
 
   const toggleSubTab = (tab: 'timeline' | 'row' | 'speakers' | 'export') => {
     setOpenMenu(null);
-    startSubTabTransition(() => {
-      setActiveSubTab((prev) => (prev === tab ? null : tab));
-    });
+    setActiveSubTab((prev) => (prev === tab ? null : tab));
   };
 
   const dubbedCount = useMemo(
