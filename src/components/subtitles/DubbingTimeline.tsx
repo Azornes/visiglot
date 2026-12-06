@@ -74,7 +74,7 @@ function getStatusColorVar(status: TimelineStatusKind): string {
   }
 }
 
-export const DubbingTimeline: React.FC<DubbingTimelineProps> = ({
+export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
   entries,
   timeline,
   audioQa,
@@ -567,7 +567,46 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = ({
   const pixelsPerSec = trackWidthPx / Math.max(0.1, viewSpanSec);
 
   const renderTrackBlocks = (blocksToRender: readonly TimelineRichBlock[], compact: boolean) => {
-    return blocksToRender.map((rawBlock) => {
+    let sampledBlocks = blocksToRender;
+    if (blocksToRender.length > 260 && trackWidthPx > 0) {
+      // Sub-pixel LOD culling: collapse dense blocks into ~3px visual buckets when zoomed out
+      const bucketBest = new Map<number, { block: TimelineRichBlock; priority: number }>();
+      const alwaysKeep: TimelineRichBlock[] = [];
+      for (const block of blocksToRender) {
+        const isPriority =
+          playingRowIndex === block.index ||
+          selectedSet.has(block.index) ||
+          hoveredIndex === block.index;
+        if (isPriority) {
+          alwaysKeep.push(block);
+          continue;
+        }
+        const leftPx = ((block.startSec - viewStartSec) / viewSpanSec) * trackWidthPx;
+        const bucket = Math.floor(leftPx / 3);
+        const priority =
+          block.status === 'error' || block.qaIssueCount > 0
+            ? 3
+            : block.status === 'warning'
+              ? 2
+              : block.hasAudio
+                ? 1
+                : 0;
+        const existing = bucketBest.get(bucket);
+        if (!existing || priority > existing.priority) {
+          bucketBest.set(bucket, { block, priority });
+        }
+      }
+      const combined = [...bucketBest.values()].map((entry) => entry.block);
+      for (const block of alwaysKeep) {
+        if (!combined.some((b) => b.index === block.index)) {
+          combined.push(block);
+        }
+      }
+      combined.sort((a, b) => a.startSec - b.startSec);
+      sampledBlocks = combined;
+    }
+
+    return sampledBlocks.map((rawBlock) => {
       const isTrimmingThis = trimDrag?.index === rawBlock.index;
       const startSec = isTrimmingThis ? trimDrag.startSec : rawBlock.startSec;
       const endSec = isTrimmingThis ? trimDrag.endSec : rawBlock.endSec;
@@ -1042,4 +1081,4 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = ({
       </div>
     </div>
   );
-};
+});

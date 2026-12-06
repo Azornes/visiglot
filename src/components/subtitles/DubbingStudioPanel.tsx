@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState, useTransition } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   Activity,
@@ -220,7 +220,7 @@ const RowReferenceAudioInput: React.FC<RowReferenceAudioInputProps> = ({
   );
 };
 
-export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
+export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   project,
   settings,
   selectedIndices,
@@ -287,6 +287,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'timeline' | 'row' | 'speakers' | 'export' | null>(null);
+  const [, startSubTabTransition] = useTransition();
   const [openMenu, setOpenMenu] = useState<'rows' | 'qa' | 'project' | null>(null);
 
   useEffect(() => {
@@ -298,8 +299,15 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
 
   const toggleSubTab = (tab: 'timeline' | 'row' | 'speakers' | 'export') => {
     setOpenMenu(null);
-    setActiveSubTab((prev) => (prev === tab ? null : tab));
+    startSubTabTransition(() => {
+      setActiveSubTab((prev) => (prev === tab ? null : tab));
+    });
   };
+
+  const dubbedCount = useMemo(
+    () => project.entries.reduce((acc, e) => (e.audio_file?.trim() ? acc + 1 : acc), 0),
+    [project.entries]
+  );
 
   const batchGroups = useMemo(() => collectBatchAudioGroups(project.entries), [project.entries]);
   const failedCount = useMemo(
@@ -309,8 +317,11 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
     [project.entries]
   );
 
-  // Speaker -> Voice/Profile Mapping
-  const speakers = useMemo(() => collectDubbingSpeakers(project.entries), [project.entries]);
+  // Speaker -> Voice/Profile Mapping (computed lazily when speakers tab is open)
+  const speakers = useMemo(
+    () => (activeSubTab === 'speakers' ? collectDubbingSpeakers(project.entries) : []),
+    [activeSubTab, project.entries]
+  );
   const voiceProfiles: VoiceProfile[] = useMemo(
     () => settings.tts.voice_profiles ?? [],
     [settings.tts.voice_profiles]
@@ -321,29 +332,39 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
   const [mapProfileId, setMapProfileId] = useState<string>('');
   const [mapStylePrompt, setMapStylePrompt] = useState<string>('');
 
-  const timeline = useMemo(() => computeTimelineTrackLayout(project.entries), [project.entries]);
+  const timeline = useMemo(
+    () =>
+      activeSubTab === 'timeline'
+        ? computeTimelineTrackLayout(project.entries)
+        : { blocks: [], totalDurationSec: 0, dubbedCount, overlapCount: 0, overrunCount: 0 },
+    [activeSubTab, project.entries, dubbedCount]
+  );
   const audioQa = useMemo(
-    () => summarizeDubbingAudioQa(project.entries, targetLufs),
-    [project.entries, targetLufs]
+    () =>
+      activeSubTab === 'timeline'
+        ? summarizeDubbingAudioQa(project.entries, targetLufs)
+        : summarizeDubbingAudioQa([], targetLufs),
+    [activeSubTab, project.entries, targetLufs]
   );
 
   const selectedEntry = useMemo(() => {
+    if (activeSubTab !== 'row' && !showTimingAssistant) return null;
     const idx = selectedIndices[0];
     if (idx === undefined) return project.entries[0] ?? null;
     return project.entries.find((e) => e.index === idx) ?? project.entries[0] ?? null;
-  }, [project.entries, selectedIndices]);
+  }, [activeSubTab, showTimingAssistant, project.entries, selectedIndices]);
 
   const selectedTakes = useMemo(() => {
-    if (!selectedEntry) return [];
+    if (activeSubTab !== 'row' || !selectedEntry) return [];
     const key = getDubbingRowKey(selectedEntry);
     return takeHistory[key] ?? [];
-  }, [selectedEntry, takeHistory]);
+  }, [activeSubTab, selectedEntry, takeHistory]);
 
   const selectedWordDiff = useMemo(() => {
-    if (!selectedEntry?.transcribed_text?.trim()) return null;
+    if (activeSubTab !== 'row' || !selectedEntry?.transcribed_text?.trim()) return null;
     const expected = getActiveDubbingText(selectedEntry).trim();
     return computeWordDiff(expected, selectedEntry.transcribed_text.trim());
-  }, [selectedEntry]);
+  }, [activeSubTab, selectedEntry]);
 
   const handleApplySpeakerMapping = () => {
     const profile = voiceProfiles.find((p) => p.id === mapProfileId) ?? null;
@@ -1351,4 +1372,4 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = ({
       )}
     </div>
   );
-};
+});
