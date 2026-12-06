@@ -462,3 +462,76 @@ export function summarizeDubbingAudioQa(
     rows,
   };
 }
+
+export interface DubbingProgressStats {
+  completed: number;
+  total: number;
+  elapsedMs: number;
+  remainingMs: number | null;
+  estimatedFinishAtMs: number | null;
+  avgSecPerItem: number | null;
+}
+
+/**
+ * Formats millisecond durations into compact human-readable spans (`42s`, `12m 05s`, `1h 24m`).
+ */
+export function formatCompactDuration(ms: number): string {
+  const safeSec = Math.max(0, Math.round(ms / 1000));
+  if (safeSec < 60) {
+    return `${safeSec}s`;
+  }
+  const totalMinutes = Math.floor(safeSec / 60);
+  const seconds = safeSec % 60;
+  if (totalMinutes < 60) {
+    return seconds > 0 ? `${totalMinutes}m ${String(seconds).padStart(2, '0')}s` : `${totalMinutes}m`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${hours}h`;
+}
+
+/**
+ * Computes smoothed dubbing progress ETA metrics from active (non-paused) runtime and EMA pace.
+ */
+export function computeDubbingProgressStats(params: {
+  completed: number;
+  total: number;
+  activeElapsedMs: number;
+  emaMsPerItem: number | null;
+  nowMs: number;
+}): DubbingProgressStats {
+  const total = Math.max(0, Math.floor(params.total));
+  const completed = Math.max(0, Math.min(total, Math.floor(params.completed)));
+  const elapsedMs = Math.max(0, Math.round(params.activeElapsedMs));
+  const remainingCount = Math.max(0, total - completed);
+
+  if (completed <= 0 || total <= 0) {
+    return {
+      completed,
+      total,
+      elapsedMs,
+      remainingMs: total === 0 ? 0 : null,
+      estimatedFinishAtMs: null,
+      avgSecPerItem: null,
+    };
+  }
+
+  const cumulativeAvg = elapsedMs / completed;
+  const blendedMsPerItem =
+    params.emaMsPerItem !== null && params.emaMsPerItem > 0
+      ? cumulativeAvg * 0.65 + params.emaMsPerItem * 0.35
+      : cumulativeAvg;
+
+  const avgSecPerItem = Number((blendedMsPerItem / 1000).toFixed(1));
+  const remainingMs = remainingCount === 0 ? 0 : Math.round(blendedMsPerItem * remainingCount);
+  const estimatedFinishAtMs = remainingCount === 0 ? params.nowMs : params.nowMs + remainingMs;
+
+  return {
+    completed,
+    total,
+    elapsedMs,
+    remainingMs,
+    estimatedFinishAtMs,
+    avgSecPerItem,
+  };
+}

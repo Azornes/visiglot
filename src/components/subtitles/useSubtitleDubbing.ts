@@ -5,9 +5,11 @@ import { useAudioDataUrlPreview } from '../../hooks/useTtsAudioPlayback';
 import { logger } from '../../services/logger';
 import { soundEffects } from '../../shared-ui';
 import {
+  computeDubbingProgressStats,
   createBoundedAsyncTaskQueue,
   recordAudioTake,
   restoreAudioTake,
+  type DubbingProgressStats,
 } from '../../services/dubbingQueue';
 import {
   collectBatchAudioGroups,
@@ -62,6 +64,7 @@ export function useSubtitleDubbing({
   const [isDubbing, setIsDubbing] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [dubProgressPct, setDubProgressPct] = useState(0);
+  const [dubStats, setDubStats] = useState<DubbingProgressStats | null>(null);
   const [phaseEvent, setPhaseEvent] = useState<TtsGenerationPhaseEvent | null>(null);
   const [takeHistory, setTakeHistory] = useState<Record<string, AudioTakeEntry[]>>({});
   const [assetReport, setAssetReport] = useState<DubbingProjectAssetReport | null>(null);
@@ -77,6 +80,43 @@ export function useSubtitleDubbing({
   const stopRef = useRef(false);
   const entriesRef = useRef<SubtitleEntry[]>([]);
   const pendingAutosaveDocRef = useRef<DubbingProjectDocument | null>(null);
+  const runTimingRef = useRef<{
+    startedAtMs: number;
+    pausedAccumMs: number;
+    pauseStartedAtMs: number | null;
+    lastItemAtMs: number;
+    emaMsPerItem: number | null;
+    completed: number;
+    total: number;
+  } | null>(null);
+
+  const refreshDubStatsSnapshot = useCallback((nowMs: number = Date.now()) => {
+    const timing = runTimingRef.current;
+    if (!timing) return;
+    const ongoingPauseMs =
+      timing.pauseStartedAtMs !== null ? Math.max(0, nowMs - timing.pauseStartedAtMs) : 0;
+    const activeElapsedMs = Math.max(
+      0,
+      nowMs - timing.startedAtMs - timing.pausedAccumMs - ongoingPauseMs
+    );
+    setDubStats(
+      computeDubbingProgressStats({
+        completed: timing.completed,
+        total: timing.total,
+        activeElapsedMs,
+        emaMsPerItem: timing.emaMsPerItem,
+        nowMs,
+      })
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isDubbing || isPaused) return;
+    const timer = window.setInterval(() => {
+      refreshDubStatsSnapshot();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isDubbing, isPaused, refreshDubStatsSnapshot]);
 
   useEffect(() => {
     entriesRef.current = project?.entries ?? [];
@@ -348,6 +388,26 @@ export function useSubtitleDubbing({
       }
 
       const total = candidates.length;
+      const nowStart = Date.now();
+      runTimingRef.current = {
+        startedAtMs: nowStart,
+        pausedAccumMs: 0,
+        pauseStartedAtMs: null,
+        lastItemAtMs: nowStart,
+        emaMsPerItem: null,
+        completed: 0,
+        total,
+      };
+      setDubStats(
+        computeDubbingProgressStats({
+          completed: 0,
+          total,
+          activeElapsedMs: 0,
+          emaMsPerItem: null,
+          nowMs: nowStart,
+        })
+      );
+
       const doneSet = new Set<number>();
       const deferPost = Boolean(settings.tts.defer_postprocess ?? true);
       const trimSilence = Boolean(settings.tts.trim_audio_silence);
@@ -460,6 +520,18 @@ export function useSubtitleDubbing({
                 }
               } finally {
                 doneSet.add(rowIdx);
+                const nowMs = Date.now();
+                const timing = runTimingRef.current;
+                if (timing) {
+                  const rawItemMs = Math.max(200, nowMs - timing.lastItemAtMs);
+                  timing.lastItemAtMs = nowMs;
+                  timing.completed = doneSet.size;
+                  timing.emaMsPerItem =
+                    timing.emaMsPerItem === null
+                      ? rawItemMs
+                      : timing.emaMsPerItem * 0.75 + rawItemMs * 0.25;
+                  refreshDubStatsSnapshot(nowMs);
+                }
                 setDubProgressPct(Math.round((doneSet.size / total) * 100));
               }
             })
@@ -473,6 +545,8 @@ export function useSubtitleDubbing({
         soundEffects.playSuccessChime();
         setStatusMessage(t('subtitles.dubbingCompletedStatus', { count: doneSet.size }));
       } finally {
+        refreshDubStatsSnapshot();
+        runTimingRef.current = null;
         setIsDubbing(false);
         setIsPaused(false);
         if (settings.tts.auto_release_models ?? true) {
@@ -490,6 +564,7 @@ export function useSubtitleDubbing({
       buildRequestSettings,
       commitProjectEntries,
       project,
+      refreshDubStatsSnapshot,
       runPreflightValidation,
       setStatusMessage,
       settings,
@@ -1093,6 +1168,7 @@ export function useSubtitleDubbing({
     isDubbing,
     isPaused,
     dubProgressPct,
+    dubStats,
     phaseEvent,
     takeHistory,
     assetReport,
@@ -1111,12 +1187,30 @@ export function useSubtitleDubbing({
     handleRetryDubbingIndices: (indices: number[]) => void runDubbingForIndices(indices, true),
     handleSplitBatchAudio,
     handleTogglePause: () => {
-      pauseRef.current = !pauseRef.current;
-      setIsPaused(pauseRef.current);
+      const nextPaused = !pauseRef.current;
+      pauseRef.current = nextPaused;
+      const timing = runTimingRef.current;
+      const nowMs = Date.now();
+      if (timing) {
+        if (nextPaused) {
+          timing.pauseStartedAtMs = nowMs;
+        } else if (timing.pauseStartedAtMs !== null) {
+          timing.pausedAccumMs += Math.max(0, nowMs - timing.pauseStartedAtMs);
+          timing.pauseStartedAtMs = null;
+          timing.lastItemAtMs = nowMs;
+        }
+        refreshDubStatsSnapshot(nowMs);
+      }
+      setIsPaused(nextPaused);
     },
     handleStopDubbing: () => {
       stopRef.current = true;
       pauseRef.current = false;
+      const timing = runTimingRef.current;
+      if (timing && timing.pauseStartedAtMs !== null) {
+        timing.pausedAccumMs += Math.max(0, Date.now() - timing.pauseStartedAtMs);
+        timing.pauseStartedAtMs = null;
+      }
       setIsPaused(false);
     },
     handleFitRowToSlot,

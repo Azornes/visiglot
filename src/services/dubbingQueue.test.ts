@@ -5,8 +5,10 @@ import {
   applyBulkSpeakerMapping,
   assessDubbingEntryDiagnostics,
   collectDubbingSpeakers,
+  computeDubbingProgressStats,
   computeTimelineTrackLayout,
   createBoundedAsyncTaskQueue,
+  formatCompactDuration,
   recordAudioTake,
   resolveEntrySpeakerName,
   restoreAudioTake,
@@ -183,4 +185,42 @@ test('resolveEntrySpeakerName and assessDubbingEntryDiagnostics unify speaker fa
     makeEntry({ audio_file: 'ok.mp3', audio_quality: 'critical' })
   );
   assert.equal(critical.timelineStatus, 'error');
+});
+
+test('formatCompactDuration and computeDubbingProgressStats estimate ETA accurately', () => {
+  assert.equal(formatCompactDuration(0), '0s');
+  assert.equal(formatCompactDuration(42_400), '42s');
+  assert.equal(formatCompactDuration(125_000), '2m 05s');
+  assert.equal(formatCompactDuration(5_040_000), '1h 24m');
+
+  const initial = computeDubbingProgressStats({
+    completed: 0,
+    total: 100,
+    activeElapsedMs: 2_000,
+    emaMsPerItem: null,
+    nowMs: 1_000_000,
+  });
+  assert.equal(initial.remainingMs, null);
+  assert.equal(initial.estimatedFinishAtMs, null);
+  assert.equal(initial.avgSecPerItem, null);
+
+  const mid = computeDubbingProgressStats({
+    completed: 10,
+    total: 110,
+    activeElapsedMs: 30_000,
+    emaMsPerItem: 3_000,
+    nowMs: 1_000_000,
+  });
+  assert.equal(mid.avgSecPerItem, 3.0);
+  assert.equal(mid.remainingMs, 300_000);
+  assert.equal(mid.estimatedFinishAtMs, 1_300_000);
+
+  const done = computeDubbingProgressStats({
+    completed: 110,
+    total: 110,
+    activeElapsedMs: 330_000,
+    emaMsPerItem: 3_000,
+    nowMs: 1_330_000,
+  });
+  assert.equal(done.remainingMs, 0);
 });

@@ -1716,6 +1716,7 @@ export const SubtitleView = memo(({
               isDubbing={dubbing.isDubbing}
               isPaused={dubbing.isPaused}
               dubProgressPct={dubbing.dubProgressPct}
+              dubStats={dubbing.dubStats}
               phaseEvent={dubbing.phaseEvent}
               takeHistory={dubbing.takeHistory}
               assetReport={dubbing.assetReport}
