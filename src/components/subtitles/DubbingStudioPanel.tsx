@@ -363,14 +363,26 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
     return computeWordDiff(expected, selectedEntry.transcribed_text.trim());
   }, [activeSubTab, selectedEntry]);
 
+  const [speakerAppliedCount, setSpeakerAppliedCount] = useState<number | null>(null);
+
+  const selectedSpeakerProfile = useMemo(
+    () => voiceProfiles.find((p) => p.id === mapProfileId) ?? null,
+    [voiceProfiles, mapProfileId]
+  );
+
+  const activeSpeakerInfo = useMemo(
+    () => speakers.find((sp) => sp.speaker === activeSpeaker) ?? speakers[0] ?? null,
+    [speakers, activeSpeaker]
+  );
+
   const handleApplySpeakerMapping = () => {
-    const profile = voiceProfiles.find((p) => p.id === mapProfileId) ?? null;
     const updated = applyBulkSpeakerMapping(project.entries, activeSpeaker, {
       voiceName: mapVoiceName,
-      profile,
+      profile: selectedSpeakerProfile,
       stylePrompt: mapStylePrompt,
     });
     onUpdateEntries(updated);
+    setSpeakerAppliedCount(activeSpeakerInfo?.count ?? updated.length);
   };
 
   const buildExportOpts = () => ({
@@ -890,71 +902,157 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           )}
 
           {activeSubTab === 'speakers' && (
-            <div className="bg-[var(--bg)] border border-[var(--border)] rounded-md p-2.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[var(--fg-heading)] flex items-center gap-1.5 text-[11.5px]">
+            <div className="bg-[var(--panel)] border border-[var(--border)] rounded-md p-2.5 flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--fg-heading)] inline-flex items-center gap-1.5 text-[11.5px]">
                   <Users size={13} className="text-[var(--accent)]" />
                   <span>{t('subtitles.dubbingSpeakerMappingTitle')}</span>
+                  <HelpTip text={t('subtitles.dubbingSpeakerMappingTooltip')} />
                 </span>
-                <span className="text-[10.5px] text-[var(--fg-dim)]">
+                <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] font-mono text-[var(--fg-dim)]">
                   {t('subtitles.dubbingSpeakersDetected', { count: speakers.length })}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
-                <select
-                  data-testid="dubbing-speaker-select"
-                  value={activeSpeaker}
-                  onChange={(e) => setSelectedSpeaker(e.target.value)}
-                  className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 text-[11px]">
+                {/* Kolumna 1: Mówca */}
+                <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 flex flex-col gap-1.5">
+                  <label
+                    htmlFor="dubbing-speaker-select"
+                    className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--fg-heading)]"
+                  >
+                    <span>{t('subtitles.dubbingSpeakerFieldLabel')}</span>
+                    <HelpTip text={t('subtitles.dubbingSpeakerFieldTooltip')} />
+                  </label>
+                  <select
+                    id="dubbing-speaker-select"
+                    data-testid="dubbing-speaker-select"
+                    value={activeSpeaker}
+                    onChange={(e) => {
+                      setSelectedSpeaker(e.target.value);
+                      setSpeakerAppliedCount(null);
+                    }}
+                    className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                  >
+                    {speakers.map((sp) => (
+                      <option key={sp.speaker} value={sp.speaker}>
+                        {sp.speaker} ({sp.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Kolumna 2: Zapisany profil głosu */}
+                <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 flex flex-col gap-1.5">
+                  <label
+                    htmlFor="dubbing-profile-select"
+                    className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--fg-heading)]"
+                  >
+                    <span>{t('subtitles.dubbingProfileFieldLabel')}</span>
+                    <HelpTip text={t('subtitles.dubbingProfileFieldTooltip')} />
+                  </label>
+                  <select
+                    id="dubbing-profile-select"
+                    data-testid="dubbing-profile-select"
+                    value={mapProfileId}
+                    onChange={(e) => {
+                      setMapProfileId(e.target.value);
+                      setSpeakerAppliedCount(null);
+                    }}
+                    className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                  >
+                    <option value="">{t('subtitles.dubbingNoVoiceProfileOption')}</option>
+                    {voiceProfiles.map((vp) => (
+                      <option key={vp.id} value={vp.id}>
+                        {vp.name} ({vp.voice_name})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Kolumna 3: Ręczna nazwa głosu */}
+                <div
+                  className={`bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 flex flex-col gap-1.5 ${
+                    selectedSpeakerProfile ? 'opacity-65' : ''
+                  }`}
                 >
-                  {speakers.map((sp) => (
-                    <option key={sp.speaker} value={sp.speaker}>
-                      {sp.speaker} ({sp.count})
-                    </option>
-                  ))}
-                </select>
+                  <label
+                    htmlFor="dubbing-voice-input"
+                    className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--fg-heading)]"
+                  >
+                    <span>{t('subtitles.dubbingVoiceFieldLabel')}</span>
+                    <HelpTip text={t('subtitles.dubbingVoiceFieldTooltip')} />
+                  </label>
+                  <input
+                    id="dubbing-voice-input"
+                    type="text"
+                    disabled={Boolean(selectedSpeakerProfile)}
+                    value={selectedSpeakerProfile ? selectedSpeakerProfile.voice_name : mapVoiceName}
+                    onChange={(e) => {
+                      setMapVoiceName(e.target.value);
+                      setSpeakerAppliedCount(null);
+                    }}
+                    placeholder={t('subtitles.dubbingVoicePlaceholder')}
+                    className="form-input text-[11px] px-2 py-1 disabled:cursor-not-allowed"
+                  />
+                </div>
 
-                <select
-                  data-testid="dubbing-profile-select"
-                  value={mapProfileId}
-                  onChange={(e) => setMapProfileId(e.target.value)}
-                  className="form-select text-[11px] bg-[var(--control-bg)] border border-[var(--border)] rounded px-2 py-1"
+                {/* Kolumna 4: Styl / wskazówka reżyserska */}
+                <div
+                  className={`bg-[var(--bg-card)] border border-[var(--border)] rounded-md px-2.5 py-2 flex flex-col gap-1.5 ${
+                    selectedSpeakerProfile?.style_prompt?.trim() ? 'opacity-65' : ''
+                  }`}
                 >
-                  <option value="">{t('subtitles.dubbingNoVoiceProfileOption')}</option>
-                  {voiceProfiles.map((vp) => (
-                    <option key={vp.id} value={vp.id}>
-                      {vp.name} ({vp.voice_name})
-                    </option>
-                  ))}
-                </select>
-
-                <input
-                  type="text"
-                  value={mapVoiceName}
-                  onChange={(e) => setMapVoiceName(e.target.value)}
-                  placeholder={t('subtitles.dubbingVoicePlaceholder')}
-                  className="form-input text-[11px] px-2 py-1"
-                />
-
-                <input
-                  type="text"
-                  value={mapStylePrompt}
-                  onChange={(e) => setMapStylePrompt(e.target.value)}
-                  placeholder={t('subtitles.dubbingStylePlaceholder')}
-                  className="form-input text-[11px] px-2 py-1"
-                />
+                  <label
+                    htmlFor="dubbing-style-input"
+                    className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--fg-heading)]"
+                  >
+                    <span>{t('subtitles.dubbingStyleFieldLabel')}</span>
+                    <HelpTip text={t('subtitles.dubbingStyleFieldTooltip')} />
+                  </label>
+                  <input
+                    id="dubbing-style-input"
+                    type="text"
+                    disabled={Boolean(selectedSpeakerProfile?.style_prompt?.trim())}
+                    value={
+                      selectedSpeakerProfile?.style_prompt?.trim()
+                        ? selectedSpeakerProfile.style_prompt
+                        : mapStylePrompt
+                    }
+                    onChange={(e) => {
+                      setMapStylePrompt(e.target.value);
+                      setSpeakerAppliedCount(null);
+                    }}
+                    placeholder={t('subtitles.dubbingStylePlaceholder')}
+                    className="form-input text-[11px] px-2 py-1 disabled:cursor-not-allowed"
+                  />
+                </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="dubbing-apply-speaker-mapping-btn"
-                onClick={handleApplySpeakerMapping}
-                className="btn-secondary !py-1 !px-2.5 text-[11px] self-start"
-              >
-                <CheckCircle2 size={12} className="text-[var(--c-working)]" />
-                <span>{t('subtitles.dubbingApplySpeakerMapping')}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="dubbing-apply-speaker-mapping-btn"
+                    onClick={handleApplySpeakerMapping}
+                    className="btn-secondary !py-1 !px-2.5 text-[11px]"
+                  >
+                    <CheckCircle2 size={12} className="text-[var(--c-working)]" />
+                    <span>{t('subtitles.dubbingApplySpeakerMapping')}</span>
+                  </button>
+                  {speakerAppliedCount !== null && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--c-working)]/15 text-[var(--c-working)] text-[10.5px] font-medium">
+                      <CheckCircle2 size={11} />
+                      <span>{t('subtitles.dubbingSpeakerAppliedBadge', { count: speakerAppliedCount })}</span>
+                    </span>
+                  )}
+                </div>
+                {activeSpeakerInfo && activeSpeakerInfo.assignedVoices.length > 0 && (
+                  <span className="text-[10.5px] font-mono text-[var(--fg-dim)]">
+                    {activeSpeakerInfo.speaker}: {activeSpeakerInfo.assignedVoices.join(', ')}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
