@@ -34,6 +34,7 @@ import {
   AUDIO_DUB_EXTENSIONS,
   buildExportDubbedVideoRequest,
   buildSuggestedOutputPath,
+  canStreamCopyExternalDubAudio,
   classifyDroppedMediaPath,
   formatMediaBytes,
   formatMediaDuration,
@@ -111,7 +112,7 @@ export const VideoExportMuxView = ({
 
   const [smartPlacement, setSmartPlacement] = useState<boolean>(initialOptions.smartPlacement);
   const [normalizeLoudness, setNormalizeLoudness] = useState<boolean>(
-    initialOptions.normalizeLoudness
+    dubbedCount > 0 ? initialOptions.normalizeLoudness : false
   );
   const [targetLufs, setTargetLufs] = useState<number>(initialOptions.targetLufs);
   const [normalizePerClip, setNormalizePerClip] = useState<boolean>(
@@ -174,6 +175,7 @@ export const VideoExportMuxView = ({
     if (!trimmed) return;
     setDubAudioPath(trimmed);
     setDubSourceMode('external');
+    setNormalizeLoudness(false);
     setProbeError(null);
     setIsProbingDubAudio(true);
     try {
@@ -325,6 +327,16 @@ export const VideoExportMuxView = ({
 
   const hasValidDubSource =
     dubSourceMode === 'external' ? dubAudioPath.trim().length > 0 : dubbedCount > 0;
+
+  const isDirectStreamCopy = useMemo(
+    () =>
+      dubSourceMode === 'external' &&
+      dubAudioPath.trim().length > 0 &&
+      !normalizeLoudness &&
+      (audioMixMode === 'replace' || audioStreams.length === 0) &&
+      canStreamCopyExternalDubAudio(dubAudioPath, container),
+    [audioMixMode, audioStreams.length, container, dubAudioPath, dubSourceMode, normalizeLoudness]
+  );
 
   const canExport =
     !isExporting &&
@@ -557,7 +569,10 @@ export const VideoExportMuxView = ({
                   type="button"
                   data-testid="dubbing-mux-mode-project-btn"
                   disabled={dubbedCount === 0 || isExporting}
-                  onClick={() => setDubSourceMode('project')}
+                  onClick={() => {
+                    setDubSourceMode('project');
+                    setNormalizeLoudness(initialOptions.normalizeLoudness);
+                  }}
                   className={`px-2 py-0.5 rounded text-[10.5px] border cursor-pointer disabled:opacity-40 ${
                     dubSourceMode === 'project'
                       ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-[var(--accent)] font-semibold'
@@ -573,6 +588,7 @@ export const VideoExportMuxView = ({
                   onClick={() => {
                     if (dubAudioPath) {
                       setDubSourceMode('external');
+                      setNormalizeLoudness(false);
                     } else {
                       void handlePickDubAudio();
                     }
@@ -672,7 +688,7 @@ export const VideoExportMuxView = ({
                     </span>
                   </td>
                   <td className="py-1.5 px-2 font-mono text-[11px] text-[var(--fg)]">
-                    AAC 192k •{' '}
+                    {isDirectStreamCopy ? 'Copy 1:1' : 'AAC 192k'} •{' '}
                     {dubSourceMode === 'external' && dubAudioPath
                       ? firstDubAudioStream
                         ? `${firstDubAudioStream.codecName.toUpperCase()} (${formatMediaStreamProperties(firstDubAudioStream)})`
@@ -1147,7 +1163,13 @@ export const VideoExportMuxView = ({
             </div>
           ) : (
             <div className="text-[11px] text-[var(--fg-dim)]">
-              {t('subtitles.dubbingMuxVideoCopyHint')}
+              {isDirectStreamCopy ? (
+                <span className="text-[var(--c-working)] font-medium">
+                  {t('subtitles.dubbingMuxDirectCopyHint')}
+                </span>
+              ) : (
+                t('subtitles.dubbingMuxVideoCopyHint')
+              )}
             </div>
           )}
         </div>

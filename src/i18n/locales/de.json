@@ -950,6 +950,7 @@
     "dubbingMuxModalTitle": "Video-Muxer & Synchron-Export",
     "dubbingMuxModalSubtitle": "Videostreams prüfen, Spuren auswählen, fertiges Synchron-Audio laden und Ducking konfigurieren.",
     "dubbingMuxVideoCopyHint": "Videostream wird 1:1 ohne Neukodierung kopiert (-c:v copy).",
+    "dubbingMuxDirectCopyHint": "Sofortmodus (Direct Stream Copy): Video und Synchron-Audio werden 1:1 ohne Neukodierung kopiert.",
     "dubbingMuxCancelBtn": "Abbrechen",
     "dubbingMuxBackBtn": "Zurück",
     "dubbingMuxStartBtn": "Multiplexing starten",

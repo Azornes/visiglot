@@ -971,7 +971,7 @@ pub(crate) fn build_video_mux_filter_with_options(
     };
     if effective_mix {
         return format!(
-            "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
+            "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo[dub_st];[orig][dub_st]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:attack=5:release=50:level=disabled[out]"
         );
     }
     let (threshold, ratio) = match duck_attenuation_percent {
@@ -984,7 +984,7 @@ pub(crate) fn build_video_mux_filter_with_options(
         None => (0.02_f32, 6.0_f32),
     };
     format!(
-        "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo,asplit=2[dub_sc][dub_mix];[orig][dub_sc]sidechaincompress=threshold={threshold:.4}:ratio={ratio:.2}:attack=25:release=250:makeup=1[ducked];[ducked][dub_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]"
+        "{dub_prefixed};{orig_ref}volume={vol:.3},aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo[orig];[dub]aformat=channel_layouts=stereo,asplit=2[dub_sc][dub_mix];[orig][dub_sc]sidechaincompress=threshold={threshold:.4}:ratio={ratio:.2}:attack=5:release=300:makeup=1[ducked];[ducked][dub_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.89:attack=5:release=50:level=disabled[out]"
     )
 }
 
@@ -1002,13 +1002,38 @@ fn is_graphic_subtitle_codec(codec_name: &str) -> bool {
     )
 }
 
+pub(crate) fn can_stream_copy_dub_audio(dub_audio_path: &Path, output_path: &Path) -> bool {
+    let Some(ext) = dub_audio_path.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    let lower = ext.to_ascii_lowercase();
+    if is_mp4_family_output(output_path) {
+        matches!(lower.as_str(), "aac" | "m4a" | "mp3" | "ac3" | "eac3")
+    } else {
+        matches!(
+            lower.as_str(),
+            "mp3" | "aac" | "m4a" | "opus" | "ogg" | "vorbis" | "flac" | "ac3" | "eac3" | "dts"
+        )
+    }
+}
+
 pub(crate) fn append_video_mux_stream_args(
     command: &mut std::process::Command,
     request: &ExportDubbedVideoRequest,
     probed: Option<&MediaFileProbeResult>,
 ) -> Result<(), String> {
+    append_video_mux_stream_args_with_options(command, request, probed, false)
+}
+
+pub(crate) fn append_video_mux_stream_args_with_options(
+    command: &mut std::process::Command,
+    request: &ExportDubbedVideoRequest,
+    probed: Option<&MediaFileProbeResult>,
+    stream_copy_dub_audio: bool,
+) -> Result<(), String> {
     let output_path = Path::new(&request.output_path);
     let is_mp4 = is_mp4_family_output(output_path);
+    let dub_map_arg = if stream_copy_dub_audio { "1:a:0" } else { "[out]" };
 
     let dub_lang = request
         .dub_track_language
@@ -1026,13 +1051,14 @@ pub(crate) fn append_video_mux_stream_args(
             .arg("-map")
             .arg("0:v:0")
             .arg("-map")
-            .arg("[out]")
+            .arg(dub_map_arg)
             .arg("-c:v")
-            .arg("copy")
-            .arg("-c:a")
-            .arg("aac")
-            .arg("-b:a")
-            .arg("192k");
+            .arg("copy");
+        if stream_copy_dub_audio {
+            command.arg("-c:a").arg("copy");
+        } else {
+            command.arg("-c:a").arg("aac").arg("-b:a").arg("192k");
+        }
         if let Some(lang) = dub_lang {
             command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
         }
@@ -1085,7 +1111,7 @@ pub(crate) fn append_video_mux_stream_args(
     for v in &kept_videos {
         command.arg("-map").arg(format!("0:{}", v.stream_index));
     }
-    command.arg("-map").arg("[out]");
+    command.arg("-map").arg(dub_map_arg);
     for a in &kept_audios {
         command.arg("-map").arg(format!("0:{}", a.stream_index));
     }
@@ -1097,12 +1123,16 @@ pub(crate) fn append_video_mux_stream_args(
         command.arg("-c:v").arg("copy");
     }
 
-    // Output audio stream 0 is always our dubbed/mixed [out] stream.
-    command
-        .arg("-c:a:0")
-        .arg("aac")
-        .arg("-b:a:0")
-        .arg("192k");
+    // Output audio stream 0 is always our dubbed/mixed stream.
+    if stream_copy_dub_audio {
+        command.arg("-c:a:0").arg("copy");
+    } else {
+        command
+            .arg("-c:a:0")
+            .arg("aac")
+            .arg("-b:a:0")
+            .arg("192k");
+    }
     if let Some(lang) = dub_lang {
         command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
     }
@@ -1203,8 +1233,50 @@ fn export_video_blocking(
         } else {
             None
         };
+
+        let use_pure_stream_copy = target_lufs.is_none()
+            && (!has_original_audio || request.audio_mix_mode == "replace")
+            && can_stream_copy_dub_audio(&dub_audio_path, Path::new(&request.output_path));
+
+        if use_pure_stream_copy {
+            let mut command = background_command("ffmpeg");
+            command
+                .arg("-hide_banner")
+                .arg("-loglevel")
+                .arg("error")
+                .arg("-threads")
+                .arg("0")
+                .arg("-y")
+                .arg("-i")
+                .arg(video_path)
+                .arg("-i")
+                .arg(&dub_audio_path);
+
+            append_video_mux_stream_args_with_options(
+                &mut command,
+                &request,
+                probed_video.as_ref(),
+                true,
+            )?;
+            command.arg(&request.output_path);
+
+            run_ffmpeg_with_optional_pcm_pipe_and_progress(
+                &mut command,
+                None,
+                "FFmpeg video dubbing export failed",
+                total_duration,
+                app,
+            )?;
+            emit_dub_export_progress(app, "done", 1, 1, 100);
+            return Ok(());
+        }
+
         let base_dub_filter = if let Some(lufs) = target_lufs {
-            format!("[1:a:0]asetpts=PTS-STARTPTS,loudnorm=I={lufs:.1}:TP=-1.5:LRA=11,apad[out]")
+            let linear_gain =
+                audio::parallel_export::compute_external_audio_linear_gain(&dub_audio_path, lufs);
+            format!(
+                "[1:a:0]asetpts=PTS-STARTPTS,volume={linear_gain:.4},alimiter=limit=0.89:attack=5:release=50:level=disabled,apad[out]"
+            )
         } else {
             "[1:a:0]asetpts=PTS-STARTPTS,apad[out]".to_string()
         };
@@ -1234,7 +1306,12 @@ fn export_video_blocking(
             .arg("-filter_complex_script")
             .arg(&filter_path);
 
-        append_video_mux_stream_args(&mut command, &request, probed_video.as_ref())?;
+        append_video_mux_stream_args_with_options(
+            &mut command,
+            &request,
+            probed_video.as_ref(),
+            false,
+        )?;
         command.arg("-shortest").arg(&request.output_path);
 
         run_ffmpeg_with_optional_pcm_pipe_and_progress(
@@ -1768,7 +1845,8 @@ mod tests {
             Some(90.0),
         );
         assert!(targeted.contains("[0:2]volume=0.750"));
-        assert!(targeted.contains("sidechaincompress=threshold=0.0090:ratio=18.10"));
+        assert!(targeted.contains("sidechaincompress=threshold=0.0090:ratio=18.10:attack=5:release=300"));
+        assert!(targeted.contains("alimiter=limit=0.89:attack=5:release=50:level=disabled"));
 
         let zero_duck = build_video_mux_filter_with_options(
             base,
@@ -1888,6 +1966,22 @@ mod tests {
         };
         let err = append_video_mux_stream_args(&mut mp4_cmd, &mp4_req, Some(&probe)).unwrap_err();
         assert!(err.contains("cannot be muxed into MP4"));
+
+        assert!(can_stream_copy_dub_audio(Path::new("dub.mp3"), Path::new("out.mkv")));
+        assert!(can_stream_copy_dub_audio(Path::new("dub.flac"), Path::new("out.mkv")));
+        assert!(!can_stream_copy_dub_audio(Path::new("dub.flac"), Path::new("out.mp4")));
+        assert!(can_stream_copy_dub_audio(Path::new("dub.m4a"), Path::new("out.mp4")));
+
+        let mut direct_cmd = background_command("ffmpeg");
+        append_video_mux_stream_args_with_options(&mut direct_cmd, &mkv_req, Some(&probe), true)
+            .unwrap();
+        let direct_args: Vec<String> = direct_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(direct_args.windows(2).any(|w| w == ["-map", "1:a:0"]));
+        assert!(direct_args.windows(2).any(|w| w == ["-c:a:0", "copy"]));
+        assert!(!direct_args.windows(2).any(|w| w == ["-c:a:0", "aac"]));
     }
 
     #[test]

@@ -153,6 +153,20 @@ fn estimate_active_lufs_approx(samples: &[f32]) -> Option<f32> {
     finalize_lufs_from_totals(gated_squares, gated_count, fallback_squares, samples.len())
 }
 
+/// Computes a constant linear gain factor for an external dubbed audio track using
+/// silence-gated active LUFS measurement (avoids 1-pass FFmpeg `loudnorm` silence pumping/clipping).
+pub(crate) fn compute_external_audio_linear_gain(path: &Path, target_lufs: f32) -> f32 {
+    let mut cache = ResamplerCache::new();
+    let Ok(samples) = decode_clip_to_48k_mono(path, &mut cache) else {
+        return 1.0;
+    };
+    let Some(measured) = estimate_active_lufs_approx(&samples) else {
+        return 1.0;
+    };
+    let gain_db = (target_lufs - measured).clamp(-18.0, 12.0);
+    10.0_f32.powf(gain_db / 20.0)
+}
+
 #[inline]
 fn accumulate_lufs_blocks(
     samples: &[f32],
@@ -922,5 +936,12 @@ mod tests {
             .iter()
             .fold(0.0_f32, |m, s| m.max(s.abs()));
         assert!(mid_peak < 1e-4, "Expected silence in middle chunk, got {mid_peak}");
+
+        // External linear gain must remain well-behaved despite long silent gaps
+        let gain = super::compute_external_audio_linear_gain(&out_wav, -16.0);
+        assert!(
+            (gain - 1.0).abs() < 0.25,
+            "Expected near-unity gain for already -16 LUFS sparse track, got {gain}"
+        );
     }
 }

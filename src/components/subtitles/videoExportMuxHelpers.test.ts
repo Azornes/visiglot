@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildExportDubbedVideoRequest,
   buildSuggestedOutputPath,
+  canStreamCopyExternalDubAudio,
   classifyDroppedMediaPath,
   formatMediaBytes,
   formatMediaDuration,
@@ -139,4 +140,8 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
   assert.equal(externalReq.dubTrackDefault, true);
   assert.equal(mapTargetLangToIso639_2('pl'), 'pol');
   assert.equal(mapTargetLangToIso639_2('en-US'), 'eng');
+  assert.equal(canStreamCopyExternalDubAudio('dubbed.mp3', 'mkv'), true);
+  assert.equal(canStreamCopyExternalDubAudio('dubbed.flac', 'mkv'), true);
+  assert.equal(canStreamCopyExternalDubAudio('dubbed.flac', 'mp4'), false);
+  assert.equal(canStreamCopyExternalDubAudio('dubbed.m4a', 'mp4'), true);
 });

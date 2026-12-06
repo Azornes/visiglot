@@ -950,6 +950,7 @@
     "dubbingMuxModalTitle": "Video Muxer & Dubbing Export",
     "dubbingMuxModalSubtitle": "Inspect video streams, keep or drop tracks, load pre-exported dubbing audio, and configure audio ducking.",
     "dubbingMuxVideoCopyHint": "Video stream is copied 1:1 without re-encoding (-c:v copy).",
+    "dubbingMuxDirectCopyHint": "Instant mode (Direct Stream Copy): video and dubbing audio are copied 1:1 with zero re-encoding.",
     "dubbingMuxCancelBtn": "Cancel",
     "dubbingMuxBackBtn": "Back",
     "dubbingMuxStartBtn": "Start Multiplexing",

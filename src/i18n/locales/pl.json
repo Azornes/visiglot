@@ -950,6 +950,7 @@
     "dubbingMuxModalTitle": "Eksporter Wideo i Ścieżek (Muxer)",
     "dubbingMuxModalSubtitle": "Przeciągnij wideo i gotowe audio dubbingu (lub wyrenderuj z projektu), wybierz ścieżki oraz ustaw wyciszanie głównego dźwięku.",
     "dubbingMuxVideoCopyHint": "Obraz wideo jest kopiowany 1:1 bez ponownego kodowania (-c:v copy).",
+    "dubbingMuxDirectCopyHint": "Tryb błyskawiczny (Direct Stream Copy): wideo i dubbing kopiowane 1:1 bez ponownego kodowania.",
     "dubbingMuxCancelBtn": "Anuluj",
     "dubbingMuxBackBtn": "Wróć",
     "dubbingMuxStartBtn": "Rozpocznij eksport wideo",
