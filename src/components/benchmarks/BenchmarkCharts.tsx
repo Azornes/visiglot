@@ -273,10 +273,10 @@ export const LatencyQualityScatterChart: React.FC<LatencyQualityScatterChartProp
     xLabel ||
     (latencyMode === 'warm_p50'
       ? t('benchmarks.scatterXWarm', {
-          defaultValue: 'Warm P50 latency (ms — after model warmup, √ scale)',
+          defaultValue: 'Warm P50 latency (ms, after model warmup, √ scale)',
         })
       : t('benchmarks.scatterXCold', {
-          defaultValue: 'Mean latency incl. Cold Start (ms — √ scale)',
+          defaultValue: 'Mean latency incl. Cold Start (ms, √ scale)',
         }));
 
   const layout = React.useMemo(() => computeScatterLayout(effectivePoints), [effectivePoints]);
