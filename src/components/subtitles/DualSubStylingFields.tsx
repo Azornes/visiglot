@@ -76,7 +76,7 @@ export const DualSubStylingFields: React.FC<DualSubStylingFieldsProps> = ({
         : t('subtitles.secondaryScale', { defaultValue: 'Secondary subtitle size scale:' }),
       description: isSettings
         ? t('settings.secondaryScaleDesc', {
-            defaultValue: 'Secondary language font size percentage (40% – 120%)',
+            defaultValue: 'Secondary language font size percentage (40% to 120%)',
           })
         : undefined,
       min: 40,
