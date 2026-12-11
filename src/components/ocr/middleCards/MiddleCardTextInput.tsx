@@ -204,7 +204,7 @@ export const MiddleCardTextInput: React.FC<MiddleCardTextInputProps> = ({
                 })
               : t('ocr.middleCard.glossaryHintActive', {
                   profile: activeGlossary,
-                  defaultValue: `Active glossary: ${activeGlossary} — names and terms are protected.`,
+                  defaultValue: `Active glossary: ${activeGlossary} (names and terms are protected).`,
                 })}
           </div>
         </div>
