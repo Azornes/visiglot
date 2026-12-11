@@ -1005,7 +1005,7 @@ export const ManualInputDialog = ({
               onClick={handleAutoAlign}
               disabled={isMatch}
               className="btn-secondary text-[11px] py-0.5 px-2 h-6 flex items-center gap-1 border-[var(--accent)]/40 hover:border-[var(--accent)] text-[var(--accent)] disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap"
-              title={t('subtitles.autoAlignTooltip', { defaultValue: 'Automatically align lines by sequence and punctuation' })}
+              title={t('subtitles.autoAlignTooltip', { defaultValue: 'Detects missing lines and aligns translation with original' })}
             >
               <Wand2 size={11} />
               <span>{t('subtitles.autoAlignShort', { defaultValue: 'Align' })}</span>
