@@ -584,7 +584,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                 value: 'vad',
                 label: t('ocr.middleCard.vadLabel', { defaultValue: 'VAD' }),
                 title: t('ocr.middleCard.vadTooltip', {
-                  defaultValue: 'Continuous listening (VAD): Automatically detects speech pauses',
+                  defaultValue: 'Continuous listening (VAD): detects speech and trims silence',
                 }),
               },
             ]}
