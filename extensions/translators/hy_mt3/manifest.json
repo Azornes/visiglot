@@ -97,7 +97,7 @@
     }
   ],
   "specialization": "Lokalny MT-LLM (OCR + Tagi + Glosariusz)",
-  "proTip": "Hy-MT3 nie używa system promptu — wtyczka wysyła wszystkie instrukcje (język, glosariusz, ochronę tagów ASS/gry) w wiadomości user zgodnie z oficjalnym szablonem Tencent.",
+  "proTip": "Hy-MT3 nie używa system promptu: wszystkie instrukcje (język, glosariusz, tagi ASS/gry) trafiają do wiadomości user zgodnie z szablonem Tencent.",
   "highlights": [
     "Trenowany pod potoki OCR → tłumaczenie (odporny na drobne literówki z ekranu)",
     "Ochrona tagów ASS ({\\an8}, {\\i1}), zmiennych gier ({var}, %s) i glosariusza",

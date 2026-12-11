@@ -85,7 +85,7 @@ export const BenchmarkTestButton: React.FC<BenchmarkTestButtonProps> = ({
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         title={t('benchmarks.clickToStop', {
-          defaultValue: 'Click to stop testing this engine',
+          defaultValue: 'Stop testing this engine',
         })}
         className={`group relative min-w-[105px] inline-flex items-center justify-center rounded-lg border font-bold transition-all whitespace-nowrap cursor-pointer select-none ${sizeClasses} ${
           visualState === 'hover_stop'

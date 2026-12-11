@@ -831,7 +831,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                                   pct: e.ocrSimilarityPct ?? 95,
                                   target: e.similarToOcrId,
                                   defaultValue:
-                                    'Detected {{pct}}% identical readings compared to {{target}}. Click to inspect evidence.',
+                                    '{{pct}}% identical readings vs {{target}}. Open evidence.',
                                 })}
                                 className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 cursor-pointer"
                               >

@@ -8,8 +8,8 @@
   "priority": 110,
   "specialization": "Tencent Sogou",
   "highlights": [
-    "Wysoka płynność stylu w parze Chiński → Angielski / Polski",
-    "Pochodzi z ekosystemu Tencent"
+    "Naturalne brzmienie w parze Chiński → Angielski / Polski",
+    "Z ekosystemu Tencent"
   ],
   "bestFor": [
     "Język chiński"
@@ -17,7 +17,7 @@
   "weaknesses": [
     "Wymaga domowego IP na PC"
   ],
-  "proTip": "Bardzo wysoka precyzja dla języka chińskiego uproszczonego i terminologii internetowej/manhua.",
+  "proTip": "Sprawdza się w chińskim uproszczonym i słownictwie z manhua.",
   "recommendedUseCases": [
     "manhua_zh"
   ]

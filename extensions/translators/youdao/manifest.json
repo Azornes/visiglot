@@ -2,20 +2,20 @@
   "id": "youdao",
   "name": "NetEase Youdao",
   "version": "1.0.1",
-  "description": "Popularny silnik słownikowo-translacyjny NetEase Youdao (wysoka jakość tłumaczeń fraz azjatyckich i angielskich)",
+  "description": "Silnik słownikowo-translacyjny NetEase Youdao do fraz azjatyckich i angielskich.",
   "author": "NetEase / pot-desktop",
   "enabled": true,
   "priority": 83,
   "specialization": "Słownik & Gry",
   "highlights": [
-    "Bardzo popularny w środowisku graczy i fanów anime w Azji",
-    "Precyzyjne słowniki RPG i ACG"
+    "Często używany przez graczy i fanów anime w Azji",
+    "Słowniki terminologii RPG i ACG"
   ],
   "bestFor": [
     "Terminologia gier mobilnych i RPG"
   ],
   "weaknesses": [
-    "Darmowy endpoint demo ma limit zapytań — zalecany własny klucz lub pivot"
+    "Darmowy endpoint demo ma limit zapytań; zalecany własny klucz lub pivot"
   ],
   "proTip": "Silnik NetEase dobrze radzący sobie ze słownictwem z gier oraz popkultury ACG.",
   "recommendedUseCases": [
