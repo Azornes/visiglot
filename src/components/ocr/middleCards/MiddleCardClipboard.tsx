@@ -233,7 +233,7 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
                 : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
             }`}
             title={t('ocr.middleCard.skipDuplicatesTooltip', {
-              defaultValue: 'Do not re-translate if the exact same text is copied again',
+              defaultValue: 'Skip repeating the exact same copied text',
             })}
           >
             {t('ocr.middleCard.skipDuplicatesBtn', { defaultValue: 'Skip duplicates' })}
@@ -245,7 +245,7 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
             onClick={onTranslateClipboardNow}
             className="px-2 py-1 rounded text-[10.5px] font-semibold bg-[var(--accent)] hover:brightness-110 text-white flex items-center gap-1 shadow-xs cursor-pointer active:scale-95 transition-all"
             title={t('ocr.middleCard.translateClipboardNowTooltip', {
-              defaultValue: 'Grab current text from system clipboard and translate immediately',
+              defaultValue: 'Read clipboard text and translate',
             })}
           >
             <ArrowRight size={10} />
