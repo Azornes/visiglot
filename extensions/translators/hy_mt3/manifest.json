@@ -2,7 +2,7 @@
   "id": "hy_mt3",
   "name": "Tencent Hy-MT3 (Local / OpenAI-API)",
   "version": "1.0.0",
-  "description": "Specjalistyczny otwarty model tłumaczeniowy Tencent Hy-MT3 (1.8B / 7B / 30B-A3B, 102 języki) — odporny na błędy OCR, zachowujący tagi gier/napisów i glosariusz (Ollama / llama-server / vLLM).",
+  "description": "Otwarty model tłumaczeniowy Tencent Hy-MT3 (1.8B / 7B / 30B-A3B, 102 języki), odporny na błędy OCR i zachowujący tagi gier/napisów oraz glosariusz (Ollama / llama-server / vLLM).",
   "author": "Tencent Hunyuan / Visiglot",
   "enabled": true,
   "priority": 92,

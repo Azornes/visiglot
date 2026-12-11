@@ -26,7 +26,7 @@
     }
   ],
   "specialization": "Google AI",
-  "proTip": "Używaj gemini-2.5-flash dla błyskawicznego tłumaczenia z zachowaniem kontekstu fabuły.",
+  "proTip": "Model gemini-2.5-flash dobrze radzi sobie z szybkim tłumaczeniem i trzymaniem kontekstu fabuły.",
   "highlights": [
     "Potężny model Google Gemini z głębokim rozumieniem kontekstu",
     "Darmowy limit w Google AI Studio dla deweloperów"

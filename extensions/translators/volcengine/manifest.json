@@ -2,7 +2,7 @@
   "id": "volcengine",
   "name": "ByteDance Volcano",
   "version": "1.0.1",
-  "description": "Nowoczesny silnik neuronowy ByteDance (twórców TikToka).",
+  "description": "Silnik neuronowy ByteDance (twórców TikToka).",
   "author": "ByteDance / pot-desktop",
   "enabled": true,
   "priority": 82,

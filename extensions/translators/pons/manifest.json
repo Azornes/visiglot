@@ -2,7 +2,7 @@
   "id": "pons",
   "name": "PONS Translator",
   "version": "1.0.0",
-  "description": "Renomowany europejski słownik i tłumacz kontekstowy (języki germańskie, romańskie i słowiańskie)",
+  "description": "Europejski słownik i tłumacz kontekstowy (języki germańskie, romańskie i słowiańskie).",
   "author": "PONS / deep-translator",
   "enabled": true,
   "priority": 78,

@@ -17,7 +17,7 @@
   "weaknesses": [
     "Darmowy endpoint demo ma limit zapytań — zalecany własny klucz lub pivot"
   ],
-  "proTip": "Oficjalny silnik platformy NetEase, świetnie radzi sobie ze słownictwem z gier i popkultury ACG.",
+  "proTip": "Silnik NetEase dobrze radzący sobie ze słownictwem z gier oraz popkultury ACG.",
   "recommendedUseCases": [
     "manhua_zh",
     "manga_ja"

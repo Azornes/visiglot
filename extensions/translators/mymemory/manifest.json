@@ -2,12 +2,12 @@
   "id": "mymemory",
   "name": "MyMemory Translated",
   "version": "1.0.0",
-  "description": "Darmowe otwarte API pamięci tłumaczeniowej MyMemory — największa baza zdań przetłumaczonych przez ludzi.",
+  "description": "Otwarte API pamięci tłumaczeniowej MyMemory, oparte na dużej bazie zdań przetłumaczonych przez ludzi.",
   "author": "Translated",
   "enabled": true,
   "priority": 100,
   "specialization": "Ludzkie Tłumaczenia",
-  "proTip": "Świetny w dokumentach, oficjalnych komunikatach i grach fabularnych.",
+  "proTip": "Przydatny w dokumentach, oficjalnych komunikatach i grach fabularnych.",
   "highlights": [
     "Zawiera miliony autentycznych tłumaczeń z archiwów Unii Europejskiej i ONZ",
     "Często trafia na idealne gotowe tłumaczenia całych fraz"

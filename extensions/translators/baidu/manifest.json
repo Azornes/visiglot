@@ -2,7 +2,7 @@
   "id": "baidu",
   "name": "Baidu Fanyi",
   "version": "1.0.0",
-  "description": "Największy chiński silnik translacji neuronowej Baidu (wspiera API oraz integrację z platformą)",
+  "description": "Chiński silnik tłumaczeń neuronowych Baidu (wspiera API oraz integrację z platformą).",
   "author": "Baidu / pot-desktop / deep-translator",
   "enabled": true,
   "priority": 86,
@@ -23,7 +23,7 @@
     }
   ],
   "specialization": "Chiński Gigant",
-  "proTip": "Niezbędny do chińskich gier i literatury.",
+  "proTip": "Dobrze sprawdza się w chińskich grach i literaturze.",
   "highlights": [
     "Największa baza korpusowa języka chińskiego na świecie",
     "Znakomite tłumaczenie idiomów i pojęć kulturowych"
