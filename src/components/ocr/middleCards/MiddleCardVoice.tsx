@@ -328,7 +328,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                     value: 'offline',
                     label: 'Offline',
                     title: t('ocr.middleCard.edgeOfflineTooltip', {
-                      defaultValue: 'Process speech locally in Edge on-device (100% offline)',
+                      defaultValue: 'Local offline speech recognition via Edge',
                     }),
                   },
                   {
@@ -391,7 +391,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                     {t('ocr.middleCard.chromeCloseOnStop', { defaultValue: 'Close process after stop (Less RAM)' })}
                   </option>
                   <option value="keep_alive">
-                    {t('ocr.middleCard.chromeKeepAlive', { defaultValue: 'Keep running in background (Instant 0ms start)' })}
+                    {t('ocr.middleCard.chromeKeepAlive', { defaultValue: 'Keep running in background (0 ms start)' })}
                   </option>
                   <option value="timeout_30s">
                     {t('ocr.middleCard.chromeTimeout30s', { defaultValue: 'Sleep after 30s of inactivity' })}
