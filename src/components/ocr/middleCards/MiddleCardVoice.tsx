@@ -481,7 +481,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   className="w-full h-[30px] px-2 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
                 >
                   <option value="tiny">
-                    {t('ocr.middleCard.whisperTinyOpt', { defaultValue: 'Whisper Tiny (Ultra-fast ~39 MB)' })}
+                    {t('ocr.middleCard.whisperTinyOpt', { defaultValue: 'Whisper Tiny (Fast ~39 MB)' })}
                   </option>
                   <option value="base">
                     {t('ocr.middleCard.whisperBaseOpt', { defaultValue: 'Whisper Base (Balanced ~74 MB)' })}

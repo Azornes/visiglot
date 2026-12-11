@@ -91,10 +91,10 @@ export function getPluginMethods(
       return tr('plugin.methodsPiperTts', 'Neural VITS ONNX voice, Local PCM WAV synthesis, 0 ms network latency');
     }
     if (id.includes('pocket')) {
-      return tr('plugin.methodsPocketTts', 'Ultralight Kyutai Labs model (1.9M-18.2M), Low RAM footprint, Local audio');
+      return tr('plugin.methodsPocketTts', 'Compact Kyutai Labs model (1.9M-18.2M), Low RAM usage, Local audio');
     }
     if (id.includes('openai')) {
-      return tr('plugin.methodsOpenaiTts', 'OpenAI Audio Speech API, tts-1 / tts-1-hd, Studio voice quality');
+      return tr('plugin.methodsOpenaiTts', 'OpenAI Audio Speech API, tts-1 / tts-1-hd, Cloud neural voices');
     }
     return tr('plugin.methodsNativeTts', 'Native C-ABI speech synthesis, RIFF WAVE audio buffering');
   }
@@ -124,7 +124,7 @@ export function getPluginMethods(
   }
   if (category === 'speech') {
     if (id.includes('groq')) {
-      return tr('plugin.methodsGroqStt', 'Groq LPU Inference Cloud, Ultra-low latency, Whisper Large v3');
+      return tr('plugin.methodsGroqStt', 'Groq LPU Cloud, Low latency, Whisper Large v3');
     }
     if (id.includes('openai')) {
       return tr('plugin.methodsOpenaiStt', 'OpenAI Whisper API, Multilingual audio transcription and translation');
@@ -140,13 +140,13 @@ export function getPluginMethods(
       return tr('plugin.methodsDeeplTranslator', 'DeepL v2 API, XML/ASS tag preservation, Precise terminology');
     }
     if (id.includes('grok')) {
-      return tr('plugin.methodsGrokTranslator', 'xAI Grok API, Deep cultural analysis, Idioms and slang translation');
+      return tr('plugin.methodsGrokTranslator', 'xAI Grok API, Context-aware translation, Idioms and slang');
     }
     if (id.includes('custom_llm')) {
       return tr('plugin.methodsCustomLlmTranslator', 'OpenAI-Compatible Chat Completions, Context prompts, Token budgeting');
     }
     if (id.includes('google')) {
-      return tr('plugin.methodsGoogleTranslator', 'Google Translate REST, Instant response time, No request quota');
+      return tr('plugin.methodsGoogleTranslator', 'Google Translate REST, Fast response, No API key needed');
     }
     return tr('plugin.methodsNativeTranslator', 'Native C-ABI translation, Query cache, Parallel sentence processing');
   }
