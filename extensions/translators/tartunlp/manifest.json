@@ -16,8 +16,8 @@
     "Przetestowany na żywo (24/24 próbki): bardzo szybki akademicki serwer (~258 ms) i zachowuje tagi ASS"
   ],
   "weaknesses": [
-    "Nie obsługuje języka polskiego jako docelowego — przy żądaniu target=",
-    " serwer TartuNLP domyślnie zwraca tłumaczenie w języku estońskim („WISHLIST STEAMISEL”) oraz gubi znaki CJK!"
+    "Nie obsługuje języka polskiego jako docelowego: przy żądaniu target=pl nadal zwraca estoński i gubi japońskie znaki CJK",
+    "Wymaga weryfikacji par językowych"
   ],
   "recommendedUseCases": [
     "nordic_arabic_slavic"

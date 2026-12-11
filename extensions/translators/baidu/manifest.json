@@ -13,7 +13,7 @@
       "label": "Baidu Fanyi App ID",
       "type": "text",
       "placeholder": "Wpisz App ID z fanyi-api.baidu.com...",
-      "hint": "Opcjonalne — bez oficjalnego App ID/Secret Key endpoint webowy często blokuje zapytania (errno 1022)."
+      "hint": "Opcjonalne: bez oficjalnego App ID/Secret Key endpoint webowy często blokuje zapytania (errno 1022)."
     },
     {
       "id": "secret_key",
@@ -25,8 +25,8 @@
   "specialization": "Chiński Gigant",
   "proTip": "Dobrze sprawdza się w chińskich grach i literaturze.",
   "highlights": [
-    "Największa baza korpusowa języka chińskiego na świecie",
-    "Znakomite tłumaczenie idiomów i pojęć kulturowych"
+    "Bardzo duży korpus języka chińskiego",
+    "Dobrze radzi sobie z idiomami i pojęciami kulturowymi"
   ],
   "bestFor": [
     "Chmurowy silnik OCR dla pisma chińskiego (Hanzi)"

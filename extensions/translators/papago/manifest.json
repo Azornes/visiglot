@@ -22,13 +22,13 @@
       "placeholder": "Wpisz X-Naver-Client-Secret..."
     }
   ],
-  "specialization": "Król Japoński / Koreański",
+  "specialization": "Japoński / Koreański",
   "proTip": "Bardzo dobry wybór do mangi, manhwy i japońskiego anime.",
   "highlights": [
-    "Bezkonkurencyjna jakość dla par Japoński → Polski/Angielski oraz Koreański → Polski",
-    "Genialnie oddaje formy honoryfikatywne (keigo), okrzyki bitewne z mangi i slang",
-    "Automatyczne pobieranie sesji web bez konieczności podawania klucza API",
-    "Błyskawiczny czas odpowiedzi"
+    "Wysoka jakość dla par Japoński → Polski/Angielski oraz Koreański → Polski",
+    "Dobrze oddaje formy honoryfikatywne (keigo), okrzyki z mangi i slang",
+    "Automatyczne pobieranie sesji web bez podawania klucza API",
+    "Krótki czas odpowiedzi"
   ],
   "bestFor": [
     "Język koreański (Manhwa) i japoński (Manga)"

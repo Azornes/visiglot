@@ -99,9 +99,9 @@
   "specialization": "Lokalny MT-LLM (OCR + Tagi + Glosariusz)",
   "proTip": "Hy-MT3 nie używa system promptu — wtyczka wysyła wszystkie instrukcje (język, glosariusz, ochronę tagów ASS/gry) w wiadomości user zgodnie z oficjalnym szablonem Tencent.",
   "highlights": [
-    "Specjalnie trenowany pod potoki OCR → tłumaczenie (odporny na drobne literówki z ekranu)",
-    "Natywna ochrona tagów ASS ({\\an8}, {\\i1}), zmiennych gier ({var}, %s) i glosariusza",
-    "Warianty 1.8B, 7B i 30B-A3B (MoE) na licencji Apache-2.0 — 100% offline przez Ollama lub llama.cpp"
+    "Trenowany pod potoki OCR → tłumaczenie (odporny na drobne literówki z ekranu)",
+    "Ochrona tagów ASS ({\\an8}, {\\i1}), zmiennych gier ({var}, %s) i glosariusza",
+    "Warianty 1.8B, 7B i 30B-A3B (MoE) na licencji Apache-2.0 (100% offline przez Ollama lub llama.cpp)"
   ],
   "bestFor": [
     "Tłumaczenie z OCR w grach (Game HUD / In-place), gdzie występują artefakty czcionek",

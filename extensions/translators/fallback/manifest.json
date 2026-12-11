@@ -6,9 +6,9 @@
   "author": "TranslateTools / Visiglot",
   "enabled": true,
   "priority": 95,
-  "specialization": "Inteligentny Fallback",
+  "specialization": "Kaskadowy Fallback",
   "highlights": [
-    "Gwarancja ciągłości tłumaczenia bez przestojów"
+    "Utrzymuje ciągłość tłumaczenia przy awarii pojedynczego dostawcy"
   ],
   "bestFor": [
     "Przetestowany na żywo (24/24 próbki): 100% niezawodności we wszystkich 9 językach źródłowych",
