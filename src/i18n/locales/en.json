@@ -145,7 +145,7 @@
       "searchThreadsBtn": "Find threads",
       "searchThreadsTooltip": "Scan game process memory for new text threads",
       "skipDuplicatesBtn": "Skip duplicates",
-      "skipDuplicatesTooltip": "Ignore repeated copies of the exact same text",
+      "skipDuplicatesTooltip": "Ignore repeated copies of the same text",
       "systemBadge": "System",
       "testingMicBtn": "Testing...",
       "testMicBadge": "Mic test",
@@ -302,8 +302,8 @@
     "footerProviderLabel": "Provider:",
     "hiddenOcrEnginesTooltip": "{{count}} unconfigured OCR engines hidden. Show all.",
     "hiddenTranslatorsTooltip": "{{count}} unconfigured translation engines hidden. Show all.",
-    "hideUnreadyOcrEnginesTooltip": "Hide OCR engines requiring configuration (missing executable or API key)",
-    "hideUnreadyTranslatorsTooltip": "Hide translation engines requiring configuration (missing API key)",
+    "hideUnreadyOcrEnginesTooltip": "Hide unconfigured OCR engines (missing executable or API key)",
+    "hideUnreadyTranslatorsTooltip": "Hide unconfigured translators (missing API key)",
     "hudModeBubble": "Bubble",
     "hudModeInPlace": "In-Place",
     "hudModeNoCoordsBadge": "Bubble (no coords)",
@@ -616,7 +616,7 @@
     "smartCleanupSelectBtn": "Select ({{count}})",
     "smartCleanupApplyBtn": "Clean subtitles ({{count}})",
     "smartCleanupDisableBtn": "Disable",
-    "smartCleanupDisableTooltip": "Turn off unnecessary-subtitle detection (re-enable in Settings > Subtitles)",
+    "smartCleanupDisableTooltip": "Disable unnecessary-subtitle detection (can be re-enabled in Settings > Subtitles)",
     "smartCleanupDisabledMsg": "Automatic detection of unnecessary subtitles disabled (Settings → Subtitles)",
     "ignoreCleanupPattern": "Don't suggest removing this pattern",
     "cleanupReason": {
@@ -669,7 +669,7 @@
     "autoAlignShort": "Auto-Align",
     "autoAlignTooltip": "Detects missing lines and aligns translation with original",
     "probableGapCount": "{{count}} gap(s) detected",
-    "probableGapTooltip": "Probable missing translation line detected at this position",
+    "probableGapTooltip": "Translation line is likely missing here",
     "manualMismatchCounter": "Mismatch {{current}}/{{total}} · #{{line}}",
     "manualMismatchPrevTooltip": "Previous mismatch (Shift+F8)",
     "manualMismatchNextTooltip": "Next mismatch (F8)",
@@ -869,7 +869,7 @@
     "translationToggleTooltip": "Show or hide the translation bar and Original Text column",
     "dubbingFallbackOriginalTooltip": "Untranslated line: dubbing uses the original text",
     "dubbingBtn": "Dubbing ({{count}})",
-    "dubbingToggleTooltip": "Open Dubbing Studio (TTS, timeline, speaker mapping, ASR QA, and video/audio export)",
+    "dubbingToggleTooltip": "Open Dubbing Studio (TTS, timeline, and audio/video export)",
     "dubbingStudioTitle": "Dubbing Studio",
     "dubbingStatsBadge": "{{dubbed}}/{{total}} dubbed",
     "dubSelectedBtn": "Dub selected",
@@ -928,7 +928,7 @@
     "dubbingAsrWordDiffLabel": "ASR Word Diff",
     "dubbingTakesLabel": "Takes",
     "dubbingSmartPlacement": "Gap fitting",
-    "dubbingSmartPlacementTooltip": "Fit dubbing clips into gaps before the next line to reduce overlaps.",
+    "dubbingSmartPlacementTooltip": "Shift dubbing clips into gaps before the next line to avoid overlaps.",
     "dubbingTargetLufsAria": "Target loudness in LUFS",
     "dubbingTargetLufsTooltip": "Target loudness for exported audio (-16 LUFS is standard for speech and YouTube).",
     "dubbingNormalizePerClip": "Per-clip norm",
@@ -3633,7 +3633,7 @@
     "noFile": "NO FILE",
     "cloudApi": "CLOUD API",
     "noKey": "NO KEY",
-    "ultraFast": "ULTRA FAST",
+    "ultraFast": "FAST",
     "httpServer": "HTTP SERVER",
     "fullPrivacy": "100% PRIVACY"
   },
@@ -3799,7 +3799,7 @@
       "languagesCount": "130+ languages",
       "extraLanguagesNote": "+ over 110 additional world languages with full auto-detection",
       "h0": "Often responds in under 80 ms for live translation",
-      "h1": "Zero fees, no account limits, and no registration required",
+      "h1": "Requires no account or API key",
       "h2": "Automatic source language detection (Auto)",
       "h3": "Wide vocabulary coverage for general text",
       "requirements": "Free (no API key)",
@@ -3823,12 +3823,12 @@
       "categoryLabel": "Official API (Key Required)",
       "badge": "API KEY .DLL",
       "specialization": "Context LLM",
-      "description": "xAI language model for slang, wordplay, and cultural references.",
+      "description": "xAI language model suited for slang and wordplay.",
       "languagesCount": "Multilingual (Any)",
       "extraLanguagesNote": "Supports any world language understood by the Grok model",
-      "h0": "xAI language model with broad context tracking",
+      "h0": "xAI language model for multi-line dialogue context",
       "h1": "Keeps slang and comedic timing intact",
-      "h2": "Preserves formatting, tags, and line breaks",
+      "h2": "Preserves formatting tags and line breaks",
       "requirements": "Requires an API key configured in x.ai Console",
       "proTip": "Useful when text relies on slang or RPG jargon."
     },
@@ -3837,7 +3837,7 @@
       "categoryLabel": "Artificial Intelligence (LLM)",
       "badge": "WEB CDP",
       "specialization": "Free AI",
-      "description": "Free Grok.com browser automation with zero token costs and no API key.",
+      "description": "Translates via a logged-in grok.com browser session without an API key.",
       "languagesCount": "Multilingual (Any)",
       "extraLanguagesNote": "Supports any language handled by the Grok.com interface",
       "h0": "Access Grok models without API token fees",
@@ -3855,10 +3855,10 @@
       "extraLanguagesNote": "Any world language supported by the loaded LLM model",
       "h0": "Local Ollama / LM Studio runs offline (no data leaves your PC)",
       "h1": "Supports specialized prompts (Anime, Donghua, Literal, General)",
-      "h2": "Full glossary and consistent character name enforcement",
+      "h2": "Glossary and character name rules",
       "h3": "Supports cloud models (GPT-4o, Claude 3.5 Sonnet)",
       "requirements": "Local Ollama/LM Studio server or OpenAI/OpenRouter API key",
-      "proTip": "Fits visual novels, manhua, or your own local models."
+      "proTip": "Good fit for visual novels and manhua, or when running local models."
     },
     "multi": {
       "categoryLabel": "Artificial Intelligence (LLM & Offline)",
@@ -3869,7 +3869,7 @@
       "extraLanguagesNote": "Languages depend on active engines in the pool",
       "h0": "Switches to another provider if one fails or times out",
       "h1": "Parallel or sequential querying across multiple providers",
-      "h2": "Helpful during long reading and gaming sessions",
+      "h2": "Avoids single-provider outages during long sessions",
       "requirements": "Uses active free and configured translators",
       "proTip": "Keeps a backup engine ready if the main provider fails."
     },
@@ -3883,15 +3883,15 @@
       "h0": "Extracts original text directly into the editor and clipboard",
       "h1": "Zero network traffic and minimal CPU usage",
       "requirements": "No requirements",
-      "proTip": "Select when you only want to copy Japanese, Chinese, or English text from screen."
+      "proTip": "Use when you only want to copy recognized text from the screen."
     },
     "fallback": {
       "webFreeCategory": "Free Web Engine",
       "freeBadge": "FREE",
       "neuralDesc": "Neural translation engine",
       "multilingual": "Multilingual",
-      "autoTranslateHighlight": "Automatic text translation",
-      "stabilityHighlight": "Consistent response times",
+      "autoTranslateHighlight": "Standard text translation",
+      "stabilityHighlight": "Direct request-response flow",
       "freeReq": "Free",
       "apiCategory": "Official API (Key Required)",
       "dynamicCategory": "Dynamic Web Script",
@@ -3909,7 +3909,7 @@
       "moduleBadge": "MODULE",
       "externalModuleSpec": "External Module",
       "externalDesc": "External Visiglot translation module.",
-      "multilingualHighlight": "Multilingual text translation",
+      "multilingualHighlight": "Supports multiple language pairs",
       "nativeCAbiHighlight": "Native C-ABI module loaded dynamically from plugins/",
       "dependsOnPlugin": "Depends on plugin"
     }
@@ -3956,8 +3956,8 @@
     },
     "gemini": {
       "spec": "Google AI",
-      "b0": "Complex RPG story dialogues, youth slang, and manga",
-      "b1": "Handles ambiguity, humor, and writing style well",
+      "b0": "Handles RPG story dialogues and manga slang",
+      "b1": "Keeps humor, tone, and ambiguous phrasing intact",
       "w0": "Requires a configured Google AI Studio API key"
     },
     "hy_mt3": {
@@ -3986,7 +3986,7 @@
     },
     "linguee": {
       "spec": "Corpus Dictionary",
-      "b0": "Checking idioms, multi-word phrases, and authentic contextual examples",
+      "b0": "Looks up idioms and multi-word phrases in real context",
       "w0": "Returns bilingual example pairs instead of direct full-text translation"
     },
     "lingva": {
@@ -4235,7 +4235,7 @@
       "nativeTtsDesc": "Native Text-to-Speech plugin (.DLL C-ABI)",
       "llmOpenaiLabel": "OpenAI (Official API)",
       "llmOpenaiDesc": "Official OpenAI Cloud (GPT-4o, GPT-4o-mini, o1) for analysis and translation",
-      "llmGroqLabel": "Groq Cloud LPU (Ultra-fast)",
+      "llmGroqLabel": "Groq Cloud LPU (Fast)",
       "llmGroqDesc": "Fast LPU inference for Llama 3.3 and Whisper models",
       "llmDeepseekLabel": "DeepSeek API (Economical)",
       "llmDeepseekDesc": "Low-cost DeepSeek-V3 and DeepSeek-R1 reasoning models",
@@ -4259,9 +4259,9 @@
       "multiDesc": "Automatic translator pool with automatic fallback",
       "customLlmDesc": "Supports local Ollama/LM Studio models (100% offline) and OpenAI/Claude cloud",
       "webFreeCategory": "Free Web (No API Key)",
-      "webFreeDesc": "Free web endpoint, works immediately without registration or keys",
-      "ocrLocalCategory": "Local (100% Offline / Full Privacy)",
-      "ocrLocalDesc": "100% local processing on your PC, zero network traffic",
+      "webFreeDesc": "Free web endpoint, no registration or API key needed",
+      "ocrLocalCategory": "Local (offline)",
+      "ocrLocalDesc": "Runs locally on your PC without network requests",
       "ocrApiCategory": "Official Cloud API (Key Required)",
       "ocrApiDesc": "Requires a cloud account and API key",
       "ocrWebCategory": "Free Web / Cloud (No Key)",
@@ -4269,7 +4269,7 @@
       "speechWhistleCategory": "On-Device Model (100% Offline / Whistle 16.9 MB)",
       "speechEdgeCategory": "On-Device Model (100% Offline on Disk)",
       "speechChromeCategory": "Browser Web Speech Bridge",
-      "speechChromeDesc": "Built-in Chrome browser speech recognition (broad language support)",
+      "speechChromeDesc": "Built-in Chrome speech recognition",
       "speechCloudCategory": "Cloud AI Models (Key Required)",
       "speechCloudDesc": "Cloud Whisper transcription (~0.3 s)"
     },
@@ -4681,5 +4681,12 @@
   },
   "hotkeysSection": {
     "tipBody": "Click a shortcut and press a new key combination (e.g. Ctrl+Alt+Q or F2). Esc cancels, Backspace clears."
+  },
+  "appearanceSection": {
+    "modeDescLight": "Light interface theme",
+    "modeDescDark": "Dark interface theme"
+  },
+  "diagnosticsSection": {
+    "logsFolderDesc": "Open the folder with saved application log files"
   }
 }
