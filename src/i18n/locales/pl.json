@@ -127,7 +127,7 @@
       "pastedAndTranslatingStatus": "Wklejono tekst ze schowka ({{count}} znaków) i trwa tłumaczenie...",
       "pauseWatcherBtn": "Wstrzymaj nasłuch",
       "previewLabel": "Podgląd:",
-      "pttTooltip": "Push-to-Talk: Nagrywa tylko podczas kliknięcia lub przytrzymania skrótu",
+      "pttTooltip": "Push-to-Talk: nagrywa, gdy trzymasz przycisk lub skrót",
       "quickActionsLabel": "Szybkie akcje:",
       "readyBadge": "Gotowy",
       "recordingSeconds": "Nagrywanie ({{seconds}}s)",
@@ -909,7 +909,7 @@
     "dubbingSpeakerMappingTooltip": "Przypisz profil głosu lub ręczny głos TTS i styl do wszystkich kwestii tego mówcy",
     "dubbingSpeakersDetected": "{{count}} mówców",
     "dubbingSpeakerFieldLabel": "Mówca w napisach",
-    "dubbingSpeakerFieldTooltip": "Postać wykryta z napisów (np. tagi ASS) albo 'Default' dla wierszy bez przypisanego mówcy.",
+    "dubbingSpeakerFieldTooltip": "Mówca z tagów ASS lub 'Default', gdy nie przypisano postaci.",
     "dubbingProfileFieldLabel": "Zapisany profil głosu",
     "dubbingProfileFieldTooltip": "Zapisany profil z Ustawienia > TTS (ustawia głos, próbkę WAV i styl)",
     "dubbingNoVoiceProfileOption": "(Użyj ręcznej nazwy głosu)",
@@ -938,7 +938,7 @@
     "dubbingMaxSpeedTooltip": "Limit przyspieszenia mowy (np. 1.35x, 5x lub ∞), gdy kwestia trwa dłużej niż napis",
     "dubbingMaxSpeedUnlimitedTooltip": "Przyspieszaj bez limitu, żeby kwestia zmieściła się w czasie trwania napisu",
     "dubbingAllowTailOverlap": "Nie ucinaj końca (miękkie nałożenie)",
-    "dubbingAllowTailOverlapTooltip": "Pozwól dokończyć kwestię, jeśli przy maksymalnym przyspieszeniu lekko wychodzi poza slot",
+    "dubbingAllowTailOverlapTooltip": "Pozwól dokończyć kwestię, jeśli przy maksymalnym przyspieszeniu lekko wychodzi poza czas napisu",
     "dubbingMixDuck": "Wycisz oryginał (Duck)",
     "dubbingMixOverlay": "Miks nakładany",
     "dubbingMixReplace": "Zastąp ścieżkę",
@@ -2089,7 +2089,7 @@
     "googleVisionCreds": "Plik JSON konta usługi Google Cloud z uprawnieniami do Vision API",
     "nativeOcrPlugins": "Wtyczki OCR i przechwytywania w formacie DLL (abi_stable)",
     "nativeDllTitle": "Natywne biblioteki DLL ładowane bez restartu programu",
-    "inPlaceHudSupport": "Wklej tekst bezpośrednio na ekran w miejscu oryginału",
+    "inPlaceHudSupport": "Nakładaj tłumaczenie bezpośrednio na ekran w miejscu oryginału",
     "dynamicOcrPlugins": "Wtyczki OCR w JS (QuickJS) z katalogu extensions/ocr/.",
     "textCleanMaster": "Usuwa powtórzone znaki i artefakty ramek, a potem stosuje reguły RegEx przed tłumaczeniem.",
     "cleanDuplicateChars": "Skraca ciągi powtarzających się znaków (np. Dooooobryyy -> Doobryy).",
@@ -2157,7 +2157,7 @@
     "groqApiKey": "Darmowa transkrypcja z opóźnieniem ~200 ms (whisper-large-v3-turbo)",
     "customWhisperApiKey": "Gdy puste, używa klucza OpenAI z zakładki Tłumaczenia",
     "customWhisperUrl": "Adres serwera transkrypcji (np. lokalny Faster-Whisper lub Groq).",
-    "edgeAcoustic": "Ustawia złożoność modelu akustycznego dla rozpoznawania mowy Edge.",
+    "edgeAcoustic": "Złożoność modelu akustycznego Edge (szybkość vs dokładność).",
     "edgeLocalMode": "Przetwarza mowę wyłącznie lokalnie, bez wysyłania audio do chmury.",
     "nativeSpeechPlugins": "Wtyczki rozpoznawania mowy w formacie DLL (abi_stable)",
     "themeHelp": "Wybierz motyw: ciemny, jasny lub systemowy",
@@ -2170,9 +2170,9 @@
     "hotkeyRepaste": "Wkleja ponownie ostatnią transkrypcję głosową (opcjonalnie).",
     "soundCues": "Odtwarzaj krótkie dźwięki po zrzucie OCR, tłumaczeniu i dyktowaniu",
     "logsDiagnostics": "Przeglądaj historię operacji, błędy API silników i logi backendu Rust",
-    "inPlaceOcrView": "Wklej tekst bezpośrednio na ekran z dopasowaniem tła i czcionki",
+    "inPlaceOcrView": "Nakładaj tłumaczenie bezpośrednio na ekran z dopasowanym tłem i czcionką",
     "floatingHudOcrView": "Pływające okno tłumaczenia HUD nad grą lub aplikacją",
-    "inPlaceOcrRequires": "Wklejanie tekstu w miejscu oryginału (wymaga Windows OCR lub Google Free)",
+    "inPlaceOcrRequires": "Nakładanie tekstu w miejscu oryginału (wymaga Windows OCR lub Google Free)",
     "ocrNoCoordsWarning": "Ten silnik OCR nie zwraca pozycji słów, więc tłumaczenie wyświetli się w dymku. Bezpośrednie zastępowanie tekstu obsługują Windows OCR i Google Free.",
     "extractSubtitles": "Wyodrębnij napisy z pliku MKV lub MP4 (FFmpeg)",
     "gameHudDragTip": "Tekst na ekranie. Przeciągnij myszą; zamknij prawym przyciskiem lub kółkiem.",
@@ -2202,7 +2202,7 @@
     "repeatOcrLastImage": "Ponów OCR na ostatnim zrzucie ekranu",
     "refreshProcesses": "Odśwież listę procesów",
     "antiCheatWarning": "Wykryto system ochrony: {{name}}. Podpinanie hookera grozi blokadą konta.",
-    "inPlaceOcrSupported": "Nakłada tłumaczenie bezpośrednio na obraz (In-Place)"
+    "inPlaceOcrSupported": "Nakłada tłumaczenie bezpośrednio na obraz w miejscu oryginału (In-Place)"
   },
   "plugin": {
     "testHealth": "Przetestuj wtyczkę",
@@ -2592,7 +2592,7 @@
       "headerBtnDiff": "Porównanie Przed vs Po",
       "headerBtnMarkdown": "Markdown",
       "modalTitle": "Porównanie migawek i raport Markdown",
-      "modalSubtitle": "Porównuj migawki JSON benchmarków Przed vs Po (wynik, Warm P50, przebijanie, koszt) i eksportuj gotowe raporty Markdown na GitHub/Discord.",
+      "modalSubtitle": "Porównuj migawki JSON benchmarków Przed vs Po (wynik, Warm P50, przebijanie, koszt) i eksportuj raporty Markdown na GitHub/Discord.",
       "tabDiff": "Porównanie Przed vs Po",
       "tabMarkdown": "Raport Markdown",
       "exportSnapshotJson": "Eksportuj migawkę JSON",
@@ -2735,7 +2735,7 @@
     "inspectorLayerGeometry": "Geometria Ramek",
     "inspectorLayerOriginal": "Oryginał",
     "inspectorTextBlocksTitle": "Bloki Tekstu ({{count}})",
-    "inspectorClickImageHint": "Kliknij na obrazie",
+    "inspectorClickImageHint": "Kliknij blok na obrazie",
     "inspectorTranslateBlocksBtn": "Przetłumacz bloki sceny",
     "runnerTitle": "Szybki Tester Silników na Twoim Komputerze",
     "runnerSubtitle": "Uruchamia lokalne i sieciowe silniki OCR ({{scenes}} scen testowych) oraz tłumacze ({{samples}} próbek w 9 językach), mierząc rzeczywisty czas i jakość na Twoim sprzęcie.",
@@ -3548,7 +3548,7 @@
     "title": "Uwaga: Wykryto system Anti-Cheat!"
   },
   "hud": {
-    "dragAndCloseTooltip": "Przeciągnij myszą. Prawy przycisk lub kółko myszy zamyka.",
+    "dragAndCloseTooltip": "Przeciągnij, aby przesunąć. Prawy lub środkowy przycisk zamyka. Ctrl+Rolka: czcionka, Alt+Rolka: krycie, Ctrl+Shift+L: blokada.",
     "bilingualToggleTooltip": "Przełącz tryb dwujęzyczny (oryginał + tłumaczenie) [Ctrl+Shift+B]",
     "clickThroughTooltip": "Zablokuj przenikanie kliknięć do gry [Ctrl+Shift+L]"
   },
@@ -4454,7 +4454,7 @@
       "groqWhisperHint": "Transkrypcja Whisper Turbo na układach Groq LPU (~200 ms opóźnienia).",
       "openaiWhisperHint": "Oficjalny model rozpoznawania mowy whisper-1 od OpenAI.",
       "customWhisperUrlLabel": "Adres URL serwera Whisper API",
-      "customWhisperUrlHint": "Kompatybilne z lokalnymi instancjami Faster-Whisper, Whisper.cpp lub serwerami REST.",
+      "customWhisperUrlHint": "Działa z lokalnym Faster-Whisper, Whisper.cpp i serwerami REST.",
       "customWhisperModelHint": "Nazwa modelu przekazywana w żądaniu HTTP (np. whisper-large-v3, whisper-1).",
       "customWhisperKeyLabel": "Klucz autoryzacyjny Bearer (opcjonalnie)",
       "customWhisperKeyPlaceholder": "Bearer token lub klucz API...",
@@ -4495,7 +4495,7 @@
       "openaiKeyLabel": "Klucz OpenAI API",
       "openaiTtsHint": "Synteza mowy w chmurze OpenAI (modele tts-1 i tts-1-hd).",
       "httpTtsUrlLabel": "Adres URL serwera Kokoro / HTTP TTS",
-      "httpTtsUrlHint": "Kompatybilne z lokalnymi serwerami Kokoro TTS, Ollama, ElevenLabs-compatible.",
+      "httpTtsUrlHint": "Działa z serwerami Kokoro TTS, Ollama i zgodnymi z ElevenLabs.",
       "httpTtsModelLabel": "Model TTS",
       "httpTtsModelHint": "Identyfikator modelu na docelowym serwerze HTTP TTS."
     },
@@ -4678,7 +4678,7 @@
   },
   "themePicker": {
     "openPaletteTitle": "Otwórz paletę kolorów",
-    "openColorPaletteTooltip": "Otwórz paletę kolorów dla tego koloru"
+    "openColorPaletteTooltip": "Otwórz paletę dla tej próbki"
   },
   "hotkeysSection": {
     "tipBody": "Kliknij skrót i wciśnij nową kombinację (np. Ctrl+Alt+Q lub F2). Esc anuluje, Backspace czyści."
