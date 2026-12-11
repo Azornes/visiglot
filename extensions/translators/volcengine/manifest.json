@@ -8,7 +8,7 @@
   "priority": 82,
   "specialization": "ByteDance / TikTok",
   "highlights": [
-    "Dobrze radzi sobie ze slangiem internetowym i młodzieżowym"
+    "Radzi sobie ze slangiem internetowym i młodzieżowym"
   ],
   "bestFor": [
     "Slang młodzieżowy i krótkie formy"
@@ -16,7 +16,7 @@
   "weaknesses": [
     "Wymaga podania klucza AccessKey / SecretKey z platformy Volcengine"
   ],
-  "proTip": "Silnik ByteDance wyszkolony na ogromnych zbiorach współczesnego języka i azjatyckiego slangu.",
+  "proTip": "Silnik ByteDance do współczesnego chińskiego i azjatyckiego slangu.",
   "recommendedUseCases": [
     "manhua_zh",
     "manhwa_ko"

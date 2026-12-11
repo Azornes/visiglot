@@ -9,9 +9,9 @@
   "specialization": "Microsoft Neural",
   "proTip": "Dobra alternatywa dla Google Translate o nieco bardziej stonowanym stylu zdań.",
   "highlights": [
-    "Oficjalna sieć neuronowa Microsoftu o dobrej poprawności gramatycznej",
+    "Sieć neuronowa Microsoftu o poprawnej gramatyce",
     "Automatyczne odświeżanie tokenów sesyjnych",
-    "Dobry w słownictwie technicznym, grach i interfejsach programów"
+    "Dobry w słownictwie technicznym, grach i interfejsach"
   ],
   "bestFor": [
     "Przetestowany na żywo (23/24 próbki): znakomite słownictwo w grach RPG, logach IT i zwięzły HUD („LISTA ŻYCZEŃ NA STEAM”)",

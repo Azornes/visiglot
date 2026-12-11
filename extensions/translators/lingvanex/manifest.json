@@ -10,7 +10,7 @@
   "proTip": "Dobra alternatywa dla Google Translate.",
   "highlights": [
     "Automatyczne pobieranie tokenu sesji i stabilny endpoint webowy",
-    "Dobra dokładność w językach słowiańskich i germańskich"
+    "Obsługa języków europejskich i azjatyckich"
   ],
   "bestFor": [
     "Przetestowany na żywo (24/24 próbki): 100% skuteczności we wszystkich 24 zadaniach (EN, DE, FR, JA, ZH, KO, RU, UK, AR -> PL)",

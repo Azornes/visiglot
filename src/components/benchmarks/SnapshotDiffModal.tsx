@@ -540,7 +540,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                       })
                     : t('benchmarks.snapshotDiff.emptyDesc', {
                         defaultValue:
-                          'Capture your current results as a baseline before tweaking settings or models, or upload a previously exported JSON snapshot.',
+                          'Save your current results as a baseline before changing settings, or load a saved JSON snapshot.',
                       })
                 }
                 action={

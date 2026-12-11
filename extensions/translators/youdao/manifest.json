@@ -17,7 +17,7 @@
   "weaknesses": [
     "Darmowy endpoint demo ma limit zapytań; zalecany własny klucz lub pivot"
   ],
-  "proTip": "Silnik NetEase dobrze radzący sobie ze słownictwem z gier oraz popkultury ACG.",
+  "proTip": "Silnik NetEase znający słownictwo z gier i popkultury ACG.",
   "recommendedUseCases": [
     "manhua_zh",
     "manga_ja"
