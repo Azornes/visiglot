@@ -302,7 +302,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorBgCleanKpi', { defaultValue: 'Background' })}</span>
-            <HelpTip text="Ghosting measures how much original text bleeds through the translation patch. 0% is clean coverage." size={11} />
+            <HelpTip text={t('benchmarks.inspector.ghostingHelpTip')} size={11} />
           </div>
           <div className="flex flex-col leading-tight">
             <span
@@ -326,7 +326,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-col justify-between gap-0.5 min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorBboxKpi', { defaultValue: 'Box Accuracy' })}</span>
-            <HelpTip text="IoU measures OCR bounding box overlap vs reference; CER is Character Error Rate." size={11} />
+            <HelpTip text={t('benchmarks.inspector.bboxHelpTip')} size={11} />
           </div>
           <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
@@ -352,7 +352,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
         >
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorLayoutKpi', { defaultValue: 'Text Layout' })}</span>
-            <HelpTip text="Automatic font sizing and non-overlapping block separation quality." size={11} />
+            <HelpTip text={t('benchmarks.inspector.layoutHelpTip')} size={11} />
           </div>
           <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
             <span
@@ -406,7 +406,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--fg-dim)]">
             <span>{t('benchmarks.inspectorWcagKpi', { defaultValue: 'WCAG Contrast' })}</span>
             <HelpTip
-              text="WCAG 2.1 luminance contrast ratio of rendered translation against sampled background. Minimum AA: 4.5:1 (normal) or 3.0:1 (large HUD)."
+              text={t('benchmarks.inspector.wcagHelpTip')}
               size={11}
             />
           </div>

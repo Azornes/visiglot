@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Hash, ArrowRight } from 'lucide-react';
 import { Modal } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
 
 interface GoToLineDialogProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ export const GoToLineDialog = ({
   maxLine,
   onGoToLine,
 }: GoToLineDialogProps) => {
+  const { t } = useTranslation();
   const [lineInput, setLineInput] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +26,7 @@ export const GoToLineDialog = ({
     e.preventDefault();
     const num = parseInt(lineInput.trim(), 10);
     if (isNaN(num) || num < 1 || num > maxLine) {
-      setError(`Podaj numer wiersza w przedziale 1 - ${maxLine}`);
+      setError(t('subtitles.goToLineError', { max: maxLine }));
       return;
     }
     setError(null);
@@ -36,14 +38,14 @@ export const GoToLineDialog = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Skocz do wiersza (Ctrl+G)"
+      title={t('subtitles.goToLineTooltip')}
       icon={<Hash size={16} color="var(--accent)" />}
       maxWidth="380px"
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div className="form-group">
           <label className="form-label text-xs">
-            Numer wiersza (1 – {maxLine}):
+            {t('subtitles.goToLineLabel', { max: maxLine })}
           </label>
           <input
             type="number"
@@ -55,7 +57,7 @@ export const GoToLineDialog = ({
               setLineInput(e.target.value);
               setError(null);
             }}
-            placeholder={`np. ${Math.min(10, maxLine)}`}
+            placeholder={t('subtitles.goToLinePlaceholder', { sample: Math.min(10, maxLine) })}
             className="form-input font-mono text-sm"
           />
           {error && <span className="text-xs text-red-400 mt-1">{error}</span>}
@@ -67,13 +69,13 @@ export const GoToLineDialog = ({
             onClick={onClose}
             className="btn-secondary text-xs py-1.5 px-3"
           >
-            Anuluj
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
             className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 font-semibold"
           >
-            <span>Skocz</span>
+            <span>{t('subtitles.goToLineSubmit')}</span>
             <ArrowRight size={13} />
           </button>
         </div>
