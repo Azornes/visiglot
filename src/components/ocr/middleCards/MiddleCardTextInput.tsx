@@ -250,7 +250,7 @@ export const MiddleCardTextInput: React.FC<MiddleCardTextInputProps> = ({
             onClick={handlePasteAndTranslate}
             className="px-2 py-1 rounded text-[10.5px] font-semibold bg-[var(--accent)] hover:brightness-110 text-white flex items-center gap-1 shadow-xs cursor-pointer active:scale-95 transition-all"
             title={t('ocr.middleCard.pasteAndTranslateTooltip', {
-              defaultValue: 'Paste clipboard contents into input and translate immediately',
+              defaultValue: 'Paste from clipboard and translate',
             })}
           >
             <Clipboard size={10} />
