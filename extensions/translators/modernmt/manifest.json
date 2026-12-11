@@ -9,8 +9,8 @@
   "specialization": "Adaptacyjny MT",
   "proTip": "Uniwersalny tłumacz o czytelnym, równym stylu.",
   "highlights": [
-    "Bardzo szeroka baza par językowych (>200 języków)",
-    "Nowoczesna sieć neuronowa z dynamiczną adaptacją kontekstu"
+    "Ponad 200 obsługiwanych par językowych",
+    "Sieć neuronowa z adaptacją do kontekstu"
   ],
   "bestFor": [
     "Przetestowany na żywo (24/24 próbki): rewelacyjne opóźnienie (średnio 285 ms, p95 610 ms!)",

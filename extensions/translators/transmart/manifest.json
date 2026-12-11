@@ -6,12 +6,12 @@
   "author": "Tencent / pot-desktop",
   "enabled": true,
   "priority": 89,
-  "specialization": "Donghua & Xianxia Master",
+  "specialization": "Donghua & Xianxia",
   "proTip": "Darmowa opcja dobrze radząca sobie z chińską manhuą i donghua.",
   "highlights": [
-    "Niezrównany w terminologii kultywacji (xianxia, wuxia, donghua, dantian, qi)",
-    "Doskonale tłumaczy 4-znakowe przysłowia chińskie (chengyu)",
-    "Nie gubi podmiotu w złożonych zdaniach chińskich",
+    "Mocny w terminologii kultywacji (xianxia, wuxia, donghua, dantian, qi)",
+    "Dobrze tłumaczy 4-znakowe przysłowia chińskie (chengyu)",
+    "Zachowuje podmiot w złożonych zdaniach chińskich",
     "Darmowy endpoint webowy bez rejestracji"
   ],
   "bestFor": [

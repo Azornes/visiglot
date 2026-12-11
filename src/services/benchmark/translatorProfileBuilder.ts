@@ -336,7 +336,7 @@ export function buildTranslatorProfilesFromStore(
       baseWeaknesses: meta.weaknesses,
       isSimulated: provenance.isSimulated,
       simulatedMessage:
-        'Pomiar pochodzi z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego',
+        'Pomiar pochodzi z symulacji przeglądarkowej (Mock Polyfill), wykluczony z rankingu natywnego',
       similarityWarning: cloneInfo
         ? `Podejrzenie klonu/aliasu: ${cloneInfo.overlapPct}% identycznych wyników jak ${cloneInfo.cloneOfEngineId}`
         : null,

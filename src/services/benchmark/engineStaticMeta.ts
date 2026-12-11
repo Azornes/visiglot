@@ -19,10 +19,10 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 6,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — ultralekki model ONNX (~6 MB, minimalne zużycie CPU)',
+      'Oczekuje na przetestowanie na Twoim PC: lekki model ONNX (~6 MB, niskie zużycie CPU)',
     bestFor: [
-      'Błyskawiczny start i minimalne opóźnienie inferencji na CPU (~12 ms/ramkę)',
-      'Optymalny dla dynamicznych gier 120 FPS i słabszych procesorów',
+      'Szybki start i niskie opóźnienie inferencji na CPU (~12 ms/ramkę)',
+      'Dobry do dynamicznych gier 120 FPS i słabszych procesorów',
     ],
     weaknesses: [
       'Niższa precyzja na bardzo małych lub ozdobnych czcionkach',
@@ -36,10 +36,10 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 31,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — zbalansowany model ONNX (~31 MB)',
+      'Oczekuje na przetestowanie na Twoim PC: zbalansowany model ONNX (~31 MB)',
     bestFor: [
-      'Optymalny kompromis szybkości i precyzji w większości gier i programów',
-      'Wysoka precyzja dla znaków CJK i alfabetu łacińskiego',
+      'Kompromis szybkości i precyzji w większości gier i programów',
+      'Dobra precyzja dla znaków CJK i alfabetu łacińskiego',
     ],
     weaknesses: [
       'Wymaga pobrania modelu Small (~31 MB)',
@@ -53,10 +53,10 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 139,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — serwerowy model ONNX o wysokiej precyzji (~139 MB)',
+      'Oczekuje na przetestowanie na Twoim PC: serwerowy model ONNX o wysokiej precyzji (~139 MB)',
     bestFor: [
-      'Maksymalna precyzja rozpoznawania trudnych, drobnych lub zniekształconych czcionek',
-      'Świetny przy akceleracji GPU (DirectML)',
+      'Wysoka precyzja rozpoznawania drobnych lub zniekształconych czcionek',
+      'Dobrze działa z akceleracją GPU (DirectML)',
     ],
     weaknesses: [
       'Większy rozmiar pliku (~139 MB) oraz dłuższy czas przetwarzania na CPU',
@@ -70,13 +70,13 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 0,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wymaga natywnego API Windows.Media.Ocr (Windows 10/11)',
+      'Oczekuje na przetestowanie na Twoim PC: wymaga natywnego API Windows.Media.Ocr (Windows 10/11)',
     bestFor: [
       'Wbudowany w system Windows 10/11 silnik systemowy WinRT (0 MB dodatkowych plików)',
-      'Gotowy do natychmiastowego przetestowania przyciskiem „Przetestuj na tym PC” na Windows',
+      'Gotowy do przetestowania przyciskiem „Przetestuj na tym PC” na Windows',
     ],
     weaknesses: [
-      'Niedostępny w kontenerze Linux — wymaga uruchomienia na Windows',
+      'Niedostępny w kontenerze Linux (wymaga uruchomienia na Windows)',
     ],
   },
   {
@@ -87,9 +87,9 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 58,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wykorzystuje model oneocr.onemodel z Windows 11 (Snipping Tool / Zdjęcia)',
+      'Oczekuje na przetestowanie na Twoim PC: wykorzystuje model oneocr.onemodel z Windows 11 (Snipping Tool / Zdjęcia)',
     bestFor: [
-      'Nowoczesny neuronowy OCR Microsoft OneOCR z pakietów Windows 11 (bez instalowania paczek językowych WinRT)',
+      'Neuronowy OCR Microsoft OneOCR z pakietów Windows 11 (bez instalowania paczek językowych WinRT)',
       'Pełne ramki linii i słów do trybu In-Place HUD oraz wielojęzyczne rozpoznawanie CJK/łacińskie',
     ],
     weaknesses: [
@@ -104,7 +104,7 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 15,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — lokalna wtyczka natywna (.dll) dla systemu Windows',
+      'Oczekuje na przetestowanie na Twoim PC: lokalna wtyczka natywna (.dll) dla systemu Windows',
     bestFor: [
       'Szybki lokalny silnik ONNX w architekturze wtyczki C-ABI (.dll)',
     ],
@@ -120,7 +120,7 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 5,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — lokalny detektor układu dokumentu ONNX (.dll) na Windows',
+      'Oczekuje na przetestowanie na Twoim PC: lokalny detektor układu dokumentu ONNX (.dll) na Windows',
     bestFor: [
       'Analiza wielokolumnowych układów stron, tabel i dymków komiksowych (23 klasy struktury)',
     ],
@@ -136,7 +136,7 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 22,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — lokalny model wizyjno-językowy (.dll) na Windows',
+      'Oczekuje na przetestowanie na Twoim PC: lokalny model wizyjno-językowy (.dll) na Windows',
     bestFor: [
       'Kompaktowy model wizyjno-językowy VLM do stylizowanych czcionek',
     ],
@@ -152,12 +152,12 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 0,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie — wymaga skonfigurowania klucza Google Cloud Vision w Ustawieniach',
+      'Oczekuje na przetestowanie: wymaga skonfigurowania klucza Google Cloud Vision w Ustawieniach',
     bestFor: [
       'Chmurowy OCR Google Cloud Vision (wymaga klucza API / Service Account)',
     ],
     weaknesses: [
-      'Brak klucza API w środowisku testowym — przetestuj po wpisaniu klucza w Ustawieniach',
+      'Brak klucza API w środowisku testowym (przetestuj po wpisaniu klucza w Ustawieniach)',
     ],
   },
   {
@@ -168,7 +168,7 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 0,
     supportsWordBoxes: true,
     defaultPendingReason:
-      'Oczekuje na przetestowanie — wymaga klucza API Baidu AIP Cloud w Ustawieniach',
+      'Oczekuje na przetestowanie: wymaga klucza API Baidu AIP Cloud w Ustawieniach',
     bestFor: [
       'Chmurowy silnik OCR dla pisma chińskiego (Hanzi)',
     ],
@@ -184,7 +184,7 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 35,
     supportsWordBoxes: false,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wymaga zainstalowanego programu Tesseract OCR w systemie',
+      'Oczekuje na przetestowanie na Twoim PC: wymaga zainstalowanego programu Tesseract OCR w systemie',
     bestFor: [
       'Klasyczny silnik open-source do prostych czarno-białych skanów dokumentów',
     ],
@@ -200,7 +200,7 @@ export const OCR_ENGINE_STATIC_META: OcrEngineStaticMeta[] = [
     vramOrDiskMb: 40,
     supportsWordBoxes: false,
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wymaga narzędzia Capture2Text_CLI.exe na Windows',
+      'Oczekuje na przetestowanie na Twoim PC: wymaga narzędzia Capture2Text_CLI.exe na Windows',
     bestFor: [
       'Zewnętrzne narzędzie CLI dla systemu Windows',
     ],
@@ -231,7 +231,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     specialization: 'Uniwersalny Tłumacz Wielojęzyczny (100% Skuteczności 24/24 Próbki)',
     defaultPendingReason: 'Oczekuje na przetestowanie',
     bestFor: [
-      'Przetestowany na żywo (24/24 próbki): wzorcowa stabilność w parach EN/DE/FR/JA/ZH/KO/RU/UK/AR -> PL',
+      'Przetestowany na żywo (24/24 próbki): stabilne działanie w parach EN/DE/FR/JA/ZH/KO/RU/UK/AR -> PL',
       '100% zachowania znaczników napisów ASS (1. {\\an8}, {\\i1}) oraz nawiasów klawiszy [SHIFT], [E]',
       'Zwięzłe tłumaczenia przycisków HUD („LISTA ŻYCZEŃ NA STEAM”)',
     ],
@@ -246,7 +246,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     badge: 'KLUCZ API',
     specialization: 'Oficjalne API DeepL (Wymaga Klucza API w Ustawieniach)',
     defaultPendingReason:
-      'Oczekuje na przetestowanie — skonfiguruj klucz DeepL API w Ustawieniach i kliknij „Przetestuj na tym PC”',
+      'Oczekuje na przetestowanie: skonfiguruj klucz DeepL API w Ustawieniach i kliknij „Przetestuj na tym PC”',
     bestFor: ['Tłumaczenia literackie, dialogi RPG i języki europejskie po podaniu klucza API'],
     weaknesses: ['Wymaga klucza DeepL API'],
   },
@@ -257,7 +257,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     badge: 'AI / LOKALNY',
     specialization: 'Modele LLM z Glosariuszem lub Lokalna Ollama (Wymaga Konfiguracji)',
     defaultPendingReason:
-      'Oczekuje na przetestowanie — uruchom lokalny serwer Ollama / LM Studio lub wpisz klucz OpenAI i kliknij „Przetestuj na tym PC”',
+      'Oczekuje na przetestowanie: uruchom lokalny serwer Ollama / LM Studio lub wpisz klucz OpenAI i kliknij „Przetestuj na tym PC”',
     bestFor: ['Tłumaczenie z własnym glosariuszem i promptami kontekstowymi'],
     weaknesses: ['Wymaga działającego endpointu LLM lub klucza API'],
   },
@@ -268,7 +268,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     badge: '100% OFFLINE .DLL',
     specialization: 'Lokalny Tłumacz Neuronowy ONNX na Windows',
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wymaga uruchomienia natywnej wtyczki opus_mt_translator.dll na Windows',
+      'Oczekuje na przetestowanie na Twoim PC: wymaga uruchomienia natywnej wtyczki opus_mt_translator.dll na Windows',
     bestFor: ['100% prywatne tłumaczenie offline bez dostępu do sieci'],
     weaknesses: ['Wymaga uruchomienia na systemie Windows z pobranym modelem ONNX'],
   },
@@ -279,7 +279,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     badge: 'KLUCZ API',
     specialization: 'Model x.ai Grok (Wymaga Klucza API)',
     defaultPendingReason:
-      'Oczekuje na przetestowanie — wymaga klucza API x.ai w Ustawieniach',
+      'Oczekuje na przetestowanie: wymaga klucza API x.ai w Ustawieniach',
     bestFor: ['Slang, dialogi RPG i humor'],
     weaknesses: ['Wymaga klucza API x.ai'],
   },
@@ -290,7 +290,7 @@ export const TRANSLATOR_ENGINE_STATIC_META: TranslatorEngineStaticMeta[] = [
     badge: 'WEB CDP',
     specialization: 'Automatyzacja Przeglądarki przez Chrome DevTools Protocol',
     defaultPendingReason:
-      'Oczekuje na przetestowanie na Twoim PC — wymaga otwartej sesji przeglądarki z portem CDP',
+      'Oczekuje na przetestowanie na Twoim PC: wymaga otwartej sesji przeglądarki z portem CDP',
     bestFor: ['Darmowy dostęp do modelu Grok przez sesję przeglądarki na komputerze'],
     weaknesses: ['Wymaga skonfigurowanego portu CDP na PC'],
   },

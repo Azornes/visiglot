@@ -9,7 +9,7 @@
   "specialization": "Szybki Neuronowy",
   "proTip": "Dobra alternatywa dla Google Translate.",
   "highlights": [
-    "Błyskawiczne pobieranie tokenu sesji i stabilny endpoint webowy",
+    "Automatyczne pobieranie tokenu sesji i stabilny endpoint webowy",
     "Dobra dokładność w językach słowiańskich i germańskich"
   ],
   "bestFor": [

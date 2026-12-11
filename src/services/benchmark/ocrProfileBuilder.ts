@@ -426,7 +426,7 @@ export function buildOcrProfilesFromStore(
       baseWeaknesses: meta.weaknesses,
       isSimulated: provenance.isSimulated,
       simulatedMessage:
-        'Pomiar z symulacji przeglądarkowej (Mock Polyfill) — wykluczony z rankingu natywnego',
+        'Pomiar z symulacji przeglądarkowej (Mock Polyfill), wykluczony z rankingu natywnego',
       similarityWarning: ocrSim
         ? `Wysokie podobieństwo tekstowe OCR: ${ocrSim.similarityPct}% wspólnych odczytów z ${ocrSim.similarToEngineId}`
         : null,

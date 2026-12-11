@@ -9,14 +9,14 @@
   "specialization": "Ludzkie Tłumaczenia",
   "proTip": "Przydatny w dokumentach, oficjalnych komunikatach i grach fabularnych.",
   "highlights": [
-    "Zawiera miliony autentycznych tłumaczeń z archiwów Unii Europejskiej i ONZ",
-    "Często trafia na idealne gotowe tłumaczenia całych fraz"
+    "Miliony tłumaczeń z archiwów Unii Europejskiej i ONZ",
+    "Często znajduje gotowe tłumaczenia całych fraz"
   ],
   "bestFor": [
     "Gotowe frazy z pamięci tłumaczeniowej UE/ONZ"
   ],
   "weaknesses": [
-    "Blokada HTTP 403 dla IP serwerowego — przetestuj na swoim PC"
+    "Blokada HTTP 403 dla IP serwerowego (przetestuj na swoim PC)"
   ],
   "recommendedUseCases": [
     "dark_ui_buttons",
