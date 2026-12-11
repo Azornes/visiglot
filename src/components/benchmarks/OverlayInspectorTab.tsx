@@ -698,7 +698,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
               </h3>
             </div>
             <span className="text-[10.5px] text-[var(--fg-dim)]">
-              {t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click on image' })}
+              {t('benchmarks.inspectorClickImageHint', { defaultValue: 'Click a block on the image' })}
             </span>
           </div>
 

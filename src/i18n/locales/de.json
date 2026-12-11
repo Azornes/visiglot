@@ -127,7 +127,7 @@
       "pastedAndTranslatingStatus": "Text aus Zwischenablage eingefügt ({{count}} Zeichen), übersetze...",
       "pauseWatcherBtn": "Überwachung pausieren",
       "previewLabel": "Vorschau:",
-      "pttTooltip": "Push-to-Talk: Nimmt nur beim Klicken oder Halten des Tastenkürzels auf",
+      "pttTooltip": "Push-to-Talk: Nimmt auf, solange Sie Taste oder Kürzel gedrückt halten",
       "quickActionsLabel": "Schnellaktionen:",
       "readyBadge": "Bereit",
       "recordingSeconds": "Aufnahme ({{seconds}}s)",
@@ -909,7 +909,7 @@
     "dubbingSpeakerMappingTooltip": "Allen Zeilen dieses Sprechers ein Stimmprofil oder eine manuelle TTS-Stimme zuweisen",
     "dubbingSpeakersDetected": "{{count}} Sprecher",
     "dubbingSpeakerFieldLabel": "Untertitel-Sprecher",
-    "dubbingSpeakerFieldTooltip": "Aus den Untertiteln erkannte Figur (z. B. ASS-Tags) oder 'Default' für Zeilen ohne Sprechernamen.",
+    "dubbingSpeakerFieldTooltip": "Sprecher aus ASS-Tags oder 'Default', wenn keiner gesetzt ist.",
     "dubbingProfileFieldLabel": "Gespeichertes Stimmprofil",
     "dubbingProfileFieldTooltip": "Gespeichertes Profil aus Einstellungen > TTS (setzt Stimme, Referenz-WAV und Stil)",
     "dubbingNoVoiceProfileOption": "(Manuellen Stimmnamen nutzen)",
@@ -1766,7 +1766,7 @@
     "ttsVolumeLabel": "Wiedergabelautstärke",
     "ttsWebSpeechDesc": "Integrierte Windows-/Browser-Sprachsynthese ohne Downloads.",
     "ttsWebSpeechTitle": "System Web Speech (Integriert)",
-    "ttsGeminiCardDesc": "Cloud-Sprachsynthese über Google Gemini — unten in den Gemini-TTS-Parametern konfigurierbar.",
+    "ttsGeminiCardDesc": "Cloud-Sprachsynthese über Google Gemini, unten in den Gemini-TTS-Parametern konfigurierbar.",
     "ttsGeminiReadyTitle": "Gemini-API-Key eingerichtet: einsatzbereit",
     "ttsGeminiMissingKeyTitle": "Erfordert einen Gemini-API-Schlüssel (unten oder unter LLM & KI eintragen)",
     "ttsFishHttpReadyTitle": "Bereit: externer Fish-Speech-HTTP-Server eingerichtet",
@@ -2089,7 +2089,7 @@
     "googleVisionCreds": "Google-Cloud-Dienstkonto-JSON mit Vision-API-Zugriff",
     "nativeOcrPlugins": "OCR- und Erfassungs-Plugins im DLL-Format (abi_stable)",
     "nativeDllTitle": "Native DLL-Bibliotheken, geladen ohne Neustart",
-    "inPlaceHudSupport": "Text direkt an der Originalposition auf dem Bildschirm einfügen",
+    "inPlaceHudSupport": "Übersetzung direkt über der Originalposition einblenden",
     "dynamicOcrPlugins": "OCR-Plugins in JavaScript (QuickJS) aus extensions/ocr/.",
     "textCleanMaster": "Entfernt Zeichenwiederholungen sowie Rahmenartefakte und wendet deine RegEx-Regeln vor dem Übersetzen an.",
     "cleanDuplicateChars": "Kürzt Folgen wiederholter Zeichen (z. B. Haaallooo -> Halloo).",
@@ -2157,7 +2157,7 @@
     "groqApiKey": "Kostenlose Transkription mit ~200 ms Latenz (whisper-large-v3-turbo)",
     "customWhisperApiKey": "Wenn leer, wird der OpenAI-Schlüssel aus dem Tab Übersetzung verwendet",
     "customWhisperUrl": "URL des Transkriptionsservers (z. B. lokales Faster-Whisper oder Groq).",
-    "edgeAcoustic": "Steuert die Komplexität des Akustikmodells für die Edge-Spracherkennung.",
+    "edgeAcoustic": "Komplexität des Edge-Akustikmodells (Tempo vs. Genauigkeit).",
     "edgeLocalMode": "Verarbeitet Sprache lokal auf dem PC, ohne Audio in die Cloud zu senden.",
     "nativeSpeechPlugins": "Sprache-zu-Text-Plugins im DLL-Format (abi_stable)",
     "themeHelp": "Design wählen: dunkel, hell oder System",
@@ -2170,9 +2170,9 @@
     "hotkeyRepaste": "Fügt das letzte Sprachtranskript erneut ein (optional).",
     "soundCues": "Kurze Signaltöne bei OCR-Aufnahme, Übersetzung und Diktat abspielen",
     "logsDiagnostics": "Verlauf, Engine-API-Fehler und Rust-Backend-Logs ansehen",
-    "inPlaceOcrView": "Text direkt auf dem Bildschirm mit angepasstem Hintergrund und Schriftart einfügen",
+    "inPlaceOcrView": "Übersetzung mit angepasstem Hintergrund und passender Schrift direkt einblenden",
     "floatingHudOcrView": "Schwebendes HUD-Übersetzungsfenster über Spiel oder App",
-    "inPlaceOcrRequires": "Text an Originalstelle einfügen (erfordert Windows OCR oder Google Free)",
+    "inPlaceOcrRequires": "Text an Originalstelle einblenden (erfordert Windows OCR oder Google Free)",
     "ocrNoCoordsWarning": "Diese OCR-Engine liefert keine Wortpositionen; das Overlay erscheint als Blase. Windows OCR und Google Free unterstützen direkten Textersatz.",
     "extractSubtitles": "Untertitel aus MKV- oder MP4-Videodatei extrahieren (FFmpeg)",
     "gameHudDragTip": "Text auf dem Bildschirm. Mit der Maus verschieben, per Rechtsklick oder Mittelklick schließen.",
@@ -2202,7 +2202,7 @@
     "repeatOcrLastImage": "OCR auf dem letzten Screenshot wiederholen",
     "refreshProcesses": "Prozessliste aktualisieren",
     "antiCheatWarning": "Sicherheitssystem erkannt: {{name}}. Das Einhängen eines Hookers kann zur Kontosperre führen.",
-    "inPlaceOcrSupported": "Legt die Übersetzung direkt über das Bild (In-Place)"
+    "inPlaceOcrSupported": "Blendet die Übersetzung direkt über der Originalstelle ein (In-Place)"
   },
   "plugin": {
     "testHealth": "Plugin testen",
@@ -2735,7 +2735,7 @@
     "inspectorLayerGeometry": "Box-Geometrie",
     "inspectorLayerOriginal": "Original",
     "inspectorTextBlocksTitle": "Textblöcke ({{count}})",
-    "inspectorClickImageHint": "Auf Bild klicken",
+    "inspectorClickImageHint": "Block im Bild anklicken",
     "inspectorTranslateBlocksBtn": "Szenenblöcke übersetzen",
     "runnerTitle": "Schneller Engine-Tester auf Ihrem PC",
     "runnerSubtitle": "Testet lokale und Web-OCR-Engines ({{scenes}} Testszenen) sowie Übersetzer ({{samples}} Proben in 9 Sprachen) direkt auf Ihrer Hardware.",
@@ -3548,7 +3548,7 @@
     "title": "Warnung: Anti-Cheat-System erkannt!"
   },
   "hud": {
-    "dragAndCloseTooltip": "Mit der Maus ziehen. Rechtsklick oder Mausrad zum Schließen.",
+    "dragAndCloseTooltip": "Zum Verschieben ziehen. Rechts- oder Mittelklick schließt. Strg+Mausrad: Schrift, Alt+Mausrad: Deckkraft, Strg+Umschalt+L: Sperren.",
     "bilingualToggleTooltip": "Zweisprachigen Modus umschalten (Original + Übersetzung) [Ctrl+Shift+B]",
     "clickThroughTooltip": "Klick-Durchlass-Modus für Spiele sperren [Ctrl+Shift+L]"
   },
@@ -4454,7 +4454,7 @@
       "groqWhisperHint": "Whisper-Turbo-Transkription auf Groq-LPUs (~200 ms Latenz).",
       "openaiWhisperHint": "Offizielles whisper-1-Spracherkennungsmodell von OpenAI.",
       "customWhisperUrlLabel": "Whisper-API-Server-URL",
-      "customWhisperUrlHint": "Kompatibel mit lokalen Faster-Whisper-, Whisper.cpp- oder REST-Servern.",
+      "customWhisperUrlHint": "Funktioniert mit lokalem Faster-Whisper, Whisper.cpp oder REST-Servern.",
       "customWhisperModelHint": "Modellname für HTTP-Anfragen (z. B. whisper-large-v3, whisper-1).",
       "customWhisperKeyLabel": "Bearer-Auth-Schlüssel (optional)",
       "customWhisperKeyPlaceholder": "Bearer-Token oder API-Key...",
@@ -4495,7 +4495,7 @@
       "openaiKeyLabel": "OpenAI-API-Key",
       "openaiTtsHint": "OpenAI-Cloud-Sprachsynthese (Modelle tts-1 und tts-1-hd).",
       "httpTtsUrlLabel": "Kokoro- / HTTP-TTS-Server-URL",
-      "httpTtsUrlHint": "Kompatibel mit lokalen Kokoro-TTS-, Ollama- und ElevenLabs-kompatiblen Servern.",
+      "httpTtsUrlHint": "Funktioniert mit Kokoro TTS, Ollama und ElevenLabs-kompatiblen Servern.",
       "httpTtsModelLabel": "TTS-Modell",
       "httpTtsModelHint": "Modellkennung auf dem Ziel-HTTP-TTS-Server."
     },
@@ -4678,7 +4678,7 @@
   },
   "themePicker": {
     "openPaletteTitle": "Farbpalette öffnen",
-    "openColorPaletteTooltip": "Farbpalette für dieses Farbfeld öffnen"
+    "openColorPaletteTooltip": "Farbpalette für dieses Feld öffnen"
   },
   "hotkeysSection": {
     "tipBody": "Kürzel anklicken und neue Kombination drücken (z. B. Strg+Alt+Q oder F2). Esc bricht ab, Rücktaste löscht."

@@ -616,7 +616,8 @@ export const GameHudOverlay: React.FC<GameHudOverlayProps> = ({
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       title={t('hud.dragAndCloseTooltip', {
-        defaultValue: 'Drag with mouse. Ctrl+Scroll: font, Alt+Scroll: opacity, Ctrl+Shift+L: lock.',
+        defaultValue:
+          'Drag to move. Right-click or middle-click to close. Ctrl+Scroll: font, Alt+Scroll: opacity, Ctrl+Shift+L: lock.',
       })}
       className="group relative w-full h-full flex flex-col items-center justify-center select-none box-border cursor-move p-1.5 overflow-hidden"
       style={{

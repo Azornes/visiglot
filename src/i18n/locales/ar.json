@@ -127,7 +127,7 @@
       "pastedAndTranslatingStatus": "تم لصق النص من الحافظة ({{count}} حرفاً) وجارٍ الترجمة...",
       "pauseWatcherBtn": "إيقاف المراقبة مؤقتاً",
       "previewLabel": "معاينة:",
-      "pttTooltip": "اضغط للتحدث: يسجل فقط أثناء النقر أو الضغط المستمر على الاختصار",
+      "pttTooltip": "اضغط للتحدث: يسجل أثناء الضغط المستمر على الزر أو الاختصار",
       "quickActionsLabel": "إجراءات سريعة:",
       "readyBadge": "جاهز",
       "recordingSeconds": "جارٍ التسجيل ({{seconds}}ث)",
@@ -909,7 +909,7 @@
     "dubbingSpeakerMappingTooltip": "تعيين ملف صوتي أو صوت TTS يدوي وأسلوب لجميع أسطر هذا المتحدث",
     "dubbingSpeakersDetected": "{{count}} متحدثين",
     "dubbingSpeakerFieldLabel": "المتحدث في الترجمة",
-    "dubbingSpeakerFieldTooltip": "الشخصية المستخرجة من وسوم الترجمة أو 'Default' للأسطر بدون اسم متحدث.",
+    "dubbingSpeakerFieldTooltip": "المتحدث من وسوم ASS، أو 'Default' عند عدم تحديد متحدث.",
     "dubbingProfileFieldLabel": "الملف الصوتي المحفوظ",
     "dubbingProfileFieldTooltip": "ملف صوت محفوظ من الإعدادات > TTS (يضبط الصوت والعينة المرجعية والأسلوب)",
     "dubbingNoVoiceProfileOption": "(استخدام اسم صوت يدوي)",
@@ -2089,7 +2089,7 @@
     "googleVisionCreds": "ملف JSON لحساب خدمة Google Cloud مع صلاحية Vision API",
     "nativeOcrPlugins": "إضافات OCR والالتقاط بصيغة DLL (abi_stable)",
     "nativeDllTitle": "مكتبات DLL أصلية يتم تحميلها دون إعادة تشغيل البرنامج",
-    "inPlaceHudSupport": "لصق النص مباشرة على الشاشة في موضع النص الأصلي",
+    "inPlaceHudSupport": "عرض النص المترجم مباشرة على الشاشة فوق النص الأصلي",
     "dynamicOcrPlugins": "إضافات OCR بلغة JavaScript (QuickJS) في مجلد extensions/ocr/.",
     "textCleanMaster": "يزيل تكرار الأحرف وبقايا الإطارات، ثم يطبق قواعد RegEx قبل إرسال النص للترجمة.",
     "cleanDuplicateChars": "يقلص سلاسل الأحرف المتكررة (مثل: مرحححببباً -> مرحباً).",
@@ -2157,7 +2157,7 @@
     "groqApiKey": "نسخ مجاني بتأخير ~200 مللي ثانية (whisper-large-v3-turbo)",
     "customWhisperApiKey": "إذا كان فارغاً، يُستخدم مفتاح OpenAI من تبويب الترجمة",
     "customWhisperUrl": "رابط خادم النسخ الصوتي (مثل Faster-Whisper محلي أو Groq).",
-    "edgeAcoustic": "يضبط تعقيد النموذج الصوتي المستخدم في التعرف على الكلام عبر Edge.",
+    "edgeAcoustic": "تعقيد النموذج الصوتي في Edge (السرعة مقابل الدقة).",
     "edgeLocalMode": "يعالج الصوت محلياً على الجهاز دون إرساله إلى السحابة.",
     "nativeSpeechPlugins": "إضافات تحويل الكلام إلى نص بصيغة DLL (abi_stable)",
     "themeHelp": "اختر المظهر: داكن أو فاتح أو مطابق للنظام",
@@ -2170,9 +2170,9 @@
     "hotkeyRepaste": "يعيد لصق آخر تفريغ صوتي (اختياري).",
     "soundCues": "تشغيل نغمات قصيرة عند التقاط OCR والترجمة والإملاء",
     "logsDiagnostics": "عرض سجل العمليات وأخطاء API للمحركات وسجلات خادم Rust",
-    "inPlaceOcrView": "لصق النص مباشرة على الشاشة مع مطابقة الخلفية والخط",
+    "inPlaceOcrView": "عرض النص المترجم مباشرة على الشاشة مع مطابقة الخلفية والخط",
     "floatingHudOcrView": "نافذة HUD عائمة للترجمة فوق اللعبة أو التطبيق",
-    "inPlaceOcrRequires": "لصق النص في موضع النص الأصلي (يتطلب Windows OCR أو Google Free)",
+    "inPlaceOcrRequires": "عرض النص فوق النص الأصلي (يتطلب Windows OCR أو Google Free)",
     "ocrNoCoordsWarning": "هذا المحرك لا يرجع مواضع الكلمات، لذا ستظهر الترجمة في فقاعة. يدعم Windows OCR و Google Free استبدال النص مباشرة.",
     "extractSubtitles": "استخراج الترجمة من ملف فيديو MKV أو MP4 (FFmpeg)",
     "gameHudDragTip": "نص على الشاشة. اسحب للتحريك، وانقر بزر الفأرة الأيمن أو الأوسط للإغلاق.",
@@ -2202,7 +2202,7 @@
     "repeatOcrLastImage": "إعادة OCR على آخر لقطة شاشة",
     "refreshProcesses": "تحديث قائمة العمليات",
     "antiCheatWarning": "تم اكتشاف نظام حماية: {{name}}. ربط الخطاف قد يعرّض حسابك للحظر.",
-    "inPlaceOcrSupported": "يعرض النص المترجم مباشرة فوق الصورة (في الموضع نفسه)"
+    "inPlaceOcrSupported": "يعرض النص المترجم مباشرة فوق الموضع الأصلي (In-Place)"
   },
   "plugin": {
     "testHealth": "اختبار الإضافة",
@@ -2592,7 +2592,7 @@
       "headerBtnDiff": "مقارنة قبل وبعد",
       "headerBtnMarkdown": "Markdown",
       "modalTitle": "مقارنة اللقطات وتقرير Markdown",
-      "modalSubtitle": "قارن لقطات JSON للقياسات قبل وبعد (النتيجة، Warm P50، التشويش، التكلفة) وصدّر تقارير Markdown جاهزة لـ GitHub/Discord.",
+      "modalSubtitle": "قارن لقطات JSON للقياسات قبل وبعد (النتيجة، Warm P50، التشويش، التكلفة) وصدّر تقارير Markdown لـ GitHub/Discord.",
       "tabDiff": "مقارنة قبل وبعد",
       "tabMarkdown": "تقرير Markdown",
       "exportSnapshotJson": "تصدير لقطة JSON",
@@ -2735,7 +2735,7 @@
     "inspectorLayerGeometry": "هندسة الإطارات",
     "inspectorLayerOriginal": "الأصل",
     "inspectorTextBlocksTitle": "كتل النص ({{count}})",
-    "inspectorClickImageHint": "انقر على الصورة",
+    "inspectorClickImageHint": "انقر على كتلة في الصورة",
     "inspectorTranslateBlocksBtn": "ترجمة كتل المشهد",
     "runnerTitle": "المختبر السريع للمحركات على جهازك",
     "runnerSubtitle": "يشغل محركات OCR المحلية والشبكية ({{scenes}} مشهداً) والمترجمين ({{samples}} عينة بـ 9 لغات) لقياس الأداء الفعلي.",
@@ -3548,7 +3548,7 @@
     "title": "تحذير: تم اكتشاف نظام مكافحة الغش!"
   },
   "hud": {
-    "dragAndCloseTooltip": "اسحب بالفأرة. انقر بالزر الأيمن أو مرّر العجلة للإغلاق.",
+    "dragAndCloseTooltip": "اسحب للتحريك. الزر الأيمن أو الأوسط للإغلاق. Ctrl+عجلة: الخط، Alt+عجلة: الشفافية، Ctrl+Shift+L: القفل.",
     "bilingualToggleTooltip": "تبديل الوضع ثنائي اللغة (الأصل + الترجمة) [Ctrl+Shift+B]",
     "clickThroughTooltip": "قفل وضع تمرير النقرات للألعاب [Ctrl+Shift+L]"
   },
@@ -4454,7 +4454,7 @@
       "groqWhisperHint": "نسخ صوتي عبر Whisper Turbo على شرائح Groq LPU (تأخير ~200 مللي ثانية).",
       "openaiWhisperHint": "نموذج التعرف على الكلام الرسمي whisper-1 من OpenAI.",
       "customWhisperUrlLabel": "عنوان URL لخادم Whisper API",
-      "customWhisperUrlHint": "متوافق مع خوادم Faster-Whisper أو Whisper.cpp أو REST المحلية.",
+      "customWhisperUrlHint": "يعمل مع خوادم Faster-Whisper أو Whisper.cpp أو REST المحلية.",
       "customWhisperModelHint": "اسم النموذج المرسل في طلب HTTP (مثل whisper-large-v3 أو whisper-1).",
       "customWhisperKeyLabel": "مفتاح تفويض Bearer (اختياري)",
       "customWhisperKeyPlaceholder": "رمز Bearer أو مفتاح API...",
@@ -4495,7 +4495,7 @@
       "openaiKeyLabel": "مفتاح OpenAI API",
       "openaiTtsHint": "تحويل النص إلى كلام عبر سحابة OpenAI (نماذج tts-1 وtts-1-hd).",
       "httpTtsUrlLabel": "عنوان URL لخادم Kokoro / HTTP TTS",
-      "httpTtsUrlHint": "متوافق مع خوادم Kokoro TTS وOllama والخوادم المتوافقة مع ElevenLabs.",
+      "httpTtsUrlHint": "يعمل مع خوادم Kokoro TTS وOllama والخوادم المتوافقة مع ElevenLabs.",
       "httpTtsModelLabel": "نموذج TTS",
       "httpTtsModelHint": "معرّف النموذج على خادم HTTP TTS المستهدف."
     },
@@ -4678,7 +4678,7 @@
   },
   "themePicker": {
     "openPaletteTitle": "فتح لوحة الألوان",
-    "openColorPaletteTooltip": "فتح لوحة الألوان لهذا اللون"
+    "openColorPaletteTooltip": "فتح لوحة الألوان لهذه العيّنة"
   },
   "hotkeysSection": {
     "tipBody": "انقر على اختصار واضغط على مجموعة مفاتيح جديدة (مثل Ctrl+Alt+Q أو F2). يلغي Esc العملية ويمسح Backspace الاختصار."
