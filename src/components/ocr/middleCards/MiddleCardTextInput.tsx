@@ -224,7 +224,7 @@ export const MiddleCardTextInput: React.FC<MiddleCardTextInputProps> = ({
             onClick={handleRemoveEmptyLines}
             className="px-2 py-1 rounded text-[10.5px] font-medium transition-all flex items-center gap-1 bg-[var(--bg)] border border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)] cursor-pointer"
             title={t('ocr.middleCard.removeEmptyLinesTooltip', {
-              defaultValue: 'Remove redundant blank lines from text',
+              defaultValue: 'Remove blank lines from text',
             })}
           >
             <Trash2 size={10} className="text-[var(--accent)]" />

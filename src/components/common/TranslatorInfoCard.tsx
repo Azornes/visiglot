@@ -322,7 +322,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
             {info.supportsAutoDetect && (
               <span
                 className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium"
-                title={t('translatorInfo.autoDetectTooltip', { defaultValue: 'Automatically detects source text language' })}
+                title={t('translatorInfo.autoDetectTooltip', { defaultValue: 'Detects source text language' })}
               >
                 {t('translatorInfo.autoYes', { defaultValue: 'Auto: Yes' })}
               </span>
@@ -365,7 +365,7 @@ export const TranslatorInfoCard: React.FC<TranslatorInfoCardProps> = ({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1 text-[11px] font-semibold text-[var(--fg-heading)]">
             <Sparkles size={12} className="text-amber-400" />
-            <span>{t('translatorInfo.keyHighlights', { defaultValue: 'Key features & advantages:' })}</span>
+            <span>{t('translatorInfo.keyHighlights', { defaultValue: 'Highlights:' })}</span>
           </div>
           <ul className="flex flex-col gap-1 pl-0.5">
             {info.highlights.map((item, idx) => (
