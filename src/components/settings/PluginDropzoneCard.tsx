@@ -455,7 +455,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
               type="button"
               onClick={() => setShowUrlInput(false)}
               className="text-[var(--fg-dim)] hover:text-[var(--fg)] p-1 cursor-pointer"
-              title="Zamknij"
+              title={t('common.close')}
             >
               <X size={14} />
             </button>

@@ -648,7 +648,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   <span className="inline-flex items-center gap-1">
                     {t('benchmarks.colOverall', { defaultValue: 'Overall' })} <ArrowUpDown size={11} />
                     <HelpTip
-                      text="OCR ranking formula: 55% Canvas synthetic scenes + 45% Real-World PNG minus empty-frame hallucination penalty."
+                      text={t('benchmarks.charts.ocrOverallHelpTip')}
                       size={11}
                     />
                   </span>
@@ -685,7 +685,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     >
                       <span className="inline-flex items-center gap-1">
                         {t('benchmarks.radarAxisAccuracy', { defaultValue: 'Recognition' })}{' '}
-                        <HelpTip text="100 - Character Error Rate (CER)" size={11} />
+                        <HelpTip text={t('benchmarks.charts.cerHelpTip')} size={11} />
                       </span>
                     </th>
                     <th
@@ -693,7 +693,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                       onClick={() => onSort('boundsIoU')}
                     >
                       <span className="inline-flex items-center gap-1">
-                        IoU <HelpTip text="Bounding-box Intersection over Union" size={11} />
+                        IoU <HelpTip text={t('benchmarks.charts.iouHelpTip')} size={11} />
                       </span>
                     </th>
                     <th
@@ -1058,7 +1058,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                   <span className="inline-flex items-center gap-1">
                     {t('benchmarks.colOverall', { defaultValue: 'Overall' })} <ArrowUpDown size={11} />
                     <HelpTip
-                      text="Ranking formula: translation quality (chrF++/terminology/HUD) + speed + corpus completeness."
+                      text={t('benchmarks.charts.translatorOverallHelpTip')}
                       size={11}
                     />
                   </span>
