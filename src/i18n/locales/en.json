@@ -464,7 +464,7 @@
     "gameProfileSaveBtn": "Save Profile",
     "gameProfileDeleteTooltip": "Delete active custom profile",
     "gameProfileAppliedStatus": "Applied game profile: {{name}}",
-    "watchRoiTooltip": "Continuously monitor the saved ROI and run OCR only when text settles after visual changes",
+    "watchRoiTooltip": "Monitors the saved ROI and runs OCR once the text on screen stops changing",
     "watchRoiActiveBtn": "Watching ({{status}})",
     "watchRoiBtn": "Watch ROI",
     "watchRoiStartedStatus": "ROI Watch enabled (waiting for stable visual changes)...",
@@ -2057,7 +2057,7 @@
     "speechOverlayBottom": "Bottom",
     "speechOverlayTop": "Top",
     "speechCancelEscapeLabel": "Cancel Dictation with Escape",
-    "speechCancelEscapeDesc": "Temporarily listens for Escape only while recording or transcribing to cancel cleanly",
+    "speechCancelEscapeDesc": "Listens for Escape only while recording or transcribing so you can cancel immediately",
     "speechModelUnloadTimeoutLabel": "Local GGUF Idle Memory Timeout",
     "speechModelUnloadTimeoutDesc": "Automatically unloads idle local GGUF models to free RAM/VRAM",
     "speechUnloadImmediately": "Fast (15 s)",
@@ -2145,7 +2145,7 @@
     "autoSave": "How often Visiglot saves progress to .progress.json",
     "promptProfile": "Sets translation tone and vocabulary for the genre (e.g. Donghua, anime, general).",
     "promptProfileHelp": "Controls tone and naming rules for AI translators.",
-    "customPrompt": "Custom guidelines injected as a system instruction before translating each subtitle chunk.",
+    "customPrompt": "Custom instructions added to the system prompt before translating each subtitle chunk.",
     "speechTranscriptionConfig": "Microphone speech transcription using local (Edge, Whisper) or cloud (Groq, Chrome) engines.",
     "speechEngine": "Engine used to convert speech to text",
     "chromeRamMode": "Closes only the app's own Chrome process used for dictation",
@@ -2162,7 +2162,7 @@
     "nativeSpeechPlugins": "Speech-to-text plugins in DLL format (abi_stable)",
     "themeHelp": "Select theme: dark, light, or system",
     "scalingHelp": "Interface scaling (80% - 125%) for your display",
-    "hotkeysGlobal": "Work across Windows even when the app is minimized.",
+    "hotkeysGlobal": "Global shortcuts work across Windows even when the app is minimized.",
     "hotkeyOcr": "Start OCR region selection (default: Control+Alt+Q)",
     "hotkeySelection": "Translates selected text in a popup at the cursor (default: Control+Alt+T).",
     "hotkeyReplace": "Translates selected text and replaces it in place (default: Control+Alt+R).",
@@ -2170,9 +2170,9 @@
     "hotkeyRepaste": "Pastes the last voice transcript again (optional).",
     "soundCues": "Play sound cues on OCR capture, translation, and dictation",
     "logsDiagnostics": "View operation history, engine API errors, and Rust backend logs",
-    "inPlaceOcrView": "Paste text directly on screen with matched background and font",
+    "inPlaceOcrView": "Paste translated text on screen with matched background and font",
     "floatingHudOcrView": "Floating HUD translation window over game or app",
-    "inPlaceOcrRequires": "Pasting text over original area (requires Windows OCR or Google Free)",
+    "inPlaceOcrRequires": "Paste translated text over the original area (requires Windows OCR or Google Free)",
     "ocrNoCoordsWarning": "This OCR engine returns text without word boxes, so overlays appear as a bubble. Windows OCR and Google Free support in-place text replacement.",
     "extractSubtitles": "Extract subtitles from MKV or MP4 video (FFmpeg)",
     "gameHudDragTip": "Text placed on screen. Drag to move, right-click or middle-click to close.",
@@ -2313,7 +2313,7 @@
     "installedTooltip": "Installed (v{{version}})",
     "installTooltip": "Install extension",
     "updateTooltip": "Update to v{{version}}",
-    "configRequiredStatus": "Configuration required: complete the required fields below to activate this engine.",
+    "configRequiredStatus": "Setup needed: fill in the fields below to activate this engine.",
     "configReadyStatus": "Engine configured and ready to use.",
     "filterAll": "All",
     "filterOcr": "OCR",
@@ -2809,7 +2809,7 @@
       },
       "manga_ja": {
         "title": "Manga, Anime & Visual Novels (Japanese)",
-        "desc": "Vertical & round comic speech bubble recognition on screentones, preserving keigo honorifics, slang, and SFX.",
+        "desc": "Reads vertical and round speech bubbles on screentones while keeping keigo honorifics, slang, and SFX.",
         "metrics": {
           "0": "CJK Support",
           "1": "Bubble Detection",
@@ -2859,7 +2859,7 @@
       },
       "subtitles_srt_ass": {
         "title": "Movie Subtitles SRT / ASS (Batches & Styles)",
-        "desc": "Multi-line subtitle translation preserving {\\an8} positioning tags, ASS styling, batch indices, and line length limits.",
+        "desc": "Translates multi-line subtitles while keeping {\\an8} positioning tags, ASS styling, batch numbering, and line length limits.",
         "metrics": {
           "0": "100% ASS Tags",
           "1": "Natural Dialogue",
@@ -3039,7 +3039,7 @@
       "wcagContrastTooltip": "WCAG Contrast: {{ratio}}:1 ({{grade}})",
       "ghostingHelpTip": "How much original text bleeds through the translation patch (0% = full coverage).",
       "bboxHelpTip": "IoU measures OCR box overlap against the reference; CER is Character Error Rate.",
-      "layoutHelpTip": "Scores automatic font sizing and non-overlapping text blocks.",
+      "layoutHelpTip": "Checks automatic font sizing and spacing so text blocks do not overlap.",
       "wcagHelpTip": "WCAG 2.1 contrast ratio of rendered text against the sampled background (AA: 4.5:1 normal, 3.0:1 large HUD)."
     },
     "labs": {
@@ -3813,8 +3813,8 @@
       "description": "DeepL neural translation engine for European text and dialogue.",
       "languagesCount": "32 languages",
       "extraLanguagesNote": "+ additional European languages including regional variants (EN-US/GB, PT-PT/BR)",
-      "h0": "Clean grammar and style in European languages",
-      "h1": "Translates idioms and metaphors cleanly",
+      "h0": "Natural grammar and style in European languages",
+      "h1": "Handles idioms and metaphors well",
       "h2": "Supports formal and informal register",
       "h3": "DeepL REST API",
       "requirements": "Requires a free DeepL API Free key (500k chars/month) or Pro",
@@ -3826,7 +3826,7 @@
       "specialization": "Context LLM",
       "description": "xAI language model suited for slang and wordplay.",
       "languagesCount": "Multilingual (Any)",
-      "extraLanguagesNote": "Supports any world language understood by the Grok model",
+      "extraLanguagesNote": "Supports any language the Grok model handles",
       "h0": "xAI language model for multi-line dialogue context",
       "h1": "Keeps slang and comedic timing intact",
       "h2": "Preserves formatting tags and line breaks",
@@ -3853,7 +3853,7 @@
       "specialization": "Offline / Cloud",
       "description": "Supports local Ollama and LM Studio models (offline) plus OpenAI (GPT-4o), Anthropic Claude, and OpenRouter.",
       "languagesCount": "Universal (All)",
-      "extraLanguagesNote": "Any world language supported by the loaded LLM model",
+      "extraLanguagesNote": "Any language supported by the loaded LLM model",
       "h0": "Local Ollama / LM Studio runs offline (no data leaves your PC)",
       "h1": "Supports specialized prompts (Anime, Donghua, Literal, General)",
       "h2": "Glossary and character name rules",
@@ -3865,7 +3865,7 @@
       "categoryLabel": "Artificial Intelligence (LLM & Offline)",
       "badge": "POOL AGGREGATOR",
       "specialization": "Auto-Failover",
-      "description": "Cascading aggregator. Switches to the next engine on network errors or rate limits.",
+      "description": "Tries engines in order and switches to the next one on network errors or rate limits.",
       "languagesCount": "Multilingual",
       "extraLanguagesNote": "Languages depend on active engines in the pool",
       "h0": "Switches to another provider if one fails or times out",
@@ -3958,7 +3958,7 @@
     "gemini": {
       "spec": "Google AI",
       "b0": "Handles RPG story dialogues and manga slang",
-      "b1": "Keeps humor, tone, and ambiguous phrasing intact",
+      "b1": "Keeps humor and tone even in ambiguous lines",
       "w0": "Requires a configured Google AI Studio API key"
     },
     "hy_mt3": {
@@ -3992,13 +3992,13 @@
     },
     "lingva": {
       "spec": "Open Proxy",
-      "b0": "IP privacy protection",
+      "b0": "Hides your IP address via a public Lingva proxy",
       "w0": "Depends on uptime of public Lingva instances"
     },
     "lingvanex": {
       "spec": "Fast Neural",
       "b0": "Live-tested (24/24 samples): 100% pass rate across all 24 benchmark tasks",
-      "b1": "Preserves ASS tags {\\an8}, {\\i1} and RPG / Manhua terminology cleanly",
+      "b1": "Preserves ASS tags {\\an8}, {\\i1} and RPG / Manhua terminology",
       "w0": "Moderate average latency (~434 ms)"
     },
     "modernmt": {
@@ -4040,7 +4040,7 @@
     },
     "tartunlp": {
       "spec": "Baltic & Nordic",
-      "b0": "Live-tested (24/24 samples): very fast academic server (~258 ms) preserving ASS tags",
+      "b0": "Live-tested (24/24 samples): fast academic server (~258 ms) that preserves ASS tags",
       "w0": "Limited target language coverage (falls back to Estonian and drops CJK characters)"
     },
     "translatecom": {
@@ -4484,7 +4484,7 @@
       "pocketCpuHint": "PocketTTS inference on CPU",
       "pocketDirLabel": "Pocket TTS Models Directory (optional)",
       "pocketDirPlaceholder": "Auto: models/pocket_tts/ or AppData",
-      "pocketReqDesc": "Lightweight offline neural speech generator with low memory usage.",
+      "pocketReqDesc": "Compact offline speech generator with low memory usage.",
       "openaiVoiceLabel": "OpenAI AI Voice",
       "openaiVoiceAlloy": "Alloy (Neutral, balanced)",
       "openaiVoiceEcho": "Echo (Male, warm)",
@@ -4540,8 +4540,8 @@
       "webSpeechTitle": "Web Speech API (System Synthesizer)",
       "webSpeechDesc": "Built-in Windows / Chromium synthesizer (local, no models needed).",
       "piperDesc": "Local offline neural speech synthesis with low latency.",
-      "pocketDesc": "Lightweight offline neural speech generator with low memory usage.",
-      "openaiTtsDesc": "Generative voice synthesis in OpenAI Cloud (tts-1 and tts-1-hd models).",
+      "pocketDesc": "Compact offline speech generator with low memory usage.",
+      "openaiTtsDesc": "Cloud text-to-speech via OpenAI (tts-1 and tts-1-hd models).",
       "httpTtsTitle": "Custom HTTP TTS Server (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "Speech synthesis via a local or remote OpenAI Audio-compatible HTTP server."
     }

@@ -464,7 +464,7 @@
     "gameProfileSaveBtn": "حفظ الملف",
     "gameProfileDeleteTooltip": "حذف الملف المخصص النشط",
     "gameProfileAppliedStatus": "تم تطبيق ملف اللعبة: {{name}}",
-    "watchRoiTooltip": "مراقبة المنطقة المحفوظة باستمرار وتشغيل OCR فقط عند استقرار النص بعد تغير الصورة",
+    "watchRoiTooltip": "يراقب المنطقة المحفوظة ويشغّل OCR عندما يتوقف النص على الشاشة عن التغيّر",
     "watchRoiActiveBtn": "مراقبة ({{status}})",
     "watchRoiBtn": "مراقبة المنطقة",
     "watchRoiStartedStatus": "تم تفعيل مراقبة المنطقة (بانتظار تغيرات بصرية مستقرة)...",
@@ -2145,7 +2145,7 @@
     "autoSave": "فاصل حفظ التقدم في ملف .progress.json",
     "promptProfile": "يحدد أسلوب الترجمة والمفردات حسب النوع (مثل دونغهوا أو أنيمي أو عام).",
     "promptProfileHelp": "يضبط النبرة وقواعد التسمية لمترجمي الذكاء الاصطناعي.",
-    "customPrompt": "توجيهات مخصصة يتم إدراجها كتعليمات نظام قبل ترجمة كل دفعة من ملفات الترجمة.",
+    "customPrompt": "توجيهات مخصصة تُضاف إلى موجه النظام قبل ترجمة كل دفعة من الترجمات.",
     "speechTranscriptionConfig": "تحويل الكلام من الميكروفون عبر محركات محلية (Edge, Whisper) أو سحابية (Groq, Chrome).",
     "speechEngine": "المحرك المستخدم لتحويل الكلام إلى نص",
     "chromeRamMode": "يغلق فقط عملية Chrome الخاصة بالتطبيق والمستخدمة للإملاء",
@@ -2313,7 +2313,7 @@
     "installedTooltip": "مثبتة (v{{version}})",
     "installTooltip": "تثبيت الإضافة",
     "updateTooltip": "تحديث إلى v{{version}}",
-    "configRequiredStatus": "الإعداد مطلوب: أكمل الحقول المطلوبة أدناه لتفعيل هذا المحرك.",
+    "configRequiredStatus": "الإعداد مطلوب: أكمل الحقول أدناه لتفعيل هذا المحرك.",
     "configReadyStatus": "تم تكوين المحرك وهو جاهز للاستخدام.",
     "filterAll": "الكل",
     "filterOcr": "OCR",
@@ -3826,9 +3826,9 @@
       "specialization": "نموذج LLM سياقي",
       "description": "نموذج xAI اللغوي للعامية والتلاعب بالألفاظ.",
       "languagesCount": "متعدد اللغات (أي لغة)",
-      "extraLanguagesNote": "يدعم أي لغة عالمية يفهمها نموذج Grok",
+      "extraLanguagesNote": "يدعم أي لغة يفهمها نموذج Grok",
       "h0": "نموذج xAI اللغوي لتتبع سياق الحوار",
-      "h1": "ينقل العامية والسخرية والفكاهة في الحوارات",
+      "h1": "ينقل العامية وروح الفكاهة في الحوارات",
       "h2": "يحافظ على وسوم التنسيق وفواصل الأسطر",
       "requirements": "يتطلب مفتاح API من لوحة x.ai Console",
       "proTip": "مفيد عند وجود عامية أو مصطلحات RPG."
@@ -3853,7 +3853,7 @@
       "specialization": "محلي / سحابي",
       "description": "يدعم نماذج Ollama وLM Studio المحلية (دون إنترنت) إلى جانب OpenAI (GPT-4o) وAnthropic Claude وOpenRouter.",
       "languagesCount": "شامل (جميع اللغات)",
-      "extraLanguagesNote": "أي لغة عالمية يدعمها نموذج LLM المحمّل",
+      "extraLanguagesNote": "أي لغة يدعمها نموذج LLM المحمّل",
       "h0": "يعمل Ollama / LM Studio محليًا دون اتصال (لا تغادر البيانات جهازك)",
       "h1": "يدعم أوامر توجيه مخصصة (Anime وDonghua وLiteral وGeneral)",
       "h2": "دعم المسرد وتثبيت أسماء الشخصيات",
@@ -3865,7 +3865,7 @@
       "categoryLabel": "الذكاء الاصطناعي (LLM ومحلي)",
       "badge": "مجمّع المحركات",
       "specialization": "تبديل احتياطي",
-      "description": "مجمّع متسلسل. ينتقل إلى المحرك التالي عند خطأ الشبكة أو تجاوز الحد.",
+      "description": "يجرّب المحركات بالترتيب وينتقل إلى التالي عند خطأ الشبكة أو تجاوز الحد.",
       "languagesCount": "متعدد اللغات",
       "extraLanguagesNote": "تعتمد اللغات على المحركات النشطة في المجموعة",
       "h0": "ينتقل إلى مزود آخر إذا تعطل أحد المزودين أو انتهت مهلة الاستجابة",
@@ -3958,7 +3958,7 @@
     "gemini": {
       "spec": "Google AI",
       "b0": "يتعامل مع حوارات RPG المعقدة وعامية المانغا",
-      "b1": "يحافظ على الفكاهة والأسلوب والمعاني المزدوجة",
+      "b1": "يحافظ على الفكاهة والنبرة حتى في العبارات الغامضة",
       "w0": "يتطلب مفتاح API من Google AI Studio"
     },
     "hy_mt3": {
@@ -3992,7 +3992,7 @@
     },
     "lingva": {
       "spec": "وكيل مفتوح",
-      "b0": "حماية خصوصية عنوان IP",
+      "b0": "يخفي عنوان IP الخاص بك عبر خادم Lingva الوسيط",
       "w0": "يعتمد على توفر مثيلات Lingva العامة"
     },
     "lingvanex": {
@@ -4484,7 +4484,7 @@
       "pocketCpuHint": "استدلال PocketTTS على المعالج",
       "pocketDirLabel": "مجلد نماذج Pocket TTS (اختياري)",
       "pocketDirPlaceholder": "تلقائي: models/pocket_tts/ أو AppData",
-      "pocketReqDesc": "مولّد كلام عصبي خفيف دون إنترنت باستهلاك منخفض للذاكرة.",
+      "pocketReqDesc": "مولّد كلام محلي خفيف باستهلاك منخفض للذاكرة.",
       "openaiVoiceLabel": "صوت OpenAI AI",
       "openaiVoiceAlloy": "Alloy (محايد، متوازن)",
       "openaiVoiceEcho": "Echo (ذكر، دافئ)",
@@ -4540,8 +4540,8 @@
       "webSpeechTitle": "Web Speech API (مركّب النظام)",
       "webSpeechDesc": "مركّب صوتي مدمج في Windows / Chromium (محلي دون نماذج).",
       "piperDesc": "تركيب كلام عصبي محلي دون إنترنت بزمن استجابة منخفض.",
-      "pocketDesc": "مولّد كلام عصبي خفيف دون إنترنت باستهلاك منخفض للذاكرة.",
-      "openaiTtsDesc": "تركيب صوتي توليدي في سحابة OpenAI (نماذج tts-1 وtts-1-hd).",
+      "pocketDesc": "مولّد كلام محلي خفيف باستهلاك منخفض للذاكرة.",
+      "openaiTtsDesc": "تحويل النص إلى كلام عبر سحابة OpenAI (نماذج tts-1 وtts-1-hd).",
       "httpTtsTitle": "خادم HTTP TTS مخصص (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "تركيب كلام عبر خادم HTTP محلي أو بعيد متوافق مع معيار OpenAI Audio."
     }
