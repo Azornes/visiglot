@@ -398,7 +398,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
               <span>
                 {t('benchmarks.allBenchmarksComplete', {
                   defaultValue:
-                    'All measurements complete — every scene, pack, and sample has been measured!',
+                    'All measurements complete: all scenes and corpus samples are up to date.',
                 })}
               </span>
             </div>
@@ -894,7 +894,7 @@ export const LiveRunnerTab: React.FC<LiveRunnerTabProps> = (props) => {
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--fg-dim)]">
               {t('benchmarks.labs.customScenesHeading', {
                 count: customScenes.length,
-                defaultValue: 'My Regression Scenes ({{count}}) — from History & Captures:',
+                defaultValue: 'My Regression Scenes ({{count}}), from History & Captures:',
               })}
             </span>
             <div className="flex flex-wrap items-center gap-2">

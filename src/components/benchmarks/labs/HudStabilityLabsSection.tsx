@@ -808,7 +808,7 @@ export const HudStabilityLabsSection: React.FC<HudStabilityLabsSectionProps> = (
           <span className="text-[11px] text-[var(--fg-dim)]">
             {t('benchmarks.labs.preflightDesc', {
               defaultValue:
-                'Quick ping of free scrapers and local OCR before a gaming session — detects Cloudflare blocks, 429 rate limits, and suggests the fastest fallback engine.',
+                'Quick ping of free scrapers and local OCR before a session. Detects Cloudflare blocks, 429 rate limits, and suggests a fallback engine.',
             })}
           </span>
         )}

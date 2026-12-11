@@ -442,7 +442,7 @@ export const CorpusLlmLabsSection: React.FC<CorpusLlmLabsSectionProps> = ({
                     <td colSpan={8} className="py-4 px-2 text-center text-[11.5px] text-[var(--fg-dim)]">
                       {t('benchmarks.labs.noCorpusOutputs', {
                         defaultValue:
-                          'No measured outputs for this sample yet — select an engine above and run a test on this PC.',
+                          'No measured outputs for this sample yet. Select an engine above and run a test on this PC.',
                       })}
                     </td>
                   </tr>

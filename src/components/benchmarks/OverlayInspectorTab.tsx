@@ -562,7 +562,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           <span>
             {t('benchmarks.textOnlyOverlayNotice', {
               defaultValue:
-                'This engine returns text only without bounding box coordinates (0% IoU). The overlay preview and layout score use reference Ground Truth boxes — in practice this engine does not detect block positions on screen.',
+                'This engine outputs plain text without bounding-box coordinates (IoU 0%). The overlay preview and layout score are simulated on Ground-Truth reference boxes, because the engine cannot locate text blocks on screen.',
             })}
           </span>
         </div>
@@ -752,7 +752,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   ) : (
                     <span className="text-[11px] text-emerald-300">
                       {t('benchmarks.inspector.cleanNoFalseText', {
-                        defaultValue: 'Clean result — no hallucinated text.',
+                        defaultValue: 'Clean result: no hallucinated text.',
                       })}
                     </span>
                   )
