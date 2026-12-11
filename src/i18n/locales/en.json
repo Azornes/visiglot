@@ -177,7 +177,7 @@
       "modeHoldToggle": "Hold/Tap",
       "holdToggleTooltip": "Hold >= 350ms for PTT or quick-tap to lock recording",
       "modeToggle": "Toggle",
-      "toggleTooltip": "Press hotkey once to start, again to stop",
+      "toggleTooltip": "Press once to start, again to stop",
       "recordingsHistoryBtn": "Recordings",
       "recordingsHistoryTooltip": "Saved recordings and audio files"
     },
@@ -318,7 +318,7 @@
     "inputModeGameHookTooltip": "Game / Text Hooker\nReads text directly from game memory via DLL / Named Pipe.",
     "inputModeScreen": "Screen (ROI)",
     "inputModeScreenDesc": "Crosshair capture",
-    "inputModeScreenTooltip": "Screen (ROI)\nSelect a region on screen with the mouse or use a saved coordinate region.",
+    "inputModeScreenTooltip": "Screen (ROI)\nDrag to select a screen area or use a saved region.",
     "inputModeText": "Text Input",
     "inputModeTextDesc": "Type or paste",
     "inputModeTextTooltip": "Text Input\nType or paste text to translate.",
@@ -2201,7 +2201,7 @@
     "clearTranslatedText": "Clear translated text",
     "repeatOcrLastImage": "Run OCR again on the last screenshot",
     "refreshProcesses": "Refresh process list",
-    "antiCheatWarning": "Security system detected: {{name}}. Attaching a hooker may get your account banned.",
+    "antiCheatWarning": "Security system detected: {{name}}. Attaching a text hook may get your account banned.",
     "inPlaceOcrSupported": "Overlays translated text directly over the original area (In-Place)"
   },
   "plugin": {
@@ -2690,7 +2690,7 @@
     "offlineNeedsPcTestTitle": "This scenario ({{title}}) requires testing local Offline engines on your PC",
     "offlineNeedsPcTestDesc": "Run local ONNX / WinRT engines to measure real scores on your hardware.",
     "testLocalEnginesBtn": "Test local engines on this PC",
-    "radarEmptyHint": "Select at least one tested engine in the table below to compare profiles.",
+    "radarEmptyHint": "Select at least one tested engine to compare profiles.",
     "radarAriaLabel": "Radar chart comparing engine profiles",
     "radarTitle": "Profile Comparison ({{count}})",
     "radarClickHint": "Click table rows (max 4)",
@@ -3802,7 +3802,7 @@
       "h0": "Often responds in under 80 ms for live translation",
       "h1": "Requires no account or API key",
       "h2": "Automatic source language detection (Auto)",
-      "h3": "Wide vocabulary coverage for general text",
+      "h3": "Broad coverage for everyday text and menus",
       "requirements": "Free (no API key)",
       "proTip": "Fast default for games and web pages."
     },
@@ -3841,11 +3841,11 @@
       "description": "Translates via a logged-in grok.com browser session without an API key.",
       "languagesCount": "Multilingual (Any)",
       "extraLanguagesNote": "Supports any language handled by the Grok.com interface",
-      "h0": "Access Grok models without API token fees",
-      "h1": "No credit card or developer subscription needed",
-      "h2": "Connects automatically to your browser via CDP protocol",
+      "h0": "Uses your logged-in grok.com session without API keys",
+      "h1": "Understands slang, idioms, and multi-line dialogue",
+      "h2": "Connects to Chrome or Edge via CDP",
       "requirements": "Requires a running browser with an active grok.com session",
-      "proTip": "LLM translations via browser session without API fees."
+      "proTip": "Good option if you want Grok translations without paying per token."
     },
     "customllm": {
       "categoryLabel": "Artificial Intelligence (LLM & Offline)",
@@ -3854,7 +3854,7 @@
       "description": "Supports local Ollama and LM Studio models (offline) plus OpenAI (GPT-4o), Anthropic Claude, and OpenRouter.",
       "languagesCount": "Universal (All)",
       "extraLanguagesNote": "Any language supported by the loaded LLM model",
-      "h0": "Local Ollama / LM Studio runs offline (no data leaves your PC)",
+      "h0": "Local Ollama / LM Studio runs offline on your machine",
       "h1": "Supports specialized prompts (Anime, Donghua, Literal, General)",
       "h2": "Glossary and character name rules",
       "h3": "Supports cloud models (GPT-4o, Claude 3.5 Sonnet)",
@@ -3868,11 +3868,11 @@
       "description": "Tries engines in order and switches to the next one on network errors or rate limits.",
       "languagesCount": "Multilingual",
       "extraLanguagesNote": "Languages depend on active engines in the pool",
-      "h0": "Switches to another provider if one fails or times out",
-      "h1": "Parallel or sequential querying across multiple providers",
-      "h2": "Avoids single-provider outages during long sessions",
+      "h0": "Falls back to the next engine on errors or rate limits",
+      "h1": "Supports parallel comparison or sequential fallback",
+      "h2": "Configurable provider priority order",
       "requirements": "Uses active free and configured translators",
-      "proTip": "Keeps a backup engine ready if the main provider fails."
+      "proTip": "Useful during long sessions when free endpoints throttle requests."
     },
     "disabled": {
       "name": "Disabled (OCR Only)",
@@ -4292,7 +4292,7 @@
       "gameHookBadge": "Game text hooking",
       "localVlmLabel": "Local & AI (VLM)",
       "localVlmTooltip": "Cactus VLM model (~22 MB, offline)",
-      "offlineNoNetwork": "Runs offline, nothing leaves your PC",
+      "offlineNoNetwork": "Runs offline (no network requests)",
       "cactusVlmBadge": "Multimodal Cactus Vision-Language model",
       "llmHybridLabel": "AI / LLM (Local / Cloud)",
       "llmHybridTooltip": "LLM model (local via Ollama/LM Studio or cloud API)",
@@ -4448,7 +4448,7 @@
       "baiduSecretPlaceholder": "Enter Secret Key...",
       "gvisionCredsLabel": "Google Cloud Vision API Key / JSON Path",
       "gvisionCredsPlaceholder": "AIzaSy... or C:\\credentials.json",
-      "gvisionCredsHint": "Enter a direct API key or path to a Service Account JSON file.",
+      "gvisionCredsHint": "Paste an API key or choose a Service Account JSON file.",
       "ocrSpaceKeyLabel": "OCR.space API Key (Personal Key)",
       "ocrSpaceKeyHint": "Free personal API key from https://ocr.space/ocrapi/freekey (25,000 requests/month). Leave empty for shared demo key \"helloworld\".",
       "groqWhisperHint": "Whisper Turbo transcription on Groq LPU chips (~200 ms latency).",
