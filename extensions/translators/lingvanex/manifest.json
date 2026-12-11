@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 112,
   "specialization": "Szybki Neuronowy",
-  "proTip": "Dobra alternatywa dla Google Translate.",
+  "proTip": "Stabilny zamiennik Google Translate do par europejskich i azjatyckich.",
   "highlights": [
     "Automatyczne pobieranie tokenu sesji i stabilny endpoint webowy",
     "Obsługa języków europejskich i azjatyckich"

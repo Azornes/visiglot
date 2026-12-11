@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 113,
   "specialization": "Adaptacyjny MT",
-  "proTip": "Uniwersalny tłumacz o neutralnym stylu.",
+  "proTip": "Neutralny styl i niskie opóźnienie, działa zarówno w UI, jak i dłuższych dialogach.",
   "highlights": [
     "Ponad 200 obsługiwanych par językowych",
     "Sieć neuronowa z adaptacją do kontekstu"

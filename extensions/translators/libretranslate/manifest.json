@@ -25,7 +25,7 @@
     }
   ],
   "specialization": "Wolne Oprogramowanie",
-  "proTip": "Uruchom lokalny kontener Docker na localhost:5000 dla pełnej prywatności i 0 ms opóźnienia internetowego.",
+  "proTip": "Możesz uruchomić własny kontener Docker na localhost:5000 (działa lokalnie bez wysyłania tekstu).",
   "highlights": [
     "100% wolne i otwarte oprogramowanie",
     "Możliwość uruchomienia własnego serwera na localhost"

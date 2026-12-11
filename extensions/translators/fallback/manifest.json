@@ -24,5 +24,5 @@
     "dark_ui_buttons",
     "ghosting_3d_shadows"
   ],
-  "proTip": "Przydatny przy dłuższych sesjach z napisami lub grami, bo awaria jednego serwera przełącza ruch na kolejny."
+  "proTip": "Na dłuższe sesje z grami lub napisami: gdy jeden dostawca zawiedzie, przełącza ruch na kolejnego."
 }

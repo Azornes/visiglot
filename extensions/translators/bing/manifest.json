@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 120,
   "specialization": "Microsoft Neural",
-  "proTip": "Dobra alternatywa dla Google Translate o nieco bardziej stonowanym stylu zdań.",
+  "proTip": "Zbliżony do Google Translate, ale pisze nieco bardziej zwięźle i oszczędniej w słowach.",
   "highlights": [
     "Sieć neuronowa Microsoftu o poprawnej gramatyce",
     "Automatyczne odświeżanie tokenów sesyjnych",
