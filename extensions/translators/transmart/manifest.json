@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 89,
   "specialization": "Donghua & Xianxia",
-  "proTip": "Darmowa opcja dobrze radząca sobie z chińską manhuą i donghua.",
+  "proTip": "Darmowa opcja do chińskiej manhuy i donghuy.",
   "highlights": [
     "Mocny w terminologii kultywacji (xianxia, wuxia, donghua, dantian, qi)",
     "Dobrze tłumaczy 4-znakowe przysłowia chińskie (chengyu)",
@@ -18,7 +18,7 @@
     "Chińskie komiksy Manhua i nowele Xianxia"
   ],
   "weaknesses": [
-    "Niedostępny z IP centrum danych — przetestuj na swoim PC"
+    "Niedostępny z IP centrum danych (przetestuj na swoim PC)"
   ],
   "recommendedUseCases": [
     "manhua_zh"

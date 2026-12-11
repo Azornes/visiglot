@@ -233,7 +233,7 @@ export const MiddleCardClipboard: React.FC<MiddleCardClipboardProps> = ({
                 : 'bg-[var(--bg)] text-[var(--fg-dim)] border-[var(--border)] hover:text-[var(--fg)]'
             }`}
             title={t('ocr.middleCard.skipDuplicatesTooltip', {
-              defaultValue: 'Skip repeating the exact same copied text',
+              defaultValue: 'Ignore repeated copies of the exact same text',
             })}
           >
             {t('ocr.middleCard.skipDuplicatesBtn', { defaultValue: 'Skip duplicates' })}
