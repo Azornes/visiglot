@@ -91,7 +91,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
         </h2>
         <p className="text-xs text-[var(--fg-dim)] mt-1">
           {t('settings.generalDesc', {
-            defaultValue: 'Core interface language, startup, and application behavior settings.',
+            defaultValue: 'Interface language, startup options, and profile backup.',
           })}
         </p>
       </div>
