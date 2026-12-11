@@ -145,7 +145,7 @@
       "searchThreadsBtn": "Szukaj wątków",
       "searchThreadsTooltip": "Przeskanuj pamięć procesu gry w poszukiwaniu nowych wątków tekstu",
       "skipDuplicatesBtn": "Pomijaj duplikaty",
-      "skipDuplicatesTooltip": "Pomiń powtórnie skopiowany ten sam tekst",
+      "skipDuplicatesTooltip": "Ignoruj duplikaty ze schowka",
       "systemBadge": "System",
       "testingMicBtn": "Testowanie...",
       "testMicBadge": "Test mikrofonu",
@@ -302,8 +302,8 @@
     "footerProviderLabel": "Dostawca:",
     "hiddenOcrEnginesTooltip": "Ukryto {{count}} nieskonfigurowanych silników OCR. Pokaż wszystkie.",
     "hiddenTranslatorsTooltip": "Ukryto {{count}} nieskonfigurowanych silników tłumaczeń. Pokaż wszystkie.",
-    "hideUnreadyOcrEnginesTooltip": "Ukryj silniki OCR wymagające konfiguracji (brak pliku exe lub klucza API)",
-    "hideUnreadyTranslatorsTooltip": "Ukryj silniki tłumaczeń wymagające konfiguracji (brak klucza API)",
+    "hideUnreadyOcrEnginesTooltip": "Ukryj nieskonfigurowane silniki OCR (bez pliku exe lub klucza API)",
+    "hideUnreadyTranslatorsTooltip": "Ukryj nieskonfigurowane silniki tłumaczeń (bez klucza API)",
     "hudModeBubble": "Dymek",
     "hudModeInPlace": "Wklej",
     "hudModeNoCoordsBadge": "Dymek (brak koord.)",
@@ -508,7 +508,7 @@
     "roiSlotActivatedStatus": "Aktywowano strefę ROI: {{name}}",
     "batchOpenBtn": "Wsadowy / Komiksy",
     "batchOpenBtnTooltip": "Wsadowy OCR, tłumaczenie i inpainting dla wielu obrazów lub stron mangi",
-    "batchModalTitle": "Wsadowy OCR Obrazów i Komiksów",
+    "batchModalTitle": "Wsadowy OCR obrazów i komiksów",
     "batchModalSubtitle": "Upuść wiele zrzutów ekranu, stron mangi lub kadrów komiksu do kolejkowego OCR, tłumaczenia i inpaintingu 2D",
     "batchAddImagesBtn": "Dodaj obrazy",
     "batchStartBtn": "Start kolejki",
@@ -616,7 +616,7 @@
     "smartCleanupSelectBtn": "Zaznacz ({{count}})",
     "smartCleanupApplyBtn": "Oczyść napisy ({{count}})",
     "smartCleanupDisableBtn": "Wyłącz",
-    "smartCleanupDisableTooltip": "Wyłącz wykrywanie zbędnych napisów (do ponownego włączenia w Ustawienia > Napisy)",
+    "smartCleanupDisableTooltip": "Wyłącz wykrywanie zbędnych napisów (możesz je włączyć ponownie w Ustawieniach > Napisy)",
     "smartCleanupDisabledMsg": "Wyłączono automatyczne wyszukiwanie zbędnych napisów (Ustawienia → Napisy)",
     "ignoreCleanupPattern": "Nie sugeruj usunięcia dla tego wzorca",
     "cleanupReason": {
@@ -669,7 +669,7 @@
     "autoAlignShort": "Wyrównaj",
     "autoAlignTooltip": "Wykrywa brakujące linie i wyrównuje tłumaczenie do oryginału",
     "probableGapCount": "wykryto {{count}} luk",
-    "probableGapTooltip": "Prawdopodobne pominięcie tłumaczenia w tym wierszu",
+    "probableGapTooltip": "Tu prawdopodobnie brakuje tłumaczenia",
     "manualMismatchCounter": "Niezgodność {{current}}/{{total}} · #{{line}}",
     "manualMismatchPrevTooltip": "Poprzednia niezgodność (Shift+F8)",
     "manualMismatchNextTooltip": "Następna niezgodność (F8)",
@@ -711,7 +711,7 @@
     "queueAllCompleted": "Kolejka: pomyślnie przetłumaczono wszystkie {{count}} pliki!",
     "queueStopped": "Zatrzymano przetwarzanie kolejki",
     "noFileLoadedShort": "Brak wczytanego pliku",
-    "exportModalTitle": "Eksport Napisów i Napisy Dwujęzyczne (Dual-Subs)",
+    "exportModalTitle": "Eksport napisów i napisy dwujęzyczne (Dual-Subs)",
     "outputPathLabel": "Ścieżka pliku wyjściowego:",
     "chooseExportPath": "Wybierz lokalizację pliku wyjściowego",
     "browse": "Przeglądaj...",
@@ -869,7 +869,7 @@
     "translationToggleTooltip": "Pokaż lub ukryj pasek tłumaczenia i kolumnę tekstu oryginalnego",
     "dubbingFallbackOriginalTooltip": "Linia nieprzetłumaczona: dubbing używa tekstu oryginalnego",
     "dubbingBtn": "Dubbing ({{count}})",
-    "dubbingToggleTooltip": "Otwórz Studio Dubbingu (TTS, oś czasu, mapowanie mówców, QA ASR i eksport audio/wideo)",
+    "dubbingToggleTooltip": "Otwórz studio dubbingu (TTS, oś czasu i eksport audio/wideo)",
     "dubbingStudioTitle": "Studio Dubbingu",
     "dubbingStatsBadge": "{{dubbed}}/{{total}} zdubbingowano",
     "dubSelectedBtn": "Dubbinguj zaznaczone",
@@ -928,7 +928,7 @@
     "dubbingAsrWordDiffLabel": "Różnice słów ASR",
     "dubbingTakesLabel": "Ujęcia",
     "dubbingSmartPlacement": "Dopasowanie w lukach",
-    "dubbingSmartPlacementTooltip": "Dopasuj klipy lektora w przerwach przed następną kwestią, żeby ograniczyć nakładanie.",
+    "dubbingSmartPlacementTooltip": "Wpasuj klipy lektora w przerwy przed następną kwestią, żeby na siebie nie nachodziły.",
     "dubbingTargetLufsAria": "Docelowa głośność LUFS",
     "dubbingTargetLufsTooltip": "Docelowa głośność eksportowanego dźwięku (-16 LUFS to standard dla mowy i YouTube).",
     "dubbingNormalizePerClip": "Norm. per klip",
@@ -1045,7 +1045,7 @@
     "dubbingTimingApplied": "Zaktualizowano czas napisu.",
     "dubbingTimingInvalidRange": "Podaj poprawne znaczniki Start/Koniec (Koniec > Start).",
     "dubbingQualityReviewBtn": "Przegląd Jakości",
-    "dubbingQualityReviewTitle": "Przegląd Jakości Dubbingu",
+    "dubbingQualityReviewTitle": "Przegląd jakości dubbingu",
     "dubbingReviewFilterAll": "Wszystkie problemy",
     "dubbingReviewFilterErrors": "Tylko błędy",
     "dubbingReviewFilterWarnings": "Tylko ostrzeżenia",
@@ -1062,7 +1062,7 @@
     "dubbingReviewEmptyTitle": "Brak pasujących problemów",
     "dubbingReviewEmptyDesc": "Wszystkie widoczne wiersze dubbingu przechodzą kontrolę.",
     "dubbingAssetsBtn": "Zasoby",
-    "dubbingAssetsTitle": "Zasoby Projektu i Podpinanie (Relink)",
+    "dubbingAssetsTitle": "Zasoby projektu i podpinanie (Relink)",
     "dubbingAssetsSummary": "{{present}} dostępnych plików · {{missing}} brakujących",
     "dubbingAssetsEmpty": "Brak odwołań do plików zewnętrznych",
     "dubbingAssetsEmptyDesc": "Wygeneruj dubbing albo podepnij plik wideo lub próbkę referencyjną.",
@@ -1146,7 +1146,7 @@
     "explainThreadTitle": "Wyjaśnienie tłumaczenia",
     "explainInAiBtn": "Wyjaśnij w AI",
     "explainInAiTooltip": "Poproś Asystenta AI o wyjaśnienie gramatyki i idiomów",
-    "addGlossaryFromMsgTooltip": "Zapisz termin z tej odpowiedzi do Glosariusza RPG"
+    "addGlossaryFromMsgTooltip": "Zapisz termin z tej odpowiedzi do glosariusza RPG"
   },
   "history": {
     "title": "Historia operacji",
@@ -2093,7 +2093,7 @@
     "textCleanMaster": "Usuwa powtórzone znaki i artefakty ramek, a potem stosuje reguły RegEx przed tłumaczeniem.",
     "cleanDuplicateChars": "Skraca ciągi powtarzających się znaków (np. Dooooobryyy -> Doobryy).",
     "cleanSymbolsNoise": "Usuwa linie złożone wyłącznie z kresek i symboli ramkowych (np. |, ---, ~~~).",
-    "cleanEmptyLines": "Łączy sąsiednie puste linie w pojedynczy odstęp",
+    "cleanEmptyLines": "Łączy sąsiednie puste linie w jedną",
     "cleanDialogueBrackets": "Usuwa zewnętrzne nawiasy dialogowe (np. 【...】, 「...」, [...]).",
     "cleanTester": "Sprawdź działanie filtrów na tekście próbnym",
     "defaultTranslationEngine": "Domyślny silnik do zrzutów ekranu, schowka i napisów",
@@ -2166,7 +2166,7 @@
     "hotkeySelection": "Tłumaczy zaznaczony tekst w oknie przy kursorze (domyślnie Control+Alt+T).",
     "hotkeyReplace": "Tłumaczy zaznaczony tekst i zastępuje go na miejscu (domyślnie Control+Alt+R).",
     "hotkeyDictation": "Włącza i zatrzymuje dyktowanie, a potem wkleja tekst pod kursor (domyślnie Control+Alt+D).",
-    "hotkeyRepaste": "Wkleja ponownie ostatnią transkrypcję głosową (opcjonalny).",
+    "hotkeyRepaste": "Wkleja ponownie ostatnią transkrypcję głosową (opcjonalnie).",
     "soundCues": "Odtwarzaj krótkie dźwięki po zrzucie OCR, tłumaczeniu i dyktowaniu",
     "logsDiagnostics": "Przeglądaj historię operacji, błędy API silników i logi backendu Rust",
     "inPlaceOcrView": "Wklejanie tekstu bezpośrednio na ekran z dopasowaniem tła i czcionki",
@@ -3589,7 +3589,7 @@
     "translationLabel": "Tłumaczenie",
     "waitingSelection": "Oczekiwanie na zaznaczony tekst ({{hotkey}})...",
     "addGlossaryBtn": "+ Glosariusz",
-    "addGlossaryTooltip": "Dodaj ten termin do Glosariusza RPG"
+    "addGlossaryTooltip": "Dodaj ten termin do glosariusza RPG"
   },
   "textHooker": {
     "antiCheatBadge": "{{name}} (Zalecany OCR)",
@@ -3633,7 +3633,7 @@
     "noFile": "BRAK PLIKU",
     "cloudApi": "CHMURA API",
     "noKey": "BRAK KLUCZA",
-    "ultraFast": "SUPER SZYBKI",
+    "ultraFast": "SZYBKI",
     "httpServer": "SERWER HTTP",
     "fullPrivacy": "100% PRYWATNOŚCI"
   },
@@ -3750,7 +3750,7 @@
   },
   "quickGlossary": {
     "buttonLabel": "+ Glosariusz",
-    "buttonTooltip": "Dodaj ten termin do Glosariusza RPG",
+    "buttonTooltip": "Dodaj ten termin do glosariusza RPG",
     "title": "Szybkie dodanie do Glosariusza",
     "subtitle": "Zapisz nazwę własną lub termin i zastosuj natychmiast",
     "sourceLabel": "Termin źródłowy",
@@ -3792,21 +3792,21 @@
       "hi": "Hindi"
     },
     "googlefree": {
-      "categoryLabel": "Darmowy Web (Bez Klucza API)",
+      "categoryLabel": "Darmowy web (bez klucza API)",
       "badge": "DARMOWY .DLL",
       "specialization": "Szybki",
       "description": "Darmowy endpoint webowy Google Translate do szybkich tłumaczeń z ekranu.",
       "languagesCount": "130+ języków",
       "extraLanguagesNote": "+ ponad 110 kolejnych języków świata z pełną automatyczną detekcją",
       "h0": "Czas odpowiedzi często poniżej 80 ms przy tłumaczeniu na żywo",
-      "h1": "Zero opłat, brak limitów konta i brak konieczności rejestracji",
+      "h1": "Nie wymaga konta ani klucza API",
       "h2": "Automatyczne wykrywanie języka źródłowego (Auto)",
       "h3": "Szeroka baza słownictwa dla tekstów ogólnych",
       "requirements": "Darmowy (brak klucza API)",
       "proTip": "Szybkie tłumaczenie gier i stron bez konfiguracji."
     },
     "deepl": {
-      "categoryLabel": "Oficjalne API (Wymaga Klucza)",
+      "categoryLabel": "Oficjalne API (wymaga klucza)",
       "badge": "OFICJALNE API .DLL",
       "specialization": "Neuronowy",
       "description": "Silnik neuronowy DeepL do tekstów europejskich i dialogów.",
@@ -3815,20 +3815,20 @@
       "h0": "Poprawna gramatyka i naturalny styl w językach europejskich",
       "h1": "Dobrze oddaje idiomy i metafory",
       "h2": "Obsługa tonu formalnego i nieformalnego wypowiedzi",
-      "h3": "Stabilne API REST od DeepL",
+      "h3": "Oficjalne REST API DeepL",
       "requirements": "Wymaga darmowego klucza DeepL API Free (500 tys. znaków/miesiąc) lub Pro",
       "proTip": "Dobrze sprawdza się w dialogach fabularnych i napisach filmowych."
     },
     "grok": {
-      "categoryLabel": "Oficjalne API (Wymaga Klucza)",
+      "categoryLabel": "Oficjalne API (wymaga klucza)",
       "badge": "API KEY .DLL",
       "specialization": "LLM kontekstowy",
-      "description": "Model językowy xAI do slangu, gier słownych i odniesień kulturowych.",
+      "description": "Model językowy xAI do slangu i gier słownych.",
       "languagesCount": "Wielojęzyczny (Dowolny)",
       "extraLanguagesNote": "Wspiera dowolne języki świata rozumiane przez model Grok",
-      "h0": "Model xAI trzymający szerszy kontekst sceny",
+      "h0": "Model xAI uwzględniający szerszy kontekst dialogu",
       "h1": "Oddaje slang, sarkazm i żarty w dialogach",
-      "h2": "Zachowuje formatowanie, znaczniki i podziały linii",
+      "h2": "Zachowuje znaczniki formatowania i podziały linii",
       "requirements": "Wymaga skonfigurowanego klucza API w x.ai Console",
       "proTip": "Przydatny przy slangu i żargonie RPG."
     },
@@ -3837,7 +3837,7 @@
       "categoryLabel": "Sztuczna Inteligencja (LLM)",
       "badge": "WEB CDP",
       "specialization": "Darmowy AI",
-      "description": "Darmowa automatyzacja Grok.com przez przeglądarkę bez opłat za tokeny i bez klucza API.",
+      "description": "Tłumaczy przez zalogowaną sesję grok.com w przeglądarce, bez klucza API.",
       "languagesCount": "Wielojęzyczny (Dowolny)",
       "extraLanguagesNote": "Wspiera dowolny język obsługiwany przez interfejs Grok.com",
       "h0": "Dostęp do modeli Grok bez opłat za tokeny API",
@@ -3855,10 +3855,10 @@
       "extraLanguagesNote": "Dowolne języki świata obsługiwane przez załadowany model LLM",
       "h0": "Lokalna Ollama / LM Studio działa offline (dane nie opuszczają komputera)",
       "h1": "Możliwość użycia dedykowanych promptów (Anime, Donghua, Literal, General)",
-      "h2": "Obsługa glosariusza pojęć i stałych nazw własnych postaci",
+      "h2": "Obsługa glosariusza i stałych nazw postaci",
       "h3": "Obsługa modeli chmurowych (GPT-4o, Claude 3.5 Sonnet)",
       "requirements": "Lokalny serwer Ollama/LM Studio lub klucz OpenAI/OpenRouter",
-      "proTip": "Do nowel wizualnych, manhua albo własnych modeli offline."
+      "proTip": "Sprawdza się w nowelach wizualnych, manhua i przy własnych modelach lokalnych."
     },
     "multi": {
       "categoryLabel": "Sztuczna Inteligencja (LLM & Offline)",
@@ -3869,7 +3869,7 @@
       "extraLanguagesNote": "Języki zależne od aktywnych silników w puli",
       "h0": "Przełącza się na kolejnego dostawcę, gdy jeden zawiedzie lub przestanie odpowiadać",
       "h1": "Równoległe lub sekwencyjne odpytywanie wielu źródeł",
-      "h2": "Przydatny przy dłuższych sesjach z grą lub lekturą",
+      "h2": "Ogranicza przestoje przy awarii jednego z dostawców",
       "requirements": "Korzysta z aktywnych darmowych i skonfigurowanych translatorów",
       "proTip": "Zapasowy silnik na wypadek błędu głównego dostawcy."
     },
@@ -3883,17 +3883,17 @@
       "h0": "Pobiera oryginalny tekst bezpośrednio do edytora i schowka",
       "h1": "Zerowe zużycie transferu sieciowego i zasobów procesora",
       "requirements": "Brak wymagań",
-      "proTip": "Wybierz, gdy chcesz wyłącznie skopiować japoński, chiński lub angielski tekst z ekranu."
+      "proTip": "Wybierz, gdy chcesz tylko skopiować rozpoznany tekst z ekranu."
     },
     "fallback": {
       "webFreeCategory": "Darmowy Silnik Web",
       "freeBadge": "DARMOWY",
       "neuralDesc": "Silnik translacji neuronowej",
       "multilingual": "Wielojęzyczny",
-      "autoTranslateHighlight": "Automatyczna translacja tekstu",
-      "stabilityHighlight": "Stabilne działanie",
+      "autoTranslateHighlight": "Standardowe tłumaczenie tekstu",
+      "stabilityHighlight": "Bezpośrednie zapytania do silnika",
       "freeReq": "Darmowy",
-      "apiCategory": "Oficjalne API (Wymaga Klucza)",
+      "apiCategory": "Oficjalne API (wymaga klucza)",
       "dynamicCategory": "Dynamiczny Skrypt Web",
       "communityPlugin": "Wtyczka Społeczności",
       "quickjsDesc": "Dynamiczna wtyczka tłumaczeniowa QuickJS ładowana w czasie rzeczywistym.",
@@ -3909,7 +3909,7 @@
       "moduleBadge": "MODUŁ",
       "externalModuleSpec": "Zewnętrzny Moduł",
       "externalDesc": "Zewnętrzny moduł tłumaczący Visiglot.",
-      "multilingualHighlight": "Wielojęzyczna translacja tekstu",
+      "multilingualHighlight": "Obsługa wielu par językowych",
       "nativeCAbiHighlight": "Natywny moduł C-ABI ładowany dynamicznie z folderu plugins/",
       "dependsOnPlugin": "Zależne od wtyczki"
     }
@@ -3956,8 +3956,8 @@
     },
     "gemini": {
       "spec": "Google AI",
-      "b0": "Złożone dialogi fabularne z gier RPG, slang młodzieżowy, manga",
-      "b1": "Dobrze rozumie dwuznaczność, humor i styl wypowiedzi",
+      "b0": "Radzi sobie z dialogami RPG i slangiem z mangi",
+      "b1": "Oddaje humor, ton wypowiedzi i dwuznaczności",
       "w0": "Wymaga skonfigurowanego klucza API z Google AI Studio"
     },
     "hy_mt3": {
@@ -3986,7 +3986,7 @@
     },
     "linguee": {
       "spec": "Słownik Korpusowy",
-      "b0": "Sprawdzanie idiomów, zwrotów wielowyrazowych i autentycznych zdań kontekstowych",
+      "b0": "Sprawdza idiomy i zwroty wielowyrazowe w zdaniach z kontekstem",
       "w0": "Zwraca pary zdań przykładowych zamiast bezpośredniego tłumaczenia całego tekstu"
     },
     "lingva": {
@@ -4235,7 +4235,7 @@
       "nativeTtsDesc": "Natywna wtyczka Text-to-Speech (.DLL C-ABI)",
       "llmOpenaiLabel": "OpenAI (Oficjalne API)",
       "llmOpenaiDesc": "Oficjalna chmura OpenAI (GPT-4o, GPT-4o-mini, o1) do analizy i tłumaczeń",
-      "llmGroqLabel": "Groq Cloud LPU (Ultra-szybki)",
+      "llmGroqLabel": "Groq Cloud LPU (Szybki)",
       "llmGroqDesc": "Szybka inferencja na układach LPU dla modeli Llama 3.3 i Whisper",
       "llmDeepseekLabel": "DeepSeek API (Ekonomiczny)",
       "llmDeepseekDesc": "Ekonomiczne modele DeepSeek-V3 i DeepSeek-R1",
@@ -4254,22 +4254,22 @@
       "opusDesc": "Neuronowy tłumacz offline Helsinki-NLP (Marian Transformer), zero ruchu sieciowego",
       "llmCategory": "Sztuczna Inteligencja (LLM)",
       "llmDesc": "Duży model językowy (LLM)",
-      "apiCategory": "Oficjalne API (Wymaga Klucza)",
+      "apiCategory": "Oficjalne API (wymaga klucza)",
       "apiDesc": "Wymaga skonfigurowania klucza API w Ustawieniach",
       "multiDesc": "Automatyczna pula translatorów z automatycznym fallbackiem",
       "customLlmDesc": "Wspiera lokalne modele Ollama/LM Studio (100% Offline) oraz chmurę OpenAI/Claude",
-      "webFreeCategory": "Darmowe Web (Bez Klucza API)",
-      "webFreeDesc": "Darmowy endpoint webowy, działa natychmiast bez rejestracji i kluczy",
-      "ocrLocalCategory": "Lokalne (100% Offline / Pełna Prywatność)",
-      "ocrLocalDesc": "Przetwarzanie 100% na Twoim komputerze, zero ruchu sieciowego",
-      "ocrApiCategory": "Oficjalne API w Chmurze (Wymaga Klucza)",
+      "webFreeCategory": "Darmowe web (bez klucza API)",
+      "webFreeDesc": "Darmowy endpoint webowy bez rejestracji i klucza API",
+      "ocrLocalCategory": "Lokalne (offline)",
+      "ocrLocalDesc": "Działa lokalnie na komputerze, bez połączeń z siecią",
+      "ocrApiCategory": "Oficjalne API w chmurze (wymaga klucza)",
       "ocrApiDesc": "Wymaga konta i klucza API w chmurze",
-      "ocrWebCategory": "Darmowe Web / Chmura (Bez Klucza)",
+      "ocrWebCategory": "Darmowe web / chmura (bez klucza)",
       "ocrWebDesc": "Darmowy endpoint online, nie wymaga własnego klucza",
       "speechWhistleCategory": "Model On-Device (100% Offline / Whistle 16.9 MB)",
       "speechEdgeCategory": "Model On-Device (100% Offline na Dysku)",
       "speechChromeCategory": "Przeglądarkowy Mostek Web Speech",
-      "speechChromeDesc": "Wbudowane rozpoznawanie mowy w przeglądarce Chrome (szerokie wsparcie języków)",
+      "speechChromeDesc": "Wbudowane rozpoznawanie mowy w Chrome",
       "speechCloudCategory": "Chmurowe Modele AI (Wymaga Klucza)",
       "speechCloudDesc": "Transkrypcja Whisper w chmurze (~0,3 s)"
     },
@@ -4681,5 +4681,12 @@
   },
   "hotkeysSection": {
     "tipBody": "Kliknij skrót i wciśnij nową kombinację (np. Ctrl+Alt+Q lub F2). Esc anuluje, Backspace czyści."
+  },
+  "appearanceSection": {
+    "modeDescLight": "Jasny motyw interfejsu",
+    "modeDescDark": "Ciemny motyw interfejsu"
+  },
+  "diagnosticsSection": {
+    "logsFolderDesc": "Otwórz folder z plikami logów aplikacji"
   }
 }

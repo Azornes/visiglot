@@ -145,7 +145,7 @@
       "searchThreadsBtn": "البحث عن الخيوط",
       "searchThreadsTooltip": "فحص ذاكرة عملية اللعبة بحثاً عن خيوط نصية جديدة",
       "skipDuplicatesBtn": "تخطي المكررات",
-      "skipDuplicatesTooltip": "تجاهل تكرار نسخ النص نفسه",
+      "skipDuplicatesTooltip": "تجاهل النسخ المكرر للنص نفسه",
       "systemBadge": "النظام",
       "testingMicBtn": "جارٍ الاختبار...",
       "testMicBadge": "اختبار الميكروفون",
@@ -302,8 +302,8 @@
     "footerProviderLabel": "المزود:",
     "hiddenOcrEnginesTooltip": "تم إخفاء {{count}} من محركات OCR غير المهيأة. إظهار الكل.",
     "hiddenTranslatorsTooltip": "تم إخفاء {{count}} من محركات الترجمة غير المهيأة. إظهار الكل.",
-    "hideUnreadyOcrEnginesTooltip": "إخفاء محركات OCR التي تتطلب إعدادًا (ملف تنفيذي أو مفتاح API مفقود)",
-    "hideUnreadyTranslatorsTooltip": "إخفاء محركات الترجمة التي تتطلب إعدادًا (مفتاح API مفقود)",
+    "hideUnreadyOcrEnginesTooltip": "إخفاء محركات OCR غير المُعدة (ملف تنفيذي أو مفتاح API مفقود)",
+    "hideUnreadyTranslatorsTooltip": "إخفاء المترجمات غير المُعدة (مفتاح API مفقود)",
     "hudModeBubble": "فقاعة",
     "hudModeInPlace": "في الموضع",
     "hudModeNoCoordsBadge": "فقاعة (بلا إحداثيات)",
@@ -669,7 +669,7 @@
     "autoAlignShort": "محاذاة",
     "autoAlignTooltip": "يكتشف الأسطر المفقودة ويحاذي الترجمة مع الأصل",
     "probableGapCount": "تم اكتشاف {{count}} فجوة",
-    "probableGapTooltip": "تم اكتشاف سطر ترجمة مفقود محتمل في هذا الموضع",
+    "probableGapTooltip": "من المحتمل وجود سطر ترجمة مفقود هنا",
     "manualMismatchCounter": "تعارض {{current}}/{{total}} · #{{line}}",
     "manualMismatchPrevTooltip": "التعارض السابق (Shift+F8)",
     "manualMismatchNextTooltip": "التعارض التالي (F8)",
@@ -869,7 +869,7 @@
     "translationToggleTooltip": "إظهار أو إخفاء شريط الترجمة وعمود النص الأصلي",
     "dubbingFallbackOriginalTooltip": "سطر غير مترجم: تستخدم الدبلجة النص الأصلي",
     "dubbingBtn": "الدبلجة ({{count}})",
-    "dubbingToggleTooltip": "فتح استوديو الدبلجة (TTS والخط الزمني وربط المتحدثين وفحص ASR والتصدير)",
+    "dubbingToggleTooltip": "فتح استوديو الدبلجة (TTS والخط الزمني وتصدير الصوت والفيديو)",
     "dubbingStudioTitle": "استوديو الدبلجة",
     "dubbingStatsBadge": "تمت دبلجة {{dubbed}}/{{total}}",
     "dubSelectedBtn": "دبلجة المحدد",
@@ -928,7 +928,7 @@
     "dubbingAsrWordDiffLabel": "فارق كلمات ASR",
     "dubbingTakesLabel": "اللقطات",
     "dubbingSmartPlacement": "ملاءمة الفواصل",
-    "dubbingSmartPlacementTooltip": "ضبط مقاطع الدبلجة في الفجوات قبل السطر التالي لتقليل التداخل.",
+    "dubbingSmartPlacementTooltip": "ملاءمة مقاطع الدبلجة في الفجوات قبل السطر التالي لتفادي التداخل.",
     "dubbingTargetLufsAria": "مستوى الصوت المستهدف LUFS",
     "dubbingTargetLufsTooltip": "مستوى الصوت المستهدف للتصدير (-16 LUFS هو المعيار للكلام ويوتيوب).",
     "dubbingNormalizePerClip": "توحيد لكل مقطع",
@@ -3633,7 +3633,7 @@
     "noFile": "لا يوجد ملف",
     "cloudApi": "واجهة سحابية",
     "noKey": "بدون مفتاح",
-    "ultraFast": "فائق السرعة",
+    "ultraFast": "سريع",
     "httpServer": "خادم HTTP",
     "fullPrivacy": "خصوصية 100%"
   },
@@ -3799,7 +3799,7 @@
       "languagesCount": "+130 لغة",
       "extraLanguagesNote": "+ أكثر من 110 لغة عالمية إضافية مع اكتشاف تلقائي كامل",
       "h0": "زمن استجابة غالباً أقل من 80 مللي ثانية للترجمة المباشرة",
-      "h1": "مجاني بالكامل بدون حدود حساب أو تسجيل",
+      "h1": "لا يتطلب حساباً أو مفتاح API",
       "h2": "اكتشاف تلقائي للغة المصدر (Auto)",
       "h3": "تغطية واسعة للمفردات والنصوص العامة",
       "requirements": "مجاني (بدون مفتاح API)",
@@ -3815,7 +3815,7 @@
       "h0": "قواعد وأسلوب سليم للغات الأوروبية",
       "h1": "يترجم التعبيرات الاصطلاحية والاستعارات بوضوح",
       "h2": "يدعم الأسلوب الرسمي وغير الرسمي",
-      "h3": "واجهة REST API مستقرة من DeepL",
+      "h3": "واجهة REST API من DeepL",
       "requirements": "يتطلب مفتاح DeepL API Free مجاني (500 ألف حرف/شهر) أو Pro",
       "proTip": "مناسب لحوارات القصص وترجمات الأفلام."
     },
@@ -3823,12 +3823,12 @@
       "categoryLabel": "API رسمي (يتطلب مفتاحاً)",
       "badge": "مفتاح API .DLL",
       "specialization": "نموذج LLM سياقي",
-      "description": "نموذج لغوي من xAI للعامية والتلاعب بالألفاظ والإشارات الثقافية.",
+      "description": "نموذج xAI اللغوي للعامية والتلاعب بالألفاظ.",
       "languagesCount": "متعدد اللغات (أي لغة)",
       "extraLanguagesNote": "يدعم أي لغة عالمية يفهمها نموذج Grok",
-      "h0": "نموذج xAI اللغوي مع تتبع السياق الأوسع",
+      "h0": "نموذج xAI اللغوي لتتبع سياق الحوار",
       "h1": "ينقل العامية والسخرية والفكاهة في الحوارات",
-      "h2": "يحافظ على التنسيق والوسوم وفواصل الأسطر",
+      "h2": "يحافظ على وسوم التنسيق وفواصل الأسطر",
       "requirements": "يتطلب مفتاح API من لوحة x.ai Console",
       "proTip": "مفيد عند وجود عامية أو مصطلحات RPG."
     },
@@ -3837,7 +3837,7 @@
       "categoryLabel": "الذكاء الاصطناعي (LLM)",
       "badge": "WEB CDP",
       "specialization": "ذكاء اصطناعي مجاني",
-      "description": "أتمتة مجانية لموقع Grok.com عبر المتصفح بدون رسوم رموز وبدون مفتاح API.",
+      "description": "يترجم عبر جلسة grok.com مسجلة في المتصفح دون مفتاح API.",
       "languagesCount": "متعدد اللغات (أي لغة)",
       "extraLanguagesNote": "يدعم أي لغة تدعمها واجهة Grok.com",
       "h0": "الوصول إلى نماذج Grok دون رسوم رموز API",
@@ -3855,10 +3855,10 @@
       "extraLanguagesNote": "أي لغة عالمية يدعمها نموذج LLM المحمّل",
       "h0": "يعمل Ollama / LM Studio محليًا دون اتصال (لا تغادر البيانات جهازك)",
       "h1": "يدعم أوامر توجيه مخصصة (Anime وDonghua وLiteral وGeneral)",
-      "h2": "دعم كامل للمسرد وتوحيد أسماء الشخصيات",
+      "h2": "دعم المسرد وتثبيت أسماء الشخصيات",
       "h3": "يدعم النماذج السحابية (GPT-4o وClaude 3.5 Sonnet)",
       "requirements": "خادم Ollama/LM Studio محلي أو مفتاح OpenAI/OpenRouter",
-      "proTip": "مناسب للروايات المرئية والمانهوا أو النماذج المحلية."
+      "proTip": "مناسب للروايات المرئية والمانهوا أو لتشغيل النماذج المحلية."
     },
     "multi": {
       "categoryLabel": "الذكاء الاصطناعي (LLM ومحلي)",
@@ -3869,7 +3869,7 @@
       "extraLanguagesNote": "تعتمد اللغات على المحركات النشطة في المجموعة",
       "h0": "ينتقل إلى مزود آخر إذا تعطل أحد المزودين أو انتهت مهلة الاستجابة",
       "h1": "استعلام متوازٍ أو متتابع عبر عدة مزودين",
-      "h2": "مفيد لجلسات القراءة واللعب الطويلة",
+      "h2": "يقلل التوقف عند تعطل أحد المزودين أثناء الجلسات الطويلة",
       "requirements": "يستخدم المترجمات المجانية والمكوّنة النشطة",
       "proTip": "يوفر مزودًا احتياطيًا عند تعطل المزود الرئيسي."
     },
@@ -3883,15 +3883,15 @@
       "h0": "يستخرج النص الأصلي مباشرة إلى المحرر والحافظة",
       "h1": "صفر استهلاك للشبكة وأقل استهلاك للمعالج",
       "requirements": "لا توجد متطلبات",
-      "proTip": "اختره عندما تريد فقط نسخ النص الياباني أو الصيني أو الإنجليزي من الشاشة."
+      "proTip": "اختره عندما تريد نسخ النص المستخرج من الشاشة فقط دون ترجمة."
     },
     "fallback": {
       "webFreeCategory": "محرك ويب مجاني",
       "freeBadge": "مجاني",
       "neuralDesc": "محرك ترجمة عصبي",
       "multilingual": "متعدد اللغات",
-      "autoTranslateHighlight": "ترجمة تلقائية للنص",
-      "stabilityHighlight": "استجابة مستقرة",
+      "autoTranslateHighlight": "ترجمة قياسية للنصوص",
+      "stabilityHighlight": "معالجة مباشرة للطلبات",
       "freeReq": "مجاني",
       "apiCategory": "API رسمي (يتطلب مفتاحاً)",
       "dynamicCategory": "نص برمجي ويب ديناميكي",
@@ -3909,7 +3909,7 @@
       "moduleBadge": "وحدة",
       "externalModuleSpec": "وحدة خارجية",
       "externalDesc": "وحدة ترجمة خارجية لـ Visiglot.",
-      "multilingualHighlight": "ترجمة نصية متعددة اللغات",
+      "multilingualHighlight": "يدعم أزواجاً لغوية متعددة",
       "nativeCAbiHighlight": "وحدة C-ABI أصلية تُحمّل ديناميكياً من plugins/",
       "dependsOnPlugin": "يعتمد على الإضافة"
     }
@@ -3956,8 +3956,8 @@
     },
     "gemini": {
       "spec": "Google AI",
-      "b0": "حوارات RPG المعقدة واللغة العامية والمانغا",
-      "b1": "يتعامل جيداً مع الغموض والفكاهة وأسلوب الكتابة",
+      "b0": "يتعامل مع حوارات RPG المعقدة وعامية المانغا",
+      "b1": "يحافظ على الفكاهة والأسلوب والمعاني المزدوجة",
       "w0": "يتطلب مفتاح API من Google AI Studio"
     },
     "hy_mt3": {
@@ -3986,7 +3986,7 @@
     },
     "linguee": {
       "spec": "قاموس سياقي",
-      "b0": "التحقق من التعابير الاصطلاحية والأمثلة السياقية الأصيلة",
+      "b0": "يبحث عن التعابير الاصطلاحية والعبارات ضمن سياق حقيقي",
       "w0": "يعيد أزواج أمثلة بدلاً من ترجمة مباشرة للنص الكامل"
     },
     "lingva": {
@@ -4235,7 +4235,7 @@
       "nativeTtsDesc": "إضافة Text-to-Speech أصلية (.DLL C-ABI)",
       "llmOpenaiLabel": "OpenAI (API رسمي)",
       "llmOpenaiDesc": "سحابة OpenAI الرسمية (GPT-4o, GPT-4o-mini, o1) للتحليل والترجمة",
-      "llmGroqLabel": "Groq Cloud LPU (فائق السرعة)",
+      "llmGroqLabel": "Groq Cloud LPU (سريع)",
       "llmGroqDesc": "استدلال سريع عبر شرائح LPU لنماذج Llama 3.3 وWhisper",
       "llmDeepseekLabel": "DeepSeek API (اقتصادي)",
       "llmDeepseekDesc": "نماذج DeepSeek-V3 وDeepSeek-R1 بتكلفة منخفضة",
@@ -4259,9 +4259,9 @@
       "multiDesc": "مجموعة مترجمات تلقائية مع تحويل احتياطي",
       "customLlmDesc": "يدعم نماذج Ollama/LM Studio المحلية وسحابة OpenAI/Claude",
       "webFreeCategory": "ويب مجاني (بدون مفتاح API)",
-      "webFreeDesc": "نقطة نهاية ويب مجانية تعمل فوراً دون تسجيل أو مفاتيح",
-      "ocrLocalCategory": "محلي (100% دون إنترنت / خصوصية كاملة)",
-      "ocrLocalDesc": "معالجة محلية 100% على جهازك بدون حركة شبكة",
+      "webFreeDesc": "نقطة نهاية ويب مجانية بدون تسجيل أو مفتاح API",
+      "ocrLocalCategory": "محلي (دون إنترنت)",
+      "ocrLocalDesc": "يعمل محلياً على جهازك بدون اتصال بالشبكة",
       "ocrApiCategory": "API سحابي رسمي (يتطلب مفتاحاً)",
       "ocrApiDesc": "يتطلب حساباً سحابياً ومفتاح API",
       "ocrWebCategory": "ويب / سحابة مجانية (بدون مفتاح)",
@@ -4269,7 +4269,7 @@
       "speechWhistleCategory": "نموذج محلي (100% دون إنترنت / Whistle 16.9 MB)",
       "speechEdgeCategory": "نموذج محلي (100% دون إنترنت على القرص)",
       "speechChromeCategory": "جسر Web Speech للمتصفح",
-      "speechChromeDesc": "التعرف المدمج على الكلام في متصفح Chrome (دعم لغوي واسع)",
+      "speechChromeDesc": "التعرف المدمج على الكلام في متصفح Chrome",
       "speechCloudCategory": "نماذج ذكاء اصطناعي سحابية (تتطلب مفتاحاً)",
       "speechCloudDesc": "نسخ صوتي عبر Whisper السحابي (~0.3 ثانية)"
     },
@@ -4681,5 +4681,12 @@
   },
   "hotkeysSection": {
     "tipBody": "انقر على اختصار واضغط على مجموعة مفاتيح جديدة (مثل Ctrl+Alt+Q أو F2). يلغي Esc العملية ويمسح Backspace الاختصار."
+  },
+  "appearanceSection": {
+    "modeDescLight": "المظهر الفاتح للواجهة",
+    "modeDescDark": "المظهر الداكن للواجهة"
+  },
+  "diagnosticsSection": {
+    "logsFolderDesc": "افتح مجلد ملفات سجل التطبيق المحفوظة"
   }
 }
