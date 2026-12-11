@@ -73,7 +73,7 @@ export const ShiftLinesDialog = ({
         <div className="text-xs text-[var(--fg-dim)] leading-relaxed">
           {t('subtitles.shiftLinesDesc', {
             defaultValue:
-              'Useful when an LLM skipped a line or added an extra one, desynchronizing translations relative to the original lines (similar to editsub.py).',
+              'Useful when an LLM skipped or added a line and shifted translations out of sync with the originals.',
           })}
         </div>
 

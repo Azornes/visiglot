@@ -594,7 +594,7 @@ export const OcrView = memo(({
               {isCurrentInPlaceSupported && (
                 <span
                   className="inline-flex items-center gap-1 text-[10.5px] text-purple-400 font-medium leading-none mr-1"
-                  title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Supports overlaying translated text directly onto the image (In-Place)' })}
+                  title={t('tooltips.inPlaceOcrSupported', { defaultValue: 'Overlays translated text directly onto the image (In-Place)' })}
                 >
                   <Gamepad2 size={11} />
                   <span>{t('ocr.supportsInPlace', { defaultValue: 'Supports In-Place' })}</span>
