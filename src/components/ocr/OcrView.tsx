@@ -661,10 +661,10 @@ export const OcrView = memo(({
                 value={cfg.currentDevice === 'gpu' ? 'gpu' : 'cpu'}
                 className="h-[36px] items-center shrink-0"
                 cpuTitle={t('ocr.hardwareCpuTooltip', {
-                  defaultValue: 'CPU (Multi-threaded, safe for games — 0% GPU load)',
+                  defaultValue: 'CPU (Multithreaded, 0% GPU load while gaming)',
                 })}
                 gpuTitle={t('ocr.hardwareGpuTooltip', {
-                  defaultValue: 'GPU (DirectML — DirectX 12 acceleration)',
+                  defaultValue: 'GPU (DirectML / DirectX 12 acceleration)',
                 })}
                 onChange={(device) => handleSelectDevice(cfg.engineId, cfg.deviceFieldId!, device)}
               />

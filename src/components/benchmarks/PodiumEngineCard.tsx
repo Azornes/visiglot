@@ -178,7 +178,7 @@ export const PodiumEngineCard: React.FC<PodiumEngineCardProps> = ({
               <span
                 data-testid={`advisor-${kind}-stale-${engineId}`}
                 title={t('benchmarks.freshnessStaleHint', {
-                  defaultValue: 'Stale (>30d) — refresh',
+                  defaultValue: 'Stale (>30d), refresh recommended',
                 })}
                 className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"
               >
