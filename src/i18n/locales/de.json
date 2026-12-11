@@ -464,7 +464,7 @@
     "gameProfileSaveBtn": "Profil speichern",
     "gameProfileDeleteTooltip": "Aktives benutzerdefiniertes Profil löschen",
     "gameProfileAppliedStatus": "Spielprofil angewendet: {{name}}",
-    "watchRoiTooltip": "Gespeicherten ROI überwachen und OCR erst auslösen, wenn sich visuelle Änderungen stabilisieren",
+    "watchRoiTooltip": "Überwacht den gespeicherten ROI und startet OCR erst, wenn sich der Text nicht mehr ändert",
     "watchRoiActiveBtn": "Überwacht ({{status}})",
     "watchRoiBtn": "ROI überwachen",
     "watchRoiStartedStatus": "ROI-Überwachung aktiviert (warte auf stabile visuelle Änderungen)...",
@@ -2145,7 +2145,7 @@
     "autoSave": "Speicherintervall für .progress.json",
     "promptProfile": "Legt Übersetzungsstil und Vokabular für das Genre fest (z. B. Donghua, Anime, allgemein).",
     "promptProfileHelp": "Steuert Tonfall und Namensregeln für KI-Übersetzer.",
-    "customPrompt": "Benutzerdefinierte Anweisungen, die vor jedem Untertitelpaket als System-Prompt gesendet werden.",
+    "customPrompt": "Eigene Anweisungen, die vor jedem Untertitelpaket dem System-Prompt hinzugefügt werden.",
     "speechTranscriptionConfig": "Sprachtranskription vom Mikrofon über lokale (Edge, Whisper) oder Cloud-Engines (Groq, Chrome).",
     "speechEngine": "Engine für Sprache-zu-Text-Erkennung",
     "chromeRamMode": "Schließt nur den eigenen für das Diktat gestarteten Chrome-Prozess",
@@ -2313,7 +2313,7 @@
     "installedTooltip": "Installiert (v{{version}})",
     "installTooltip": "Erweiterung installieren",
     "updateTooltip": "Auf v{{version}} aktualisieren",
-    "configRequiredStatus": "Konfiguration erforderlich: Fülle die Pflichtfelder unten aus, um diese Engine zu aktivieren.",
+    "configRequiredStatus": "Einrichtung nötig: Fülle die Felder unten aus, um diese Engine zu aktivieren.",
     "configReadyStatus": "Engine konfiguriert und einsatzbereit.",
     "filterAll": "Alle",
     "filterOcr": "OCR",
@@ -3828,7 +3828,7 @@
       "languagesCount": "Mehrsprachig (Alle)",
       "extraLanguagesNote": "Unterstützt alle vom Grok-Modell verstandenen Sprachen",
       "h0": "xAI-Sprachmodell für längeren Dialogkontext",
-      "h1": "Gibt Slang, Sarkasmus und Wortwitz in Dialogen wieder",
+      "h1": "Gibt Slang und Wortwitz in Dialogen wieder",
       "h2": "Erhält Formatierungs-Tags und Zeilenumbrüche",
       "requirements": "Erfordert einen API-Key aus der x.ai Console",
       "proTip": "Hilfreich bei Slang und RPG-Fachbegriffen."
@@ -3865,7 +3865,7 @@
       "categoryLabel": "Künstliche Intelligenz (LLM & Offline)",
       "badge": "POOL-AGGREGATOR",
       "specialization": "Ausfallsicherung",
-      "description": "Kaskadierender Aggregator. Wechselt bei Netzwerkfehlern oder Ratenlimits zur nächsten Engine.",
+      "description": "Wechselt bei Netzwerkfehlern oder Ratenlimits automatisch zur nächsten Engine.",
       "languagesCount": "Mehrsprachig",
       "extraLanguagesNote": "Sprachen hängen von den aktiven Engines im Pool ab",
       "h0": "Wechselt zum nächsten Anbieter, wenn einer ausfällt oder das Limit erreicht",
@@ -3958,7 +3958,7 @@
     "gemini": {
       "spec": "Google AI",
       "b0": "Bewältigt komplexe RPG-Dialoge und Manga-Slang",
-      "b1": "Erhält Humor, Tonfall und mehrdeutige Formulierungen",
+      "b1": "Erhält Humor und Tonfall auch bei mehrdeutigen Zeilen",
       "w0": "Erfordert einen Google-AI-Studio-API-Key"
     },
     "hy_mt3": {
@@ -3992,7 +3992,7 @@
     },
     "lingva": {
       "spec": "Offener Proxy",
-      "b0": "IP-Datenschutz",
+      "b0": "Verbirgt deine IP-Adresse über einen öffentlichen Lingva-Proxy",
       "w0": "Abhängig von der Verfügbarkeit öffentlicher Lingva-Instanzen"
     },
     "lingvanex": {
@@ -4484,7 +4484,7 @@
       "pocketCpuHint": "PocketTTS-Inferenz auf der CPU",
       "pocketDirLabel": "Pocket-TTS-Modellordner (optional)",
       "pocketDirPlaceholder": "Automatisch: models/pocket_tts/ oder AppData",
-      "pocketReqDesc": "Leichter neuronaler Offline-Sprachgenerator mit geringem Speicherbedarf.",
+      "pocketReqDesc": "Kompakter Offline-Sprachgenerator mit geringem Speicherbedarf.",
       "openaiVoiceLabel": "OpenAI-KI-Stimme",
       "openaiVoiceAlloy": "Alloy (Neutral, ausgewogen)",
       "openaiVoiceEcho": "Echo (Männlich, warm)",
@@ -4540,8 +4540,8 @@
       "webSpeechTitle": "Web Speech API (Systemsynthesizer)",
       "webSpeechDesc": "Integrierter Windows-/Chromium-Synthesizer (lokal, ohne Modelle).",
       "piperDesc": "Lokale neuronale Offline-Sprachsynthese mit geringer Latenz.",
-      "pocketDesc": "Leichter neuronaler Offline-Sprachgenerator mit geringem Speicherbedarf.",
-      "openaiTtsDesc": "Generative Sprachsynthese in der OpenAI-Cloud (tts-1 und tts-1-hd).",
+      "pocketDesc": "Kompakter Offline-Sprachgenerator mit geringem Speicherbedarf.",
+      "openaiTtsDesc": "Cloud-Sprachausgabe über OpenAI (tts-1 und tts-1-hd).",
       "httpTtsTitle": "Eigener HTTP-TTS-Server (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "Sprachsynthese über einen lokalen oder entfernten OpenAI-Audio-kompatiblen HTTP-Server."
     }

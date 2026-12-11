@@ -464,7 +464,7 @@
     "gameProfileSaveBtn": "Zapisz profil",
     "gameProfileDeleteTooltip": "Usuń aktywny profil użytkownika",
     "gameProfileAppliedStatus": "Zastosowano profil gry: {{name}}",
-    "watchRoiTooltip": "Monitoruj zapisany obszar ROI i uruchamiaj OCR dopiero po ustabilizowaniu zmian obrazu",
+    "watchRoiTooltip": "Monitoruje zapisany obszar ROI i uruchamia OCR dopiero wtedy, gdy tekst przestanie się zmieniać",
     "watchRoiActiveBtn": "Obserwacja ({{status}})",
     "watchRoiBtn": "Obserwuj ROI",
     "watchRoiStartedStatus": "Włączono obserwację ROI (oczekiwanie na stabilne zmiany obrazu)...",
@@ -936,7 +936,7 @@
     "dubbingNormalizePerClipTooltip": "Wyrównuje głośność osobnych kwestii przed miksem",
     "dubbingClipFadeTooltip": "Wyciszenie na końcach klipu w ms (usuwa trzaski przy cięciach)",
     "dubbingMaxSpeedTooltip": "Limit przyspieszenia mowy (np. 1.35x, 5x lub ∞), gdy kwestia trwa dłużej niż napis",
-    "dubbingMaxSpeedUnlimitedTooltip": "Przyspieszaj bez limitu, by zmieścić kwestię w jej czasie",
+    "dubbingMaxSpeedUnlimitedTooltip": "Przyspieszaj bez limitu, żeby kwestia zmieściła się w czasie trwania napisu",
     "dubbingAllowTailOverlap": "Nie ucinaj końca (miękkie nałożenie)",
     "dubbingAllowTailOverlapTooltip": "Pozwól dokończyć kwestię, jeśli przy maksymalnym przyspieszeniu lekko wychodzi poza slot",
     "dubbingMixDuck": "Wycisz oryginał (Duck)",
@@ -1014,7 +1014,7 @@
     "dubbingExportPhaseMixing": "Miksowanie ścieżki audio...",
     "dubbingExportPhaseEncoding": "Kodowanie pliku wyjściowego (FFmpeg)...",
     "dubbingExportPhaseDone": "Eksport zakończony",
-    "dubbingSaveProjectBtn": "Zapisz Projekt",
+    "dubbingSaveProjectBtn": "Zapisz projekt",
     "dubbingLoadProjectBtn": "Wczytaj Projekt",
     "dubbingExportPackageBtn": "Eksport Paczki",
     "dubbingImportPackageBtn": "Import Paczki",
@@ -1039,7 +1039,7 @@
     "dubbingSplitBatchSilenceBtn": "Podziel paczkę (Cisza)",
     "dubbingSplitBatchSilenceTooltip": "Podziel nagranie wsadowe po wykrytych przerwach ciszy",
     "dubbingTimingAssistantBtn": "Asystent Czasu",
-    "dubbingTimingAssistantTitle": "Asystent Czasu Dubbingu i Fala Audio",
+    "dubbingTimingAssistantTitle": "Asystent czasu dubbingu i fala audio",
     "dubbingTimingStartLabel": "Początek",
     "dubbingTimingEndLabel": "Koniec",
     "dubbingFitSlotToAudioBtn": "Dopasuj okno napisu do audio",
@@ -1365,8 +1365,8 @@
     "secondaryScaleDesc": "Rozmiar czcionki drugiego języka w procentach (od 40% do 120%)",
     "secondaryAlpha": "Przezroczystość (Alfa) tekstu podrzędnego",
     "secondaryAlphaDesc": "Przezroczystość napisów oryginalnych w procentach (0% = pełne krycie, 90% = półprzezroczyste)",
-    "audioCueDictationStart": "Start Dyktowania",
-    "audioCueDictationStop": "Stop Dyktowania",
+    "audioCueDictationStart": "Start dyktowania",
+    "audioCueDictationStop": "Stop dyktowania",
     "audioCueShutter": "Migawka OCR",
     "audioCueSuccess": "Chime Sukcesu",
     "audioCuesDesc": "Odtwarzaj sygnały audio przy zrzutach OCR, zakończeniu zadań i dyktowaniu",
@@ -2145,7 +2145,7 @@
     "autoSave": "Co ile zapisywać postęp do .progress.json",
     "promptProfile": "Ustawia styl tłumaczenia i słownictwo pod gatunek (np. Donghua, anime, ogólne).",
     "promptProfileHelp": "Określa ton i zasady nazewnictwa dla tłumaczy AI.",
-    "customPrompt": "Własne wytyczne wstrzykiwane jako instrukcja systemowa przed tłumaczeniem każdej paczki napisów.",
+    "customPrompt": "Własne wytyczne dodawane do instrukcji systemowej przed tłumaczeniem każdej paczki napisów.",
     "speechTranscriptionConfig": "Transkrypcja mowy z mikrofonu przez silniki lokalne (Edge, Whisper) lub chmurowe (Groq, Chrome).",
     "speechEngine": "Silnik zamiany mowy na tekst",
     "chromeRamMode": "Zamyka tylko własny proces Chrome uruchomiony do dyktowania",
@@ -2170,7 +2170,7 @@
     "hotkeyRepaste": "Wkleja ponownie ostatnią transkrypcję głosową (opcjonalnie).",
     "soundCues": "Odtwarzaj krótkie dźwięki po zrzucie OCR, tłumaczeniu i dyktowaniu",
     "logsDiagnostics": "Przeglądaj historię operacji, błędy API silników i logi backendu Rust",
-    "inPlaceOcrView": "Wklejanie tekstu bezpośrednio na ekran z dopasowaniem tła i czcionki",
+    "inPlaceOcrView": "Wklej tekst bezpośrednio na ekran z dopasowaniem tła i czcionki",
     "floatingHudOcrView": "Pływające okno tłumaczenia HUD nad grą lub aplikacją",
     "inPlaceOcrRequires": "Wklejanie tekstu w miejscu oryginału (wymaga Windows OCR lub Google Free)",
     "ocrNoCoordsWarning": "Ten silnik OCR nie zwraca pozycji słów, więc tłumaczenie wyświetli się w dymku. Bezpośrednie zastępowanie tekstu obsługują Windows OCR i Google Free.",
@@ -2313,7 +2313,7 @@
     "installedTooltip": "Zainstalowano (v{{version}})",
     "installTooltip": "Zainstaluj rozszerzenie",
     "updateTooltip": "Zaktualizuj do v{{version}}",
-    "configRequiredStatus": "Wymagana konfiguracja: uzupełnij wymagane pola poniżej, aby aktywować ten silnik.",
+    "configRequiredStatus": "Wymagana konfiguracja: uzupełnij pola poniżej, aby uruchomić ten silnik.",
     "configReadyStatus": "Silnik skonfigurowany i gotowy do użycia.",
     "filterAll": "Wszystkie",
     "filterOcr": "OCR",
@@ -2809,7 +2809,7 @@
       },
       "manga_ja": {
         "title": "Manga, Anime i Visual Novels (Japoński)",
-        "desc": "Rozpoznawanie tekstu w pionowych i okrągłych dymkach komiksowych na rastrze oraz przekład z zachowaniem form grzecznościowych (keigo), slangu i onomatopei.",
+        "desc": "Odczytuje pionowe i okrągłe dymki komiksowe na rastrze; zachowuje formy grzecznościowe (keigo), slang i onomatopeje.",
         "metrics": {
           "0": "Wsparcie CJK",
           "1": "Detekcja Dymków",
@@ -2859,7 +2859,7 @@
       },
       "subtitles_srt_ass": {
         "title": "Napisy Filmowe SRT / ASS (Paczki i Style)",
-        "desc": "Tłumaczenie wieloliniowych napisów filmowych z zachowaniem znaczników {\\an8}, kolorów ASS, numeracji paczek i limitu znaków w linii.",
+        "desc": "Tłumaczy wieloliniowe napisy; zachowuje znaczniki {\\an8}, style ASS, numerację paczek i limit znaków w linii.",
         "metrics": {
           "0": "100% Tagów ASS",
           "1": "Naturalne Dialogi",
@@ -3039,7 +3039,7 @@
       "wcagContrastTooltip": "Kontrast WCAG: {{ratio}}:1 ({{grade}})",
       "ghostingHelpTip": "Ile oryginalnego tekstu przebija spod nałożonego tłumaczenia (0% = pełne zakrycie).",
       "bboxHelpTip": "IoU mierzy dopasowanie ramek OCR do wzorca; CER to wskaźnik błędów znaków.",
-      "layoutHelpTip": "Ocena automatycznego doboru rozmiaru czcionki i rozdzielenia bloków tekstu.",
+      "layoutHelpTip": "Ocenia automatyczny dobór rozmiaru czcionki i odstępy między blokami tekstu.",
       "wcagHelpTip": "Kontrast luminancji WCAG 2.1 między tekstem a tłem (minimum AA: 4,5:1 zwykły tekst, 3,0:1 duży HUD)."
     },
     "labs": {
@@ -3826,9 +3826,9 @@
       "specialization": "LLM kontekstowy",
       "description": "Model językowy xAI do slangu i gier słownych.",
       "languagesCount": "Wielojęzyczny (Dowolny)",
-      "extraLanguagesNote": "Wspiera dowolne języki świata rozumiane przez model Grok",
+      "extraLanguagesNote": "Obsługuje wszystkie języki rozumiane przez model Grok",
       "h0": "Model xAI uwzględniający szerszy kontekst dialogu",
-      "h1": "Oddaje slang, sarkazm i żarty w dialogach",
+      "h1": "Oddaje slang i komizm w dialogach",
       "h2": "Zachowuje znaczniki formatowania i podziały linii",
       "requirements": "Wymaga skonfigurowanego klucza API w x.ai Console",
       "proTip": "Przydatny przy slangu i żargonie RPG."
@@ -3840,7 +3840,7 @@
       "specialization": "Darmowy AI",
       "description": "Tłumaczy przez zalogowaną sesję grok.com w przeglądarce, bez klucza API.",
       "languagesCount": "Wielojęzyczny (Dowolny)",
-      "extraLanguagesNote": "Wspiera dowolny język obsługiwany przez interfejs Grok.com",
+      "extraLanguagesNote": "Obsługuje języki dostępne w interfejsie Grok.com",
       "h0": "Dostęp do modeli Grok bez opłat za tokeny API",
       "h1": "Nie wymaga karty płatniczej ani subskrypcji deweloperskiej",
       "h2": "Łączy się automatycznie z Twoją przeglądarką przez protokół CDP",
@@ -3853,7 +3853,7 @@
       "specialization": "Offline / Chmura",
       "description": "Obsługuje lokalne modele Ollama i LM Studio (offline) oraz OpenAI (GPT-4o), Anthropic Claude i OpenRouter.",
       "languagesCount": "Uniwersalny (Wszystkie)",
-      "extraLanguagesNote": "Dowolne języki świata obsługiwane przez załadowany model LLM",
+      "extraLanguagesNote": "Dowolny język obsługiwany przez załadowany model LLM",
       "h0": "Lokalna Ollama / LM Studio działa offline (dane nie opuszczają komputera)",
       "h1": "Możliwość użycia dedykowanych promptów (Anime, Donghua, Literal, General)",
       "h2": "Obsługa glosariusza i stałych nazw postaci",
@@ -3865,7 +3865,7 @@
       "categoryLabel": "Sztuczna Inteligencja (LLM & Offline)",
       "badge": "PULA AGREGATOR",
       "specialization": "Tryb awaryjny",
-      "description": "Agregator kaskadowy. Przełącza na kolejny silnik po błędzie sieci lub limicie zapytań.",
+      "description": "Przełącza się na kolejny silnik w kolejce, gdy poprzedni zwróci błąd sieci lub limit zapytań.",
       "languagesCount": "Wielojęzyczny",
       "extraLanguagesNote": "Języki zależne od aktywnych silników w puli",
       "h0": "Przełącza się na kolejnego dostawcę, gdy jeden zawiedzie lub przestanie odpowiadać",
@@ -3879,7 +3879,7 @@
       "categoryLabel": "Wyłączone",
       "badge": "OCR ONLY",
       "specialization": "Tylko Rozpoznawanie",
-      "description": "Wyłącza automatyczne tłumaczenie tekstu. Aplikacja rozpoznaje tekst z ekranu lub schowka bez zmiany języka.",
+      "description": "Wyłącza automatyczne tłumaczenie. Aplikacja rozpoznaje tekst z ekranu lub schowka bez tłumaczenia.",
       "languagesCount": "Brak tłumaczenia",
       "h0": "Pobiera oryginalny tekst bezpośrednio do edytora i schowka",
       "h1": "Zerowe zużycie transferu sieciowego i zasobów procesora",
@@ -3887,7 +3887,7 @@
       "proTip": "Wybierz, gdy chcesz tylko skopiować rozpoznany tekst z ekranu."
     },
     "fallback": {
-      "webFreeCategory": "Darmowy Silnik Web",
+      "webFreeCategory": "Darmowy silnik web",
       "freeBadge": "DARMOWY",
       "neuralDesc": "Silnik translacji neuronowej",
       "multilingual": "Wielojęzyczny",
@@ -3895,20 +3895,20 @@
       "stabilityHighlight": "Bezpośrednie zapytania do silnika",
       "freeReq": "Darmowy",
       "apiCategory": "Oficjalne API (wymaga klucza)",
-      "dynamicCategory": "Dynamiczny Skrypt Web",
-      "communityPlugin": "Wtyczka Społeczności",
-      "quickjsDesc": "Dynamiczna wtyczka tłumaczeniowa QuickJS ładowana w czasie rzeczywistym.",
+      "dynamicCategory": "Dynamiczny skrypt web",
+      "communityPlugin": "Wtyczka społeczności",
+      "quickjsDesc": "Dynamiczna wtyczka tłumaczeniowa QuickJS ładowana podczas działania programu.",
       "langCountMany": "{{count}} języków",
       "pluginVersion": "Wersja wtyczki: v{{version}}",
       "pluginAuthor": "Autor: {{author}}",
-      "openQuickjs": "Otwarta wtyczka QuickJS",
+      "openQuickjs": "Otwartoźródłowa wtyczka QuickJS",
       "sandboxHighlight": "Działa w piaskownicy QuickJS bez rekompilacji aplikacji",
       "reqApiKey": "Wymaga konfiguracji klucza API",
       "reqQuickjs": "Darmowy skrypt QuickJS",
-      "externalCAbiCategory": "Zewnętrzna Wtyczka C-ABI",
-      "translationEngineCategory": "Silnik Tłumaczenia",
+      "externalCAbiCategory": "Zewnętrzna wtyczka C-ABI",
+      "translationEngineCategory": "Silnik tłumaczenia",
       "moduleBadge": "MODUŁ",
-      "externalModuleSpec": "Zewnętrzny Moduł",
+      "externalModuleSpec": "Zewnętrzny moduł",
       "externalDesc": "Zewnętrzny moduł tłumaczący Visiglot.",
       "multilingualHighlight": "Obsługa wielu par językowych",
       "nativeCAbiHighlight": "Natywny moduł C-ABI ładowany dynamicznie z folderu plugins/",
@@ -3939,7 +3939,7 @@
       "w0": "Wymaga aktualnego tokenu Caiyun lub własnego klucza"
     },
     "cambridge": {
-      "spec": "Słownik Akademicki",
+      "spec": "Słownik akademicki",
       "b0": "Pojedyncze słowa, rzadkie terminy RPG, zwroty akademickie",
       "w0": "Nie nadaje się do długich zdań i całych dialogów filmowych"
     },
@@ -3950,7 +3950,7 @@
       "w1": "Blokuje seryjne zapytania kodem 41005 i przekracza timeout na większości próbek"
     },
     "fallback": {
-      "spec": "Kaskadowy Fallback",
+      "spec": "Kaskadowy fallback",
       "b0": "Przetestowany na żywo (24/24 próbki): 100% niezawodności we wszystkich 9 językach źródłowych",
       "b1": "100% zachowania tagów ASS {\\an8}, {\\i1}, kodów błędów IT (ECONNREFUSED) oraz etykiet przycisków",
       "w0": "Na dłuższych zdaniach wielojęzycznych średnie opóźnienie wzrosło do ~911 ms"
@@ -3958,7 +3958,7 @@
     "gemini": {
       "spec": "Google AI",
       "b0": "Radzi sobie z dialogami RPG i slangiem z mangi",
-      "b1": "Oddaje humor, ton wypowiedzi i dwuznaczności",
+      "b1": "Zachowuje humor i ton wypowiedzi nawet przy dwuznacznych zdaniach",
       "w0": "Wymaga skonfigurowanego klucza API z Google AI Studio"
     },
     "hy_mt3": {
@@ -3978,25 +3978,25 @@
       "b0": "Przetestowany na żywo (24/24 próbki): naturalna polszczyzna w RPG, mandze (tsundere/keigo) i manhwie",
       "b1": "Dobry przekład dialogów filmowych EN i FR",
       "b2": "Dobra obsługa japońskiego, koreańskiego, ukraińskiego i arabskiego (RTL)",
-      "w0": "Nieco dłuższe rozwinięcie krótkich przycisków HUD"
+      "w0": "Bywa zbyt rozwlekły na krótkich przyciskach HUD"
     },
     "libretranslate": {
-      "spec": "Wolne Oprogramowanie",
+      "spec": "Wolne oprogramowanie",
       "b0": "Praca na własnym serwerze Docker / localhost",
       "w0": "Publiczne darmowe mirrory były niedostępne w trakcie testu"
     },
     "linguee": {
-      "spec": "Słownik Korpusowy",
+      "spec": "Słownik korpusowy",
       "b0": "Sprawdza idiomy i zwroty wielowyrazowe w zdaniach z kontekstem",
       "w0": "Zwraca pary zdań przykładowych zamiast bezpośredniego tłumaczenia całego tekstu"
     },
     "lingva": {
       "spec": "Otwarty Proxy",
-      "b0": "Ochrona prywatności IP",
+      "b0": "Ukrywa Twój adres IP przez publiczne proxy Lingva",
       "w0": "Zależność od dostępności publicznych instancji Lingva"
     },
     "lingvanex": {
-      "spec": "Szybki Neuronowy",
+      "spec": "Szybki neuronowy",
       "b0": "Przetestowany na żywo (24/24 próbki): 100% skuteczności we wszystkich 24 zadaniach",
       "b1": "Poprawnie zachowuje tagi ASS {\\an8}, {\\i1} oraz terminologię RPG i Manhua",
       "w0": "Umiarkowane opóźnienie (~434 ms)"
@@ -4009,12 +4009,12 @@
       "w0": "W pojedynczych idiomach z mangi używa bardziej dosłownych zwrotów"
     },
     "mymemory": {
-      "spec": "Ludzkie Tłumaczenia",
+      "spec": "Ludzkie tłumaczenia",
       "b0": "Gotowe frazy z pamięci tłumaczeniowej UE/ONZ",
       "w0": "Blokada HTTP 403 dla IP serwerowego (przetestuj na swoim PC)"
     },
     "niutrans": {
-      "spec": "300+ Par Językowych",
+      "spec": "300+ par językowych",
       "b0": "Język chiński i azjatycki",
       "w0": "Wymaga przetestowania na PC"
     },
@@ -4024,7 +4024,7 @@
       "w0": "Wymaga przetestowania z domowego adresu IP na komputerze użytkownika"
     },
     "pons": {
-      "spec": "Europejski Słownik",
+      "spec": "Słownik europejski",
       "b0": "Gry w języku niemieckim, francuskim i hiszpańskim, idiomy europejskie",
       "w0": "Ograniczona baza dla języków wschodnioazjatyckich (CJK)"
     },
@@ -4040,7 +4040,7 @@
     },
     "tartunlp": {
       "spec": "Kraje Bałtyckie & Nordyckie",
-      "b0": "Przetestowany na żywo (24/24 próbki): bardzo szybki akademicki serwer (~258 ms) i zachowuje tagi ASS",
+      "b0": "Przetestowany na żywo (24/24 próbki): szybki serwer akademicki (~258 ms), zachowuje tagi ASS",
       "w0": "Nie obsługuje języka polskiego jako docelowego: zwraca tłumaczenie po estońsku i gubi znaki CJK"
     },
     "translatecom": {
@@ -4061,7 +4061,7 @@
     },
     "xunjie": {
       "spec": "Chiński & Azjatycki",
-      "b0": "Przetestowany na żywo (24/24 próbki): 100% skuteczności na całym 24-próbkowym korpusie",
+      "b0": "Przetestowany na żywo (24/24 próbki): 100% skuteczności na wszystkich 24 próbkach",
       "w0": "Wysokie średnie opóźnienie (~1449 ms, p95 2641 ms)"
     },
     "yandex": {
@@ -4484,7 +4484,7 @@
       "pocketCpuHint": "Inferencja PocketTTS na procesorze",
       "pocketDirLabel": "Katalog modeli Pocket TTS (opcjonalnie)",
       "pocketDirPlaceholder": "Automatycznie: models/pocket_tts/ lub AppData",
-      "pocketReqDesc": "Lekki generator mowy offline o niskim zużyciu pamięci.",
+      "pocketReqDesc": "Kompaktowy generator mowy offline o niskim zużyciu pamięci.",
       "openaiVoiceLabel": "Głos AI OpenAI",
       "openaiVoiceAlloy": "Alloy (Neutralny, zrównoważony)",
       "openaiVoiceEcho": "Echo (Męski, ciepły)",
@@ -4501,7 +4501,7 @@
     },
     "displayMeta": {
       "deeplDesc": "Tłumacz neuronowy obsługujący darmowe konta Free (:fx) oraz plany DeepL Pro.",
-      "customLlmTitle": "Własny punkt końcowy LLM (OpenAI-compatible)",
+      "customLlmTitle": "Własny endpoint LLM (OpenAI-compatible)",
       "customLlmDesc": "Tłumaczenie kontekstowe przez OpenAI API, Ollama, LM Studio, OpenRouter, Groq lub własny serwer.",
       "grokTitle": "Grok AI (Automatyzacja Chrome)",
       "grokDesc": "Darmowe tłumaczenie kontekstowe przez sesję przeglądarki Chrome (CDP).",
@@ -4512,7 +4512,7 @@
       "disabledHeader": "Wyłączone",
       "disabledTitle": "Tłumaczenie wyłączone",
       "disabledDesc": "Aplikacja działa w trybie samego rozpoznawania tekstu (OCR) bez wysyłania zapytań tłumaczących.",
-      "ppOcrDesc": "Silnik OCR offline o dobrej celności dla pisma łacińskiego, azjatyckiego i cyfr.",
+      "ppOcrDesc": "Silnik OCR offline o wysokiej dokładności dla pisma łacińskiego, azjatyckiego i cyfr.",
       "rapidOcrDesc": "Kompaktowy silnik ONNX Runtime o niskim zużyciu CPU/RAM.",
       "docLayoutTitle": "PP-DocLayout-S (Segmentacja ONNX)",
       "docLayoutDesc": "Wykrywanie struktury tekstu, dymków i kolumn w trudnych układach graficznych.",
@@ -4540,8 +4540,8 @@
       "webSpeechTitle": "Web Speech API (Syntezator systemowy)",
       "webSpeechDesc": "Wbudowany syntezator Windows / Chromium (lokalny, bez modeli).",
       "piperDesc": "Lokalna synteza mowy offline o niskim opóźnieniu.",
-      "pocketDesc": "Lekki generator mowy offline o niskim zużyciu pamięci.",
-      "openaiTtsDesc": "Generatywna synteza głosu lektora w chmurze OpenAI (modele tts-1 oraz tts-1-hd).",
+      "pocketDesc": "Kompaktowy generator mowy offline o niskim zużyciu pamięci.",
+      "openaiTtsDesc": "Synteza mowy w chmurze OpenAI (modele tts-1 oraz tts-1-hd).",
       "httpTtsTitle": "Własny serwer HTTP TTS (Kokoro / Coqui / OpenAI)",
       "httpTtsDesc": "Synteza mowy przez lokalny lub zdalny serwer HTTP kompatybilny ze standardem OpenAI Audio."
     }
