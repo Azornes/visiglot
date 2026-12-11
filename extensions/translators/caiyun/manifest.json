@@ -2,7 +2,7 @@
   "id": "caiyun",
   "name": "Caiyun (ColorfulClouds)",
   "version": "1.0.0",
-  "description": "Wyspecjalizowany neuronowy silnik tłumaczeń popularny wśród czytelników azjatyckich nowel i manhua.",
+  "description": "Chiński silnik tłumaczeń neuronowych popularny wśród czytelników powieści sieciowych i manhua.",
   "author": "CaiyunAI / pot-desktop",
   "enabled": true,
   "priority": 84,

@@ -2,7 +2,7 @@
   "id": "lara",
   "name": "Lara Translate",
   "version": "1.0.0",
-  "description": "Nowoczesny, szybki silnik neuronowy Lara Translate z wiernym stylem tłumaczenia.",
+  "description": "Szybki silnik neuronowy Lara Translate o wiernym stylu tłumaczenia.",
   "author": "Community",
   "enabled": true,
   "priority": 114,

@@ -2,7 +2,7 @@
   "id": "fallback",
   "name": "Smart Fallback Pool",
   "version": "1.0.0",
-  "description": "Inteligentny kaskadowy agregator tłumaczeń: automatycznie przełącza na kolejny silnik w razie błędu sieci lub limitu zapytań",
+  "description": "Kaskadowa pula silników: przełącza na kolejny silnik po błędzie sieci lub przekroczeniu limitu zapytań.",
   "author": "TranslateTools / Visiglot",
   "enabled": true,
   "priority": 95,
@@ -24,5 +24,5 @@
     "dark_ui_buttons",
     "ghosting_3d_shadows"
   ],
-  "proTip": "Doskonały wybór do maratonów z napisami i gier — w razie awarii jednego serwera automatycznie przełącza na kolejny."
+  "proTip": "Przydatny przy dłuższych sesjach z napisami lub grami, bo awaria jednego serwera przełącza ruch na kolejny."
 }

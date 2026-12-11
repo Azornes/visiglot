@@ -2,12 +2,12 @@
   "id": "modernmt",
   "name": "ModernMT",
   "version": "1.0.0",
-  "description": "Wiodący neuronowy silnik tłumaczeniowy ModernMT z dynamiczną weryfikacją podpisu.",
+  "description": "Silnik neuronowy ModernMT z weryfikacją podpisu.",
   "author": "Community",
   "enabled": true,
   "priority": 113,
   "specialization": "Adaptacyjny MT",
-  "proTip": "Wszechstronny tłumacz z czystym, profesjonalnym stylem.",
+  "proTip": "Uniwersalny tłumacz o czytelnym, równym stylu.",
   "highlights": [
     "Bardzo szeroka baza par językowych (>200 języków)",
     "Nowoczesna sieć neuronowa z dynamiczną adaptacją kontekstu"

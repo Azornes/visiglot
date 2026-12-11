@@ -2,12 +2,12 @@
   "id": "systran",
   "name": "SYSTRAN",
   "version": "1.0.0",
-  "description": "Profesjonalny silnik neuronowy SYSTRAN z automatycznym uwierzytelnianiem sesji OIDC.",
+  "description": "Silnik neuronowy SYSTRAN z automatycznym uwierzytelnianiem sesji OIDC.",
   "author": "Community",
   "enabled": true,
   "priority": 111,
   "specialization": "Przemysłowy / Tech",
-  "proTip": "Doskonały do instrukcji, opisów technicznych i gier sci-fi.",
+  "proTip": "Dobrze sprawdza się w instrukcjach i tekstach technicznych.",
   "highlights": [
     "Legendarny pionier tłumaczeń maszynowych",
     "Wysoka dokładność terminologii technicznej i naukowej"

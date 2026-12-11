@@ -2,7 +2,7 @@
   "id": "papago",
   "name": "Naver Papago",
   "version": "1.0.0",
-  "description": "Stworzony przez koreańskiego giganta Naver. Uważany za najlepszy na świecie silnik dla języka japońskiego i koreańskiego.",
+  "description": "Silnik tłumaczeń firmy Naver (Korea), szczególnie mocny w języku japońskim i koreańskim.",
   "author": "Naver / DeepTranslator",
   "enabled": true,
   "priority": 90,
@@ -13,7 +13,7 @@
       "label": "Naver Cloud Client ID",
       "type": "text",
       "placeholder": "Wpisz X-Naver-Client-Id...",
-      "hint": "Publiczny web endpoint Papago zwraca obecnie 404 — podaj klucze Naver Cloud Platform."
+      "hint": "Publiczny web endpoint Papago zwraca obecnie 404, więc potrzebne są klucze Naver Cloud Platform."
     },
     {
       "id": "client_secret",
@@ -23,7 +23,7 @@
     }
   ],
   "specialization": "Król Japoński / Koreański",
-  "proTip": "Absolutny numer 1 do czytania Mangi, Manhwy oraz oglądania japońskich Anime.",
+  "proTip": "Bardzo dobry wybór do mangi, manhwy i japońskiego anime.",
   "highlights": [
     "Bezkonkurencyjna jakość dla par Japoński → Polski/Angielski oraz Koreański → Polski",
     "Genialnie oddaje formy honoryfikatywne (keigo), okrzyki bitewne z mangi i slang",
