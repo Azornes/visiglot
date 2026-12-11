@@ -2,7 +2,7 @@
   "id": "yandex",
   "name": "Yandex Translate",
   "version": "1.1.0",
-  "description": "Tłumacz Yandex z automatycznym trybem publicznym oraz opcjonalnym wsparciem dla oficjalnego Yandex Cloud API.",
+  "description": "Tłumacz Yandex z automatycznym trybem publicznym i opcjonalną obsługą oficjalnego Yandex Cloud API.",
   "author": "Yandex / TranslateTools",
   "enabled": true,
   "priority": 70,

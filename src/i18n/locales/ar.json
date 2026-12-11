@@ -22,7 +22,9 @@
       "diagnostics": "التشخيص والسجلات",
       "about": "حول البرنامج"
     },
-    "openLogsErrorTitle": "فتح سجل الأحداث لفحص تفاصيل الخطأ"
+    "openLogsErrorTitle": "فتح سجل الأحداث لفحص تفاصيل الخطأ",
+    "backTooltip": "رجوع (Alt+←)؛ اضغط مطولاً أو انقر بالزر الأيمن للسجل",
+    "forwardTooltip": "تقدم (Alt+→)؛ اضغط مطولاً أو انقر بالزر الأيمن للسجل"
   },
   "ocr": {
     "middleCard": {
@@ -131,7 +133,7 @@
       "vadListeningBadge": "استماع VAD",
       "refreshProcessesTooltip": "تحديث قائمة العمليات",
       "removeDuplicateCharsBtn": "إزالة الأحرف المكررة",
-      "removeDuplicateCharsTooltip": "إزالة الأحرف المتكررة من ذاكرة اللعبة (مثل 'HHeelllloo')",
+      "removeDuplicateCharsTooltip": "إزالة الأحرف المتكررة من نص اللعبة الملتقط (مثل 'HHeelllloo')",
       "removeEmptyLinesBtn": "إزالة الأسطر الفارغة",
       "removeEmptyLinesTooltip": "إزالة الأسطر الفارغة من النص",
       "resumeWatcherBtn": "استئناف المراقبة",
@@ -298,8 +300,8 @@
     "footerOcrEngineLabel": "محرك OCR:",
     "footerOcrEnginesLabel": "محركات OCR:",
     "footerProviderLabel": "المزود:",
-    "hiddenOcrEnginesTooltip": "تم إخفاء {{count}} من محركات OCR غير المهيأة. انقر لإظهار الكل.",
-    "hiddenTranslatorsTooltip": "تم إخفاء {{count}} من محركات الترجمة غير المهيأة. انقر لإظهار الكل.",
+    "hiddenOcrEnginesTooltip": "تم إخفاء {{count}} من محركات OCR غير المهيأة. إظهار الكل.",
+    "hiddenTranslatorsTooltip": "تم إخفاء {{count}} من محركات الترجمة غير المهيأة. إظهار الكل.",
     "hideUnreadyOcrEnginesTooltip": "إخفاء محركات OCR التي تتطلب إعدادًا (ملف تنفيذي أو مفتاح API مفقود)",
     "hideUnreadyTranslatorsTooltip": "إخفاء محركات الترجمة التي تتطلب إعدادًا (مفتاح API مفقود)",
     "hudModeBubble": "فقاعة",
@@ -338,7 +340,7 @@
     "multiTransTitle": "وضع مقارنة المحركات (Multi-Engine)",
     "multiTranslatorBarLabel": "المحركات ({{count}}/6):",
     "multiTranslatorModeTooltip": "وضع متعدد المحركات (ترجمة متوازية بعدة محركات)",
-    "openLogsErrorTooltip": "انقر لفتح سجل الأحداث ونسخ تفاصيل الخطأ",
+    "openLogsErrorTooltip": "فتح سجل الأحداث ونسخ تفاصيل الخطأ",
     "outputClipboard": "الحافظة",
     "outputGameHud": "Game HUD",
     "outputOptionsLabel": "خيارات الإخراج:",
@@ -630,7 +632,7 @@
     "copiedToClipboard": "تم النسخ إلى الحافظة",
     "dropTitle": "أفلت ملف الترجمة أو الفيديو هنا",
     "dropSubtitle": "التنسيقات المدعومة: .SRT, .ASS, .SSA, .MKV, .MP4, .WEBM, .AVI",
-    "dropHint": "ملف واحد يفتح في المحرر • ملفات متعددة تضاف إلى قائمة الانتظار",
+    "dropHint": "ملف واحد يفتح في المحرر، والملفات المتعددة تضاف إلى قائمة الانتظار",
     "emptyProject": "لا توجد ترجمات في هذا المشروع",
     "unsupportedDropFormat": "تنسيق ملف غير مدعوم. يرجى إفلات .srt أو .ass أو .ssa أو .mkv أو .mp4 أو .webm أو .avi",
     "fileAddedToQueue": "تمت إضافة {{name}} إلى قائمة الانتظار",
@@ -702,7 +704,7 @@
     "clearQueue": "مسح قائمة الانتظار بالكامل",
     "removeFromQueue": "إزالة من قائمة الانتظار",
     "queueDropHint": "اسحب وأفلت ملفات الترجمة (.srt, .ass, .ssa) هنا",
-    "queueDropSubhint": "سيتم ترجمة الملفات بالتتابع بعد النقر فوق بدء",
+    "queueDropSubhint": "يترجم الملفات بالتتابع بعد النقر على بدء.",
     "queueCompleted": "مكتمل",
     "queueTranslatingFile": "قائمة الانتظار: ترجمة {{name}} ({{current}}/{{total}})...",
     "queueExportedFile": "قائمة الانتظار: تم تصدير {{name}}",
@@ -901,9 +903,9 @@
     "dubbingTimelineZoomOut": "تصغير",
     "dubbingTimelineSlotLabel": "المدة {{sec}} ث",
     "dubbingTimelineAudioLabel": "الصوت {{sec}} ث",
-    "dubbingTimelineMinimapHint": "اسحب للتحريك · Ctrl+عجلة للتكبير · نقر مزدوج للتشغيل",
+    "dubbingTimelineMinimapHint": "اسحب للتحريك، وCtrl+عجلة للتكبير، ونقر مزدوج للتشغيل",
     "dubbingSpeakerMappingTitle": "ربط المتحدث بالصوت / الملف",
-    "dubbingSpeakerMappingTooltip": "تعيين ملف صوتي محفوظ أو اسم صوت TTS يدوي وأسلوب إلقاء لجميع أسطر المتحدث المحدد في الترجمة.",
+    "dubbingSpeakerMappingTooltip": "تطبيق ملف صوتي أو صوت TTS يدوي وأسلوب على جميع أسطر هذا المتحدث.",
     "dubbingSpeakersDetected": "{{count}} متحدثين",
     "dubbingSpeakerFieldLabel": "المتحدث في الترجمة",
     "dubbingSpeakerFieldTooltip": "الشخصية المستخرجة من وسوم الترجمة أو 'Default' للأسطر بدون اسم متحدث.",
@@ -926,13 +928,13 @@
     "dubbingAsrWordDiffLabel": "فارق كلمات ASR",
     "dubbingTakesLabel": "اللقطات",
     "dubbingSmartPlacement": "ملاءمة الفواصل",
-    "dubbingSmartPlacementTooltip": "يضبط مقاطع الدبلجة تلقائياً في الفجوات المتاحة قبل السطر التالي لتقليل التداخل",
+    "dubbingSmartPlacementTooltip": "ضبط مقاطع الدبلجة في الفجوات قبل السطر التالي لتقليل التداخل.",
     "dubbingTargetLufsAria": "مستوى الصوت المستهدف LUFS",
-    "dubbingTargetLufsTooltip": "تطبيع جهارة الصوت المُصدَّر إلى مستوى LUFS المستهدف (-16 LUFS قياسي للكلام ويوتيوب)",
+    "dubbingTargetLufsTooltip": "مستوى الصوت المستهدف للتصدير (-16 LUFS هو المعيار للكلام ويوتيوب).",
     "dubbingNormalizePerClip": "توحيد لكل مقطع",
     "dubbingNormalizePerClipTooltip": "موازنة مستوى الصوت لكل مقطع مدبلج على حدة قبل المزج لتتساوى المقاطع الهادئة والعالية",
     "dubbingClipFadeTooltip": "مدة التلاشي القصيرة عند بداية ونهاية كل مقطع (بالملي ثانية) لمنع الطقطقة الصوتية",
-    "dubbingMaxSpeedTooltip": "أقصى معامل تسريع (مثل 1.35x أو 5x أو بلا حد ∞) يُطبّق عندما يكون الصوت المدبلج أطول من مدة الترجمة",
+    "dubbingMaxSpeedTooltip": "أقصى تسريع (1.35x أو 5x أو ∞) عندما يطول مقطع الدبلجة عن مدة الترجمة.",
     "dubbingMaxSpeedUnlimitedTooltip": "السماح بتسريع غير محدود لملاءمة كل سطر في وقته",
     "dubbingAllowTailOverlap": "عدم قص النهاية (تداخل ناعم)",
     "dubbingAllowTailOverlapTooltip": "يسمح بإكمال نطق السطر إذا تجاوز وقته قليلًا بعد أقصى تسريع.",
@@ -995,7 +997,7 @@
     "dubbingMuxDuckStrengthLabel": "نسبة خفض الصوت الأصلي أثناء الكلام",
     "dubbingMuxDuckStrengthTooltip": "مقدار خفض الصوت الأصلي أثناء حديث المدبلج.",
     "dubbingMuxChannelLayoutLabel": "توزيع قنوات الصوت الناتج",
-    "dubbingMuxChannelLayoutTooltip": "يحافظ على الصوت المحيطي (5.1/7.1) من المسار الأصلي مع توجيه صوت الدبلجة إلى القناة الوسطى (FC)، أو التحويل إلى ستيريو.",
+    "dubbingMuxChannelLayoutTooltip": "الإبقاء على الصوت المحيطي (5.1/7.1) مع الدبلجة في القناة الوسطى (FC)، أو التحويل إلى ستيريو.",
     "dubbingMuxKeepSurroundBtn": "إبقاء {{channels}} قنوات",
     "dubbingMuxNoOriginalAudioNotice": "الفيديو المحدد لا يحتوي على مسارات صوتية. ستُضاف الدبلجة كمسار صوتي رئيسي.",
     "dubbingMuxExternalOptionsTitle": "ملف صوت دبلجة جاهز",
@@ -1125,7 +1127,7 @@
     "inputPlaceholder": "اكتب رسالة إلى {{channel}}... (اضغط Enter للإرسال، وShift+Enter لسطر جديد)",
     "chatGptHint": "مساعد عام يعتمد على نماذج OpenAI (GPT-4o / GPT-4o-mini)",
     "chatGptWelcome": "مرحباً! أنا مساعد ChatGPT. كيف يمكنني مساعدتك اليوم في الترجمة أو تحليل النص؟",
-    "grokHint": "نموذج Grok: يتعامل جيداً مع العامية والتلاعب بالألفاظ وأسلوب الحوار",
+    "grokHint": "Grok: جيد في العامية والتلاعب بالألفاظ والحوارات",
     "grokWelcome": "مرحباً! أنا Grok. يسعدني مساعدتك في المصطلحات والحوارات والتعبيرات العامية.",
     "donghuaHint": "متخصص في مصطلحات الزراعة الروحية (Dantian, Nascent Soul, Qi)",
     "donghuaWelcome": "تحياتي أيها المزارع! سأساعدك في اختيار أسماء متسقة لمستويات الزراعة والتقنيات في أعمال دونغهوا.",
@@ -1214,7 +1216,7 @@
     "tagPlaceholder": "اسم الوسم...",
     "unpinFavorite": "إزالة من المفضلة",
     "thumbnailAlt": "صورة مصغرة لالتقاط OCR",
-    "viewThumbnailTooltip": "انقر لمعاينة لقطة شاشة OCR الملتقطة"
+    "viewThumbnailTooltip": "معاينة لقطة شاشة OCR الملتقطة"
   },
   "settings": {
     "tabOcr": "محركات OCR",
@@ -1657,7 +1659,7 @@
     "ttsCustomModelOption": "معرّف مخصص / مسار محلي...",
     "ttsAudiocppBackendShortLabel": "محرك الحساب",
     "ttsCpuExpertLayersShortLabel": "CPU MoE (0–40)",
-    "ttsCpuExpertLayersHelp": "عدد طبقات خبراء MoE في Drama-3 المنقولة إلى ذاكرة المعالج (0 = بالكامل على GPU).",
+    "ttsCpuExpertLayersHelp": "طبقات خبراء MoE في Drama-3 المنقولة إلى ذاكرة المعالج (0 = بالكامل على GPU).",
     "ttsProsodyStyleLabel": "الأسلوب",
     "ttsProsodyPaceLabel": "الوتيرة",
     "ttsProsodyAccentLabel": "اللكنة",
@@ -2122,7 +2124,7 @@
     "grokStatusDisconnected": "غير متصل",
     "grokActiveProfile": "ملف تعريف المتصفح النشط",
     "grokProfileDirLabel": "دليل ملف تعريف جلسة Grok (User Data Dir)",
-    "grokProfileDirDesc": "المجلد الذي يخزن ملفات تعريف الارتباط ورموز الجلسة وحالة تسجيل الدخول في grok.com.",
+    "grokProfileDirDesc": "يحفظ ملفات تعريف الارتباط وجلسة تسجيل الدخول في grok.com.",
     "grokProfileDirPlaceholder": "اتركه فارغاً للافتراضي أو المكتشف تلقائياً من ocrTranslator3",
     "grokDetectedPythonProfile": "تم اكتشاف ملف تعريف نشط من ocrTranslator3:",
     "grokUseDetectedProfile": "استخدام ملف تعريف ocrTranslator3",
@@ -2340,8 +2342,8 @@
     "showAllPlugins": "عرض جميع الإضافات",
     "showOnlyInstalled": "عرض الإضافات المثبتة فقط",
     "backToPluginSettings": "العودة إلى إعدادات الإضافات",
-    "changeFormatTooltip": "انقر لتغيير التنسيق",
-    "changeMethodTooltip": "انقر لتغيير الطريقة",
+    "changeFormatTooltip": "تغيير مرشح التنسيق",
+    "changeMethodTooltip": "تغيير مرشح الطريقة",
     "clearFormatFilterTooltip": "مسح فلتر التنسيق",
     "clearMethodFilterTooltip": "مسح فلتر الطريقة",
     "clearSearchTooltip": "مسح البحث",
@@ -2551,7 +2553,7 @@
     "stopTestBtn": "إيقاف",
     "testingEngine": "جارٍ الاختبار...",
     "stoppingTest": "جارٍ الإيقاف...",
-    "clickToStop": "انقر لإيقاف اختبار هذا المحرك",
+    "clickToStop": "إيقاف اختبار هذا المحرك",
     "testCancelled": "تم إيقاف اختبار المحرك {{engine}}.",
     "allBenchmarksComplete": "اكتملت جميع القياسات: كل المشاهد وعينات النصوص محدثة.",
     "fillMissingScenesBtn": "المفقودة ({{count}})",
@@ -2958,7 +2960,7 @@
     "avgShort": "متوسط",
     "awaitingTestLabel": "بانتظار الاختبار:",
     "charts": {
-      "ocrSimilarityTooltip": "تم اكتشاف {{pct}}% قراءات متطابقة مقارنة بـ {{target}}. انقر لفحص الأدلة.",
+      "ocrSimilarityTooltip": "{{pct}}% قراءات متطابقة مقارنة بـ {{target}}. افتح الأدلة.",
       "similarOcrBadge": "OCR مشابه: {{pct}}%",
       "unstableP95Badge": "P95 غير مستقر ({{ratio}}×)",
       "ocrOverallHelpTip": "تقييم OCR: 55% مشاهد Canvas + 45% صور PNG حقيقية، مطروحاً منه أخطاء الإطارات الفارغة.",
@@ -4669,5 +4671,15 @@
       "synthesize": "TTS",
       "align": "محاذاة"
     }
+  },
+  "select": {
+    "clickToChangeHint": "افتح القائمة لاختيار خيار آخر"
+  },
+  "themePicker": {
+    "openPaletteTitle": "فتح لوحة الألوان",
+    "openColorPaletteTooltip": "فتح لوحة الألوان لهذا اللون"
+  },
+  "hotkeysSection": {
+    "tipBody": "انقر على اختصار واضغط على مجموعة مفاتيح جديدة (مثل Ctrl+Alt+Q أو F2). يلغي Esc التسجيل ويمسح Backspace الاختصار."
   }
 }

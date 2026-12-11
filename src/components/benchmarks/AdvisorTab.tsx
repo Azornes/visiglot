@@ -627,7 +627,7 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
                   }
                   className="px-3 py-2 rounded-lg bg-[var(--panel)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] font-bold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   title={t('benchmarks.saveAsProfileTooltip', {
-                    defaultValue: 'Save this recommended OCR + Translator pair as a Game Profile',
+                    defaultValue: 'Save this OCR + Translator pair as a Game Profile',
                   })}
                 >
                   {savedProfileFlash ? (

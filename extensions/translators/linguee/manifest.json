@@ -2,15 +2,15 @@
   "id": "linguee",
   "name": "Linguee Context",
   "version": "1.0.0",
-  "description": "Dwujęzyczny słownik korpusowy Linguee. Pokazuje słowa i zwroty w autentycznych kontekstach przetłumaczonych tekstów.",
+  "description": "Dwujęzyczny słownik korpusowy Linguee. Pokazuje słowa i zwroty w kontekście gotowych tłumaczeń.",
   "author": "Linguee / deep-translator",
   "enabled": true,
   "priority": 77,
   "specialization": "Słownik Korpusowy",
   "proTip": "Wybierz, gdy tłumacz maszynowy podaje dziwne znaczenie i chcesz zobaczyć przykłady użycia frazy.",
   "highlights": [
-    "Baza milionów profesjonalnie przetłumaczonych zdań dwujęzycznych",
-    "Pozwala zobaczyć, jak dane słowo funkcjonuje w realnym kontekście"
+    "Baza milionów dwujęzycznych zdań z tłumaczeń",
+    "Pokazuje użycie słowa w realnych przykładach"
   ],
   "bestFor": [
     "Sprawdzanie idiomów, zwrotów wielowyrazowych i autentycznych zdań kontekstowych"

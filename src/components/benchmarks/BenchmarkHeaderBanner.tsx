@@ -280,7 +280,7 @@ export const BenchmarkHeaderBanner: React.FC<BenchmarkHeaderBannerProps> = ({
                 disabled={isStopping}
                 className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 border border-red-500 text-white font-bold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 title={t('benchmarks.clickToStop', {
-                  defaultValue: 'Click to stop testing this engine',
+                  defaultValue: 'Stop testing this engine',
                 })}
               >
                 <Square size={10} className="fill-current" />
