@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 75,
   "specialization": "Słownik Akademicki",
-  "proTip": "Przydatny do sprawdzania pojedynczych trudnych słów i terminów w grach fabularnych.",
+  "proTip": "Do sprawdzania pojedynczych trudnych słów i terminów; jako słownik nie tłumaczy całych zdań.",
   "highlights": [
     "Definicje ze słownika Cambridge University Press",
     "Konkretne odpowiedniki zamiast zgadywania z kontekstu",

@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 114,
   "specialization": "Wierne Tłumaczenie",
-  "proTip": "Wybierz, gdy inne translatory zbytnio parafrazują tekst.",
+  "proTip": "Warto włączyć, gdy inne translatory za mocno parafrazują zdania.",
   "highlights": [
     "Wierne oddanie struktury zdań złożonych",
     "Krótki czas oczekiwania na odpowiedź"

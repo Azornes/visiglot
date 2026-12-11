@@ -7,7 +7,7 @@
   "enabled": true,
   "priority": 77,
   "specialization": "Słownik Korpusowy",
-  "proTip": "Wybierz, gdy tłumacz maszynowy podaje dziwne znaczenie i chcesz zobaczyć przykłady użycia frazy.",
+  "proTip": "Zamiast samego tłumaczenia pokazuje realne pary zdań z korpusu, pomocne przy idiomach.",
   "highlights": [
     "Baza milionów dwujęzycznych zdań z tłumaczeń",
     "Pokazuje użycie słowa w realnych przykładach"
