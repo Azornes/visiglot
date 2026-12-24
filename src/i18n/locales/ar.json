@@ -3796,7 +3796,7 @@
       "openLogsTitle": "فتح سجل الأحداث (Ctrl+Shift+L)",
       "openLogsDesc": "فحص أحداث التشخيص للواجهة الأمامية وخلفية Rust",
       "applyPresetTitle": "تفعيل الإعداد المسبق: {{label}}",
-      "audiobooksDesc": "استيراد ملفات EPUB وDOCX وTXT وMarkdown وتصدير الكتب الصوتية بصيغة M4B/MP3"
+      "audiobooksDesc": "استيراد ملفات EPUB وDOCX وFB2 وPDF وTXT وMarkdown وتصدير الكتب الصوتية بصيغة M4B/MP3/OPUS/MP4"
     }
   },
   "engineDescriptions": {
@@ -4904,6 +4904,14 @@
     "targetLufs": "مستوى LUFS المستهدف",
     "cancelExport": "إلغاء التصدير",
     "exportSaveAs": "تصدير...",
+    "exportSrt": "تصدير SRT",
+    "exportVtt": "تصدير VTT",
+    "undo": "تراجع (Ctrl+Z)",
+    "redo": "إعادة (Ctrl+Shift+Z)",
+    "autoVoicesTitle": "تعيين أصوات الشخصيات تلقائياً",
+    "autoVoicesApply": "تطبيق الأصوات",
+    "autoVoicesApplied": "تم تحديث {{count}} مقطع حوار.",
+    "useDefaultVoice": "الصوت الافتراضي",
     "estimatedSize": "تقديري {{size}}",
     "useCoverAsVideoBg": "استخدام الغلاف كخلفية ضبابية للكتاب المرئي",
     "sfxCuesLabel": "مؤثرات صوتية SFX (اختياري)",

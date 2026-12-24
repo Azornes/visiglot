@@ -68,6 +68,8 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<AudiobookExportProgressEvent | null>(null);
   const [spokenPreviews, setSpokenPreviews] = useState<Record<string, string>>({});
+  const [undoStack, setUndoStack] = useState<AudiobookChapter[][]>([]);
+  const [redoStack, setRedoStack] = useState<AudiobookChapter[][]>([]);
 
   const stopPlaybackRef = useRef<() => void>(() => {});
 
@@ -98,10 +100,14 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     onProjectOpened: useCallback((loaded: AudiobookProject) => {
       setActiveChapterId(loaded.chapters[0]?.id ?? null);
       setSidebarMode('chapters');
+      setUndoStack([]);
+      setRedoStack([]);
     }, []),
     onProjectDeleted: useCallback(() => {
       setActiveChapterId(null);
       setSidebarMode('library');
+      setUndoStack([]);
+      setRedoStack([]);
     }, []),
   });
 
@@ -153,8 +159,82 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
 
   const stats = useMemo(() => computeAudiobookStats(project), [project]);
 
+  const commitWithUndo = useCallback(
+    (updater: (prev: AudiobookProject) => AudiobookProject) => {
+      const current = projectRef.current;
+      if (current) {
+        setUndoStack((prev) => [...prev.slice(-29), current.chapters]);
+        setRedoStack([]);
+      }
+      commitProject(updater);
+    },
+    [commitProject, projectRef]
+  );
+
+  const handleUndo = useCallback(() => {
+    const current = projectRef.current;
+    if (!current || undoStack.length === 0) return;
+    const prevChapters = undoStack[undoStack.length - 1];
+    setUndoStack((stack) => stack.slice(0, -1));
+    setRedoStack((stack) => [...stack.slice(-29), current.chapters]);
+    commitProject((prev) => ({ ...prev, chapters: prevChapters }));
+  }, [commitProject, projectRef, undoStack]);
+
+  const handleRedo = useCallback(() => {
+    const current = projectRef.current;
+    if (!current || redoStack.length === 0) return;
+    const nextChapters = redoStack[redoStack.length - 1];
+    setRedoStack((stack) => stack.slice(0, -1));
+    setUndoStack((stack) => [...stack.slice(-29), current.chapters]);
+    commitProject((prev) => ({ ...prev, chapters: nextChapters }));
+  }, [commitProject, projectRef, redoStack]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isEditable) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (!playback.playingSegmentId) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        playback.togglePlayPause();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        playback.seek(playback.currentTime - 5);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        playback.seek(playback.currentTime + 5);
+      } else if (e.key === '[' || e.key === ']') {
+        const curIdx = Math.max(0, speeds.indexOf(playback.playbackRate));
+        const nextIdx = Math.max(0, Math.min(speeds.length - 1, curIdx + (e.key === ']' ? 1 : -1)));
+        playback.setPlaybackRate(speeds[nextIdx]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleRedo, handleUndo, isActive, playback]);
+
   const handleAddChapter = useCallback(() => {
-    commitProject((prev) => {
+    commitWithUndo((prev) => {
       const newChapter: AudiobookChapter = {
         id: makeAudiobookId('ch'),
         title: `${t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })} ${prev.chapters.length + 1}`,
@@ -166,22 +246,22 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
       setActiveChapterId(newChapter.id);
       return { ...prev, chapters: [...prev.chapters, newChapter] };
     });
-  }, [commitProject, t]);
+  }, [commitWithUndo, t]);
 
   const handleMoveChapter = useCallback(
     (chapterId: string, direction: -1 | 1) => {
-      commitProject((prev) => {
+      commitWithUndo((prev) => {
         const idx = prev.chapters.findIndex((c) => c.id === chapterId);
         if (idx < 0) return prev;
         return { ...prev, chapters: moveArrayItem(prev.chapters, idx, idx + direction) };
       });
     },
-    [commitProject]
+    [commitWithUndo]
   );
 
   const handleDeleteChapter = useCallback(
     (chapterId: string) => {
-      commitProject((prev) => {
+      commitWithUndo((prev) => {
         if (prev.chapters.length <= 1) return prev;
         const nextChapters = prev.chapters.filter((c) => c.id !== chapterId);
         if (activeChapterId === chapterId) {
@@ -190,17 +270,17 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         return { ...prev, chapters: nextChapters };
       });
     },
-    [activeChapterId, commitProject]
+    [activeChapterId, commitWithUndo]
   );
 
   const updateChapter = useCallback(
     (chapterId: string, updater: (ch: AudiobookChapter) => AudiobookChapter) => {
-      commitProject((prev) => ({
+      commitWithUndo((prev) => ({
         ...prev,
         chapters: prev.chapters.map((ch) => (ch.id === chapterId ? updater(ch) : ch)),
       }));
     },
-    [commitProject]
+    [commitWithUndo]
   );
 
   const handleUpdateSegment = useCallback(
@@ -485,6 +565,10 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         onTogglePause={togglePause}
         onCancelGeneration={cancelGeneration}
         canGenerateChapter={Boolean(activeChapter && activeChapter.segments.length > 0)}
+        canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -690,6 +774,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
 
       {project && (
         <AudiobookExportModal
+          key={project.id}
           isOpen={showExportModal}
           project={project}
           stats={stats}

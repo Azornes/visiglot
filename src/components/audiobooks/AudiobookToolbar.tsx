@@ -8,12 +8,14 @@ import {
   Library,
   Pause,
   Play,
+  Redo2,
   RotateCcw,
   Save,
   Settings2,
   SlidersHorizontal,
   Square,
   Sparkles,
+  Undo2,
   Wand2,
 } from 'lucide-react';
 import { ProgressBar } from '../../shared-ui';
@@ -51,6 +53,10 @@ export interface AudiobookToolbarProps {
   onTogglePause: () => void;
   onCancelGeneration: () => void;
   canGenerateChapter: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
@@ -80,6 +86,10 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   onTogglePause,
   onCancelGeneration,
   canGenerateChapter,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
 }) => {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -162,6 +172,28 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               >
                 <Save size={13} />
               </button>
+              {onUndo && onRedo && (
+                <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control-bg)] overflow-hidden">
+                  <button
+                    type="button"
+                    disabled={!canUndo}
+                    onClick={onUndo}
+                    title={t('audiobooks.undo', { defaultValue: 'Undo (Ctrl+Z)' })}
+                    className="h-7 px-2 hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-35 cursor-pointer"
+                  >
+                    <Undo2 size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canRedo}
+                    onClick={onRedo}
+                    title={t('audiobooks.redo', { defaultValue: 'Redo (Ctrl+Shift+Z)' })}
+                    className="h-7 px-2 border-s border-[var(--border)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-35 cursor-pointer"
+                  >
+                    <Redo2 size={12} />
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onOpenMetadata}
@@ -322,9 +354,8 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
             <button
               type="button"
               onClick={onOpenExport}
-              disabled={stats.completedCount === 0}
               data-testid="audiobook-export-btn"
-              className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border-strong)] text-[var(--fg-heading)] text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Download size={13} className="text-[var(--c-working)]" />
               <span>{t('audiobooks.export', { defaultValue: 'Export' })}</span>

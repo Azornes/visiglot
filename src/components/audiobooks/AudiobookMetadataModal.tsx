@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Brush, ImagePlus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Brush, ImagePlus, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Modal, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
-import { formatFileSize } from '../../services/audiobookHelpers';
+import {
+  applyDetectedSpeakersAndVoices,
+  detectDialogueSpeakers,
+  formatFileSize,
+} from '../../services/audiobookHelpers';
 import type {
   AudiobookCacheCleanupResult,
   AudiobookProject,
@@ -37,6 +41,12 @@ export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
   const [loadedCover, setLoadedCover] = useState<{ path: string; url: string } | null>(null);
   const [isCleaningCache, setIsCleaningCache] = useState(false);
   const [cleanupSummary, setCleanupSummary] = useState<AudiobookCacheCleanupResult | null>(null);
+  const [speakerMap, setSpeakerMap] = useState<Record<string, string>>({});
+  const [assignMsg, setAssignMsg] = useState<string | null>(null);
+  const detectedSpeakers = useMemo(
+    () => detectDialogueSpeakers(project.chapters),
+    [project.chapters]
+  );
   const coverPath = project.metadata.coverPath || '';
 
   useEffect(() => {
@@ -285,6 +295,76 @@ export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
               </select>
             </label>
           </div>
+
+          {detectedSpeakers.length > 0 && (
+            <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
+                  <Users size={12} className="text-[var(--accent)]" />
+                  <span>
+                    {t('audiobooks.autoVoicesTitle', {
+                      defaultValue: 'Auto-assign character voices',
+                    })}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const normalized: Record<string, string | null> = {};
+                    for (const item of detectedSpeakers) {
+                      normalized[item.speaker] = speakerMap[item.speaker] || null;
+                    }
+                    const { chapters, updatedCount } = applyDetectedSpeakersAndVoices(
+                      project.chapters,
+                      normalized
+                    );
+                    onUpdateProject({ chapters });
+                    setAssignMsg(
+                      t('audiobooks.autoVoicesApplied', {
+                        count: updatedCount,
+                        defaultValue: 'Updated {{count}} dialogue segment(s).',
+                      })
+                    );
+                  }}
+                  className="h-7 px-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[11px] font-medium cursor-pointer"
+                >
+                  {t('audiobooks.autoVoicesApply', { defaultValue: 'Apply voices' })}
+                </button>
+              </div>
+              <div className="max-h-[140px] overflow-y-auto flex flex-col gap-1">
+                {detectedSpeakers.map((item) => (
+                  <div
+                    key={item.speaker}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="truncate text-[var(--fg)]">
+                      {item.speaker}{' '}
+                      <span className="text-[var(--fg-dim)] tabular-nums">({item.count})</span>
+                    </span>
+                    <select
+                      value={speakerMap[item.speaker] ?? ''}
+                      onChange={(e) =>
+                        setSpeakerMap((prev) => ({ ...prev, [item.speaker]: e.target.value }))
+                      }
+                      className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[11px] max-w-[180px]"
+                    >
+                      <option value="">
+                        {t('audiobooks.useDefaultVoice', { defaultValue: 'Default voice' })}
+                      </option>
+                      {voiceProfiles.map((vp) => (
+                        <option key={vp.id} value={vp.id}>
+                          {vp.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+              {assignMsg && (
+                <span className="text-[10.5px] text-[var(--c-working)]">{assignMsg}</span>
+              )}
+            </div>
+          )}
 
           {onCleanupCache && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
