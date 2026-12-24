@@ -1030,6 +1030,11 @@ async function main() {
       await recHistoryBtn.waitFor({ state: 'visible', timeout: 5000 });
       await recHistoryBtn.click();
       await page.locator('[data-testid="speech-recordings-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      const diarizeRecBtn = page.locator('[data-testid="speech-recording-diarize-btn"]').first();
+      if (await diarizeRecBtn.count()) {
+        await diarizeRecBtn.click();
+        await page.locator('[data-testid="speech-recording-diarize-results"]').first().waitFor({ state: 'visible', timeout: 5000 });
+      }
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="speech-recordings-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
 

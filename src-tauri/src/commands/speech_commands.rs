@@ -949,8 +949,27 @@ pub async fn diarize_audio_file(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<Vec<crate::speech::transcribe_ffi::SpeakerSegment>, String> {
     let sm = settings_manager.inner().clone();
+    run_diarize_path(sm, PathBuf::from(file_path.trim()), model_id).await
+}
+
+#[tauri::command]
+pub async fn diarize_speech_recording(
+    recording_id: String,
+    model_id: Option<String>,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<Vec<crate::speech::transcribe_ffi::SpeakerSegment>, String> {
+    let path = rec_mgr.resolve_audio_path(recording_id.trim())?;
+    let sm = settings_manager.inner().clone();
+    run_diarize_path(sm, path, model_id).await
+}
+
+async fn run_diarize_path(
+    sm: Arc<SettingsManager>,
+    p: PathBuf,
+    model_id: Option<String>,
+) -> Result<Vec<crate::speech::transcribe_ffi::SpeakerSegment>, String> {
     tokio::task::spawn_blocking(move || {
-        let p = PathBuf::from(file_path.trim());
         if !p.is_file() {
             return Err(format!("Plik audio nie istnieje: {}", p.display()));
         }

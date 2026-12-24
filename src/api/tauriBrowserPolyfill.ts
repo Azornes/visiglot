@@ -940,6 +940,12 @@ export function installTauriBrowserPolyfill(): void {
         case 'diarize_audio_file': {
           return [];
         }
+        case 'diarize_speech_recording': {
+          return [
+            { t0_ms: 0, t1_ms: 1450, speaker_id: 1, confidence: 0.94 },
+            { t0_ms: 1620, t1_ms: 3100, speaker_id: 2, confidence: 0.89 },
+          ];
+        }
         case 'detect_speech_turn': {
           return { probability: 0.9, ended: true, threshold: 0.5 };
         }

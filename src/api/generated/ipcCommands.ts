@@ -77,7 +77,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 171 as const;
+export const IPC_COMMAND_COUNT = 172 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -153,6 +153,7 @@ export interface IpcCommandMap {
   capture_hotkey_with_handy_keys: { args: { timeoutMs?: number | null }; return: string | null };
   play_native_sound_cue: { args: { kind: string }; return: boolean };
   diarize_audio_file: { args: { filePath: string; modelId?: string | null }; return: SpeakerSegment[] };
+  diarize_speech_recording: { args: { recordingId: string; modelId?: string | null }; return: SpeakerSegment[] };
   detect_speech_turn: { args: { audioBase64: string; format: string; modelId?: string | null; threshold?: number | null }; return: TurnDetectionResult };
   check_app_update: { args: Record<string, never>; return: AppUpdateInfo };
   install_app_update: { args: Record<string, never>; return: boolean };
@@ -331,6 +332,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'capture_hotkey_with_handy_keys',
   'play_native_sound_cue',
   'diarize_audio_file',
+  'diarize_speech_recording',
   'detect_speech_turn',
   'check_app_update',
   'install_app_update',

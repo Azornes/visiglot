@@ -1,5 +1,5 @@
 import './tauriBrowserPolyfill.ts';
-import { invokeTyped } from './generated/ipcCommands';
+import { invokeTyped } from './generated/ipcCommands.ts';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppSettings,
@@ -1284,6 +1284,16 @@ export const api = {
   async diarizeAudioFile(filePath: string, modelId?: string): Promise<SpeakerSegment[]> {
     return await invokeTyped('diarize_audio_file', {
       filePath,
+      modelId: modelId || null,
+    });
+  },
+
+  async diarizeSpeechRecording(
+    recordingId: string,
+    modelId?: string
+  ): Promise<SpeakerSegment[]> {
+    return await invokeTyped('diarize_speech_recording', {
+      recordingId,
       modelId: modelId || null,
     });
   },

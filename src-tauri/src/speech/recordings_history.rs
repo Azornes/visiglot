@@ -515,35 +515,34 @@ impl SpeechRecordingsManager {
         .flatten()
     }
 
-    pub fn read_audio_bytes(&self, id: &str) -> Result<(Vec<u8>, String), String> {
+    pub fn resolve_audio_path(&self, id: &str) -> Result<PathBuf, String> {
         let entry = self
             .get_entry(id)
             .ok_or_else(|| "Nie znaleziono nagrania".to_string())?;
         if let Some(fname) = &entry.wav_filename {
             let p = self.audio_dir.join(fname);
             if p.is_file() {
-                let bytes = fs::read(&p).map_err(|e| format!("Błąd odczytu pliku audio: {e}"))?;
-                let ext = p
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .unwrap_or("wav")
-                    .to_ascii_lowercase();
-                return Ok((bytes, ext));
+                return Ok(p);
             }
         }
         if let Some(src) = &entry.source_file {
             let p = PathBuf::from(src);
             if p.is_file() {
-                let bytes = fs::read(&p).map_err(|e| format!("Błąd odczytu pliku audio: {e}"))?;
-                let ext = p
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .unwrap_or("wav")
-                    .to_ascii_lowercase();
-                return Ok((bytes, ext));
+                return Ok(p);
             }
         }
         Err("Brak zapisanego pliku audio dla tego wpisu".to_string())
+    }
+
+    pub fn read_audio_bytes(&self, id: &str) -> Result<(Vec<u8>, String), String> {
+        let p = self.resolve_audio_path(id)?;
+        let bytes = fs::read(&p).map_err(|e| format!("Błąd odczytu pliku audio: {e}"))?;
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("wav")
+            .to_ascii_lowercase();
+        Ok((bytes, ext))
     }
 
     pub fn delete_entry(&self, id: &str) -> Result<(), String> {
