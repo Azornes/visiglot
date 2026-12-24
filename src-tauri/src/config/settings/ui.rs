@@ -14,6 +14,8 @@ pub struct UiSettings {
     pub replace_hotkey: String,
     #[serde(default = "default_dictation_hotkey")]
     pub dictation_hotkey: String,
+    #[serde(default)]
+    pub dictation_post_process_hotkey: String,
     #[serde(default = "default_true")]
     pub sound_cues_enabled: bool,
     #[serde(default = "default_theme_preset")]
@@ -171,6 +173,7 @@ impl Default for UiSettings {
             selection_hotkey: "Control+Alt+T".to_string(),
             replace_hotkey: "Control+Alt+R".to_string(),
             dictation_hotkey: "Control+Alt+D".to_string(),
+            dictation_post_process_hotkey: String::new(),
             sound_cues_enabled: true,
             theme_preset: "visiglot".to_string(),
             light_theme_preset: None,

@@ -355,6 +355,7 @@ export function createDefaultAppSettings(
       selection_hotkey: 'Control+Alt+T',
       replace_hotkey: 'Control+Alt+R',
       dictation_hotkey: 'Control+Alt+D',
+      dictation_post_process_hotkey: '',
       sound_cues_enabled: true,
       theme_preset: 'coral',
       accent_color: '#d97757',

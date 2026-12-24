@@ -44,10 +44,11 @@ const sttCaptureDeps: SttCaptureDeps = {
   onNativeMicLevel: (cb) => api.onNativeMicLevel(cb),
   onNativeStreamText: (cb) => api.onNativeStreamText(cb),
   startNativeRecording: (lang, provider) => api.startNativeRecording(lang, provider),
-  stopNativeRecording: (lang) => api.stopNativeRecording(lang),
+  stopNativeRecording: (lang, forceLlmPostProcess) =>
+    api.stopNativeRecording(lang, forceLlmPostProcess),
   cancelNativeRecording: () => api.cancelNativeRecording(),
-  transcribeAudio: (audioBase64, format, lang, provider) =>
-    api.transcribeAudio(audioBase64, format, lang, provider),
+  transcribeAudio: (audioBase64, format, lang, provider, forceLlmPostProcess) =>
+    api.transcribeAudio(audioBase64, format, lang, provider, forceLlmPostProcess),
   createAudioRecorder: () => new AudioRecorder(),
 };
 

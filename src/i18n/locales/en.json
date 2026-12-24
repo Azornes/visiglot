@@ -577,7 +577,9 @@
     "dictationNoticeTranscriptionFailed": "Transcription failed.",
     "dictationNoticePasteFailed": "Failed to paste text.",
     "dictationNoticeModelLoadFailed": "Failed to load speech model.",
-    "dictationNoticeNoModelSelected": "No speech model selected."
+    "dictationNoticeNoModelSelected": "No speech model selected.",
+    "voiceStatusDictatingLlmStart": "Dictating (LLM cleanup)...",
+    "voiceStatusDictatingLlmActiveWindow": "Dictating with LLM cleanup ({{seconds}}s)..."
   },
   "subtitles": {
     "title": "Subtitle Studio",
@@ -2158,7 +2160,10 @@
     "audiocppPresetNarratorMale": "Male Narrator",
     "audiocppPresetSoftFemale": "Soft Female",
     "audiocppPresetCheerfulFemale": "Cheerful Female",
-    "audiocppPresetWhisper": "Whisper"
+    "audiocppPresetWhisper": "Whisper",
+    "hotkeyDictationLlmLabel": "Dictation + LLM Post-Process",
+    "hotkeyDictationLlmDesc": "Record speech and force LLM cleanup/formatting even when LLM post-processing is off for normal dictation.",
+    "hotkeyHandyCaptureLlmBtn": "Capture LLM Dictation Hotkey"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -4328,7 +4333,10 @@
       "llmOllamaDesc": "Private local AI (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (Local server :1234)",
       "llmLmStudioDesc": "Local GPU-accelerated server for any GGUF model",
-      "llmCustomDesc": "Manually configured OpenAI-compatible server (vLLM, LocalAI, Jan, LiteLLM, proxy)"
+      "llmCustomDesc": "Manually configured OpenAI-compatible server (vLLM, LocalAI, Jan, LiteLLM, proxy)",
+      "moonshineDesc": "Ultra-fast, lightweight Moonshine ASR models (including English streaming) for CPU or GPU via transcribe.cpp.",
+      "funasrNanoDesc": "Compact multilingual Fun-ASR Nano 830M models (strong Japanese, Chinese, Thai, Indonesian, Malay, and EU coverage).",
+      "medasrDesc": "Specialized 105M English clinical dictation model via transcribe.cpp."
     },
     "categories": {
       "disabled": "Disabled",
@@ -4694,7 +4702,8 @@
       "tts": "TTS",
       "asr": "ASR (STT)",
       "align": "Alignment",
-      "installed": "Installed"
+      "installed": "Installed",
+      "diarize": "Diarize & Turn"
     },
     "searchPlaceholder": "Filter models or backends...",
     "emptyTitle": "No matching models",
@@ -4755,8 +4764,20 @@
     "capabilities": {
       "transcribe": "ASR",
       "synthesize": "TTS",
-      "align": "Align"
-    }
+      "align": "Align",
+      "diarize": "Diarize",
+      "turn": "Turn"
+    },
+    "pickBestFit": "Best fit",
+    "hardwareAdvisorTitle": "Hardware Advisor",
+    "hardwareAdvisorFilterHint": "Click to filter the catalog to this model",
+    "hardwareTier": {
+      "gpu-high": "High VRAM GPU",
+      "gpu-mid": "Mid VRAM GPU",
+      "gpu-low": "Entry GPU",
+      "cpu": "CPU Only"
+    },
+    "quantSelectLabel": "Quantization"
   },
   "select": {
     "clickToChangeHint": "Change option"

@@ -81,6 +81,24 @@ const MODEL_CENTER_BACKENDS: Record<string, ModelCenterRuntimeDescriptor> = {
     defaultModelRef: 'Voxtral-Mini-4B-Realtime-2602',
     runtimeLabel: 'transcribe.cpp',
   },
+  moonshine: {
+    backend: 'moonshine',
+    displayName: 'Moonshine',
+    defaultModelRef: 'moonshine-base',
+    runtimeLabel: 'transcribe.cpp',
+  },
+  'funasr-nano': {
+    backend: 'funasr-nano',
+    displayName: 'Fun-ASR Nano',
+    defaultModelRef: 'Fun-ASR-MLT-Nano-2512',
+    runtimeLabel: 'transcribe.cpp',
+  },
+  medasr: {
+    backend: 'medasr',
+    displayName: 'MedASR',
+    defaultModelRef: 'medasr',
+    runtimeLabel: 'transcribe.cpp',
+  },
 };
 
 export function getModelCenterBackendDescriptor(

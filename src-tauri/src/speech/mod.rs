@@ -140,6 +140,9 @@ impl SpeechManager {
             | "granite"
             | "granite-speech-5.0-470m-turboctc"
             | "granite-speech-4.1-2b" => Some(AsrBackend::GraniteSpeech),
+            "moonshine" => Some(AsrBackend::Moonshine),
+            "funasr-nano" | "funasr_nano" | "funasr" => Some(AsrBackend::FunAsrNano),
+            "medasr" => Some(AsrBackend::MedAsr),
             _ => None,
         }
     }
@@ -162,6 +165,12 @@ impl SpeechManager {
             "gigaam"
         } else if norm.contains("granite") {
             "granite-speech"
+        } else if norm.contains("moonshine") {
+            "moonshine"
+        } else if norm.contains("fun-asr") || norm.contains("funasr") {
+            "funasr-nano"
+        } else if norm.contains("medasr") {
+            "medasr"
         } else if norm.contains("qwen3") {
             "qwen3-asr"
         } else {
@@ -315,6 +324,18 @@ impl SpeechManager {
         lang: &str,
         provider_override: Option<&str>,
     ) -> Result<String, String> {
+        self.transcribe_with_options(audio_bytes, format, lang, provider_override, None)
+            .await
+    }
+
+    pub async fn transcribe_with_options(
+        &self,
+        audio_bytes: &[u8],
+        format: &str,
+        lang: &str,
+        provider_override: Option<&str>,
+        force_llm_post_process: Option<bool>,
+    ) -> Result<String, String> {
         let speech_settings = self.settings.get().speech;
         let provider_name = provider_override
             .map(|s| s.to_string())
@@ -337,12 +358,13 @@ impl SpeechManager {
                 (unwrap_json_transcript_if_needed(&raw), Vec::new())
             };
 
-        Ok(Self::finalize_transcript_with_languages(
+        Ok(Self::finalize_transcript_with_options(
             &self.settings,
             &raw_text,
             lang,
             false,
             &model_languages,
+            force_llm_post_process,
         )
         .await)
     }
@@ -370,6 +392,25 @@ impl SpeechManager {
         vocabulary_prompted: bool,
         model_languages: &[String],
     ) -> String {
+        Self::finalize_transcript_with_options(
+            settings_manager,
+            raw_text,
+            lang,
+            vocabulary_prompted,
+            model_languages,
+            None,
+        )
+        .await
+    }
+
+    pub async fn finalize_transcript_with_options(
+        settings_manager: &SettingsManager,
+        raw_text: &str,
+        lang: &str,
+        vocabulary_prompted: bool,
+        model_languages: &[String],
+        force_llm_post_process: Option<bool>,
+    ) -> String {
         let all_settings = settings_manager.get();
         let speech = &all_settings.speech;
         let cleaned = apply_speech_post_processing_with_languages(
@@ -379,7 +420,8 @@ impl SpeechManager {
             vocabulary_prompted,
             model_languages,
         );
-        let processed = if speech.llm_post_process_enabled && !cleaned.is_empty() {
+        let run_llm = force_llm_post_process.unwrap_or(speech.llm_post_process_enabled);
+        let processed = if run_llm && !cleaned.is_empty() {
             run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
                 .await
         } else {
@@ -459,6 +501,18 @@ impl SpeechManager {
                 "granite-speech-5.0-470m-turboctc",
                 "granite-speech-4.1-2b",
             ]),
+            AsrBackend::Moonshine => fallback_refs.extend([
+                "moonshine-base",
+                "moonshine-tiny",
+                "moonshine-streaming-small",
+                "moonshine-streaming-medium",
+                "moonshine-streaming-tiny",
+            ]),
+            AsrBackend::FunAsrNano => fallback_refs.extend([
+                "Fun-ASR-MLT-Nano-2512",
+                "Fun-ASR-Nano-2512",
+            ]),
+            AsrBackend::MedAsr => fallback_refs.push("medasr"),
             AsrBackend::Qwen3Asr
             | AsrBackend::CrisperWhisper
             | AsrBackend::MossTranscribeDiarize => unreachable!(),
@@ -467,19 +521,22 @@ impl SpeechManager {
         let search_dirs = collect_transcribe_model_search_dirs(settings_manager);
 
         let mut candidate_filenames: Vec<String> = Vec::new();
-        if let Some(spec) = crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+        for (_, fname) in crate::runtime_models::native_inventory::list_gguf_candidate_filenames(
             asr_backend.model_name(),
             model_ref,
         ) {
-            candidate_filenames.push(spec.local_filename);
+            if !candidate_filenames.contains(&fname) {
+                candidate_filenames.push(fname);
+            }
         }
         for ref_id in &fallback_refs {
-            if let Some(spec) = crate::runtime_models::native_inventory::resolve_gguf_download_spec(
+            for (_, fname) in crate::runtime_models::native_inventory::list_gguf_candidate_filenames(
                 asr_backend.model_name(),
                 ref_id,
-            ) && !candidate_filenames.contains(&spec.local_filename)
-            {
-                candidate_filenames.push(spec.local_filename);
+            ) {
+                if !candidate_filenames.contains(&fname) {
+                    candidate_filenames.push(fname);
+                }
             }
         }
 
@@ -981,6 +1038,53 @@ mod tests {
         let canonical_expected = std::fs::canonicalize(&model_file).unwrap_or(model_file);
         let canonical_actual = std::fs::canonicalize(&resolved).unwrap_or(resolved);
         assert_eq!(canonical_actual, canonical_expected);
+    }
+
+    #[test]
+    fn resolve_runtime_gguf_for_asr_accepts_alternate_quant_and_new_backends() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let asr_dir = temp.path().join("custom_asr");
+        std::fs::create_dir_all(&asr_dir).expect("create custom_asr");
+        let q4_file = asr_dir.join("cohere-transcribe-2.0-Q4_K_M.gguf");
+        std::fs::write(&q4_file, b"gguf").expect("write q4 model");
+
+        let sm = SettingsManager::new(temp.path().to_path_buf());
+        let mut cfg = sm.get();
+        cfg.speech.local_asr_models_dir = asr_dir.to_string_lossy().to_string();
+        sm.save(cfg).expect("save settings");
+
+        let (_runtime, resolved) = SpeechManager::resolve_runtime_gguf_for_asr(
+            &sm,
+            AsrBackend::CohereTranscribe,
+            "cohere-transcribe-2.0",
+        )
+        .expect("should resolve Q4_K_M variant for cohere-transcribe-2.0");
+        assert_eq!(resolved, q4_file);
+
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("moonshine"),
+            Some(AsrBackend::Moonshine)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("funasr-nano"),
+            Some(AsrBackend::FunAsrNano)
+        );
+        assert_eq!(
+            SpeechManager::runtime_asr_backend("medasr"),
+            Some(AsrBackend::MedAsr)
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("moonshine-base"),
+            "moonshine"
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("Fun-ASR-MLT-Nano-2512"),
+            "funasr-nano"
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("medasr"),
+            "medasr"
+        );
     }
 
     #[tokio::test]

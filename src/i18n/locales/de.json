@@ -577,7 +577,9 @@
     "dictationNoticeTranscriptionFailed": "Transkription fehlgeschlagen.",
     "dictationNoticePasteFailed": "Text konnte nicht eingefügt werden.",
     "dictationNoticeModelLoadFailed": "Sprachmodell konnte nicht geladen werden.",
-    "dictationNoticeNoModelSelected": "Kein Sprachmodell ausgewählt."
+    "dictationNoticeNoModelSelected": "Kein Sprachmodell ausgewählt.",
+    "voiceStatusDictatingLlmStart": "Diktat (LLM-Bereinigung)...",
+    "voiceStatusDictatingLlmActiveWindow": "Diktat mit LLM-Bereinigung ({{seconds}}s)..."
   },
   "subtitles": {
     "title": "Untertitel-Studio",
@@ -2158,7 +2160,10 @@
     "audiocppPresetNarratorMale": "Männlicher Sprecher",
     "audiocppPresetSoftFemale": "Weiblich sanft",
     "audiocppPresetCheerfulFemale": "Weiblich fröhlich",
-    "audiocppPresetWhisper": "Flüstern"
+    "audiocppPresetWhisper": "Flüstern",
+    "hotkeyDictationLlmLabel": "Diktat + LLM-Nachbearbeitung",
+    "hotkeyDictationLlmDesc": "Sprache aufnehmen und LLM-Bereinigung erzwingen, auch wenn die LLM-Nachbearbeitung für normales Diktieren deaktiviert ist.",
+    "hotkeyHandyCaptureLlmBtn": "LLM-Diktiertaste erfassen"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -4328,7 +4333,10 @@
       "llmOllamaDesc": "Private lokale KI (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (Lokaler Server :1234)",
       "llmLmStudioDesc": "Lokaler GPU-beschleunigter Server für beliebige GGUF-Modelle",
-      "llmCustomDesc": "Manuell konfigurierter OpenAI-kompatibler Server (vLLM, LocalAI, Jan, LiteLLM, Proxy)"
+      "llmCustomDesc": "Manuell konfigurierter OpenAI-kompatibler Server (vLLM, LocalAI, Jan, LiteLLM, Proxy)",
+      "moonshineDesc": "Ultraschnelle, leichte Moonshine-ASR-Modelle (inkl. EN-Streaming) für CPU oder GPU über transcribe.cpp.",
+      "funasrNanoDesc": "Kompakte mehrsprachige Fun-ASR-Nano-830M-Modelle (stark bei Japanisch, Chinesisch, Thailändisch, Indonesisch, Malaiisch und EU-Sprachen).",
+      "medasrDesc": "Spezialisiertes englisches 105M-Modell für klinisches Diktieren über transcribe.cpp."
     },
     "categories": {
       "disabled": "Deaktiviert",
@@ -4694,7 +4702,8 @@
       "tts": "TTS",
       "asr": "ASR (STT)",
       "align": "Alignment",
-      "installed": "Installiert"
+      "installed": "Installiert",
+      "diarize": "Diarisierung & Turn"
     },
     "searchPlaceholder": "Modelle oder Backends filtern...",
     "emptyTitle": "Keine passenden Modelle",
@@ -4755,8 +4764,20 @@
     "capabilities": {
       "transcribe": "ASR",
       "synthesize": "TTS",
-      "align": "Align"
-    }
+      "align": "Align",
+      "diarize": "Diarisierung",
+      "turn": "Turn"
+    },
+    "pickBestFit": "Beste Wahl",
+    "hardwareAdvisorTitle": "Hardware-Berater",
+    "hardwareAdvisorFilterHint": "Klicken, um den Katalog auf dieses Modell zu filtern",
+    "hardwareTier": {
+      "gpu-high": "GPU (viel VRAM)",
+      "gpu-mid": "GPU (mittlerer VRAM)",
+      "gpu-low": "Einsteiger-GPU",
+      "cpu": "Nur CPU"
+    },
+    "quantSelectLabel": "Quantisierung"
   },
   "select": {
     "clickToChangeHint": "Option ändern"

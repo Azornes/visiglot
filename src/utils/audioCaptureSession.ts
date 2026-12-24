@@ -75,13 +75,17 @@ export interface SttCaptureDeps {
   onNativeMicLevel: (cb: (ev: NativeMicLevelEvent) => void) => Promise<() => void>;
   onNativeStreamText: (cb: (ev: NativeStreamTextEvent) => void) => Promise<() => void>;
   startNativeRecording: (lang: string, provider?: string) => Promise<string>;
-  stopNativeRecording: (lang?: string) => Promise<NativeRecordingResult>;
+  stopNativeRecording: (
+    lang?: string,
+    forceLlmPostProcess?: boolean
+  ) => Promise<NativeRecordingResult>;
   cancelNativeRecording: () => Promise<void>;
   transcribeAudio: (
     audioBase64: string,
     format: string,
     lang: string,
-    provider?: string
+    provider?: string,
+    forceLlmPostProcess?: boolean
   ) => Promise<string>;
   createAudioRecorder: () => AudioRecorderLike;
   nowMs?: () => number;
@@ -117,6 +121,7 @@ export interface SttStopOptions {
   lang?: string;
   provider?: string;
   vadOptions?: { enabled?: boolean; threshold?: number };
+  forceLlmPostProcess?: boolean;
 }
 
 export interface SttStopResult {
@@ -625,7 +630,7 @@ export function createSttCaptureController(deps: SttCaptureDeps): SttCaptureCont
 
       if (backend === 'native') {
         unlistenNativeListeners();
-        const res = await deps.stopNativeRecording(lang);
+        const res = await deps.stopNativeRecording(lang, stopOptions?.forceLlmPostProcess);
         const streamed = res.stream_text?.trim() ?? '';
         if (res.sample_count === 0) {
           return {
@@ -645,7 +650,15 @@ export function createSttCaptureController(deps: SttCaptureDeps): SttCaptureCont
         const transcript =
           streamed.length > 0
             ? streamed
-            : (await deps.transcribeAudio(res.wav_base64, 'wav', lang, provider)).trim();
+            : (
+                await deps.transcribeAudio(
+                  res.wav_base64,
+                  'wav',
+                  lang,
+                  provider,
+                  stopOptions?.forceLlmPostProcess
+                )
+              ).trim();
         const transcribeElapsedMs = Math.max(1, Math.round(nowMs() - t0));
 
         return {
@@ -686,7 +699,15 @@ export function createSttCaptureController(deps: SttCaptureDeps): SttCaptureCont
       }
 
       const t0 = nowMs();
-      const transcript = (await deps.transcribeAudio(res.base64, 'wav', lang, provider)).trim();
+      const transcript = (
+        await deps.transcribeAudio(
+          res.base64,
+          'wav',
+          lang,
+          provider,
+          stopOptions?.forceLlmPostProcess
+        )
+      ).trim();
       const transcribeElapsedMs = Math.max(1, Math.round(nowMs() - t0));
 
       return {

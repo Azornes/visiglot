@@ -596,7 +596,40 @@
           "vi": 64.49,
           "yo": 102.29,
           "zh": 41.91
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-tiny-Q4_K_M.gguf",
+            "sizeBytes": 43621792,
+            "sha256": "86e1100470df173fa9079f941e33e4d52d11c03923407dd1ec51fd1937d8e609"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-tiny-Q5_K_M.gguf",
+            "sizeBytes": 44211616,
+            "sha256": "72cfa8ee436a635a5b6fb373cc056a828b9efe96d32d6eb8769ed3cc5b429719"
+          },
+          "Q6_K": {
+            "filename": "whisper-tiny-Q6_K.gguf",
+            "sizeBytes": 44838304,
+            "sha256": "e23e79dbc42e90171e050b0e7da00f07e41343547ef09d86588324b3c5672413"
+          },
+          "Q8_0": {
+            "filename": "whisper-tiny-Q8_0.gguf",
+            "sizeBytes": 45981088,
+            "sha256": "325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834"
+          },
+          "F16": {
+            "filename": "whisper-tiny-F16.gguf",
+            "sizeBytes": 80135360,
+            "sha256": "5b44043278b47d3b6e56fb16c6bc5bb0aa16f2e69086f4d67175ed0a30d6a987"
+          },
+          "F32": {
+            "filename": "whisper-tiny-F32.gguf",
+            "sizeBytes": 152997824,
+            "sha256": "f5e0ecdd9967173fdede25ceb7e5159b3294f05b8dc0c87b0876fccd36f18982"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "base",
@@ -802,7 +835,40 @@
           "vi": 42.6,
           "yo": 103.28,
           "zh": 36.21
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-base-Q4_K_M.gguf",
+            "sizeBytes": 58870848,
+            "sha256": "78bc9a8cb7e16a3354b262a4c71c0ed4892f6a66b681068f474dfada0729c0ae"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-base-Q5_K_M.gguf",
+            "sizeBytes": 63786048,
+            "sha256": "8e0feb7bc35780353cf31821018e601bb7b7cff6c9a0e17ada5a5db23f4db867"
+          },
+          "Q6_K": {
+            "filename": "whisper-base-Q6_K.gguf",
+            "sizeBytes": 67865664,
+            "sha256": "6e4ac95aef48f28b5dd11b0be26a65e785ffbf3682cb076560a27e72206ea740"
+          },
+          "Q8_0": {
+            "filename": "whisper-base-Q8_0.gguf",
+            "sizeBytes": 84962880,
+            "sha256": "81c069428bc8a24551a8169cf31cf09bcfd9d4cf50389ae281323c9aa9648c81"
+          },
+          "F16": {
+            "filename": "whisper-base-F16.gguf",
+            "sizeBytes": 151145760,
+            "sha256": "38ab6b0ed742e9eded4d5a2ba7fc34d44fc28cdb71d6360f6321d4b306ef8039"
+          },
+          "F32": {
+            "filename": "whisper-base-F32.gguf",
+            "sizeBytes": 292335904,
+            "sha256": "ab30724d251b16383fdbcf88698bcca6649eb98c4e102d6a7271a44d608bb4c6"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "small",
@@ -1008,7 +1074,40 @@
           "vi": 22.47,
           "yo": 118.5,
           "zh": 23.06
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-small-Q4_K_M.gguf",
+            "sizeBytes": 171630656,
+            "sha256": "b204d2005a3e5d4fe6153bd61e5e8b32e757ff7b017ac8f61c6f051c2f80e939"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-small-Q5_K_M.gguf",
+            "sizeBytes": 193749056,
+            "sha256": "326cd00c3e7217c751667c7c1600eaf7e0de174e186ca2c16b4bf590251c3c3b"
+          },
+          "Q6_K": {
+            "filename": "whisper-small-Q6_K.gguf",
+            "sizeBytes": 212107328,
+            "sha256": "4d14215a972101fff787fc59e30b908ee511c725600317e02c9032cb8799f32d"
+          },
+          "Q8_0": {
+            "filename": "whisper-small-Q8_0.gguf",
+            "sizeBytes": 269751136,
+            "sha256": "9b9c8811bbcc82a7766f0fb0925614bdacb0923b2cc630daeac17108b655b860"
+          },
+          "F16": {
+            "filename": "whisper-small-F16.gguf",
+            "sizeBytes": 492888480,
+            "sha256": "bef65e1ac9d012269453243243aac0d0f67792693ba6c99b584a124e0ee326fc"
+          },
+          "F32": {
+            "filename": "whisper-small-F32.gguf",
+            "sizeBytes": 968914848,
+            "sha256": "6bc797078fdddcc890999130dfc33dfc30d82de5a9115a840ec73853262a9d21"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "medium",
@@ -1214,7 +1313,40 @@
           "vi": 13.74,
           "yo": 109,
           "zh": 13.13
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-medium-Q4_K_M.gguf",
+            "sizeBytes": 504102848,
+            "sha256": "6c9cad9c41d1fa0fcc624898f7ee3485b66127627878081a5655c6f6f3ce20ab"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-medium-Q5_K_M.gguf",
+            "sizeBytes": 582746048,
+            "sha256": "4e2a8904a866b3aa7ef70d7640ec6abc5f0a05524cd950ea4b66ace12122bf53"
+          },
+          "Q6_K": {
+            "filename": "whisper-medium-Q6_K.gguf",
+            "sizeBytes": 648019904,
+            "sha256": "8718bafef4f595b5cacd9d9409fb7e19ce99b1afe4c6a450198d692fa58bd380"
+          },
+          "Q8_0": {
+            "filename": "whisper-medium-Q8_0.gguf",
+            "sizeBytes": 831538144,
+            "sha256": "09e6a65e7de377aa5b10bae24608bc6f8ca2ed04b3993ef10d4a02bcd9a82adf"
+          },
+          "F16": {
+            "filename": "whisper-medium-F16.gguf",
+            "sizeBytes": 1541931424,
+            "sha256": "62338e5194cb9ccc6734adf6f42694805a98a158028b2022e39ec060559bd517"
+          },
+          "F32": {
+            "filename": "whisper-medium-F32.gguf",
+            "sizeBytes": 3057437088,
+            "sha256": "d716aa436e8d1d3164898d1fd6f4bde0f7cbbb7059b8c276b18f78cbca2faf6b"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "large-v1",
@@ -1241,7 +1373,128 @@
         "license": null,
         "estimatedSizeBytes": 1667964224,
         "estimatedVramGb": 4.5,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-large-v2-Q4_K_M.gguf",
+            "sizeBytes": 996526080,
+            "sha256": "76aa37b205abc1fb7a9e7aaf0655b8747995b81e6bb72c18f4b1acf59e222f79"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-large-v2-Q5_K_M.gguf",
+            "sizeBytes": 1160366080,
+            "sha256": "94fab1289a98d26bf375174a8daa00f44c7b16a9944726dde05361e5a8bd07ff"
+          },
+          "Q6_K": {
+            "filename": "whisper-large-v2-Q6_K.gguf",
+            "sizeBytes": 1296353280,
+            "sha256": "d216cb645a4a0b158a465f55c18a8317872788c38b3dbc0895c00d5c3bba72c8"
+          },
+          "Q8_0": {
+            "filename": "whisper-large-v2-Q8_0.gguf",
+            "sizeBytes": 1667964224,
+            "sha256": "704603cff0f82ddd7f7f51045e12e5c8f85a37a9edec72ab10fd8ede32220702"
+          },
+          "F16": {
+            "filename": "whisper-large-v2-F16.gguf",
+            "sizeBytes": 3106458208,
+            "sha256": "c8ffa39202367b896cdf642cd28c28fb9ac4d90f7f12795a219952c70bc63f04"
+          },
+          "F32": {
+            "filename": "whisper-large-v2-F32.gguf",
+            "sizeBytes": 6175245408,
+            "sha256": "eed42074ca931551b6bb9c80e658bb0d646c80da06acb03a49cb6326d2a57ced"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 2.01,
+        "perfCpu": 0.96,
+        "accuracy": {
+          "af": 38.45,
+          "am": 140.81,
+          "ar": 17.06,
+          "as": 104.58,
+          "az": 24.13,
+          "be": 46.96,
+          "bg": 15.81,
+          "bn": 103.42,
+          "bs": 17.02,
+          "ca": 5.56,
+          "cs": 14.42,
+          "cy": 30.55,
+          "da": 14.92,
+          "de": 4.53,
+          "el": 13.51,
+          "en": 4.21,
+          "es": 3.3,
+          "et": 23.25,
+          "fa": 34.25,
+          "fi": 9.58,
+          "fil": 13.17,
+          "fr": 5.81,
+          "gl": 16.57,
+          "gu": 103.37,
+          "ha": 92.22,
+          "he": 27.78,
+          "hi": 23.27,
+          "hr": 14.18,
+          "hu": 17.84,
+          "hy": 46.93,
+          "id": 7.43,
+          "is": 39.59,
+          "it": 3.59,
+          "ja": 5.56,
+          "jv": 69.69,
+          "ka": 115.24,
+          "kk": 40.13,
+          "km": 150.84,
+          "kn": 47.64,
+          "ko": 4.99,
+          "lb": 92.83,
+          "ln": 79.4,
+          "lo": 101.65,
+          "lt": 30.37,
+          "lv": 24.49,
+          "mi": 39.72,
+          "mk": 18.76,
+          "ml": 101.85,
+          "mn": 115.7,
+          "mr": 39.81,
+          "ms": 9.38,
+          "mt": 73.79,
+          "my": 149.11,
+          "nb": 9.73,
+          "ne": 47.74,
+          "nl": 6.76,
+          "oc": 75.41,
+          "pa": 102.11,
+          "pl": 5.87,
+          "ps": 94.98,
+          "pt": 4.4,
+          "ro": 17.1,
+          "ru": 5.61,
+          "sd": 148.34,
+          "sk": 12.49,
+          "sl": 24.73,
+          "sn": 127.84,
+          "so": 106.8,
+          "sr": 38.06,
+          "sv": 9.25,
+          "sw": 41.85,
+          "ta": 20.12,
+          "te": 100.76,
+          "tg": 89.42,
+          "th": 12.42,
+          "tr": 7.63,
+          "uk": 8.17,
+          "ur": 23.96,
+          "uz": 91.97,
+          "vi": 11.25,
+          "yo": 96,
+          "zh": 15.39
+        },
+        "revision": "b64d145562182428ef04ca992b182aec8c61e578",
+        "sha256": "704603cff0f82ddd7f7f51045e12e5c8f85a37a9edec72ab10fd8ede32220702"
       },
       {
         "value": "large-v3",
@@ -1449,7 +1702,35 @@
           "yo": 97.26,
           "yue": 22.06,
           "zh": 7.98
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-large-v3-Q4_K_M.gguf",
+            "sizeBytes": 997303008,
+            "sha256": "6fe933811cec4cd3159debc46520ecd3aac6c7e322ece2ac61fcfdab184e1fe0"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-large-v3-Q5_K_M.gguf",
+            "sizeBytes": 1161143008,
+            "sha256": "6053d0fd69a0fd48b8fea5ea7a52b9e0cde389343566fa30e453a1b2b258dc38"
+          },
+          "Q6_K": {
+            "filename": "whisper-large-v3-Q6_K.gguf",
+            "sizeBytes": 1297130208,
+            "sha256": "88e6dc60bd0538da145a50c19f4778e4a106fe28713adeeca43163215ee02805"
+          },
+          "Q8_0": {
+            "filename": "whisper-large-v3-Q8_0.gguf",
+            "sizeBytes": 1668741440,
+            "sha256": "2fa1a5f179f8a511a53e2108db270aa4af3ce08cd976af4180e2854666bb4ba3"
+          },
+          "F16": {
+            "filename": "whisper-large-v3-F16.gguf",
+            "sizeBytes": 3107236640,
+            "sha256": "e633ab1d74b0e98f4f57daedaee34291297dbbf01389bda3d890766600c1c584"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "large",
@@ -1464,7 +1745,124 @@
         "license": null,
         "estimatedSizeBytes": 1668741440,
         "estimatedVramGb": 4.5,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-large-v3-Q4_K_M.gguf",
+            "sizeBytes": 997303008,
+            "sha256": "6fe933811cec4cd3159debc46520ecd3aac6c7e322ece2ac61fcfdab184e1fe0"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-large-v3-Q5_K_M.gguf",
+            "sizeBytes": 1161143008,
+            "sha256": "6053d0fd69a0fd48b8fea5ea7a52b9e0cde389343566fa30e453a1b2b258dc38"
+          },
+          "Q6_K": {
+            "filename": "whisper-large-v3-Q6_K.gguf",
+            "sizeBytes": 1297130208,
+            "sha256": "88e6dc60bd0538da145a50c19f4778e4a106fe28713adeeca43163215ee02805"
+          },
+          "Q8_0": {
+            "filename": "whisper-large-v3-Q8_0.gguf",
+            "sizeBytes": 1668741440,
+            "sha256": "2fa1a5f179f8a511a53e2108db270aa4af3ce08cd976af4180e2854666bb4ba3"
+          },
+          "F16": {
+            "filename": "whisper-large-v3-F16.gguf",
+            "sizeBytes": 3107236640,
+            "sha256": "e633ab1d74b0e98f4f57daedaee34291297dbbf01389bda3d890766600c1c584"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 2,
+        "perfCpu": 0.97,
+        "accuracy": {
+          "af": 32.43,
+          "am": 132.7,
+          "ar": 14.92,
+          "as": 104.77,
+          "az": 21.1,
+          "be": 43.78,
+          "bg": 12.82,
+          "bn": 55.03,
+          "bs": 13.5,
+          "ca": 4.97,
+          "cs": 10.5,
+          "cy": 30.67,
+          "da": 12.48,
+          "de": 4.13,
+          "el": 11.53,
+          "en": 4.03,
+          "es": 2.7,
+          "et": 18.3,
+          "fa": 30.11,
+          "fi": 7.73,
+          "fil": 11.82,
+          "fr": 5.39,
+          "gl": 13.27,
+          "gu": 66.38,
+          "ha": 85.65,
+          "he": 26.73,
+          "hi": 17.06,
+          "hr": 10.94,
+          "hu": 13.4,
+          "hy": 43.64,
+          "id": 6.08,
+          "is": 31.85,
+          "it": 2.54,
+          "ja": 4.81,
+          "jv": 64.72,
+          "ka": 93.97,
+          "kk": 33.07,
+          "km": 101.09,
+          "kn": 31.99,
+          "ko": 4.89,
+          "lb": 85.67,
+          "ln": 72.22,
+          "lo": 100.28,
+          "lt": 24.55,
+          "lv": 19.21,
+          "mi": 38.78,
+          "mk": 15.09,
+          "ml": 100.17,
+          "mn": 85.6,
+          "mr": 34.3,
+          "ms": 7.59,
+          "mt": 68.79,
+          "my": 143.39,
+          "nb": 8.19,
+          "ne": 40.44,
+          "nl": 5.42,
+          "oc": 69.15,
+          "pa": 57.39,
+          "pl": 4.69,
+          "ps": 89.14,
+          "pt": 3.88,
+          "ro": 9.2,
+          "ru": 4.96,
+          "sd": 184.2,
+          "sk": 9.25,
+          "sl": 19.15,
+          "sn": 115.38,
+          "so": 91.1,
+          "sr": 28.49,
+          "sv": 7.8,
+          "sw": 34.57,
+          "ta": 20.04,
+          "te": 65.84,
+          "tg": 80.86,
+          "th": 8.78,
+          "tr": 6.51,
+          "uk": 6.28,
+          "ur": 21.75,
+          "uz": 86.28,
+          "vi": 8.74,
+          "yo": 97.26,
+          "yue": 22.06,
+          "zh": 7.98
+        },
+        "revision": "e3e29bee6389c7da4a141406f07bb80ddac5337c",
+        "sha256": "2fa1a5f179f8a511a53e2108db270aa4af3ce08cd976af4180e2854666bb4ba3"
       },
       {
         "value": "large-v3-turbo",
@@ -1672,7 +2070,35 @@
           "yo": 99.38,
           "yue": 34.62,
           "zh": 8.5
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-large-v3-turbo-Q4_K_M.gguf",
+            "sizeBytes": 536069696,
+            "sha256": "c6e172d0074f0fa9440b88247854b50643cd4bb58b8515c797bbed16d858c7df"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-large-v3-turbo-Q5_K_M.gguf",
+            "sizeBytes": 619628096,
+            "sha256": "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2"
+          },
+          "Q6_K": {
+            "filename": "whisper-large-v3-turbo-Q6_K.gguf",
+            "sizeBytes": 692536896,
+            "sha256": "b8b4d57e1a6fc49bcd7843faadf224c27cb27707e13db7e6dbfbfffe39878103"
+          },
+          "Q8_0": {
+            "filename": "whisper-large-v3-turbo-Q8_0.gguf",
+            "sizeBytes": 886381728,
+            "sha256": "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"
+          },
+          "F16": {
+            "filename": "whisper-large-v3-turbo-F16.gguf",
+            "sizeBytes": 1625935488,
+            "sha256": "c8506ddfa3d4eb9279170d722a75422db00dbdbd7618531bbb81926e0598eb8f"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "turbo",
@@ -1687,7 +2113,124 @@
         "license": null,
         "estimatedSizeBytes": 886381728,
         "estimatedVramGb": 3,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-large-v3-turbo-Q4_K_M.gguf",
+            "sizeBytes": 536069696,
+            "sha256": "c6e172d0074f0fa9440b88247854b50643cd4bb58b8515c797bbed16d858c7df"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-large-v3-turbo-Q5_K_M.gguf",
+            "sizeBytes": 619628096,
+            "sha256": "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2"
+          },
+          "Q6_K": {
+            "filename": "whisper-large-v3-turbo-Q6_K.gguf",
+            "sizeBytes": 692536896,
+            "sha256": "b8b4d57e1a6fc49bcd7843faadf224c27cb27707e13db7e6dbfbfffe39878103"
+          },
+          "Q8_0": {
+            "filename": "whisper-large-v3-turbo-Q8_0.gguf",
+            "sizeBytes": 886381728,
+            "sha256": "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"
+          },
+          "F16": {
+            "filename": "whisper-large-v3-turbo-F16.gguf",
+            "sizeBytes": 1625935488,
+            "sha256": "c8506ddfa3d4eb9279170d722a75422db00dbdbd7618531bbb81926e0598eb8f"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 3.1,
+        "perfCpu": 1.43,
+        "accuracy": {
+          "af": 36.06,
+          "am": 146.29,
+          "ar": 15.48,
+          "as": 101.22,
+          "az": 23.15,
+          "be": 50.65,
+          "bg": 13.58,
+          "bn": 67.53,
+          "bs": 14.77,
+          "ca": 5.42,
+          "cs": 11.81,
+          "cy": 36.42,
+          "da": 13.6,
+          "de": 4.54,
+          "el": 13.26,
+          "en": 4.38,
+          "es": 3.12,
+          "et": 18.44,
+          "fa": 30.56,
+          "fi": 8.29,
+          "fil": 12.08,
+          "fr": 5.51,
+          "gl": 12.76,
+          "gu": 78.95,
+          "ha": 97.24,
+          "he": 29.71,
+          "hi": 18.85,
+          "hr": 12.54,
+          "hu": 15.07,
+          "hy": 45.62,
+          "id": 7.2,
+          "is": 21.39,
+          "it": 2.77,
+          "ja": 4.82,
+          "jv": 53.8,
+          "ka": 109.21,
+          "kk": 21.27,
+          "km": 95.2,
+          "kn": 32.57,
+          "ko": 5.24,
+          "lb": 87.21,
+          "ln": 75.39,
+          "lo": 115.41,
+          "lt": 25.11,
+          "lv": 19.53,
+          "mi": 48.91,
+          "mk": 17.85,
+          "ml": 98.75,
+          "mn": 101.49,
+          "mr": 36.12,
+          "ms": 8.64,
+          "mt": 70.92,
+          "my": 121.67,
+          "nb": 9.1,
+          "ne": 43.15,
+          "nl": 5.98,
+          "oc": 70.94,
+          "pa": 99.53,
+          "pl": 5.81,
+          "ps": 91.81,
+          "pt": 4.17,
+          "ro": 10.9,
+          "ru": 5.93,
+          "sd": 122.1,
+          "sk": 10.21,
+          "sl": 20.56,
+          "sn": 110.94,
+          "so": 101.29,
+          "sr": 32.36,
+          "sv": 8.72,
+          "sw": 33.96,
+          "ta": 27.41,
+          "te": 63.03,
+          "tg": 106.06,
+          "th": 13.15,
+          "tr": 6.97,
+          "uk": 7.31,
+          "ur": 23.19,
+          "uz": 102.52,
+          "vi": 9.48,
+          "yo": 99.38,
+          "yue": 34.62,
+          "zh": 8.5
+        },
+        "revision": "18ada752005f5fddef499256f9a458d0b37a203a",
+        "sha256": "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"
       },
       {
         "value": "tiny.en",
@@ -1702,7 +2245,47 @@
         "license": null,
         "estimatedSizeBytes": 45904544,
         "estimatedVramGb": 0.5,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-tiny.en-Q4_K_M.gguf",
+            "sizeBytes": 43545248,
+            "sha256": "3bfa6200aa12a21409445401f7871b5c733546dc45a29eb4871fcb3c7954e08b"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-tiny.en-Q5_K_M.gguf",
+            "sizeBytes": 44135072,
+            "sha256": "610a75700023ffd74df1ab538353525d0a82a3e35702b923e955e69422519740"
+          },
+          "Q6_K": {
+            "filename": "whisper-tiny.en-Q6_K.gguf",
+            "sizeBytes": 44761760,
+            "sha256": "33b349eabeb0808562060b44dd539264f94365f09ed5317337207b955355abe4"
+          },
+          "Q8_0": {
+            "filename": "whisper-tiny.en-Q8_0.gguf",
+            "sizeBytes": 45904544,
+            "sha256": "e8c9b73c06344307d8b346e07fbe93dd88d894627854bcff31523f1ce44394fa"
+          },
+          "F16": {
+            "filename": "whisper-tiny.en-F16.gguf",
+            "sizeBytes": 80058464,
+            "sha256": "7ae6eae54d625472e52b6af03b09dec586f0e948ffa5872815bb1988e973ad2b"
+          },
+          "F32": {
+            "filename": "whisper-tiny.en-F32.gguf",
+            "sizeBytes": 152920160,
+            "sha256": "4aaf936f214a08f199ff7daecf421eb28be273e4e4b3bba0486b98efed140045"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 47.48,
+        "perfCpu": 41.22,
+        "accuracy": {
+          "en": 10.72
+        },
+        "revision": "becb8bcb804405dc97b380a523d9975888820986",
+        "sha256": "e8c9b73c06344307d8b346e07fbe93dd88d894627854bcff31523f1ce44394fa"
       },
       {
         "value": "base.en",
@@ -1717,7 +2300,47 @@
         "license": null,
         "estimatedSizeBytes": 84886208,
         "estimatedVramGb": 0.8,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-base.en-Q4_K_M.gguf",
+            "sizeBytes": 58794272,
+            "sha256": "fd19959ff81f96c2b66f26fad97aada090ed6b3af681cf5b569bef3d7a073da5"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-base.en-Q5_K_M.gguf",
+            "sizeBytes": 63709472,
+            "sha256": "549e6e991588cd748dc6bf53b8fe47629dc08ed9038b8955270ee98fbc5e4c54"
+          },
+          "Q6_K": {
+            "filename": "whisper-base.en-Q6_K.gguf",
+            "sizeBytes": 67789088,
+            "sha256": "5de8fc00f70f538af2811c9992de502513d6d60336f32ed975b4b6eb91b69e73"
+          },
+          "Q8_0": {
+            "filename": "whisper-base.en-Q8_0.gguf",
+            "sizeBytes": 84886208,
+            "sha256": "3b46ca40bccbf7609c68d88a36d96077a04ca7c87f2060ede06f129fac3e7652"
+          },
+          "F16": {
+            "filename": "whisper-base.en-F16.gguf",
+            "sizeBytes": 151068608,
+            "sha256": "e6c447b0cc761e8ac3fc2f5e0e6918f604e415a41cff97825f1503ccde376e1e"
+          },
+          "F32": {
+            "filename": "whisper-base.en-F32.gguf",
+            "sizeBytes": 292257728,
+            "sha256": "f694f59682d44bafe4e74b8b9cc395dfdc3737a4d5e1910e399d45683729ad2d"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 32.02,
+        "perfCpu": 20.6,
+        "accuracy": {
+          "en": 7.6
+        },
+        "revision": "cf0804db15fb341d00c9274b90da9cbb4fe2e5c6",
+        "sha256": "3b46ca40bccbf7609c68d88a36d96077a04ca7c87f2060ede06f129fac3e7652"
       },
       {
         "value": "small.en",
@@ -1732,7 +2355,47 @@
         "license": null,
         "estimatedSizeBytes": 269674144,
         "estimatedVramGb": 1.5,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-small.en-Q4_K_M.gguf",
+            "sizeBytes": 171553856,
+            "sha256": "7bf9ebce1e6332b3d18d4c27032e3097148fc124befed3e70022e0d70539a365"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-small.en-Q5_K_M.gguf",
+            "sizeBytes": 193672256,
+            "sha256": "e96a679e57d36f80bb26512f3893185d219ddd8880cdac4c433e5af13a001b47"
+          },
+          "Q6_K": {
+            "filename": "whisper-small.en-Q6_K.gguf",
+            "sizeBytes": 212030528,
+            "sha256": "3703d6f9e4d78b5b2f196f9c3cfab5c1b6b268fe42fff311cb89137506f92019"
+          },
+          "Q8_0": {
+            "filename": "whisper-small.en-Q8_0.gguf",
+            "sizeBytes": 269674144,
+            "sha256": "9614e6b7fda2d26018e4f268aece8ca25a83296ea0b534169a585b740bfd71ef"
+          },
+          "F16": {
+            "filename": "whisper-small.en-F16.gguf",
+            "sizeBytes": 492810784,
+            "sha256": "59eade60e072bd289c9ff39313ef14b565691bfe373275ea904ecea497e47c8a"
+          },
+          "F32": {
+            "filename": "whisper-small.en-F32.gguf",
+            "sizeBytes": 968835616,
+            "sha256": "fce06c84aa930d0652d292781b4470fb4d5631527e211fd4f402703f63ee7291"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 12.48,
+        "perfCpu": 6.26,
+        "accuracy": {
+          "en": 6.14
+        },
+        "revision": "41b0f75fd44415ba127a5356c5ba9ed450c1debd",
+        "sha256": "9614e6b7fda2d26018e4f268aece8ca25a83296ea0b534169a585b740bfd71ef"
       },
       {
         "value": "medium.en",
@@ -1747,7 +2410,47 @@
         "license": null,
         "estimatedSizeBytes": 831460928,
         "estimatedVramGb": 3,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "quants": {
+          "Q4_K_M": {
+            "filename": "whisper-medium.en-Q4_K_M.gguf",
+            "sizeBytes": 504025856,
+            "sha256": "8a0eb0bb20019af88fc0ccda06d97dc949a6a0cdf35d3f2c316b967e76cd4077"
+          },
+          "Q5_K_M": {
+            "filename": "whisper-medium.en-Q5_K_M.gguf",
+            "sizeBytes": 582669056,
+            "sha256": "8c90b55725036f1362fc5a583432a4e63370304dbf0f96b6245685f8a588174f"
+          },
+          "Q6_K": {
+            "filename": "whisper-medium.en-Q6_K.gguf",
+            "sizeBytes": 647942912,
+            "sha256": "9abdf673a4096ccb8bd210a3c68d73665c3ac8450bdeb54fd35c255a28b63d55"
+          },
+          "Q8_0": {
+            "filename": "whisper-medium.en-Q8_0.gguf",
+            "sizeBytes": 831460928,
+            "sha256": "03d7257fef498750ce272631bc6a34de322fc2b438aab5c268ff49dfd1b64c49"
+          },
+          "F16": {
+            "filename": "whisper-medium.en-F16.gguf",
+            "sizeBytes": 1541853248,
+            "sha256": "c8be41b68306ad35382af749d4681b33da403b7d82eb3b6d3225a01a02dc1196"
+          },
+          "F32": {
+            "filename": "whisper-medium.en-F32.gguf",
+            "sizeBytes": 3057356864,
+            "sha256": "6a0bcb8c3360dbc8101a1ebcf2776d1e3463538c4b9486da97b8f21e462e6039"
+          }
+        },
+        "defaultQuant": "Q8_0",
+        "perfAccel": 4.41,
+        "perfCpu": 2.07,
+        "accuracy": {
+          "en": 4.88
+        },
+        "revision": "f25c70d9095dcfdad187ebb3b113d157b414aee8",
+        "sha256": "03d7257fef498750ce272631bc6a34de322fc2b438aab5c268ff49dfd1b64c49"
       },
       {
         "value": "distil-small.en",
@@ -1836,7 +2539,40 @@
         "accuracy": {
           "en": 4.14,
           "zh": 8.1
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "Breeze-ASR-25-Q4_K_M.gguf",
+            "sizeBytes": 996526080,
+            "sha256": "cb056e63e5606284637c8a9c6d35e3c544f190dd5d26335466c7e584e61815c4"
+          },
+          "Q5_K_M": {
+            "filename": "Breeze-ASR-25-Q5_K_M.gguf",
+            "sizeBytes": 1160366080,
+            "sha256": "c871fc811b33a16a5607c4d4166cfa2c0a1d359f7796e3da255e3e922f59139b"
+          },
+          "Q6_K": {
+            "filename": "Breeze-ASR-25-Q6_K.gguf",
+            "sizeBytes": 1296353280,
+            "sha256": "4c7fe8eed7b36a00dc345e9825fb0f4ac717c38cc5a9292cd552c2f141e3b258"
+          },
+          "Q8_0": {
+            "filename": "Breeze-ASR-25-Q8_0.gguf",
+            "sizeBytes": 1667964224,
+            "sha256": "1650c163cd1623d13b585368ffd87d7e669c5ff23014511e0fa91bb4ce994756"
+          },
+          "F16": {
+            "filename": "Breeze-ASR-25-F16.gguf",
+            "sizeBytes": 3106458208,
+            "sha256": "1ed33e23e1dd7183c7d60e8713d159a61bfa1852019e7a65fd04ec6042a44f98"
+          },
+          "BF16": {
+            "filename": "Breeze-ASR-25-BF16.gguf",
+            "sizeBytes": 3096013408,
+            "sha256": "b2ae64afd2bea002c0188bba34e868f208eca8ab2b5d1359bd5d4b052209851e"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "qwen3-asr": [
@@ -2311,7 +3047,40 @@
           "sl": 18.98,
           "sv": 12.83,
           "uk": 5.71
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "parakeet-ultra-Q4_K_M.gguf",
+            "sizeBytes": 486280096,
+            "sha256": "c69b7a5f9071a7afd8a1818ef7ae542c386c4b01ed0cac380c19a99947646bf9"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-ultra-Q5_K_M.gguf",
+            "sizeBytes": 549800864,
+            "sha256": "f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997"
+          },
+          "Q6_K": {
+            "filename": "parakeet-ultra-Q6_K.gguf",
+            "sizeBytes": 611196832,
+            "sha256": "ba146253d9b5eb7c729dfa897174cb5bad0a7d05129863805e0caf7d571c7493"
+          },
+          "Q8_0": {
+            "filename": "parakeet-ultra-Q8_0.gguf",
+            "sizeBytes": 740363168,
+            "sha256": "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59"
+          },
+          "F16": {
+            "filename": "parakeet-ultra-F16.gguf",
+            "sizeBytes": 1256724448,
+            "sha256": "cd97f94fa50a034a9019a47e2ed7a2de3963eed8316d1df4de9efdccca6fe78d"
+          },
+          "F32": {
+            "filename": "parakeet-ultra-F32.gguf",
+            "sizeBytes": 2509290240,
+            "sha256": "ae1df0bc1abd85407718b9be718634aad81cbba44ae18da078cc0dfa2d6eb5de"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "parakeet-tdt-0.6b-v3",
@@ -2386,7 +3155,40 @@
           "sl": 24.3,
           "sv": 15.25,
           "uk": 6.84
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
+            "sizeBytes": 485425504,
+            "sha256": "b68557be1e3c40207fd7c4bd9d63f1d3316b963f15325bfb0cc16a8bb0ffd181"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-tdt-0.6b-v3-Q5_K_M.gguf",
+            "sizeBytes": 548946272,
+            "sha256": "cc722e76adc1a629fc0b2535de879d99b8160d07ad4c0215e2ca7d7ea0ae4b8f"
+          },
+          "Q6_K": {
+            "filename": "parakeet-tdt-0.6b-v3-Q6_K.gguf",
+            "sizeBytes": 610342240,
+            "sha256": "ab1bbcbe3e1c4c2ec12ca1df1aeafd22e9043ce7262e4b5f5c5d7d76418a9ae8"
+          },
+          "Q8_0": {
+            "filename": "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+            "sizeBytes": 739508576,
+            "sha256": "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7"
+          },
+          "F16": {
+            "filename": "parakeet-tdt-0.6b-v3-F16.gguf",
+            "sizeBytes": 1255869856,
+            "sha256": "d9ec7e2c39da7b4fec3e01e71e82c7f7bbe97741e08c0c054091bf3d520a41d3"
+          },
+          "F32": {
+            "filename": "parakeet-tdt-0.6b-v3-F32.gguf",
+            "sizeBytes": 2508435616,
+            "sha256": "bbd36acd8c6fbb817e658e3acc9f75002cb6a74932c687e74fefccfcc7b9f47e"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "parakeet-unified-en-0.6b",
@@ -2413,7 +3215,40 @@
         "perfCpu": 13.96,
         "accuracy": {
           "en": 3.99
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "parakeet-unified-en-0.6b-Q4_K_M.gguf",
+            "sizeBytes": 477274496,
+            "sha256": "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-unified-en-0.6b-Q5_K_M.gguf",
+            "sizeBytes": 540795264,
+            "sha256": "f9def6f9b4e83ab7d006df3e1b676dfa1f973a3b6da232a9c99fcaa66bcd2836"
+          },
+          "Q6_K": {
+            "filename": "parakeet-unified-en-0.6b-Q6_K.gguf",
+            "sizeBytes": 602191232,
+            "sha256": "912c42ec3fd1afa31b7eda45684577feadf413249ca767fa912a89c4810e38d0"
+          },
+          "Q8_0": {
+            "filename": "parakeet-unified-en-0.6b-Q8_0.gguf",
+            "sizeBytes": 731357568,
+            "sha256": "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795"
+          },
+          "F16": {
+            "filename": "parakeet-unified-en-0.6b-F16.gguf",
+            "sizeBytes": 1239114240,
+            "sha256": "4a284b229bff9dc66aa00666fdcc2419c0f82a5adb5a36f7a48a4e0713c35492"
+          },
+          "F32": {
+            "filename": "parakeet-unified-en-0.6b-F32.gguf",
+            "sizeBytes": 2473323520,
+            "sha256": "81d3a8c7676324a4dae977dac0f5900dc1468755fdf3b5369261bb759f17fdf3"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "parakeet-tdt-0.6b-v2",
@@ -2440,7 +3275,40 @@
         "perfCpu": 14.27,
         "accuracy": {
           "en": 4.11
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "parakeet-tdt-0.6b-v2-Q4_K_M.gguf",
+            "sizeBytes": 475491840,
+            "sha256": "4853f9653f641d376e6f7de65d73c7a34a73677704a606727bf51acc83f999f3"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-tdt-0.6b-v2-Q5_K_M.gguf",
+            "sizeBytes": 539012608,
+            "sha256": "dfa904520b95451599683613fea47766c378c5fdf5d8cddf48151226b6eaec85"
+          },
+          "Q6_K": {
+            "filename": "parakeet-tdt-0.6b-v2-Q6_K.gguf",
+            "sizeBytes": 600408576,
+            "sha256": "44c7c363438e03b613cf8ced8b7e6fd1beb2b3805008136fe5e922ab3c79eea9"
+          },
+          "Q8_0": {
+            "filename": "parakeet-tdt-0.6b-v2-Q8_0.gguf",
+            "sizeBytes": 729574912,
+            "sha256": "f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa"
+          },
+          "F16": {
+            "filename": "parakeet-tdt-0.6b-v2-F16.gguf",
+            "sizeBytes": 1237334592,
+            "sha256": "8440125213cb92625e3993ec751c3919dd329da9ae9149951cd6f95dd8bafe81"
+          },
+          "F32": {
+            "filename": "parakeet-tdt-0.6b-v2-F32.gguf",
+            "sizeBytes": 2471550272,
+            "sha256": "501ba1e61965cdb28689614c648d2c560d75895b47a2948b9010b4e8c9cf1325"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "parakeet-tdt_ctc-110m",
@@ -2467,6 +3335,207 @@
         "perfCpu": 50.03,
         "accuracy": {
           "en": 6.11
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "parakeet-tdt_ctc-110m-Q4_K_M.gguf",
+            "sizeBytes": 89989600,
+            "sha256": "486414fd90185a8c8a4ced7c123cfb133ff4f7958426c6b8bd9049946b56b448"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-tdt_ctc-110m-Q5_K_M.gguf",
+            "sizeBytes": 101335520,
+            "sha256": "1552e707fddb59e3741b66ea917fc91a9381e336a4730739b1d2d448cb013a2e"
+          },
+          "Q6_K": {
+            "filename": "parakeet-tdt_ctc-110m-Q6_K.gguf",
+            "sizeBytes": 112311264,
+            "sha256": "c20520c245adf82e5166005f599cb3b95e7cf5192117e845be4bbcd39226d483"
+          },
+          "Q8_0": {
+            "filename": "parakeet-tdt_ctc-110m-Q8_0.gguf",
+            "sizeBytes": 135373280,
+            "sha256": "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296"
+          },
+          "F16": {
+            "filename": "parakeet-tdt_ctc-110m-F16.gguf",
+            "sizeBytes": 229334560,
+            "sha256": "965cc3f8e171286ecb4d4e6646b407a1782a97da9aed22f88d1e0ec6c96b2358"
+          },
+          "F32": {
+            "filename": "parakeet-tdt_ctc-110m-F32.gguf",
+            "sizeBytes": 456524064,
+            "sha256": "99701a7de4b2435e63efdf43db060f3dce723294fe028afc6f0852f406060d93"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "orukeet",
+        "modelId": "handy-computer/orukeet-gguf",
+        "ggufRepo": "handy-computer/orukeet-gguf",
+        "ggufFile": "orukeet-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Orukeet — 25 EU langs (Q8_0 GGUF)",
+        "group": "Extra variants",
+        "description": "Orukeet GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-sa-4.0",
+        "estimatedSizeBytes": 739508704,
+        "estimatedVramGb": 1.4,
+        "cudaRecommended": false,
+        "revision": "ab8536716c3aa03d49c4c36c0dae6a3da71210b8",
+        "sha256": "68cd64b2a6c3c747f0a9f109884ed75b277c266c0fb8e5888c5a9f4d824fb9f7",
+        "parameters": "627M",
+        "languages": [
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "en",
+          "et",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "hu",
+          "it",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sk",
+          "sl",
+          "es",
+          "sv",
+          "uk"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q4_K_M": {
+            "filename": "orukeet-Q4_K_M.gguf",
+            "sizeBytes": 485425632,
+            "sha256": "ead20f27cef24a39c2c8ad262bff88c3b5e0d4b514ff761cf7a08c5e172ccd9e"
+          },
+          "Q5_K_M": {
+            "filename": "orukeet-Q5_K_M.gguf",
+            "sizeBytes": 548946400,
+            "sha256": "9c05613300c17ed293c6a7ec7058883dc3ffa22c7e13250fba0e94d76522b486"
+          },
+          "Q6_K": {
+            "filename": "orukeet-Q6_K.gguf",
+            "sizeBytes": 610342368,
+            "sha256": "187d2dfcd14fdfc01fbca14d3a05ede4de7fe70cd5111a46bca979366ff26da1"
+          },
+          "Q8_0": {
+            "filename": "orukeet-Q8_0.gguf",
+            "sizeBytes": 739508704,
+            "sha256": "68cd64b2a6c3c747f0a9f109884ed75b277c266c0fb8e5888c5a9f4d824fb9f7"
+          },
+          "F16": {
+            "filename": "orukeet-F16.gguf",
+            "sizeBytes": 1255869984,
+            "sha256": "cd10c7a65197a7d3c07fe182652ed2af0699c1b7a375809a6426dd7a126c1621"
+          },
+          "F32": {
+            "filename": "orukeet-F32.gguf",
+            "sizeBytes": 2508435744,
+            "sha256": "ad77e42fb2819cb03e86f00f1c02e50ef0340021e4022cd93d8f2cfbf7bb121a"
+          }
+        },
+        "perfAccel": 25.1,
+        "perfCpu": 13.62,
+        "accuracy": {
+          "bg": 11.14,
+          "cs": 10.22,
+          "da": 16.58,
+          "de": 5.64,
+          "el": 33.12,
+          "en": 4.43,
+          "es": 3.75,
+          "et": 15.16,
+          "fi": 11.88,
+          "fr": 6.17,
+          "hr": 11.26,
+          "hu": 13.53,
+          "it": 3.11,
+          "lt": 17.72,
+          "lv": 19.53,
+          "mt": 17.18,
+          "nl": 6.93,
+          "pl": 7.35,
+          "pt": 4.56,
+          "ro": 10.86,
+          "ru": 6.7,
+          "sk": 8.99,
+          "sl": 24,
+          "sv": 13.26,
+          "uk": 6.53
+        }
+      },
+      {
+        "value": "multitalker-parakeet-streaming-0.6b-v1",
+        "modelId": "handy-computer/multitalker-parakeet-streaming-0.6b-v1-gguf",
+        "ggufRepo": "handy-computer/multitalker-parakeet-streaming-0.6b-v1-gguf",
+        "ggufFile": "multitalker-parakeet-streaming-0.6b-v1-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet Multitalker Streaming 0.6B (EN)",
+        "group": "Extra variants",
+        "description": "For overlapping speakers in meetings, not for solo dictation",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 873443456,
+        "estimatedVramGb": 1.6,
+        "cudaRecommended": false,
+        "revision": "d9ed2931bc10058f79809bd88139a27c2ef09a53",
+        "sha256": "cf83cedc6777d2528a4d2a8a4bf476174ef7e5c65b86bc6c955f4cc9f5951ac5",
+        "parameters": "740M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q4_K_M": {
+            "filename": "multitalker-parakeet-streaming-0.6b-v1-Q4_K_M.gguf",
+            "sizeBytes": 617132160,
+            "sha256": "d24307ac22e9e691c146a7e2339891638a44a8492a765e4b6c11cff8960cd998"
+          },
+          "Q5_K_M": {
+            "filename": "multitalker-parakeet-streaming-0.6b-v1-Q5_K_M.gguf",
+            "sizeBytes": 681209984,
+            "sha256": "38c98bc0715ee95b4271952630661050a8c3c37f64b8b178c62b8b699668cbdb"
+          },
+          "Q6_K": {
+            "filename": "multitalker-parakeet-streaming-0.6b-v1-Q6_K.gguf",
+            "sizeBytes": 743197824,
+            "sha256": "d8db95ba257e370d910f42e8197dfc65fb5b879e09e4b13aefaac06af3555fa1"
+          },
+          "Q8_0": {
+            "filename": "multitalker-parakeet-streaming-0.6b-v1-Q8_0.gguf",
+            "sizeBytes": 873443456,
+            "sha256": "cf83cedc6777d2528a4d2a8a4bf476174ef7e5c65b86bc6c955f4cc9f5951ac5"
+          },
+          "F16": {
+            "filename": "multitalker-parakeet-streaming-0.6b-v1-F16.gguf",
+            "sizeBytes": 1482674272,
+            "sha256": "18116241c595891bccf44cd0207cd749e9ba9e6025ee73ab59606633ec730304"
+          },
+          "F32": {
+            "filename": "multitalker-parakeet-streaming-0.6b-v1-F32.gguf",
+            "sizeBytes": 2960100448,
+            "sha256": "1ae09d63777dc4ae061f1f92b8aa0f7336f51bd995860946cc1f120b7e010f16"
+          }
+        },
+        "perfAccel": 26.35,
+        "perfCpu": 13.42,
+        "accuracy": {
+          "en": 6.52
         }
       }
     ],
@@ -2522,7 +3591,40 @@
           "pt": 3.54,
           "vi": 4.15,
           "zh": 7.63
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "cohere-transcribe-2.0-Q4_K_M.gguf",
+            "sizeBytes": 1404711296,
+            "sha256": "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890"
+          },
+          "Q5_K_M": {
+            "filename": "cohere-transcribe-2.0-Q5_K_M.gguf",
+            "sizeBytes": 1660023168,
+            "sha256": "dc4636fdfaee6f073eedc9f596277571b0d8ae978d5cb350aea1b68f9b1d6c72"
+          },
+          "Q6_K": {
+            "filename": "cohere-transcribe-2.0-Q6_K.gguf",
+            "sizeBytes": 1838045568,
+            "sha256": "917dce43b6fa76512bb33d1beb80b67e626e578b0fb7791639bf3de2ffb08f09"
+          },
+          "Q8_0": {
+            "filename": "cohere-transcribe-2.0-Q8_0.gguf",
+            "sizeBytes": 2352361856,
+            "sha256": "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"
+          },
+          "F16": {
+            "filename": "cohere-transcribe-2.0-F16.gguf",
+            "sizeBytes": 4343263616,
+            "sha256": "f5a2c13d6c99ec4f86a9107c997b776bb025c934f4b517985b409b26e8bee3f2"
+          },
+          "BF16": {
+            "filename": "cohere-transcribe-2.0-BF16.gguf",
+            "sizeBytes": 4343263616,
+            "sha256": "d8d3d340370814d4b1d0cf768cb3a7ea9aa47902b978f9108d413a1714e5cd96"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "cohere-transcribe-2.0-nano",
@@ -2575,7 +3677,40 @@
           "pt": 4.16,
           "vi": 6.71,
           "zh": 10.04
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+            "sizeBytes": 334728224,
+            "sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"
+          },
+          "Q5_K_M": {
+            "filename": "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
+            "sizeBytes": 385788960,
+            "sha256": "b4777c482d026ef4f9b9df26692e41abf0a214cf4324ebbee86756e97c16286f"
+          },
+          "Q6_K": {
+            "filename": "cohere-transcribe-2.0-nano-Q6_K.gguf",
+            "sizeBytes": 420820000,
+            "sha256": "367ab6e7dabc0e9c439281fa65565fc47a81080bb8c7cbaafd754d6e8fd2ffaf"
+          },
+          "Q8_0": {
+            "filename": "cohere-transcribe-2.0-nano-Q8_0.gguf",
+            "sizeBytes": 527797280,
+            "sha256": "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89"
+          },
+          "F16": {
+            "filename": "cohere-transcribe-2.0-nano-F16.gguf",
+            "sizeBytes": 941902880,
+            "sha256": "05349ae07c7278173f733ee443a6f8e094e13ed2172c63ff4ec7e652696011aa"
+          },
+          "BF16": {
+            "filename": "cohere-transcribe-2.0-nano-BF16.gguf",
+            "sizeBytes": 941902880,
+            "sha256": "990033e5cfc4c819748a7e639e7febd901fa07e29708828a89d638411eb814c8"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "cohere-transcribe-03-2026",
@@ -2628,7 +3763,40 @@
           "pt": 5.18,
           "vi": 7.39,
           "zh": 11.18
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "cohere-transcribe-03-2026-Q4_K_M.gguf",
+            "sizeBytes": 1558162944,
+            "sha256": "0ea56826d8bd5d74b7143a4a04e022dc1bb75452cfae49d98b6acb0c1d16a1fb"
+          },
+          "Q5_K_M": {
+            "filename": "cohere-transcribe-03-2026-Q5_K_M.gguf",
+            "sizeBytes": 1770270208,
+            "sha256": "14d02f1ad6dd77b3a60f82639879012c3adb4fe25c50a5a47a2c4c661daf1558"
+          },
+          "Q6_K": {
+            "filename": "cohere-transcribe-03-2026-Q6_K.gguf",
+            "sizeBytes": 1972524544,
+            "sha256": "094fb65b9d82d4a52db1d944152e4d7b6629f356bb3beaffdd0891eb527f24f3"
+          },
+          "Q8_0": {
+            "filename": "cohere-transcribe-03-2026-Q8_0.gguf",
+            "sizeBytes": 2410655232,
+            "sha256": "931916663432fd895423a4291a8400221802b288967ca2d435fc5e3141c9e71e"
+          },
+          "F16": {
+            "filename": "cohere-transcribe-03-2026-F16.gguf",
+            "sizeBytes": 4106644992,
+            "sha256": "65ea095ba78ed938a613cc950da0599b29e16bb5a22a968d7b1fd99d71f13784"
+          },
+          "BF16": {
+            "filename": "cohere-transcribe-03-2026-BF16.gguf",
+            "sizeBytes": 4105263104,
+            "sha256": "72e7625abc358da7b1a27348b18269b4a026eceb792e6ade53c6bb2280d0f3a7"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "cohere-transcribe-arabic-07-2026",
@@ -2657,7 +3825,40 @@
         "accuracy": {
           "ar": 11.06,
           "en": 4.88
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "cohere-transcribe-arabic-07-2026-Q4_K_M.gguf",
+            "sizeBytes": 1558162848,
+            "sha256": "4671080cd10ffc6166e1e1b36216f9b51e1455f170d55c59cff7b81332ad4621"
+          },
+          "Q5_K_M": {
+            "filename": "cohere-transcribe-arabic-07-2026-Q5_K_M.gguf",
+            "sizeBytes": 1770270112,
+            "sha256": "55e61c9b047e36f0e084d367f6b0bfecc71a6a0527da6eea4f0c687f3584775f"
+          },
+          "Q6_K": {
+            "filename": "cohere-transcribe-arabic-07-2026-Q6_K.gguf",
+            "sizeBytes": 1972524448,
+            "sha256": "f0fc615d27da3236166cd68cf9968c3be7d257b953bbba3b2e10e5d9f3fd1ff4"
+          },
+          "Q8_0": {
+            "filename": "cohere-transcribe-arabic-07-2026-Q8_0.gguf",
+            "sizeBytes": 2410655136,
+            "sha256": "910de5c9c57f9fd8a280e1701f9cd96f63768878c1ca9e4ecf23638a5e0fef16"
+          },
+          "F16": {
+            "filename": "cohere-transcribe-arabic-07-2026-F16.gguf",
+            "sizeBytes": 4106644896,
+            "sha256": "c8a37345c10d1cb3b85d7d1779905e63051f39694bd6fdd5002d9434c09226fc"
+          },
+          "BF16": {
+            "filename": "cohere-transcribe-arabic-07-2026-BF16.gguf",
+            "sizeBytes": 4105263008,
+            "sha256": "4eade55ddc6ef7d9d1caeee0fa412d161212910c30ee2aa82d95725e0dfdf0a2"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "canary": [
@@ -2734,7 +3935,40 @@
           "sl": 12.76,
           "sv": 9.74,
           "uk": 10.58
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "canary-1b-v2-Q4_K_M.gguf",
+            "sizeBytes": 735476448,
+            "sha256": "49e0a67e219bec95a254c2348460b6350e75a7ac6f93a131e48244b4c7cb53b9"
+          },
+          "Q5_K_M": {
+            "filename": "canary-1b-v2-Q5_K_M.gguf",
+            "sizeBytes": 836664032,
+            "sha256": "9c3a893c93795438baf9b4b1c853c39b60316c3a0d259a3ba6e284712f5ddb71"
+          },
+          "Q6_K": {
+            "filename": "canary-1b-v2-Q6_K.gguf",
+            "sizeBytes": 931986144,
+            "sha256": "6567c2d601fccacf9809fc230edefde05728340f65860bbe91cfd72d0a5eea9d"
+          },
+          "Q8_0": {
+            "filename": "canary-1b-v2-Q8_0.gguf",
+            "sizeBytes": 1144290016,
+            "sha256": "224f83d1bc487b3303b495a7d6874912fdece93de19d1a04b550829c30a5d289"
+          },
+          "F16": {
+            "filename": "canary-1b-v2-F16.gguf",
+            "sizeBytes": 1966111456,
+            "sha256": "eadda53cd1652d65cd12ff7ac4b7dc64cba1ce9837aae0c86e4222e8db89e320"
+          },
+          "F32": {
+            "filename": "canary-1b-v2-F32.gguf",
+            "sizeBytes": 3920657120,
+            "sha256": "b0b48b62b2c68f2779c49481de102715c5eaadbe084bca7fdddc7912f9c20e8b"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "canary-180m-flash",
@@ -2767,7 +4001,40 @@
           "en": 5.98,
           "es": 6.54,
           "fr": 8.53
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "canary-180m-flash-Q4_K_M.gguf",
+            "sizeBytes": 139223840,
+            "sha256": "0bcbac1d05674625393ac6be663a04d34341e39ea14cd172d4cd35d958343da8"
+          },
+          "Q5_K_M": {
+            "filename": "canary-180m-flash-Q5_K_M.gguf",
+            "sizeBytes": 158704416,
+            "sha256": "73c4861a43fe848cc7a64c179c08da04e985efac03f3e4684a3f5e94a1bb33fe"
+          },
+          "Q6_K": {
+            "filename": "canary-180m-flash-Q6_K.gguf",
+            "sizeBytes": 176291616,
+            "sha256": "c0c6733fb8b268b1774b11778904fad8325334a2d3ab57cb7cd7ecf4b1fb01e0"
+          },
+          "Q8_0": {
+            "filename": "canary-180m-flash-Q8_0.gguf",
+            "sizeBytes": 218447648,
+            "sha256": "f942ab746040b531a29ab78ca3afc8dc9564efd8e4c942b5541e53644be9c408"
+          },
+          "F16": {
+            "filename": "canary-180m-flash-F16.gguf",
+            "sizeBytes": 381632288,
+            "sha256": "ae293ae01819e3279c0e7ea8fb3e814e60ecb0380d68debd11d51e93da328871"
+          },
+          "F32": {
+            "filename": "canary-180m-flash-F32.gguf",
+            "sizeBytes": 756498208,
+            "sha256": "244ea53ee99e4763579143f7b0f8d001a42af8300aa1f7b4cbf44520a1314266"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "canary-qwen-2.5b",
@@ -2794,7 +4061,40 @@
         "perfCpu": 2.51,
         "accuracy": {
           "en": 3.58
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "canary-qwen-2.5b-Q4_K_M.gguf",
+            "sizeBytes": 1737575808,
+            "sha256": "db5162229d6fa22597d06a613bd9b543eddb3ee02e6afc5e759120fde02bebf7"
+          },
+          "Q5_K_M": {
+            "filename": "canary-qwen-2.5b-Q5_K_M.gguf",
+            "sizeBytes": 1983729024,
+            "sha256": "d71b1d9ae442dc538665ed4df63a69520eb9be769ec0bc78c7d2f40040928306"
+          },
+          "Q6_K": {
+            "filename": "canary-qwen-2.5b-Q6_K.gguf",
+            "sizeBytes": 2208697728,
+            "sha256": "25dba2a425113e73d626cc3db6148d925cbd7ead6872b631b7ef4d927788be31"
+          },
+          "Q8_0": {
+            "filename": "canary-qwen-2.5b-Q8_0.gguf",
+            "sizeBytes": 2797548928,
+            "sha256": "d89aad1285d5bd5aa441c464d3a4cf37bd5474f70705408e71558d8627415b34"
+          },
+          "F16": {
+            "filename": "canary-qwen-2.5b-F16.gguf",
+            "sizeBytes": 5076972928,
+            "sha256": "ae310ac25c1f190b8df4b29a301e936440e1d5306c23d6e5352e29400338ad87"
+          },
+          "BF16": {
+            "filename": "canary-qwen-2.5b-BF16.gguf",
+            "sizeBytes": 5076107136,
+            "sha256": "5b29334e1d257503b95436608519c39436f0e2056251d17b7c5c001f862c00b8"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "nemotron-asr": [
@@ -2881,7 +4181,40 @@
           "uk": 14.88,
           "vi": 13.96,
           "zh": 18.87
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "nemotron-3.5-asr-streaming-0.6b-Q4_K_M.gguf",
+            "sizeBytes": 495831520,
+            "sha256": "41c99fa5fb6f3d35f68e79adc3e755eca2232a8d921178bd647b71194792b8fd"
+          },
+          "Q5_K_M": {
+            "filename": "nemotron-3.5-asr-streaming-0.6b-Q5_K_M.gguf",
+            "sizeBytes": 559647200,
+            "sha256": "86429e8c4f7fdcf9b3312269ad1ca6669478ba7805331c4aea7a2e33e9910d65"
+          },
+          "Q6_K": {
+            "filename": "nemotron-3.5-asr-streaming-0.6b-Q6_K.gguf",
+            "sizeBytes": 621356512,
+            "sha256": "4ff802c6207c4a7df23242003fd2aa849a1ab02bba6bc80c3db02e7e82606c28"
+          },
+          "Q8_0": {
+            "filename": "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
+            "sizeBytes": 751094240,
+            "sha256": "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"
+          },
+          "F16": {
+            "filename": "nemotron-3.5-asr-streaming-0.6b-F16.gguf",
+            "sizeBytes": 1277750240,
+            "sha256": "f21a0cea64d232981def7f8f2b7ab322459703a2e89359962c042c57159755b1"
+          },
+          "F32": {
+            "filename": "nemotron-3.5-asr-streaming-0.6b-F32.gguf",
+            "sizeBytes": 2552277984,
+            "sha256": "fbbc82e8e1084301a670fbc4d79c69c0c8980da506352fd83e74a182f38f5b78"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "voxtral": [
@@ -2934,7 +4267,40 @@
           "pt": 3.87,
           "ru": 5.41,
           "zh": 10.41
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "Voxtral-Mini-4B-Realtime-2602-Q4_K_M.gguf",
+            "sizeBytes": 2830493984,
+            "sha256": "39dc1f65539373a406edea7490505822d77c12edff521744678717eef4da4723"
+          },
+          "Q5_K_M": {
+            "filename": "Voxtral-Mini-4B-Realtime-2602-Q5_K_M.gguf",
+            "sizeBytes": 3281439008,
+            "sha256": "e20a7582c5cf8159454c909b7f57b184b287cb3d7c3ec85744727a2cec51b08f"
+          },
+          "Q6_K": {
+            "filename": "Voxtral-Mini-4B-Realtime-2602-Q6_K.gguf",
+            "sizeBytes": 3661018912,
+            "sha256": "92038784cffa20ea8ee925f10fd28c110285124d94730eacce48bab6c214fa48"
+          },
+          "Q8_0": {
+            "filename": "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
+            "sizeBytes": 4731791648,
+            "sha256": "6fb22249463c1e7a600d920ad732e2dd0a231510e9db59fb8061d3d1d48d0c67"
+          },
+          "F16": {
+            "filename": "Voxtral-Mini-4B-Realtime-2602-F16.gguf",
+            "sizeBytes": 8879114528,
+            "sha256": "243258ae0ad80f748b18cfd9c8141998157d74eb32fbb131ba8f69e0c01564d7"
+          },
+          "BF16": {
+            "filename": "Voxtral-Mini-4B-Realtime-2602-BF16.gguf",
+            "sizeBytes": 8868301088,
+            "sha256": "dca6a7bece55858472e1b2df1f928642bdc1e964b1a91f3378c3a4e72fc5bc04"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "Voxtral-Mini-3B-2507",
@@ -2975,6 +4341,111 @@
           "it": 2.56,
           "nl": 6.57,
           "pt": 3.84
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "Voxtral-Mini-3B-2507-Q4_K_M.gguf",
+            "sizeBytes": 2984721056,
+            "sha256": "3a6717aa8f8989108d260cbd237584289eec43cc987e10133c33643515936205"
+          },
+          "Q5_K_M": {
+            "filename": "Voxtral-Mini-3B-2507-Q5_K_M.gguf",
+            "sizeBytes": 3464182432,
+            "sha256": "9ea2eb85359f7771270715849dc2b0e80381a59dab09d9c5d85352ab9c53f675"
+          },
+          "Q6_K": {
+            "filename": "Voxtral-Mini-3B-2507-Q6_K.gguf",
+            "sizeBytes": 3869489824,
+            "sha256": "0be733fd436c2a89483b96ed8d398abbc3ce5bcaa7aac64e886f5eb9d9066a43"
+          },
+          "Q8_0": {
+            "filename": "Voxtral-Mini-3B-2507-Q8_0.gguf",
+            "sizeBytes": 5000084128,
+            "sha256": "06b4dd04e32953ccab0d417125bdd728ec031431596ed5e80123c3c66f29ddc2"
+          },
+          "F16": {
+            "filename": "Voxtral-Mini-3B-2507-F16.gguf",
+            "sizeBytes": 9376578208,
+            "sha256": "a7f0bebce988a32ce7e736acffe19a48d9bc739789dfab7d13ca6b622d23dd6e"
+          },
+          "BF16": {
+            "filename": "Voxtral-Mini-3B-2507-BF16.gguf",
+            "sizeBytes": 9365764768,
+            "sha256": "ddfa5eb2e5e56343ee9b3262d5581f9b48085bdecefba71c0092901cf0183ccb"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "Voxtral-Small-24B-2507",
+        "modelId": "handy-computer/Voxtral-Small-24B-2507-gguf",
+        "ggufRepo": "handy-computer/Voxtral-Small-24B-2507-gguf",
+        "ggufFile": "Voxtral-Small-24B-2507-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Voxtral Small 24B (high VRAM)",
+        "group": "Extra variants",
+        "description": "Voxtral Small 24B GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 25810383328,
+        "estimatedVramGb": 35.3,
+        "cudaRecommended": true,
+        "revision": "3b85044238d7d73b0063c54ee6d0754b5f061795",
+        "sha256": "ab0964350131990a364dca53e3cac5f4d9cc176dce2f273066be3ef71e252fb2",
+        "parameters": "24.3B",
+        "languages": [
+          "en",
+          "fr",
+          "de",
+          "es",
+          "it",
+          "pt",
+          "nl",
+          "hi"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q4_K_M": {
+            "filename": "Voxtral-Small-24B-2507-Q4_K_M.gguf",
+            "sizeBytes": 14302261728,
+            "sha256": "0da1b866c0eb2ce805678c18a7fb1e413320e4ad3ccbef7160707b65bae937a3"
+          },
+          "Q5_K_M": {
+            "filename": "Voxtral-Small-24B-2507-Q5_K_M.gguf",
+            "sizeBytes": 17138659808,
+            "sha256": "a53f73a5f63b7663fe155977616a636acac567dac898f6ef82ca519017e8b6e7"
+          },
+          "Q6_K": {
+            "filename": "Voxtral-Small-24B-2507-Q6_K.gguf",
+            "sizeBytes": 19936473568,
+            "sha256": "e85950b9576d3913d2664abaac1cdcb3a967dbbc8a60febacaf137a7f4d216f0"
+          },
+          "Q8_0": {
+            "filename": "Voxtral-Small-24B-2507-Q8_0.gguf",
+            "sizeBytes": 25810383328,
+            "sha256": "ab0964350131990a364dca53e3cac5f4d9cc176dce2f273066be3ef71e252fb2"
+          },
+          "F16": {
+            "filename": "Voxtral-Small-24B-2507-F16.gguf",
+            "sizeBytes": 48548098528,
+            "sha256": "d5cc73553d9422dada176dd02c1920dc72a888a01eed34e20816b0bab8db207e"
+          },
+          "BF16": {
+            "filename": "Voxtral-Small-24B-2507-BF16.gguf",
+            "sizeBytes": 48537285088,
+            "sha256": "5c38ff2d6dbb413d70dec37430825ff129862536f74149e015b3bc42c11c5745"
+          }
+        },
+        "accuracy": {
+          "de": 3.29,
+          "en": 3.55,
+          "es": 2.86,
+          "fr": 3.86,
+          "hi": 7.4,
+          "it": 2.69,
+          "nl": 5.12,
+          "pt": 3.74
         }
       }
     ],
@@ -3012,7 +4483,40 @@
           "ko": 8.27,
           "yue": 37.44,
           "zh": 10.12
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "SenseVoiceSmall-Q4_K_M.gguf",
+            "sizeBytes": 145738304,
+            "sha256": "9d775303e6b4e793d049ef226214c400b2b1746c734ed017146a1a085b13d02b"
+          },
+          "Q5_K_M": {
+            "filename": "SenseVoiceSmall-Q5_K_M.gguf",
+            "sizeBytes": 172474880,
+            "sha256": "622a819ef9b37dc5506f0079ddedca6ec22e272bb9b4fe950d8f13422d1ccd0b"
+          },
+          "Q6_K": {
+            "filename": "SenseVoiceSmall-Q6_K.gguf",
+            "sizeBytes": 196438336,
+            "sha256": "5724d2ff6329f4355a29cee6a2432ecd1f60547a0a4ef7726cfceda7dafb394f"
+          },
+          "Q8_0": {
+            "filename": "SenseVoiceSmall-Q8_0.gguf",
+            "sizeBytes": 252684608,
+            "sha256": "6c759ee4c9748c9b3f7a5a60ca74f0f7e685fb9d45d1378fce7cfd62f59adf29"
+          },
+          "F16": {
+            "filename": "SenseVoiceSmall-F16.gguf",
+            "sizeBytes": 470412128,
+            "sha256": "dc172fd5ffaff0a396393cd4edd82e18403c53f8f5873bcc544ba012b70598f6"
+          },
+          "F32": {
+            "filename": "SenseVoiceSmall-F32.gguf",
+            "sizeBytes": 936617824,
+            "sha256": "dda511c3eac009568643b5c64541468d62be2e2a59700113f49c72675464d13d"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "gigaam": [
@@ -3041,7 +4545,40 @@
         "perfCpu": 18.23,
         "accuracy": {
           "ru": 5.53
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "gigaam-v3-e2e-ctc-Q4_K_M.gguf",
+            "sizeBytes": 182497888,
+            "sha256": "35581e11e048eef785657cff07e5fced794bba6d9c75143257f6452c8aeea655"
+          },
+          "Q5_K_M": {
+            "filename": "gigaam-v3-e2e-ctc-Q5_K_M.gguf",
+            "sizeBytes": 204911200,
+            "sha256": "d7c6a729f9bae8714d05cb7e66149e662c5098fe10b66206b70f4917f4f84004"
+          },
+          "Q6_K": {
+            "filename": "gigaam-v3-e2e-ctc-Q6_K.gguf",
+            "sizeBytes": 226439776,
+            "sha256": "cb517247ae37589c5b281d6d9331ffb32124c77b789affe46a272be1428a5260"
+          },
+          "Q8_0": {
+            "filename": "gigaam-v3-e2e-ctc-Q8_0.gguf",
+            "sizeBytes": 272151136,
+            "sha256": "9ccce4750dc813a493d96ca15ee251712bedec15ac9a02fa3d2bd732f08ae5eb"
+          },
+          "F16": {
+            "filename": "gigaam-v3-e2e-ctc-F16.gguf",
+            "sizeBytes": 449098336,
+            "sha256": "25a2fd66a50912645307bca1489b8c07e9060ef079b61a7cce0041248cc89b4a"
+          },
+          "F32": {
+            "filename": "gigaam-v3-e2e-ctc-F32.gguf",
+            "sizeBytes": 883603552,
+            "sha256": "bf300323d1bc67bee5e9f177a5fae748d78077528c27de73ecc6d7a113e09ec5"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "gigaam-v3-e2e-rnnt",
@@ -3068,7 +4605,40 @@
         "perfCpu": 10.68,
         "accuracy": {
           "ru": 5.35
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "gigaam-v3-e2e-rnnt-Q4_K_M.gguf",
+            "sizeBytes": 183948704,
+            "sha256": "7d69952fb431a8d7800ed9910dc61fea37d8406bfe96d10bf24c8bd4b7c68623"
+          },
+          "Q5_K_M": {
+            "filename": "gigaam-v3-e2e-rnnt-Q5_K_M.gguf",
+            "sizeBytes": 206392736,
+            "sha256": "0f5969b05f7e196e8922e243c64963132025a5ae7ec2f83d028ae120d201594f"
+          },
+          "Q6_K": {
+            "filename": "gigaam-v3-e2e-rnnt-Q6_K.gguf",
+            "sizeBytes": 227953952,
+            "sha256": "1ef0f771d9ab0b0675c45ce67a3e5b79ac7497fe35ebb08a51704c4ee423edce"
+          },
+          "Q8_0": {
+            "filename": "gigaam-v3-e2e-rnnt-Q8_0.gguf",
+            "sizeBytes": 273724832,
+            "sha256": "78d63b47723b7f8d78c6113a6ef983b5a86e2a86f6c273e1f5cb6967b1c4467a"
+          },
+          "F16": {
+            "filename": "gigaam-v3-e2e-rnnt-F16.gguf",
+            "sizeBytes": 452381408,
+            "sha256": "87b12fa3523939d3c47c4b427f587e415dda41dcafa9e4ba17f2a1cab2f0d5ad"
+          },
+          "F32": {
+            "filename": "gigaam-v3-e2e-rnnt-F32.gguf",
+            "sizeBytes": 890138592,
+            "sha256": "0de6fa626b8a3429dc80e4b34c4b03c0e85b02e2eca4c654efbeb27a8a0a4c5b"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "granite-speech": [
@@ -3097,7 +4667,40 @@
         "perfCpu": 17.24,
         "accuracy": {
           "en": 4.61
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "granite-speech-5.0-470m-turboctc-Q4_K_M.gguf",
+            "sizeBytes": 279114080,
+            "sha256": "3f30525381d72246b7f99e49b6cb66b249cf1b990c6c3d0e031a7765735f513e"
+          },
+          "Q5_K_M": {
+            "filename": "granite-speech-5.0-470m-turboctc-Q5_K_M.gguf",
+            "sizeBytes": 335737184,
+            "sha256": "a18c6882ff9dbcefbe674ccb8f8653578ed7dbc3fa9a955f036f3617b9627cce"
+          },
+          "Q6_K": {
+            "filename": "granite-speech-5.0-470m-turboctc-Q6_K.gguf",
+            "sizeBytes": 391836000,
+            "sha256": "b01301a564e2d86872572c304884332b2a7140ffd3d646cb718018aa9693eb46"
+          },
+          "Q8_0": {
+            "filename": "granite-speech-5.0-470m-turboctc-Q8_0.gguf",
+            "sizeBytes": 505606496,
+            "sha256": "0408fe0b33be19af5be423d8ba6b43768608b6f065e1ac97b78c84b55c140738"
+          },
+          "F16": {
+            "filename": "granite-speech-5.0-470m-turboctc-F16.gguf",
+            "sizeBytes": 947824480,
+            "sha256": "ce9fa4971549def08b6bcb78fd61f7dec326158d5a13576a1f995e0a04b732a7"
+          },
+          "BF16": {
+            "filename": "granite-speech-5.0-470m-turboctc-BF16.gguf",
+            "sizeBytes": 947824480,
+            "sha256": "8b17c76fd4a519f2906eef0974e3c4a34efdae159278c4ed364f853cfe404a66"
+          }
+        },
+        "defaultQuant": "Q8_0"
       },
       {
         "value": "granite-speech-4.1-2b",
@@ -3134,7 +4737,40 @@
           "fr": 7.61,
           "ja": 6.3,
           "pt": 9.8
-        }
+        },
+        "quants": {
+          "Q4_K_M": {
+            "filename": "granite-speech-4.1-2b-Q4_K_M.gguf",
+            "sizeBytes": 1602904800,
+            "sha256": "3171de08a99315481f0eac1979cbc0684911631d59907b2fe1e189dbcdce135f"
+          },
+          "Q5_K_M": {
+            "filename": "granite-speech-4.1-2b-Q5_K_M.gguf",
+            "sizeBytes": 1829704544,
+            "sha256": "63e0d3a82fa6f0f4688af0b7d7ee784864d271b7be820f4ea43c8298c59b0ac5"
+          },
+          "Q6_K": {
+            "filename": "granite-speech-4.1-2b-Q6_K.gguf",
+            "sizeBytes": 2024967936,
+            "sha256": "f2de8601facb83a5be83aa61198366b2e9cae739ded451c70abcd710f43d8877"
+          },
+          "Q8_0": {
+            "filename": "granite-speech-4.1-2b-Q8_0.gguf",
+            "sizeBytes": 2559878848,
+            "sha256": "8c0b2dce2861feb1dba91e9d59f2ab4a9c23ad808bff86465151576e096ec7a6"
+          },
+          "F16": {
+            "filename": "granite-speech-4.1-2b-F16.gguf",
+            "sizeBytes": 4632623104,
+            "sha256": "28285a4aafc3979a6587084fa0166556e97aaeea55204546036b95f6f0dbb48e"
+          },
+          "BF16": {
+            "filename": "granite-speech-4.1-2b-BF16.gguf",
+            "sizeBytes": 4631640064,
+            "sha256": "6a0489017b2410b411e62460c20019573f1fb2163f44b2f92a892846d6b0c844"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "moss-transcribe-diarize": [
@@ -3167,6 +4803,1205 @@
         "estimatedSizeBytes": 1833018080,
         "estimatedVramGb": 3.5,
         "cudaRecommended": true
+      }
+    ],
+    "moonshine": [
+      {
+        "value": "moonshine-base",
+        "modelId": "handy-computer/moonshine-base-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-gguf",
+        "ggufFile": "moonshine-base-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base (Q8_0 GGUF)",
+        "group": "Moonshine English",
+        "description": "Moonshine Base GGUF checkpoint for transcribe.cpp.",
+        "recommended": true,
+        "license": "mit",
+        "estimatedSizeBytes": 77476480,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "3ef112378a8cf46ac8b278d9bfa2d15c846704b8",
+        "sha256": "7f0027dfd857d310b63a85ef57cadf183da712cc374f85a648f8bc18aaa2efc8",
+        "parameters": "62M",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-Q8_0.gguf",
+            "sizeBytes": 77476480,
+            "sha256": "7f0027dfd857d310b63a85ef57cadf183da712cc374f85a648f8bc18aaa2efc8"
+          },
+          "F16": {
+            "filename": "moonshine-base-F16.gguf",
+            "sizeBytes": 131789440,
+            "sha256": "c7a158ae0ad47c887041372e97c874e98c11eb0d8eff01279723dde65b358702"
+          },
+          "F32": {
+            "filename": "moonshine-base-F32.gguf",
+            "sizeBytes": 247657088,
+            "sha256": "b19a36db5a91e4f25cc527c5ed87f774fd037aee8ceec774397c19b7198199fb"
+          }
+        },
+        "perfAccel": 35.59,
+        "perfCpu": 23.49,
+        "accuracy": {
+          "en": 12.25
+        }
+      },
+      {
+        "value": "moonshine-base-ar",
+        "modelId": "handy-computer/moonshine-base-ar-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-ar-gguf",
+        "ggufFile": "moonshine-base-ar-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base Arabic (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Base Arabic GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 77476544,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "05f839ce58ee34eef666fb9725e2ef83dd81bb09",
+        "sha256": "0724aee48dc1ec95c6faf8249ebd5f4bf71dd709ec3ca33ccf6d9d466119da69",
+        "parameters": "62M",
+        "languages": [
+          "ar"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-ar-Q8_0.gguf",
+            "sizeBytes": 77476544,
+            "sha256": "0724aee48dc1ec95c6faf8249ebd5f4bf71dd709ec3ca33ccf6d9d466119da69"
+          },
+          "F16": {
+            "filename": "moonshine-base-ar-F16.gguf",
+            "sizeBytes": 131789504,
+            "sha256": "97195a5830c2a6c8719476d5c1109c2328cd7c7c7bc86938f18ff5bfc933c44f"
+          },
+          "F32": {
+            "filename": "moonshine-base-ar-F32.gguf",
+            "sizeBytes": 247657152,
+            "sha256": "6027467ca69de2e318f3fef3b94e53b1fe7a23279f5c2c55d674f43fed7849c6"
+          }
+        },
+        "perfAccel": 17.94,
+        "perfCpu": 11.01,
+        "accuracy": {
+          "ar": 24.62
+        }
+      },
+      {
+        "value": "moonshine-base-ja",
+        "modelId": "handy-computer/moonshine-base-ja-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-ja-gguf",
+        "ggufFile": "moonshine-base-ja-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base Japanese (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Base Japanese GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 77476544,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "1674f5f93b7655000951d25d496dcfac947b3968",
+        "sha256": "097c88175904208e0f22311212b9d95dee70cd84882a2a4fc04fa3f5a1165654",
+        "parameters": "62M",
+        "languages": [
+          "ja"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-ja-Q8_0.gguf",
+            "sizeBytes": 77476544,
+            "sha256": "097c88175904208e0f22311212b9d95dee70cd84882a2a4fc04fa3f5a1165654"
+          },
+          "F16": {
+            "filename": "moonshine-base-ja-F16.gguf",
+            "sizeBytes": 131789504,
+            "sha256": "02501243bf4ffed4bdbe9d86cf19e693c6893e515d3a18614cdaba0b0d7a7ae2"
+          },
+          "F32": {
+            "filename": "moonshine-base-ja-F32.gguf",
+            "sizeBytes": 247657152,
+            "sha256": "81676e6fbfaeead6372510b816e67a2fc6c52c165a1a83b8722925e12d157fec"
+          }
+        },
+        "perfAccel": 23.41,
+        "perfCpu": 14.89,
+        "accuracy": {
+          "ja": 11.11
+        }
+      },
+      {
+        "value": "moonshine-base-ko",
+        "modelId": "handy-computer/moonshine-base-ko-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-ko-gguf",
+        "ggufFile": "moonshine-base-ko-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base Korean (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Base Korean GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 77476544,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "f18fb612b8ec33fc50a7afdb69a1fed9cb3ef46d",
+        "sha256": "f500024f8362c84baab53067d5b2946afbeec9d170ffc348d75690ca051a799f",
+        "parameters": "62M",
+        "languages": [
+          "ko"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-ko-Q8_0.gguf",
+            "sizeBytes": 77476544,
+            "sha256": "f500024f8362c84baab53067d5b2946afbeec9d170ffc348d75690ca051a799f"
+          },
+          "F16": {
+            "filename": "moonshine-base-ko-F16.gguf",
+            "sizeBytes": 131789504,
+            "sha256": "c1f7689b361dbbaa1081f0c25fac4d4c3e51352c17b20f4ac77762f5e52e9aae"
+          },
+          "F32": {
+            "filename": "moonshine-base-ko-F32.gguf",
+            "sizeBytes": 247657152,
+            "sha256": "a854be12522c7f01e87a4a11220e89ee5f4bef2b5c2cdbcaa464cf2622a98d26"
+          }
+        },
+        "perfAccel": 17.47,
+        "perfCpu": 11.22,
+        "accuracy": {
+          "ko": 8.12
+        }
+      },
+      {
+        "value": "moonshine-base-uk",
+        "modelId": "handy-computer/moonshine-base-uk-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-uk-gguf",
+        "ggufFile": "moonshine-base-uk-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base Ukrainian (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Base Ukrainian GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 77476544,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "ab049e2593f5752db27e12d5d560a60082f1be8f",
+        "sha256": "186ca7089ee0606cb9952c73a130f7ba54895fd3053a34278aa0082ecb3c50ec",
+        "parameters": "62M",
+        "languages": [
+          "uk"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-uk-Q8_0.gguf",
+            "sizeBytes": 77476544,
+            "sha256": "186ca7089ee0606cb9952c73a130f7ba54895fd3053a34278aa0082ecb3c50ec"
+          },
+          "F16": {
+            "filename": "moonshine-base-uk-F16.gguf",
+            "sizeBytes": 131789504,
+            "sha256": "b1a2b81fa2cc0f867944f6c781df29af53ed5e88c9bb56668653b5ca50b1096e"
+          },
+          "F32": {
+            "filename": "moonshine-base-uk-F32.gguf",
+            "sizeBytes": 247657152,
+            "sha256": "a4caa4372bc752f451ed6639b5c9fa95f9643d70ee8fb7c1487e668dcbf444fd"
+          }
+        },
+        "perfAccel": 26.79,
+        "perfCpu": 17.38,
+        "accuracy": {
+          "uk": 14.38
+        }
+      },
+      {
+        "value": "moonshine-base-vi",
+        "modelId": "handy-computer/moonshine-base-vi-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-vi-gguf",
+        "ggufFile": "moonshine-base-vi-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base Vietnamese (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Base Vietnamese GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 77476544,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "9350464011cc379a91bfdcff6b63c150681320ec",
+        "sha256": "5197e3cbb7f6cac5a854b9d2ad23a4ead9b3f63cb79c131108424200316c4732",
+        "parameters": "62M",
+        "languages": [
+          "vi"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-vi-Q8_0.gguf",
+            "sizeBytes": 77476544,
+            "sha256": "5197e3cbb7f6cac5a854b9d2ad23a4ead9b3f63cb79c131108424200316c4732"
+          },
+          "F16": {
+            "filename": "moonshine-base-vi-F16.gguf",
+            "sizeBytes": 131789504,
+            "sha256": "810042d0776caea4920c33cc883deea7609bc4eef6f29cd4e955fe94632ffad6"
+          },
+          "F32": {
+            "filename": "moonshine-base-vi-F32.gguf",
+            "sizeBytes": 247657152,
+            "sha256": "163d3e23bb0ca7f4fdfb270972c808fbfbdcc6a3df46b39a1145d8fec36aeb2e"
+          }
+        },
+        "perfAccel": 23.93,
+        "perfCpu": 15.04,
+        "accuracy": {
+          "vi": 9.96
+        }
+      },
+      {
+        "value": "moonshine-base-zh",
+        "modelId": "handy-computer/moonshine-base-zh-gguf",
+        "ggufRepo": "handy-computer/moonshine-base-zh-gguf",
+        "ggufFile": "moonshine-base-zh-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Base Chinese (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Base Chinese GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 77476544,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "0af85e91f10c82328194ee8fd0062c88b7045a30",
+        "sha256": "f2d0e167827aa2b17219902c4f524863913be25c33beffb42b416352d3194771",
+        "parameters": "62M",
+        "languages": [
+          "zh"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-base-zh-Q8_0.gguf",
+            "sizeBytes": 77476544,
+            "sha256": "f2d0e167827aa2b17219902c4f524863913be25c33beffb42b416352d3194771"
+          },
+          "F16": {
+            "filename": "moonshine-base-zh-F16.gguf",
+            "sizeBytes": 131789504,
+            "sha256": "506f0d7e880ecae0b08080863f457163353cb0cbf862801133be43ce223bdaeb"
+          },
+          "F32": {
+            "filename": "moonshine-base-zh-F32.gguf",
+            "sizeBytes": 247657152,
+            "sha256": "fd4efadcf4f299fc10e47cb6a969f8aefb85c607175eeef7685b5898777b77ed"
+          }
+        },
+        "perfAccel": 28.02,
+        "perfCpu": 18.29,
+        "accuracy": {
+          "zh": 17.79
+        }
+      },
+      {
+        "value": "moonshine-streaming-medium",
+        "modelId": "handy-computer/moonshine-streaming-medium-gguf",
+        "ggufRepo": "handy-computer/moonshine-streaming-medium-gguf",
+        "ggufFile": "moonshine-streaming-medium-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Streaming Medium (Q8_0 GGUF)",
+        "group": "Moonshine English",
+        "description": "Moonshine Streaming Medium GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 295793568,
+        "estimatedVramGb": 0.8,
+        "cudaRecommended": false,
+        "revision": "c722a9455a40a1844c3d25267dc84eff61d8dd84",
+        "sha256": "f7c9564249b508f6012927ec4f9e536087da53a7047f858ca9975bea5f75299e",
+        "parameters": "266M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-streaming-medium-Q8_0.gguf",
+            "sizeBytes": 295793568,
+            "sha256": "f7c9564249b508f6012927ec4f9e536087da53a7047f858ca9975bea5f75299e"
+          },
+          "F16": {
+            "filename": "moonshine-streaming-medium-F16.gguf",
+            "sizeBytes": 533781408,
+            "sha256": "cf2ab2c366df44e8885e1c127c23275dc9a0aa0d10557c2fec325506058b9de8"
+          },
+          "F32": {
+            "filename": "moonshine-streaming-medium-F32.gguf",
+            "sizeBytes": 1065204640,
+            "sha256": "70b4fad683358feba54631e440b4ee9d813a416e239c4cf163f422189dfef03f"
+          }
+        },
+        "perfAccel": 14.28,
+        "perfCpu": 9.66,
+        "accuracy": {
+          "en": 7.87
+        }
+      },
+      {
+        "value": "moonshine-streaming-small",
+        "modelId": "handy-computer/moonshine-streaming-small-gguf",
+        "ggufRepo": "handy-computer/moonshine-streaming-small-gguf",
+        "ggufFile": "moonshine-streaming-small-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Streaming Small (Q8_0 GGUF)",
+        "group": "Moonshine English",
+        "description": "Moonshine Streaming Small GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 198506848,
+        "estimatedVramGb": 0.8,
+        "cudaRecommended": false,
+        "revision": "41444173ed8210852a883e046fadcfba3e7bfbae",
+        "sha256": "d03670f69629b649085d0f44a63d97668b4119117cc9611a4e4ad94341713dfc",
+        "parameters": "140M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-streaming-small-Q8_0.gguf",
+            "sizeBytes": 198506848,
+            "sha256": "d03670f69629b649085d0f44a63d97668b4119117cc9611a4e4ad94341713dfc"
+          },
+          "F16": {
+            "filename": "moonshine-streaming-small-F16.gguf",
+            "sizeBytes": 282092128,
+            "sha256": "4e0b872dd11072c3b6ae06a25e832d4eb29281ae0d6931992d1c58889c65eb2f"
+          },
+          "F32": {
+            "filename": "moonshine-streaming-small-F32.gguf",
+            "sizeBytes": 562146912,
+            "sha256": "cb231274a2c402d42376e5f25378d17f8b229f530cb06cef6e6cf812d39a5dc3"
+          }
+        },
+        "perfAccel": 21.77,
+        "perfCpu": 13.54,
+        "accuracy": {
+          "en": 8.55
+        }
+      },
+      {
+        "value": "moonshine-streaming-tiny",
+        "modelId": "handy-computer/moonshine-streaming-tiny-gguf",
+        "ggufRepo": "handy-computer/moonshine-streaming-tiny-gguf",
+        "ggufFile": "moonshine-streaming-tiny-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Streaming Tiny (Q8_0 GGUF)",
+        "group": "Moonshine English",
+        "description": "Moonshine Streaming Tiny GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 50462816,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "85ddff612fa3a2cf40b2f745abcfa90ef82f293b",
+        "sha256": "930e4622ad3a24158b91406c30c977fa6a26b34cb32d6ac3e57cfb23383a869e",
+        "parameters": "44M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-streaming-tiny-Q8_0.gguf",
+            "sizeBytes": 50462816,
+            "sha256": "930e4622ad3a24158b91406c30c977fa6a26b34cb32d6ac3e57cfb23383a869e"
+          },
+          "F16": {
+            "filename": "moonshine-streaming-tiny-F16.gguf",
+            "sizeBytes": 89784416,
+            "sha256": "cfe64aacd68b0c4244369c04dab9828e324f005e4799af5ec33bbc1d37ebd681"
+          },
+          "F32": {
+            "filename": "moonshine-streaming-tiny-F32.gguf",
+            "sizeBytes": 177817696,
+            "sha256": "38ad83ec7a9db0b23be02f71fea1615ef8403eb28e79a915668d26026415d5f6"
+          }
+        },
+        "perfAccel": 59.15,
+        "perfCpu": 56.27,
+        "accuracy": {
+          "en": 18.18
+        }
+      },
+      {
+        "value": "moonshine-tiny",
+        "modelId": "handy-computer/moonshine-tiny-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-gguf",
+        "ggufFile": "moonshine-tiny-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny (Q8_0 GGUF)",
+        "group": "Moonshine English",
+        "description": "Moonshine Tiny GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 35466912,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "f5c11906eba3f44cf305eed30feb9cbfb0b4b9d0",
+        "sha256": "2fd348d7b38f97d309cc3ec6848f3f57f537b80244950f07d2637e463f95a3a1",
+        "parameters": "27M",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-Q8_0.gguf",
+            "sizeBytes": 35466912,
+            "sha256": "2fd348d7b38f97d309cc3ec6848f3f57f537b80244950f07d2637e463f95a3a1"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-F16.gguf",
+            "sizeBytes": 59244192,
+            "sha256": "d115694627d146c347ac5209db69db48b3125b07971026a6119b1888db7563d3"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-F32.gguf",
+            "sizeBytes": 109969056,
+            "sha256": "67e50023e13f295d6efb8500b69a538019ff7c2dd4b577e425260048e8035418"
+          }
+        },
+        "perfAccel": 60.43,
+        "perfCpu": 41.32,
+        "accuracy": {
+          "en": 14.13
+        }
+      },
+      {
+        "value": "moonshine-tiny-ar",
+        "modelId": "handy-computer/moonshine-tiny-ar-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-ar-gguf",
+        "ggufFile": "moonshine-tiny-ar-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny Arabic (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Tiny Arabic GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 35466976,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "797a90bdb410bb11bee3fc44f0e13b79836ca93c",
+        "sha256": "6fefb5fd1a1bad78f1f2e946996313d5e343c902ddb5c4d42e6e42d2599ca953",
+        "parameters": "27M",
+        "languages": [
+          "ar"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-ar-Q8_0.gguf",
+            "sizeBytes": 35466976,
+            "sha256": "6fefb5fd1a1bad78f1f2e946996313d5e343c902ddb5c4d42e6e42d2599ca953"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-ar-F16.gguf",
+            "sizeBytes": 59244256,
+            "sha256": "2786b380393ae11d52e17dca12b6792e223b61b8a8eca49cc73bd9f4e54a5c10"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-ar-F32.gguf",
+            "sizeBytes": 109969120,
+            "sha256": "61f0bab78e3fa9d1605cbd5f63c9c5a05245e1dc62638aa6f005945d2b12394d"
+          }
+        },
+        "perfAccel": 29.58,
+        "perfCpu": 19.72,
+        "accuracy": {
+          "ar": 26.7
+        }
+      },
+      {
+        "value": "moonshine-tiny-ja",
+        "modelId": "handy-computer/moonshine-tiny-ja-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-ja-gguf",
+        "ggufFile": "moonshine-tiny-ja-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny Japanese (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Tiny Japanese GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 35466976,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "9bddc8011cdade1b88bfdb73921d061972ea578c",
+        "sha256": "0983221896a7271aa48341cb04d7f00c91f561493c423d3086189ed0eeec679a",
+        "parameters": "27M",
+        "languages": [
+          "ja"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-ja-Q8_0.gguf",
+            "sizeBytes": 35466976,
+            "sha256": "0983221896a7271aa48341cb04d7f00c91f561493c423d3086189ed0eeec679a"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-ja-F16.gguf",
+            "sizeBytes": 59244256,
+            "sha256": "e092a8c336546e8a45b0ce0ab8eaf753430dd94408cca77dbdf17d1bb247ff23"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-ja-F32.gguf",
+            "sizeBytes": 109969120,
+            "sha256": "a5565b829ac6ad75ee0dddfc4a2daa02060997eb51c5e9802d4a9362f822536a"
+          }
+        },
+        "perfAccel": 41.18,
+        "perfCpu": 27.02,
+        "accuracy": {
+          "ja": 13.44
+        }
+      },
+      {
+        "value": "moonshine-tiny-ko",
+        "modelId": "handy-computer/moonshine-tiny-ko-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-ko-gguf",
+        "ggufFile": "moonshine-tiny-ko-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny Korean (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Tiny Korean GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 35466976,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "d090db2d9467b0c4cb91b9112b2da2d337a23ecc",
+        "sha256": "8f237a01aca8c89b85c88b3483f31a21d26e997477cb2bd410daadaede05d7a9",
+        "parameters": "27M",
+        "languages": [
+          "ko"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-ko-Q8_0.gguf",
+            "sizeBytes": 35466976,
+            "sha256": "8f237a01aca8c89b85c88b3483f31a21d26e997477cb2bd410daadaede05d7a9"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-ko-F16.gguf",
+            "sizeBytes": 59244256,
+            "sha256": "b3713566e68e60baa926982b8c5571fd453a43c209f49ca508b5bfcd67cd8af9"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-ko-F32.gguf",
+            "sizeBytes": 109969120,
+            "sha256": "cbf9cfd94d489fe8164d7a60d1b964d7a9b3168f7a257924b0f038354f391ea1"
+          }
+        },
+        "perfAccel": 30.35,
+        "perfCpu": 20.5,
+        "accuracy": {
+          "ko": 9
+        }
+      },
+      {
+        "value": "moonshine-tiny-uk",
+        "modelId": "handy-computer/moonshine-tiny-uk-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-uk-gguf",
+        "ggufFile": "moonshine-tiny-uk-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny Ukrainian (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Tiny Ukrainian GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 35466976,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "da669450485c6ba60a2e33cf7d0d17e85c2dd523",
+        "sha256": "748eeee3a5892022e47c9fb30fd5d4089e335851fbd5728c2991bc6f3836353f",
+        "parameters": "27M",
+        "languages": [
+          "uk"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-uk-Q8_0.gguf",
+            "sizeBytes": 35466976,
+            "sha256": "748eeee3a5892022e47c9fb30fd5d4089e335851fbd5728c2991bc6f3836353f"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-uk-F16.gguf",
+            "sizeBytes": 59244256,
+            "sha256": "de14b3ac235b4f57a8c4dde33fff011b8bdfcbff443e84be9999a7d755255177"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-uk-F32.gguf",
+            "sizeBytes": 109969120,
+            "sha256": "2fdd9bc257cd20d06d369061eb76b780adc9e59c6f3dbceb841e352af1d4159f"
+          }
+        },
+        "perfAccel": 44.96,
+        "perfCpu": 30.72,
+        "accuracy": {
+          "uk": 18.76
+        }
+      },
+      {
+        "value": "moonshine-tiny-vi",
+        "modelId": "handy-computer/moonshine-tiny-vi-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-vi-gguf",
+        "ggufFile": "moonshine-tiny-vi-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny Vietnamese (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Tiny Vietnamese GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 35466976,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "4944164bf4fd69452ece61247f4a673de51e5a44",
+        "sha256": "40729a03b6dc5ceaf51ddab399fc8fc74c1b08c655ea610f4a2f49b0e407bc5d",
+        "parameters": "27M",
+        "languages": [
+          "vi"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-vi-Q8_0.gguf",
+            "sizeBytes": 35466976,
+            "sha256": "40729a03b6dc5ceaf51ddab399fc8fc74c1b08c655ea610f4a2f49b0e407bc5d"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-vi-F16.gguf",
+            "sizeBytes": 59244256,
+            "sha256": "c3d2c789cac625cd8591ffb5fabe26b522b3d438c3a8c01b1697b1f3d344381f"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-vi-F32.gguf",
+            "sizeBytes": 109969120,
+            "sha256": "a9255530bf5fca2057990bfa9ebebe1d1dcda45825917382c901b766d5b81281"
+          }
+        },
+        "perfAccel": 39.54,
+        "perfCpu": 26.96,
+        "accuracy": {
+          "vi": 13.37
+        }
+      },
+      {
+        "value": "moonshine-tiny-zh",
+        "modelId": "handy-computer/moonshine-tiny-zh-gguf",
+        "ggufRepo": "handy-computer/moonshine-tiny-zh-gguf",
+        "ggufFile": "moonshine-tiny-zh-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Moonshine Tiny Chinese (Q8_0 GGUF)",
+        "group": "Multilingual & Tiny",
+        "description": "Moonshine Tiny Chinese GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 35466976,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "6dbc7db4b3bc8aec307df4302f26f2fc7b30daee",
+        "sha256": "3dbe630122d3c90a332da35942c09fc4ef1b320e3e6539c0f10faa6ae1a22121",
+        "parameters": "27M",
+        "languages": [
+          "zh"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "moonshine-tiny-zh-Q8_0.gguf",
+            "sizeBytes": 35466976,
+            "sha256": "3dbe630122d3c90a332da35942c09fc4ef1b320e3e6539c0f10faa6ae1a22121"
+          },
+          "F16": {
+            "filename": "moonshine-tiny-zh-F16.gguf",
+            "sizeBytes": 59244256,
+            "sha256": "5fc54e2e7a8301fd2f2ef1f9bcff56e2f99c5ec22778479e249a227b45cc6d18"
+          },
+          "F32": {
+            "filename": "moonshine-tiny-zh-F32.gguf",
+            "sizeBytes": 109969120,
+            "sha256": "28053ddcce6b79bffa6fe85462aae71b30a8c87833d83c226907b78da8facec8"
+          }
+        },
+        "perfAccel": 42.93,
+        "perfCpu": 28.42,
+        "accuracy": {
+          "zh": 13.88
+        }
+      }
+    ],
+    "funasr-nano": [
+      {
+        "value": "Fun-ASR-MLT-Nano-2512",
+        "modelId": "handy-computer/Fun-ASR-MLT-Nano-2512-gguf",
+        "ggufRepo": "handy-computer/Fun-ASR-MLT-Nano-2512-gguf",
+        "ggufFile": "Fun-ASR-MLT-Nano-2512-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Fun-ASR Nano Multilingual (Q8_0 GGUF)",
+        "group": "Fun-ASR Nano",
+        "description": "Best for Japanese, good at Thai, Indonesian, Malay",
+        "recommended": true,
+        "license": "other",
+        "estimatedSizeBytes": 891271232,
+        "estimatedVramGb": 1.6,
+        "cudaRecommended": false,
+        "revision": "0b8f9c7bc545a219658aeb1dd4eeaa55d1cf89f3",
+        "sha256": "d12476d8d9f2baa0ebf738fa955fa05ed33a654f1567289033a810c45d9d9002",
+        "parameters": "830M",
+        "languages": [
+          "zh",
+          "en",
+          "yue",
+          "ja",
+          "ko",
+          "vi",
+          "id",
+          "th",
+          "ms",
+          "tl",
+          "ar",
+          "hi",
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "et",
+          "fi",
+          "el",
+          "hu",
+          "ga",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "pt",
+          "ro",
+          "sk",
+          "sl",
+          "sv"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q4_K_M": {
+            "filename": "Fun-ASR-MLT-Nano-2512-Q4_K_M.gguf",
+            "sizeBytes": 556975168,
+            "sha256": "9232584a27a7dcbcaf13640de8f9c2e7375178ea11e587f90a5328ecf06d58a1"
+          },
+          "Q5_K_M": {
+            "filename": "Fun-ASR-MLT-Nano-2512-Q5_K_M.gguf",
+            "sizeBytes": 631129152,
+            "sha256": "5906267c6067d254a2681f40d9eac70c4291ae14fb58ffea4c4cd22a307517ec"
+          },
+          "Q6_K": {
+            "filename": "Fun-ASR-MLT-Nano-2512-Q6_K.gguf",
+            "sizeBytes": 690744384,
+            "sha256": "e4ca67cbcb9b12c828b2afbadc871a8128ea3e73890d2747c687b1fac0ac6934"
+          },
+          "Q8_0": {
+            "filename": "Fun-ASR-MLT-Nano-2512-Q8_0.gguf",
+            "sizeBytes": 891271232,
+            "sha256": "d12476d8d9f2baa0ebf738fa955fa05ed33a654f1567289033a810c45d9d9002"
+          },
+          "F16": {
+            "filename": "Fun-ASR-MLT-Nano-2512-F16.gguf",
+            "sizeBytes": 1667504192,
+            "sha256": "ffd1e5258f2cfbc05dc3e467b570a32d5671a6511bcd070cd72f08657108213d"
+          },
+          "BF16": {
+            "filename": "Fun-ASR-MLT-Nano-2512-BF16.gguf",
+            "sizeBytes": 1667504192,
+            "sha256": "dcacaf5eb69651e4e3f1f79e9bdd16be518cf5f9ecaf023dada9c5aa891bde4b"
+          }
+        },
+        "perfAccel": 8.84,
+        "perfCpu": 5.47,
+        "accuracy": {
+          "ar": 25.88,
+          "bg": 55.78,
+          "cs": 48.7,
+          "da": 55.94,
+          "el": 100.43,
+          "en": 5.02,
+          "et": 61.09,
+          "fi": 65.77,
+          "fil": 14.29,
+          "ga": 95.78,
+          "hi": 23.07,
+          "hr": 67.52,
+          "hu": 110.75,
+          "id": 7.32,
+          "ja": 2.1,
+          "ko": 5.41,
+          "lt": 75.25,
+          "lv": 52.14,
+          "ms": 9.11,
+          "mt": 89.25,
+          "nl": 42.36,
+          "pl": 52.34,
+          "pt": 22.23,
+          "ro": 67.83,
+          "sk": 60.13,
+          "sl": 72.73,
+          "sv": 71.6,
+          "th": 7.28,
+          "vi": 8.22,
+          "yue": 8.39,
+          "zh": 7.33
+        }
+      },
+      {
+        "value": "Fun-ASR-Nano-2512",
+        "modelId": "handy-computer/Fun-ASR-Nano-2512-gguf",
+        "ggufRepo": "handy-computer/Fun-ASR-Nano-2512-gguf",
+        "ggufFile": "Fun-ASR-Nano-2512-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Fun-ASR Nano (Q8_0 GGUF)",
+        "group": "Fun-ASR Nano",
+        "description": "Good for Mandarin, English, Japanese",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 891270912,
+        "estimatedVramGb": 1.6,
+        "cudaRecommended": false,
+        "revision": "30360f003f99929c1e25c3f6222d02eccb04663c",
+        "sha256": "681caef6df15a2c0e153b40ca7fe4087fdf65751fa5e6fe605d8a75dff969e61",
+        "parameters": "830M",
+        "languages": [
+          "zh",
+          "en",
+          "ja"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q4_K_M": {
+            "filename": "Fun-ASR-Nano-2512-Q4_K_M.gguf",
+            "sizeBytes": 556974848,
+            "sha256": "444885fb7a16211a721e265dfe08c31b31e81fb9e2c4f21ab1079210cd038408"
+          },
+          "Q5_K_M": {
+            "filename": "Fun-ASR-Nano-2512-Q5_K_M.gguf",
+            "sizeBytes": 631128832,
+            "sha256": "68de7b48ba46b739254fb57486edf7023943cb0af63767ab795d58d6e482096c"
+          },
+          "Q6_K": {
+            "filename": "Fun-ASR-Nano-2512-Q6_K.gguf",
+            "sizeBytes": 690744064,
+            "sha256": "894153c04fee18f982823e67b9be6ffd83a9e245f92419b3e8170e26c818273b"
+          },
+          "Q8_0": {
+            "filename": "Fun-ASR-Nano-2512-Q8_0.gguf",
+            "sizeBytes": 891270912,
+            "sha256": "681caef6df15a2c0e153b40ca7fe4087fdf65751fa5e6fe605d8a75dff969e61"
+          },
+          "F16": {
+            "filename": "Fun-ASR-Nano-2512-F16.gguf",
+            "sizeBytes": 1667503872,
+            "sha256": "d754b627ebe8386e565ca9aabc87906d7530d73d2981ec7106fbcc3932febc16"
+          },
+          "BF16": {
+            "filename": "Fun-ASR-Nano-2512-BF16.gguf",
+            "sizeBytes": 1667503872,
+            "sha256": "ee183ddfeb19847e3ee7b80ffcbbae48173330dc167b07955b898a7705c68159"
+          }
+        },
+        "perfAccel": 10.73,
+        "perfCpu": 7.95,
+        "accuracy": {
+          "en": 5.49,
+          "ja": 8.5,
+          "zh": 8.59
+        }
+      }
+    ],
+    "medasr": [
+      {
+        "value": "medasr",
+        "modelId": "handy-computer/medasr-gguf",
+        "ggufRepo": "handy-computer/medasr-gguf",
+        "ggufFile": "medasr-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "MedASR (Q8_0 GGUF)",
+        "group": "Medical ASR",
+        "description": "For clinicians dictating notes. Poor on general speech",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 127712448,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "6f481df085bb50ae922cea918fb578e664237126",
+        "sha256": "5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978",
+        "parameters": "105M",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q4_K_M": {
+            "filename": "medasr-Q4_K_M.gguf",
+            "sizeBytes": 83082432,
+            "sha256": "b23b52db7e1e17a5a21c24f3b78add04e1055bbe026b7c7196324c34ab6f3e2f"
+          },
+          "Q5_K_M": {
+            "filename": "medasr-Q5_K_M.gguf",
+            "sizeBytes": 94239936,
+            "sha256": "873c90a9a78d98446b5e02506073108496df6ff2d062d26f5f7b90f6f1368f1f"
+          },
+          "Q6_K": {
+            "filename": "medasr-Q6_K.gguf",
+            "sizeBytes": 106094784,
+            "sha256": "59be9d324cde3a64c813383e7090b3009713e261bf7fdce90b48e2f7bcbc28fa"
+          },
+          "Q8_0": {
+            "filename": "medasr-Q8_0.gguf",
+            "sizeBytes": 127712448,
+            "sha256": "5a391a2154416b96241b829ac2c7eed8b64d197f00372512c9bbf63f4849c978"
+          },
+          "F16": {
+            "filename": "medasr-F16.gguf",
+            "sizeBytes": 211455168,
+            "sha256": "70e51cf5da1d3ea0838cf6d94a19f3dc1fdf28b24d8665589f43c50eaf429580"
+          },
+          "F32": {
+            "filename": "medasr-F32.gguf",
+            "sizeBytes": 421301440,
+            "sha256": "4b1b5b3a3092b96299624788b4eb28d04f7c66c447f0953c0216285c518f2ed5"
+          }
+        },
+        "perfAccel": 71.26,
+        "perfCpu": 25.87,
+        "accuracy": {
+          "en": 37.48
+        }
+      }
+    ],
+    "diarize": [
+      {
+        "value": "Nemotron-3-Diarization",
+        "modelId": "handy-computer/Nemotron-3-Diarization-gguf",
+        "ggufRepo": "handy-computer/Nemotron-3-Diarization-gguf",
+        "ggufFile": "Nemotron-3-Diarization-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Nemotron 3 Diarization (Q8_0 GGUF)",
+        "group": "Diarization",
+        "description": "Nemotron 3 Diarization GGUF checkpoint for transcribe.cpp.",
+        "recommended": true,
+        "license": "other",
+        "estimatedSizeBytes": 108664384,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "dfb4385f5adcd8a108821404b787dbf3835b4590",
+        "sha256": "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028",
+        "parameters": "99M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "Nemotron-3-Diarization-Q8_0.gguf",
+            "sizeBytes": 108664384,
+            "sha256": "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028"
+          },
+          "F16": {
+            "filename": "Nemotron-3-Diarization-F16.gguf",
+            "sizeBytes": 200706784,
+            "sha256": "8d697d9e3762d53d53ae999f30bf1f3dffc2e8df741d4086cfd9190576af84a2"
+          },
+          "BF16": {
+            "filename": "Nemotron-3-Diarization-BF16.gguf",
+            "sizeBytes": 198937312,
+            "sha256": "652f1355abeaca953a126f4241828f60ca45d07c6b4648228e571faffc358c6d"
+          }
+        }
+      },
+      {
+        "value": "diar_streaming_sortformer_4spk-v2.1",
+        "modelId": "handy-computer/diar_streaming_sortformer_4spk-v2.1-gguf",
+        "ggufRepo": "handy-computer/diar_streaming_sortformer_4spk-v2.1-gguf",
+        "ggufFile": "diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Streaming Sortformer 4-Speaker v2.1 (Q8_0 GGUF)",
+        "group": "Diarization",
+        "description": "Streaming Sortformer 4-Speaker v2.1 GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 139310336,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "ae4afbb5c3d33b71cf2dbf600022b655ee706dd0",
+        "sha256": "a5dacdc650790266c7a362e54e6bf51952015487edaa606c4e11632bc32442a9",
+        "parameters": "118M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf",
+            "sizeBytes": 139310336,
+            "sha256": "a5dacdc650790266c7a362e54e6bf51952015487edaa606c4e11632bc32442a9"
+          },
+          "F16": {
+            "filename": "diar_streaming_sortformer_4spk-v2.1-F16.gguf",
+            "sizeBytes": 236606560,
+            "sha256": "62faec7b99ad23e323087597604b50728abe85089b6364970b019a845547bf99"
+          },
+          "F32": {
+            "filename": "diar_streaming_sortformer_4spk-v2.1-F32.gguf",
+            "sizeBytes": 470910560,
+            "sha256": "61597ce9447539ca32ce6fefb923551ab6afbdc068223c5d19929296ad2aa380"
+          }
+        }
+      }
+    ],
+    "turn-detection": [
+      {
+        "value": "smart-turn-v3.2",
+        "modelId": "handy-computer/smart-turn-v3.2-gguf",
+        "ggufRepo": "handy-computer/smart-turn-v3.2-gguf",
+        "ggufFile": "smart-turn-v3.2-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Smart Turn v3.2 (Q8_0 GGUF)",
+        "group": "Turn Detection",
+        "description": "Smart Turn v3.2 GGUF checkpoint for transcribe.cpp.",
+        "recommended": true,
+        "license": "bsd-2-clause",
+        "estimatedSizeBytes": 10658336,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "c298dfe77553dc2f15a2b2ffee6d256abf96e82a",
+        "sha256": "23ff4cde7f41b2466cfe39ef273ef67d84c00fe203a732b808eafceecdb25982",
+        "parameters": "8M",
+        "languages": [
+          "ar",
+          "bn",
+          "zh",
+          "da",
+          "nl",
+          "de",
+          "en",
+          "fi",
+          "fr",
+          "hi",
+          "id",
+          "it",
+          "ja",
+          "ko",
+          "mr",
+          "no",
+          "pl",
+          "pt",
+          "ru",
+          "es",
+          "tr",
+          "uk",
+          "vi"
+        ],
+        "streaming": false,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "smart-turn-v3.2-Q8_0.gguf",
+            "sizeBytes": 10658336,
+            "sha256": "23ff4cde7f41b2466cfe39ef273ef67d84c00fe203a732b808eafceecdb25982"
+          },
+          "F16": {
+            "filename": "smart-turn-v3.2-F16.gguf",
+            "sizeBytes": 17493536,
+            "sha256": "c647e9e8f58d50ab242e0fcd63ff6ca0a5ab3a3c913818380c5d285cfc91c9e8"
+          },
+          "F32": {
+            "filename": "smart-turn-v3.2-F32.gguf",
+            "sizeBytes": 32075328,
+            "sha256": "7c3d8410ed81d11380e47eb8bde21b8277573f36827f09ed841b62cce9e4135d"
+          }
+        }
+      },
+      {
+        "value": "sava",
+        "modelId": "handy-computer/sava-gguf",
+        "ggufRepo": "handy-computer/sava-gguf",
+        "ggufFile": "sava-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "SAVA (Q8_0 GGUF)",
+        "group": "Turn Detection",
+        "description": "SAVA GGUF checkpoint for transcribe.cpp.",
+        "recommended": false,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 28459168,
+        "estimatedVramGb": 0.4,
+        "cudaRecommended": false,
+        "revision": "14148ff23a26fb049b8491388b9b23c3ddd05834",
+        "sha256": "b44d5ce86b6d45e53284b134b498d3f785c873e36cdc41befe848f00f68620b8",
+        "parameters": "26M",
+        "languages": [],
+        "streaming": true,
+        "defaultQuant": "Q8_0",
+        "quants": {
+          "Q8_0": {
+            "filename": "sava-Q8_0.gguf",
+            "sizeBytes": 28459168,
+            "sha256": "b44d5ce86b6d45e53284b134b498d3f785c873e36cdc41befe848f00f68620b8"
+          },
+          "F16": {
+            "filename": "sava-F16.gguf",
+            "sizeBytes": 51863008,
+            "sha256": "55bd69f2f70d6636911bda005337cecd2652d7ba83deb28c26e694806755b1a6"
+          },
+          "F32": {
+            "filename": "sava-F32.gguf",
+            "sizeBytes": 102841856,
+            "sha256": "45ca0a803cbdafbe1a90b0c65499ab0e934088c5af707d483adfc70dc7cc2c3d"
+          }
+        }
       }
     ]
   },
@@ -3363,6 +6198,46 @@
       "capabilities": [
         "transcribe",
         "diarize"
+      ],
+      "usesReferenceVoice": false
+    },
+    "moonshine": {
+      "displayName": "Moonshine",
+      "runtime": "transcribe_cpp",
+      "capabilities": [
+        "transcribe"
+      ],
+      "usesReferenceVoice": false
+    },
+    "funasr-nano": {
+      "displayName": "Fun-ASR Nano",
+      "runtime": "transcribe_cpp",
+      "capabilities": [
+        "transcribe"
+      ],
+      "usesReferenceVoice": false
+    },
+    "medasr": {
+      "displayName": "MedASR",
+      "runtime": "transcribe_cpp",
+      "capabilities": [
+        "transcribe"
+      ],
+      "usesReferenceVoice": false
+    },
+    "diarize": {
+      "displayName": "Speaker Diarization",
+      "runtime": "transcribe_cpp",
+      "capabilities": [
+        "diarize"
+      ],
+      "usesReferenceVoice": false
+    },
+    "turn-detection": {
+      "displayName": "Turn Detection",
+      "runtime": "transcribe_cpp",
+      "capabilities": [
+        "turn"
       ],
       "usesReferenceVoice": false
     }

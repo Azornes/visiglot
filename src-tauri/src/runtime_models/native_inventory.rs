@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
 use super::{
-    ModelInventoryRequest, PythonBackendRuntimeStatus, PythonLoadedModelInfo,
+    ModelInventoryRequest, ModelQuantOption, PythonBackendRuntimeStatus, PythonLoadedModelInfo,
     PythonModelBackendInfo, PythonModelCacheEntry, PythonModelCacheSummary,
     PythonModelCatalogItem, PythonModelInventoryItem, PythonModelOperationResult,
 };
@@ -20,6 +20,15 @@ struct CatalogFile {
     models: HashMap<String, Vec<CatalogModelEntry>>,
     #[serde(default)]
     backends: HashMap<String, CatalogBackendMeta>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogQuantEntry {
+    filename: String,
+    size_bytes: u64,
+    #[serde(default)]
+    sha256: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,6 +47,10 @@ struct CatalogModelEntry {
     revision: Option<String>,
     #[serde(default)]
     sha256: Option<String>,
+    #[serde(default)]
+    default_quant: Option<String>,
+    #[serde(default)]
+    quants: HashMap<String, CatalogQuantEntry>,
     #[serde(default)]
     parameters: Option<String>,
     #[serde(default)]
@@ -212,25 +225,126 @@ pub fn resolve_hf_repo_id(backend: &str, reference: &str) -> Option<String> {
     is_valid_hf_repo_id(&resolved).then_some(resolved)
 }
 
-/// Resolves an official single-file GGUF download specification from `catalog.json`
-/// (`audio-cpp/audio.cpp-gguf`, `handy-computer/*-gguf`, etc.) when defined for `(backend, reference)`.
-pub fn resolve_gguf_download_spec(backend: &str, reference: &str) -> Option<GgufDownloadSpec> {
-    let catalog = load_catalog();
+fn quant_display_rank(quant: &str) -> usize {
+    match quant.trim().to_ascii_uppercase().as_str() {
+        "Q4_K_M" => 0,
+        "Q5_K_M" => 1,
+        "Q6_K" => 2,
+        "Q8_0" => 3,
+        "F16" => 4,
+        "BF16" => 5,
+        "F32" => 6,
+        _ => 99,
+    }
+}
+
+fn quant_search_rank(quant: &str) -> usize {
+    match quant.trim().to_ascii_uppercase().as_str() {
+        "Q8_0" => 0,
+        "Q6_K" => 1,
+        "Q5_K_M" => 2,
+        "Q4_K_M" => 3,
+        "F16" => 4,
+        "BF16" => 5,
+        "F32" => 6,
+        _ => 99,
+    }
+}
+
+fn collect_entry_quants(entry: &CatalogModelEntry) -> Vec<ModelQuantOption> {
+    let mut quants: Vec<ModelQuantOption> = entry
+        .quants
+        .iter()
+        .filter(|(_, q)| !q.filename.trim().is_empty())
+        .map(|(name, q)| ModelQuantOption {
+            quant: name.clone(),
+            filename: q.filename.trim().to_string(),
+            size_bytes: q.size_bytes,
+            sha256: q
+                .sha256
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        })
+        .collect();
+    quants.sort_by(|a, b| {
+        quant_display_rank(&a.quant)
+            .cmp(&quant_display_rank(&b.quant))
+            .then_with(|| a.quant.cmp(&b.quant))
+    });
+    quants
+}
+
+fn find_catalog_entry<'a>(
+    catalog: &'a CatalogFile,
+    backend: &str,
+    reference: &str,
+) -> Option<&'a CatalogModelEntry> {
     let backend_trimmed = backend.trim();
     let ref_trimmed = reference.trim();
     if backend_trimmed.is_empty() || ref_trimmed.is_empty() {
         return None;
     }
-    let entries = catalog.models.get(backend_trimmed)?;
-    let entry = entries
+    catalog
+        .models
+        .get(backend_trimmed)?
         .iter()
-        .find(|item| item.value.eq_ignore_ascii_case(ref_trimmed))?;
+        .find(|item| item.value.eq_ignore_ascii_case(ref_trimmed))
+}
+
+/// Resolves an official single-file GGUF download specification from `catalog.json`
+/// (`audio-cpp/audio.cpp-gguf`, `handy-computer/*-gguf`, etc.) when defined for `(backend, reference)`.
+pub fn resolve_gguf_download_spec(backend: &str, reference: &str) -> Option<GgufDownloadSpec> {
+    resolve_gguf_download_spec_with_quant(backend, reference, None)
+}
+
+/// Resolves a GGUF download specification for a specific quantization tier (e.g. `Q4_K_M`, `Q8_0`, `F16`).
+/// Falls back to the catalog entry's default file when `quant` is `None` or blank.
+pub fn resolve_gguf_download_spec_with_quant(
+    backend: &str,
+    reference: &str,
+    quant: Option<&str>,
+) -> Option<GgufDownloadSpec> {
+    let catalog = load_catalog();
+    let entry = find_catalog_entry(&catalog, backend, reference)?;
     let repo_id = entry.gguf_repo.as_deref()?.trim();
-    let repo_file_path = entry.gguf_file.as_deref()?.trim();
     let target_dir_name = entry.gguf_target_dir.as_deref()?.trim();
-    if repo_id.is_empty() || repo_file_path.is_empty() || target_dir_name.is_empty() {
+    if repo_id.is_empty() || target_dir_name.is_empty() {
         return None;
     }
+
+    let requested_quant = quant.map(str::trim).filter(|s| !s.is_empty());
+    let (repo_file_path, sha256) = if let Some(q_name) = requested_quant {
+        let (_, q_entry) = entry
+            .quants
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(q_name))?;
+        (
+            q_entry.filename.trim().to_string(),
+            q_entry
+                .sha256
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        )
+    } else {
+        let path = entry.gguf_file.as_deref()?.trim();
+        if path.is_empty() {
+            return None;
+        }
+        (
+            path.to_string(),
+            entry
+                .sha256
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        )
+    };
+
     let local_filename = repo_file_path
         .rsplit('/')
         .next()
@@ -239,12 +353,97 @@ pub fn resolve_gguf_download_spec(backend: &str, reference: &str) -> Option<Gguf
         .to_string();
     Some(GgufDownloadSpec {
         repo_id: repo_id.to_string(),
-        repo_file_path: repo_file_path.to_string(),
+        repo_file_path,
         target_dir_name: target_dir_name.to_string(),
         local_filename,
-        revision: entry.revision.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
-        sha256: entry.sha256.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+        revision: entry
+            .revision
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        sha256,
     })
+}
+
+/// Returns ordered `(quant_label, local_filename)` candidates for a model entry
+/// so runtime loaders and inventory detection recognize every installed quantization.
+pub fn list_gguf_candidate_filenames(backend: &str, reference: &str) -> Vec<(Option<String>, String)> {
+    let catalog = load_catalog();
+    let Some(entry) = find_catalog_entry(&catalog, backend, reference) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(Option<String>, String)> = Vec::new();
+    let mut seen = HashSet::new();
+
+    if let Some(default_file) = entry.gguf_file.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        && let Some(fname) = default_file.rsplit('/').next().map(str::trim).filter(|s| !s.is_empty())
+        && seen.insert(fname.to_ascii_lowercase())
+    {
+        let label = entry
+            .default_quant
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                entry
+                    .quants
+                    .iter()
+                    .find(|(_, q)| q.filename.eq_ignore_ascii_case(default_file))
+                    .map(|(k, _)| k.clone())
+            });
+        out.push((label, fname.to_string()));
+    }
+
+    let mut alt_quants: Vec<(&String, &CatalogQuantEntry)> = entry.quants.iter().collect();
+    alt_quants.sort_by(|a, b| {
+        quant_search_rank(a.0)
+            .cmp(&quant_search_rank(b.0))
+            .then_with(|| a.0.cmp(b.0))
+    });
+    for (q_name, q_entry) in alt_quants {
+        if let Some(fname) = q_entry
+            .filename
+            .rsplit('/')
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            && seen.insert(fname.to_ascii_lowercase())
+        {
+            out.push((Some(q_name.clone()), fname.to_string()));
+        }
+    }
+    out
+}
+
+fn find_gguf_any_quant_on_disk(
+    backend: &str,
+    reference: &str,
+    target_dir_name: &str,
+    search_dirs: &[PathBuf],
+    allow_any_gguf_in_target_dir: bool,
+) -> Option<(Option<String>, PathBuf)> {
+    let candidates = list_gguf_candidate_filenames(backend, reference);
+    for (quant_label, local_filename) in candidates {
+        let probe_spec = GgufDownloadSpec {
+            repo_id: String::new(),
+            repo_file_path: String::new(),
+            target_dir_name: target_dir_name.to_string(),
+            local_filename,
+            revision: None,
+            sha256: None,
+        };
+        if let Some(path) = find_gguf_spec_on_disk(&probe_spec, search_dirs, false) {
+            return Some((quant_label, path));
+        }
+    }
+    if allow_any_gguf_in_target_dir
+        && let Some(spec) = resolve_gguf_download_spec(backend, reference)
+    {
+        return find_gguf_spec_on_disk(&spec, search_dirs, true).map(|p| (None, p));
+    }
+    None
 }
 
 fn find_gguf_spec_on_disk(
@@ -553,6 +752,11 @@ fn is_transcribe_cpp_catalog_backend(catalog: &CatalogFile, backend: &str) -> bo
             | "sensevoice"
             | "gigaam"
             | "granite-speech"
+            | "moonshine"
+            | "funasr-nano"
+            | "medasr"
+            | "diarize"
+            | "turn-detection"
     ) {
         return true;
     }
@@ -690,6 +894,8 @@ pub fn native_model_inventory(
                     configured_reference: reference.clone(),
                     resolved_reference: Some(reference),
                     model_revision: None,
+                    installed_quant: None,
+                    available_quants: Vec::new(),
                     downloaded,
                     location,
                     size_bytes,
@@ -706,6 +912,9 @@ pub fn native_model_inventory(
 
             let resolved_reference = resolve_alias(&catalog, &backend, &reference);
             let gguf_spec = resolve_gguf_download_spec(&backend, &reference);
+            let available_quants = find_catalog_entry(&catalog, &backend, &reference)
+                .map(collect_entry_quants)
+                .unwrap_or_default();
             let repo_id = is_valid_hf_repo_id(&resolved_reference)
                 .then(|| resolved_reference.clone());
             let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
@@ -713,9 +922,19 @@ pub fn native_model_inventory(
 
             let gguf_match = gguf_spec.as_ref().and_then(|spec| {
                 let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
-                find_gguf_spec_on_disk(spec, search_dirs, allow_any)
+                find_gguf_any_quant_on_disk(
+                    &backend,
+                    &reference,
+                    &spec.target_dir_name,
+                    search_dirs,
+                    allow_any,
+                )
             });
-            let local_match = gguf_match
+            let (installed_quant, gguf_path) = match gguf_match {
+                Some((q, p)) => (q, Some(p)),
+                None => (None, None),
+            };
+            let local_match = gguf_path
                 .or_else(|| find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs))
                 .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
             let hf_match = repo_id
@@ -798,6 +1017,8 @@ pub fn native_model_inventory(
                     .map(|s| format!("{}/{}", s.repo_id, s.repo_file_path))
                     .or(Some(resolved_reference)),
                 model_revision,
+                installed_quant,
+                available_quants,
                 downloaded,
                 location,
                 size_bytes,
@@ -891,6 +1112,8 @@ pub fn native_model_catalog(
                 perf_accel: entry.perf_accel,
                 perf_cpu: entry.perf_cpu,
                 accuracy: entry.accuracy.clone(),
+                default_quant: entry.default_quant.clone(),
+                quants: collect_entry_quants(entry),
             });
         }
     }
@@ -913,11 +1136,7 @@ pub fn native_runtime_status(
             .and_then(|n| n.to_str())
             .unwrap_or(&model_path)
             .to_string();
-        let backend = if label.to_ascii_lowercase().contains("qwen") {
-            "qwen3-asr"
-        } else {
-            "whisper"
-        };
+        let backend = crate::speech::SpeechManager::canonical_provider_for_gguf_model(&label);
         loaded_model_details.push(PythonLoadedModelInfo {
             backend: backend.to_string(),
             model_path,
@@ -1003,9 +1222,31 @@ pub fn native_delete_hf_cache_model(
     search_dirs: &[PathBuf],
     hf_hub_root: Option<&Path>,
 ) -> Result<PythonModelOperationResult, String> {
-    if let Some(spec) = resolve_gguf_download_spec(backend, model_path) {
+    native_delete_hf_cache_model_with_quant(backend, model_path, None, search_dirs, hf_hub_root)
+}
+
+pub fn native_delete_hf_cache_model_with_quant(
+    backend: &str,
+    model_path: &str,
+    quant: Option<&str>,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+) -> Result<PythonModelOperationResult, String> {
+    if let Some(spec) = resolve_gguf_download_spec_with_quant(backend, model_path, quant) {
         let allow_any = !spec.target_dir_name.eq_ignore_ascii_case("transcribe");
-        if let Some(gguf_path) = find_gguf_spec_on_disk(&spec, search_dirs, allow_any)
+        let found_path = if quant.is_some_and(|q| !q.trim().is_empty()) {
+            find_gguf_spec_on_disk(&spec, search_dirs, false)
+        } else {
+            find_gguf_any_quant_on_disk(
+                backend,
+                model_path,
+                &spec.target_dir_name,
+                search_dirs,
+                allow_any,
+            )
+            .map(|(_, p)| p)
+        };
+        if let Some(gguf_path) = found_path
             && gguf_path.is_file() && !gguf_path.is_symlink() {
                 fs::remove_file(&gguf_path)
                     .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
@@ -1304,5 +1545,51 @@ mod tests {
             clean_path_string(Path::new(r"D:\Models\model.bin")),
             r"D:\Models\model.bin"
         );
+    }
+
+    #[test]
+    fn resolves_and_detects_alternate_quantization_variants() {
+        let q4 = resolve_gguf_download_spec_with_quant(
+            "cohere-transcribe",
+            "cohere-transcribe-2.0",
+            Some("Q4_K_M"),
+        )
+        .expect("Q4_K_M spec");
+        assert_eq!(q4.local_filename, "cohere-transcribe-2.0-Q4_K_M.gguf");
+        assert!(q4.sha256.is_some());
+
+        let candidates = list_gguf_candidate_filenames("cohere-transcribe", "cohere-transcribe-2.0");
+        assert!(candidates.len() >= 4);
+        assert_eq!(candidates[0].1, "cohere-transcribe-2.0-Q8_0.gguf");
+        assert!(candidates.iter().any(|(q, f)| q.as_deref() == Some("Q4_K_M") && f == &q4.local_filename));
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let transcribe_dir = temp.path().join("transcribe");
+        fs::create_dir_all(&transcribe_dir).expect("mkdir transcribe");
+        let alt_file = transcribe_dir.join(&q4.local_filename);
+        fs::write(&alt_file, b"GGUF").expect("write q4 file");
+
+        let inv = native_model_inventory(
+            &[ModelInventoryRequest {
+                backend: "cohere-transcribe".to_string(),
+                display_name: "Cohere Transcribe 2.0".to_string(),
+                model_path: "cohere-transcribe-2.0".to_string(),
+            }],
+            &[temp.path().to_path_buf()],
+            None,
+            true,
+            true,
+            true,
+            None,
+        );
+        assert!(inv[0].downloaded);
+        assert_eq!(inv[0].installed_quant.as_deref(), Some("Q4_K_M"));
+        assert!(inv[0].available_quants.len() >= 4);
+
+        let moonshine_spec =
+            resolve_gguf_download_spec("moonshine", "moonshine-base").expect("moonshine spec");
+        assert_eq!(moonshine_spec.local_filename, "moonshine-base-Q8_0.gguf");
+        assert!(resolve_gguf_download_spec("diarize", "Nemotron-3-Diarization").is_some());
+        assert!(resolve_gguf_download_spec("turn-detection", "smart-turn-v3.2").is_some());
     }
 }

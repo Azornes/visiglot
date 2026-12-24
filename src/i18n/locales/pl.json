@@ -577,7 +577,9 @@
     "dictationNoticeTranscriptionFailed": "Błąd transkrypcji.",
     "dictationNoticePasteFailed": "Nie udało się wkleić tekstu.",
     "dictationNoticeModelLoadFailed": "Nie udało się załadować modelu mowy.",
-    "dictationNoticeNoModelSelected": "Nie wybrano modelu mowy."
+    "dictationNoticeNoModelSelected": "Nie wybrano modelu mowy.",
+    "voiceStatusDictatingLlmStart": "Dyktowanie (korekta LLM)...",
+    "voiceStatusDictatingLlmActiveWindow": "Dyktowanie z korektą LLM ({{seconds}}s)..."
   },
   "subtitles": {
     "title": "Studio napisów",
@@ -2158,7 +2160,10 @@
     "audiocppPresetNarratorMale": "Męski lektor",
     "audiocppPresetSoftFemale": "Damski łagodny",
     "audiocppPresetCheerfulFemale": "Damski wesoły",
-    "audiocppPresetWhisper": "Szept"
+    "audiocppPresetWhisper": "Szept",
+    "hotkeyDictationLlmLabel": "Dyktowanie + post-processing LLM",
+    "hotkeyDictationLlmDesc": "Nagraj mowę i wymuś oczyszczenie/formatowanie przez LLM nawet wtedy, gdy post-processing LLM jest wyłączony dla zwykłego dyktowania.",
+    "hotkeyHandyCaptureLlmBtn": "Przechwyć skrót dyktowania LLM"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
@@ -4328,7 +4333,10 @@
       "llmOllamaDesc": "Prywatna, lokalna sztuczna inteligencja (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (Lokalny serwer :1234)",
       "llmLmStudioDesc": "Lokalny serwer z akceleracją GPU dla dowolnych modeli w formacie GGUF",
-      "llmCustomDesc": "Ręcznie skonfigurowany serwer OpenAI-compatible (vLLM, LocalAI, Jan, LiteLLM, proxy)"
+      "llmCustomDesc": "Ręcznie skonfigurowany serwer OpenAI-compatible (vLLM, LocalAI, Jan, LiteLLM, proxy)",
+      "moonshineDesc": "Ultraszybkie, lekkie modele Moonshine ASR (w tym streaming EN) na CPU lub GPU przez transcribe.cpp.",
+      "funasrNanoDesc": "Kompaktowe wielojęzyczne modele Fun-ASR Nano 830M (świetny japoński, chiński, tajski, indonezyjski, malajski i języki UE).",
+      "medasrDesc": "Wyspecjalizowany angielski model 105M do dyktowania medycznego przez transcribe.cpp."
     },
     "categories": {
       "disabled": "Wyłączone",
@@ -4694,7 +4702,8 @@
       "tts": "TTS",
       "asr": "ASR (STT)",
       "align": "Alignment",
-      "installed": "Zainstalowane"
+      "installed": "Zainstalowane",
+      "diarize": "Diaryzacja i tury"
     },
     "searchPlaceholder": "Filtruj modele lub backendy...",
     "emptyTitle": "Brak pasujących modeli",
@@ -4755,8 +4764,20 @@
     "capabilities": {
       "transcribe": "ASR",
       "synthesize": "TTS",
-      "align": "Align"
-    }
+      "align": "Align",
+      "diarize": "Diaryzacja",
+      "turn": "Tury"
+    },
+    "pickBestFit": "Najlepiej dopasowany",
+    "hardwareAdvisorTitle": "Doradca sprzętowy",
+    "hardwareAdvisorFilterHint": "Kliknij, aby przefiltrować katalog do tego modelu",
+    "hardwareTier": {
+      "gpu-high": "GPU (dużo VRAM)",
+      "gpu-mid": "GPU (średni VRAM)",
+      "gpu-low": "GPU (podstawowy)",
+      "cpu": "Tylko CPU"
+    },
+    "quantSelectLabel": "Kwantyzacja"
   },
   "select": {
     "clickToChangeHint": "Zmień opcję"

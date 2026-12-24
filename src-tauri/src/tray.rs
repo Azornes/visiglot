@@ -204,9 +204,17 @@ fn build_menu(app: &AppHandle, phase: TrayPhase) -> Result<Menu<tauri::Wry>, Str
         .map(|sm| resolve_engine_models_dir("transcribe", &sm));
     let mut added_models = 0usize;
     for (backend, model_value, filename) in list_transcribe_cpp_catalog_entries() {
-        let installed = models_dir
-            .as_ref()
-            .is_some_and(|d| d.join(&filename).is_file());
+        let installed = models_dir.as_ref().is_some_and(|d| {
+            if d.join(&filename).is_file() {
+                return true;
+            }
+            crate::runtime_models::native_inventory::list_gguf_candidate_filenames(
+                &backend,
+                &model_value,
+            )
+            .into_iter()
+            .any(|(_, cand)| d.join(cand).is_file())
+        });
         let active_matches_provider = settings
             .speech
             .active_provider
@@ -297,6 +305,7 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
                 action: "cancel".to_string(),
                 mode: "tray".to_string(),
                 source: "tray".to_string(),
+                force_llm_post_process: false,
             },
         );
         crate::hide_dictation_overlay_window(app);
@@ -398,8 +407,16 @@ fn compute_menu_snapshot(app: &AppHandle, phase: TrayPhase) -> MenuSnapshot {
         .try_state::<Arc<SettingsManager>>()
         .map(|sm| resolve_engine_models_dir("transcribe", &sm));
     let mut installed_models = Vec::new();
-    for (_backend, model_value, filename) in list_transcribe_cpp_catalog_entries() {
-        if models_dir.as_ref().is_some_and(|d| d.join(&filename).is_file()) {
+    for (backend, model_value, filename) in list_transcribe_cpp_catalog_entries() {
+        if models_dir.as_ref().is_some_and(|d| {
+            d.join(&filename).is_file()
+                || crate::runtime_models::native_inventory::list_gguf_candidate_filenames(
+                    &backend,
+                    &model_value,
+                )
+                .into_iter()
+                .any(|(_, cand)| d.join(cand).is_file())
+        }) {
             installed_models.push(model_value);
         }
     }

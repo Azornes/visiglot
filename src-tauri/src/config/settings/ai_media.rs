@@ -433,8 +433,6 @@ pub struct SpeechSettings {
     pub long_form_chunking: bool,
     #[serde(default)]
     pub external_paste_script: String,
-    #[serde(default)]
-    pub clamshell_microphone: String,
     #[serde(default = "default_true")]
     pub show_tray_icon: bool,
     #[serde(default = "default_true")]
@@ -524,7 +522,6 @@ impl Default for SpeechSettings {
             paste_delay_after_ms: 0,
             long_form_chunking: true,
             external_paste_script: String::new(),
-            clamshell_microphone: String::new(),
             show_tray_icon: true,
             dictation_overlay_enabled: true,
             dictation_overlay_position: default_overlay_position(),

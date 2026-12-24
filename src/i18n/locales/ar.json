@@ -577,7 +577,9 @@
     "dictationNoticeTranscriptionFailed": "فشل تحويل الكلام.",
     "dictationNoticePasteFailed": "تعذّر لصق النص.",
     "dictationNoticeModelLoadFailed": "تعذّر تحميل نموذج الكلام.",
-    "dictationNoticeNoModelSelected": "لم يتم تحديد نموذج كلام."
+    "dictationNoticeNoModelSelected": "لم يتم تحديد نموذج كلام.",
+    "voiceStatusDictatingLlmStart": "جارٍ الإملاء (تنقيح LLM)...",
+    "voiceStatusDictatingLlmActiveWindow": "جارٍ الإملاء مع تنقيح LLM ({{seconds}} ث)..."
   },
   "subtitles": {
     "title": "استوديو الترجمة",
@@ -2158,7 +2160,10 @@
     "audiocppPresetNarratorMale": "راوٍ ذكر",
     "audiocppPresetSoftFemale": "أنثى ناعم",
     "audiocppPresetCheerfulFemale": "أنثى مرح",
-    "audiocppPresetWhisper": "همس"
+    "audiocppPresetWhisper": "همس",
+    "hotkeyDictationLlmLabel": "الإملاء + معالجة LLM",
+    "hotkeyDictationLlmDesc": "تسجيل الصوت وفرض تنقيح النص عبر LLM حتى عندما تكون معالجة LLM معطلة للإملاء العادي.",
+    "hotkeyHandyCaptureLlmBtn": "التقاط اختصار إملاء LLM"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",
@@ -4328,7 +4333,10 @@
       "llmOllamaDesc": "ذكاء اصطناعي محلي خاص (Llama 3.2, Qwen, DeepSeek-R1)",
       "llmLmStudioLabel": "LM Studio (خادم محلي :1234)",
       "llmLmStudioDesc": "خادم محلي بتسريع GPU لأي نموذج بصيغة GGUF",
-      "llmCustomDesc": "خادم متوافق مع OpenAI مُعد يدوياً (vLLM, LocalAI, Jan, LiteLLM, proxy)"
+      "llmCustomDesc": "خادم متوافق مع OpenAI مُعد يدوياً (vLLM, LocalAI, Jan, LiteLLM, proxy)",
+      "moonshineDesc": "نماذج Moonshine ASR فائقة السرعة وخفيفة الوزن (بما في ذلك البث الإنجليزي) عبر transcribe.cpp.",
+      "funasrNanoDesc": "نماذج Fun-ASR Nano 830M متعددة اللغات (قوية في اليابانية والصينية والتايلاندية والإندونيسية والماليزية ولغات الاتحاد الأوروبي).",
+      "medasrDesc": "نموذج إنجليزي متخصص بحجم 105M للإملاء الطبي عبر transcribe.cpp."
     },
     "categories": {
       "disabled": "معطّل",
@@ -4694,7 +4702,8 @@
       "tts": "TTS",
       "asr": "ASR (STT)",
       "align": "المحاذاة",
-      "installed": "المثبتة"
+      "installed": "المثبتة",
+      "diarize": "تمييز المتحدثين والأدوار"
     },
     "searchPlaceholder": "تصفية النماذج أو المحركات...",
     "emptyTitle": "لا توجد نماذج مطابقة",
@@ -4755,8 +4764,20 @@
     "capabilities": {
       "transcribe": "ASR",
       "synthesize": "TTS",
-      "align": "محاذاة"
-    }
+      "align": "محاذاة",
+      "diarize": "تمييز المتحدثين",
+      "turn": "الأدوار"
+    },
+    "pickBestFit": "الأنسب لجهازك",
+    "hardwareAdvisorTitle": "مستشار العتاد",
+    "hardwareAdvisorFilterHint": "انقر لتصفية الدليل إلى هذا النموذج",
+    "hardwareTier": {
+      "gpu-high": "بطاقة رسوميات بذاكرة عالية",
+      "gpu-mid": "بطاقة رسوميات بذاكرة متوسطة",
+      "gpu-low": "بطاقة رسوميات أساسية",
+      "cpu": "المعالج فقط"
+    },
+    "quantSelectLabel": "التكميم"
   },
   "select": {
     "clickToChangeHint": "تغيير الخيار"
