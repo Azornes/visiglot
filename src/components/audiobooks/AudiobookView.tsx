@@ -533,7 +533,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         <div className="absolute inset-0 z-40 bg-[var(--bg)]/85 border-2 border-dashed border-[var(--accent)] flex flex-col items-center justify-center gap-2 pointer-events-none">
           <UploadCloud size={36} className="text-[var(--accent)]" />
           <div className="text-[14px] font-semibold text-[var(--fg-heading)]">
-            {t('audiobooks.dropHint', { defaultValue: 'Drop TXT, MD, EPUB, or DOCX to import' })}
+            {t('audiobooks.dropHint', { defaultValue: 'Drop TXT, MD, EPUB, DOCX, FB2, or PDF to import' })}
           </div>
         </div>
       )}
@@ -680,7 +680,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
               title={t('audiobooks.emptyTitle', { defaultValue: 'Audiobooks Studio' })}
               description={t('audiobooks.emptyDescription', {
                 defaultValue:
-                  'Import TXT, Markdown, EPUB, or DOCX books — or paste text — then edit chapters, synthesize with any Visiglot TTS engine, and export to M4B (with chapters & cover), MP3, OPUS, FLAC, or WAV.',
+                  'Import TXT, Markdown, EPUB, DOCX, FB2, or PDF books — or paste text — then edit chapters, synthesize with any Visiglot TTS engine, and export to M4B (with chapters & cover), MP3, OPUS, FLAC, WAV, or Video Book MP4.',
               })}
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
