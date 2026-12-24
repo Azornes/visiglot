@@ -326,6 +326,62 @@ impl LiveStreamBridge {
     }
 }
 
+const TURN_STATE_IDLE: u8 = 0;
+const TURN_STATE_RUNNING: u8 = 1;
+const TURN_STATE_ENDED: u8 = 2;
+const TURN_STATE_CONTINUE: u8 = 3;
+const TURN_MAX_HOLD_MS: u64 = 1800;
+const TURN_MAX_TAIL_SAMPLES: usize = SAMPLE_RATE * 8;
+const TURN_MAX_DEFERRALS: u8 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TurnPauseDecision {
+    Wait,
+    Flush,
+    ContinueSpeaking,
+}
+
+fn evaluate_turn_pause_decision(
+    turn_state: u8,
+    pause_elapsed_ms: u64,
+    deferrals: u8,
+) -> TurnPauseDecision {
+    if pause_elapsed_ms >= TURN_MAX_HOLD_MS {
+        return TurnPauseDecision::Flush;
+    }
+    match turn_state {
+        TURN_STATE_ENDED => TurnPauseDecision::Flush,
+        TURN_STATE_CONTINUE if deferrals < TURN_MAX_DEFERRALS => TurnPauseDecision::ContinueSpeaking,
+        TURN_STATE_CONTINUE => TurnPauseDecision::Flush,
+        TURN_STATE_RUNNING => TurnPauseDecision::Wait,
+        _ => TurnPauseDecision::Wait,
+    }
+}
+
+fn try_load_turn_detector(
+    app_handle: &tauri::AppHandle,
+) -> Option<Arc<Mutex<crate::speech::transcribe_ffi::TurnHandle>>> {
+    use tauri::Manager;
+    let sm = app_handle.try_state::<Arc<crate::config::SettingsManager>>()?;
+    let (runtime_dir, model_path) =
+        crate::speech::SpeechManager::resolve_runtime_gguf_for_role(&sm, "turn-detection", None).ok()?;
+    let dll_path = find_runtime_dll(runtime_dir.as_deref())?;
+    match crate::speech::transcribe_ffi::TurnHandle::load(&dll_path, &model_path, true) {
+        Ok(handle) => {
+            log::info!(
+                "[NativeAudio] Loaded turn-detection model {} (threshold={:.2})",
+                model_path.display(),
+                handle.default_threshold
+            );
+            Some(Arc::new(Mutex::new(handle)))
+        }
+        Err(err) => {
+            log::debug!("[NativeAudio] Turn-detection unavailable ({err}); using VAD-only endpointing");
+            None
+        }
+    }
+}
+
 struct CaptureSink {
     vad: Option<SmoothedVad>,
     vad_enabled: bool,
@@ -335,6 +391,10 @@ struct CaptureSink {
     mic_test_only: bool,
     in_utterance: bool,
     utterance_buf: Vec<f32>,
+    turn_detector: Option<Arc<Mutex<crate::speech::transcribe_ffi::TurnHandle>>>,
+    turn_state: Arc<std::sync::atomic::AtomicU8>,
+    turn_pause_started: Option<Instant>,
+    turn_deferrals: u8,
     app_handle: tauri::AppHandle,
     vad_backend_name: &'static str,
     last_level_emit: Instant,
@@ -350,6 +410,7 @@ struct CaptureSinkConfig {
     vad_backend_name: &'static str,
     continuous_mode: bool,
     mic_test_only: bool,
+    turn_detector: Option<Arc<Mutex<crate::speech::transcribe_ffi::TurnHandle>>>,
     app_handle: tauri::AppHandle,
     stream_tx: Option<mpsc::SyncSender<Vec<f32>>>,
     first_sample_tx: Option<mpsc::SyncSender<()>>,
@@ -366,6 +427,10 @@ impl CaptureSink {
             mic_test_only: cfg.mic_test_only,
             in_utterance: false,
             utterance_buf: Vec::new(),
+            turn_detector: cfg.turn_detector,
+            turn_state: Arc::new(std::sync::atomic::AtomicU8::new(TURN_STATE_IDLE)),
+            turn_pause_started: None,
+            turn_deferrals: 0,
             app_handle: cfg.app_handle,
             vad_backend_name: cfg.vad_backend_name,
             last_level_emit: Instant::now() - Duration::from_secs(1),
@@ -376,16 +441,27 @@ impl CaptureSink {
         }
     }
 
-    fn flush_continuous_utterance(&mut self) {
+    fn reset_turn_tracking(&mut self) {
+        self.turn_pause_started = None;
+        self.turn_deferrals = 0;
+        self.turn_state.store(TURN_STATE_IDLE, Ordering::Release);
+    }
+
+    fn flush_continuous_utterance(&mut self, used_turn_model: bool) {
         let pcm = std::mem::take(&mut self.utterance_buf);
         self.in_utterance = false;
+        self.reset_turn_tracking();
         // Ignore ultra-short clicks/pops under 240 ms
         if pcm.len() < (SAMPLE_RATE * 240 / 1000) {
             return;
         }
         let duration_ms = ((pcm.len() as u64) * 1000) / SAMPLE_RATE as u64;
         let sample_count = pcm.len();
-        let backend = self.vad_backend_name.to_string();
+        let backend = if used_turn_model {
+            format!("{}+turn", self.vad_backend_name)
+        } else {
+            self.vad_backend_name.to_string()
+        };
         let app = self.app_handle.clone();
         std::thread::spawn(move || match encode_16khz_mono_wav(&pcm) {
             Ok(wav) => {
@@ -421,7 +497,9 @@ impl Sink for CaptureSink {
 
         let mut is_speech = !self.vad_enabled;
         let mut flush_utterance = false;
+        let mut flushed_with_turn = false;
         let mut reset_vad = false;
+        let mut reset_turn = false;
 
         if let Some(vad) = self.vad.as_mut() {
             if self.vad_enabled {
@@ -429,6 +507,7 @@ impl Sink for CaptureSink {
                     Ok(VadFrame::Speech(frames)) => {
                         is_speech = true;
                         if self.continuous_mode {
+                            reset_turn = true;
                             self.in_utterance = true;
                             self.utterance_buf.extend_from_slice(frames);
                             if self.utterance_buf.len() >= SAMPLE_RATE * 60 {
@@ -445,7 +524,59 @@ impl Sink for CaptureSink {
                     Ok(VadFrame::Noise) => {
                         is_speech = false;
                         if self.continuous_mode && self.in_utterance {
-                            flush_utterance = true;
+                            if let Some(turn_handle) = self.turn_detector.as_ref().cloned()
+                                && self.utterance_buf.len() >= (SAMPLE_RATE * 320 / 1000)
+                                && self.utterance_buf.len() < SAMPLE_RATE * 55
+                            {
+                                let pause_started = *self
+                                    .turn_pause_started
+                                    .get_or_insert_with(Instant::now);
+                                let state_code = self.turn_state.load(Ordering::Acquire);
+                                if state_code == TURN_STATE_IDLE {
+                                    self.turn_state.store(TURN_STATE_RUNNING, Ordering::Release);
+                                    let tail_start = self
+                                        .utterance_buf
+                                        .len()
+                                        .saturating_sub(TURN_MAX_TAIL_SAMPLES);
+                                    let tail = self.utterance_buf[tail_start..].to_vec();
+                                    self.utterance_buf.extend_from_slice(valid);
+                                    let state_flag = Arc::clone(&self.turn_state);
+                                    std::thread::spawn(move || {
+                                        let next = match turn_handle
+                                            .lock()
+                                            .ok()
+                                            .map(|guard| guard.score(&tail, None))
+                                        {
+                                            Some(Ok(res)) if res.ended => TURN_STATE_ENDED,
+                                            Some(Ok(_)) => TURN_STATE_CONTINUE,
+                                            _ => TURN_STATE_ENDED,
+                                        };
+                                        state_flag.store(next, Ordering::Release);
+                                    });
+                                } else {
+                                    let elapsed_ms = pause_started.elapsed().as_millis() as u64;
+                                    match evaluate_turn_pause_decision(
+                                        state_code,
+                                        elapsed_ms,
+                                        self.turn_deferrals,
+                                    ) {
+                                        TurnPauseDecision::Flush => {
+                                            flush_utterance = true;
+                                            flushed_with_turn = true;
+                                        }
+                                        TurnPauseDecision::ContinueSpeaking => {
+                                            self.turn_deferrals = self.turn_deferrals.saturating_add(1);
+                                            self.turn_state.store(TURN_STATE_IDLE, Ordering::Release);
+                                            self.utterance_buf.extend_from_slice(valid);
+                                        }
+                                        TurnPauseDecision::Wait => {
+                                            self.utterance_buf.extend_from_slice(valid);
+                                        }
+                                    }
+                                }
+                            } else {
+                                flush_utterance = true;
+                            }
                         }
                     }
                     Err(_) => {
@@ -471,8 +602,11 @@ impl Sink for CaptureSink {
             }
         }
 
+        if reset_turn {
+            self.reset_turn_tracking();
+        }
         if flush_utterance {
-            self.flush_continuous_utterance();
+            self.flush_continuous_utterance(flushed_with_turn);
         }
         if reset_vad && let Some(vad) = self.vad.as_mut() {
             vad.reset();
@@ -1132,6 +1266,11 @@ impl NativeAudioManager {
             None => self.open_recorder_with_cache(&device_pref, mic_channel, frames_per_chunk)?,
         };
 
+        let turn_detector = if continuous_mode {
+            try_load_turn_detector(app_handle)
+        } else {
+            None
+        };
         let (ready_tx, ready_rx) = mpsc::sync_channel::<()>(1);
         let sink = CaptureSink::new(CaptureSinkConfig {
             vad: Some(vad),
@@ -1139,6 +1278,7 @@ impl NativeAudioManager {
             vad_backend_name: vad_backend,
             continuous_mode,
             mic_test_only,
+            turn_detector: turn_detector.clone(),
             app_handle: app_handle.clone(),
             stream_tx,
             first_sample_tx: Some(ready_tx),
@@ -1161,6 +1301,7 @@ impl NativeAudioManager {
                             vad_backend_name: vad_backend,
                             continuous_mode,
                             mic_test_only,
+                            turn_detector,
                             app_handle: app_handle.clone(),
                             stream_tx: None,
                             first_sample_tx: Some(retry_tx),
@@ -1284,7 +1425,7 @@ impl NativeAudioManager {
 
         let mut sink = stopped.sink;
         if capture.kind == CaptureSessionKind::ContinuousVad && sink.in_utterance && encode_wav {
-            sink.flush_continuous_utterance();
+            sink.flush_continuous_utterance(false);
         }
         let samples = std::mem::take(&mut sink.samples);
         let input_silent = sink.had_any_chunk && !sink.heard_sound;
@@ -1391,5 +1532,29 @@ mod tests {
         settings.vad_backend = "silero".to_string();
         let (_vad_fallback, label_fallback) = build_smoothed_vad(&settings, 250, true);
         assert_eq!(label_fallback, "earshot");
+    }
+
+    #[test]
+    fn turn_pause_decision_respects_end_continue_and_max_hold() {
+        assert_eq!(
+            evaluate_turn_pause_decision(TURN_STATE_RUNNING, 120, 0),
+            TurnPauseDecision::Wait
+        );
+        assert_eq!(
+            evaluate_turn_pause_decision(TURN_STATE_ENDED, 120, 0),
+            TurnPauseDecision::Flush
+        );
+        assert_eq!(
+            evaluate_turn_pause_decision(TURN_STATE_CONTINUE, 200, 0),
+            TurnPauseDecision::ContinueSpeaking
+        );
+        assert_eq!(
+            evaluate_turn_pause_decision(TURN_STATE_CONTINUE, 200, TURN_MAX_DEFERRALS),
+            TurnPauseDecision::Flush
+        );
+        assert_eq!(
+            evaluate_turn_pause_decision(TURN_STATE_RUNNING, TURN_MAX_HOLD_MS, 0),
+            TurnPauseDecision::Flush
+        );
     }
 }

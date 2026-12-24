@@ -13,6 +13,7 @@ import {
   Square,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
@@ -33,7 +34,16 @@ import type {
   NativePluginInfo,
   SpeechRecordingEntry,
   SpeechTranscriptionJob,
+  SpeakerSegment,
 } from '../../types';
+
+function formatSegmentTime(ms: number): string {
+  const clamped = Math.max(0, ms);
+  const mins = Math.floor(clamped / 60_000);
+  const secs = Math.floor((clamped % 60_000) / 1000);
+  const tenths = Math.floor((clamped % 1000) / 100);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
 
 export interface SpeechRecordingsModalProps {
   open: boolean;
@@ -70,6 +80,8 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   const [audioDataUrls, setAudioDataUrls] = useState<Record<string, string>>({});
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
   const [retranscribingId, setRetranscribingId] = useState<string | null>(null);
+  const [diarizingId, setDiarizingId] = useState<string | null>(null);
+  const [diarizeResults, setDiarizeResults] = useState<Record<string, SpeakerSegment[]>>({});
   const [jobs, setJobs] = useState<SpeechTranscriptionJob[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedProviderOverride, setSelectedProviderOverride] = useState<string | null>(null);
@@ -307,6 +319,43 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
       }
     }
   };
+
+  const handleDiarize = async (entry: SpeechRecordingEntry) => {
+    if (diarizeResults[entry.id]) {
+      setDiarizeResults((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
+      return;
+    }
+    setDiarizingId(entry.id);
+    try {
+      const segments = await api.diarizeSpeechRecording(entry.id);
+      setDiarizeResults((prev) => ({ ...prev, [entry.id]: segments }));
+      onShowToast?.(
+        segments.length > 0
+          ? t('ocr.recordingsModal.diarizeSuccess', { count: segments.length })
+          : t('ocr.recordingsModal.diarizeEmpty'),
+        segments.length > 0 ? 'success' : 'info'
+      );
+    } catch (err) {
+      onShowToast?.(
+        t('ocr.recordingsModal.diarizeFailed', { error: String(err) }),
+        'error'
+      );
+    } finally {
+      setDiarizingId(null);
+    }
+  };
+
+  const formatDiarizeTranscript = (segments: SpeakerSegment[]) =>
+    segments
+      .map(
+        (seg) =>
+          `[${t('ocr.recordingsModal.diarizeSpeakerLabel', { id: seg.speaker_id })}] ${formatSegmentTime(seg.t0_ms)} – ${formatSegmentTime(seg.t1_ms)}`
+      )
+      .join('\n');
 
   const speechLanguage = settings.speech?.language || 'auto';
 
@@ -600,6 +649,8 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
                 const isPlaying = activeAudioId === entry.id && Boolean(audioDataUrls[entry.id]);
                 const isLoadingAudio = loadingAudioId === entry.id;
                 const isRetranscribing = retranscribingId === entry.id;
+                const isDiarizing = diarizingId === entry.id;
+                const entryDiarize = diarizeResults[entry.id];
                 return (
                   <div
                     key={entry.id}
@@ -674,6 +725,32 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
                           </button>
                         )}
 
+                        {(entry.wav_filename || entry.source_file) && (
+                          <button
+                            type="button"
+                            data-testid="speech-recording-diarize-btn"
+                            onClick={() => void handleDiarize(entry)}
+                            disabled={isDiarizing}
+                            className={`px-2 py-1 rounded border bg-[var(--bg)] hover:bg-[var(--panel-hover)] flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                              entryDiarize
+                                ? 'border-[var(--accent)] text-[var(--accent)]'
+                                : 'border-[var(--border)] text-[var(--fg)]'
+                            }`}
+                            title={t('ocr.recordingsModal.diarizeTooltip')}
+                          >
+                            {isDiarizing ? (
+                              <Loader2 size={11} className="animate-spin text-[var(--accent)]" />
+                            ) : (
+                              <Users size={11} className="text-[var(--accent)]" />
+                            )}
+                            <span>
+                              {isDiarizing
+                                ? t('ocr.recordingsModal.diarizeRunning')
+                                : t('ocr.recordingsModal.diarizeBtn')}
+                            </span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => void copy(entry.text, entry.id)}
@@ -737,6 +814,70 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
                         src={audioDataUrls[entry.id]}
                         className="w-full h-8"
                       />
+                    )}
+
+                    {entryDiarize && (
+                      <div
+                        data-testid="speech-recording-diarize-results"
+                        className="rounded border border-[var(--border)] bg-[var(--control-bg)] p-2 flex flex-col gap-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--fg-dim)]">
+                          <span className="inline-flex items-center gap-1 font-medium text-[var(--fg-heading)]">
+                            <Users size={11} className="text-[var(--accent)]" />
+                            {t('ocr.recordingsModal.diarizeBtn')}
+                          </span>
+                          {entryDiarize.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copy(formatDiarizeTranscript(entryDiarize), `diar-${entry.id}`)
+                              }
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer"
+                            >
+                              {isCopied(`diar-${entry.id}`) ? (
+                                <Check size={10} className="text-[var(--c-working)]" />
+                              ) : (
+                                <Copy size={10} />
+                              )}
+                              <span>{t('ocr.recordingsModal.diarizeCopyBtn')}</span>
+                            </button>
+                          )}
+                        </div>
+                        {entryDiarize.length === 0 ? (
+                          <div className="text-[11px] text-[var(--fg-dim)]">
+                            {t('ocr.recordingsModal.diarizeEmpty')}
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-1">
+                            {entryDiarize.map((seg, idx) => (
+                              <div
+                                key={`${seg.speaker_id}-${seg.t0_ms}-${idx}`}
+                                className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums"
+                              >
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-medium border border-[var(--border)] ${
+                                    seg.speaker_id % 2 === 1
+                                      ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                                      : 'bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                                  }`}
+                                >
+                                  {t('ocr.recordingsModal.diarizeSpeakerLabel', {
+                                    id: seg.speaker_id,
+                                  })}
+                                </span>
+                                <span className="text-[var(--fg)] font-mono">
+                                  {formatSegmentTime(seg.t0_ms)} – {formatSegmentTime(seg.t1_ms)}
+                                </span>
+                                {typeof seg.confidence === 'number' && Number.isFinite(seg.confidence) && (
+                                  <span className="text-[var(--fg-dim)]">
+                                    {Math.round(seg.confidence * 100)}%
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 );

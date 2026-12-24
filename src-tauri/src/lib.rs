@@ -860,6 +860,7 @@ pub fn run() {
             commands::capture_hotkey_with_handy_keys,
             commands::play_native_sound_cue,
             commands::diarize_audio_file,
+            commands::diarize_speech_recording,
             commands::detect_speech_turn,
             commands::check_app_update,
             commands::install_app_update,
