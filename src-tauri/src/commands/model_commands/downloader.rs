@@ -245,6 +245,7 @@ pub(super) struct ArchiveDownloadSpec<'a> {
     pub progress_label: &'a str,
     pub user_agent: Option<&'a str>,
     pub magic_prefix: Option<(&'a [u8], &'a str)>,
+    pub expected_sha256: Option<&'a str>,
 }
 
 pub(super) async fn download_and_extract_archive(
@@ -274,6 +275,15 @@ pub(super) async fn download_and_extract_archive(
         engine: spec.engine,
         model_id: spec.model_id,
     };
+
+    if let Some(expected_sha) = spec.expected_sha256 {
+        emit_progress(&meta, spec.progress_label, 0, 0, 99.5, "verifying", None);
+        if let Err(e) = super::integrity::verify_file_sha256(spec.archive_path, Some(expected_sha)) {
+            let _ = std::fs::remove_file(spec.archive_path);
+            return Err(e);
+        }
+    }
+
     emit_progress(&meta, spec.progress_label, 0, 0, 100.0, "extracting", None);
 
     let extract_res = extract_zip_native(spec.archive_path, spec.extract_dir);
@@ -338,6 +348,7 @@ pub(super) async fn download_cactus_dll(
             progress_label: "libcactus.dll",
             user_agent: None,
             magic_prefix: None,
+            expected_sha256: None,
         },
         app_handle,
     )

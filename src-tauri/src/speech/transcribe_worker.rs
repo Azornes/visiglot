@@ -18,8 +18,8 @@ use crate::speech::language_detection::{
 };
 use crate::speech::post_process::echoes_vocabulary;
 use crate::speech::transcribe_ffi::{
-    find_runtime_dll, is_windows_x64_emulated_on_arm64, list_transcribe_devices,
-    unload_silero_vad_cache, TranscribeDeviceInfo,
+    find_runtime_dll, is_windows_x64_emulated_on_arm64, unload_silero_vad_cache,
+    TranscribeDeviceInfo,
 };
 use crate::speech::vad::SAMPLE_RATE;
 
@@ -43,6 +43,7 @@ pub const WORKER_FLAG: &str = "--transcribe-worker";
 pub const CPU_ONLY_FLAG: &str = "--transcribe-cpu-only";
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(180);
+const DEVICE_PROBE_TIMEOUT: Duration = Duration::from_secs(25);
 const STDERR_TAIL_LINES: usize = 64;
 
 #[derive(Debug, Clone, Copy)]
@@ -522,6 +523,16 @@ impl TranscribeSupervisor {
         ))
     }
 
+    pub fn loaded_model_languages(&self) -> Vec<String> {
+        let Ok(guard) = self.worker.lock() else {
+            return Vec::new();
+        };
+        guard
+            .as_ref()
+            .map(|w| w.languages.clone())
+            .unwrap_or_default()
+    }
+
     pub fn active_worker_pid(&self) -> Option<u32> {
         let active = self.active_pid.load(Ordering::Acquire);
         if active != 0 {
@@ -634,6 +645,9 @@ impl TranscribeSupervisor {
         Ok(guard.as_mut().unwrap())
     }
 
+    /// Probes available compute devices inside a short-lived, model-less worker
+    /// subprocess so a hung or crashing GPU/Vulkan driver cannot stall or crash
+    /// the main Visiglot process or block queued dictation.
     pub fn list_devices(
         &self,
         runtime_dir: Option<&Path>,
@@ -643,7 +657,7 @@ impl TranscribeSupervisor {
             "Brak biblioteki runtime transcribe.dll — pobierz ją w Ustawieniach mowy.".to_string()
         })?;
         let force_cpu = self.resolve_force_cpu(cpu_only);
-        list_transcribe_devices(&dll_path, force_cpu)
+        run_isolated_device_probe(&dll_path, force_cpu, DEVICE_PROBE_TIMEOUT)
     }
 
     pub fn model_capabilities_with_device(
@@ -1178,6 +1192,136 @@ impl TranscribeSupervisor {
             }
             Err((err, _)) => Err(err.into_message()),
         }
+    }
+}
+
+fn run_isolated_device_probe(
+    dll_path: &Path,
+    force_cpu: bool,
+    timeout: Duration,
+) -> Result<Vec<TranscribeDeviceInfo>, String> {
+    struct ProbeGuard(Child);
+    impl Drop for ProbeGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("Nie można odczytać ścieżki aplikacji: {e}"))?;
+    let mut cmd = crate::runtime_utils::background_path_command(&exe);
+    cmd.arg(WORKER_FLAG);
+    if force_cpu {
+        cmd.arg(CPU_ONLY_FLAG);
+    }
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Nie udało się uruchomić workera sondowania urządzeń ASR: {e}"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Brak stdin workera sondowania urządzeń ASR".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Brak stdout workera sondowania urządzeń ASR".to_string())?;
+    let stderr = child.stderr.take();
+    let _guard = ProbeGuard(child);
+
+    let (resp_tx, resp_rx) = mpsc::channel::<Result<String, String>>();
+    let _ = std::thread::Builder::new()
+        .name("transcribe-probe-stdout".into())
+        .spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) => {}
+                Ok(_) => {
+                    let _ = resp_tx.send(Ok(line));
+                }
+                Err(e) => {
+                    let _ = resp_tx.send(Err(format!("Błąd odczytu stdout sondy ASR: {e}")));
+                }
+            }
+        });
+
+    let stderr_tail = Arc::new(Mutex::new(VecDeque::<String>::with_capacity(16)));
+    if let Some(stderr_pipe) = stderr {
+        let tail_ref = Arc::clone(&stderr_tail);
+        let _ = std::thread::Builder::new()
+            .name("transcribe-probe-stderr".into())
+            .spawn(move || {
+                let reader = BufReader::new(stderr_pipe);
+                for line in reader.lines().map_while(Result::ok) {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    if let Ok(mut guard) = tail_ref.lock() {
+                        if guard.len() >= 16 {
+                            guard.pop_front();
+                        }
+                        guard.push_back(trimmed.to_string());
+                    }
+                }
+            });
+    }
+
+    let stderr_note = || -> String {
+        let Ok(guard) = stderr_tail.lock() else {
+            return String::new();
+        };
+        if guard.is_empty() {
+            String::new()
+        } else {
+            let lines: Vec<&str> = guard.iter().rev().take(4).rev().map(String::as_str).collect();
+            format!(" [stderr: {}]", lines.join(" | "))
+        }
+    };
+
+    write_json_line(
+        &mut stdin,
+        &WorkerReq::ListDevices {
+            dll_path: dll_path.to_string_lossy().to_string(),
+            force_cpu,
+        },
+    )
+    .map_err(|e| format!("{e}{}", stderr_note()))?;
+    drop(stdin);
+
+    let line = match resp_rx.recv_timeout(timeout) {
+        Ok(Ok(l)) => l,
+        Ok(Err(e)) => return Err(format!("{e}{}", stderr_note())),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            return Err(format!(
+                "Sondowanie urządzeń ASR przekroczyło limit czasu ({:.1}s){}",
+                timeout.as_secs_f64(),
+                stderr_note()
+            ));
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            return Err(format!(
+                "Worker sondowania urządzeń ASR niespodziewanie zakończył działanie{}",
+                stderr_note()
+            ));
+        }
+    };
+
+    let resp: WorkerResp = serde_json::from_str(line.trim()).map_err(|e| {
+        format!(
+            "Błąd parsowania odpowiedzi sondowania urządzeń ASR: {e}{}",
+            stderr_note()
+        )
+    })?;
+    match resp {
+        WorkerResp::Devices { devices } => Ok(devices),
+        WorkerResp::Error { message } => Err(message),
+        _ => Err("Nieoczekiwana odpowiedź sondowania urządzeń ASR".to_string()),
     }
 }
 

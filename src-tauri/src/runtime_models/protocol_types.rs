@@ -152,7 +152,7 @@ impl AsrBackend {
             Self::Whisper => "base",
             Self::Qwen3Asr => "Qwen/Qwen3-ASR-0.6B",
             Self::CrisperWhisper => "crisperwhisper",
-            Self::CohereTranscribe => "cohere-transcribe-03-2026",
+            Self::CohereTranscribe => "cohere-transcribe-2.0",
             Self::Parakeet => "parakeet-ultra",
             Self::Canary => "canary-1b-v2",
             Self::NemotronAsr => "nemotron-3.5-asr-streaming-0.6b",

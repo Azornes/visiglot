@@ -10,6 +10,7 @@ pub mod recordings_history;
 pub mod trait_def;
 pub mod transcribe_ffi;
 pub mod transcribe_worker;
+pub mod transcription_hook;
 pub mod vad;
 
 use std::path::{Path, PathBuf};
@@ -74,8 +75,25 @@ pub fn apply_speech_post_processing_with_prompted(
     speech: &SpeechSettings,
     custom_words_already_prompted: bool,
 ) -> String {
+    apply_speech_post_processing_with_languages(
+        text,
+        lang,
+        speech,
+        custom_words_already_prompted,
+        &[],
+    )
+}
+
+pub fn apply_speech_post_processing_with_languages(
+    text: &str,
+    lang: &str,
+    speech: &SpeechSettings,
+    custom_words_already_prompted: bool,
+    model_languages: &[String],
+) -> String {
     let opts = PostProcessOptions {
         lang,
+        model_languages,
         custom_words: &speech.custom_words,
         word_correction_threshold: speech.word_correction_threshold as f64,
         custom_words_already_prompted,
@@ -286,16 +304,31 @@ impl SpeechManager {
             .map(|s| s.to_string())
             .unwrap_or_else(|| speech_settings.active_provider.clone());
 
-        let raw_text = if let Some(asr_backend) = Self::runtime_asr_backend(&provider_name) {
-            self.transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
-                .await?
-        } else {
-            let provider = self.get_provider(&provider_name)?;
-            let raw = provider.transcribe(audio_bytes, format, lang).await?;
-            unwrap_json_transcript_if_needed(&raw)
-        };
+        let (raw_text, model_languages) =
+            if let Some(asr_backend) = Self::runtime_asr_backend(&provider_name) {
+                let text = self
+                    .transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
+                    .await?;
+                let langs = if asr_backend.is_transcribe_cpp() {
+                    get_transcribe_supervisor().loaded_model_languages()
+                } else {
+                    Vec::new()
+                };
+                (text, langs)
+            } else {
+                let provider = self.get_provider(&provider_name)?;
+                let raw = provider.transcribe(audio_bytes, format, lang).await?;
+                (unwrap_json_transcript_if_needed(&raw), Vec::new())
+            };
 
-        Ok(Self::finalize_transcript(&self.settings, &raw_text, lang, false).await)
+        Ok(Self::finalize_transcript_with_languages(
+            &self.settings,
+            &raw_text,
+            lang,
+            false,
+            &model_languages,
+        )
+        .await)
     }
 
     pub async fn finalize_transcript(
@@ -304,20 +337,39 @@ impl SpeechManager {
         lang: &str,
         vocabulary_prompted: bool,
     ) -> String {
+        Self::finalize_transcript_with_languages(
+            settings_manager,
+            raw_text,
+            lang,
+            vocabulary_prompted,
+            &[],
+        )
+        .await
+    }
+
+    pub async fn finalize_transcript_with_languages(
+        settings_manager: &SettingsManager,
+        raw_text: &str,
+        lang: &str,
+        vocabulary_prompted: bool,
+        model_languages: &[String],
+    ) -> String {
         let all_settings = settings_manager.get();
         let speech = &all_settings.speech;
-        let cleaned = apply_speech_post_processing_with_prompted(
+        let cleaned = apply_speech_post_processing_with_languages(
             raw_text,
             lang,
             speech,
             vocabulary_prompted,
+            model_languages,
         );
-        if speech.llm_post_process_enabled && !cleaned.is_empty() {
+        let processed = if speech.llm_post_process_enabled && !cleaned.is_empty() {
             run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
                 .await
         } else {
             cleaned
-        }
+        };
+        transcription_hook::apply(&settings_manager.app_data_dir(), processed).await
     }
 
     pub fn resolve_transcribe_runtime_dir(settings_manager: &SettingsManager) -> Option<PathBuf> {
@@ -356,7 +408,11 @@ impl SpeechManager {
                     fallback_refs.extend(["base", "small", "medium", "large-v3-turbo", "large-v3", "large-v2", "tiny", "base.en", "small.en", "medium.en", "tiny.en"]);
                 }
             }
-            AsrBackend::CohereTranscribe => fallback_refs.push("cohere-transcribe-03-2026"),
+            AsrBackend::CohereTranscribe => fallback_refs.extend([
+                "cohere-transcribe-2.0",
+                "cohere-transcribe-2.0-nano",
+                "cohere-transcribe-03-2026",
+            ]),
             AsrBackend::Parakeet => {
                 if norm.contains("tdt") || norm.contains("0.6b") {
                     fallback_refs.extend(["parakeet-tdt-0.6b-v3", "parakeet-ultra"]);

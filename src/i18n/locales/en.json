@@ -558,7 +558,16 @@
     "dictationOverlayArming": "Preparing mic...",
     "dictationOverlayRecording": "Listening...",
     "dictationOverlayTranscribing": "Transcribing...",
-    "dictationOverlayCancelBtn": "Cancel dictation"
+    "dictationOverlayCancelBtn": "Cancel dictation",
+    "dictationNoticePasteBlockedElevated": "Target window runs as Administrator (paste blocked by UIPI).",
+    "dictationNoticeMicrophoneSilent": "Microphone recorded digital silence.",
+    "dictationNoticeNoMicrophone": "No microphone available.",
+    "dictationNoticeMicPermissionDenied": "Microphone permission denied.",
+    "dictationNoticeRecordingFailed": "Recording failed.",
+    "dictationNoticeTranscriptionFailed": "Transcription failed.",
+    "dictationNoticePasteFailed": "Failed to paste text.",
+    "dictationNoticeModelLoadFailed": "Failed to load speech model.",
+    "dictationNoticeNoModelSelected": "No speech model selected."
   },
   "subtitles": {
     "title": "Subtitle Studio",
