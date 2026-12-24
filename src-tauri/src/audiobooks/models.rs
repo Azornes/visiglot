@@ -169,8 +169,65 @@ pub struct AudiobookProject {
     pub remote_concurrency: u32,
     #[serde(default)]
     pub default_voice_profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export_prefs: Option<AudiobookExportPrefs>,
     #[serde(default)]
     pub chapters: Vec<AudiobookChapter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookExportPrefs {
+    #[serde(default = "default_export_format")]
+    pub format: String,
+    #[serde(default)]
+    pub bitrate_kbps: Option<u32>,
+    #[serde(default)]
+    pub sample_rate: Option<u32>,
+    #[serde(default = "default_true")]
+    pub mono: bool,
+    #[serde(default = "default_true")]
+    pub normalize_loudness: bool,
+    #[serde(default = "default_target_lufs")]
+    pub target_lufs: f32,
+    #[serde(default = "default_true")]
+    pub include_chapters: bool,
+    #[serde(default = "default_true")]
+    pub include_cover: bool,
+    #[serde(default)]
+    pub background_music_path: Option<String>,
+    #[serde(default = "default_music_volume")]
+    pub music_volume: f32,
+    #[serde(default = "default_music_duck_pct")]
+    pub music_duck_pct: f32,
+    #[serde(default)]
+    pub sfx_cues: Vec<AudiobookSfxCue>,
+}
+
+fn default_export_format() -> String {
+    "m4b".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookGenerateAssetRequest {
+    pub project_id: String,
+    pub kind: String,
+    pub prompt: String,
+    #[serde(default = "default_asset_duration")]
+    pub duration_seconds: f32,
+}
+
+fn default_asset_duration() -> f32 {
+    5.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookGenerateAssetResult {
+    pub path: String,
+    pub duration_seconds: f32,
+    pub model_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

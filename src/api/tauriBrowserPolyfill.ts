@@ -1540,6 +1540,15 @@ export function installTauriBrowserPolyfill(): void {
           return '';
         case 'cleanup_audiobook_cache':
           return { deletedCount: 0, freedBytes: 0, remainingCount: 0 };
+        case 'generate_audiobook_audio_asset': {
+          const req = (args.request as Record<string, unknown> | undefined) ?? args;
+          const kind = String(req.kind || 'sfx') === 'music' ? 'bgm' : 'sfx';
+          return {
+            path: `audiobooks/audio_cache/preview/${kind}_${Date.now()}.wav`,
+            durationSeconds: Number(req.durationSeconds || 5),
+            modelId: kind === 'bgm' ? 'stable-audio-3-small-music' : 'stable-audio-3-small-sfx',
+          };
+        }
         case 'preview_audiobook_speech_text': {
           const raw = String(args.text || '').trim();
           return raw.replace(/\s+/g, ' ');

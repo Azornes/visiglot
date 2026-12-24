@@ -522,7 +522,7 @@ impl SpeechManager {
 
         let try_audiocpp = matches!(
             request.asr_backend,
-            AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper
+            AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper | AsrBackend::MossTranscribeDiarize
         );
 
         if try_audiocpp {
@@ -558,6 +558,12 @@ impl SpeechManager {
             if request.asr_backend == AsrBackend::CrisperWhisper {
                 return Err(
                     "CrisperWhisper wymaga zainstalowanego runtime audio.cpp oraz lokalnego modelu CrisperWhisper."
+                        .to_string(),
+                );
+            }
+            if request.asr_backend == AsrBackend::MossTranscribeDiarize {
+                return Err(
+                    "MOSS Transcribe-Diarize wymaga zainstalowanego runtime audio.cpp oraz lokalnego modelu MOSS-Transcribe-Diarize-GGUF."
                         .to_string(),
                 );
             }

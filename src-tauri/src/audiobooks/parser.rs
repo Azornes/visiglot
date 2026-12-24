@@ -220,6 +220,7 @@ fn build_project_from_parsed(
         trim_audio_silence: false,
         remote_concurrency: 1,
         default_voice_profile_id: None,
+        export_prefs: None,
         chapters,
     }
 }
@@ -1304,7 +1305,155 @@ fn decode_pdf_text_bytes(raw: &[u8]) -> String {
     decoded.into_owned()
 }
 
-fn extract_text_from_pdf_stream(stream: &[u8]) -> String {
+fn decode_pdf_hex_to_utf16(hex_str: &str) -> String {
+    let nibbles: Vec<u8> = hex_str.bytes().filter_map(from_hex).collect();
+    if nibbles.is_empty() {
+        return String::new();
+    }
+    let mut raw = Vec::with_capacity(nibbles.len().div_ceil(2));
+    for chunk in nibbles.chunks(2) {
+        let hi = chunk[0];
+        let lo = chunk.get(1).copied().unwrap_or(0);
+        raw.push((hi << 4) | lo);
+    }
+    if raw.len() % 2 == 0 {
+        let units: Vec<u16> = raw
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        decode_pdf_text_bytes(&raw)
+    }
+}
+
+fn parse_hex_u32(hex_str: &str) -> Option<(u32, usize)> {
+    let clean: Vec<u8> = hex_str.bytes().filter(|b| b.is_ascii_hexdigit()).collect();
+    if clean.is_empty() || clean.len() > 8 {
+        return None;
+    }
+    let s = std::str::from_utf8(&clean).ok()?;
+    let val = u32::from_str_radix(s, 16).ok()?;
+    Some((val, clean.len().div_ceil(2)))
+}
+
+fn parse_tounicode_cmap(stream_bytes: &[u8], out_map: &mut HashMap<(usize, u32), String>) {
+    let Ok(text) = std::str::from_utf8(stream_bytes) else {
+        return;
+    };
+    if !text.contains("beginbfchar") && !text.contains("beginbfrange") {
+        return;
+    }
+    static RE_BFCHAR_BLOCK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?s)beginbfchar(.*?)endbfchar").expect("bfchar block"));
+    static RE_BFCHAR_PAIR: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>").expect("bfchar pair"));
+    static RE_BFRANGE_BLOCK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?s)beginbfrange(.*?)endbfrange").expect("bfrange block"));
+    static RE_BFRANGE_LINE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?s)<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(?:<([0-9A-Fa-f\s]+)>|\[(.*?)\])")
+            .expect("bfrange line")
+    });
+    static RE_HEX_TOKEN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"<([0-9A-Fa-f\s]+)>").expect("hex token"));
+
+    for block in RE_BFCHAR_BLOCK.captures_iter(text) {
+        for pair in RE_BFCHAR_PAIR.captures_iter(&block[1]) {
+            if let Some((code, byte_len)) = parse_hex_u32(&pair[1]) {
+                let mapped = decode_pdf_hex_to_utf16(&pair[2]);
+                if !mapped.is_empty() {
+                    out_map.insert((byte_len, code), mapped);
+                }
+            }
+        }
+    }
+
+    for block in RE_BFRANGE_BLOCK.captures_iter(text) {
+        for line in RE_BFRANGE_LINE.captures_iter(&block[1]) {
+            let (Some((start, byte_len)), Some((end, _))) =
+                (parse_hex_u32(&line[1]), parse_hex_u32(&line[2]))
+            else {
+                continue;
+            };
+            if end < start || end - start > 4096 {
+                continue;
+            }
+            if let Some(dst_start_match) = line.get(3) {
+                let dst_hex: Vec<u8> = dst_start_match
+                    .as_str()
+                    .bytes()
+                    .filter(|b| b.is_ascii_hexdigit())
+                    .collect();
+                if dst_hex.len() == 4
+                    && let Ok(dst_str) = std::str::from_utf8(&dst_hex)
+                    && let Ok(dst_base) = u32::from_str_radix(dst_str, 16)
+                {
+                    for offset in 0..=(end - start) {
+                        if let Some(ch) = char::from_u32(dst_base + offset) {
+                            out_map.insert((byte_len, start + offset), ch.to_string());
+                        }
+                    }
+                }
+            } else if let Some(arr_match) = line.get(4) {
+                for (offset, tok) in RE_HEX_TOKEN.captures_iter(arr_match.as_str()).enumerate() {
+                    let idx = offset as u32;
+                    if start + idx > end {
+                        break;
+                    }
+                    let mapped = decode_pdf_hex_to_utf16(&tok[1]);
+                    if !mapped.is_empty() {
+                        out_map.insert((byte_len, start + idx), mapped);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn decode_pdf_text_with_cmap(raw: &[u8], cmap: &HashMap<(usize, u32), String>) -> String {
+    if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
+        return decode_pdf_text_bytes(raw);
+    }
+    if cmap.is_empty() {
+        return decode_pdf_text_bytes(raw);
+    }
+    let has_two_byte = cmap.keys().any(|(len, _)| *len == 2);
+    let has_one_byte = cmap.keys().any(|(len, _)| *len == 1);
+    let mut out = String::new();
+    let mut i = 0usize;
+    let mut matched_any = false;
+
+    while i < raw.len() {
+        if has_two_byte && i + 1 < raw.len() {
+            let code = u16::from_be_bytes([raw[i], raw[i + 1]]) as u32;
+            if let Some(mapped) = cmap.get(&(2, code)) {
+                out.push_str(mapped);
+                matched_any = true;
+                i += 2;
+                continue;
+            }
+        }
+        if has_one_byte
+            && let Some(mapped) = cmap.get(&(1, raw[i] as u32))
+        {
+            out.push_str(mapped);
+            matched_any = true;
+            i += 1;
+            continue;
+        }
+        if raw[i].is_ascii() {
+            out.push(raw[i] as char);
+        }
+        i += 1;
+    }
+    if matched_any {
+        out
+    } else {
+        decode_pdf_text_bytes(raw)
+    }
+}
+
+fn extract_text_from_pdf_stream(stream: &[u8], cmap: &HashMap<(usize, u32), String>) -> String {
     let mut out = String::new();
     let mut pos = 0usize;
 
@@ -1344,12 +1493,12 @@ fn extract_text_from_pdf_stream(stream: &[u8]) -> String {
                         match block[i] {
                             b'(' => {
                                 let (decoded, next) = decode_pdf_literal_string(block, i + 1);
-                                buf.push_str(&decode_pdf_text_bytes(&decoded));
+                                buf.push_str(&decode_pdf_text_with_cmap(&decoded, cmap));
                                 i = next;
                             }
                             b'<' if i + 1 < block.len() && block[i + 1] != b'<' => {
                                 let (decoded, next) = decode_pdf_hex_string(block, i + 1);
-                                buf.push_str(&decode_pdf_text_bytes(&decoded));
+                                buf.push_str(&decode_pdf_text_with_cmap(&decoded, cmap));
                                 i = next;
                             }
                             b'-' | b'0'..=b'9' => {
@@ -1385,7 +1534,7 @@ fn extract_text_from_pdf_stream(stream: &[u8]) -> String {
                     let op = block[i + 1];
                     if op == b'j' {
                         if let Some(raw) = last_bytes.take() {
-                            let s = decode_pdf_text_bytes(&raw);
+                            let s = decode_pdf_text_with_cmap(&raw, cmap);
                             if !s.is_empty() {
                                 out.push_str(&s);
                             }
@@ -1405,7 +1554,7 @@ fn extract_text_from_pdf_stream(stream: &[u8]) -> String {
                         if !out.is_empty() && !out.ends_with('\n') {
                             out.push('\n');
                         }
-                        out.push_str(&decode_pdf_text_bytes(&raw));
+                        out.push_str(&decode_pdf_text_with_cmap(&raw, cmap));
                     }
                     i += 1;
                 }
@@ -1439,12 +1588,17 @@ pub(crate) fn extract_pdf_text_pure_rust(bytes: &[u8]) -> Result<String, String>
         return Err("File is not a valid PDF document.".to_string());
     }
 
-    let mut extracted = String::new();
+    let mut decoded_streams: Vec<Vec<u8>> = Vec::new();
+    let mut cmap: HashMap<(usize, u32), String> = HashMap::new();
     let mut cursor = 0usize;
 
     while let Some(stream_kw) = find_subslice(bytes, b"stream", cursor) {
         let dict_window_start = stream_kw.saturating_sub(512);
-        let dict_slice = &bytes[dict_window_start..stream_kw];
+        let raw_window = &bytes[dict_window_start..stream_kw];
+        let dict_start = find_subslice(raw_window, b"<<", 0)
+            .and_then(|_| raw_window.windows(2).rposition(|w| w == b"<<"))
+            .unwrap_or(0);
+        let dict_slice = &raw_window[dict_start..];
         let dict_text = String::from_utf8_lossy(dict_slice);
 
         // Must be followed by CRLF or LF (PDF spec)
@@ -1482,13 +1636,19 @@ pub(crate) fn extract_pdf_text_pure_rust(bytes: &[u8]) -> Result<String, String>
         };
 
         if let Some(content) = decoded {
-            let chunk = extract_text_from_pdf_stream(&content);
-            if !chunk.trim().is_empty() {
-                if !extracted.is_empty() && !extracted.ends_with('\n') {
-                    extracted.push('\n');
-                }
-                extracted.push_str(&chunk);
+            parse_tounicode_cmap(&content, &mut cmap);
+            decoded_streams.push(content);
+        }
+    }
+
+    let mut extracted = String::new();
+    for content in &decoded_streams {
+        let chunk = extract_text_from_pdf_stream(content, &cmap);
+        if !chunk.trim().is_empty() {
+            if !extracted.is_empty() && !extracted.ends_with('\n') {
+                extracted.push('\n');
             }
+            extracted.push_str(&chunk);
         }
     }
 
@@ -1635,5 +1795,31 @@ mod tests {
         assert!(text.contains("Chapter 1"), "Got: {text}");
         assert!(text.contains("Hello world!"), "Got: {text}");
         assert!(text.contains("Łódź (ok)"), "Got: {text}");
+    }
+
+    #[test]
+    fn extracts_polish_diacritics_via_tounicode_cmap_bfchar_and_bfrange() {
+        use flate2::{write::ZlibEncoder, Compression};
+
+        let cmap_stream = b"/CIDInit /ProcSet findresource begin\n\
+            1 beginbfchar\n<0001> <0141>\nendbfchar\n\
+            1 beginbfrange\n<0002> <0004> [<00F3> <0064> <017A>]\nendbfrange\n\
+            1 beginbfrange\n<0010> <0011> <0104>\nendbfrange\n\
+            endcmap";
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(cmap_stream).unwrap();
+        let cmap_z = enc.finish().unwrap();
+
+        let content = b"BT <0001000200030004> Tj ( ) Tj <00100011> Tj ET";
+        let mut pdf = Vec::new();
+        pdf.extend_from_slice(b"%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n");
+        pdf.extend_from_slice(&cmap_z);
+        pdf.extend_from_slice(b"\nendstream\nendobj\n2 0 obj\n<< /Length 40 >>\nstream\n");
+        pdf.extend_from_slice(content);
+        pdf.extend_from_slice(b"\nendstream\nendobj\n%%EOF");
+
+        let text = extract_pdf_text_pure_rust(&pdf).unwrap();
+        assert!(text.contains("Łódź"), "Expected Łódź in: {text}");
+        assert!(text.contains("Ąą"), "Expected Ąą in: {text}");
     }
 }

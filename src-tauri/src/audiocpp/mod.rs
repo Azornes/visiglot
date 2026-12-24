@@ -28,6 +28,13 @@ pub struct AudioCppRuntimeOverrides<'a> {
     pub device_id: Option<i32>,
 }
 
+pub struct AudioCppGenOptions<'a> {
+    pub num_inference_steps: Option<u32>,
+    pub guidance_scale: Option<f32>,
+    pub backend_override: Option<&'a str>,
+    pub device_id: Option<i32>,
+}
+
 pub type AudioCppState = Arc<Mutex<AudioCppServer>>;
 pub type AudioCppSetupState = Arc<Mutex<process::AudioCppSetupProcess>>;
 
@@ -203,6 +210,25 @@ impl AudioCppServer {
         let client = AudioCppClient::new(port);
 
         block_on_current_thread(client.synthesize(model_id, text, speech_options))?
+    }
+
+    pub fn generate_audio(
+        &mut self,
+        model_id: &str,
+        prompt: &str,
+        duration_seconds: f32,
+        options: AudioCppGenOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        let port = self.ensure_started_full(options.backend_override, None, None, options.device_id)?;
+        let client = AudioCppClient::new(port);
+
+        block_on_current_thread(client.generate_audio(
+            model_id,
+            prompt,
+            duration_seconds,
+            options.num_inference_steps,
+            options.guidance_scale,
+        ))?
     }
 
     pub fn transcribe(

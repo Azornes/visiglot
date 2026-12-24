@@ -59,6 +59,8 @@ import type {
   AudiobookExportProgressEvent,
   AudiobookExportRequest,
   AudiobookExportResult,
+  AudiobookGenerateAssetRequest,
+  AudiobookGenerateAssetResult,
   AudiobookGenerateSegmentRequest,
   AudiobookGenerationPhaseEvent,
   AudiobookImportOptions,
@@ -957,6 +959,12 @@ export const api = {
     request: AudiobookGenerateSegmentRequest
   ): Promise<AudiobookSegment> {
     return await invoke<AudiobookSegment>('generate_audiobook_segment_audio', { request });
+  },
+
+  async generateAudiobookAudioAsset(
+    request: AudiobookGenerateAssetRequest
+  ): Promise<AudiobookGenerateAssetResult> {
+    return await invoke<AudiobookGenerateAssetResult>('generate_audiobook_audio_asset', { request });
   },
 
   async reanalyzeAudiobookSegmentAudio(segment: AudiobookSegment): Promise<AudiobookSegment> {

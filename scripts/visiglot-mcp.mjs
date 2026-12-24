@@ -1,17 +1,40 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 
+function detectDefaultVisiglotDir() {
+  const candidates = [];
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    candidates.push(
+      path.join(process.env.APPDATA, 'com.visiglot.app'),
+      path.join(process.env.APPDATA, 'visiglot')
+    );
+  } else if (process.platform === 'darwin') {
+    const base = path.join(os.homedir(), 'Library', 'Application Support');
+    candidates.push(path.join(base, 'com.visiglot.app'), path.join(base, 'visiglot'));
+  } else {
+    const xdg = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+    candidates.push(path.join(xdg, 'com.visiglot.app'), path.join(xdg, 'visiglot'));
+  }
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'audiobooks')) || fs.existsSync(dir)) {
+      return dir;
+    }
+  }
+  return process.cwd();
+}
+
 function parseArgs(argv) {
-  let rootDir = process.env.VISIGLOT_DATA_DIR || process.cwd();
+  let rootDir = process.env.VISIGLOT_DATA_DIR || '';
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dir' && argv[i + 1]) {
       rootDir = argv[i + 1];
       i += 1;
     }
   }
-  return path.resolve(rootDir);
+  return path.resolve(rootDir || detectDefaultVisiglotDir());
 }
 
 const ROOT_DIR = parseArgs(process.argv.slice(2));

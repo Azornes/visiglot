@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { AlertTriangle, Download, Music, Square, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Download, Loader2, Music, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
 import { Modal, ProgressBar, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type {
   AudiobookExportFormat,
+  AudiobookExportPrefs,
   AudiobookExportProgressEvent,
   AudiobookProject,
+  AudiobookSfxCue,
 } from '../../types';
 import {
   AUDIOBOOK_EXPORT_FORMATS,
@@ -20,25 +22,41 @@ export interface AudiobookExportModalProps {
   isExporting: boolean;
   progress: AudiobookExportProgressEvent | null;
   onClose: () => void;
-  onStartExport: (options: {
-    format: AudiobookExportFormat;
-    bitrateKbps: number;
-    sampleRate: number;
-    mono: boolean;
-    normalizeLoudness: boolean;
-    targetLufs: number;
-    includeChapters: boolean;
-    includeCover: boolean;
-    backgroundMusicPath?: string | null;
-    musicVolume: number;
-    musicDuckPct: number;
-  }) => void;
+  onStartExport: (options: AudiobookExportPrefs) => void;
+  onSavePrefs?: (prefs: AudiobookExportPrefs) => void;
   onCancelExport: () => void;
   onPickMusic?: () => Promise<string | null>;
+  onGenerateAudioAsset?: (params: {
+    kind: 'sfx' | 'music';
+    prompt: string;
+    durationSeconds: number;
+  }) => Promise<{ path: string; durationSeconds: number } | null>;
 }
 
 const BITRATE_OPTIONS = [48, 64, 96, 128, 192, 256];
 const SAMPLE_RATE_OPTIONS = [24000, 32000, 44100, 48000];
+
+function estimateOutputSizeLabel(
+  format: AudiobookExportFormat,
+  durationSec: number,
+  bitrateKbps: number,
+  sampleRate: number,
+  mono: boolean
+): string {
+  if (durationSec <= 0) return '—';
+  let bytes = 0;
+  if (format === 'wav') {
+    bytes = durationSec * sampleRate * (mono ? 1 : 2) * 2;
+  } else if (format === 'flac') {
+    bytes = durationSec * sampleRate * (mono ? 1 : 2) * 2 * 0.55;
+  } else {
+    const audioBps = (bitrateKbps * 1000) / 8;
+    const videoBps = format === 'mp4' ? 45_000 : 0;
+    bytes = durationSec * (audioBps + videoBps);
+  }
+  const mb = bytes / (1024 * 1024);
+  return mb < 1 ? `~${Math.max(1, Math.round(bytes / 1024))} KB` : `~${mb.toFixed(1)} MB`;
+}
 
 export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   isOpen,
@@ -48,24 +66,78 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   progress,
   onClose,
   onStartExport,
+  onSavePrefs,
   onCancelExport,
   onPickMusic,
+  onGenerateAudioAsset,
 }) => {
   const { t } = useTranslation();
-  const [format, setFormat] = useState<AudiobookExportFormat>('m4b');
-  const [bitrateKbps, setBitrateKbps] = useState(64);
-  const [sampleRate, setSampleRate] = useState(24000);
-  const [mono, setMono] = useState(true);
-  const [normalizeLoudness, setNormalizeLoudness] = useState(true);
-  const [targetLufs, setTargetLufs] = useState(-16);
-  const [includeChapters, setIncludeChapters] = useState(true);
-  const [includeCover, setIncludeCover] = useState(true);
-  const [musicPath, setMusicPath] = useState<string | null>(null);
-  const [musicVolume, setMusicVolume] = useState(0.18);
-  const [musicDuckPct, setMusicDuckPct] = useState(60);
+  const saved = project.exportPrefs;
 
-  const supportsLossyBitrate = format === 'm4b' || format === 'mp3' || format === 'opus' || format === 'mp4';
-  const supportsCover = format === 'm4b' || format === 'mp3' || format === 'flac';
+  const [format, setFormat] = useState<AudiobookExportFormat>(saved?.format ?? 'm4b');
+  const [bitrateKbps, setBitrateKbps] = useState(saved?.bitrateKbps ?? 64);
+  const [sampleRate, setSampleRate] = useState(saved?.sampleRate ?? 24000);
+  const [mono, setMono] = useState(saved?.mono ?? true);
+  const [normalizeLoudness, setNormalizeLoudness] = useState(saved?.normalizeLoudness ?? true);
+  const [targetLufs, setTargetLufs] = useState(saved?.targetLufs ?? -16);
+  const [includeChapters, setIncludeChapters] = useState(saved?.includeChapters ?? true);
+  const [includeCover, setIncludeCover] = useState(saved?.includeCover ?? true);
+  const [musicPath, setMusicPath] = useState<string | null>(saved?.backgroundMusicPath ?? null);
+  const [musicVolume, setMusicVolume] = useState(saved?.musicVolume ?? 0.18);
+  const [musicDuckPct, setMusicDuckPct] = useState(saved?.musicDuckPct ?? 60);
+  const [sfxCues, setSfxCues] = useState<AudiobookSfxCue[]>(saved?.sfxCues ?? []);
+
+  const [genKind, setGenKind] = useState<'sfx' | 'music'>('sfx');
+  const [genPrompt, setGenPrompt] = useState('');
+  const [genDuration, setGenDuration] = useState(4);
+  const [isGeneratingAsset, setIsGeneratingAsset] = useState(false);
+
+  const supportsLossyBitrate =
+    format === 'm4b' || format === 'mp3' || format === 'opus' || format === 'mp4';
+  const supportsCover =
+    format === 'm4b' || format === 'mp3' || format === 'flac' || format === 'mp4';
+
+  const allSegments = useMemo(() => {
+    const out: Array<{ id: string; label: string }> = [];
+    for (const ch of project.chapters) {
+      if (!ch.included) continue;
+      for (const seg of ch.segments) {
+        const snippet = seg.text.trim().slice(0, 32);
+        out.push({
+          id: seg.id,
+          label: `${ch.title} #${seg.index + 1}${snippet ? ` — ${snippet}` : ''}`,
+        });
+      }
+    }
+    return out;
+  }, [project.chapters]);
+
+  const estimatedSize = useMemo(
+    () =>
+      estimateOutputSizeLabel(
+        format,
+        stats.completedDurationSec,
+        bitrateKbps,
+        sampleRate,
+        mono
+      ),
+    [bitrateKbps, format, mono, sampleRate, stats.completedDurationSec]
+  );
+
+  const currentPrefs: AudiobookExportPrefs = {
+    format,
+    bitrateKbps,
+    sampleRate,
+    mono,
+    normalizeLoudness,
+    targetLufs,
+    includeChapters,
+    includeCover: includeCover && Boolean(project.metadata.coverPath),
+    backgroundMusicPath: musicPath,
+    musicVolume,
+    musicDuckPct,
+    sfxCues,
+  };
 
   const handleFormatChange = (next: AudiobookExportFormat) => {
     setFormat(next);
@@ -84,18 +156,55 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     }
   };
 
+  const handleGenerateAsset = async () => {
+    if (!onGenerateAudioAsset || !genPrompt.trim()) return;
+    setIsGeneratingAsset(true);
+    try {
+      const created = await onGenerateAudioAsset({
+        kind: genKind,
+        prompt: genPrompt.trim(),
+        durationSeconds: genDuration,
+      });
+      if (!created) return;
+      if (genKind === 'music') {
+        setMusicPath(created.path);
+      } else {
+        setSfxCues((prev) => [
+          ...prev,
+          {
+            path: created.path,
+            segmentId: allSegments[0]?.id ?? null,
+            startMs: 0,
+            volume: 0.6,
+          },
+        ]);
+      }
+      setGenPrompt('');
+    } finally {
+      setIsGeneratingAsset(false);
+    }
+  };
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={isExporting ? () => {} : onClose}
       title={t('audiobooks.exportModalTitle', { defaultValue: 'Export Audiobook' })}
       icon={<Download size={16} className="text-[var(--c-working)]" />}
-      maxWidth="max-w-lg"
+      maxWidth="max-w-xl"
     >
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3 max-h-[75vh] overflow-y-auto pe-1">
         <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/60 p-2.5 text-[11.5px] text-[var(--fg)] flex flex-col gap-1">
-          <div className="font-semibold text-[var(--fg-heading)]">
-            {project.metadata.title || t('audiobooks.untitled', { defaultValue: 'Untitled Audiobook' })}
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--fg-heading)] truncate">
+              {project.metadata.title || t('audiobooks.untitled', { defaultValue: 'Untitled Audiobook' })}
+            </span>
+            <span className="text-[11px] font-medium text-[var(--accent)] tabular-nums shrink-0">
+              {t('audiobooks.estimatedSize', {
+                size: estimatedSize,
+                defaultValue: 'Est. {{size}}',
+              })}
+            </span>
           </div>
           <div className="text-[var(--fg-dim)]">
             {t('audiobooks.exportSummary', {
@@ -191,7 +300,13 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
           </label>
           {supportsCover && (
             <label className="flex items-center justify-between">
-              <span>{t('audiobooks.includeCover', { defaultValue: 'Embed cover artwork' })}</span>
+              <span>
+                {format === 'mp4'
+                  ? t('audiobooks.useCoverAsVideoBg', {
+                      defaultValue: 'Use cover artwork as blurred Video Book background',
+                    })
+                  : t('audiobooks.includeCover', { defaultValue: 'Embed cover artwork' })}
+              </span>
               <Switch
                 checked={includeCover && Boolean(project.metadata.coverPath)}
                 onChange={setIncludeCover}
@@ -222,6 +337,8 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               </span>
             </label>
           )}
+
+          {/* Background Music */}
           {onPickMusic && (
             <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2.5 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -297,6 +414,166 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               )}
             </div>
           )}
+
+          {/* SFX Cues */}
+          {onPickMusic && (
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[var(--fg)]">
+                  {t('audiobooks.sfxCuesLabel', { defaultValue: 'SFX sound cues (optional)' })}
+                </span>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => {
+                    void onPickMusic().then((picked) => {
+                      if (!picked) return;
+                      setSfxCues((prev) => [
+                        ...prev,
+                        {
+                          path: picked,
+                          segmentId: allSegments[0]?.id ?? null,
+                          startMs: 0,
+                          volume: 0.6,
+                        },
+                      ]);
+                    });
+                  }}
+                  className="h-6 px-2 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[10.5px] flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={11} />
+                  <span>{t('audiobooks.addSfxCue', { defaultValue: 'Add SFX' })}</span>
+                </button>
+              </div>
+              {sfxCues.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  {sfxCues.map((cue, idx) => (
+                    <div
+                      key={`${cue.path}-${idx}`}
+                      className="rounded border border-[var(--border)] bg-[var(--bg)] p-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]"
+                    >
+                      <span className="font-medium text-[var(--fg)] truncate max-w-[140px]">
+                        {cue.path.split(/[\\/]/).pop()}
+                      </span>
+                      <select
+                        value={cue.segmentId ?? ''}
+                        onChange={(e) => {
+                          const segId = e.target.value || null;
+                          setSfxCues((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, segmentId: segId } : item))
+                          );
+                        }}
+                        className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] max-w-[180px]"
+                      >
+                        <option value="">
+                          {t('audiobooks.sfxCustomTime', { defaultValue: 'Custom time (s)' })}
+                        </option>
+                        {allSegments.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                      {!cue.segmentId && (
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.5}
+                          value={((cue.startMs ?? 0) / 1000).toFixed(1)}
+                          onChange={(e) => {
+                            const ms = Math.max(0, Math.round((Number(e.target.value) || 0) * 1000));
+                            setSfxCues((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, startMs: ms } : item))
+                            );
+                          }}
+                          className="w-16 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] tabular-nums"
+                        />
+                      )}
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1.5}
+                        step={0.05}
+                        value={cue.volume ?? 0.6}
+                        onChange={(e) => {
+                          const vol = Number(e.target.value);
+                          setSfxCues((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, volume: vol } : item))
+                          );
+                        }}
+                        className="w-16 accent-[var(--accent)]"
+                      />
+                      <span className="tabular-nums text-[var(--fg-dim)] w-8 text-end">
+                        {Math.round((cue.volume ?? 0.6) * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSfxCues((prev) => prev.filter((_, i) => i !== idx))}
+                        className="ms-auto h-6 w-6 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Stable Audio 3 Small generator */}
+          {onGenerateAudioAsset && (
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2.5 flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-[var(--fg)] flex items-center gap-1.5">
+                <Sparkles size={12} className="text-[var(--accent)]" />
+                <span>
+                  {t('audiobooks.stableAudioTitle', {
+                    defaultValue: 'Generate SFX / Music (Stable Audio 3 Small · audio.cpp)',
+                  })}
+                </span>
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <select
+                  value={genKind}
+                  disabled={isGeneratingAsset || isExporting}
+                  onChange={(e) => setGenKind(e.target.value as 'sfx' | 'music')}
+                  className="h-7 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
+                >
+                  <option value="sfx">{t('audiobooks.assetKindSfx', { defaultValue: 'SFX' })}</option>
+                  <option value="music">{t('audiobooks.assetKindMusic', { defaultValue: 'Music' })}</option>
+                </select>
+                <input
+                  type="text"
+                  value={genPrompt}
+                  disabled={isGeneratingAsset || isExporting}
+                  onChange={(e) => setGenPrompt(e.target.value)}
+                  placeholder={t('audiobooks.assetPromptPlaceholder', {
+                    defaultValue: 'e.g. rain on window, wooden door creaking…',
+                  })}
+                  className="flex-1 min-w-[160px] h-7 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
+                />
+                <input
+                  type="number"
+                  min={2}
+                  max={20}
+                  step={1}
+                  value={genDuration}
+                  disabled={isGeneratingAsset || isExporting}
+                  onChange={(e) => setGenDuration(Math.max(2, Math.min(20, Number(e.target.value) || 4)))}
+                  className="w-14 h-7 px-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] tabular-nums"
+                />
+                <span className="text-[10.5px] text-[var(--fg-dim)]">s</span>
+                <button
+                  type="button"
+                  disabled={isGeneratingAsset || isExporting || !genPrompt.trim()}
+                  onClick={() => void handleGenerateAsset()}
+                  className="h-7 px-2.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] font-medium flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                >
+                  {isGeneratingAsset ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  <span>{t('audiobooks.generateAsset', { defaultValue: 'Generate' })}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Live export progress */}
@@ -332,21 +609,10 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               <button
                 type="button"
                 disabled={stats.completedCount === 0}
-                onClick={() =>
-                  onStartExport({
-                    format,
-                    bitrateKbps,
-                    sampleRate,
-                    mono,
-                    normalizeLoudness,
-                    targetLufs,
-                    includeChapters,
-                    includeCover: includeCover && Boolean(project.metadata.coverPath),
-                    backgroundMusicPath: musicPath,
-                    musicVolume,
-                    musicDuckPct,
-                  })
-                }
+                onClick={() => {
+                  onSavePrefs?.(currentPrefs);
+                  onStartExport(currentPrefs);
+                }}
                 className="h-8 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
               >
                 <Download size={13} />
