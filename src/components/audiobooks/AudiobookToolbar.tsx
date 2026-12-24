@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Square,
   Sparkles,
+  Wand2,
 } from 'lucide-react';
 import { ProgressBar } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
@@ -40,9 +41,11 @@ export interface AudiobookToolbarProps {
   onOpenProjectFile: () => void;
   onSaveProjectFile: () => void;
   onOpenMetadata: () => void;
+  onOpenAiTools: () => void;
   onOpenExport: () => void;
   onOpenTtsSettings: () => void;
   onGenerateMissing: () => void;
+  onGenerateFailed: () => void;
   onGenerateChapter: () => void;
   onGenerateAll: () => void;
   onTogglePause: () => void;
@@ -67,9 +70,11 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   onOpenProjectFile,
   onSaveProjectFile,
   onOpenMetadata,
+  onOpenAiTools,
   onOpenExport,
   onOpenTtsSettings,
   onGenerateMissing,
+  onGenerateFailed,
   onGenerateChapter,
   onGenerateAll,
   onTogglePause,
@@ -166,6 +171,15 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 <SlidersHorizontal size={13} />
                 <span>{t('audiobooks.metadataAndCover', { defaultValue: 'Metadata' })}</span>
               </button>
+              <button
+                type="button"
+                onClick={onOpenAiTools}
+                data-testid="audiobook-ai-tools-btn"
+                className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Wand2 size={13} className="text-[var(--accent)]" />
+                <span>{t('audiobooks.ai.toolbarBtn', { defaultValue: 'AI Tools' })}</span>
+              </button>
             </>
           )}
         </div>
@@ -232,6 +246,25 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                     <Play size={12} />
                     <span>{t('audiobooks.generateMissing', { defaultValue: 'Generate missing segments' })}</span>
                   </button>
+                  {stats.failedCount > 0 && (
+                    <button
+                      type="button"
+                      data-testid="audiobook-retry-failed-btn"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onGenerateFailed();
+                      }}
+                      className="w-full px-3 py-1.5 text-start text-[11px] text-[var(--c-errored)] hover:bg-[var(--panel-hover)] flex items-center gap-2 cursor-pointer"
+                    >
+                      <RotateCcw size={12} />
+                      <span>
+                        {t('audiobooks.retryFailedCount', {
+                          count: stats.failedCount,
+                          defaultValue: 'Retry failed ({{count}})',
+                        })}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={!canGenerateChapter}

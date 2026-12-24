@@ -930,6 +930,7 @@ pub fn run() {
             commands::export_audiobook,
             commands::cancel_audiobook_export,
             commands::cleanup_audiobook_cache,
+            commands::preview_audiobook_speech_text,
         ])
         .on_window_event(|window, event| {
             match event {

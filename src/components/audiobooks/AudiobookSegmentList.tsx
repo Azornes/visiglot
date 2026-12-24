@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  BookOpenCheck,
   CheckCircle2,
   Loader2,
   Merge,
@@ -32,16 +34,22 @@ export interface AudiobookSegmentListProps {
   playingSegmentId: string | null;
   activeGeneratingSegmentId: string | null;
   isGenerating: boolean;
+  isPlayingChapter?: boolean;
   onUpdateSegment: (segmentId: string, patch: Partial<AudiobookSegment>) => void;
   onAddSegment: () => void;
-  onSplitSegment: (segmentId: string) => void;
+  onSplitSegment: (segmentId: string, splitIndex?: number) => void;
+  onSplitChapterHere: (segmentId: string) => void;
   onMergeWithNext: (segmentId: string) => void;
   onMoveSegment: (segmentId: string, direction: -1 | 1) => void;
   onDeleteSegment: (segmentId: string) => void;
   onGenerateSegment: (segmentId: string, forceRegenerate: boolean) => void;
+  onReanalyzeSegment: (segmentId: string) => void;
   onPlaySegment: (segmentId: string, audioPath: string) => void;
+  onPlayChapter?: () => void;
   onStopPlayback: () => void;
   onSelectTake: (segmentId: string, takeAudioFile: string) => void;
+  onPreviewSpokenText?: (segmentId: string) => void;
+  spokenPreviews?: Record<string, string>;
 }
 
 export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
@@ -50,21 +58,29 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   playingSegmentId,
   activeGeneratingSegmentId,
   isGenerating,
+  isPlayingChapter = false,
   onUpdateSegment,
   onAddSegment,
   onSplitSegment,
+  onSplitChapterHere,
   onMergeWithNext,
   onMoveSegment,
   onDeleteSegment,
   onGenerateSegment,
+  onReanalyzeSegment,
   onPlaySegment,
+  onPlayChapter,
   onStopPlayback,
   onSelectTake,
+  onPreviewSpokenText,
+  spokenPreviews = {},
 }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<AudiobookSegmentFilter>('all');
   const [query, setQuery] = useState('');
   const [expandedSpokenIds, setExpandedSpokenIds] = useState<Record<string, boolean>>({});
+  const [visibleLimit, setVisibleLimit] = useState(80);
+  const cursorMapRef = useRef<Record<string, number>>({});
 
   if (!chapter) {
     return (
@@ -77,6 +93,9 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   }
 
   const visibleSegments = filterAudiobookSegments(chapter.segments, filter, query);
+  const renderedSegments = visibleSegments.slice(0, visibleLimit);
+  const hasMoreSegments = visibleSegments.length > renderedSegments.length;
+  const readyCountInChapter = chapter.segments.filter(isSegmentReady).length;
 
   const filterChips: Array<{ id: AudiobookSegmentFilter; label: string }> = [
     { id: 'all', label: t('audiobooks.filterAll', { defaultValue: 'All' }) },
@@ -128,6 +147,25 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
               className="h-7 ps-6 pe-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[170px] focus:outline-none focus:border-[var(--accent)]"
             />
           </div>
+          {onPlayChapter && readyCountInChapter > 0 && (
+            <button
+              type="button"
+              onClick={() => (isPlayingChapter ? onStopPlayback() : onPlayChapter())}
+              data-testid="audiobook-play-chapter-btn"
+              className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium flex items-center gap-1 cursor-pointer ${
+                isPlayingChapter
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg,#fff)]'
+                  : 'border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)]'
+              }`}
+            >
+              {isPlayingChapter ? <Square size={11} /> : <Play size={11} />}
+              <span>
+                {isPlayingChapter
+                  ? t('audiobooks.stop', { defaultValue: 'Stop' })
+                  : t('audiobooks.playChapter', { defaultValue: 'Play chapter' })}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onAddSegment}
@@ -152,7 +190,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 })}
           </div>
         ) : (
-          visibleSegments.map((seg) => {
+          renderedSegments.map((seg) => {
             const fullIndex = chapter.segments.findIndex((s) => s.id === seg.id);
             const ready = isSegmentReady(seg);
             const isPlaying = playingSegmentId === seg.id;
@@ -268,14 +306,36 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       </span>
                     </button>
 
+                    {ready && seg.audioFile && (
+                      <button
+                        type="button"
+                        onClick={() => onReanalyzeSegment(seg.id)}
+                        className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer"
+                        title={t('audiobooks.reanalyzeAudio', { defaultValue: 'Re-analyze audio quality (LUFS / peak / silence)' })}
+                      >
+                        <Activity size={11} />
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => onSplitSegment(seg.id)}
+                      onClick={() => onSplitSegment(seg.id, cursorMapRef.current[seg.id])}
                       className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer"
-                      title={t('audiobooks.splitSegment', { defaultValue: 'Split segment' })}
+                      title={t('audiobooks.splitSegment', { defaultValue: 'Split segment at cursor (or midpoint sentence)' })}
                     >
                       <Scissors size={11} />
                     </button>
+
+                    {fullIndex > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onSplitChapterHere(seg.id)}
+                        className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer"
+                        title={t('audiobooks.splitChapterHere', { defaultValue: 'Start a new chapter from this segment' })}
+                      >
+                        <BookOpenCheck size={11} />
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -322,11 +382,21 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 <textarea
                   value={seg.text}
                   rows={Math.min(7, Math.max(2, Math.ceil(seg.text.length / 95)))}
-                  onChange={(e) =>
+                  onSelect={(e) => {
+                    cursorMapRef.current[seg.id] = e.currentTarget.selectionStart;
+                  }}
+                  onClick={(e) => {
+                    cursorMapRef.current[seg.id] = e.currentTarget.selectionStart;
+                  }}
+                  onKeyUp={(e) => {
+                    cursorMapRef.current[seg.id] = e.currentTarget.selectionStart;
+                  }}
+                  onChange={(e) => {
+                    cursorMapRef.current[seg.id] = e.currentTarget.selectionStart;
                     onUpdateSegment(seg.id, {
                       text: e.target.value,
-                    })
-                  }
+                    });
+                  }}
                   className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[12.5px] leading-relaxed text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] resize-y"
                 />
 
@@ -354,6 +424,24 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       }
                       className="w-full rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/70 px-2.5 py-1.5 text-[11.5px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] resize-y"
                     />
+                    {onPreviewSpokenText && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewSpokenText(seg.id)}
+                          className="text-[10.5px] text-[var(--accent)] underline decoration-dotted hover:opacity-80 cursor-pointer"
+                        >
+                          {t('audiobooks.previewNormalizedSpeech', {
+                            defaultValue: 'Preview normalized TTS text',
+                          })}
+                        </button>
+                      </div>
+                    )}
+                    {spokenPreviews[seg.id] && (
+                      <div className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[11px] text-[var(--fg-dim)]">
+                        {spokenPreviews[seg.id]}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -434,6 +522,27 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
               </article>
             );
           })
+        )}
+        {hasMoreSegments && (
+          <div className="flex items-center justify-center gap-2 py-2">
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((prev) => prev + 80)}
+              className="h-7 px-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] cursor-pointer"
+            >
+              {t('audiobooks.loadMoreSegments', {
+                remaining: visibleSegments.length - renderedSegments.length,
+                defaultValue: 'Show more ({{remaining}} remaining)',
+              })}
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisibleLimit(visibleSegments.length)}
+              className="h-7 px-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] text-[11px] cursor-pointer"
+            >
+              {t('audiobooks.showAllSegments', { defaultValue: 'Show all' })}
+            </button>
+          </div>
         )}
       </div>
     </section>

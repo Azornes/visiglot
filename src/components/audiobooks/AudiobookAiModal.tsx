@@ -1,0 +1,311 @@
+import React, { useState } from 'react';
+import { Check, Copy, FileJson, Loader2, Sparkles, Users, Wand2 } from 'lucide-react';
+import { Modal, useClipboard } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
+import { api } from '../../api/tauri';
+import {
+  applyAudiobookAiProposals,
+  buildAudiobookAiPrompt,
+  buildAudiobookPassivePacket,
+  parseAudiobookAiProposals,
+  type AudiobookAiMode,
+  type AudiobookAiProposalItem,
+  type AudiobookOptimizeStrictness,
+} from '../../services/audiobookAi';
+import type {
+  AppSettings,
+  AudiobookChapter,
+  AudiobookSegment,
+} from '../../types';
+
+export interface AudiobookAiModalProps {
+  isOpen: boolean;
+  chapter: AudiobookChapter;
+  language: string;
+  settings: AppSettings;
+  onClose: () => void;
+  onApplySegments: (nextSegments: AudiobookSegment[]) => void;
+}
+
+export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
+  isOpen,
+  chapter,
+  language,
+  settings,
+  onClose,
+  onApplySegments,
+}) => {
+  const { t } = useTranslation();
+  const { copy, isCopied } = useClipboard();
+
+  const [mode, setMode] = useState<AudiobookAiMode>('cleanup');
+  const [strictness, setStrictness] = useState<AudiobookOptimizeStrictness>('guarded');
+  const [isRunning, setIsRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<AudiobookAiProposalItem[]>([]);
+  const [passiveJson, setPassiveJson] = useState('');
+
+  const voiceProfiles = settings.tts.voice_profiles ?? [];
+
+  const runLlm = async () => {
+    setError(null);
+    setProposals([]);
+    setIsRunning(true);
+    try {
+      const prompt = buildAudiobookAiPrompt(mode, chapter.segments, language, strictness);
+      const res = await api.evaluateLlmJudge(prompt, settings.llm);
+      const parsed = parseAudiobookAiProposals(
+        mode,
+        res.content,
+        chapter.segments,
+        voiceProfiles
+      );
+      if (parsed.length === 0) {
+        setError(
+          t('audiobooks.ai.noChanges', {
+            defaultValue: 'No usable changes were proposed by the LLM.',
+          })
+        );
+      } else {
+        setProposals(parsed);
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleCopyPacket = () => {
+    const packet = buildAudiobookPassivePacket(
+      mode,
+      chapter.id,
+      chapter.title,
+      language,
+      chapter.segments
+    );
+    void copy(JSON.stringify(packet, null, 2), 'ab-dispatch-packet');
+  };
+
+  const handleParsePassive = () => {
+    setError(null);
+    try {
+      const parsed = parseAudiobookAiProposals(
+        mode,
+        passiveJson,
+        chapter.segments,
+        voiceProfiles
+      );
+      if (parsed.length === 0) {
+        setError(
+          t('audiobooks.ai.noChanges', {
+            defaultValue: 'No usable changes were found in the pasted JSON.',
+          })
+        );
+      } else {
+        setProposals(parsed);
+      }
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleApply = () => {
+    const updated = applyAudiobookAiProposals(mode, chapter.segments, proposals);
+    onApplySegments(updated);
+    setProposals([]);
+    onClose();
+  };
+
+  const modes: Array<{ id: AudiobookAiMode; icon: React.ReactNode; label: string }> = [
+    {
+      id: 'cleanup',
+      icon: <Wand2 size={13} />,
+      label: t('audiobooks.ai.tabCleanup', { defaultValue: 'Clean Text' }),
+    },
+    {
+      id: 'tts_optimize',
+      icon: <Sparkles size={13} />,
+      label: t('audiobooks.ai.tabOptimize', { defaultValue: 'TTS Optimize' }),
+    },
+    {
+      id: 'speakers',
+      icon: <Users size={13} />,
+      label: t('audiobooks.ai.tabSpeakers', { defaultValue: 'Cast Speakers' }),
+    },
+  ];
+
+  const acceptedCount = proposals.filter((p) => p.accepted).length;
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t('audiobooks.ai.modalTitle', { defaultValue: 'AI Tools & Passive Dispatch' })}
+      subtitle={chapter.title}
+      icon={<Wand2 size={16} className="text-[var(--accent)]" />}
+      maxWidth="max-w-3xl"
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5">
+            {modes.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  setMode(m.id);
+                  setProposals([]);
+                  setError(null);
+                }}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 cursor-pointer ${
+                  mode === m.id
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg,#fff)]'
+                    : 'text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
+                }`}
+              >
+                {m.icon}
+                <span>{m.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {mode === 'tts_optimize' && (
+            <select
+              value={strictness}
+              onChange={(e) => setStrictness(e.target.value as AudiobookOptimizeStrictness)}
+              className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[11px]"
+            >
+              <option value="guarded">
+                {t('audiobooks.ai.guardedMode', { defaultValue: 'Guarded (numbers/abbrev only)' })}
+              </option>
+              <option value="flexible">
+                {t('audiobooks.ai.flexibleMode', { defaultValue: 'Flexible (natural cadence)' })}
+              </option>
+            </select>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isRunning || chapter.segments.length === 0}
+            data-testid="audiobook-ai-run-btn"
+            onClick={() => void runLlm()}
+            className="h-8 px-3.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[11.5px] font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+          >
+            {isRunning ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            <span>{t('audiobooks.ai.runWithLlm', { defaultValue: 'Run with configured LLM' })}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyPacket}
+            className="h-8 px-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11.5px] flex items-center gap-1.5 cursor-pointer"
+          >
+            {isCopied('ab-dispatch-packet') ? <Check size={12} /> : <Copy size={12} />}
+            <span>{t('audiobooks.ai.copyDispatchPacket', { defaultValue: 'Copy JSON packet' })}</span>
+          </button>
+        </div>
+
+        {/* Passive dispatch import area for external agents */}
+        <details className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 px-2.5 py-2 text-[11px]">
+          <summary className="cursor-pointer font-medium text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center gap-1.5">
+            <FileJson size={12} />
+            <span>
+              {t('audiobooks.ai.passiveImportLabel', {
+                defaultValue: 'Paste JSON result from external AI agent (passive dispatch)',
+              })}
+            </span>
+          </summary>
+          <div className="pt-2 flex flex-col gap-2">
+            <textarea
+              value={passiveJson}
+              onChange={(e) => setPassiveJson(e.target.value)}
+              rows={4}
+              placeholder='[{"id":"seg-...","text":"..."}]'
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 font-mono text-[11px] text-[var(--fg)]"
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={!passiveJson.trim()}
+                onClick={handleParsePassive}
+                className="h-7 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] disabled:opacity-45 cursor-pointer"
+              >
+                {t('audiobooks.ai.loadProposals', { defaultValue: 'Preview JSON proposals' })}
+              </button>
+            </div>
+          </div>
+        </details>
+
+        {error && (
+          <div className="rounded-lg border border-[var(--c-errored)]/60 bg-[var(--c-errored)]/10 px-3 py-2 text-[11.5px] text-[var(--c-errored)]">
+            {error}
+          </div>
+        )}
+
+        {proposals.length > 0 && (
+          <div className="max-h-[300px] overflow-y-auto flex flex-col gap-2 pe-1">
+            {proposals.map((p) => (
+              <label
+                key={p.segmentId}
+                className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 flex items-start gap-2 text-[11px] cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={p.accepted}
+                  onChange={(e) =>
+                    setProposals((prev) =>
+                      prev.map((item) =>
+                        item.segmentId === p.segmentId
+                          ? { ...item, accepted: e.target.checked }
+                          : item
+                      )
+                    )
+                  }
+                  className="mt-0.5 accent-[var(--accent)]"
+                />
+                <div className="flex-1 min-w-0 flex flex-col gap-1">
+                  <div className="text-[var(--fg-dim)] line-through opacity-75">{p.originalText}</div>
+                  {p.proposedText && (
+                    <div className="text-[var(--fg)] font-medium">{p.proposedText}</div>
+                  )}
+                  {p.speaker && (
+                    <div className="text-[var(--accent)] font-semibold">
+                      {p.speaker}
+                      {p.suggestedVoiceProfileId
+                        ? ` → ${voiceProfiles.find((vp) => vp.id === p.suggestedVoiceProfileId)?.name ?? p.suggestedVoiceProfileId}`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+              </label>
+            ))}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 px-3 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[12px] cursor-pointer"
+          >
+            {t('audiobooks.cancel', { defaultValue: 'Cancel' })}
+          </button>
+          <button
+            type="button"
+            disabled={acceptedCount === 0}
+            onClick={handleApply}
+            className="h-8 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[12px] font-semibold disabled:opacity-45 cursor-pointer"
+          >
+            {t('audiobooks.ai.applyProposals', {
+              count: acceptedCount,
+              defaultValue: 'Apply ({{count}})',
+            })}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+};

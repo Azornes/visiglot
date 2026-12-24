@@ -1571,8 +1571,8 @@ export interface DubbingPackageImport {
   extractedFiles: string[];
 }
 
-export type AudiobookSourceFormat = 'txt' | 'md' | 'epub' | 'docx' | 'paste';
-export type AudiobookExportFormat = 'm4b' | 'mp3' | 'opus' | 'flac' | 'wav';
+export type AudiobookSourceFormat = 'txt' | 'md' | 'epub' | 'docx' | 'pdf' | 'paste';
+export type AudiobookExportFormat = 'm4b' | 'mp3' | 'opus' | 'flac' | 'wav' | 'mp4';
 export type AudiobookSegmentStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface AudiobookMetadata {
@@ -1647,6 +1647,7 @@ export interface AudiobookProject {
   normalizePolishText: boolean;
   cleanTextForSpeech: boolean;
   trimAudioSilence: boolean;
+  remoteConcurrency?: number;
   defaultVoiceProfileId?: string | null;
   chapters: AudiobookChapter[];
 }
@@ -1714,6 +1715,9 @@ export interface AudiobookExportRequest {
   targetLufs: number;
   includeChapters: boolean;
   includeCover: boolean;
+  backgroundMusicPath?: string | null;
+  musicVolume?: number;
+  musicDuckPct?: number;
 }
 
 export interface AudiobookExportProgressEvent {

@@ -1526,6 +1526,10 @@ export function installTauriBrowserPolyfill(): void {
           return '';
         case 'cleanup_audiobook_cache':
           return { deletedCount: 0, freedBytes: 0, remainingCount: 0 };
+        case 'preview_audiobook_speech_text': {
+          const raw = String(args.text || '').trim();
+          return raw.replace(/\s+/g, ' ');
+        }
         case 'evaluate_llm_judge': {
           const prompt = String(args?.prompt || '');
           const rawUrl = String(args?.apiUrl || '').trim().replace(/\/+$/, '');

@@ -545,6 +545,27 @@ async function main() {
       await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'hidden', timeout: 5000 });
       steps.push('PASS: Subtitles Translation/Dubbing independent toggles & dubbing-only column hiding verified');
 
+      // Step 3.5: Audiobooks Studio (paste text -> create project -> segment list -> metadata/cleanup -> export modal)
+      const audiobooksNav = page.locator('[data-testid="sidebar-nav-audiobooks"]').first();
+      await audiobooksNav.waitFor({ state: 'visible', timeout: 8000 });
+      await audiobooksNav.click();
+      await page.waitForTimeout(350);
+
+      await page.locator('[data-testid="audiobook-paste-text-btn"]').click();
+      await page.locator('[data-testid="audiobook-paste-textarea"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-paste-textarea"]').fill('# Chapter 1\\n\\nFirst narration paragraph.\\n\\n# Chapter 2\\n\\nSecond chapter text.');
+      await page.locator('[data-testid="audiobook-paste-submit-btn"]').click();
+      await page.locator('[data-testid="audiobook-segment-0"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      await page.locator('[data-testid="audiobook-metadata-btn"]').click();
+      await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').click();
+      await page.waitForTimeout(200);
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      steps.push('PASS: Audiobooks Studio verified (navigation, paste import, segments, metadata & cache cleanup)');
+
       // Step 4: History view (search, provider filter, pin/unpin entries)
       const historyNav = page.locator('aside button').filter({ hasText: /History|Historia/i }).first();
       await historyNav.click();

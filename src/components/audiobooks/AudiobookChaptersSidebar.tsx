@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
 import type {
   AudiobookChapter,
@@ -57,6 +58,29 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
   const { t } = useTranslation();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
+  const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const missing = library.filter(
+      (item) => item.coverPath && !(item.coverPath in coverUrls)
+    );
+    if (missing.length === 0) return;
+    let active = true;
+    for (const item of missing) {
+      const path = item.coverPath!;
+      void api
+        .readAudiobookCoverDataUrl(path)
+        .then((url) => {
+          if (active) setCoverUrls((prev) => ({ ...prev, [path]: url }));
+        })
+        .catch(() => {
+          if (active) setCoverUrls((prev) => ({ ...prev, [path]: '' }));
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [coverUrls, library]);
 
   const commitRename = (chapterId: string) => {
     const trimmed = draftTitle.trim();
@@ -108,6 +132,17 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
+                    {item.coverPath && coverUrls[item.coverPath] ? (
+                      <img
+                        src={coverUrls[item.coverPath]}
+                        alt={item.title}
+                        className="w-10 h-10 rounded-md object-cover border border-[var(--border)] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-md bg-[var(--control-bg)] border border-[var(--border)] flex items-center justify-center shrink-0">
+                        <BookOpen size={15} className="text-[var(--fg-dim)] opacity-70" />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="text-[12px] font-semibold text-[var(--fg-heading)] truncate">
                         {item.title}
