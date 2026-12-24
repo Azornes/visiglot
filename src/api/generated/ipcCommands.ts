@@ -3,6 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   AppSettings,
+  AppUpdateInfo,
   AudioCppGgufEntry,
   AudioCppStatusResponse,
   AudiobookCacheCleanupResult,
@@ -59,6 +60,7 @@ import type {
   RuntimeModelCatalogItem,
   RuntimeModelInventoryItem,
   RuntimeModelOperationResult,
+  SpeakerSegment,
   SpeechRecordingEntry,
   SpeechTranscriptionJob,
   SubtitleEntry,
@@ -70,11 +72,12 @@ import type {
   TextColorProfile,
   TranscribeDeviceInfo,
   TtsSynthesisOptions,
+  TurnDetectionResult,
   WhisperVerifyRequest,
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 166 as const;
+export const IPC_COMMAND_COUNT = 171 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -148,6 +151,11 @@ export interface IpcCommandMap {
   cancel_speech_job: { args: { jobId: string }; return: boolean };
   list_speech_jobs: { args: Record<string, never>; return: SpeechTranscriptionJob[] };
   capture_hotkey_with_handy_keys: { args: { timeoutMs?: number | null }; return: string | null };
+  play_native_sound_cue: { args: { kind: string }; return: boolean };
+  diarize_audio_file: { args: { filePath: string; modelId?: string | null }; return: SpeakerSegment[] };
+  detect_speech_turn: { args: { audioBase64: string; format: string; modelId?: string | null; threshold?: number | null }; return: TurnDetectionResult };
+  check_app_update: { args: Record<string, never>; return: AppUpdateInfo };
+  install_app_update: { args: Record<string, never>; return: boolean };
   read_audio_cue_data_url: { args: { filePath: string }; return: string };
   start_chrome_speech: { args: { lang: string }; return: void };
   stop_chrome_speech: { args: Record<string, never>; return: void };
@@ -321,6 +329,11 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'cancel_speech_job',
   'list_speech_jobs',
   'capture_hotkey_with_handy_keys',
+  'play_native_sound_cue',
+  'diarize_audio_file',
+  'detect_speech_turn',
+  'check_app_update',
+  'install_app_update',
   'read_audio_cue_data_url',
   'start_chrome_speech',
   'stop_chrome_speech',

@@ -19,6 +19,8 @@ import {
   X,
   HardDrive,
   Sparkles,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -477,6 +479,40 @@ export const SettingsView = memo(({
   const [showScaffoldModal, setShowScaffoldModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
+  const [updateCheckState, setUpdateCheckState] = useState<{
+    busy: boolean;
+    installing: boolean;
+    info: import('../../types').AppUpdateInfo | null;
+    error: string | null;
+  }>({ busy: false, installing: false, info: null, error: null });
+
+  const handleCheckAppUpdate = useCallback(async () => {
+    setUpdateCheckState({ busy: true, installing: false, info: null, error: null });
+    try {
+      const info = await api.checkAppUpdate();
+      setUpdateCheckState({ busy: false, installing: false, info, error: null });
+    } catch (err) {
+      setUpdateCheckState({
+        busy: false,
+        installing: false,
+        info: null,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }, []);
+
+  const handleInstallAppUpdate = useCallback(async () => {
+    setUpdateCheckState((prev) => ({ ...prev, installing: true, error: null }));
+    try {
+      await api.installAppUpdate();
+    } catch (err) {
+      setUpdateCheckState((prev) => ({
+        ...prev,
+        installing: false,
+        error: err instanceof Error ? err.message : String(err),
+      }));
+    }
+  }, []);
   const [isCapturingHandyHotkey, setIsCapturingHandyHotkey] = useState<'primary' | 'post_process' | null>(null);
   const [handyHotkeyFeedback, setHandyHotkeyFeedback] = useState<{
     type: 'success' | 'error' | 'info';
@@ -2118,7 +2154,68 @@ export const SettingsView = memo(({
               <Info size={14} className="text-[var(--accent)]" />
               <span>{t('settings.aboutWhatsNewBtn')}</span>
             </button>
+            <button
+              type="button"
+              data-testid="about-check-update-btn"
+              disabled={updateCheckState.busy || updateCheckState.installing}
+              onClick={() => {
+                void handleCheckAppUpdate();
+              }}
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                size={14}
+                className={`text-[var(--accent)] ${updateCheckState.busy ? 'animate-spin' : ''}`}
+              />
+              <span>
+                {updateCheckState.busy
+                  ? t('settings.aboutCheckingUpdate')
+                  : t('settings.aboutCheckUpdateBtn')}
+              </span>
+            </button>
+            {updateCheckState.info?.status === 'available' && (
+              <button
+                type="button"
+                data-testid="about-install-update-btn"
+                disabled={updateCheckState.installing}
+                onClick={() => {
+                  void handleInstallAppUpdate();
+                }}
+                className="btn-primary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Download size={14} />
+                <span>
+                  {t('settings.aboutInstallUpdateBtn', {
+                    version: updateCheckState.info.latest_version ?? '',
+                  })}
+                </span>
+              </button>
+            )}
           </div>
+          {(updateCheckState.info || updateCheckState.error) && (
+            <div
+              data-testid="about-update-status"
+              className={`mt-2 text-xs ${
+                updateCheckState.error
+                  ? 'text-[var(--c-errored)]'
+                  : updateCheckState.info?.status === 'available'
+                    ? 'text-[var(--c-working)]'
+                    : 'text-[var(--fg-dim)]'
+              }`}
+            >
+              {updateCheckState.error
+                ? t('settings.aboutUpdateError', { error: updateCheckState.error })
+                : updateCheckState.info?.status === 'available'
+                  ? t('settings.aboutUpdateAvailable', {
+                      version: updateCheckState.info.latest_version ?? '',
+                    })
+                  : updateCheckState.info?.status === 'up_to_date'
+                    ? t('settings.aboutUpdateUpToDate', {
+                        version: updateCheckState.info.current_version,
+                      })
+                    : t('settings.aboutUpdateUnconfigured')}
+            </div>
+          )}
         </KeepAliveTabPanel>
       </SettingsLayout>
       </div>

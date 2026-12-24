@@ -717,8 +717,10 @@ mod tests {
         let pp_dir = tmp_global.join("pp_ocrv6");
         let _ = std::fs::create_dir_all(&pp_dir);
 
-        let mut app_settings = crate::config::AppSettings::default();
-        app_settings.global_models_dir = tmp_global.to_string_lossy().to_string();
+        let mut app_settings = crate::config::AppSettings {
+            global_models_dir: tmp_global.to_string_lossy().to_string(),
+            ..Default::default()
+        };
         app_settings.plugin_configs.insert(
             "pp_ocrv6".to_string(),
             serde_json::json!({ "tier": "base" }),

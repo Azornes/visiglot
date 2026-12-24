@@ -321,8 +321,8 @@ mod tests {
     fn test_get_cursor_pos_does_not_panic() {
         let (x, y) = get_cursor_pos();
         // Cursor positions on any OS must be within reasonable screen coordinate bounds or default (200, 200)
-        assert!(x >= -100_000 && x <= 100_000);
-        assert!(y >= -100_000 && y <= 100_000);
+        assert!((-100_000..=100_000).contains(&x));
+        assert!((-100_000..=100_000).contains(&y));
     }
 
     #[test]

@@ -26,8 +26,10 @@ pub const TRANSCRIBE_FEATURE_LONG_FORM: u32 = 2;
 pub const TRANSCRIBE_FEATURE_VOCABULARY: u32 = 7;
 pub const TRANSCRIBE_FEATURE_CONTEXT_PROMPT: u32 = 8;
 pub const TRANSCRIBE_ROLE_ASR: u32 = 1 << 0;
+pub const TRANSCRIBE_ROLE_DIARIZE: u32 = 1 << 1;
 pub const TRANSCRIBE_ROLE_LANGID: u32 = 1 << 2;
 pub const TRANSCRIBE_ROLE_VAD: u32 = 1 << 3;
+pub const TRANSCRIBE_ROLE_TURN: u32 = 1 << 4;
 pub const TRANSCRIBE_STREAM_COMMIT_AUTO: u32 = 0;
 
 #[repr(C)]
@@ -213,6 +215,84 @@ pub struct transcribe_langid_candidate {
     pub logit: f32,
 }
 
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_diarize_info {
+    pub struct_size: u64,
+    pub sample_rate: i32,
+    pub max_speakers: i32,
+    pub supports_streaming: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_diarize_session_params {
+    pub struct_size: u64,
+    pub n_threads: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_diarize_params {
+    pub struct_size: u64,
+    pub family: *const c_void,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_diarize_result {
+    pub struct_size: u64,
+    pub processed_ms: i64,
+    pub n_segments: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_speaker_segment {
+    pub struct_size: u64,
+    pub t0_ms: i64,
+    pub t1_ms: i64,
+    pub speaker_id: i32,
+    pub p: f32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_turn_info {
+    pub struct_size: u64,
+    pub sample_rate: i32,
+    pub max_audio_ms: i32,
+    pub frame_samples: i32,
+    pub has_speech: bool,
+    pub threshold: f64,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_turn_session_params {
+    pub struct_size: u64,
+    pub n_threads: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_turn_params {
+    pub struct_size: u64,
+    pub threshold: f64,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct transcribe_turn_result {
+    pub struct_size: u64,
+    pub p: f32,
+    pub ended: bool,
+    pub n_probs: i32,
+    pub first_frame: i64,
+    pub n_speech_probs: i32,
+    pub speech_first_frame: i64,
+}
+
 // Compile-time ABI layout verification against transcribe.h v0.6.0
 // (trailing fields preserve binary compatibility with v0.5.1 via struct_size init)
 const _: () = {
@@ -233,6 +313,15 @@ const _: () = {
     assert!(std::mem::size_of::<transcribe_langid_params>() == 24);
     assert!(std::mem::size_of::<transcribe_langid_result>() == 16);
     assert!(std::mem::size_of::<transcribe_langid_candidate>() == 40);
+    assert!(std::mem::size_of::<transcribe_diarize_info>() == 24);
+    assert!(std::mem::size_of::<transcribe_diarize_session_params>() == 16);
+    assert!(std::mem::size_of::<transcribe_diarize_params>() == 16);
+    assert!(std::mem::size_of::<transcribe_diarize_result>() == 24);
+    assert!(std::mem::size_of::<transcribe_speaker_segment>() == 32);
+    assert!(std::mem::size_of::<transcribe_turn_info>() == 32);
+    assert!(std::mem::size_of::<transcribe_turn_session_params>() == 16);
+    assert!(std::mem::size_of::<transcribe_turn_params>() == 16);
+    assert!(std::mem::size_of::<transcribe_turn_result>() == 48);
 };
 
 struct Symbols {
@@ -289,6 +378,27 @@ struct Symbols {
     langid_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_langid_params) -> u32>,
     langid_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32>,
     langid_get_candidate: Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32>,
+    diarize_info_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_info)>,
+    diarize_session_params_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_session_params)>,
+    diarize_params_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_params)>,
+    diarize_result_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_result)>,
+    speaker_segment_init: Option<unsafe extern "C" fn(*mut transcribe_speaker_segment)>,
+    diarize_get_info: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_info) -> u32>,
+    diarize_session_init: Option<unsafe extern "C" fn(*mut c_void, *const transcribe_diarize_session_params, *mut *mut c_void) -> u32>,
+    diarize_session_free: Option<unsafe extern "C" fn(*mut c_void)>,
+    diarize_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_diarize_params) -> u32>,
+    diarize_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_result) -> u32>,
+    diarize_n_segments: Option<unsafe extern "C" fn(*const c_void) -> c_int>,
+    diarize_get_segment: Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_speaker_segment) -> u32>,
+    turn_info_init: Option<unsafe extern "C" fn(*mut transcribe_turn_info)>,
+    turn_session_params_init: Option<unsafe extern "C" fn(*mut transcribe_turn_session_params)>,
+    turn_params_init: Option<unsafe extern "C" fn(*mut transcribe_turn_params)>,
+    turn_result_init: Option<unsafe extern "C" fn(*mut transcribe_turn_result)>,
+    turn_get_info: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_turn_info) -> u32>,
+    turn_session_init: Option<unsafe extern "C" fn(*mut c_void, *const transcribe_turn_session_params, *mut *mut c_void) -> u32>,
+    turn_session_free: Option<unsafe extern "C" fn(*mut c_void)>,
+    turn_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_turn_params) -> u32>,
+    turn_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_turn_result) -> u32>,
 }
 
 unsafe impl Send for Symbols {}
@@ -477,6 +587,27 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
             langid_run: opt_sym!(b"transcribe_langid_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_langid_params) -> u32),
             langid_get_result: opt_sym!(b"transcribe_langid_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32),
             langid_get_candidate: opt_sym!(b"transcribe_langid_get_candidate\0", unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32),
+            diarize_info_init: opt_sym!(b"transcribe_diarize_info_init\0", unsafe extern "C" fn(*mut transcribe_diarize_info)),
+            diarize_session_params_init: opt_sym!(b"transcribe_diarize_session_params_init\0", unsafe extern "C" fn(*mut transcribe_diarize_session_params)),
+            diarize_params_init: opt_sym!(b"transcribe_diarize_params_init\0", unsafe extern "C" fn(*mut transcribe_diarize_params)),
+            diarize_result_init: opt_sym!(b"transcribe_diarize_result_init\0", unsafe extern "C" fn(*mut transcribe_diarize_result)),
+            speaker_segment_init: opt_sym!(b"transcribe_speaker_segment_init\0", unsafe extern "C" fn(*mut transcribe_speaker_segment)),
+            diarize_get_info: opt_sym!(b"transcribe_diarize_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_info) -> u32),
+            diarize_session_init: opt_sym!(b"transcribe_diarize_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_diarize_session_params, *mut *mut c_void) -> u32),
+            diarize_session_free: opt_sym!(b"transcribe_diarize_session_free\0", unsafe extern "C" fn(*mut c_void)),
+            diarize_run: opt_sym!(b"transcribe_diarize_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_diarize_params) -> u32),
+            diarize_get_result: opt_sym!(b"transcribe_diarize_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_result) -> u32),
+            diarize_n_segments: opt_sym!(b"transcribe_diarize_n_segments\0", unsafe extern "C" fn(*const c_void) -> c_int),
+            diarize_get_segment: opt_sym!(b"transcribe_diarize_get_segment\0", unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_speaker_segment) -> u32),
+            turn_info_init: opt_sym!(b"transcribe_turn_info_init\0", unsafe extern "C" fn(*mut transcribe_turn_info)),
+            turn_session_params_init: opt_sym!(b"transcribe_turn_session_params_init\0", unsafe extern "C" fn(*mut transcribe_turn_session_params)),
+            turn_params_init: opt_sym!(b"transcribe_turn_params_init\0", unsafe extern "C" fn(*mut transcribe_turn_params)),
+            turn_result_init: opt_sym!(b"transcribe_turn_result_init\0", unsafe extern "C" fn(*mut transcribe_turn_result)),
+            turn_get_info: opt_sym!(b"transcribe_turn_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_turn_info) -> u32),
+            turn_session_init: opt_sym!(b"transcribe_turn_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_turn_session_params, *mut *mut c_void) -> u32),
+            turn_session_free: opt_sym!(b"transcribe_turn_session_free\0", unsafe extern "C" fn(*mut c_void)),
+            turn_run: opt_sym!(b"transcribe_turn_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_turn_params) -> u32),
+            turn_get_result: opt_sym!(b"transcribe_turn_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_turn_result) -> u32),
             _lib: lib,
         }))
     });
@@ -1342,6 +1473,297 @@ impl LangIdHandle {
                 }
             }
             Ok(None)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpeakerSegment {
+    pub t0_ms: i64,
+    pub t1_ms: i64,
+    pub speaker_id: i32,
+    pub confidence: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TurnDetectionResult {
+    pub probability: f32,
+    pub ended: bool,
+    pub threshold: f64,
+}
+
+/// Speaker diarization handle backed by `transcribe.dll` (`TRANSCRIBE_ROLE_DIARIZE`, e.g. Sortformer / Nemotron-3-Diarization).
+pub struct DiarizeHandle {
+    syms: Arc<Symbols>,
+    model: *mut c_void,
+    session: *mut c_void,
+    pub max_speakers: i32,
+}
+
+unsafe impl Send for DiarizeHandle {}
+
+impl Drop for DiarizeHandle {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.session.is_null()
+                && let Some(free_fn) = self.syms.diarize_session_free
+            {
+                free_fn(self.session);
+            }
+            if !self.model.is_null() {
+                (self.syms.model_free)(self.model);
+            }
+        }
+    }
+}
+
+impl DiarizeHandle {
+    pub fn load(dll_path: &Path, model_path: &Path, force_cpu: bool) -> Result<Self, String> {
+        let effective_cpu = force_cpu || is_windows_x64_emulated_on_arm64();
+        let syms = load_symbols(dll_path, effective_cpu)?;
+        let (Some(info_init), Some(get_info), Some(sess_params_init), Some(sess_init)) = (
+            syms.diarize_info_init,
+            syms.diarize_get_info,
+            syms.diarize_session_params_init,
+            syms.diarize_session_init,
+        ) else {
+            return Err("Zainstalowana biblioteka transcribe.dll nie obsługuje roli DIARIZE".to_string());
+        };
+        let c_model = CString::new(model_path.to_string_lossy().as_ref())
+            .map_err(|e| format!("Nieprawidłowa ścieżka modelu diaryzacji: {e}"))?;
+
+        unsafe {
+            let mut load_params = std::mem::zeroed::<transcribe_model_load_params>();
+            (syms.model_load_params_init)(&mut load_params);
+            load_params.backend = if effective_cpu {
+                TRANSCRIBE_BACKEND_CPU
+            } else {
+                TRANSCRIBE_BACKEND_AUTO
+            };
+
+            let mut model: *mut c_void = std::ptr::null_mut();
+            let st = (syms.model_load_file)(c_model.as_ptr(), &load_params, &mut model);
+            if st != TRANSCRIBE_OK || model.is_null() {
+                return Err(format!(
+                    "Nie udało się załadować modelu diaryzacji {}: {}",
+                    model_path.display(),
+                    status_to_str(&syms, st)
+                ));
+            }
+            if ((syms.model_roles)(model) & TRANSCRIBE_ROLE_DIARIZE) == 0 {
+                (syms.model_free)(model);
+                return Err("Model GGUF nie obsługuje roli DIARIZE".to_string());
+            }
+
+            let mut info = std::mem::zeroed::<transcribe_diarize_info>();
+            info_init(&mut info);
+            let _ = get_info(model, &mut info);
+
+            let mut sess_params = std::mem::zeroed::<transcribe_diarize_session_params>();
+            sess_params_init(&mut sess_params);
+
+            let mut session: *mut c_void = std::ptr::null_mut();
+            let st = sess_init(model, &sess_params, &mut session);
+            if st != TRANSCRIBE_OK || session.is_null() {
+                (syms.model_free)(model);
+                return Err(format!(
+                    "Nie udało się utworzyć sesji diaryzacji: {}",
+                    status_to_str(&syms, st)
+                ));
+            }
+
+            Ok(Self {
+                syms,
+                model,
+                session,
+                max_speakers: info.max_speakers,
+            })
+        }
+    }
+
+    pub fn run(&self, pcm: &[f32]) -> Result<Vec<SpeakerSegment>, String> {
+        let (Some(params_init), Some(seg_init), Some(run_fn), Some(n_segs_fn), Some(get_seg)) = (
+            self.syms.diarize_params_init,
+            self.syms.speaker_segment_init,
+            self.syms.diarize_run,
+            self.syms.diarize_n_segments,
+            self.syms.diarize_get_segment,
+        ) else {
+            return Err("Brak wymaganych symboli diaryzacji w transcribe.dll".to_string());
+        };
+        if pcm.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        unsafe {
+            let mut params = std::mem::zeroed::<transcribe_diarize_params>();
+            params_init(&mut params);
+            let st = run_fn(self.session, pcm.as_ptr(), pcm.len() as c_int, &params);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_diarize_run błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+
+            let count = n_segs_fn(self.session).max(0) as usize;
+            let mut out = Vec::with_capacity(count);
+            for i in 0..count {
+                let mut seg = std::mem::zeroed::<transcribe_speaker_segment>();
+                seg_init(&mut seg);
+                if get_seg(self.session, i as c_int, &mut seg) == TRANSCRIBE_OK
+                    && seg.speaker_id > 0
+                {
+                    out.push(SpeakerSegment {
+                        t0_ms: seg.t0_ms,
+                        t1_ms: seg.t1_ms,
+                        speaker_id: seg.speaker_id,
+                        confidence: seg.p.is_finite().then_some(seg.p),
+                    });
+                }
+            }
+            out.sort_by_key(|s| (s.t0_ms, s.speaker_id));
+            Ok(out)
+        }
+    }
+}
+
+/// End-of-turn detector handle backed by `transcribe.dll` (`TRANSCRIBE_ROLE_TURN`, e.g. Smart Turn v3.2 / SAVA).
+pub struct TurnHandle {
+    syms: Arc<Symbols>,
+    model: *mut c_void,
+    session: *mut c_void,
+    pub default_threshold: f64,
+}
+
+unsafe impl Send for TurnHandle {}
+
+impl Drop for TurnHandle {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.session.is_null()
+                && let Some(free_fn) = self.syms.turn_session_free
+            {
+                free_fn(self.session);
+            }
+            if !self.model.is_null() {
+                (self.syms.model_free)(self.model);
+            }
+        }
+    }
+}
+
+impl TurnHandle {
+    pub fn load(dll_path: &Path, model_path: &Path, force_cpu: bool) -> Result<Self, String> {
+        let effective_cpu = force_cpu || is_windows_x64_emulated_on_arm64();
+        let syms = load_symbols(dll_path, effective_cpu)?;
+        let (Some(info_init), Some(get_info), Some(sess_params_init), Some(sess_init)) = (
+            syms.turn_info_init,
+            syms.turn_get_info,
+            syms.turn_session_params_init,
+            syms.turn_session_init,
+        ) else {
+            return Err("Zainstalowana biblioteka transcribe.dll nie obsługuje roli TURN".to_string());
+        };
+        let c_model = CString::new(model_path.to_string_lossy().as_ref())
+            .map_err(|e| format!("Nieprawidłowa ścieżka modelu turn-detection: {e}"))?;
+
+        unsafe {
+            let mut load_params = std::mem::zeroed::<transcribe_model_load_params>();
+            (syms.model_load_params_init)(&mut load_params);
+            load_params.backend = if effective_cpu {
+                TRANSCRIBE_BACKEND_CPU
+            } else {
+                TRANSCRIBE_BACKEND_AUTO
+            };
+
+            let mut model: *mut c_void = std::ptr::null_mut();
+            let st = (syms.model_load_file)(c_model.as_ptr(), &load_params, &mut model);
+            if st != TRANSCRIBE_OK || model.is_null() {
+                return Err(format!(
+                    "Nie udało się załadować modelu turn-detection {}: {}",
+                    model_path.display(),
+                    status_to_str(&syms, st)
+                ));
+            }
+            if ((syms.model_roles)(model) & TRANSCRIBE_ROLE_TURN) == 0 {
+                (syms.model_free)(model);
+                return Err("Model GGUF nie obsługuje roli TURN".to_string());
+            }
+
+            let mut info = std::mem::zeroed::<transcribe_turn_info>();
+            info_init(&mut info);
+            let _ = get_info(model, &mut info);
+
+            let mut sess_params = std::mem::zeroed::<transcribe_turn_session_params>();
+            sess_params_init(&mut sess_params);
+
+            let mut session: *mut c_void = std::ptr::null_mut();
+            let st = sess_init(model, &sess_params, &mut session);
+            if st != TRANSCRIBE_OK || session.is_null() {
+                (syms.model_free)(model);
+                return Err(format!(
+                    "Nie udało się utworzyć sesji turn-detection: {}",
+                    status_to_str(&syms, st)
+                ));
+            }
+
+            Ok(Self {
+                syms,
+                model,
+                session,
+                default_threshold: info.threshold,
+            })
+        }
+    }
+
+    pub fn score(&self, pcm: &[f32], threshold: Option<f64>) -> Result<TurnDetectionResult, String> {
+        let (Some(params_init), Some(result_init), Some(run_fn), Some(get_result)) = (
+            self.syms.turn_params_init,
+            self.syms.turn_result_init,
+            self.syms.turn_run,
+            self.syms.turn_get_result,
+        ) else {
+            return Err("Brak wymaganych symboli turn-detection w transcribe.dll".to_string());
+        };
+        if pcm.is_empty() {
+            return Ok(TurnDetectionResult {
+                probability: 0.0,
+                ended: false,
+                threshold: threshold.unwrap_or(self.default_threshold),
+            });
+        }
+
+        unsafe {
+            let mut params = std::mem::zeroed::<transcribe_turn_params>();
+            params_init(&mut params);
+            if let Some(th) = threshold {
+                params.threshold = th.clamp(0.0, 1.0);
+            }
+            let st = run_fn(self.session, pcm.as_ptr(), pcm.len() as c_int, &params);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_turn_run błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+
+            let mut res = std::mem::zeroed::<transcribe_turn_result>();
+            result_init(&mut res);
+            let st = get_result(self.session, &mut res);
+            if st != TRANSCRIBE_OK {
+                return Err(format!(
+                    "transcribe_turn_get_result błąd: {}",
+                    status_to_str(&self.syms, st)
+                ));
+            }
+
+            let effective_threshold = threshold.map(|t| t.clamp(0.0, 1.0)).unwrap_or(self.default_threshold);
+            Ok(TurnDetectionResult {
+                probability: res.p,
+                ended: res.ended,
+                threshold: effective_threshold,
+            })
         }
     }
 }

@@ -22,6 +22,7 @@
     "fs:default",
     "clipboard-manager:default",
     "global-shortcut:default",
-    "shell:default"
+    "shell:default",
+    "updater:default"
   ]
 }

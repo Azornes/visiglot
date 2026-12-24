@@ -1040,6 +1040,7 @@ async function main() {
       await hotkeysTabBtn.waitFor({ state: 'visible', timeout: 5000 });
       await hotkeysTabBtn.click();
       await page.locator('[data-testid="capture-handy-hotkey-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="capture-handy-llm-hotkey-btn"]').waitFor({ state: 'visible', timeout: 5000 });
 
       const aboutTabBtn = page.locator('main button:visible').filter({ hasText: /About|O aplikacji/i }).first();
       await aboutTabBtn.waitFor({ state: 'visible', timeout: 5000 });
@@ -1054,7 +1055,32 @@ async function main() {
       await page.locator('[data-testid="whats-new-modal"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="whats-new-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
-      steps.push('PASS: SpeechRecordingsModal, handy-keys capture control, OnboardingModal, and WhatsNewModal verified');
+
+      const checkUpdateBtn = page.locator('[data-testid="about-check-update-btn"]');
+      await checkUpdateBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await checkUpdateBtn.click();
+      await page.locator('[data-testid="about-update-status"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      const modelCenterTabBtn = page.locator('main button:visible').filter({ hasText: /Model Center|Centrum Modeli/i }).first();
+      await modelCenterTabBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await modelCenterTabBtn.click();
+      await page.locator('[data-testid="model-center-hardware-advisor"]').waitFor({ state: 'visible', timeout: 5000 });
+      const diarizeChip = page.locator('[data-testid="model-center-filter-diarize"]');
+      await diarizeChip.waitFor({ state: 'visible', timeout: 5000 });
+      const quantSelect = page.locator('[data-testid="model-center-quant-select"]').first();
+      if (await quantSelect.count()) {
+        const optionCount = await quantSelect.locator('option').count();
+        if (optionCount > 1) {
+          const secondVal = await quantSelect.locator('option').nth(1).getAttribute('value');
+          if (secondVal) {
+            await quantSelect.selectOption(secondVal);
+          }
+        }
+      }
+      await diarizeChip.click();
+      await page.waitForTimeout(200);
+      await page.locator('[data-testid="model-center-filter-all"]').click();
+      steps.push('PASS: SpeechRecordingsModal, handy-keys capture controls (primary+LLM), updater status, Model Center advisor/diarize/quant, OnboardingModal, and WhatsNewModal verified');
 
       // Step 9: Arabic (ar) RTL switching + layout integrity assertions
       const settingsNavForRtl = page.locator('aside button').filter({ hasText: /Settings|Ustawienia/i }).last();

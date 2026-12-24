@@ -469,6 +469,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -857,6 +858,11 @@ pub fn run() {
             commands::cancel_speech_job,
             commands::list_speech_jobs,
             commands::capture_hotkey_with_handy_keys,
+            commands::play_native_sound_cue,
+            commands::diarize_audio_file,
+            commands::detect_speech_turn,
+            commands::check_app_update,
+            commands::install_app_update,
             commands::read_audio_cue_data_url,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,

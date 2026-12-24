@@ -720,8 +720,10 @@ mod tests {
 
     #[tokio::test]
     async fn run_llm_speech_post_process_returns_original_when_blank_or_missing_remote_key() {
-        let mut llm = LlmSettings::default();
-        llm.api_url = "https://api.openai.com/v1".to_string();
+        let mut llm = LlmSettings {
+            api_url: "https://api.openai.com/v1".to_string(),
+            ..Default::default()
+        };
         llm.api_key.clear();
 
         assert_eq!(run_llm_speech_post_process(&llm, "   ", "").await, "   ");

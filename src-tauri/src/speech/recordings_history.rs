@@ -49,50 +49,75 @@ pub struct RecordSpeechEntryRequest<'a> {
     pub retention: &'a str,
 }
 
-fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
+const SCHEMA_VERSION: i64 = 2;
+
+fn apply_schema_migrations(conn: &mut Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
-         PRAGMA synchronous = NORMAL;
-         CREATE TABLE IF NOT EXISTS recordings (
-             id TEXT PRIMARY KEY,
-             timestamp_ms INTEGER NOT NULL,
-             wav_filename TEXT,
-             source_file TEXT,
-             duration_ms INTEGER NOT NULL,
-             provider TEXT NOT NULL,
-             model TEXT NOT NULL,
-             language TEXT NOT NULL,
-             text TEXT NOT NULL
-         );
-         CREATE INDEX IF NOT EXISTS idx_recordings_ts ON recordings (timestamp_ms DESC);
-         CREATE TABLE IF NOT EXISTS meta (
-             key TEXT PRIMARY KEY,
-             value TEXT NOT NULL
-         );
-         CREATE VIRTUAL TABLE IF NOT EXISTS recordings_fts USING fts5(
-             text,
-             provider,
-             language,
-             source_file,
-             content='recordings',
-             content_rowid='rowid',
-             tokenize='unicode61'
-         );
-         CREATE TRIGGER IF NOT EXISTS recordings_ai AFTER INSERT ON recordings BEGIN
-             INSERT INTO recordings_fts(rowid, text, provider, language, source_file)
-             VALUES (new.rowid, new.text, new.provider, new.language, COALESCE(new.source_file, ''));
-         END;
-         CREATE TRIGGER IF NOT EXISTS recordings_ad AFTER DELETE ON recordings BEGIN
-             INSERT INTO recordings_fts(recordings_fts, rowid, text, provider, language, source_file)
-             VALUES ('delete', old.rowid, old.text, old.provider, old.language, COALESCE(old.source_file, ''));
-         END;
-         CREATE TRIGGER IF NOT EXISTS recordings_au AFTER UPDATE ON recordings BEGIN
-             INSERT INTO recordings_fts(recordings_fts, rowid, text, provider, language, source_file)
-             VALUES ('delete', old.rowid, old.text, old.provider, old.language, COALESCE(old.source_file, ''));
-             INSERT INTO recordings_fts(rowid, text, provider, language, source_file)
-             VALUES (new.rowid, new.text, new.provider, new.language, COALESCE(new.source_file, ''));
-         END;",
-    )
+         PRAGMA synchronous = NORMAL;",
+    )?;
+
+    let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+
+    if current < 1 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS recordings (
+                 id TEXT PRIMARY KEY,
+                 timestamp_ms INTEGER NOT NULL,
+                 wav_filename TEXT,
+                 source_file TEXT,
+                 duration_ms INTEGER NOT NULL,
+                 provider TEXT NOT NULL,
+                 model TEXT NOT NULL,
+                 language TEXT NOT NULL,
+                 text TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_recordings_ts ON recordings (timestamp_ms DESC);
+             CREATE TABLE IF NOT EXISTS meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );
+             PRAGMA user_version = 1;",
+        )?;
+        tx.commit()?;
+    }
+
+    if current < 2 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS recordings_fts USING fts5(
+                 text,
+                 provider,
+                 language,
+                 source_file,
+                 content='recordings',
+                 content_rowid='rowid',
+                 tokenize='unicode61'
+             );
+             CREATE TRIGGER IF NOT EXISTS recordings_ai AFTER INSERT ON recordings BEGIN
+                 INSERT INTO recordings_fts(rowid, text, provider, language, source_file)
+                 VALUES (new.rowid, new.text, new.provider, new.language, COALESCE(new.source_file, ''));
+             END;
+             CREATE TRIGGER IF NOT EXISTS recordings_ad AFTER DELETE ON recordings BEGIN
+                 INSERT INTO recordings_fts(recordings_fts, rowid, text, provider, language, source_file)
+                 VALUES ('delete', old.rowid, old.text, old.provider, old.language, COALESCE(old.source_file, ''));
+             END;
+             CREATE TRIGGER IF NOT EXISTS recordings_au AFTER UPDATE ON recordings BEGIN
+                 INSERT INTO recordings_fts(recordings_fts, rowid, text, provider, language, source_file)
+                 VALUES ('delete', old.rowid, old.text, old.provider, old.language, COALESCE(old.source_file, ''));
+                 INSERT INTO recordings_fts(rowid, text, provider, language, source_file)
+                 VALUES (new.rowid, new.text, new.provider, new.language, COALESCE(new.source_file, ''));
+             END;
+             INSERT INTO recordings_fts(recordings_fts) VALUES('rebuild');
+             INSERT OR REPLACE INTO meta (key, value) VALUES ('fts5_ready', '1');
+             PRAGMA user_version = 2;",
+        )?;
+        tx.commit()?;
+    }
+
+    debug_assert_eq!(SCHEMA_VERSION, 2);
+    Ok(())
 }
 
 fn ensure_fts_rebuilt_once(conn: &Connection) {
@@ -204,11 +229,11 @@ impl SpeechRecordingsManager {
         let legacy_json = base_dir.join("history.json");
         let _ = fs::create_dir_all(&audio_dir);
 
-        let conn = Connection::open(&db_path).unwrap_or_else(|err| {
+        let mut conn = Connection::open(&db_path).unwrap_or_else(|err| {
             log::warn!("[SpeechHistory] Failed opening SQLite DB ({err}); using in-memory fallback");
             Connection::open_in_memory().expect("in-memory sqlite")
         });
-        if let Err(err) = init_schema(&conn) {
+        if let Err(err) = apply_schema_migrations(&mut conn) {
             log::warn!("[SpeechHistory] Failed initializing schema: {err}");
         }
         migrate_legacy_json_if_present(&conn, &legacy_json);
@@ -698,6 +723,51 @@ mod tests {
         let txt = mgr.export_entries("txt");
         assert!(txt.contains("meeting_notes.wav"));
         assert!(txt.contains("Quick benchmark check"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrates_legacy_v0_schema_to_current_user_version_and_rebuilds_fts() {
+        let dir = std::env::temp_dir().join(format!("visiglot_rec_mig_{}", Uuid::new_v4()));
+        let base = dir.join("speech_recordings");
+        fs::create_dir_all(&base).unwrap();
+        let db_path = base.join("history.db");
+
+        {
+            let legacy = Connection::open(&db_path).unwrap();
+            legacy
+                .execute_batch(
+                    "CREATE TABLE recordings (
+                         id TEXT PRIMARY KEY,
+                         timestamp_ms INTEGER NOT NULL,
+                         wav_filename TEXT,
+                         source_file TEXT,
+                         duration_ms INTEGER NOT NULL,
+                         provider TEXT NOT NULL,
+                         model TEXT NOT NULL,
+                         language TEXT NOT NULL,
+                         text TEXT NOT NULL
+                     );
+                     INSERT INTO recordings VALUES (
+                         'legacy-1', 1000, NULL, 'old.wav', 1200, 'whisper', 'base', 'en', 'migrated legacy transcript'
+                     );",
+                )
+                .unwrap();
+        }
+
+        let mgr = SpeechRecordingsManager::new(&dir);
+        let ver: i64 = mgr
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ver, SCHEMA_VERSION);
+
+        let hits = mgr.search_entries("migrated");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "legacy-1");
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -305,8 +305,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_translate_disabled_provider_returns_original_text() {
-        let mut settings = TranslationSettings::default();
-        settings.active_provider = "Disabled".to_string();
+        let settings = TranslationSettings {
+            active_provider: "Disabled".to_string(),
+            ..Default::default()
+        };
 
         let original = "Hello Visiglot Subtitles";
         let res = TranslationManager::translate_for_app(
@@ -336,9 +338,11 @@ mod tests {
 
     #[test]
     fn test_get_provider_with_prompt_custom_llm() {
-        let mut settings = TranslationSettings::default();
-        settings.active_provider = "CustomLLM".to_string();
-        settings.openai_api_url = "http://localhost:11434/v1".to_string();
+        let settings = TranslationSettings {
+            active_provider: "CustomLLM".to_string(),
+            openai_api_url: "http://localhost:11434/v1".to_string(),
+            ..Default::default()
+        };
 
         let provider = TranslationManager::get_provider_with_prompt(
             &settings,
@@ -354,8 +358,10 @@ mod tests {
 
     #[test]
     fn test_get_provider_with_prompt_grok_web() {
-        let mut settings = TranslationSettings::default();
-        settings.active_provider = "GrokWeb".to_string();
+        let settings = TranslationSettings {
+            active_provider: "GrokWeb".to_string(),
+            ..Default::default()
+        };
 
         let provider = TranslationManager::get_provider_with_prompt(
             &settings,
@@ -447,8 +453,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_unknown_and_unloaded_providers_never_fallback_to_google_free() {
-        let mut settings = TranslationSettings::default();
-        settings.active_provider = "nonexistent_engine_xyz".to_string();
+        let mut settings = TranslationSettings {
+            active_provider: "nonexistent_engine_xyz".to_string(),
+            ..Default::default()
+        };
 
         let provider = TranslationManager::get_provider(&settings);
         assert!(!provider.is_available());

@@ -80,8 +80,17 @@ function areCuesEnabled(settings?: AppSettings): boolean {
   return settings?.ui?.sound_cues_enabled ?? soundEffects.isEnabled();
 }
 
+async function tryPlayNativeCue(kind: 'start' | 'stop' | 'success' | 'error'): Promise<boolean> {
+  try {
+    return await api.playNativeSoundCue(kind);
+  } catch {
+    return false;
+  }
+}
+
 export async function playDictationStartCue(settings?: AppSettings): Promise<void> {
   if (!areCuesEnabled(settings)) return;
+  if (await tryPlayNativeCue('start')) return;
   const theme = resolveSoundTheme(settings);
   if (theme === 'custom') {
     const played = await playCustomAudioFile(settings?.speech?.sound_custom_start_path);
@@ -106,6 +115,7 @@ export async function playDictationStartCue(settings?: AppSettings): Promise<voi
 
 export async function playDictationStopCue(settings?: AppSettings): Promise<void> {
   if (!areCuesEnabled(settings)) return;
+  if (await tryPlayNativeCue('stop')) return;
   const theme = resolveSoundTheme(settings);
   if (theme === 'custom') {
     const played = await playCustomAudioFile(settings?.speech?.sound_custom_stop_path);
@@ -130,18 +140,21 @@ export async function playDictationStopCue(settings?: AppSettings): Promise<void
 
 export function playDictationSuccessCue(settings?: AppSettings): void {
   if (!areCuesEnabled(settings)) return;
-  const theme = resolveSoundTheme(settings);
-  if (theme === 'soft') {
-    if (
-      playToneSequence([
-        { freq: 523.25, duration: 0.08, delay: 0, type: 'sine', gain: 0.08 },
-        { freq: 659.25, duration: 0.14, delay: 0.07, type: 'sine', gain: 0.08 },
-      ])
-    ) {
-      return;
+  void tryPlayNativeCue('success').then((played) => {
+    if (played) return;
+    const theme = resolveSoundTheme(settings);
+    if (theme === 'soft') {
+      if (
+        playToneSequence([
+          { freq: 523.25, duration: 0.08, delay: 0, type: 'sine', gain: 0.08 },
+          { freq: 659.25, duration: 0.14, delay: 0.07, type: 'sine', gain: 0.08 },
+        ])
+      ) {
+        return;
+      }
     }
-  }
-  soundEffects.playSuccessChime();
+    soundEffects.playSuccessChime();
+  });
 }
 
 export function invalidateCustomSoundCueCache(filePath?: string): void {

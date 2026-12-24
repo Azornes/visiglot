@@ -508,9 +508,11 @@ mod tests {
             0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
         ];
 
-        let mut settings = OcrSettings::default();
-        settings.is_multi_engine = false;
-        settings.selected_multi_engines = vec![];
+        let mut settings = OcrSettings {
+            is_multi_engine: false,
+            selected_multi_engines: vec![],
+            ..Default::default()
+        };
 
         // 1. Explicit multi_engines passed via argument overrides settings.is_multi_engine
         let res = process_captured_region_ocr(
@@ -614,8 +616,10 @@ mod tests {
         assert!(none_lines.is_none());
 
         // Single-OCR path: unknown explicit engine and empty active_engine both take fallback identically
-        let mut fallback_settings = OcrSettings::default();
-        fallback_settings.active_engine = String::new();
+        let fallback_settings = OcrSettings {
+            active_engine: String::new(),
+            ..Default::default()
+        };
         let res_no_active = process_captured_region_ocr(
             None,
             &dummy_png,
