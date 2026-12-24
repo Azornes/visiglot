@@ -3536,7 +3536,12 @@
         "perfCpu": 13.42,
         "accuracy": {
           "en": 6.52
-        }
+        },
+        "previousRevisions": [
+          "a9a7208d8f205b5816770a6f7fb83afc81a7691b",
+          "31042fb4b5018be38240018492bdbde1923789dc",
+          "0314bc0d2f4be9a0d79fa5eeb36ad1f3962cfcbb"
+        ]
       },
       {
         "value": "nemotron-labs-unified-asr-0.6b",
@@ -3615,7 +3620,36 @@
             "sha256": "60135c7fea8cfcce6df60da3edfc2de7cd372238b6dc32f8308d1e1b78eb3e21"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 23.87,
+        "perfCpu": 13.01,
+        "accuracy": {
+          "bg": 11.6,
+          "cs": 11.63,
+          "da": 17.89,
+          "de": 5.32,
+          "el": 29.03,
+          "en": 4.74,
+          "es": 3.39,
+          "et": 16.59,
+          "fi": 12.47,
+          "fr": 6.21,
+          "hr": 10.44,
+          "hu": 16.94,
+          "it": 3.28,
+          "lt": 19.96,
+          "lv": 21.09,
+          "mt": 18.28,
+          "nl": 7.75,
+          "pl": 7.24,
+          "pt": 4.84,
+          "ro": 10.68,
+          "ru": 7.15,
+          "sk": 9.79,
+          "sl": 22.63,
+          "sv": 15.02,
+          "uk": 9.31
+        }
       },
       {
         "value": "nemotron-speech-streaming-en-0.6b",
@@ -3670,7 +3704,12 @@
             "sha256": "dc959ca31499b114e395c44eb4f0778968f20e5cfb03305a08a39925b2da8e1e"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 27.145,
+        "perfCpu": 13.57,
+        "accuracy": {
+          "en": 6.43
+        }
       },
       {
         "value": "parakeet-ctc-0.6b",
@@ -3725,7 +3764,12 @@
             "sha256": "2a0dc545d06184b30cd3441a38811f09867a1d6b7b89f008f16bd75c1030ccdb"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 28.6,
+        "perfCpu": 15.16,
+        "accuracy": {
+          "en": 5.53
+        }
       },
       {
         "value": "parakeet-ctc-1.1b",
@@ -3780,7 +3824,12 @@
             "sha256": "9e4c104086067ee3afefbf7d41929024261682926cf0a57cc5a1f557fc5b69e5"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 16.785,
+        "perfCpu": 8.925,
+        "accuracy": {
+          "en": 5.61
+        }
       },
       {
         "value": "parakeet-primeline",
@@ -3859,7 +3908,36 @@
             "sha256": "8b01f1893fa1db166d8b08375f8300c140fc7f110af7e9b68480a27b145dad7d"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 24.97,
+        "perfCpu": 13.635,
+        "accuracy": {
+          "bg": 16.33,
+          "cs": 15.05,
+          "da": 20.52,
+          "de": 5.98,
+          "el": 34.76,
+          "en": 4.82,
+          "es": 3.85,
+          "et": 17.17,
+          "fi": 13.39,
+          "fr": 6.35,
+          "hr": 13.68,
+          "hu": 17.52,
+          "it": 3.17,
+          "lt": 23.08,
+          "lv": 28.83,
+          "mt": 24.74,
+          "nl": 8.49,
+          "pl": 8.19,
+          "pt": 5.17,
+          "ro": 13.8,
+          "ru": 7.81,
+          "sk": 12.36,
+          "sl": 51.07,
+          "sv": 16.42,
+          "uk": 8.11
+        }
       },
       {
         "value": "parakeet-rnnt-0.6b",
@@ -3914,7 +3992,12 @@
             "sha256": "70b32229e2b576a3be66176ebc484476f3d715d911c11a4e17167790ce378cf7"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 27.1,
+        "perfCpu": 14.845,
+        "accuracy": {
+          "en": 4.57
+        }
       },
       {
         "value": "parakeet-rnnt-1.1b",
@@ -3969,7 +4052,12 @@
             "sha256": "9e8636f491867751ca5b5c18ca91adf52014b1ae406b46516a9a8680ba1049a1"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 16.085,
+        "perfCpu": 8.59,
+        "accuracy": {
+          "en": 4.45
+        }
       },
       {
         "value": "parakeet-tdt_ctc-1.1b",
@@ -4024,7 +4112,12 @@
             "sha256": "5c27d9289e23019c459b1cef87baa5b672343733ccd3762796e68aec447169cd"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 17.04,
+        "perfCpu": 9.315,
+        "accuracy": {
+          "en": 4.68
+        }
       },
       {
         "value": "parakeet-tdt-1.1b",
@@ -4079,7 +4172,12 @@
             "sha256": "38e85773763afe7b79c8538fbd091367b4644123358ea209eeb665879e3fcb13"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 16.445,
+        "perfCpu": 8.805,
+        "accuracy": {
+          "en": 4.24
+        }
       }
     ],
     "cohere-transcribe": [
@@ -4577,7 +4675,10 @@
             "sha256": "244ea53ee99e4763579143f7b0f8d001a42af8300aa1f7b4cbf44520a1314266"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "previousRevisions": [
+          "b147f9dc52b59f0998e410540a84727bd86457fd"
+        ]
       },
       {
         "value": "canary-qwen-2.5b",
@@ -4695,7 +4796,18 @@
             "sha256": "ba671f83391f22e81bb62b5d3a941d38afef7c14e56cbf24fbb455ca7de81f7a"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "previousRevisions": [
+          "b427664769b93c021df108a2fa8bfb858ae236c1"
+        ],
+        "perfAccel": 15.48,
+        "perfCpu": 8.85,
+        "accuracy": {
+          "de": 6.13,
+          "en": 4.75,
+          "es": 6.73,
+          "fr": 7.22
+        }
       }
     ],
     "nemotron-asr": [
@@ -5314,7 +5426,29 @@
             "sha256": "787de12c943d14c947376447260da75272e92a1ff3eb981203b3985fb82379b6"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 9.69,
+        "perfCpu": 7.785,
+        "accuracy": {
+          "az": 6.67,
+          "be": 4.43,
+          "de": 3.87,
+          "en": 4.52,
+          "es": 2.93,
+          "fr": 4.36,
+          "hy": 4.5,
+          "it": 2.04,
+          "ka": 6.51,
+          "kk": 4.79,
+          "ky": 5.9,
+          "nl": 4.58,
+          "pl": 4.64,
+          "pt": 4.44,
+          "ro": 4.22,
+          "ru": 4.03,
+          "tg": 8,
+          "uz": 28.9
+        }
       },
       {
         "value": "gigaam-v3-ctc",
@@ -5369,7 +5503,12 @@
             "sha256": "16b329fed3eaa197f2191506ac3cad72f46502297ed6a0f915c79d2ac08c404e"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 37.49,
+        "perfCpu": 19.615,
+        "accuracy": {
+          "ru": 8.42
+        }
       },
       {
         "value": "gigaam-v3-rnnt",
@@ -5424,7 +5563,12 @@
             "sha256": "33b09558330ccfdc5c156e6d6b57c89759a0ac3b653bcdfcd5f1e13f20fc1e76"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 25.605,
+        "perfCpu": 15.63,
+        "accuracy": {
+          "ru": 8.07
+        }
       },
       {
         "value": "gigaam-v4-e2e-rnnt",
@@ -5480,7 +5624,13 @@
             "sha256": "69720d3f4f3b9e92babc29afb4c556569095b31c4581a696804dd236d4d26fbc"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 34.06,
+        "perfCpu": 26.845,
+        "accuracy": {
+          "en": 4.92,
+          "ru": 4.36
+        }
       }
     ],
     "granite-speech": [
@@ -5672,7 +5822,17 @@
             "sha256": "eacd9bc06063a3fdb6bf904a2a82c2646d504922c6e4e5eb1988d61e780884d1"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 4.635,
+        "perfCpu": 2.755,
+        "accuracy": {
+          "de": 7.29,
+          "en": 4.66,
+          "es": 5.91,
+          "fr": 8.44,
+          "ja": 6.44,
+          "pt": 9.6
+        }
       },
       {
         "value": "granite-speech-4.1-2b-nar",
@@ -5731,7 +5891,16 @@
             "sha256": "68537a51d4d6d5a6be6e50f735a08af16646afba70fe8ab80dfe60ba7623325f"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 3.995,
+        "perfCpu": 2.145,
+        "accuracy": {
+          "de": 6.07,
+          "en": 5.33,
+          "es": 4.08,
+          "fr": 6.76,
+          "pt": 5.57
+        }
       },
       {
         "value": "granite-speech-4.1-2b-plus",
@@ -5790,7 +5959,16 @@
             "sha256": "5d52b6bb9bc2b504120448b4da61aeb383da3c1bcfe88b22c6ed667f2520206f"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 4.645,
+        "perfCpu": 2.6,
+        "accuracy": {
+          "de": 8.06,
+          "en": 4.46,
+          "es": 6.53,
+          "fr": 8.82,
+          "pt": 10.61
+        }
       },
       {
         "value": "granite-speech-5.0-470m-turboctc-nc",
@@ -5845,7 +6023,12 @@
             "sha256": "b79b5b39c36f3d0596774ff352d132483b659a43927015864ad5e149ac85470a"
           }
         },
-        "defaultQuant": "Q8_0"
+        "defaultQuant": "Q8_0",
+        "perfAccel": 22.825,
+        "perfCpu": 17.25,
+        "accuracy": {
+          "en": 4.3
+        }
       }
     ],
     "moss-transcribe-diarize": [
@@ -5969,7 +6152,10 @@
         "perfCpu": 11.01,
         "accuracy": {
           "ar": 24.62
-        }
+        },
+        "previousRevisions": [
+          "1ae85af52b16eac8bcebda0287e6195ed1956e86"
+        ]
       },
       {
         "value": "moonshine-base-ja",
@@ -6014,7 +6200,10 @@
         "perfCpu": 14.89,
         "accuracy": {
           "ja": 11.11
-        }
+        },
+        "previousRevisions": [
+          "aac5cfff17ae28b6f17ae790a3e309ae0ca5911c"
+        ]
       },
       {
         "value": "moonshine-base-ko",
@@ -6059,7 +6248,10 @@
         "perfCpu": 11.22,
         "accuracy": {
           "ko": 8.12
-        }
+        },
+        "previousRevisions": [
+          "03813c71abe85b40cd0671d3cfa420e831d7e333"
+        ]
       },
       {
         "value": "moonshine-base-uk",
@@ -6104,7 +6296,10 @@
         "perfCpu": 17.38,
         "accuracy": {
           "uk": 14.38
-        }
+        },
+        "previousRevisions": [
+          "d6ec586909c5209c0c17243dc4f5e55164f85dfb"
+        ]
       },
       {
         "value": "moonshine-base-vi",
@@ -6149,7 +6344,10 @@
         "perfCpu": 15.04,
         "accuracy": {
           "vi": 9.96
-        }
+        },
+        "previousRevisions": [
+          "76ccec93f5854ae16d2dab72d5b762fe10c0df81"
+        ]
       },
       {
         "value": "moonshine-base-zh",
@@ -6194,7 +6392,10 @@
         "perfCpu": 18.29,
         "accuracy": {
           "zh": 17.79
-        }
+        },
+        "previousRevisions": [
+          "64385c681d79767be73ce8591b4609854ac750c9"
+        ]
       },
       {
         "value": "moonshine-streaming-medium",
@@ -6419,7 +6620,10 @@
         "perfCpu": 19.72,
         "accuracy": {
           "ar": 26.7
-        }
+        },
+        "previousRevisions": [
+          "2360cb6893cb523da51875eaffc8050d2ca7b56d"
+        ]
       },
       {
         "value": "moonshine-tiny-ja",
@@ -6464,7 +6668,10 @@
         "perfCpu": 27.02,
         "accuracy": {
           "ja": 13.44
-        }
+        },
+        "previousRevisions": [
+          "627aae63193d6c47cbdf316346119dcdc65d9b0d"
+        ]
       },
       {
         "value": "moonshine-tiny-ko",
@@ -6509,7 +6716,10 @@
         "perfCpu": 20.5,
         "accuracy": {
           "ko": 9
-        }
+        },
+        "previousRevisions": [
+          "b858a303948b69c8b2442f700e936a07ba5f64da"
+        ]
       },
       {
         "value": "moonshine-tiny-uk",
@@ -6554,7 +6764,10 @@
         "perfCpu": 30.72,
         "accuracy": {
           "uk": 18.76
-        }
+        },
+        "previousRevisions": [
+          "b4c991eb4223caa4de770843185476b0c86056b4"
+        ]
       },
       {
         "value": "moonshine-tiny-vi",
@@ -6599,7 +6812,10 @@
         "perfCpu": 26.96,
         "accuracy": {
           "vi": 13.37
-        }
+        },
+        "previousRevisions": [
+          "d97be0111a74a9058689beacc05b38969d2b68aa"
+        ]
       },
       {
         "value": "moonshine-tiny-zh",
@@ -6644,7 +6860,10 @@
         "perfCpu": 28.42,
         "accuracy": {
           "zh": 13.88
-        }
+        },
+        "previousRevisions": [
+          "2aca379ba0dc978d878b84b76231d5ba5550e738"
+        ]
       }
     ],
     "funasr-nano": [
@@ -7316,5 +7535,24 @@
       ],
       "usesReferenceVoice": false
     }
+  },
+  "englishPicks": {
+    "best": "parakeet-unified-en-0.6b",
+    "fast": "parakeet-unified-en-0.6b",
+    "accurate": "Qwen3-ASR-1.7B"
+  },
+  "benchmarkMethodology": {
+    "dictationSeconds": 30,
+    "speedTradeErrorShare": 0.2,
+    "errorOffsetPercent": 3,
+    "instantWaitSeconds": 1.5,
+    "worstLanguageWeight": 0.5,
+    "streamingErrorDiscount": 0.05,
+    "overallMaxWaitSeconds": 5,
+    "maxLanguageErrorPercent": 20,
+    "noteMinErrorPercent": 15,
+    "experimentalMaxErrorPercent": 30,
+    "fastCpuMaxWaitSeconds": 4,
+    "accurateMaxWaitSeconds": 10
   }
 }

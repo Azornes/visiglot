@@ -250,6 +250,10 @@ pub async fn transcribe_audio(
     .await;
 
     if let Ok(ref text) = res {
+        crate::speech::notices::clear(
+            &app_handle,
+            crate::speech::notices::DictationNoticeSource::Dictation,
+        );
         record_transcription_if_nonempty(
             &app_handle,
             settings_manager.inner(),
@@ -569,6 +573,10 @@ pub async fn transcribe_audio_file(
     .await;
 
     if let Ok(ref text) = res {
+        crate::speech::notices::clear(
+            &app_handle,
+            crate::speech::notices::DictationNoticeSource::File,
+        );
         record_transcription_if_nonempty(
             &app_handle,
             settings_manager.inner(),
@@ -582,6 +590,16 @@ pub async fn transcribe_audio_file(
                 provider,
                 text,
             },
+        );
+    } else if let Err(ref err) = res {
+        crate::speech::notices::raise(
+            &app_handle,
+            crate::speech::notices::DictationNotice::new(
+                "file_transcription_failed",
+                crate::speech::notices::DictationNoticeLevel::Error,
+                crate::speech::notices::DictationNoticeSource::File,
+                Some(err.clone()),
+            ),
         );
     }
 
@@ -729,6 +747,42 @@ pub fn list_speech_recordings(
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Vec<SpeechRecordingEntry> {
     rec_mgr.list_entries()
+}
+
+#[tauri::command]
+pub fn toggle_speech_recording_saved(
+    id: String,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Result<bool, String> {
+    rec_mgr.toggle_saved(&id)
+}
+
+#[tauri::command]
+pub fn get_dictation_notices(
+    store: State<'_, crate::speech::notices::DictationNoticeStore>,
+) -> Vec<crate::speech::notices::DictationNotice> {
+    store.list()
+}
+
+#[tauri::command]
+pub fn dismiss_dictation_notice(
+    source: crate::speech::notices::DictationNoticeSource,
+    code: String,
+    app_handle: AppHandle,
+) {
+    crate::speech::notices::clear_matching(&app_handle, source, Some(&code));
+}
+
+#[tauri::command]
+pub async fn run_keyboard_diagnostic(
+    duration_secs: Option<u32>,
+) -> Result<crate::speech::hotkey_coordinator::KeyboardDiagnosticReport, String> {
+    let secs = duration_secs.unwrap_or(5).clamp(3, 15);
+    tokio::task::spawn_blocking(move || {
+        crate::speech::hotkey_coordinator::run_keyboard_diagnostic_blocking(secs)
+    })
+    .await
+    .map_err(|e| format!("Keyboard diagnostic task failed: {e}"))?
 }
 
 #[tauri::command]

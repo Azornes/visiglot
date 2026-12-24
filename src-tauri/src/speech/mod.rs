@@ -6,6 +6,7 @@ pub mod hotkey_coordinator;
 pub mod language_detection;
 pub mod native_plugin;
 pub mod native_sound;
+pub mod notices;
 pub mod post_process;
 pub mod recordings_history;
 pub mod trait_def;

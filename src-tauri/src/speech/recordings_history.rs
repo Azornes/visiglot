@@ -21,6 +21,8 @@ pub struct SpeechRecordingEntry {
     pub model: String,
     pub language: String,
     pub text: String,
+    #[serde(default)]
+    pub saved: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -49,7 +51,7 @@ pub struct RecordSpeechEntryRequest<'a> {
     pub retention: &'a str,
 }
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 fn apply_schema_migrations(conn: &mut Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
@@ -116,7 +118,25 @@ fn apply_schema_migrations(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.commit()?;
     }
 
-    debug_assert_eq!(SCHEMA_VERSION, 2);
+    if current < 3 {
+        let has_saved: bool = conn
+            .prepare("PRAGMA table_info(recordings)")
+            .and_then(|mut stmt| {
+                let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+                Ok(rows.flatten().any(|name| name == "saved"))
+            })
+            .unwrap_or(false);
+        let tx = conn.transaction()?;
+        if !has_saved {
+            tx.execute_batch(
+                "ALTER TABLE recordings ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        }
+        tx.execute_batch("PRAGMA user_version = 3;")?;
+        tx.commit()?;
+    }
+
+    debug_assert_eq!(SCHEMA_VERSION, 3);
     Ok(())
 }
 
@@ -218,6 +238,7 @@ fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpeechRecordingEntr
         model: row.get(6)?,
         language: row.get(7)?,
         text: row.get(8)?,
+        saved: row.get::<_, i64>(9).unwrap_or(0) != 0,
     })
 }
 
@@ -279,8 +300,8 @@ impl SpeechRecordingsManager {
         let mut removed_files: Vec<String> = Vec::new();
 
         if let Some(cutoff) = cutoff_ms {
-            if let Ok(mut stmt) =
-                conn.prepare("SELECT wav_filename FROM recordings WHERE timestamp_ms < ?1")
+            if let Ok(mut stmt) = conn
+                .prepare("SELECT wav_filename FROM recordings WHERE saved = 0 AND timestamp_ms < ?1")
                 && let Ok(rows) = stmt.query_map(params![cutoff], |r| r.get::<_, Option<String>>(0))
             {
                 for f in rows.flatten().flatten() {
@@ -288,13 +309,13 @@ impl SpeechRecordingsManager {
                 }
             }
             let _ = conn.execute(
-                "DELETE FROM recordings WHERE timestamp_ms < ?1",
+                "DELETE FROM recordings WHERE saved = 0 AND timestamp_ms < ?1",
                 params![cutoff],
             );
         }
 
         if let Ok(mut stmt) = conn.prepare(
-            "SELECT id, wav_filename FROM recordings ORDER BY timestamp_ms DESC LIMIT -1 OFFSET ?1",
+            "SELECT id, wav_filename FROM recordings WHERE saved = 0 ORDER BY timestamp_ms DESC LIMIT -1 OFFSET ?1",
         ) && let Ok(rows) = stmt.query_map(params![max_count], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
         }) {
@@ -364,12 +385,13 @@ impl SpeechRecordingsManager {
             model: model.to_string(),
             language: language.to_string(),
             text: text.to_string(),
+            saved: false,
         };
 
         conn.execute(
             "INSERT INTO recordings
-             (id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             (id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text, saved)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
             params![
                 entry.id,
                 entry.timestamp_ms as i64,
@@ -408,7 +430,7 @@ impl SpeechRecordingsManager {
             return Err("Nie znaleziono nagrania w historii".to_string());
         }
         conn.query_row(
-            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text
+            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text, saved
              FROM recordings WHERE id = ?1",
             params![id],
             row_to_entry,
@@ -416,11 +438,33 @@ impl SpeechRecordingsManager {
         .map_err(|e| format!("Błąd odczytu zaktualizowanego nagrania: {e}"))
     }
 
+    pub fn toggle_saved(&self, id: &str) -> Result<bool, String> {
+        let conn = self.conn.lock().unwrap();
+        let current: Option<i64> = conn
+            .query_row(
+                "SELECT saved FROM recordings WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("Błąd odczytu statusu nagrania: {e}"))?;
+        let Some(cur) = current else {
+            return Err("Nie znaleziono nagrania w historii".to_string());
+        };
+        let next = if cur == 0 { 1i64 } else { 0i64 };
+        conn.execute(
+            "UPDATE recordings SET saved = ?1 WHERE id = ?2",
+            params![next, id],
+        )
+        .map_err(|e| format!("Błąd zmiany statusu przypięcia nagrania: {e}"))?;
+        Ok(next != 0)
+    }
+
     pub fn list_entries(&self) -> Vec<SpeechRecordingEntry> {
         let conn = self.conn.lock().unwrap();
         let Ok(mut stmt) = conn.prepare(
-            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text
-             FROM recordings ORDER BY timestamp_ms DESC, rowid DESC",
+            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text, saved
+             FROM recordings ORDER BY saved DESC, timestamp_ms DESC, rowid DESC",
         ) else {
             return Vec::new();
         };
@@ -439,11 +483,11 @@ impl SpeechRecordingsManager {
         if let Some(fts_query) = build_fts_match_query(trimmed)
             && let Ok(mut stmt) = conn.prepare(
                 "SELECT r.id, r.timestamp_ms, r.wav_filename, r.source_file, r.duration_ms,
-                        r.provider, r.model, r.language, r.text
+                        r.provider, r.model, r.language, r.text, r.saved
                  FROM recordings_fts f
                  JOIN recordings r ON r.rowid = f.rowid
                  WHERE recordings_fts MATCH ?1
-                 ORDER BY r.timestamp_ms DESC",
+                 ORDER BY r.saved DESC, r.timestamp_ms DESC",
             )
             && let Ok(rows) = stmt.query_map(params![fts_query], row_to_entry)
         {
@@ -451,13 +495,13 @@ impl SpeechRecordingsManager {
         }
         let like = format!("%{}%", trimmed.to_lowercase());
         let Ok(mut stmt) = conn.prepare(
-            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text
+            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text, saved
              FROM recordings
              WHERE LOWER(text) LIKE ?1
                 OR LOWER(provider) LIKE ?1
                 OR LOWER(language) LIKE ?1
                 OR LOWER(COALESCE(source_file, '')) LIKE ?1
-             ORDER BY timestamp_ms DESC",
+             ORDER BY saved DESC, timestamp_ms DESC",
         ) else {
             return Vec::new();
         };
@@ -767,6 +811,54 @@ mod tests {
         let hits = mgr.search_entries("migrated");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, "legacy-1");
+        assert!(!hits[0].saved);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saved_entries_are_protected_from_retention_cleanup_and_sort_first() {
+        let dir = std::env::temp_dir().join(format!("visiglot_rec_saved_{}", Uuid::new_v4()));
+        let mgr = SpeechRecordingsManager::new(&dir);
+
+        let pinned = mgr
+            .record_entry(RecordSpeechEntryRequest {
+                audio_bytes: Some(b"PINNED"),
+                audio_ext: "wav",
+                source_file: None,
+                duration_ms: 1000,
+                provider: "whisper",
+                model: "base",
+                language: "pl",
+                text: "Ważne przypięte nagranie",
+                save_to_history: true,
+                retention: "max_20",
+            })
+            .unwrap()
+            .unwrap();
+        assert!(mgr.toggle_saved(&pinned.id).unwrap());
+
+        for i in 0..25 {
+            mgr.record_entry(RecordSpeechEntryRequest {
+                audio_bytes: None,
+                audio_ext: "wav",
+                source_file: None,
+                duration_ms: 500,
+                provider: "whisper",
+                model: "base",
+                language: "pl",
+                text: &format!("Regular #{i}"),
+                save_to_history: true,
+                retention: "max_20",
+            })
+            .unwrap();
+        }
+
+        let list = mgr.list_entries();
+        assert_eq!(list.len(), 21);
+        assert_eq!(list[0].id, pinned.id);
+        assert!(list[0].saved);
+        assert!(!mgr.toggle_saved(&pinned.id).unwrap());
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -5,9 +5,12 @@ import type {
   AppSettings,
   ChunkTranslationResponse,
   DictationHotkeyActionEvent,
+  DictationNotice,
+  DictationNoticesChangedEvent,
   DictationOverlayStateEvent,
   DynamicExtensionInfo,
   GgufInspectResult,
+  KeyboardDiagnosticReport,
   GrokWebStatus,
   HookProcessInfo,
   HookStatus,
@@ -1189,6 +1192,35 @@ export const api = {
   // Speech Recordings History, Repaste & Audio Cue Helpers
   async listSpeechRecordings(): Promise<SpeechRecordingEntry[]> {
     return await invokeTyped('list_speech_recordings');
+  },
+
+  async toggleSpeechRecordingSaved(id: string): Promise<boolean> {
+    return await invokeTyped('toggle_speech_recording_saved', { id });
+  },
+
+  async getDictationNotices(): Promise<DictationNotice[]> {
+    return await invokeTyped('get_dictation_notices');
+  },
+
+  async dismissDictationNotice(
+    source: DictationNotice['source'],
+    code: string
+  ): Promise<void> {
+    return await invokeTyped('dismiss_dictation_notice', { source, code });
+  },
+
+  async onDictationNoticesChanged(
+    cb: (ev: DictationNoticesChangedEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<DictationNoticesChangedEvent>('dictation-notices-changed', (event) => {
+      cb(event.payload);
+    });
+  },
+
+  async runKeyboardDiagnostic(durationSecs?: number): Promise<KeyboardDiagnosticReport> {
+    return await invokeTyped('run_keyboard_diagnostic', {
+      durationSecs: durationSecs ?? null,
+    });
   },
 
   async getSpeechRecordingAudio(id: string): Promise<string> {

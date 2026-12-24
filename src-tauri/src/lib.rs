@@ -345,6 +345,49 @@ pub fn show_dictation_overlay_window_with_notice(
     }
 }
 
+pub fn resize_dictation_overlay_for_streaming(
+    app: &tauri::AppHandle,
+    position_pref: &str,
+) {
+    if position_pref.eq_ignore_ascii_case("none") {
+        return;
+    }
+    let Some(overlay) = app.get_webview_window("dictation-overlay") else {
+        return;
+    };
+    let (cx, cy) = clipboard_watcher::get_cursor_pos();
+    let target_mon = overlay
+        .available_monitors()
+        .ok()
+        .and_then(|mons| {
+            mons.into_iter().find(|m| {
+                let p = m.position();
+                let s = m.size();
+                cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
+            })
+        })
+        .or_else(|| overlay.primary_monitor().ok().flatten());
+
+    if let Some(mon) = target_mon {
+        let scale = mon.scale_factor();
+        let text_scale = windows_text_scale_factor();
+        let content_scale = scale * text_scale;
+        let (logical_w, logical_h) = dictation_overlay_dimensions("streaming");
+        let wa = mon.work_area();
+        let w_phys = (logical_w * content_scale).round().max(1.0) as i32;
+        let h_phys = (logical_h * content_scale).round().max(1.0) as i32;
+        let x = wa.position.x + ((wa.size.width as i32 - w_phys) / 2).max(0);
+        let margin = (18.0 * scale).round() as i32;
+        let y = if position_pref.eq_ignore_ascii_case("top") {
+            wa.position.y + margin
+        } else {
+            wa.position.y + wa.size.height as i32 - h_phys - margin
+        };
+        let _ = overlay.set_size(tauri::PhysicalSize::new(w_phys as u32, h_phys as u32));
+        let _ = overlay.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
 pub fn show_dictation_notice(
     app: &tauri::AppHandle,
     level: &str,
@@ -352,6 +395,27 @@ pub fn show_dictation_notice(
     detail: Option<&str>,
     position_pref: &str,
 ) {
+    let notice_level = if level.eq_ignore_ascii_case("warning") {
+        speech::notices::DictationNoticeLevel::Warning
+    } else {
+        speech::notices::DictationNoticeLevel::Error
+    };
+    let notice_source = if notice_code.starts_with("file_") {
+        speech::notices::DictationNoticeSource::File
+    } else if notice_code.starts_with("model_") || notice_code == "no_model_selected" {
+        speech::notices::DictationNoticeSource::Model
+    } else {
+        speech::notices::DictationNoticeSource::Dictation
+    };
+    speech::notices::raise(
+        app,
+        speech::notices::DictationNotice::new(
+            notice_code,
+            notice_level,
+            notice_source,
+            detail.map(str::to_string),
+        ),
+    );
     if position_pref.eq_ignore_ascii_case("none") {
         return;
     }
@@ -690,6 +754,7 @@ pub fn run() {
                 Arc::new(speech::recordings_history::SpeechRecordingsManager::new(&app_data_dir));
             app.manage(recordings_manager);
             app.manage(Arc::new(speech::transcription_jobs::SpeechJobQueue::new()));
+            app.manage(speech::notices::DictationNoticeStore::default());
 
             let pending_action = PendingDictationAction::default();
             if let Some(cmd @ (cli::RemoteCliCommand::ToggleTranscription
@@ -988,10 +1053,14 @@ pub fn run() {
             commands::list_speech_recordings,
             commands::search_speech_recordings,
             commands::export_speech_recordings,
+            commands::toggle_speech_recording_saved,
             commands::get_speech_recording_audio,
             commands::retranscribe_speech_recording,
             commands::delete_speech_recording,
             commands::clear_speech_recordings,
+            commands::get_dictation_notices,
+            commands::dismiss_dictation_notice,
+            commands::run_keyboard_diagnostic,
             commands::enqueue_speech_file_job,
             commands::enqueue_speech_retranscribe_job,
             commands::cancel_speech_job,

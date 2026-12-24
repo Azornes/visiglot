@@ -11,7 +11,13 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
-import type { AppSettings, GgufInspectResult, SoundTheme, TranscribeDeviceInfo } from '../../../types';
+import type {
+  AppSettings,
+  GgufInspectResult,
+  KeyboardDiagnosticReport,
+  SoundTheme,
+  TranscribeDeviceInfo,
+} from '../../../types';
 import { api } from '../../../api/tauri';
 import type { AudioInputDevice, EdgeModelStatus } from '../../../utils/audioRecorder';
 import {
@@ -103,6 +109,9 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
   const cudaGpus = useCudaGpus();
   const [localAsrDevices, setLocalAsrDevices] = useState<TranscribeDeviceInfo[]>([]);
   const [ggufMeta, setGgufMeta] = useState<GgufInspectResult | null>(null);
+  const [kbdDiagRunning, setKbdDiagRunning] = useState(false);
+  const [kbdDiagReport, setKbdDiagReport] = useState<KeyboardDiagnosticReport | null>(null);
+  const [kbdDiagError, setKbdDiagError] = useState<string | null>(null);
   const [preferredLangsDraft, setPreferredLangsDraft] = useState<string | null>(null);
   const [audioVadOpen, setAudioVadOpen] = useState(false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
@@ -1494,6 +1503,46 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               placeholder={t('settings.speechInitialPromptPlaceholder')}
               className="form-input text-xs w-full sm:w-72"
             />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechKeyboardDiagLabel')}
+          description={t('settings.speechKeyboardDiagDesc')}
+          control={
+            <div className="flex flex-col items-end gap-1.5">
+              <button
+                type="button"
+                disabled={kbdDiagRunning}
+                onClick={() => {
+                  setKbdDiagRunning(true);
+                  setKbdDiagError(null);
+                  setKbdDiagReport(null);
+                  void api
+                    .runKeyboardDiagnostic(5)
+                    .then((report) => setKbdDiagReport(report))
+                    .catch((err) => setKbdDiagError(String(err)))
+                    .finally(() => setKbdDiagRunning(false));
+                }}
+                className="btn-secondary text-xs !py-1.5 !px-3"
+              >
+                {kbdDiagRunning
+                  ? t('settings.speechKeyboardDiagRunning')
+                  : t('settings.speechKeyboardDiagBtn')}
+              </button>
+              {kbdDiagReport && (
+                <span className="text-[11px] font-mono text-[var(--fg-dim)] tabular-nums">
+                  {t('settings.speechKeyboardDiagResult', {
+                    down: kbdDiagReport.key_down,
+                    up: kbdDiagReport.key_up,
+                    mods: kbdDiagReport.changed_modifier,
+                  })}
+                </span>
+              )}
+              {kbdDiagError && (
+                <span className="text-[11px] text-[var(--c-errored)]">{kbdDiagError}</span>
+              )}
+            </div>
           }
         />
       </SettingSection>

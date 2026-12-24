@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ClipboardPaste,
   Copy,
@@ -7,6 +8,7 @@ import {
   FileAudio,
   History,
   Loader2,
+  Pin,
   Play,
   RefreshCw,
   Search,
@@ -31,6 +33,7 @@ import {
 import { buildSpeechSelectGroups } from '../../utils/engineCategories';
 import type {
   AppSettings,
+  DictationNotice,
   NativePluginInfo,
   SpeechRecordingEntry,
   SpeechTranscriptionJob,
@@ -83,6 +86,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   const [diarizingId, setDiarizingId] = useState<string | null>(null);
   const [diarizeResults, setDiarizeResults] = useState<Record<string, SpeakerSegment[]>>({});
   const [jobs, setJobs] = useState<SpeechTranscriptionJob[]>([]);
+  const [notices, setNotices] = useState<DictationNotice[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedProviderOverride, setSelectedProviderOverride] = useState<string | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -132,6 +136,26 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
       })
       .catch(() => {});
 
+    api
+      .getDictationNotices()
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) setNotices(list);
+      })
+      .catch(() => {});
+
+    let unlistenNotices: (() => void) | null = null;
+    api
+      .onDictationNoticesChanged((ev) => {
+        if (!cancelled && Array.isArray(ev.notices)) {
+          setNotices(ev.notices);
+        }
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenNotices = fn;
+      })
+      .catch(() => {});
+
     let unlisten: (() => void) | null = null;
     api
       .onSpeechTranscriptionJob((job) => {
@@ -172,6 +196,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
     return () => {
       cancelled = true;
       if (unlisten) unlisten();
+      if (unlistenNotices) unlistenNotices();
     };
   }, [open, onShowToast, t]);
 
@@ -450,6 +475,42 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
     }
   };
 
+  const handleToggleSaved = async (entry: SpeechRecordingEntry) => {
+    try {
+      const nextSaved = await api.toggleSpeechRecordingSaved(entry.id);
+      const sortEntries = (list: SpeechRecordingEntry[]) =>
+        [...list].sort(
+          (a, b) => Number(Boolean(b.saved)) - Number(Boolean(a.saved)) || b.timestamp_ms - a.timestamp_ms
+        );
+      setEntries((prev) =>
+        sortEntries(prev.map((it) => (it.id === entry.id ? { ...it, saved: nextSaved } : it)))
+      );
+      setFtsState((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: sortEntries(
+                prev.items.map((it) => (it.id === entry.id ? { ...it, saved: nextSaved } : it))
+              ),
+            }
+          : null
+      );
+    } catch (err) {
+      onShowToast?.(String(err), 'error');
+    }
+  };
+
+  const handleDismissNotice = async (notice: DictationNotice) => {
+    try {
+      await api.dismissDictationNotice(notice.source, notice.code);
+      setNotices((prev) =>
+        prev.filter((n) => !(n.source === notice.source && n.code === notice.code))
+      );
+    } catch {
+      // ignore
+    }
+  };
+
   const handleDelete = async (id: string) => {
     try {
       await api.deleteSpeechRecording(id);
@@ -600,6 +661,50 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
               </>
             )}
           </div>
+
+          {notices.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              {notices.map((n) => (
+                <div
+                  key={`${n.source}-${n.code}`}
+                  className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-[11.5px]"
+                  style={{
+                    borderColor:
+                      n.level === 'warning' ? 'var(--c-processing)' : 'var(--c-errored)',
+                    backgroundColor:
+                      n.level === 'warning'
+                        ? 'color-mix(in srgb, var(--c-processing) 12%, transparent)'
+                        : 'color-mix(in srgb, var(--c-errored) 12%, transparent)',
+                  }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle
+                      size={13}
+                      style={{
+                        color: n.level === 'warning' ? 'var(--c-processing)' : 'var(--c-errored)',
+                      }}
+                      className="shrink-0"
+                    />
+                    <span className="font-medium text-[var(--fg-heading)] shrink-0">
+                      {n.code}
+                    </span>
+                    {n.detail && (
+                      <span className="text-[var(--fg-dim)] truncate">{n.detail}</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDismissNotice(n)}
+                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer shrink-0"
+                    title={t('common.cancel')}
+                    aria-label={t('common.cancel')}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {activeJobs.length > 0 && (
             <div className="flex flex-col gap-1.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]">
@@ -791,6 +896,28 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
                             <span>{t('ocr.recordingsModal.insertEditor')}</span>
                           </button>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleSaved(entry)}
+                          className={`p-1.5 rounded border bg-[var(--bg)] hover:bg-[var(--panel-hover)] cursor-pointer ${
+                            entry.saved
+                              ? 'border-[var(--accent)] text-[var(--accent)]'
+                              : 'border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                          }`}
+                          title={
+                            entry.saved
+                              ? t('ocr.recordingsModal.unpinTooltip')
+                              : t('ocr.recordingsModal.pinTooltip')
+                          }
+                          aria-label={
+                            entry.saved
+                              ? t('ocr.recordingsModal.unpinTooltip')
+                              : t('ocr.recordingsModal.pinTooltip')
+                          }
+                        >
+                          <Pin size={11} />
+                        </button>
 
                         <button
                           type="button"

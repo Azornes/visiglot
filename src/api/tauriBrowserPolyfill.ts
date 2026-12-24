@@ -30,6 +30,7 @@ const browserSpeechRecordings: Array<{
   model: string;
   language: string;
   text: string;
+  saved?: boolean;
 }> = [];
 const browserSpeechJobs: Array<{
   job_id: string;
@@ -885,6 +886,27 @@ export function installTauriBrowserPolyfill(): void {
             model: 'cohere-transcribe-03-2026',
             language: 'auto',
             text: 'Re-transcribed preview sample.',
+          };
+        }
+        case 'toggle_speech_recording_saved': {
+          const id = String(args.id || '');
+          const found = browserSpeechRecordings.find((e) => e.id === id);
+          if (!found) throw new Error('Recording not found');
+          found.saved = !found.saved;
+          return found.saved;
+        }
+        case 'get_dictation_notices': {
+          return [];
+        }
+        case 'dismiss_dictation_notice': {
+          return null;
+        }
+        case 'run_keyboard_diagnostic': {
+          return {
+            key_down: 0,
+            key_up: 0,
+            changed_modifier: 0,
+            duration_ms: Number(args.durationSecs ?? 5) * 1000,
           };
         }
         case 'delete_speech_recording': {
