@@ -826,6 +826,8 @@ pub fn run() {
             commands::hide_dictation_overlay,
             commands::cancel_dictation_session,
             commands::list_speech_recordings,
+            commands::search_speech_recordings,
+            commands::export_speech_recordings,
             commands::get_speech_recording_audio,
             commands::retranscribe_speech_recording,
             commands::delete_speech_recording,

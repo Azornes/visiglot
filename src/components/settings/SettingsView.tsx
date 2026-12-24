@@ -47,8 +47,12 @@ import {
   KeepAliveTabPanel,
   SHARED_UI_METADATA,
   SettingsLayout,
+  SettingRow,
+  SettingSection,
   Switch,
+  canonicalizeShortcut,
   deepEqualJson,
+  getPolishDiacriticConflict,
   lazyWithRetry,
   soundEffects,
   useLazyTabCache,
@@ -473,14 +477,64 @@ export const SettingsView = memo(({
   const [showScaffoldModal, setShowScaffoldModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
+  const [isCapturingHandyHotkey, setIsCapturingHandyHotkey] = useState(false);
+  const [handyHotkeyFeedback, setHandyHotkeyFeedback] = useState<{
+    type: 'success' | 'error' | 'info';
+    message: string;
+  } | null>(null);
+
+  const handleCaptureHandyHotkey = useCallback(async () => {
+    setIsCapturingHandyHotkey(true);
+    setHandyHotkeyFeedback(null);
+    try {
+      const captured = await api.captureHotkeyWithHandyKeys(6000);
+      if (!captured) {
+        setHandyHotkeyFeedback({
+          type: 'info',
+          message: t('settings.hotkeyHandyCaptureEmpty'),
+        });
+        return;
+      }
+      const canonical = canonicalizeShortcut(captured);
+      const conflict = getPolishDiacriticConflict(canonical);
+      if (conflict) {
+        setHandyHotkeyFeedback({
+          type: 'error',
+          message: t('hotkey.conflictPolish', conflict),
+        });
+        return;
+      }
+      setFormData((prev) => setSettingField(prev, 'ui', 'dictation_hotkey', canonical));
+      setHandyHotkeyFeedback({
+        type: 'success',
+        message: t('settings.hotkeyHandyCaptureSuccess', { shortcut: canonical }),
+      });
+    } catch (err) {
+      setHandyHotkeyFeedback({
+        type: 'error',
+        message: t('settings.hotkeyHandyCaptureFailed', { error: String(err) }),
+      });
+    } finally {
+      setIsCapturingHandyHotkey(false);
+    }
+  }, [t]);
 
   const handleApplySettingsPatch = useCallback(
     async (patch: Partial<AppSettings>) => {
+      const nextUi = patch.ui
+        ? {
+            ...formData.ui,
+            ...patch.ui,
+            ...(patch.ui.onboarding_completed && !patch.ui.last_seen_version
+              ? { last_seen_version: VISIGLOT_APP_VERSION }
+              : {}),
+          }
+        : formData.ui;
       const updated: AppSettings = {
         ...formData,
         ...patch,
         speech: patch.speech ? { ...formData.speech, ...patch.speech } : formData.speech,
-        ui: patch.ui ? { ...formData.ui, ...patch.ui } : formData.ui,
+        ui: nextUi,
       };
       await api.saveSettings(updated);
       prevSettingsUiRef.current = updated.ui;
@@ -1663,6 +1717,47 @@ export const SettingsView = memo(({
                 });
               }}
             />
+            <div className="mt-4">
+              <SettingSection title={t('settings.hotkeyHandyCaptureTitle')}>
+                <SettingRow
+                  label={t('settings.hotkeyDictationLabel')}
+                  description={t('settings.hotkeyHandyCaptureDesc')}
+                  control={
+                    <div className="flex flex-col items-end gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="capture-handy-hotkey-btn"
+                        disabled={isCapturingHandyHotkey}
+                        onClick={() => void handleCaptureHandyHotkey()}
+                        className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Keyboard size={13} className="text-[var(--accent)]" />
+                        <span>
+                          {isCapturingHandyHotkey
+                            ? t('settings.hotkeyHandyCaptureListening')
+                            : t('settings.hotkeyHandyCaptureBtn')}
+                        </span>
+                      </button>
+                      {handyHotkeyFeedback && (
+                        <span
+                          className="text-[11px]"
+                          style={{
+                            color:
+                              handyHotkeyFeedback.type === 'error'
+                                ? 'var(--c-errored)'
+                                : handyHotkeyFeedback.type === 'success'
+                                  ? 'var(--c-working)'
+                                  : 'var(--fg-dim)',
+                          }}
+                        >
+                          {handyHotkeyFeedback.message}
+                        </span>
+                      )}
+                    </div>
+                  }
+                />
+              </SettingSection>
+            </div>
         </KeepAliveTabPanel>
 
         <KeepAliveTabPanel
@@ -1976,6 +2071,7 @@ export const SettingsView = memo(({
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-testid="about-setup-wizard-btn"
               onClick={() => setShowOnboardingModal(true)}
               className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer"
             >
@@ -1984,6 +2080,7 @@ export const SettingsView = memo(({
             </button>
             <button
               type="button"
+              data-testid="about-whats-new-btn"
               onClick={() => setShowWhatsNewModal(true)}
               className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer"
             >

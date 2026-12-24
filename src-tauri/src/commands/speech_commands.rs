@@ -803,6 +803,22 @@ pub fn clear_speech_recordings(
 }
 
 #[tauri::command]
+pub fn search_speech_recordings(
+    query: String,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> Vec<SpeechRecordingEntry> {
+    rec_mgr.search_entries(&query)
+}
+
+#[tauri::command]
+pub fn export_speech_recordings(
+    format: String,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+) -> String {
+    rec_mgr.export_entries(&format)
+}
+
+#[tauri::command]
 pub fn read_audio_cue_data_url(file_path: String) -> Result<String, String> {
     const MAX_CUE_BYTES: u64 = 10 * 1024 * 1024;
     crate::audio::read_audio_file_data_url(

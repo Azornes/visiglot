@@ -68,8 +68,73 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
          CREATE TABLE IF NOT EXISTS meta (
              key TEXT PRIMARY KEY,
              value TEXT NOT NULL
-         );",
+         );
+         CREATE VIRTUAL TABLE IF NOT EXISTS recordings_fts USING fts5(
+             text,
+             provider,
+             language,
+             source_file,
+             content='recordings',
+             content_rowid='rowid',
+             tokenize='unicode61'
+         );
+         CREATE TRIGGER IF NOT EXISTS recordings_ai AFTER INSERT ON recordings BEGIN
+             INSERT INTO recordings_fts(rowid, text, provider, language, source_file)
+             VALUES (new.rowid, new.text, new.provider, new.language, COALESCE(new.source_file, ''));
+         END;
+         CREATE TRIGGER IF NOT EXISTS recordings_ad AFTER DELETE ON recordings BEGIN
+             INSERT INTO recordings_fts(recordings_fts, rowid, text, provider, language, source_file)
+             VALUES ('delete', old.rowid, old.text, old.provider, old.language, COALESCE(old.source_file, ''));
+         END;
+         CREATE TRIGGER IF NOT EXISTS recordings_au AFTER UPDATE ON recordings BEGIN
+             INSERT INTO recordings_fts(recordings_fts, rowid, text, provider, language, source_file)
+             VALUES ('delete', old.rowid, old.text, old.provider, old.language, COALESCE(old.source_file, ''));
+             INSERT INTO recordings_fts(rowid, text, provider, language, source_file)
+             VALUES (new.rowid, new.text, new.provider, new.language, COALESCE(new.source_file, ''));
+         END;",
     )
+}
+
+fn ensure_fts_rebuilt_once(conn: &Connection) {
+    let ready: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key = 'fts5_ready'", [], |r| r.get(0))
+        .optional()
+        .ok()
+        .flatten();
+    if ready.as_deref() == Some("1") {
+        return;
+    }
+    if conn
+        .execute("INSERT INTO recordings_fts(recordings_fts) VALUES('rebuild')", [])
+        .is_ok()
+    {
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('fts5_ready', '1')",
+            [],
+        );
+    }
+}
+
+fn build_fts_match_query(raw: &str) -> Option<String> {
+    let tokens: Vec<String> = raw
+        .split_whitespace()
+        .map(|tok| tok.replace('"', "\"\""))
+        .filter(|tok| !tok.is_empty())
+        .map(|tok| format!("\"{tok}\"*"))
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens.join(" AND "))
+    }
+}
+
+fn format_srt_ts(ms: u64) -> String {
+    let hours = ms / 3_600_000;
+    let mins = (ms % 3_600_000) / 60_000;
+    let secs = (ms % 60_000) / 1000;
+    let millis = ms % 1000;
+    format!("{hours:02}:{mins:02}:{secs:02},{millis:03}")
 }
 
 fn migrate_legacy_json_if_present(conn: &Connection, legacy_path: &Path) {
@@ -147,6 +212,7 @@ impl SpeechRecordingsManager {
             log::warn!("[SpeechHistory] Failed initializing schema: {err}");
         }
         migrate_legacy_json_if_present(&conn, &legacy_json);
+        ensure_fts_rebuilt_once(&conn);
 
         Self {
             audio_dir,
@@ -339,6 +405,78 @@ impl SpeechRecordingsManager {
         rows.flatten().collect()
     }
 
+    pub fn search_entries(&self, query: &str) -> Vec<SpeechRecordingEntry> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return self.list_entries();
+        }
+        let conn = self.conn.lock().unwrap();
+        if let Some(fts_query) = build_fts_match_query(trimmed)
+            && let Ok(mut stmt) = conn.prepare(
+                "SELECT r.id, r.timestamp_ms, r.wav_filename, r.source_file, r.duration_ms,
+                        r.provider, r.model, r.language, r.text
+                 FROM recordings_fts f
+                 JOIN recordings r ON r.rowid = f.rowid
+                 WHERE recordings_fts MATCH ?1
+                 ORDER BY r.timestamp_ms DESC",
+            )
+            && let Ok(rows) = stmt.query_map(params![fts_query], row_to_entry)
+        {
+            return rows.flatten().collect();
+        }
+        let like = format!("%{}%", trimmed.to_lowercase());
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text
+             FROM recordings
+             WHERE LOWER(text) LIKE ?1
+                OR LOWER(provider) LIKE ?1
+                OR LOWER(language) LIKE ?1
+                OR LOWER(COALESCE(source_file, '')) LIKE ?1
+             ORDER BY timestamp_ms DESC",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![like], row_to_entry) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
+    pub fn export_entries(&self, format: &str) -> String {
+        let mut entries = self.list_entries();
+        entries.reverse();
+        let fmt = format.trim().to_ascii_lowercase();
+        if fmt == "srt" {
+            let mut cursor_ms: u64 = 0;
+            let mut out = Vec::with_capacity(entries.len());
+            for (idx, e) in entries.iter().enumerate() {
+                let dur = e.duration_ms.max(1000);
+                let start = format_srt_ts(cursor_ms);
+                let end = format_srt_ts(cursor_ms + dur);
+                cursor_ms += dur + 200;
+                out.push(format!("{}\n{} --> {}\n{}\n", idx + 1, start, end, e.text.trim()));
+            }
+            return out.join("\n");
+        }
+        entries
+            .iter()
+            .map(|e| {
+                let dur_s = (e.duration_ms as f64) / 1000.0;
+                let src = e
+                    .source_file
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|s| format!(" | {s}"))
+                    .unwrap_or_default();
+                format!(
+                    "[{} | {} | {} | {:.1}s{}]\n{}\n",
+                    e.timestamp_ms, e.provider, e.language, dur_s, src, e.text.trim()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     pub fn get_entry(&self, id: &str) -> Option<SpeechRecordingEntry> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(
@@ -506,6 +644,61 @@ mod tests {
         assert_eq!(mgr.get_last_transcript().as_deref(), Some("Migrated from JSON"));
         assert!(!legacy_path.exists());
         assert!(base.join("history.json.migrated.bak").is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fts5_search_and_export_work_for_migrated_and_new_entries() {
+        let dir = std::env::temp_dir().join(format!("visiglot_rec_fts_{}", Uuid::new_v4()));
+        let mgr = SpeechRecordingsManager::new(&dir);
+
+        mgr.record_entry(RecordSpeechEntryRequest {
+            audio_bytes: None,
+            audio_ext: "wav",
+            source_file: Some("meeting_notes.wav".to_string()),
+            duration_ms: 2500,
+            provider: "cohere-transcribe",
+            model: "cohere-2",
+            language: "pl",
+            text: "Zażółć gęślą jaźń w notatkach ze spotkania",
+            save_to_history: true,
+            retention: "30d",
+        })
+        .unwrap();
+        mgr.record_entry(RecordSpeechEntryRequest {
+            audio_bytes: None,
+            audio_ext: "wav",
+            source_file: None,
+            duration_ms: 1500,
+            provider: "whisper",
+            model: "large-v3",
+            language: "en",
+            text: "Quick benchmark check for FTS5 indexing",
+            save_to_history: true,
+            retention: "30d",
+        })
+        .unwrap();
+
+        let pl_hits = mgr.search_entries("gęślą");
+        assert_eq!(pl_hits.len(), 1);
+        assert_eq!(pl_hits[0].language, "pl");
+
+        let src_hits = mgr.search_entries("meeting_notes");
+        assert_eq!(src_hits.len(), 1);
+
+        let prefix_hits = mgr.search_entries("bench");
+        assert_eq!(prefix_hits.len(), 1);
+        assert_eq!(prefix_hits[0].provider, "whisper");
+
+        let srt = mgr.export_entries("srt");
+        assert!(srt.contains("00:00:00,000 --> 00:00:02,500"));
+        assert!(srt.contains("1\n"));
+        assert!(srt.contains("2\n"));
+
+        let txt = mgr.export_entries("txt");
+        assert!(txt.contains("meeting_notes.wav"));
+        assert!(txt.contains("Quick benchmark check"));
+
         let _ = fs::remove_dir_all(&dir);
     }
 }
