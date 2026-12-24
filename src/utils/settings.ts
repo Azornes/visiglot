@@ -356,7 +356,7 @@ export function createDefaultAppSettings(
       replace_hotkey: 'Control+Alt+R',
       dictation_hotkey: 'Control+Alt+D',
       sound_cues_enabled: true,
-      theme_preset: 'visiglot',
+      theme_preset: 'coral',
       accent_color: '#d97757',
       bg_color: '#191918',
       fg_color: '#faf9f5',
@@ -675,7 +675,7 @@ export function loadCachedUiSettings(
     }
     const preset = storage.getItem('ocr_theme_preset');
     if (preset) {
-      reconstructed.theme_preset = preset === 'paper' ? 'visiglot' : preset;
+      reconstructed.theme_preset = preset === 'paper' || preset === 'visiglot' ? 'coral' : preset;
       hasAny = true;
     }
     const accent = storage.getItem('ocr_accent');
@@ -756,8 +756,11 @@ export function createInitialSettingsWithCachedUi(
     ...defaults.ui,
     ...cachedUi,
   };
-  // Prevent default Visiglot hex colors from overriding a cached non-Visiglot preset
-  if (cachedUi.theme_preset && cachedUi.theme_preset !== 'visiglot') {
+  // Normalize legacy preset IDs and prevent default Coral hex colors from overriding other presets
+  if (mergedUi.theme_preset === 'visiglot' || mergedUi.theme_preset === 'paper') {
+    mergedUi.theme_preset = 'coral';
+  }
+  if (cachedUi.theme_preset && cachedUi.theme_preset !== 'coral' && cachedUi.theme_preset !== 'visiglot') {
     if (!cachedUi.accent_color) mergedUi.accent_color = '';
     if (!cachedUi.bg_color) mergedUi.bg_color = '';
     if (!cachedUi.fg_color) mergedUi.fg_color = '';

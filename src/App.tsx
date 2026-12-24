@@ -465,7 +465,7 @@ export function App() {
   const { resolvedTheme: theme, toggleTheme: handleToggleTheme } = useAppTheme({
     ui: settings.ui,
     storagePrefix: 'ocr_',
-    defaultPresetId: 'visiglot',
+    defaultPresetId: 'coral',
     onUpdateUi: handleUpdateThemeUi,
   });
 
