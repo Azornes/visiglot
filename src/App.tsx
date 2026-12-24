@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   Camera,
   Subtitles,
+  BookHeadphones,
   Bot,
   History as HistoryIcon,
   Settings as SettingsIcon,
@@ -89,6 +90,8 @@ const loadOcrView = () =>
   import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView }));
 const loadSubtitleView = () =>
   import('./components/subtitles/SubtitleView').then((m) => ({ default: m.SubtitleView }));
+const loadAudiobookView = () =>
+  import('./components/audiobooks/AudiobookView').then((m) => ({ default: m.AudiobookView }));
 const loadChatView = () =>
   import('./components/chat/ChatView').then((m) => ({ default: m.ChatView }));
 const loadHistoryView = () =>
@@ -101,6 +104,7 @@ const loadBenchmarkView = () =>
 const TAB_PREFETCH_LOADERS: Record<AppTab, () => Promise<unknown>> = {
   ocr: loadOcrView,
   subtitles: loadSubtitleView,
+  audiobooks: loadAudiobookView,
   chat: loadChatView,
   history: loadHistoryView,
   settings: loadSettingsView,
@@ -111,6 +115,7 @@ const IDLE_PREFETCH_ORDER: readonly AppTab[] = [
   'history',
   'chat',
   'subtitles',
+  'audiobooks',
   'settings',
   'benchmarks',
   'ocr',
@@ -125,6 +130,10 @@ const OcrView = lazyWithRetry(loadOcrView, {
 const SubtitleView = lazyWithRetry(loadSubtitleView, {
   label: 'SubtitleView',
   reloadPath: '/src/components/subtitles/SubtitleView.tsx',
+});
+const AudiobookView = lazyWithRetry(loadAudiobookView, {
+  label: 'AudiobookView',
+  reloadPath: '/src/components/audiobooks/AudiobookView.tsx',
 });
 const ChatView = lazyWithRetry(loadChatView, {
   label: 'ChatView',
@@ -154,6 +163,8 @@ export function App() {
           return t('nav.ocr');
         case 'subtitles':
           return t('nav.subtitles');
+        case 'audiobooks':
+          return t('nav.audiobooks');
         case 'chat':
           return t('nav.chat');
         case 'benchmarks':
@@ -173,6 +184,8 @@ export function App() {
         return <Camera size={size} />;
       case 'subtitles':
         return <Subtitles size={size} />;
+      case 'audiobooks':
+        return <BookHeadphones size={size} />;
       case 'chat':
         return <Bot size={size} />;
       case 'benchmarks':
@@ -400,6 +413,8 @@ export function App() {
       title = ocrStatus ? `Visiglot — ${ocrStatus}` : 'Visiglot';
     } else if (activeTab === 'subtitles') {
       title = `Visiglot — ${t('nav.subtitles')}`;
+    } else if (activeTab === 'audiobooks') {
+      title = `Visiglot — ${t('nav.audiobooks')}`;
     } else if (activeTab === 'chat') {
       title = `Visiglot — ${t('nav.chat')}`;
     } else if (activeTab === 'benchmarks') {
@@ -956,6 +971,12 @@ export function App() {
         icon: <Subtitles size={18} />,
         testId: 'sidebar-nav-subtitles',
       },
+      {
+        id: 'audiobooks',
+        label: t('nav.audiobooks'),
+        icon: <BookHeadphones size={18} />,
+        testId: 'sidebar-nav-audiobooks',
+      },
       { id: 'chat', label: t('nav.chat'), icon: <Bot size={18} />, testId: 'sidebar-nav-chat' },
       {
         id: 'benchmarks',
@@ -1126,6 +1147,20 @@ export function App() {
               onNavigateSubView={handleNavigateSubtitles}
               onGoBack={topNavProps.onGoBack}
               onAskAiExplain={handleAskAiExplain}
+            />
+          </KeepAliveTabPanel>
+
+          <KeepAliveTabPanel
+            mounted={visitedTabs.has('audiobooks')}
+            active={renderedTab === 'audiobooks'}
+            className="flex-1 h-full min-h-0 flex flex-col"
+            fallback={<div className="flex-1 h-full bg-[var(--bg)]" />}
+          >
+            <AudiobookView
+              settings={settings}
+              isActive={renderedTab === 'audiobooks'}
+              onShowToast={showToast}
+              onOpenTtsSettings={() => handleNavigateSettings({ settingsTab: 'tts' })}
             />
           </KeepAliveTabPanel>
 

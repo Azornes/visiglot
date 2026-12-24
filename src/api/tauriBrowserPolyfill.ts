@@ -1188,6 +1188,237 @@ export function installTauriBrowserPolyfill(): void {
         case 'split_dub_batch_audio_by_timestamps': {
           return [];
         }
+        case 'list_audiobook_projects': {
+          try {
+            const raw = localStorage.getItem('visiglot_browser_audiobooks_v1');
+            const map = raw ? (JSON.parse(raw) as Record<string, Record<string, unknown>>) : {};
+            return Object.values(map).map((p) => {
+              const chapters = Array.isArray(p.chapters) ? (p.chapters as Array<{ included?: boolean; pauseAfterMs?: number; segments?: Array<{ status?: string; audioDuration?: number; pauseAfterMs?: number }> }>) : [];
+              let segmentCount = 0;
+              let completedSegments = 0;
+              let totalDurationSeconds = 0;
+              for (const ch of chapters) {
+                for (const seg of ch.segments ?? []) {
+                  segmentCount += 1;
+                  if (seg.status === 'completed') {
+                    completedSegments += 1;
+                    if (ch.included !== false) {
+                      totalDurationSeconds += Number(seg.audioDuration ?? 0) + Number(seg.pauseAfterMs ?? 0) / 1000;
+                    }
+                  }
+                }
+              }
+              const meta = (p.metadata as Record<string, unknown> | undefined) ?? {};
+              return {
+                id: String(p.id),
+                title: String(meta.title || 'Untitled Audiobook'),
+                author: String(meta.author || ''),
+                sourceFormat: String(p.sourceFormat || 'paste'),
+                chapterCount: chapters.length,
+                segmentCount,
+                completedSegments,
+                totalDurationSeconds,
+                coverPath: typeof meta.coverPath === 'string' ? meta.coverPath : null,
+                updatedAt: String(p.updatedAt || new Date().toISOString()),
+              };
+            });
+          } catch {
+            return [];
+          }
+        }
+        case 'load_audiobook_project': {
+          try {
+            const raw = localStorage.getItem('visiglot_browser_audiobooks_v1');
+            const map = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+            const id = String(args.projectId || '');
+            return map[id] ?? null;
+          } catch {
+            return null;
+          }
+        }
+        case 'save_audiobook_project': {
+          const project = (args.project as Record<string, unknown>) ?? {};
+          const now = new Date().toISOString();
+          const saved: Record<string, unknown> = { ...project, updatedAt: now };
+          try {
+            const raw = localStorage.getItem('visiglot_browser_audiobooks_v1');
+            const map = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+            map[String(saved.id)] = saved;
+            localStorage.setItem('visiglot_browser_audiobooks_v1', JSON.stringify(map));
+          } catch {}
+          const chapters = Array.isArray(saved.chapters) ? (saved.chapters as Array<{ included?: boolean; segments?: Array<{ status?: string; audioDuration?: number; pauseAfterMs?: number }> }>) : [];
+          let segmentCount = 0;
+          let completedSegments = 0;
+          let totalDurationSeconds = 0;
+          for (const ch of chapters) {
+            for (const seg of ch.segments ?? []) {
+              segmentCount += 1;
+              if (seg.status === 'completed') {
+                completedSegments += 1;
+                if (ch.included !== false) {
+                  totalDurationSeconds += Number(seg.audioDuration ?? 0) + Number(seg.pauseAfterMs ?? 0) / 1000;
+                }
+              }
+            }
+          }
+          const meta = (saved.metadata as Record<string, unknown> | undefined) ?? {};
+          return {
+            id: String(saved.id),
+            title: String(meta.title || 'Untitled Audiobook'),
+            author: String(meta.author || ''),
+            sourceFormat: String(saved.sourceFormat || 'paste'),
+            chapterCount: chapters.length,
+            segmentCount,
+            completedSegments,
+            totalDurationSeconds,
+            coverPath: typeof meta.coverPath === 'string' ? meta.coverPath : null,
+            updatedAt: now,
+          };
+        }
+        case 'delete_audiobook_project': {
+          try {
+            const raw = localStorage.getItem('visiglot_browser_audiobooks_v1');
+            const map = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+            delete map[String(args.projectId || '')];
+            localStorage.setItem('visiglot_browser_audiobooks_v1', JSON.stringify(map));
+          } catch {}
+          return null;
+        }
+        case 'parse_audiobook_text':
+        case 'import_audiobook_source': {
+          const opts = (args.options as Record<string, unknown> | undefined) ?? {};
+          const rawText = String(
+            args.text ||
+              '# Rozdział 1\nTo jest przykładowy akapit audiobooka w podglądzie przeglądarki.\n\n# Rozdział 2\nDrugi rozdział pozwala przetestować nawigację i kolejkę syntezy.'
+          );
+          const blocks = rawText.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+          const now = new Date().toISOString();
+          const projectId = `book-${Date.now()}`;
+          const chapters: Array<Record<string, unknown>> = [];
+          let curTitle = 'Chapter 1';
+          let curSegs: Array<Record<string, unknown>> = [];
+          const flush = () => {
+            if (curSegs.length === 0) return;
+            chapters.push({
+              id: `ch-${chapters.length + 1}`,
+              title: curTitle,
+              included: true,
+              pauseAfterMs: Number(opts.chapterPauseMs ?? 1200),
+              voiceProfileId: null,
+              segments: curSegs,
+            });
+            curSegs = [];
+          };
+          for (const b of blocks) {
+            if (/^#{1,3}\s+/.test(b)) {
+              flush();
+              curTitle = b.replace(/^#{1,3}\s+/, '').trim();
+              continue;
+            }
+            curSegs.push({
+              id: `seg-${chapters.length}-${curSegs.length}`,
+              index: curSegs.length,
+              text: b,
+              pauseAfterMs: Number(opts.defaultPauseMs ?? 350),
+              audioQualityIssues: [],
+              status: 'pending',
+              takes: [],
+            });
+          }
+          flush();
+          const project = {
+            schemaVersion: 1,
+            id: projectId,
+            sourceFile: typeof args.path === 'string' ? args.path : null,
+            sourceFormat: typeof args.path === 'string' ? String(args.path.split('.').pop() || 'txt') : 'paste',
+            createdAt: now,
+            updatedAt: now,
+            metadata: {
+              title: String(opts.titleOverride || 'Preview Audiobook'),
+              author: String(opts.authorOverride || ''),
+              narrator: '',
+              language: String(opts.languageOverride || 'pl'),
+              year: '',
+              genre: '',
+              publisher: '',
+              description: '',
+              coverPath: null,
+            },
+            defaultPauseMs: Number(opts.defaultPauseMs ?? 350),
+            chapterPauseMs: Number(opts.chapterPauseMs ?? 1200),
+            maxSegmentChars: Number(opts.maxSegmentChars ?? 500),
+            normalizePolishText: true,
+            cleanTextForSpeech: true,
+            trimAudioSilence: false,
+            defaultVoiceProfileId: null,
+            chapters: chapters.length > 0 ? chapters : [{ id: 'ch-1', title: 'Chapter 1', included: true, pauseAfterMs: 1200, voiceProfileId: null, segments: [] }],
+          };
+          try {
+            const raw = localStorage.getItem('visiglot_browser_audiobooks_v1');
+            const map = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+            map[projectId] = project;
+            localStorage.setItem('visiglot_browser_audiobooks_v1', JSON.stringify(map));
+          } catch {}
+          return project;
+        }
+        case 'generate_audiobook_segment_audio':
+        case 'reanalyze_audiobook_segment_audio': {
+          const req = (args.request as Record<string, unknown> | undefined) ?? args;
+          const seg = ((req.segment ?? args.segment) as Record<string, unknown>) ?? {};
+          const text = String(seg.spokenTextOverride || seg.text || '');
+          const estDur = Math.max(1.2, Math.min(25, text.length / 15));
+          const audioFile = `audiobooks/audio_cache/preview/${String(seg.id || 'seg')}.mp3`;
+          const prevTakes = Array.isArray(seg.takes) ? (seg.takes as Array<Record<string, unknown>>) : [];
+          return {
+            ...seg,
+            voiceName: String(req.voice || seg.voiceName || 'Kore'),
+            audioFile,
+            audioDuration: estDur,
+            audioQuality: 'good',
+            audioQualityIssues: [],
+            audioPeakDb: -1.6,
+            audioMeanDb: -18.0,
+            audioSilenceRatio: 0.05,
+            audioLufs: -16.2,
+            audioTruePeakDb: -1.2,
+            status: 'completed',
+            error: null,
+            takes: [
+              {
+                id: `take-${Date.now()}`,
+                audioFile,
+                audioDuration: estDur,
+                voiceName: String(req.voice || seg.voiceName || 'Kore'),
+                backend: String(req.backend || 'preview'),
+                model: String(req.model || 'preview'),
+                createdAt: new Date().toISOString(),
+              },
+              ...prevTakes.filter((t) => t.audioFile !== audioFile).slice(0, 9),
+            ],
+          };
+        }
+        case 'export_audiobook': {
+          const req = (args.request as Record<string, unknown>) ?? {};
+          return {
+            outputPath: String(req.outputPath || 'audiobook.m4b'),
+            format: String(req.format || 'm4b'),
+            chapterCount: 1,
+            segmentCount: 1,
+            totalDurationSeconds: 10.0,
+            fileSizeBytes: 128_000,
+          };
+        }
+        case 'cancel_audiobook_export':
+        case 'save_audiobook_project_file':
+          return null;
+        case 'load_audiobook_project_file':
+          return null;
+        case 'import_audiobook_cover':
+          return String(args.sourcePath || '');
+        case 'read_audiobook_cover_data_url':
+          return '';
+        case 'cleanup_audiobook_cache':
+          return { deletedCount: 0, freedBytes: 0, remainingCount: 0 };
         case 'evaluate_llm_judge': {
           const prompt = String(args?.prompt || '');
           const rawUrl = String(args?.apiUrl || '').trim().replace(/\/+$/, '');

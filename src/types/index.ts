@@ -1520,3 +1520,172 @@ export interface DubbingPackageImport {
   extractedFiles: string[];
 }
 
+export type AudiobookSourceFormat = 'txt' | 'md' | 'epub' | 'docx' | 'paste';
+export type AudiobookExportFormat = 'm4b' | 'mp3' | 'opus' | 'flac' | 'wav';
+export type AudiobookSegmentStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+export interface AudiobookMetadata {
+  title: string;
+  author: string;
+  narrator: string;
+  language: string;
+  year: string;
+  genre: string;
+  publisher: string;
+  description: string;
+  coverPath?: string | null;
+}
+
+export interface AudiobookAudioTake {
+  id: string;
+  audioFile: string;
+  audioDuration?: number | null;
+  voiceName?: string | null;
+  backend?: string | null;
+  model?: string | null;
+  createdAt: string;
+}
+
+export interface AudiobookSegment {
+  id: string;
+  index: number;
+  text: string;
+  spokenTextOverride?: string | null;
+  speaker?: string | null;
+  voiceProfileId?: string | null;
+  voiceName?: string | null;
+  referenceAudioPath?: string | null;
+  referenceText?: string | null;
+  stylePrompt?: string | null;
+  pauseAfterMs: number;
+  audioFile?: string | null;
+  audioDuration?: number | null;
+  audioQuality?: string | null;
+  audioQualityIssues: string[];
+  audioPeakDb?: number | null;
+  audioMeanDb?: number | null;
+  audioSilenceRatio?: number | null;
+  audioLufs?: number | null;
+  audioTruePeakDb?: number | null;
+  status: AudiobookSegmentStatus | string;
+  error?: string | null;
+  generationFingerprint?: string | null;
+  takes: AudiobookAudioTake[];
+}
+
+export interface AudiobookChapter {
+  id: string;
+  title: string;
+  included: boolean;
+  pauseAfterMs: number;
+  voiceProfileId?: string | null;
+  segments: AudiobookSegment[];
+}
+
+export interface AudiobookProject {
+  schemaVersion: number;
+  id: string;
+  sourceFile?: string | null;
+  sourceFormat: AudiobookSourceFormat | string;
+  createdAt: string;
+  updatedAt: string;
+  metadata: AudiobookMetadata;
+  defaultPauseMs: number;
+  chapterPauseMs: number;
+  maxSegmentChars: number;
+  normalizePolishText: boolean;
+  cleanTextForSpeech: boolean;
+  trimAudioSilence: boolean;
+  defaultVoiceProfileId?: string | null;
+  chapters: AudiobookChapter[];
+}
+
+export interface AudiobookProjectSummary {
+  id: string;
+  title: string;
+  author: string;
+  sourceFormat: string;
+  chapterCount: number;
+  segmentCount: number;
+  completedSegments: number;
+  totalDurationSeconds: number;
+  coverPath?: string | null;
+  updatedAt: string;
+}
+
+export interface AudiobookImportOptions {
+  maxSegmentChars?: number;
+  defaultPauseMs?: number;
+  chapterPauseMs?: number;
+  titleOverride?: string;
+  authorOverride?: string;
+  languageOverride?: string;
+}
+
+export interface AudiobookGenerateSegmentRequest {
+  projectId: string;
+  chapterId: string;
+  segment: AudiobookSegment;
+  language?: string | null;
+  voice?: string | null;
+  model?: string | null;
+  backend?: string | null;
+  cleanTextForSpeech: boolean;
+  normalizePolishText: boolean;
+  trimAudioSilence: boolean;
+  forceRegenerate: boolean;
+  apiUrl?: string | null;
+  apiKey?: string | null;
+  speakerSettings?: TtsSpeakerSettings | null;
+  ttsOptions?: DubbingTtsOptions | null;
+}
+
+export interface AudiobookGenerationPhaseEvent {
+  projectId: string;
+  chapterId: string;
+  segmentId: string;
+  phase: string;
+  model: string;
+  voice?: string | null;
+  backend: string;
+  message: string;
+  progress?: number | null;
+}
+
+export interface AudiobookExportRequest {
+  project: AudiobookProject;
+  outputPath: string;
+  format: AudiobookExportFormat;
+  bitrateKbps?: number;
+  sampleRate?: number;
+  mono?: boolean;
+  normalizeLoudness: boolean;
+  targetLufs: number;
+  includeChapters: boolean;
+  includeCover: boolean;
+}
+
+export interface AudiobookExportProgressEvent {
+  stage: string;
+  current: number;
+  total: number;
+  progress: number;
+  message: string;
+}
+
+export interface AudiobookExportResult {
+  outputPath: string;
+  format: string;
+  chapterCount: number;
+  segmentCount: number;
+  totalDurationSeconds: number;
+  fileSizeBytes: number;
+}
+
+export interface AudiobookCacheCleanupResult {
+  deletedCount: number;
+  freedBytes: number;
+  remainingCount: number;
+}
+
+

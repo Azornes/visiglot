@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeAudiobookStats,
+  computeRetryDelayMs,
+  createEmptySegment,
+  filterAudiobookSegments,
+  formatAudiobookDuration,
+  formatFileSize,
+  isRateLimitError,
+  mergeSegmentWithNext,
+  moveArrayItem,
+  resolveAudiobookVoice,
+  splitSegmentAtPosition,
+  suggestAudiobookExportFilename,
+  validateAudiobookGeneration,
+} from './audiobookHelpers.ts';
+import { createDefaultAppSettings } from '../utils/settings.ts';
+import type { AudiobookProject } from '../types/index.ts';
+
+function sampleProject(): AudiobookProject {
+  const s1 = createEmptySegment(350, 'First sentence. Second sentence here.', 0);
+  s1.id = 'seg-1';
+  s1.status = 'completed';
+  s1.audioFile = 'cache/seg1.mp3';
+  s1.audioDuration = 4.5;
+  s1.audioQuality = 'good';
+
+  const s2 = createEmptySegment(350, 'Third sentence that is still pending.', 1);
+  s2.id = 'seg-2';
+
+  const s3 = createEmptySegment(350, 'Fourth sentence with warning.', 2);
+  s3.id = 'seg-3';
+  s3.status = 'completed';
+  s3.audioFile = 'cache/seg3.mp3';
+  s3.audioDuration = 2.5;
+  s3.audioQuality = 'warning';
+
+  return {
+    schemaVersion: 1,
+    id: 'book-1',
+    sourceFile: null,
+    sourceFormat: 'paste',
+    createdAt: '2026-12-24T00:00:00Z',
+    updatedAt: '2026-12-24T00:00:00Z',
+    metadata: {
+      title: 'My Test Book: Part 1?',
+      author: 'Author',
+      narrator: '',
+      language: 'pl',
+      year: '',
+      genre: '',
+      publisher: '',
+      description: '',
+      coverPath: null,
+    },
+    defaultPauseMs: 350,
+    chapterPauseMs: 1200,
+    maxSegmentChars: 500,
+    normalizePolishText: true,
+    cleanTextForSpeech: true,
+    trimAudioSilence: false,
+    defaultVoiceProfileId: 'vp-book',
+    chapters: [
+      {
+        id: 'ch-1',
+        title: 'Chapter 1',
+        included: true,
+        pauseAfterMs: 1200,
+        voiceProfileId: 'vp-ch',
+        segments: [s1, s2, s3],
+      },
+    ],
+  };
+}
+
+test('computeAudiobookStats counts ready, missing, warnings, and duration', () => {
+  const stats = computeAudiobookStats(sampleProject());
+  assert.equal(stats.chapterCount, 1);
+  assert.equal(stats.includedChapterCount, 1);
+  assert.equal(stats.segmentCount, 3);
+  assert.equal(stats.completedCount, 2);
+  assert.equal(stats.missingCount, 1);
+  assert.equal(stats.warningCount, 1);
+  assert.equal(stats.completionPct, 67);
+  // 4.5 + 0.35 + 2.5 + 0.35 + 1.2 = 8.9
+  assert.ok(Math.abs(stats.completedDurationSec - 8.9) < 0.01);
+});
+
+test('filterAudiobookSegments handles status filters and search query', () => {
+  const segs = sampleProject().chapters[0].segments;
+  assert.equal(filterAudiobookSegments(segs, 'all', '').length, 3);
+  assert.equal(filterAudiobookSegments(segs, 'missing', '').length, 1);
+  assert.equal(filterAudiobookSegments(segs, 'completed', '').length, 2);
+  assert.equal(filterAudiobookSegments(segs, 'warning', '').length, 1);
+  assert.equal(filterAudiobookSegments(segs, 'all', 'still pending').length, 1);
+});
+
+test('splitSegmentAtPosition splits on sentence boundary and resets audio', () => {
+  const segs = sampleProject().chapters[0].segments;
+  const next = splitSegmentAtPosition(segs, 'seg-1');
+  assert.equal(next.length, 4);
+  assert.equal(next[0].text, 'First sentence.');
+  assert.equal(next[1].text, 'Second sentence here.');
+  assert.equal(next[0].status, 'pending');
+  assert.equal(next[0].audioFile, null);
+  assert.deepEqual(
+    next.map((s) => s.index),
+    [0, 1, 2, 3]
+  );
+});
+
+test('mergeSegmentWithNext combines text and preserves trailing pause', () => {
+  const segs = sampleProject().chapters[0].segments;
+  segs[1].pauseAfterMs = 800;
+  const next = mergeSegmentWithNext(segs, 'seg-1');
+  assert.equal(next.length, 2);
+  assert.equal(next[0].text, 'First sentence. Second sentence here. Third sentence that is still pending.');
+  assert.equal(next[0].pauseAfterMs, 800);
+  assert.equal(next[0].status, 'pending');
+});
+
+test('resolveAudiobookVoice obeys segment > chapter > project > global precedence', () => {
+  const settings = createDefaultAppSettings();
+  settings.tts.active_provider = 'audiocpp';
+  settings.tts.voice = 'global-voice';
+  settings.tts.voice_profiles = [
+    {
+      id: 'vp-book',
+      name: 'Book Voice',
+      provider: 'gemini-tts',
+      voice_name: 'Kore',
+      model: 'gemini-2.5-flash-preview-tts',
+      reference_audio_path: '',
+      reference_text: '',
+      style_prompt: 'calm',
+      accent: 'Polish',
+      notes: '',
+    },
+    {
+      id: 'vp-ch',
+      name: 'Chapter Voice',
+      provider: 'piper_tts',
+      voice_name: 'pl_PL-gosia-medium',
+      model: 'piper',
+      reference_audio_path: '',
+      reference_text: '',
+      style_prompt: '',
+      accent: '',
+      notes: '',
+    },
+    {
+      id: 'vp-seg',
+      name: 'Segment Voice',
+      provider: 'openai',
+      voice_name: 'onyx',
+      model: 'tts-1-hd',
+      reference_audio_path: '',
+      reference_text: '',
+      style_prompt: 'dramatic',
+      accent: '',
+      notes: '',
+    },
+  ];
+
+  const proj = sampleProject();
+  const ch = proj.chapters[0];
+  assert.equal(resolveAudiobookVoice(proj, ch, ch.segments[0], settings).voice, 'pl_PL-gosia-medium');
+  ch.segments[0].voiceProfileId = 'vp-seg';
+  assert.equal(resolveAudiobookVoice(proj, ch, ch.segments[0], settings).voice, 'onyx');
+  ch.segments[0].voiceProfileId = null;
+  ch.voiceProfileId = null;
+  assert.equal(resolveAudiobookVoice(proj, ch, ch.segments[0], settings).voice, 'Kore');
+});
+
+test('validation, retry delay, formatting, moveArrayItem, and filename helpers', () => {
+  const settings = createDefaultAppSettings();
+  settings.tts.active_provider = 'web_speech';
+  const errs = validateAudiobookGeneration([{ chapterId: 'c', segmentId: 's' }], settings);
+  assert.equal(errs.length, 1);
+
+  assert.equal(isRateLimitError('HTTP 429 Too Many Requests'), true);
+  assert.equal(computeRetryDelayMs(1, 'Retry-After: 5'), 5000);
+  assert.ok(computeRetryDelayMs(2, '429 rate limit') >= 6000);
+
+  assert.equal(formatAudiobookDuration(65), '1:05');
+  assert.equal(formatAudiobookDuration(3661), '1:01:01');
+  assert.equal(formatFileSize(1536), '1.5 KB');
+  assert.equal(suggestAudiobookExportFilename('My Book: Vol/1?', 'm4b'), 'My_Book_Vol1.m4b');
+  assert.deepEqual(moveArrayItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+});

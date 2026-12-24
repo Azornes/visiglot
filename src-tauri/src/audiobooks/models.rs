@@ -1,0 +1,301 @@
+use serde::{Deserialize, Serialize};
+
+use crate::subtitles::models::{DubbingTtsOptions, TtsSpeakerSettings};
+
+pub(crate) const AUDIOBOOK_SCHEMA_VERSION: u32 = 1;
+pub(crate) const DEFAULT_MAX_SEGMENT_CHARS: usize = 500;
+pub(crate) const DEFAULT_SEGMENT_PAUSE_MS: u32 = 350;
+pub(crate) const DEFAULT_CHAPTER_PAUSE_MS: u32 = 1200;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookMetadata {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub narrator: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub year: String,
+    #[serde(default)]
+    pub genre: String,
+    #[serde(default)]
+    pub publisher: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub cover_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookAudioTake {
+    pub id: String,
+    pub audio_file: String,
+    #[serde(default)]
+    pub audio_duration: Option<f32>,
+    #[serde(default)]
+    pub voice_name: Option<String>,
+    #[serde(default)]
+    pub backend: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookSegment {
+    pub id: String,
+    pub index: usize,
+    pub text: String,
+    #[serde(default)]
+    pub spoken_text_override: Option<String>,
+    #[serde(default)]
+    pub speaker: Option<String>,
+    #[serde(default)]
+    pub voice_profile_id: Option<String>,
+    #[serde(default)]
+    pub voice_name: Option<String>,
+    #[serde(default)]
+    pub reference_audio_path: Option<String>,
+    #[serde(default)]
+    pub reference_text: Option<String>,
+    #[serde(default)]
+    pub style_prompt: Option<String>,
+    #[serde(default = "default_segment_pause")]
+    pub pause_after_ms: u32,
+    #[serde(default)]
+    pub audio_file: Option<String>,
+    #[serde(default)]
+    pub audio_duration: Option<f32>,
+    #[serde(default)]
+    pub audio_quality: Option<String>,
+    #[serde(default)]
+    pub audio_quality_issues: Vec<String>,
+    #[serde(default)]
+    pub audio_peak_db: Option<f32>,
+    #[serde(default)]
+    pub audio_mean_db: Option<f32>,
+    #[serde(default)]
+    pub audio_silence_ratio: Option<f32>,
+    #[serde(default)]
+    pub audio_lufs: Option<f32>,
+    #[serde(default)]
+    pub audio_true_peak_db: Option<f32>,
+    #[serde(default = "default_pending_status")]
+    pub status: String,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub generation_fingerprint: Option<String>,
+    #[serde(default)]
+    pub takes: Vec<AudiobookAudioTake>,
+}
+
+fn default_segment_pause() -> u32 {
+    DEFAULT_SEGMENT_PAUSE_MS
+}
+
+fn default_chapter_pause() -> u32 {
+    DEFAULT_CHAPTER_PAUSE_MS
+}
+
+fn default_max_segment_chars() -> usize {
+    DEFAULT_MAX_SEGMENT_CHARS
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_schema_version() -> u32 {
+    AUDIOBOOK_SCHEMA_VERSION
+}
+
+fn default_pending_status() -> String {
+    "pending".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookChapter {
+    pub id: String,
+    pub title: String,
+    #[serde(default = "default_true")]
+    pub included: bool,
+    #[serde(default = "default_chapter_pause")]
+    pub pause_after_ms: u32,
+    #[serde(default)]
+    pub voice_profile_id: Option<String>,
+    #[serde(default)]
+    pub segments: Vec<AudiobookSegment>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookProject {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    pub id: String,
+    #[serde(default)]
+    pub source_file: Option<String>,
+    #[serde(default)]
+    pub source_format: String,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub metadata: AudiobookMetadata,
+    #[serde(default = "default_segment_pause")]
+    pub default_pause_ms: u32,
+    #[serde(default = "default_chapter_pause")]
+    pub chapter_pause_ms: u32,
+    #[serde(default = "default_max_segment_chars")]
+    pub max_segment_chars: usize,
+    #[serde(default = "default_true")]
+    pub normalize_polish_text: bool,
+    #[serde(default = "default_true")]
+    pub clean_text_for_speech: bool,
+    #[serde(default)]
+    pub trim_audio_silence: bool,
+    #[serde(default)]
+    pub default_voice_profile_id: Option<String>,
+    #[serde(default)]
+    pub chapters: Vec<AudiobookChapter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookProjectSummary {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub source_format: String,
+    pub chapter_count: usize,
+    pub segment_count: usize,
+    pub completed_segments: usize,
+    pub total_duration_seconds: f32,
+    pub cover_path: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookImportOptions {
+    #[serde(default)]
+    pub max_segment_chars: Option<usize>,
+    #[serde(default)]
+    pub default_pause_ms: Option<u32>,
+    #[serde(default)]
+    pub chapter_pause_ms: Option<u32>,
+    #[serde(default)]
+    pub title_override: Option<String>,
+    #[serde(default)]
+    pub author_override: Option<String>,
+    #[serde(default)]
+    pub language_override: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookGenerateSegmentRequest {
+    pub project_id: String,
+    pub chapter_id: String,
+    pub segment: AudiobookSegment,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub voice: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub backend: Option<String>,
+    #[serde(default = "default_true")]
+    pub clean_text_for_speech: bool,
+    #[serde(default = "default_true")]
+    pub normalize_polish_text: bool,
+    #[serde(default)]
+    pub trim_audio_silence: bool,
+    #[serde(default)]
+    pub force_regenerate: bool,
+    #[serde(default)]
+    pub api_url: Option<String>,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub speaker_settings: Option<TtsSpeakerSettings>,
+    #[serde(default)]
+    pub tts_options: Option<DubbingTtsOptions>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookGenerationPhaseEvent {
+    pub project_id: String,
+    pub chapter_id: String,
+    pub segment_id: String,
+    pub phase: String,
+    pub model: String,
+    pub voice: Option<String>,
+    pub backend: String,
+    pub message: String,
+    pub progress: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookExportRequest {
+    pub project: AudiobookProject,
+    pub output_path: String,
+    pub format: String,
+    #[serde(default)]
+    pub bitrate_kbps: Option<u32>,
+    #[serde(default)]
+    pub sample_rate: Option<u32>,
+    #[serde(default)]
+    pub mono: Option<bool>,
+    #[serde(default = "default_true")]
+    pub normalize_loudness: bool,
+    #[serde(default = "default_target_lufs")]
+    pub target_lufs: f32,
+    #[serde(default = "default_true")]
+    pub include_chapters: bool,
+    #[serde(default = "default_true")]
+    pub include_cover: bool,
+}
+
+fn default_target_lufs() -> f32 {
+    -16.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookExportProgressEvent {
+    pub stage: String,
+    pub current: usize,
+    pub total: usize,
+    pub progress: f32,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookExportResult {
+    pub output_path: String,
+    pub format: String,
+    pub chapter_count: usize,
+    pub segment_count: usize,
+    pub total_duration_seconds: f32,
+    pub file_size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookCacheCleanupResult {
+    pub deleted_count: usize,
+    pub freed_bytes: u64,
+    pub remaining_count: usize,
+}

@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod audiobooks;
 pub mod audiocpp;
 pub mod autostart;
 pub mod clipboard_watcher;
@@ -499,6 +500,7 @@ pub fn run() {
                 setup.set_app_data_dir(app_data_dir.clone());
             }
             app.manage(audiocpp_setup_state);
+            app.manage(audiobooks::export::AudiobookExportCancel::default());
 
             // Initialize native audio capture & handy-keys dictation hotkey coordinator BEFORE shortcut registration
             let native_audio_manager = Arc::new(speech::audio_capture::NativeAudioManager::new());
@@ -740,6 +742,21 @@ pub fn run() {
             commands::save_dubbing_autosave,
             commands::load_dubbing_autosave,
             commands::clear_dubbing_autosave,
+            commands::list_audiobook_projects,
+            commands::load_audiobook_project,
+            commands::save_audiobook_project,
+            commands::delete_audiobook_project,
+            commands::import_audiobook_source,
+            commands::parse_audiobook_text,
+            commands::save_audiobook_project_file,
+            commands::load_audiobook_project_file,
+            commands::import_audiobook_cover,
+            commands::read_audiobook_cover_data_url,
+            commands::generate_audiobook_segment_audio,
+            commands::reanalyze_audiobook_segment_audio,
+            commands::export_audiobook,
+            commands::cancel_audiobook_export,
+            commands::cleanup_audiobook_cache,
         ])
         .on_window_event(|window, event| {
             match event {

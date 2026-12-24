@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  BookHeadphones,
   Bot,
   Camera,
   Cpu,
@@ -104,6 +105,18 @@ export const AppCommandPalette: React.FC<AppCommandPaletteProps> = ({
         keywords: ['subtitles', 'srt', 'ass', 'video', 'napisy'],
         priority: 19,
         run: () => onSelectTab('subtitles'),
+      },
+      {
+        id: 'nav-audiobooks',
+        title: t('nav.audiobooks', { defaultValue: 'Audiobooks' }),
+        subtitle: t('commandPalette.items.audiobooksDesc', {
+          defaultValue: 'Import EPUB, DOCX, TXT, or Markdown and export M4B/MP3 audiobooks',
+        }),
+        badge: navBadge,
+        icon: <BookHeadphones size={14} />,
+        keywords: ['audiobooks', 'epub', 'docx', 'm4b', 'book', 'tts', 'audiobooki'],
+        priority: 19,
+        run: () => onSelectTab('audiobooks'),
       },
       {
         id: 'nav-chat',
