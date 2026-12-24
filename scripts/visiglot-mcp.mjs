@@ -1,0 +1,439 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+
+function parseArgs(argv) {
+  let rootDir = process.env.VISIGLOT_DATA_DIR || process.cwd();
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--dir' && argv[i + 1]) {
+      rootDir = argv[i + 1];
+      i += 1;
+    }
+  }
+  return path.resolve(rootDir);
+}
+
+const ROOT_DIR = parseArgs(process.argv.slice(2));
+const SKIP_DIRS = new Set(['node_modules', '.git', 'target', 'dist', '.playwright-cli']);
+
+function resolveSafePath(inputPath) {
+  if (typeof inputPath !== 'string' || !inputPath.trim()) {
+    throw new Error('Path is required');
+  }
+  const resolved = path.isAbsolute(inputPath)
+    ? path.resolve(inputPath)
+    : path.resolve(ROOT_DIR, inputPath);
+  const rel = path.relative(ROOT_DIR, resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`Path escapes configured root directory: ${inputPath}`);
+  }
+  return resolved;
+}
+
+function readJsonFile(filePath) {
+  const safe = resolveSafePath(filePath);
+  if (!fs.existsSync(safe)) {
+    throw new Error(`File not found: ${filePath}`);
+  }
+  return { safe, data: JSON.parse(fs.readFileSync(safe, 'utf8')) };
+}
+
+function writeJsonAtomic(safePath, data) {
+  const tmpPath = `${safePath}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, safePath);
+}
+
+function scanProjectFiles(dir, depth = 0, out = []) {
+  if (depth > 3 || !fs.existsSync(dir)) return out;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) {
+        scanProjectFiles(path.join(dir, entry.name), depth + 1, out);
+      }
+      continue;
+    }
+    const lower = entry.name.toLowerCase();
+    if (lower.endsWith('.audiobook.json') || lower.endsWith('.stdproj')) {
+      const full = path.join(dir, entry.name);
+      const stat = fs.statSync(full);
+      out.push({
+        path: path.relative(ROOT_DIR, full).replace(/\\/g, '/'),
+        kind: lower.endsWith('.stdproj') ? 'dubbing' : 'audiobook',
+        sizeBytes: stat.size,
+        updatedAt: stat.mtime.toISOString(),
+      });
+    }
+  }
+  return out;
+}
+
+function parseDiarizedLines(raw) {
+  const results = [];
+  for (const rawLine of String(raw || '').replace(/\r\n/g, '\n').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const bracket = /^\[([A-Za-z0-9 _.-]{1,32})\]\s*(.+)$/.exec(line);
+    if (bracket) {
+      results.push({ speaker: bracket[1].trim(), text: bracket[2].trim() });
+      continue;
+    }
+    const colon = /^(SPEAKER[ _-]?\d+|Speaker[ _-]?\d+)\s*:\s*(.+)$/i.exec(line);
+    if (colon) {
+      results.push({ speaker: colon[1].trim(), text: colon[2].trim() });
+      continue;
+    }
+    results.push({ speaker: null, text: line });
+  }
+  return results;
+}
+
+function analyzeEarlyRepair(entries, minShortfallMs = 1000, minShortfallPct = 20, minChildSpanMs = 800) {
+  const blocks = [];
+  let current = null;
+  for (const entry of entries) {
+    const text = (entry.translated_text || entry.original_text || '').trim();
+    if (!text) continue;
+    const speaker = (entry.speaker || '').trim() || null;
+    const gapMs = current ? Math.max(0, (entry.start_ms || 0) - current.endMs) : 0;
+    const sameSpeaker = !current || current.speaker === speaker;
+    const projectedChars = current ? current.chars + 1 + text.length : text.length;
+    if (current && sameSpeaker && gapMs <= 700 && projectedChars <= 360) {
+      current.indices.push(entry.index);
+      current.endMs = Math.max(current.endMs, entry.end_ms || 0);
+      current.chars = projectedChars;
+      current.audioMs += Math.round((entry.audio_duration || 0) * 1000);
+    } else {
+      if (current) blocks.push(current);
+      current = {
+        speaker,
+        indices: [entry.index],
+        startMs: entry.start_ms || 0,
+        endMs: entry.end_ms || 0,
+        chars: text.length,
+        audioMs: Math.round((entry.audio_duration || 0) * 1000),
+      };
+    }
+  }
+  if (current) blocks.push(current);
+
+  const candidates = [];
+  for (const b of blocks) {
+    if (b.indices.length < 2 || b.audioMs <= 0) continue;
+    const slotMs = Math.max(0, b.endMs - b.startMs);
+    if (slotMs < minChildSpanMs * 2) continue;
+    const shortfallMs = slotMs - b.audioMs;
+    const shortfallPct = slotMs > 0 ? Math.round((shortfallMs / slotMs) * 100) : 0;
+    if (shortfallMs >= minShortfallMs && shortfallPct >= minShortfallPct) {
+      candidates.push({
+        entryIndices: b.indices,
+        speaker: b.speaker,
+        slotMs,
+        audioMs: b.audioMs,
+        shortfallMs,
+        shortfallPct,
+      });
+    }
+  }
+  return candidates;
+}
+
+const TOOLS = [
+  {
+    name: 'list_projects',
+    description: 'List Visiglot audiobook (*.audiobook.json) and dubbing (*.stdproj) project files inside the configured workspace root.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_audiobook_dispatch_packet',
+    description: 'Build a passive visiglot.audiobooks.dispatch.v1 JSON packet for a chapter or whole audiobook project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string', description: 'Path to .audiobook.json relative to root dir' },
+        task: { type: 'string', enum: ['tts_optimize', 'cleanup', 'polish'] },
+        chapterId: { type: 'string', description: 'Optional chapter ID filter' },
+      },
+      required: ['filePath'],
+    },
+  },
+  {
+    name: 'apply_audiobook_dispatch',
+    description: 'Atomically apply updated spokenTextOverride or text values to segments in an .audiobook.json file.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string' },
+        updates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              spokenTextOverride: { type: 'string' },
+              text: { type: 'string' },
+            },
+            required: ['id'],
+          },
+        },
+      },
+      required: ['filePath', 'updates'],
+    },
+  },
+  {
+    name: 'get_subtitle_dispatch_packet',
+    description: 'Build a passive visiglot.subtitles.dispatch.v1 JSON packet from a .stdproj dubbing project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string', description: 'Path to .stdproj relative to root dir' },
+        task: { type: 'string', enum: ['translate', 'correct', 'tts_optimize'] },
+        targetLanguage: { type: 'string' },
+      },
+      required: ['filePath'],
+    },
+  },
+  {
+    name: 'apply_subtitle_dispatch',
+    description: 'Atomically apply translatedText updates and/or MOSS diarized speaker tags to a .stdproj file.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string' },
+        updates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              index: { type: 'number' },
+              translatedText: { type: 'string' },
+              speaker: { type: 'string' },
+            },
+            required: ['index'],
+          },
+        },
+        diarizedTranscript: {
+          type: 'string',
+          description: 'Optional speaker-tagged transcript ("[SPEAKER_00] Line" per line)',
+        },
+      },
+      required: ['filePath'],
+    },
+  },
+  {
+    name: 'analyze_early_repair',
+    description: 'Inspect a .stdproj file and detect multi-cue speech blocks finishing significantly before their window ends.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string' },
+        minShortfallMs: { type: 'number' },
+        minShortfallPct: { type: 'number' },
+      },
+      required: ['filePath'],
+    },
+  },
+];
+
+function callTool(name, args = {}) {
+  switch (name) {
+    case 'list_projects': {
+      return { rootDir: ROOT_DIR, projects: scanProjectFiles(ROOT_DIR) };
+    }
+    case 'get_audiobook_dispatch_packet': {
+      const { data } = readJsonFile(args.filePath);
+      const chapters = Array.isArray(data.chapters) ? data.chapters : [];
+      const filtered = args.chapterId
+        ? chapters.filter((c) => c.id === args.chapterId)
+        : chapters;
+      const items = [];
+      for (const ch of filtered) {
+        for (const seg of Array.isArray(ch.segments) ? ch.segments : []) {
+          items.push({
+            id: seg.id,
+            chapterId: ch.id,
+            chapterTitle: ch.title,
+            speaker: seg.speaker ?? null,
+            text: seg.text,
+            spokenTextOverride: seg.spokenTextOverride ?? null,
+          });
+        }
+      }
+      return {
+        schema: 'visiglot.audiobooks.dispatch.v1',
+        task: args.task || 'tts_optimize',
+        language: data.metadata?.language || 'pl',
+        title: data.metadata?.title || '',
+        items,
+      };
+    }
+    case 'apply_audiobook_dispatch': {
+      const { safe, data } = readJsonFile(args.filePath);
+      const updates = Array.isArray(args.updates) ? args.updates : [];
+      const byId = new Map(updates.filter((u) => u && typeof u.id === 'string').map((u) => [u.id, u]));
+      let appliedCount = 0;
+      for (const ch of Array.isArray(data.chapters) ? data.chapters : []) {
+        for (const seg of Array.isArray(ch.segments) ? ch.segments : []) {
+          const patch = byId.get(seg.id);
+          if (!patch) continue;
+          let changed = false;
+          if (typeof patch.spokenTextOverride === 'string') {
+            seg.spokenTextOverride = patch.spokenTextOverride;
+            changed = true;
+          }
+          if (typeof patch.text === 'string' && patch.text.trim()) {
+            seg.text = patch.text;
+            changed = true;
+          }
+          if (changed) {
+            if (seg.status === 'completed') seg.status = 'pending';
+            appliedCount += 1;
+          }
+        }
+      }
+      data.updatedAt = new Date().toISOString();
+      writeJsonAtomic(safe, data);
+      return { appliedCount, filePath: args.filePath };
+    }
+    case 'get_subtitle_dispatch_packet': {
+      const { data } = readJsonFile(args.filePath);
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      return {
+        schema: 'visiglot.subtitles.dispatch.v1',
+        task: args.task || 'translate',
+        targetLanguage: args.targetLanguage || data.target_language || 'pl',
+        items: entries.map((e) => ({
+          index: e.index,
+          speaker: e.speaker ?? null,
+          originalText: e.original_text || '',
+          translatedText: e.translated_text || '',
+        })),
+      };
+    }
+    case 'apply_subtitle_dispatch': {
+      const { safe, data } = readJsonFile(args.filePath);
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      let appliedCount = 0;
+
+      if (Array.isArray(args.updates)) {
+        const byIndex = new Map(
+          args.updates.filter((u) => u && typeof u.index === 'number').map((u) => [u.index, u])
+        );
+        for (const entry of entries) {
+          const patch = byIndex.get(entry.index);
+          if (!patch) continue;
+          let changed = false;
+          if (typeof patch.translatedText === 'string' && patch.translatedText.trim()) {
+            entry.translated_text = patch.translatedText.trim();
+            entry.is_translated = true;
+            entry.is_edited = true;
+            changed = true;
+          }
+          if (typeof patch.speaker === 'string' && patch.speaker.trim()) {
+            entry.speaker = patch.speaker.trim();
+            changed = true;
+          }
+          if (changed) appliedCount += 1;
+        }
+      }
+
+      if (typeof args.diarizedTranscript === 'string' && args.diarizedTranscript.trim()) {
+        const parsed = parseDiarizedLines(args.diarizedTranscript);
+        for (let i = 0; i < entries.length && i < parsed.length; i++) {
+          if (parsed[i].speaker) {
+            entries[i].speaker = parsed[i].speaker;
+            appliedCount += 1;
+          }
+        }
+      }
+
+      data.entries = entries;
+      writeJsonAtomic(safe, data);
+      return { appliedCount, filePath: args.filePath };
+    }
+    case 'analyze_early_repair': {
+      const { data } = readJsonFile(args.filePath);
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      const candidates = analyzeEarlyRepair(
+        entries,
+        typeof args.minShortfallMs === 'number' ? args.minShortfallMs : 1000,
+        typeof args.minShortfallPct === 'number' ? args.minShortfallPct : 20
+      );
+      return { filePath: args.filePath, candidateCount: candidates.length, candidates };
+    }
+    default:
+      throw new Error(`Unknown tool: ${name}`);
+  }
+}
+
+function sendResponse(obj) {
+  process.stdout.write(`${JSON.stringify(obj)}\n`);
+}
+
+function handleMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const { id, method, params } = msg;
+
+  // Notifications have no id and expect no response
+  if (id === undefined || id === null) return;
+
+  try {
+    if (method === 'initialize') {
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: '2024-11-05',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'visiglot-mcp', version: '1.0.0' },
+        },
+      });
+    } else if (method === 'tools/list') {
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        result: { tools: TOOLS },
+      });
+    } else if (method === 'tools/call') {
+      const result = callTool(params?.name, params?.arguments);
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        },
+      });
+    } else if (method === 'ping') {
+      sendResponse({ jsonrpc: '2.0', id, result: {} });
+    } else {
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      });
+    }
+  } catch (err) {
+    sendResponse({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
+    });
+  }
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on('line', (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  try {
+    handleMessage(JSON.parse(trimmed));
+  } catch (err) {
+    sendResponse({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32700, message: `Parse error: ${String(err)}` },
+    });
+  }
+});

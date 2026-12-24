@@ -1538,6 +1538,14 @@ export interface DubExportProgressEvent {
   percent: number;
 }
 
+export interface DubbingRecastSnapshot {
+  id: string;
+  createdAt: string;
+  speaker: string;
+  beforeTakes: Record<number, AudioTakeEntry>;
+  afterTakes: Record<number, AudioTakeEntry>;
+}
+
 export interface DubbingProjectDocument {
   schemaVersion: number;
   app: string;
@@ -1547,6 +1555,7 @@ export interface DubbingProjectDocument {
   modelProfiles: unknown[];
   voiceProfiles: unknown[];
   audioTakeHistory?: Record<string, AudioTakeEntry[]> | null;
+  recastSnapshots?: DubbingRecastSnapshot[] | null;
 }
 
 export interface DubbingProjectAsset {
@@ -1704,6 +1713,13 @@ export interface AudiobookGenerationPhaseEvent {
   progress?: number | null;
 }
 
+export interface AudiobookSfxCue {
+  path: string;
+  segmentId?: string | null;
+  startMs?: number | null;
+  volume?: number;
+}
+
 export interface AudiobookExportRequest {
   project: AudiobookProject;
   outputPath: string;
@@ -1718,6 +1734,7 @@ export interface AudiobookExportRequest {
   backgroundMusicPath?: string | null;
   musicVolume?: number;
   musicDuckPct?: number;
+  sfxCues?: AudiobookSfxCue[];
 }
 
 export interface AudiobookExportProgressEvent {

@@ -1,4 +1,5 @@
 pub mod export;
+pub mod ffmpeg_builder;
 pub mod models;
 pub mod parser;
 pub mod persistence;

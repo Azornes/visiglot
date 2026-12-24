@@ -2205,6 +2205,36 @@
         "estimatedSizeBytes": 1350296096,
         "estimatedVramGb": 2.5,
         "cudaRecommended": true
+      },
+      {
+        "value": "stable-audio-3-small-sfx",
+        "modelId": "stabilityai/stable-audio-3-small-sfx",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "Stable-Audio-3-Small-SFX-GGUF/stable-audio-3-small-sfx-q8_0.gguf",
+        "ggufTargetDir": "Stable-Audio-3-Small-SFX-GGUF",
+        "label": "Stable Audio 3 Small SFX — sound effects (Q8_0 GGUF)",
+        "group": "audio.cpp audio generation",
+        "description": "Text-to-SFX local model for audio.cpp (gen task, Q8_0 GGUF).",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 1683576512,
+        "estimatedVramGb": 3,
+        "cudaRecommended": true
+      },
+      {
+        "value": "stable-audio-3-small-music",
+        "modelId": "stabilityai/stable-audio-3-small-music",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "Stable-Audio-3-Small-Music-GGUF/stable-audio-3-small-music-q8_0.gguf",
+        "ggufTargetDir": "Stable-Audio-3-Small-Music-GGUF",
+        "label": "Stable Audio 3 Small Music — ambience & BGM (Q8_0 GGUF)",
+        "group": "audio.cpp audio generation",
+        "description": "Text-to-music instrumental clip generator for audio.cpp (gen task, Q8_0 GGUF).",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 1683576608,
+        "estimatedVramGb": 3,
+        "cudaRecommended": true
       }
     ],
     "parakeet": [

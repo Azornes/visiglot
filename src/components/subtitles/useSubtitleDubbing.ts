@@ -37,6 +37,7 @@ import type {
   DubbingProjectAsset,
   DubbingProjectAssetReport,
   DubbingProjectDocument,
+  DubbingRecastSnapshot,
   DubbingRequestSettings,
   SubtitleEntry,
   SubtitleProject,
@@ -73,6 +74,7 @@ export function useSubtitleDubbing({
   const [isExporting, setIsExporting] = useState<'audio' | 'video' | null>(null);
   const [exportProgress, setExportProgress] = useState<DubExportProgressEvent | null>(null);
   const [takeHistory, setTakeHistory] = useState<Record<string, AudioTakeEntry[]>>({});
+  const [recastSnapshots, setRecastSnapshots] = useState<DubbingRecastSnapshot[]>([]);
   const [assetReport, setAssetReport] = useState<DubbingProjectAssetReport | null>(null);
   const {
     playingKey: playingRowIndex,
@@ -241,8 +243,9 @@ export function useSubtitleDubbing({
       modelProfiles: settings.tts.model_profiles ?? [],
       voiceProfiles: settings.tts.voice_profiles ?? [],
       audioTakeHistory: takeHistory,
+      recastSnapshots,
     }),
-    [settings.translation.target_language, settings.tts, takeHistory]
+    [recastSnapshots, settings.translation.target_language, settings.tts, takeHistory]
   );
 
   const waitWhilePaused = useCallback(async () => {
@@ -997,6 +1000,7 @@ export function useSubtitleDubbing({
     (doc: DubbingProjectDocument, statusMessage: string, awaitAssetReport: boolean) => {
       setProject(doc.project);
       if (doc.audioTakeHistory) setTakeHistory(doc.audioTakeHistory);
+      if (Array.isArray(doc.recastSnapshots)) setRecastSnapshots(doc.recastSnapshots);
       if (awaitAssetReport) {
         return api.dubbingProjectAssetReport(doc).then((report) => {
           setAssetReport(report);
@@ -1174,6 +1178,9 @@ export function useSubtitleDubbing({
     isExporting,
     exportProgress,
     takeHistory,
+    recastSnapshots,
+    handleSaveRecastSnapshot: (snapshot: DubbingRecastSnapshot) =>
+      setRecastSnapshots((prev) => [snapshot, ...prev].slice(0, 20)),
     assetReport,
     playingRowIndex,
     validationErrors,

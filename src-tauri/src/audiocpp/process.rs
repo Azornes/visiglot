@@ -239,7 +239,95 @@ fn find_first_gguf(dir: &Path) -> Option<PathBuf> {
     None
 }
 
+pub struct AudioCppModelSpec {
+    pub id: &'static str,
+    pub family: &'static str,
+    pub gguf_dir: &'static str,
+    pub task: &'static str,
+}
+
+pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
+    AudioCppModelSpec {
+        id: "kokoro-82m-multilingual",
+        family: "kokoro_tts",
+        gguf_dir: "Kokoro-82M-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "qwen3-tts-0.6b-base",
+        family: "qwen3_tts",
+        gguf_dir: "Qwen3-TTS-12Hz-0.6B-Base-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "qwen3-tts-1.7b-base",
+        family: "qwen3_tts",
+        gguf_dir: "Qwen3-TTS-12Hz-1.7B-Base-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "qwen3-tts-1.7b-voicedesign",
+        family: "qwen3_tts",
+        gguf_dir: "Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "chatterbox",
+        family: "chatterbox",
+        gguf_dir: "Chatterbox-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "omnivoice",
+        family: "omnivoice",
+        gguf_dir: "OmniVoice-GGUF",
+        task: "tts",
+    },
+];
+
+pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
+    AudioCppModelSpec {
+        id: "stable-audio-3-small-sfx",
+        family: "stable_audio",
+        gguf_dir: "Stable-Audio-3-Small-SFX-GGUF",
+        task: "gen",
+    },
+    AudioCppModelSpec {
+        id: "stable-audio-3-small-music",
+        family: "stable_audio",
+        gguf_dir: "Stable-Audio-3-Small-Music-GGUF",
+        task: "gen",
+    },
+];
+
+pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
+    let norm = model_ref.trim().to_ascii_lowercase();
+    if norm.is_empty() {
+        return None;
+    }
+    match norm.as_str() {
+        "kokoro-82m-multilingual" | "hexgrad/kokoro-82m" | "kokoro" => {
+            Some("kokoro-82m-multilingual")
+        }
+        "qwen3-tts-0.6b-base" | "qwen/qwen3-tts-12hz-0.6b-base" => Some("qwen3-tts-0.6b-base"),
+        "qwen3-tts-1.7b-base" | "qwen/qwen3-tts-12hz-1.7b-base" => Some("qwen3-tts-1.7b-base"),
+        "qwen3-tts-1.7b-voicedesign" | "qwen/qwen3-tts-12hz-1.7b-voicedesign" => {
+            Some("qwen3-tts-1.7b-voicedesign")
+        }
+        "chatterbox" | "resembleai/chatterbox" => Some("chatterbox"),
+        "omnivoice" | "k2-fsa/omnivoice" => Some("omnivoice"),
+        _ => None,
+    }
+}
+
 fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Option<PathBuf> {
+    if let Some(spec) = AUDIOCPP_EXTRA_TTS_MODELS
+        .iter()
+        .chain(AUDIOCPP_GEN_MODELS.iter())
+        .find(|s| s.id == backend_id)
+    {
+        return find_first_gguf(&models_dir.join(spec.gguf_dir));
+    }
     match backend_id {
         "dots-tts" => {
             let dir = models_dir.join("dots.tts-mf");
@@ -425,6 +513,10 @@ pub fn has_local_tts_model_in_dirs_with_hf(
         backend_id,
         "audiocpp" | "drama-3" | "fish_drama3" | "fishaudio/drama-3"
     ) {
+        if let Some(extra_id) = resolve_audiocpp_extra_tts_id(model_ref) {
+            return resolve_audiocpp_tts_path_with_hf(extra_id, model_ref, search_dirs, hf_hub_root)
+                .is_some();
+        }
         return true;
     }
     resolve_audiocpp_tts_path_with_hf(backend_id, model_ref, search_dirs, hf_hub_root).is_some()
@@ -983,6 +1075,22 @@ pub fn build_server_config_for_search_dirs_with_hf(
         model_entries.push(drama_entry);
     }
 
+    for spec in AUDIOCPP_EXTRA_TTS_MODELS.iter().chain(AUDIOCPP_GEN_MODELS.iter()) {
+        if let Some(model_path) = search_dirs
+            .iter()
+            .find_map(|models_dir| resolve_local_audiocpp_tts_path(spec.id, models_dir))
+        {
+            model_entries.push(json!({
+                "id": spec.id,
+                "family": spec.family,
+                "path": format_config_path(&model_path),
+                "task": spec.task,
+                "mode": "offline",
+                "threads": threads
+            }));
+        }
+    }
+
     json!({
         "host": "127.0.0.1",
         "port": port,
@@ -1226,6 +1334,38 @@ mod tests {
         assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
         assert!(has_local_asr_model_in_dirs_with_hf("qwen3-forced-aligner", &search_dirs, None));
         assert_eq!(list_whisper_cpp_bin_models_in_dirs(&search_dirs), vec!["ggml-base.bin".to_string()]);
+    }
+
+    #[test]
+    fn test_extra_audiocpp_tts_gen_and_moss_registration() {
+        let temp = tempfile::tempdir().expect("temp models");
+        let models = temp.path();
+        let search_dirs = vec![models.to_path_buf()];
+
+        let fixtures = [
+            ("Kokoro-82M-GGUF", "kokoro-82m-multilingual-q8_0.gguf", "kokoro-82m-multilingual", "kokoro_tts", "tts"),
+            ("Qwen3-TTS-12Hz-1.7B-Base-GGUF", "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf", "qwen3-tts-1.7b-base", "qwen3_tts", "tts"),
+            ("Chatterbox-GGUF", "chatterbox-q8_0.gguf", "chatterbox", "chatterbox", "tts"),
+            ("OmniVoice-GGUF", "omnivoice-q8_0.gguf", "omnivoice", "omnivoice", "tts"),
+            ("Stable-Audio-3-Small-SFX-GGUF", "stable-audio-3-small-sfx-q8_0.gguf", "stable-audio-3-small-sfx", "stable_audio", "gen"),
+            ("MOSS-Transcribe-Diarize-GGUF", "moss-transcribe-diarize-q8_0.gguf", "moss-transcribe-diarize", "moss_transcribe_diarize", "asr"),
+        ];
+        for (dir, file, _, _, _) in fixtures {
+            let p = models.join(dir);
+            fs::create_dir_all(&p).unwrap();
+            fs::write(p.join(file), b"GGUF").unwrap();
+        }
+
+        let cfg = build_server_config_for_search_dirs_with_hf(59999, "cuda", &search_dirs, None, None, None);
+        let registered = cfg["models"].as_array().unwrap();
+        for (_, _, id, family, task) in fixtures {
+            let entry = registered.iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("missing {id}"));
+            assert_eq!(entry["family"], family);
+            assert_eq!(entry["task"], task);
+        }
+        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "kokoro-82m-multilingual", &search_dirs, None));
+        assert_eq!(resolve_audiocpp_extra_tts_id("hexgrad/Kokoro-82M"), Some("kokoro-82m-multilingual"));
+        assert!(!has_local_tts_model_in_dirs_with_hf("audiocpp", "qwen3-tts-0.6b-base", &search_dirs, None));
     }
 
     #[test]

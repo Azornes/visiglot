@@ -1152,7 +1152,12 @@
       "taskOptimize": "TTS optimieren",
       "copyPacket": "JSON-Paket kopieren",
       "applyJson": "JSON-Updates anwenden",
-      "dispatchApplied": "{{count}} Untertitel-Änderung(en) angewendet."
+      "dispatchApplied": "{{count}} Untertitel-Änderung(en) angewendet.",
+      "synthesizeBlock": "Synthetisieren",
+      "splitNow": "Zeile teilen",
+      "diarizeApplyLabel": "MOSS-Sprechertags anwenden (\"[SPEAKER_00] Text\" pro Zeile):",
+      "diarizeApplied": "Sprechertags für {{count}} Zeile(n) zugewiesen.",
+      "applyDiarization": "Sprechertags anwenden"
     }
   },
   "chat": {
@@ -4295,6 +4300,7 @@
       "qwenAsrDesc": "Mehrsprachige Spracherkennung via audio.cpp oder Python-Laufzeit",
       "crisperWhisperLabel": "CrisperWhisper (Wörtliches ASR + Align)",
       "crisperWhisperDesc": "Wörtliche Transkription und Wort-Timing über audio.cpp oder Python",
+      "mossDiarizeDesc": "Mehrsprecher-Transkription mit Sprecher-Diarisierung über audio.cpp GGUF",
       "drama3AudiocppLabel": "Fish Audio Drama 3 (audio.cpp GGUF)",
       "drama3AudiocppDesc": "Lokale MoE-GGUF-Sprachsynthese & Stimmklonen über audio.cpp",
       "fishSpeechLabel": "Fish Speech S2 Pro (Lokales Klonen)",

@@ -7,6 +7,8 @@ import {
   buildSpeechBlocks,
   buildSubtitlePassivePacket,
   createRecastSnapshot,
+  parseDiarizedTranscriptToSpeakers,
+  splitSubtitleEntryProportionally,
 } from './dubbingUpgrades.ts';
 import type { SubtitleEntry } from '../types/index.ts';
 
@@ -82,4 +84,26 @@ test('passive subtitle dispatch builds packet and applies returned JSON', () => 
   const applied = applySubtitlePassiveResult(entries, '[{"index":0,"translatedText":"Cześć"}]');
   assert.equal(applied.appliedCount, 1);
   assert.equal(applied.updated[0].translated_text, 'Cześć');
+});
+
+test('splitSubtitleEntryProportionally splits on sentence boundary and reindexes', () => {
+  const entries = [cue(1, 1000, 5000, 'First sentence. Second sentence!', 'Alice')];
+  const split = splitSubtitleEntryProportionally(entries, 1);
+  assert.equal(split.length, 2);
+  assert.equal(split[0].index, 1);
+  assert.equal(split[1].index, 2);
+  assert.equal(split[0].original_text, 'First sentence.');
+  assert.equal(split[1].original_text, 'Second sentence!');
+  assert.equal(split[0].end_ms, split[1].start_ms);
+});
+
+test('parseDiarizedTranscriptToSpeakers parses bracket and colon speaker tags', () => {
+  const lines = parseDiarizedTranscriptToSpeakers(
+    '[SPEAKER_00] Hello!\nSpeaker 1: Hi there.\nPlain line.'
+  );
+  assert.deepEqual(lines, [
+    { speaker: 'SPEAKER_00', text: 'Hello!' },
+    { speaker: 'Speaker 1', text: 'Hi there.' },
+    { speaker: null, text: 'Plain line.' },
+  ]);
 });

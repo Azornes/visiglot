@@ -295,3 +295,128 @@ export function applySubtitlePassiveResult(
   });
   return { updated, appliedCount };
 }
+
+function formatMsToSrt(ms: number): string {
+  const safe = Math.max(0, Math.round(ms));
+  const millis = safe % 1000;
+  const totalSec = Math.floor(safe / 1000);
+  const s = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const m = totalMin % 60;
+  const h = Math.floor(totalMin / 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(millis).padStart(3, '0')}`;
+}
+
+/**
+ * Splits a single subtitle row into two proportionally timed rows on a sentence/word boundary
+ * and reindexes all entries cleanly.
+ */
+export function splitSubtitleEntryProportionally(
+  entries: readonly SubtitleEntry[],
+  targetIndex: number
+): SubtitleEntry[] {
+  const pos = entries.findIndex((e) => e.index === targetIndex);
+  if (pos < 0) return [...entries];
+  const entry = entries[pos];
+  const spanMs = entry.end_ms - entry.start_ms;
+  if (spanMs < 200) return [...entries];
+
+  const splitText = (raw: string): [string, string] => {
+    const trimmed = raw.trim();
+    if (trimmed.length < 4) return [trimmed, trimmed];
+    const mid = Math.floor(trimmed.length / 2);
+    const start = Math.max(1, Math.floor(trimmed.length * 0.25));
+    const end = Math.min(trimmed.length - 1, Math.floor(trimmed.length * 0.75));
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = start; i <= end; i++) {
+      if (/[.!?…]/.test(trimmed[i]) && (i + 1 >= trimmed.length || /\s/.test(trimmed[i + 1]))) {
+        const d = Math.abs(i - mid);
+        if (d < bestDist) {
+          bestDist = d;
+          best = i + 1;
+        }
+      }
+    }
+    if (best < 0) {
+      for (let i = start; i <= end; i++) {
+        if (/\s/.test(trimmed[i])) {
+          const d = Math.abs(i - mid);
+          if (d < bestDist) {
+            bestDist = d;
+            best = i;
+          }
+        }
+      }
+    }
+    const cut = best > 0 ? best : mid;
+    return [trimmed.slice(0, cut).trim(), trimmed.slice(cut).trim()];
+  };
+
+  const [origA, origB] = splitText(entry.original_text);
+  const [trA, trB] = entry.translated_text.trim()
+    ? splitText(entry.translated_text)
+    : ['', ''];
+  const ratio = Math.min(
+    0.75,
+    Math.max(0.25, origA.length / Math.max(1, origA.length + origB.length))
+  );
+  const midMs = Math.round(entry.start_ms + spanMs * ratio);
+  const midTime = formatMsToSrt(midMs);
+
+  const first: SubtitleEntry = {
+    ...entry,
+    end_ms: midMs,
+    end_time: midTime,
+    original_text: origA,
+    translated_text: trA,
+    audio_file: null,
+    audio_duration: null,
+    dub_status: null,
+    dub_error: null,
+  };
+  const second: SubtitleEntry = {
+    ...entry,
+    id: `${entry.id || `sub-${entry.index}`}-b`,
+    start_ms: midMs,
+    start_time: midTime,
+    original_text: origB,
+    translated_text: trB,
+    audio_file: null,
+    audio_duration: null,
+    dub_status: null,
+    dub_error: null,
+  };
+
+  const next = [...entries];
+  next.splice(pos, 1, first, second);
+  return next.map((item, idx) => ({ ...item, index: idx + 1 }));
+}
+
+export interface DiarizedLine {
+  speaker: string | null;
+  text: string;
+}
+
+/**
+ * Parses speaker-tagged transcripts (e.g. from MOSS Transcribe-Diarize: "[SPEAKER_00] Hi" or "Speaker 1: Hi").
+ */
+export function parseDiarizedTranscriptToSpeakers(raw: string): DiarizedLine[] {
+  const results: DiarizedLine[] = [];
+  for (const rawLine of raw.replace(/\r\n/g, '\n').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const bracketMatch = /^\[([A-Za-z0-9 _.-]{1,32})\]\s*(.+)$/.exec(line);
+    if (bracketMatch) {
+      results.push({ speaker: bracketMatch[1].trim(), text: bracketMatch[2].trim() });
+      continue;
+    }
+    const colonMatch = /^(SPEAKER[ _-]?\d+|Speaker[ _-]?\d+)\s*:\s*(.+)$/i.exec(line);
+    if (colonMatch) {
+      results.push({ speaker: colonMatch[1].trim(), text: colonMatch[2].trim() });
+      continue;
+    }
+    results.push({ speaker: null, text: line });
+  }
+  return results;
+}

@@ -1152,7 +1152,12 @@
       "taskOptimize": "Optymalizacja TTS",
       "copyPacket": "Kopiuj pakiet JSON",
       "applyJson": "Zastosuj zmiany JSON",
-      "dispatchApplied": "Zastosowano {{count}} aktualizacji napisów."
+      "dispatchApplied": "Zastosowano {{count}} aktualizacji napisów.",
+      "synthesizeBlock": "Syntezuj",
+      "splitNow": "Podziel wiersz",
+      "diarizeApplyLabel": "Zastosuj tagi mówców z MOSS (\"[SPEAKER_00] tekst\" w linii):",
+      "diarizeApplied": "Przypisano tagi mówców do {{count}} wierszy.",
+      "applyDiarization": "Zastosuj tagi mówców"
     }
   },
   "chat": {
@@ -4295,6 +4300,7 @@
       "qwenAsrDesc": "Wielojęzyczne rozpoznawanie mowy przez audio.cpp lub Python",
       "crisperWhisperLabel": "CrisperWhisper (Dosłowny ASR + Align)",
       "crisperWhisperDesc": "Dosłowna transkrypcja oraz wyrównanie słów przez audio.cpp lub Python",
+      "mossDiarizeDesc": "Transkrypcja wielomówcowa z tagami diaryzacji przez audio.cpp GGUF",
       "drama3AudiocppLabel": "Fish Audio Drama 3 (audio.cpp GGUF)",
       "drama3AudiocppDesc": "Lokalna synteza MoE GGUF i klonowanie głosu przez audio.cpp",
       "fishSpeechLabel": "Fish Speech S2 Pro (Lokalne klonowanie)",

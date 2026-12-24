@@ -87,6 +87,8 @@ export interface DubbingStudioPanelProps {
   isExporting?: 'audio' | 'video' | null;
   exportProgress?: DubExportProgressEvent | null;
   takeHistory: Record<string, AudioTakeEntry[]>;
+  recastSnapshots?: RecastSnapshot[];
+  onSaveRecastSnapshot?: (snap: RecastSnapshot) => void;
   assetReport: DubbingProjectAssetReport | null;
   qaIssuesByRow?: ReadonlyMap<number, SubtitleQaIssue[]>;
   playingRowIndex: number | null;
@@ -237,6 +239,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   isExporting = null,
   exportProgress = null,
   takeHistory,
+  recastSnapshots: externalRecastSnapshots,
+  onSaveRecastSnapshot: externalSaveRecastSnapshot,
   assetReport,
   qaIssuesByRow,
   playingRowIndex,
@@ -321,7 +325,15 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
-  const [recastSnapshots, setRecastSnapshots] = useState<RecastSnapshot[]>([]);
+  const [localRecastSnapshots, setLocalRecastSnapshots] = useState<RecastSnapshot[]>([]);
+  const recastSnapshots = externalRecastSnapshots ?? localRecastSnapshots;
+  const handleSaveRecastSnapshot = (snap: RecastSnapshot) => {
+    if (externalSaveRecastSnapshot) {
+      externalSaveRecastSnapshot(snap);
+    } else {
+      setLocalRecastSnapshots((prev) => [snap, ...prev].slice(0, 20));
+    }
+  };
   const [activeSubTab, setActiveSubTab] = useState<'timeline' | 'row' | 'speakers' | 'export' | null>(null);
   const [openMenu, setOpenMenu] = useState<'rows' | 'qa' | 'project' | null>(null);
 
@@ -1680,8 +1692,9 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           entries={project.entries}
           targetLanguage={settings.translation.target_language || 'pl'}
           recastSnapshots={recastSnapshots}
-          onSaveRecastSnapshot={(snap) => setRecastSnapshots((prev) => [snap, ...prev].slice(0, 12))}
+          onSaveRecastSnapshot={handleSaveRecastSnapshot}
           onUpdateEntries={onUpdateEntries}
+          onSynthesizeBlock={onRetryIndices}
           onJumpToRow={onJumpToRow}
           onSelectRows={onSelectRows}
           onClose={() => setShowAdvancedTools(false)}

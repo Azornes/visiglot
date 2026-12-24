@@ -127,9 +127,49 @@ pub(crate) fn build_speech_payload(
 }
 
 #[derive(Debug, Deserialize)]
+struct DiarizedSegment {
+    #[serde(default)]
+    speaker: Option<String>,
+    #[serde(default)]
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct TranscriptionResponse {
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    segments: Vec<DiarizedSegment>,
+}
+
+fn format_transcription_with_speakers(resp: TranscriptionResponse) -> String {
+    let has_speakers = resp
+        .segments
+        .iter()
+        .any(|s| s.speaker.as_deref().is_some_and(|sp| !sp.trim().is_empty()));
+    if !has_speakers {
+        return resp.text;
+    }
+    let lines: Vec<String> = resp
+        .segments
+        .into_iter()
+        .filter_map(|seg| {
+            let text = seg.text.trim();
+            if text.is_empty() {
+                return None;
+            }
+            if let Some(sp) = seg.speaker.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(format!("[{sp}] {text}"))
+            } else {
+                Some(text.to_string())
+            }
+        })
+        .collect();
+    if lines.is_empty() {
+        resp.text
+    } else {
+        lines.join("\n")
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -280,7 +320,7 @@ impl AudioCppClient {
                 "transcription",
             )
             .await?;
-        Ok(data.text)
+        Ok(format_transcription_with_speakers(data))
     }
 
     pub async fn align(
@@ -551,5 +591,32 @@ mod tests {
         err_handle.await.expect("server join");
         assert!(err.contains("500"));
         assert!(err.contains("boom"));
+    }
+
+    #[test]
+    fn formats_moss_diarized_segments_with_speaker_tags() {
+        let resp: super::TranscriptionResponse = serde_json::from_str(
+            r#"{
+                "text": "Hello Hi there",
+                "segments": [
+                    {"speaker": "SPEAKER_00", "text": "Hello"},
+                    {"speaker": "SPEAKER_01", "text": "Hi there"}
+                ]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            super::format_transcription_with_speakers(resp),
+            "[SPEAKER_00] Hello\n[SPEAKER_01] Hi there"
+        );
+
+        let plain: super::TranscriptionResponse = serde_json::from_str(
+            r#"{"text":"No speakers","segments":[{"text":"No speakers"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            super::format_transcription_with_speakers(plain),
+            "No speakers"
+        );
     }
 }

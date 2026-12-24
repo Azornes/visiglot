@@ -204,6 +204,18 @@ export function buildSpeechSelectGroups(
       readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
     },
     {
+      value: 'moss-transcribe-diarize',
+      label: 'MOSS Transcribe-Diarize 0.9B',
+      description: t('engineMeta.options.mossDiarizeDesc', {
+        defaultValue: 'Local audio.cpp transcription with native speaker diarization and timestamps.',
+      }),
+      badge: 'ASR + DIARIZE',
+      badgeType: 'neural' as const,
+      iconId: 'whistle_speech',
+      keywords: ['moss', 'diarize', 'speaker', 'diarization', 'audiocpp', 'gguf', 'stt', 'asr'],
+      readiness: createReadiness('ready', t('engineMeta.readiness.modelCenterRuntime')),
+    },
+    {
       value: 'ChromeSpeech',
       label: t('engineMeta.options.chromeSpeechLabel'),
       description: t('engineDescriptions.chromiumSpeech'),
