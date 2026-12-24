@@ -245,6 +245,10 @@ export const api = {
     return await invokeTyped('hide_dictation_overlay');
   },
 
+  async takePendingDictationAction(): Promise<DictationHotkeyActionEvent | null> {
+    return await invokeTyped('take_pending_dictation_action');
+  },
+
   async cancelDictationSession(): Promise<void> {
     return await invokeTyped('cancel_dictation_session');
   },

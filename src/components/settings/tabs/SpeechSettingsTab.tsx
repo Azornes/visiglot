@@ -629,6 +629,29 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         )}
 
         <SettingRow
+          label={t('settings.speechExtraRecordingBufferLabel')}
+          description={t('settings.speechExtraRecordingBufferDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0}
+                max={1000}
+                step={25}
+                value={formData.speech.extra_recording_buffer_ms ?? 0}
+                onChange={(e) =>
+                  updateSetting('speech', 'extra_recording_buffer_ms', Number(e.target.value))
+                }
+                className="w-28 accent-[var(--accent)]"
+              />
+              <span className="font-mono text-xs text-[var(--fg)] w-14 text-right tabular-nums">
+                {formData.speech.extra_recording_buffer_ms ?? 0} ms
+              </span>
+            </div>
+          }
+        />
+
+        <SettingRow
           label={t('settings.speechPasteMethodLabel')}
           description={t('settings.speechPasteMethodDesc')}
           control={

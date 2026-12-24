@@ -2046,6 +2046,8 @@
     "speechModeVad": "Ciągły nasłuch (Auto VAD)",
     "speechHoldThresholdLabel": "Próg kliknięcie vs przytrzymanie",
     "speechHoldThresholdDesc": "Krótsze przytrzymanie blokuje nagrywanie do następnego kliknięcia skrótu",
+    "speechExtraRecordingBufferLabel": "Bufor po zakończeniu nagrywania",
+    "speechExtraRecordingBufferDesc": "Nagrywa chwilę dłużej po zatrzymaniu dyktowania, aby nie ucinać końcówki ostatniego słowa",
     "speechNativeCaptureLabel": "Natywne nagrywanie Rust (WASAPI)",
     "speechNativeCaptureDesc": "Przechwytywanie z mikrofonu o niskim opóźnieniu (Smoothed VAD i automatyczne wyciszenie)",
     "speechAlwaysOnMicLabel": "Utrzymuj mikrofon aktywny (Always On)",

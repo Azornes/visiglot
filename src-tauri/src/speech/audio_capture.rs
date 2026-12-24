@@ -42,6 +42,31 @@ fn resolve_silero_vad_threshold(configured: f32) -> f32 {
 }
 
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_EXTRA_RECORDING_BUFFER_MS: u64 = 1000;
+const EXTRA_BUFFER_POLL_STEP: Duration = Duration::from_millis(10);
+
+fn wait_for_extra_recording_buffer<F>(buffer_ms: u64, mut is_still_active: F) -> Duration
+where
+    F: FnMut() -> bool,
+{
+    let total = Duration::from_millis(buffer_ms.min(MAX_EXTRA_RECORDING_BUFFER_MS));
+    if total.is_zero() {
+        return Duration::ZERO;
+    }
+    let started = Instant::now();
+    loop {
+        if !is_still_active() {
+            break;
+        }
+        let elapsed = started.elapsed();
+        if elapsed >= total {
+            break;
+        }
+        let remaining = total - elapsed;
+        std::thread::sleep(remaining.min(EXTRA_BUFFER_POLL_STEP));
+    }
+    started.elapsed()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeAudioDevice {
@@ -651,6 +676,8 @@ struct ActiveCapture {
     kind: CaptureSessionKind,
     vad_backend: &'static str,
     started_at: Instant,
+    session_id: u64,
+    extra_recording_buffer_ms: u64,
     stream_bridge: Option<LiveStreamBridge>,
 }
 
@@ -1345,6 +1372,10 @@ impl NativeAudioManager {
             kind,
             vad_backend,
             started_at: Instant::now(),
+            session_id,
+            extra_recording_buffer_ms: settings
+                .extra_recording_buffer_ms
+                .min(MAX_EXTRA_RECORDING_BUFFER_MS),
             stream_bridge,
         });
 
@@ -1391,7 +1422,38 @@ impl NativeAudioManager {
     }
 
     fn stop_internal(&self, encode_wav: bool) -> Result<Option<NativeRecordingResult>, String> {
-        let capture = self.active.lock().unwrap().take();
+        let pending_tail = if encode_wav {
+            self.active.lock().unwrap().as_ref().and_then(|c| {
+                if c.kind == CaptureSessionKind::Dictation && c.extra_recording_buffer_ms > 0 {
+                    Some((c.session_id, c.extra_recording_buffer_ms))
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+
+        if let Some((session_id, buffer_ms)) = pending_tail {
+            log::debug!(
+                "[NativeAudio] Extra recording buffer: waiting {} ms before stopping",
+                buffer_ms
+            );
+            wait_for_extra_recording_buffer(buffer_ms, || {
+                self.session_counter.load(Ordering::Acquire) == session_id
+                    && self.recording_flag.load(Ordering::Acquire)
+            });
+        }
+
+        let capture = {
+            let mut guard = self.active.lock().unwrap();
+            if let Some((expected_id, _)) = pending_tail
+                && guard.as_ref().is_none_or(|c| c.session_id != expected_id)
+            {
+                return Ok(None);
+            }
+            guard.take()
+        };
         self.recording_flag.store(false, Ordering::Release);
         self.continuous_flag.store(false, Ordering::Release);
         self.restore_mute_if_needed();
@@ -1556,5 +1618,23 @@ mod tests {
             evaluate_turn_pause_decision(TURN_STATE_RUNNING, TURN_MAX_HOLD_MS, 0),
             TurnPauseDecision::Flush
         );
+    }
+
+    #[test]
+    fn extra_recording_buffer_waits_and_aborts_on_cancel() {
+        assert_eq!(
+            wait_for_extra_recording_buffer(0, || true),
+            Duration::ZERO
+        );
+
+        let waited = wait_for_extra_recording_buffer(35, || true);
+        assert!(waited >= Duration::from_millis(30));
+
+        let mut checks = 0u32;
+        let aborted = wait_for_extra_recording_buffer(500, || {
+            checks += 1;
+            checks < 2
+        });
+        assert!(aborted < Duration::from_millis(200));
     }
 }

@@ -283,6 +283,7 @@ export interface SpeechSettings {
   local_asr_device?: 'auto' | 'gpu' | 'cpu' | string;
   local_asr_models_dir?: string;
   hold_threshold_ms?: number;
+  extra_recording_buffer_ms?: number;
   runtime_model?: string;
   aligner_backend?: string;
   use_gpu?: boolean;

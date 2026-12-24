@@ -6,6 +6,8 @@
 //! - `--list-models`                  : list configured `transcribe.cpp` models
 //! - `--repeat <N>`                   : run transcription N times and report `best_ms`
 //! - `--json`                         : emit machine-readable JSON output
+//! - `--toggle-transcription`         : routed to running instance (or queued on cold start)
+//! - `--toggle-post-process`          : routed to running instance with LLM post-processing (or queued on cold start)
 //! - `--cancel`                       : routed via single-instance plugin to cancel active dictation
 
 use std::path::PathBuf;
@@ -25,10 +27,19 @@ use crate::speech::transcribe_ffi::find_silero_vad_model;
 use crate::speech::transcribe_worker::{get_transcribe_supervisor, BatchTranscribeRequest};
 use crate::speech::SpeechManager;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteCliCommand {
+    Cancel,
+    ToggleTranscription,
+    TogglePostProcess,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct CliArgs {
     pub help: bool,
     pub cancel: bool,
+    pub toggle_transcription: bool,
+    pub toggle_post_process: bool,
     pub transcribe_file: Option<PathBuf>,
     pub model: Option<String>,
     pub device_index: Option<usize>,
@@ -49,6 +60,8 @@ impl CliArgs {
             match raw[i].as_str() {
                 "-h" | "--help" => out.help = true,
                 "--cancel" => out.cancel = true,
+                "--toggle-transcription" => out.toggle_transcription = true,
+                "--toggle-post-process" => out.toggle_post_process = true,
                 "--list-devices" => out.list_devices = true,
                 "--list-models" => out.list_models = true,
                 "--json" => out.json = true,
@@ -102,10 +115,26 @@ impl CliArgs {
     pub fn is_headless(&self) -> bool {
         self.help || self.list_devices || self.list_models || self.transcribe_file.is_some()
     }
+
+    pub fn remote_control_command(&self) -> Option<RemoteCliCommand> {
+        if self.cancel {
+            Some(RemoteCliCommand::Cancel)
+        } else if self.toggle_post_process {
+            Some(RemoteCliCommand::TogglePostProcess)
+        } else if self.toggle_transcription {
+            Some(RemoteCliCommand::ToggleTranscription)
+        } else {
+            None
+        }
+    }
 }
 
 pub fn has_cancel_flag(raw: &[String]) -> bool {
-    raw.iter().any(|a| a == "--cancel")
+    CliArgs::parse(raw).cancel
+}
+
+pub fn parse_remote_control_command(raw: &[String]) -> Option<RemoteCliCommand> {
+    CliArgs::parse(raw).remote_control_command()
 }
 
 pub fn is_headless_request(raw: &[String]) -> bool {
@@ -178,6 +207,8 @@ fn print_help() {
                --list-models            List transcribe.cpp catalog models and install status\n\
                --repeat <N>             Repeat transcription N times and report best_ms\n\
                --json                   Emit machine-readable JSON output\n\
+               --toggle-transcription   Toggle dictation on/off in the running instance (or on startup)\n\
+               --toggle-post-process    Toggle dictation with LLM post-processing (or on startup)\n\
                --cancel                 Cancel active dictation in the running Visiglot instance\n\
            -h, --help                   Show this help message"
     );
@@ -458,5 +489,44 @@ mod tests {
         let raw = vec!["visiglot".to_string(), "--repeat".to_string(), "0".to_string()];
         assert_eq!(CliArgs::parse(&raw).repeat, 1);
         assert!(!CliArgs::parse(&raw).is_headless());
+    }
+
+    #[test]
+    fn parses_remote_toggle_flags_with_expected_precedence() {
+        let toggle: Vec<String> = ["visiglot", "--toggle-transcription"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let parsed = CliArgs::parse(&toggle);
+        assert!(parsed.toggle_transcription);
+        assert!(!parsed.toggle_post_process);
+        assert!(!parsed.is_headless());
+        assert_eq!(
+            parse_remote_control_command(&toggle),
+            Some(RemoteCliCommand::ToggleTranscription)
+        );
+
+        let pp: Vec<String> = ["visiglot", "--toggle-transcription", "--toggle-post-process"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(
+            parse_remote_control_command(&pp),
+            Some(RemoteCliCommand::TogglePostProcess)
+        );
+
+        let cancel: Vec<String> = [
+            "visiglot",
+            "--toggle-transcription",
+            "--toggle-post-process",
+            "--cancel",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(
+            parse_remote_control_command(&cancel),
+            Some(RemoteCliCommand::Cancel)
+        );
     }
 }

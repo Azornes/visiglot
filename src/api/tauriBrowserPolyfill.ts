@@ -831,6 +831,9 @@ export function installTauriBrowserPolyfill(): void {
           return 'Sample local audio file transcription preview.';
         }
         case 'show_dictation_overlay':
+        case 'take_pending_dictation_action': {
+          return null;
+        }
         case 'hide_dictation_overlay':
         case 'cancel_dictation_session': {
           return null;

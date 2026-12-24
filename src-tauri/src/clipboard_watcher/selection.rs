@@ -349,19 +349,25 @@ pub async fn paste_text_to_focused_window_with_config(
 
     #[cfg(windows)]
     if opts.restore_clipboard {
-        match delayed_paste::start_transaction(app_handle.clone(), payload.clone()) {
+        match delayed_paste::start_transaction(
+            app_handle.clone(),
+            payload.clone(),
+            opts.auto_submit,
+            opts.auto_submit_key.to_string(),
+            post_delay_ms,
+        ) {
             Ok(tx) => {
                 if pre_delay_ms > 0 {
                     tokio::time::sleep(tokio::time::Duration::from_millis(pre_delay_ms)).await;
                 }
                 tx.mark_injected();
-                simulate_paste_chord(&method).await;
-                if post_delay_ms > 0 {
-                    tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
+                if let Err(err) = simulate_paste_chord(&method).await {
+                    log::warn!("[DelayedPaste] Chord injection failed: {err}");
+                    tx.mark_injection_failed();
+                    return Err(err);
                 }
-                if opts.auto_submit {
-                    simulate_auto_submit_key(opts.auto_submit_key).await;
-                }
+                // `auto_submit` is sequenced on the delayed-paste worker only after a
+                // post-injection WM_RENDERFORMAT receipt confirms the target read the text.
                 return Ok(());
             }
             Err(err) => {
@@ -391,12 +397,15 @@ pub async fn paste_text_to_focused_window_with_config(
 
     #[cfg(windows)]
     {
-        simulate_paste_chord(&method).await;
-        if post_delay_ms > 0 {
-            tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
-        }
-        if opts.auto_submit {
-            simulate_auto_submit_key(opts.auto_submit_key).await;
+        if let Err(err) = simulate_paste_chord(&method).await {
+            log::warn!("[Paste] Chord injection failed: {err}");
+        } else {
+            if post_delay_ms > 0 {
+                tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
+            }
+            if opts.auto_submit {
+                simulate_auto_submit_key(opts.auto_submit_key).await;
+            }
         }
     }
 
@@ -588,11 +597,88 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
     Ok(())
 }
 
+#[cfg(any(test, target_os = "windows"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DelayedWaitDecision {
+    KeepWaiting,
+    Finish,
+}
+
+#[cfg(any(test, target_os = "windows"))]
+const DELAYED_QUIET_PERIOD: std::time::Duration = std::time::Duration::from_millis(200);
+#[cfg(any(test, target_os = "windows"))]
+const DELAYED_RESTORE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+#[cfg(any(test, target_os = "windows"))]
+const DELAYED_FAILED_INJECTION_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+
+#[cfg(any(test, target_os = "windows"))]
+struct DelayedTxState {
+    published_at: std::time::Instant,
+    injected_at: Option<std::time::Instant>,
+    injection_failed: bool,
+    last_receipt: Option<std::time::Instant>,
+    ownership_lost: bool,
+    cancelled: bool,
+    auto_submit_sent: bool,
+}
+
+#[cfg(any(test, target_os = "windows"))]
+impl DelayedTxState {
+    fn new(now: std::time::Instant) -> Self {
+        Self {
+            published_at: now,
+            injected_at: None,
+            injection_failed: false,
+            last_receipt: None,
+            ownership_lost: false,
+            cancelled: false,
+            auto_submit_sent: false,
+        }
+    }
+
+    fn record_receipt(&mut self, at: std::time::Instant) {
+        if self.injected_at.is_some_and(|inj| at >= inj) {
+            self.last_receipt = Some(at);
+        }
+    }
+
+    fn any_receipt_after_injection(&self) -> bool {
+        self.last_receipt.is_some()
+    }
+}
+
+#[cfg(any(test, target_os = "windows"))]
+fn evaluate_delayed_paste(
+    state: &DelayedTxState,
+    now: std::time::Instant,
+) -> DelayedWaitDecision {
+    if state.ownership_lost || state.cancelled {
+        return DelayedWaitDecision::Finish;
+    }
+    if state
+        .last_receipt
+        .is_some_and(|last| now.duration_since(last) >= DELAYED_QUIET_PERIOD)
+    {
+        return DelayedWaitDecision::Finish;
+    }
+    let deadline = if state.injection_failed {
+        DELAYED_FAILED_INJECTION_TIMEOUT
+    } else {
+        DELAYED_RESTORE_TIMEOUT
+    };
+    if now.duration_since(state.published_at) >= deadline {
+        return DelayedWaitDecision::Finish;
+    }
+    DelayedWaitDecision::KeepWaiting
+}
+
 #[cfg(windows)]
 mod delayed_paste {
+    use super::super::input_sim::simulate_auto_submit_key_blocking;
     use super::{
-        capture_windows_clipboard_snapshot_with_owner, get_clipboard_sequence_number,
-        restore_windows_clipboard_snapshot, set_clipboard_hglobal_bytes, SavedClipboardSnapshot,
+        capture_windows_clipboard_snapshot_with_owner, evaluate_delayed_paste,
+        get_clipboard_sequence_number, restore_windows_clipboard_snapshot,
+        set_clipboard_hglobal_bytes, DelayedTxState, DelayedWaitDecision, SavedClipboardSnapshot,
     };
     use crate::clipboard_watcher::ClipboardWatcher;
     use std::sync::{mpsc, Arc, Mutex, Once};
@@ -618,23 +704,16 @@ mod delayed_paste {
     const CLASS_NAME: PCWSTR = w!("VisiglotDelayedPasteWindow");
     const TIMER_ID: usize = 1;
     const TIMER_INTERVAL_MS: u32 = 25;
-    const QUIET_PERIOD: Duration = Duration::from_millis(200);
-    const RESTORE_TIMEOUT: Duration = Duration::from_secs(8);
-
-    struct TxState {
-        published_at: Instant,
-        injected_at: Option<Instant>,
-        last_receipt: Option<Instant>,
-        ownership_lost: bool,
-        cancelled: bool,
-    }
 
     struct SharedTx {
-        state: Mutex<TxState>,
+        state: Mutex<DelayedTxState>,
         text: String,
         snapshot: Mutex<Option<SavedClipboardSnapshot>>,
         sequence: Mutex<u32>,
         app_handle: AppHandle,
+        auto_submit: bool,
+        auto_submit_key: String,
+        auto_submit_delay_ms: u64,
     }
 
     pub struct PasteHandle {
@@ -647,12 +726,39 @@ mod delayed_paste {
                 st.injected_at = Some(Instant::now());
             }
         }
+
+        pub fn mark_injection_failed(&self) {
+            if let Ok(mut st) = self.shared.state.lock() {
+                st.injection_failed = true;
+            }
+        }
     }
 
     static PENDING: Mutex<Option<Arc<SharedTx>>> = Mutex::new(None);
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn send_auto_submit_once(shared: &SharedTx, delay_ms: u64) {
+        let should_send = match shared.state.lock() {
+            Ok(mut st) => {
+                if st.auto_submit_sent {
+                    false
+                } else {
+                    st.auto_submit_sent = true;
+                    true
+                }
+            }
+            Err(_) => false,
+        };
+        if !should_send {
+            return;
+        }
+        if delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(delay_ms.min(2000)));
+        }
+        simulate_auto_submit_key_blocking(&shared.auto_submit_key);
     }
 
     unsafe fn render_text(shared: &SharedTx) {
@@ -682,11 +788,15 @@ mod delayed_paste {
         let Some(prev) = prev else {
             return;
         };
-        let lost = {
+        let (lost, has_receipt) = {
             let mut st = prev.state.lock().unwrap();
             st.cancelled = true;
-            st.ownership_lost
+            (st.ownership_lost, st.any_receipt_after_injection())
         };
+        // Only submit if the target demonstrably read this transcript before the next paste starts.
+        if prev.auto_submit && has_receipt {
+            send_auto_submit_once(&prev, 0);
+        }
         let seq = *prev.sequence.lock().unwrap();
         if !lost && get_clipboard_sequence_number() == seq {
             settle_shared(&prev);
@@ -706,10 +816,7 @@ mod delayed_paste {
                     if !ptr.is_null() {
                         let shared = &*ptr;
                         if let Ok(mut st) = shared.state.lock() {
-                            let now = Instant::now();
-                            if st.injected_at.is_some_and(|inj| now >= inj) {
-                                st.last_receipt = Some(now);
-                            }
+                            st.record_receipt(Instant::now());
                         }
                         if wparam.0 as u32 == CF_UNICODETEXT.0 as u32 {
                             render_text(shared);
@@ -740,20 +847,34 @@ mod delayed_paste {
                     if !ptr.is_null() {
                         let shared = &*ptr;
                         let now = Instant::now();
-                        let (finish, lost) = {
+                        let (finish, lost, has_receipt, injection_failed) = {
                             let mut st = shared.state.lock().unwrap();
                             let should_finish = st.cancelled
-                                || st.ownership_lost
-                                || st
-                                    .last_receipt
-                                    .is_some_and(|r| now.duration_since(r) >= QUIET_PERIOD)
-                                || now.duration_since(st.published_at) >= RESTORE_TIMEOUT;
+                                || matches!(
+                                    evaluate_delayed_paste(&st, now),
+                                    DelayedWaitDecision::Finish
+                                );
                             if should_finish {
                                 st.cancelled = true;
                             }
-                            (should_finish, st.ownership_lost)
+                            (
+                                should_finish,
+                                st.ownership_lost,
+                                st.any_receipt_after_injection(),
+                                st.injection_failed,
+                            )
                         };
                         if finish {
+                            if !has_receipt && injection_failed {
+                                log::debug!(
+                                    "[DelayedPaste] Settling early after chord injection failure"
+                                );
+                            }
+                            // Only send auto-submit once a post-injection WM_RENDERFORMAT confirmed
+                            // the target app actually consumed the clipboard content.
+                            if shared.auto_submit && has_receipt {
+                                send_auto_submit_once(shared, shared.auto_submit_delay_ms);
+                            }
                             let seq = *shared.sequence.lock().unwrap();
                             if !lost && get_clipboard_sequence_number() == seq {
                                 settle_shared(shared);
@@ -820,19 +941,22 @@ mod delayed_paste {
         }
     }
 
-    pub fn start_transaction(app_handle: AppHandle, text: String) -> Result<PasteHandle, String> {
+    pub fn start_transaction(
+        app_handle: AppHandle,
+        text: String,
+        auto_submit: bool,
+        auto_submit_key: String,
+        auto_submit_delay_ms: u64,
+    ) -> Result<PasteHandle, String> {
         let shared = Arc::new(SharedTx {
-            state: Mutex::new(TxState {
-                published_at: Instant::now(),
-                injected_at: None,
-                last_receipt: None,
-                ownership_lost: false,
-                cancelled: false,
-            }),
+            state: Mutex::new(DelayedTxState::new(Instant::now())),
             text,
             snapshot: Mutex::new(None),
             sequence: Mutex::new(0),
             app_handle,
+            auto_submit,
+            auto_submit_key,
+            auto_submit_delay_ms,
         });
 
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
@@ -1014,6 +1138,70 @@ mod tests {
         assert!(!integrity_blocks_input(ForegroundIntegrity::Level(HIGH), Some(HIGH)));
         assert!(integrity_blocks_input(ForegroundIntegrity::Denied, Some(MEDIUM)));
         assert!(!integrity_blocks_input(ForegroundIntegrity::Unknown, Some(MEDIUM)));
+    }
+
+    #[test]
+    fn delayed_paste_evaluate_sequences_receipts_and_failed_injection_timeout() {
+        use std::time::{Duration, Instant};
+
+        let base = Instant::now();
+        let mut st = DelayedTxState::new(base);
+        assert_eq!(
+            evaluate_delayed_paste(&st, base + Duration::from_millis(100)),
+            DelayedWaitDecision::KeepWaiting
+        );
+
+        // Pre-injection receipt must be ignored (e.g. antivirus/clipboard manager probe).
+        st.record_receipt(base + Duration::from_millis(10));
+        assert!(!st.any_receipt_after_injection());
+        assert_eq!(
+            evaluate_delayed_paste(&st, base + Duration::from_millis(400)),
+            DelayedWaitDecision::KeepWaiting
+        );
+
+        // Failed chord injection short-circuits restore to 500ms instead of 8s.
+        st.injection_failed = true;
+        assert_eq!(
+            evaluate_delayed_paste(&st, base + Duration::from_millis(499)),
+            DelayedWaitDecision::KeepWaiting
+        );
+        assert_eq!(
+            evaluate_delayed_paste(&st, base + DELAYED_FAILED_INJECTION_TIMEOUT),
+            DelayedWaitDecision::Finish
+        );
+
+        // Post-injection receipt triggers settle only after QUIET_PERIOD.
+        let mut st2 = DelayedTxState::new(base);
+        st2.injected_at = Some(base + Duration::from_millis(20));
+        st2.record_receipt(base + Duration::from_millis(50));
+        assert!(st2.any_receipt_after_injection());
+        assert_eq!(
+            evaluate_delayed_paste(&st2, base + Duration::from_millis(249)),
+            DelayedWaitDecision::KeepWaiting
+        );
+        assert_eq!(
+            evaluate_delayed_paste(&st2, base + Duration::from_millis(50) + DELAYED_QUIET_PERIOD),
+            DelayedWaitDecision::Finish
+        );
+
+        // Ownership loss settles immediately.
+        let mut st3 = DelayedTxState::new(base);
+        st3.ownership_lost = true;
+        assert_eq!(
+            evaluate_delayed_paste(&st3, base),
+            DelayedWaitDecision::Finish
+        );
+
+        // Unconfirmed paste without injection failure waits up to RESTORE_TIMEOUT.
+        let st4 = DelayedTxState::new(base);
+        assert_eq!(
+            evaluate_delayed_paste(&st4, base + Duration::from_secs(7)),
+            DelayedWaitDecision::KeepWaiting
+        );
+        assert_eq!(
+            evaluate_delayed_paste(&st4, base + DELAYED_RESTORE_TIMEOUT),
+            DelayedWaitDecision::Finish
+        );
     }
 
     #[cfg(windows)]

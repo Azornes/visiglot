@@ -2046,6 +2046,8 @@
     "speechModeVad": "Kontinuierlich (Auto-VAD)",
     "speechHoldThresholdLabel": "Schwelle für Tippen vs. Halten",
     "speechHoldThresholdDesc": "Kürzeres Tippen hält die Aufnahme bis zum nächsten Tastendruck aktiv",
+    "speechExtraRecordingBufferLabel": "Nachlaufpuffer nach Aufnahmeende",
+    "speechExtraRecordingBufferDesc": "Nimmt nach dem Stoppen kurz weiter auf, damit die letzte Silbe nicht abgeschnitten wird",
     "speechNativeCaptureLabel": "Native Rust-Audioaufnahme (WASAPI)",
     "speechNativeCaptureDesc": "Latenzarme native Mikrofonaufnahme mit Smoothed VAD und Auto-Mute",
     "speechAlwaysOnMicLabel": "Mikrofon aktiv halten (Always On)",

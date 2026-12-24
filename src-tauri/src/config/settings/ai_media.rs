@@ -380,6 +380,8 @@ pub struct SpeechSettings {
     #[serde(default = "default_hold_threshold_ms")]
     pub hold_threshold_ms: u32,
     #[serde(default)]
+    pub extra_recording_buffer_ms: u64,
+    #[serde(default)]
     pub runtime_model: String,
     #[serde(default = "default_aligner_backend")]
     pub aligner_backend: String,
@@ -495,6 +497,7 @@ impl Default for SpeechSettings {
             local_asr_device: default_local_asr_device(),
             local_asr_models_dir: String::new(),
             hold_threshold_ms: default_hold_threshold_ms(),
+            extra_recording_buffer_ms: 0,
             runtime_model: String::new(),
             aligner_backend: default_aligner_backend(),
             use_gpu: true,
