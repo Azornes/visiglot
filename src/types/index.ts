@@ -276,9 +276,12 @@ export interface SpeechSettings {
   vad_backend?: 'auto' | 'silero' | 'earshot' | string;
   restore_clipboard_after_paste?: boolean;
   mute_while_recording?: boolean;
+  airpods_mode?: boolean;
+  translate_to_english?: boolean;
   custom_words?: string[];
   word_correction_threshold?: number;
   filler_word_removal_enabled?: boolean;
+  custom_filler_words?: string[] | null;
   collapse_stutters_enabled?: boolean;
   local_asr_device?: 'auto' | 'gpu' | 'cpu' | string;
   local_asr_models_dir?: string;
@@ -327,6 +330,7 @@ export interface SpeechSettings {
   recording_retention?: '3d' | '14d' | '30d' | 'max_20' | 'never' | string;
   chinese_script_mode?: 'auto' | 'simplified' | 'traditional' | string;
   sound_theme?: SoundTheme;
+  audio_feedback_volume?: number;
   sound_custom_start_path?: string;
   sound_custom_stop_path?: string;
 }

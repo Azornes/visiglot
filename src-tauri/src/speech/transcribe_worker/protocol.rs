@@ -26,6 +26,8 @@ pub(super) enum WorkerReq {
         vocabulary: Vec<String>,
         #[serde(default)]
         prompt: String,
+        #[serde(default)]
+        translate_to_english: bool,
     },
     StreamBegin {
         lang: String,
@@ -53,6 +55,8 @@ pub(super) enum WorkerResp {
         supports_context_prompt: bool,
         #[serde(default)]
         supports_language_detect: bool,
+        #[serde(default)]
+        supports_translate: bool,
         #[serde(default)]
         languages: Vec<String>,
     },
@@ -190,6 +194,7 @@ pub fn run_worker_stdio_loop() -> i32 {
                             supports_vocabulary: meta.supports_vocabulary,
                             supports_context_prompt: meta.supports_context_prompt,
                             supports_language_detect: meta.supports_language_detect,
+                            supports_translate: meta.supports_translate,
                             languages: meta.languages,
                         }
                     }
@@ -201,12 +206,13 @@ pub fn run_worker_stdio_loop() -> i32 {
                 lang,
                 vocabulary,
                 prompt,
+                translate_to_english,
             } => match read_pcm(&mut reader, n_samples) {
                 Err(e) => WorkerResp::Error {
                     message: format!("Błąd odczytu PCM: {e}"),
                 },
                 Ok(pcm) => match handle.as_mut() {
-                    Some(h) => match h.run_batch(&pcm, &lang, &vocabulary, &prompt) {
+                    Some(h) => match h.run_batch(&pcm, &lang, &vocabulary, &prompt, translate_to_english) {
                         Ok((text, detected_language)) => WorkerResp::Transcript {
                             text,
                             detected_language,

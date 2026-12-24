@@ -418,6 +418,7 @@ fn execute_job(
                     device_index: speech.local_asr_device_index,
                     vocabulary: &speech.custom_words,
                     prompt: &speech.whisper_initial_prompt,
+                    translate_to_english: speech.translate_to_english,
                     mark,
                 }) {
                     Ok(res) => {

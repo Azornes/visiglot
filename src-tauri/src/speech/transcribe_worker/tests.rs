@@ -54,6 +54,7 @@ fn resolves_streaming_language_from_caps_and_preferences() {
         supports_vocabulary: false,
         supports_context_prompt: false,
         supports_language_detect: true,
+        supports_translate: false,
         languages: vec!["en-US".into(), "pl-PL".into(), "de-DE".into()],
     };
     assert_eq!(
@@ -79,6 +80,7 @@ fn resolves_streaming_language_from_caps_and_preferences() {
         supports_vocabulary: false,
         supports_context_prompt: false,
         supports_language_detect: false,
+        supports_translate: false,
         languages: vec!["en".into()],
     };
     assert_eq!(

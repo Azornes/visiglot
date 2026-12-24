@@ -295,7 +295,11 @@ fn default_chrome_process_mode() -> String {
 }
 
 fn default_word_correction_threshold() -> f32 {
-    0.45
+    0.18
+}
+
+fn default_audio_feedback_volume() -> f32 {
+    1.0
 }
 
 fn default_vad_backend() -> String {
@@ -365,12 +369,18 @@ pub struct SpeechSettings {
     pub restore_clipboard_after_paste: bool,
     #[serde(default)]
     pub mute_while_recording: bool,
+    #[serde(default = "default_false")]
+    pub airpods_mode: bool,
+    #[serde(default = "default_false")]
+    pub translate_to_english: bool,
     #[serde(default)]
     pub custom_words: Vec<String>,
     #[serde(default = "default_word_correction_threshold")]
     pub word_correction_threshold: f32,
     #[serde(default = "default_true")]
     pub filler_word_removal_enabled: bool,
+    #[serde(default)]
+    pub custom_filler_words: Option<Vec<String>>,
     #[serde(default = "default_true")]
     pub collapse_stutters_enabled: bool,
     #[serde(default = "default_local_asr_device")]
@@ -453,6 +463,8 @@ pub struct SpeechSettings {
     pub chinese_script_mode: String,
     #[serde(default = "default_sound_theme")]
     pub sound_theme: String,
+    #[serde(default = "default_audio_feedback_volume")]
+    pub audio_feedback_volume: f32,
     #[serde(default)]
     pub sound_custom_start_path: String,
     #[serde(default)]
@@ -490,9 +502,12 @@ impl Default for SpeechSettings {
             vad_backend: default_vad_backend(),
             restore_clipboard_after_paste: true,
             mute_while_recording: false,
+            airpods_mode: false,
+            translate_to_english: false,
             custom_words: Vec::new(),
             word_correction_threshold: default_word_correction_threshold(),
             filler_word_removal_enabled: true,
+            custom_filler_words: None,
             collapse_stutters_enabled: true,
             local_asr_device: default_local_asr_device(),
             local_asr_models_dir: String::new(),
@@ -534,6 +549,7 @@ impl Default for SpeechSettings {
             recording_retention: default_recording_retention(),
             chinese_script_mode: default_chinese_script_mode(),
             sound_theme: default_sound_theme(),
+            audio_feedback_volume: default_audio_feedback_volume(),
             sound_custom_start_path: String::new(),
             sound_custom_stop_path: String::new(),
         }

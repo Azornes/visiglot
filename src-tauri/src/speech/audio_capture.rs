@@ -659,14 +659,22 @@ struct OpenMicrophone {
     failed: Arc<AtomicBool>,
     device_pref: String,
     channel: Option<u16>,
+    take_headset: bool,
     frame_samples: usize,
 }
 
 impl OpenMicrophone {
-    fn is_reusable(&self, device_pref: &str, channel: Option<u16>, frame_samples: usize) -> bool {
+    fn is_reusable(
+        &self,
+        device_pref: &str,
+        channel: Option<u16>,
+        take_headset: bool,
+        frame_samples: usize,
+    ) -> bool {
         !self.failed.load(Ordering::Acquire)
             && self.device_pref == device_pref
             && self.channel == channel
+            && self.take_headset == take_headset
             && self.frame_samples == frame_samples
     }
 }
@@ -764,6 +772,7 @@ impl NativeAudioManager {
             if let Some(mic) = idle_guard.as_ref()
                 && (mic.device_pref != pref
                     || mic.channel != speech.microphone_channel
+                    || mic.take_headset != speech.airpods_mode
                     || mic.failed.load(Ordering::Acquire))
                 && let Some(old) = idle_guard.take()
             {
@@ -796,7 +805,13 @@ impl NativeAudioManager {
         let (vad, _vad_backend) = build_smoothed_vad(speech, VAD_OFFLINE_HANGOVER_MS, false);
         let frames_per_chunk = vad.frame_samples();
         let pref = speech.microphone_device_id.trim().to_string();
-        match self.open_recorder_with_cache(&pref, speech.microphone_channel, frames_per_chunk) {
+        match self.open_recorder_with_cache(
+            None,
+            &pref,
+            speech.microphone_channel,
+            speech.airpods_mode,
+            frames_per_chunk,
+        ) {
             Ok(mic) => {
                 let mut guard = self.open_mic.lock().unwrap();
                 if guard.is_none() && self.active.lock().unwrap().is_none() {
@@ -897,30 +912,97 @@ impl NativeAudioManager {
         }
     }
 
+    fn persist_default_microphone_after_fallback(
+        app_handle: &tauri::AppHandle,
+        unavailable_pref: &str,
+    ) {
+        let Some(sm) = app_handle.try_state::<Arc<crate::config::SettingsManager>>() else {
+            return;
+        };
+        let mut current = sm.get();
+        if current.speech.microphone_device_id.trim() != unavailable_pref {
+            return;
+        }
+        current.speech.microphone_device_id = "default".to_string();
+        let _ = sm.save(current.clone());
+        let _ = app_handle.emit("settings-updated-from-backend", current);
+        log::info!(
+            "[NativeAudio] Unavailable microphone '{}' fell back to system default and updated settings",
+            unavailable_pref
+        );
+    }
+
+    fn is_non_default_pref(device_pref: &str) -> bool {
+        let trimmed = device_pref.trim();
+        !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("default")
+    }
+
     fn open_recorder_with_cache(
         &self,
+        app_handle: Option<&tauri::AppHandle>,
         device_pref: &str,
         channel: Option<u16>,
+        take_headset: bool,
         frames_per_chunk: usize,
     ) -> Result<OpenMicrophone, String> {
+        let non_default = Self::is_non_default_pref(device_pref);
         let resolution = self.resolve_device_id(device_pref);
-        match Self::open_raw_recorder(resolution.id.clone(), device_pref, channel, frames_per_chunk)
-        {
-            Ok(mic) => Ok(mic),
+        let first_attempt = if non_default && resolution.id.is_none() {
+            Err(format!("Wybrany mikrofon '{device_pref}' jest niedostępny"))
+        } else {
+            Self::open_raw_recorder(
+                resolution.id.clone(),
+                device_pref,
+                channel,
+                take_headset,
+                frames_per_chunk,
+            )
+        };
+
+        let second_err = match first_attempt {
+            Ok(mic) => return Ok(mic),
             Err(err) if resolution.from_cache => {
                 log::warn!("[NativeAudio] Cached device open failed ({err}); refreshing devices");
                 self.invalidate_device_cache();
                 let fresh = self.resolve_device_id(device_pref);
-                Self::open_raw_recorder(fresh.id, device_pref, channel, frames_per_chunk)
+                match Self::open_raw_recorder(
+                    fresh.id,
+                    device_pref,
+                    channel,
+                    take_headset,
+                    frames_per_chunk,
+                ) {
+                    Ok(mic) => return Ok(mic),
+                    Err(e) => e,
+                }
             }
-            Err(err) => Err(err),
+            Err(err) => err,
+        };
+
+        if non_default {
+            log::warn!(
+                "[NativeAudio] Microphone '{}' failed ({second_err}); retrying on system default",
+                device_pref
+            );
+            self.invalidate_device_cache();
+            if let Ok(fallback_mic) =
+                Self::open_raw_recorder(None, "default", channel, take_headset, frames_per_chunk)
+            {
+                if let Some(app) = app_handle {
+                    Self::persist_default_microphone_after_fallback(app, device_pref);
+                }
+                return Ok(fallback_mic);
+            }
         }
+
+        Err(second_err)
     }
 
     fn open_raw_recorder(
         device_id: Option<String>,
         device_pref: &str,
         channel: Option<u16>,
+        take_headset: bool,
         frames_per_chunk: usize,
     ) -> Result<OpenMicrophone, String> {
         let try_open = |ch_mode: Channels| -> Result<OpenMicrophone, (ErrorKind, String)> {
@@ -930,6 +1012,7 @@ impl NativeAudioManager {
                 device: device_id.clone(),
                 channels: ch_mode,
                 frames_per_chunk: Some(frames_per_chunk),
+                take_headset,
                 ..RecorderConfig::speech()
             };
 
@@ -952,6 +1035,7 @@ impl NativeAudioManager {
                 failed,
                 device_pref: device_pref.to_string(),
                 channel,
+                take_headset,
                 frame_samples: frames_per_chunk,
             })
         };
@@ -1008,8 +1092,9 @@ impl NativeAudioManager {
             return (None, None);
         };
 
-        // 1. Native token streaming (e.g. Nemotron 3.5, Voxtral Realtime)
-        if caps.supports_streaming {
+        // 1. Native token streaming (e.g. Nemotron 3.5, Voxtral Realtime).
+        // Skip streaming when native translate-to-English is enabled because v1 streaming is transcribe-only.
+        if caps.supports_streaming && !settings.translate_to_english {
             let effective_stream_lang = TranscribeSupervisor::resolve_streaming_language(
                 &caps,
                 lang,
@@ -1113,6 +1198,7 @@ impl NativeAudioManager {
             let force_cpu = settings.local_asr_device.eq_ignore_ascii_case("cpu");
             let device_index = settings.local_asr_device_index;
             let custom_words = settings.custom_words.clone();
+            let translate_to_english = settings.translate_to_english;
             let mark = supervisor.cancel_mark();
 
             std::thread::spawn(move || {
@@ -1149,6 +1235,7 @@ impl NativeAudioManager {
                             device_index,
                             vocabulary: &custom_words,
                             prompt: &prompt,
+                            translate_to_english,
                             mark,
                         })?;
                     any_vocab_prompted |= res.vocabulary_prompted;
@@ -1272,12 +1359,15 @@ impl NativeAudioManager {
         let frames_per_chunk = vad.frame_samples();
         let device_pref = settings.microphone_device_id.trim().to_string();
         let mic_channel = settings.microphone_channel;
+        let take_headset = settings.airpods_mode;
 
         // Reuse pre-warmed AlwaysOn/lazy-closed microphone stream if compatible
         let cached_open = {
             let mut guard = self.open_mic.lock().unwrap();
             match guard.take() {
-                Some(mic) if mic.is_reusable(&device_pref, mic_channel, frames_per_chunk) => {
+                Some(mic)
+                    if mic.is_reusable(&device_pref, mic_channel, take_headset, frames_per_chunk) =>
+                {
                     Some(mic)
                 }
                 Some(old) => {
@@ -1290,7 +1380,13 @@ impl NativeAudioManager {
 
         let mic = match cached_open {
             Some(m) => m,
-            None => self.open_recorder_with_cache(&device_pref, mic_channel, frames_per_chunk)?,
+            None => self.open_recorder_with_cache(
+                Some(app_handle),
+                &device_pref,
+                mic_channel,
+                take_headset,
+                frames_per_chunk,
+            )?,
         };
 
         let turn_detector = if continuous_mode {
@@ -1316,8 +1412,13 @@ impl NativeAudioManager {
             Err(err) => {
                 let _ = mic.recorder.close();
                 // Retry once with a freshly opened recorder in case a cached/warm stream became stale
-                let fresh =
-                    self.open_recorder_with_cache(&device_pref, mic_channel, frames_per_chunk);
+                let fresh = self.open_recorder_with_cache(
+                    Some(app_handle),
+                    &device_pref,
+                    mic_channel,
+                    take_headset,
+                    frames_per_chunk,
+                );
                 match fresh {
                     Ok(fresh_mic) => {
                         let (retry_tx, _retry_rx) = mpsc::sync_channel::<()>(1);

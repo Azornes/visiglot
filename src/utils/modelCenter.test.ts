@@ -175,7 +175,7 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.ok(fishGroup);
   assert.ok(parakeetGroup);
   assert.equal(parakeetGroup.runtimeKind, 'transcribe_cpp');
-  assert.equal(parakeetGroup.primaryItems.length, 5);
+  assert.equal(parakeetGroup.primaryItems.length, 14);
   assert.equal(audiocppGroup.runtimeKind, 'audiocpp');
   assert.equal(qwenGroup.runtimeKind, 'audiocpp');
   assert.equal(fishGroup.runtimeKind, 'audiocpp');

@@ -329,7 +329,7 @@ fn push_restoring_capital(kept: &mut String, segment: &str, capital_owed: &mut b
 /// language is known or reliably detected via `whatlang` constrained to `model_languages`),
 /// restoring sentence-initial capitalization when a capitalized filler at a sentence start is deleted.
 pub fn remove_filler_words(text: &str, lang: &str) -> String {
-    remove_filler_words_with_allowlist(text, lang, &[])
+    remove_filler_words_with_options(text, lang, &[], None)
 }
 
 pub fn remove_filler_words_with_allowlist(
@@ -337,20 +337,46 @@ pub fn remove_filler_words_with_allowlist(
     lang: &str,
     model_languages: &[String],
 ) -> String {
+    remove_filler_words_with_options(text, lang, model_languages, None)
+}
+
+pub fn remove_filler_words_with_options(
+    text: &str,
+    lang: &str,
+    model_languages: &[String],
+    custom_filler_words: Option<&[String]>,
+) -> String {
     if text.trim().is_empty() {
         return text.to_string();
     }
 
-    let mut fillers: Vec<&str> = UNIVERSAL_FILLER_WORDS.to_vec();
-    let effective_lang: Option<String> =
-        if !lang.trim().is_empty() && !lang.eq_ignore_ascii_case("auto") {
-            Some(lang.to_string())
-        } else {
-            detect_output_language(text, model_languages)
-        };
-    if let Some(ref l) = effective_lang {
-        fillers.extend_from_slice(gated_filler_words_for_language(l));
-    }
+    let custom_owned: Vec<String>;
+    let fillers: Vec<&str> = match custom_filler_words {
+        Some(custom) => {
+            custom_owned = custom
+                .iter()
+                .map(|w| w.trim().to_string())
+                .filter(|w| !w.is_empty())
+                .collect();
+            if custom_owned.is_empty() {
+                return text.to_string();
+            }
+            custom_owned.iter().map(String::as_str).collect()
+        }
+        None => {
+            let mut list: Vec<&str> = UNIVERSAL_FILLER_WORDS.to_vec();
+            let effective_lang: Option<String> =
+                if !lang.trim().is_empty() && !lang.eq_ignore_ascii_case("auto") {
+                    Some(lang.to_string())
+                } else {
+                    detect_output_language(text, model_languages)
+                };
+            if let Some(ref l) = effective_lang {
+                list.extend_from_slice(gated_filler_words_for_language(l));
+            }
+            list
+        }
+    };
 
     let mut filtered = text.to_string();
     for filler in fillers {
@@ -469,6 +495,7 @@ pub struct PostProcessOptions<'a> {
     pub word_correction_threshold: f64,
     pub custom_words_already_prompted: bool,
     pub filler_word_removal_enabled: bool,
+    pub custom_filler_words: Option<&'a [String]>,
     pub collapse_stutters_enabled: bool,
 }
 
@@ -484,7 +511,12 @@ pub fn post_process_text(raw: &str, opts: &PostProcessOptions<'_>) -> String {
     }
 
     if opts.filler_word_removal_enabled {
-        text = remove_filler_words_with_allowlist(&text, opts.lang, opts.model_languages);
+        text = remove_filler_words_with_options(
+            &text,
+            opts.lang,
+            opts.model_languages,
+            opts.custom_filler_words,
+        );
     }
 
     let normalized = normalize_transcription_output(&text);
@@ -648,6 +680,7 @@ mod tests {
             word_correction_threshold: 0.45,
             custom_words_already_prompted: false,
             filler_word_removal_enabled: true,
+            custom_filler_words: None,
             collapse_stutters_enabled: true,
         };
         let res = post_process_text("uhm I I I I think um this works , nicely .", &opts);
@@ -658,6 +691,20 @@ mod tests {
 
         let mid = post_process_text("So, um, I think this works.", &opts);
         assert_eq!(mid, "So, I think this works.");
+    }
+
+    #[test]
+    fn custom_filler_words_override_and_empty_disables_builtins() {
+        let custom = vec!["okay".to_string(), "generalnie".to_string()];
+        assert_eq!(
+            remove_filler_words_with_options("okay uhm generalnie działa", "pl", &[], Some(&custom)),
+            "uhm działa"
+        );
+        let disabled: Vec<String> = Vec::new();
+        assert_eq!(
+            remove_filler_words_with_options("So uhm I think um yes", "en", &[], Some(&disabled)),
+            "So uhm I think um yes"
+        );
     }
 
     #[test]

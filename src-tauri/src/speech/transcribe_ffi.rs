@@ -17,6 +17,7 @@ use crate::speech::vad::{SpeechScorer, VadFrame, VoiceActivityDetector, SAMPLE_R
 
 pub const TRANSCRIBE_OK: u32 = 0;
 pub const TRANSCRIBE_TASK_TRANSCRIBE: u32 = 0;
+pub const TRANSCRIBE_TASK_TRANSLATE: u32 = 1;
 pub const TRANSCRIBE_TIMESTAMPS_NONE: u32 = 0;
 pub const TRANSCRIBE_BACKEND_AUTO: u32 = 0;
 pub const TRANSCRIBE_BACKEND_CPU: u32 = 1;
@@ -751,6 +752,7 @@ pub struct LoadedModelMeta {
     pub supports_vocabulary: bool,
     pub supports_context_prompt: bool,
     pub supports_language_detect: bool,
+    pub supports_translate: bool,
     pub languages: Vec<String>,
 }
 
@@ -870,6 +872,7 @@ impl TranscribeHandle {
                     supports_vocabulary,
                     supports_context_prompt,
                     supports_language_detect: caps.supports_language_detect,
+                    supports_translate: caps.supports_translate,
                     languages,
                 },
             })
@@ -904,6 +907,7 @@ impl TranscribeHandle {
         lang: &str,
         vocabulary: &[String],
         prompt: &str,
+        translate_to_english: bool,
         f: impl FnOnce(&transcribe_run_params) -> R,
     ) -> R {
         let eff_lang = self.effective_language(lang);
@@ -915,11 +919,24 @@ impl TranscribeHandle {
             prompt,
         );
         let ptr_vocab: Vec<*const c_char> = prepared.c_vocab.iter().map(|s| s.as_ptr()).collect();
+        let target_en = CString::new("en").ok();
+        let use_translate = translate_to_english && self.meta.supports_translate;
 
         unsafe {
             let mut params = std::mem::zeroed::<transcribe_run_params>();
             (self.syms.run_params_init)(&mut params);
-            params.task = TRANSCRIBE_TASK_TRANSCRIBE;
+            params.task = if use_translate {
+                TRANSCRIBE_TASK_TRANSLATE
+            } else {
+                TRANSCRIBE_TASK_TRANSCRIBE
+            };
+            params.target_language = if use_translate {
+                target_en
+                    .as_ref()
+                    .map_or(std::ptr::null(), |s| s.as_ptr())
+            } else {
+                std::ptr::null()
+            };
             params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
             params.language = prepared
                 .c_lang
@@ -942,12 +959,13 @@ impl TranscribeHandle {
         lang: &str,
         vocabulary: &[String],
         prompt: &str,
+        translate_to_english: bool,
     ) -> Result<(String, Option<String>), String> {
         if pcm.is_empty() {
             return Ok((String::new(), None));
         }
 
-        self.with_run_params(lang, vocabulary, prompt, |params| unsafe {
+        self.with_run_params(lang, vocabulary, prompt, translate_to_english, |params| unsafe {
             let st = (self.syms.run)(
                 self.session,
                 pcm.as_ptr(),
@@ -982,7 +1000,8 @@ impl TranscribeHandle {
             return Err("Ten model nie obsługuje streamingu".to_string());
         }
 
-        self.with_run_params(lang, vocabulary, prompt, |run_params| unsafe {
+        // v1 streaming in transcribe.cpp is transcribe-only.
+        self.with_run_params(lang, vocabulary, prompt, false, |run_params| unsafe {
             let mut stream_params = std::mem::zeroed::<transcribe_stream_params>();
             (self.syms.stream_params_init)(&mut stream_params);
             stream_params.commit_policy = TRANSCRIBE_STREAM_COMMIT_AUTO;

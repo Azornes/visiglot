@@ -106,6 +106,7 @@ pub fn apply_speech_post_processing_with_languages(
         word_correction_threshold: speech.word_correction_threshold as f64,
         custom_words_already_prompted,
         filler_word_removal_enabled: speech.filler_word_removal_enabled,
+        custom_filler_words: speech.custom_filler_words.as_deref(),
         collapse_stutters_enabled: speech.collapse_stutters_enabled,
     };
     let processed = post_process_text(text, &opts);
@@ -158,7 +159,10 @@ impl SpeechManager {
         let norm = model_id.trim().to_ascii_lowercase();
         if norm.contains("cohere") {
             "cohere-transcribe"
-        } else if norm.contains("parakeet") {
+        } else if norm.contains("parakeet")
+            || norm.contains("nemotron-labs")
+            || norm.contains("nemotron-speech")
+        {
             "parakeet"
         } else if norm.contains("canary") {
             "canary"
@@ -348,27 +352,32 @@ impl SpeechManager {
             .map(|s| s.to_string())
             .unwrap_or_else(|| speech_settings.active_provider.clone());
 
-        let (raw_text, model_languages) =
+        let (raw_text, model_languages, translated_to_en) =
             if let Some(asr_backend) = Self::runtime_asr_backend(&provider_name) {
                 let text = self
                     .transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
                     .await?;
-                let langs = if asr_backend.is_transcribe_cpp() {
-                    get_transcribe_supervisor().loaded_model_languages()
+                let (langs, translated) = if asr_backend.is_transcribe_cpp() {
+                    let sup = get_transcribe_supervisor();
+                    (
+                        sup.loaded_model_languages(),
+                        speech_settings.translate_to_english && sup.loaded_model_supports_translate(),
+                    )
                 } else {
-                    Vec::new()
+                    (Vec::new(), false)
                 };
-                (text, langs)
+                (text, langs, translated)
             } else {
                 let provider = self.get_provider(&provider_name)?;
                 let raw = provider.transcribe(audio_bytes, format, lang).await?;
-                (unwrap_json_transcript_if_needed(&raw), Vec::new())
+                (unwrap_json_transcript_if_needed(&raw), Vec::new(), false)
             };
 
+        let post_lang = if translated_to_en { "en" } else { lang };
         Ok(Self::finalize_transcript_with_options(
             &self.settings,
             &raw_text,
-            lang,
+            post_lang,
             false,
             &model_languages,
             force_llm_post_process,
@@ -761,6 +770,7 @@ impl SpeechManager {
                 preferred_languages: &preferred_languages,
                 prompt: &prompt,
                 long_form_chunking: speech.long_form_chunking,
+                translate_to_english: speech.translate_to_english,
             })
         })
         .await
@@ -1046,6 +1056,18 @@ mod tests {
         assert_eq!(
             SpeechManager::canonical_provider_for_gguf_model("cohere-transcribe-03-2026"),
             "cohere-transcribe"
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("nemotron-labs-unified-asr-0.6b"),
+            "parakeet"
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("nemotron-speech-streaming-en-0.6b"),
+            "parakeet"
+        );
+        assert_eq!(
+            SpeechManager::canonical_provider_for_gguf_model("nemotron-3.5-asr-streaming-0.6b"),
+            "nemotron-asr"
         );
         assert_eq!(SpeechManager::runtime_asr_backend("local_gguf"), None);
     }
