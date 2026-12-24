@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Download, Loader2, Music, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
-import { Modal, ProgressBar, Switch } from '../../shared-ui';
+import { downloadTextFile, Modal, ProgressBar, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type {
   AudiobookExportFormat,
@@ -11,7 +11,10 @@ import type {
 } from '../../types';
 import {
   AUDIOBOOK_EXPORT_FORMATS,
+  buildAudiobookSrt,
+  buildAudiobookVtt,
   formatAudiobookDuration,
+  suggestAudiobookExportFilename,
   type AudiobookStats,
 } from '../../services/audiobookHelpers';
 
@@ -199,7 +202,10 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
             <span className="font-semibold text-[var(--fg-heading)] truncate">
               {project.metadata.title || t('audiobooks.untitled', { defaultValue: 'Untitled Audiobook' })}
             </span>
-            <span className="text-[11px] font-medium text-[var(--accent)] tabular-nums shrink-0">
+            <span
+              data-testid="audiobook-export-estimated-size"
+              className="text-[11px] font-medium text-[var(--accent)] tabular-nums shrink-0"
+            >
               {t('audiobooks.estimatedSize', {
                 size: estimatedSize,
                 defaultValue: 'Est. {{size}}',
@@ -240,6 +246,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               <button
                 key={fmt}
                 type="button"
+                data-testid={`audiobook-export-format-${fmt}`}
                 disabled={isExporting}
                 onClick={() => handleFormatChange(fmt)}
                 className={`h-8 rounded-lg border text-[11.5px] font-semibold uppercase transition-colors cursor-pointer ${
@@ -299,7 +306,10 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
             <Switch checked={includeChapters} onChange={setIncludeChapters} />
           </label>
           {supportsCover && (
-            <label className="flex items-center justify-between">
+            <label
+              data-testid="audiobook-export-cover-toggle"
+              className="flex items-center justify-between"
+            >
               <span>
                 {format === 'mp4'
                   ? t('audiobooks.useCoverAsVideoBg', {
@@ -424,6 +434,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
                 </span>
                 <button
                   type="button"
+                  data-testid="audiobook-add-sfx-btn"
                   disabled={isExporting}
                   onClick={() => {
                     void onPickMusic().then((picked) => {
@@ -587,7 +598,36 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                downloadTextFile(
+                  buildAudiobookSrt(project),
+                  suggestAudiobookExportFilename(project.metadata.title, 'srt'),
+                  'text/plain;charset=utf-8'
+                )
+              }
+              className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] cursor-pointer"
+            >
+              {t('audiobooks.exportSrt', { defaultValue: 'Export SRT' })}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadTextFile(
+                  buildAudiobookVtt(project),
+                  suggestAudiobookExportFilename(project.metadata.title, 'vtt'),
+                  'text/vtt;charset=utf-8'
+                )
+              }
+              className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] cursor-pointer"
+            >
+              {t('audiobooks.exportVtt', { defaultValue: 'Export VTT' })}
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
           {isExporting ? (
             <button
               type="button"
@@ -620,6 +660,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               </button>
             </>
           )}
+          </div>
         </div>
       </div>
     </Modal>

@@ -3796,7 +3796,7 @@
       "openLogsTitle": "Ereignisprotokoll öffnen (Ctrl+Shift+L)",
       "openLogsDesc": "Diagnoseereignisse von Frontend und Rust-Backend prüfen",
       "applyPresetTitle": "Preset aktivieren: {{label}}",
-      "audiobooksDesc": "EPUB, DOCX, TXT oder Markdown importieren und als M4B/MP3-Hörbuch exportieren"
+      "audiobooksDesc": "EPUB, DOCX, FB2, PDF, TXT oder Markdown importieren und als M4B/MP3/OPUS/MP4 exportieren"
     }
   },
   "engineDescriptions": {
@@ -4904,6 +4904,14 @@
     "targetLufs": "Ziel-LUFS",
     "cancelExport": "Export abbrechen",
     "exportSaveAs": "Exportieren...",
+    "exportSrt": "SRT exportieren",
+    "exportVtt": "VTT exportieren",
+    "undo": "Rückgängig (Ctrl+Z)",
+    "redo": "Wiederholen (Ctrl+Shift+Z)",
+    "autoVoicesTitle": "Figurenstimmen automatisch zuweisen",
+    "autoVoicesApply": "Stimmen anwenden",
+    "autoVoicesApplied": "{{count}} Dialogsegment(e) aktualisiert.",
+    "useDefaultVoice": "Standardstimme",
     "estimatedSize": "Ca. {{size}}",
     "useCoverAsVideoBg": "Cover als unscharfen Video-Book-Hintergrund nutzen",
     "sfxCuesLabel": "SFX-Soundeffekte (optional)",

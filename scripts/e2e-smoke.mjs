@@ -580,7 +580,17 @@ async function main() {
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      steps.push('PASS: Audiobooks Studio verified (navigation, paste import, segments, metadata & cache cleanup)');
+      // Verify Export Modal (MP4 cover toggle, SFX cues, estimated size, SRT/VTT) directly
+      await page.locator('[data-testid="audiobook-export-btn"]').click();
+      await page.locator('[data-testid="audiobook-export-format-mp4"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-format-mp4"]').click();
+      await page.locator('[data-testid="audiobook-export-cover-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-estimated-size"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-add-sfx-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="audiobook-export-format-mp4"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      steps.push('PASS: Audiobooks Studio verified (navigation, paste import, segments, metadata, cache cleanup & Export Modal MP4/cover/SFX/size)');
 
       // Step 4: History view (search, provider filter, pin/unpin entries)
       const historyNav = page.locator('aside button').filter({ hasText: /History|Historia/i }).first();

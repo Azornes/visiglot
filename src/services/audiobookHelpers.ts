@@ -42,7 +42,7 @@ export interface ResolvedAudiobookVoice {
 }
 
 export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4'] as const;
-export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'pdf'] as const;
+export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'fb2', 'pdf'] as const;
 export const AUDIOBOOK_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 
 const AVG_CHARS_PER_SECOND = 14.5;
@@ -602,4 +602,133 @@ export function suggestAudiobookExportFilename(
     .replace(/\s+/g, '_')
     .slice(0, 80);
   return `${clean || 'audiobook'}.${format.toLowerCase()}`;
+}
+
+export interface DetectedSpeakerSummary {
+  speaker: string;
+  count: number;
+}
+
+const DIALOGUE_PREFIX_RE = /^(?:\[([A-Za-z0-9 _.-]{1,32})\]|([A-ZŁŚŻŹĆŃÓĘĄ][A-Za-zŁŚŻŹĆŃÓĘĄłśżźćńóęą0-9 _-]{1,28}))\s*:\s+(.+)$/;
+
+export function parseDialogueSpeakerPrefix(text: string): { speaker: string; body: string } | null {
+  const firstLine = text.trim();
+  const match = DIALOGUE_PREFIX_RE.exec(firstLine);
+  if (!match) return null;
+  const speaker = (match[1] || match[2] || '').trim();
+  const body = (match[3] || '').trim();
+  if (!speaker || !body) return null;
+  // Avoid matching timestamps or URL schemes like "http:"
+  if (/^(https?|ftp|chapter|rozdzia[łl])$/i.test(speaker)) return null;
+  return { speaker, body };
+}
+
+export function detectDialogueSpeakers(
+  chapters: readonly AudiobookChapter[]
+): DetectedSpeakerSummary[] {
+  const counts = new Map<string, number>();
+  for (const ch of chapters) {
+    for (const seg of ch.segments) {
+      const explicit = seg.speaker?.trim();
+      const detected = explicit || parseDialogueSpeakerPrefix(seg.text)?.speaker || '';
+      if (!detected) continue;
+      counts.set(detected, (counts.get(detected) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .map(([speaker, count]) => ({ speaker, count }))
+    .sort((a, b) => b.count - a.count || a.speaker.localeCompare(b.speaker));
+}
+
+export function applyDetectedSpeakersAndVoices(
+  chapters: readonly AudiobookChapter[],
+  speakerToProfileId: Readonly<Record<string, string | null>>
+): { chapters: AudiobookChapter[]; updatedCount: number } {
+  let updatedCount = 0;
+  const nextChapters = chapters.map((ch) => ({
+    ...ch,
+    segments: ch.segments.map((seg) => {
+      const explicit = seg.speaker?.trim();
+      const parsed = !explicit ? parseDialogueSpeakerPrefix(seg.text) : null;
+      const speaker = explicit || parsed?.speaker || '';
+      if (!speaker) return seg;
+      const profileId = speakerToProfileId[speaker];
+      if (profileId === undefined) {
+        if (!explicit && parsed) {
+          updatedCount += 1;
+          return { ...seg, speaker: parsed.speaker };
+        }
+        return seg;
+      }
+      const changed = seg.speaker !== speaker || (seg.voiceProfileId ?? null) !== (profileId || null);
+      if (changed) updatedCount += 1;
+      return {
+        ...seg,
+        speaker,
+        voiceProfileId: profileId || null,
+      };
+    }),
+  }));
+  return { chapters: nextChapters, updatedCount };
+}
+
+function formatSubtitleClock(ms: number, separator: ',' | '.'): string {
+  const safe = Math.max(0, Math.round(ms));
+  const millis = safe % 1000;
+  const totalSec = Math.floor(safe / 1000);
+  const s = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const m = totalMin % 60;
+  const h = Math.floor(totalMin / 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}${separator}${String(millis).padStart(3, '0')}`;
+}
+
+function buildAudiobookTimedCues(
+  project: AudiobookProject
+): Array<{ startMs: number; endMs: number; text: string }> {
+  const cues: Array<{ startMs: number; endMs: number; text: string }> = [];
+  let cursorMs = 0;
+  const included = project.chapters.filter((ch) => ch.included);
+  for (let chIdx = 0; chIdx < included.length; chIdx++) {
+    const ch = included[chIdx];
+    for (let i = 0; i < ch.segments.length; i++) {
+      const seg = ch.segments[i];
+      const text = (seg.text || '').trim();
+      if (!text) continue;
+      const durSec =
+        isSegmentReady(seg) && typeof seg.audioDuration === 'number' && seg.audioDuration > 0
+          ? seg.audioDuration
+          : estimateSpeechDurationSeconds(seg.spokenTextOverride?.trim() || text);
+      const durMs = Math.max(400, Math.round(durSec * 1000));
+      cues.push({
+        startMs: cursorMs,
+        endMs: cursorMs + durMs,
+        text: seg.speaker?.trim() ? `${seg.speaker.trim()}: ${text}` : text,
+      });
+      const isLastInChapter = i + 1 === ch.segments.length;
+      const isLastChapter = chIdx + 1 === included.length;
+      cursorMs += durMs + (isLastInChapter ? (isLastChapter ? 0 : ch.pauseAfterMs) : seg.pauseAfterMs);
+    }
+  }
+  return cues;
+}
+
+export function buildAudiobookSrt(project: AudiobookProject): string {
+  return buildAudiobookTimedCues(project)
+    .map(
+      (cue, idx) =>
+        `${idx + 1}\n${formatSubtitleClock(cue.startMs, ',')} --> ${formatSubtitleClock(cue.endMs, ',')}\n${cue.text}`
+    )
+    .join('\n\n')
+    .concat('\n');
+}
+
+export function buildAudiobookVtt(project: AudiobookProject): string {
+  const body = buildAudiobookTimedCues(project)
+    .map(
+      (cue) =>
+        `${formatSubtitleClock(cue.startMs, '.')} --> ${formatSubtitleClock(cue.endMs, '.')}\n${cue.text}`
+    )
+    .join('\n\n');
+  return `WEBVTT\n\n${body}\n`;
 }

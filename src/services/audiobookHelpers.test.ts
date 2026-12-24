@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyDetectedSpeakersAndVoices,
+  buildAudiobookSrt,
+  buildAudiobookVtt,
   computeAudiobookStats,
   computeRetryDelayMs,
   createEmptySegment,
+  detectDialogueSpeakers,
   filterAudiobookSegments,
   formatAudiobookDuration,
   formatFileSize,
@@ -229,4 +233,32 @@ test('splitChapterAtSegment splits a chapter cleanly and reindexes segments', ()
     chapters[1].segments.map((s) => s.index),
     [0, 1]
   );
+});
+
+test('detectDialogueSpeakers and applyDetectedSpeakersAndVoices tag dialogue and assign profiles', () => {
+  const proj = sampleProject();
+  proj.chapters[0].segments[0].text = 'JAN: Hello there!';
+  proj.chapters[0].segments[1].text = '[ANNA]: General Kenobi!';
+  const detected = detectDialogueSpeakers(proj.chapters);
+  assert.deepEqual(
+    detected.map((d) => d.speaker).sort(),
+    ['ANNA', 'JAN']
+  );
+  const res = applyDetectedSpeakersAndVoices(proj.chapters, {
+    JAN: 'vp-jan',
+    ANNA: 'vp-anna',
+  });
+  assert.equal(res.updatedCount, 2);
+  assert.equal(res.chapters[0].segments[0].speaker, 'JAN');
+  assert.equal(res.chapters[0].segments[0].voiceProfileId, 'vp-jan');
+  assert.equal(res.chapters[0].segments[1].speaker, 'ANNA');
+  assert.equal(res.chapters[0].segments[1].voiceProfileId, 'vp-anna');
+});
+
+test('buildAudiobookSrt and buildAudiobookVtt emit timed cues with pauses', () => {
+  const proj = sampleProject();
+  const srt = buildAudiobookSrt(proj);
+  const vtt = buildAudiobookVtt(proj);
+  assert.ok(srt.includes('1\n00:00:00,000 --> 00:00:04,500'));
+  assert.ok(vtt.startsWith('WEBVTT\n\n00:00:00.000 --> 00:00:04.500'));
 });
