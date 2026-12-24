@@ -21,6 +21,7 @@ import type {
   CudaGpuInfo,
   DetectedLine,
   DictationHotkeyActionEvent,
+  DictationNotice,
   DubbingPackageImport,
   DubbingProjectAssetReport,
   DubbingProjectDocument,
@@ -35,6 +36,7 @@ import type {
   HookProcessInfo,
   HookStatus,
   InstallPluginResponse,
+  KeyboardDiagnosticReport,
   LlmTestResult,
   MarketplaceIndexResponse,
   MediaFileProbeResult,
@@ -78,7 +80,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 173 as const;
+export const IPC_COMMAND_COUNT = 177 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -144,10 +146,14 @@ export interface IpcCommandMap {
   list_speech_recordings: { args: Record<string, never>; return: SpeechRecordingEntry[] };
   search_speech_recordings: { args: { query: string }; return: SpeechRecordingEntry[] };
   export_speech_recordings: { args: { format: string }; return: string };
+  toggle_speech_recording_saved: { args: { id: string }; return: boolean };
   get_speech_recording_audio: { args: { id: string }; return: string };
   retranscribe_speech_recording: { args: { id: string; providerOverride?: string | null; modelOverride?: string | null; langOverride?: string | null }; return: SpeechRecordingEntry };
   delete_speech_recording: { args: { id: string }; return: void };
   clear_speech_recordings: { args: Record<string, never>; return: void };
+  get_dictation_notices: { args: Record<string, never>; return: DictationNotice[] };
+  dismiss_dictation_notice: { args: { source: unknown; code: string }; return: void };
+  run_keyboard_diagnostic: { args: { durationSecs?: number | null }; return: KeyboardDiagnosticReport };
   enqueue_speech_file_job: { args: { filePath: string; lang: string; provider?: string | null; modelOverride?: string | null }; return: SpeechTranscriptionJob };
   enqueue_speech_retranscribe_job: { args: { recordingId: string; lang?: string | null; provider?: string | null; modelOverride?: string | null }; return: SpeechTranscriptionJob };
   cancel_speech_job: { args: { jobId: string }; return: boolean };
@@ -324,10 +330,14 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'list_speech_recordings',
   'search_speech_recordings',
   'export_speech_recordings',
+  'toggle_speech_recording_saved',
   'get_speech_recording_audio',
   'retranscribe_speech_recording',
   'delete_speech_recording',
   'clear_speech_recordings',
+  'get_dictation_notices',
+  'dismiss_dictation_notice',
+  'run_keyboard_diagnostic',
   'enqueue_speech_file_job',
   'enqueue_speech_retranscribe_job',
   'cancel_speech_job',

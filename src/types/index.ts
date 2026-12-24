@@ -347,6 +347,26 @@ export interface SpeechRecordingEntry {
   model: string;
   language: string;
   text: string;
+  saved?: boolean;
+}
+
+export interface DictationNotice {
+  code: string;
+  level: 'error' | 'warning';
+  source: 'dictation' | 'file' | 'model';
+  detail?: string | null;
+}
+
+export interface DictationNoticesChangedEvent {
+  notices: DictationNotice[];
+  raised?: DictationNotice | null;
+}
+
+export interface KeyboardDiagnosticReport {
+  key_down: number;
+  key_up: number;
+  changed_modifier: number;
+  duration_ms: number;
 }
 
 export interface DictationOverlayStateEvent {

@@ -592,6 +592,47 @@ impl DictationHotkeyManager {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeyboardDiagnosticReport {
+    pub key_down: u32,
+    pub key_up: u32,
+    pub changed_modifier: u32,
+    pub duration_ms: u32,
+}
+
+/// Counts low-level keyboard events during `duration_secs` (clamped 3..=15) without
+/// ever recording, logging, or returning which keys were pressed.
+pub fn run_keyboard_diagnostic_blocking(duration_secs: u32) -> Result<KeyboardDiagnosticReport, String> {
+    let listener = handy_keys::KeyboardListener::new()
+        .map_err(|e| format!("KeyboardListener unavailable: {e}"))?;
+    let duration = Duration::from_secs(duration_secs.clamp(3, 15) as u64);
+    let started = Instant::now();
+    let mut key_down = 0u32;
+    let mut key_up = 0u32;
+    let mut changed_modifier = 0u32;
+
+    while started.elapsed() < duration {
+        while let Some(ev) = listener.try_recv() {
+            if ev.is_key_down {
+                key_down = key_down.saturating_add(1);
+            } else {
+                key_up = key_up.saturating_add(1);
+            }
+            if ev.changed_modifier.is_some() {
+                changed_modifier = changed_modifier.saturating_add(1);
+            }
+        }
+        thread::sleep(Duration::from_millis(12));
+    }
+
+    Ok(KeyboardDiagnosticReport {
+        key_down,
+        key_up,
+        changed_modifier,
+        duration_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
+    })
+}
+
 /// Captures a single global hotkey (including modifier-only chords like Right Alt / Ctrl / Super)
 /// via `handy_keys::KeyboardListener` within `timeout_ms`, returning canonical Visiglot syntax.
 pub fn capture_hotkey_with_handy_keys(timeout_ms: u64) -> Result<Option<String>, String> {

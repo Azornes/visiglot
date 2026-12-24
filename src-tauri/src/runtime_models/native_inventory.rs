@@ -46,6 +46,9 @@ struct CatalogModelEntry {
     #[serde(default)]
     revision: Option<String>,
     #[serde(default)]
+    #[cfg_attr(not(test), allow(dead_code))]
+    previous_revisions: Vec<String>,
+    #[serde(default)]
     sha256: Option<String>,
     #[serde(default)]
     default_quant: Option<String>,
@@ -89,6 +92,28 @@ pub struct GgufDownloadSpec {
     pub local_filename: String,
     pub revision: Option<String>,
     pub sha256: Option<String>,
+}
+
+/// Returns `true` if a locally cached HF snapshot revision matches the catalog's current
+/// revision or any of its `previous_revisions`.
+#[allow(dead_code)]
+pub fn is_known_catalog_revision(
+    revision: Option<&str>,
+    current: Option<&str>,
+    previous_revisions: &[String],
+) -> bool {
+    let Some(rev) = revision.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    if current
+        .map(str::trim)
+        .is_some_and(|cur| cur.eq_ignore_ascii_case(rev))
+    {
+        return true;
+    }
+    previous_revisions
+        .iter()
+        .any(|p| p.trim().eq_ignore_ascii_case(rev))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1591,5 +1616,28 @@ mod tests {
         assert_eq!(moonshine_spec.local_filename, "moonshine-base-Q8_0.gguf");
         assert!(resolve_gguf_download_spec("diarize", "Nemotron-3-Diarization").is_some());
         assert!(resolve_gguf_download_spec("turn-detection", "smart-turn-v3.2").is_some());
+    }
+
+    #[test]
+    fn recognizes_catalog_previous_revisions() {
+        let catalog = load_catalog();
+        let canary = find_catalog_entry(&catalog, "canary", "canary-1b-flash")
+            .expect("canary-1b-flash in catalog");
+        assert!(!canary.previous_revisions.is_empty());
+        assert!(is_known_catalog_revision(
+            Some(&canary.previous_revisions[0]),
+            canary.revision.as_deref(),
+            &canary.previous_revisions
+        ));
+        assert!(is_known_catalog_revision(
+            canary.revision.as_deref(),
+            canary.revision.as_deref(),
+            &canary.previous_revisions
+        ));
+        assert!(!is_known_catalog_revision(
+            Some("deadbeef"),
+            canary.revision.as_deref(),
+            &canary.previous_revisions
+        ));
     }
 }

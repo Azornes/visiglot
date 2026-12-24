@@ -26,6 +26,12 @@ function resolveNoticeKey(code?: string | null): string | null {
       return 'ocr.dictationNoticeModelLoadFailed';
     case 'no_model_selected':
       return 'ocr.dictationNoticeNoModelSelected';
+    case 'post_process_failed':
+      return 'ocr.dictationNoticePostProcessFailed';
+    case 'file_transcription_failed':
+      return 'ocr.dictationNoticeFileTranscriptionFailed';
+    case 'file_post_process_failed':
+      return 'ocr.dictationNoticeFilePostProcessFailed';
     default:
       return null;
   }

@@ -1125,6 +1125,7 @@ impl NativeAudioManager {
 
             std::thread::spawn(move || {
                 let mut batch: Vec<f32> = Vec::with_capacity(SAMPLE_RATE / 2);
+                let mut overlay_expanded = false;
                 while let Ok(chunk) = rx.recv() {
                     batch.extend_from_slice(&chunk);
                     // Feed in ~320 ms increments to keep CPU/GPU overhead tiny
@@ -1138,6 +1139,18 @@ impl NativeAudioManager {
                             } else {
                                 format!("{committed} {tentative}")
                             };
+                            if !overlay_expanded && !full.trim().is_empty() {
+                                overlay_expanded = true;
+                                if let Some(sm) = app_clone.try_state::<Arc<crate::config::SettingsManager>>() {
+                                    let speech = sm.get().speech;
+                                    if speech.dictation_overlay_enabled {
+                                        crate::resize_dictation_overlay_for_streaming(
+                                            &app_clone,
+                                            &speech.dictation_overlay_position,
+                                        );
+                                    }
+                                }
+                            }
                             let _ = app_clone.emit(
                                 "native-stt-stream-text",
                                 NativeStreamTextEvent {
@@ -1213,6 +1226,7 @@ impl NativeAudioManager {
                 let mut decoded_while_recording = 0usize;
                 let mut any_vocab_prompted = false;
                 let mut resolved_lang: Option<String> = None;
+                let mut overlay_expanded = false;
 
                 let mut process_chunk = |chunk: Vec<f32>, emit_stream: bool| -> Result<(), String> {
                     let eff_lang = resolved_lang.get_or_insert_with(|| {
@@ -1244,6 +1258,18 @@ impl NativeAudioManager {
                         if emit_stream {
                             let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
                             let committed = join_transcripts(&refs);
+                            if !overlay_expanded && !committed.trim().is_empty() {
+                                overlay_expanded = true;
+                                if let Some(sm) = app_clone.try_state::<Arc<crate::config::SettingsManager>>() {
+                                    let speech = sm.get().speech;
+                                    if speech.dictation_overlay_enabled {
+                                        crate::resize_dictation_overlay_for_streaming(
+                                            &app_clone,
+                                            &speech.dictation_overlay_position,
+                                        );
+                                    }
+                                }
+                            }
                             let _ = app_clone.emit(
                                 "native-stt-stream-text",
                                 NativeStreamTextEvent {
