@@ -926,6 +926,7 @@ pub fn run() {
             commands::import_audiobook_cover,
             commands::read_audiobook_cover_data_url,
             commands::generate_audiobook_segment_audio,
+            commands::generate_audiobook_audio_asset,
             commands::reanalyze_audiobook_segment_audio,
             commands::export_audiobook,
             commands::cancel_audiobook_export,

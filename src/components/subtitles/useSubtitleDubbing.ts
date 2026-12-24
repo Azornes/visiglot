@@ -336,9 +336,10 @@ export function useSubtitleDubbing({
         neighborTexts,
         asrBackend:
           (settings.speech.active_provider === 'qwen3-asr' ||
-          settings.speech.active_provider === 'crisperwhisper'
+          settings.speech.active_provider === 'crisperwhisper' ||
+          settings.speech.active_provider === 'moss-transcribe-diarize'
             ? settings.speech.active_provider
-            : 'whisper') as 'whisper' | 'qwen3-asr' | 'crisperwhisper',
+            : 'whisper') as 'whisper' | 'qwen3-asr' | 'crisperwhisper' | 'moss-transcribe-diarize',
         modelPath: settings.speech.runtime_model || 'small',
         language: settings.translation.target_language || null,
         useGpu: settings.speech.use_gpu ?? true,
@@ -350,8 +351,12 @@ export function useSubtitleDubbing({
         whisperInitialPrompt: settings.speech.whisper_initial_prompt || null,
         autoReleaseModels: settings.speech.auto_release_models ?? true,
       });
+      const speakerMatch = /^\[([A-Za-z0-9 _.-]{1,32})\]\s+/.exec(
+        (res.transcribedText || '').trim()
+      );
       return {
         ...entry,
+        speaker: entry.speaker?.trim() || speakerMatch?.[1]?.trim() || entry.speaker,
         verification_score: res.similarity,
         transcribed_text: res.transcribedText,
       };

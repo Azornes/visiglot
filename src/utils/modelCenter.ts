@@ -282,6 +282,8 @@ const BACKEND_DISPLAY_ORDER = [
   'dots-tts',
   'fish-speech',
   'voxcpm',
+  'stable-audio-3-small-sfx',
+  'stable-audio-3-small-music',
   'audiocpp',
 ];
 

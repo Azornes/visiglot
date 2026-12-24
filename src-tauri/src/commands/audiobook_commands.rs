@@ -5,14 +5,15 @@ use crate::audiobooks::{
     export::{export_audiobook_sync, AudiobookExportCancel},
     models::{
         AudiobookCacheCleanupResult, AudiobookExportRequest, AudiobookExportResult,
+        AudiobookGenerateAssetRequest, AudiobookGenerateAssetResult,
         AudiobookGenerateSegmentRequest, AudiobookImportOptions, AudiobookProject,
         AudiobookProjectSummary, AudiobookSegment,
     },
     parser::{import_audiobook_file, parse_pasted_audiobook_text},
     persistence::{
-        cleanup_project_cache, delete_library_project, import_cover_file, list_library_projects,
-        load_project_from_library, load_project_from_path, read_cover_data_url, save_cover_bytes,
-        save_project_to_library, save_project_to_path,
+        audiobooks_audio_dir, cleanup_project_cache, delete_library_project, import_cover_file,
+        list_library_projects, load_project_from_library, load_project_from_path,
+        read_cover_data_url, save_cover_bytes, save_project_to_library, save_project_to_path,
     },
     synthesis::{annotate_segment_audio, generate_segment_audio},
 };
@@ -122,6 +123,76 @@ pub(crate) fn import_audiobook_cover(
 #[tauri::command]
 pub(crate) fn read_audiobook_cover_data_url(path: String) -> Result<String, String> {
     read_cover_data_url(&PathBuf::from(path.trim()))
+}
+
+#[tauri::command]
+pub(crate) async fn generate_audiobook_audio_asset(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+    request: AudiobookGenerateAssetRequest,
+) -> Result<AudiobookGenerateAssetResult, String> {
+    let prompt = request.prompt.trim().to_string();
+    if prompt.is_empty() {
+        return Err("Prompt is empty".to_string());
+    }
+    let kind_norm = request.kind.trim().to_ascii_lowercase();
+    let model_id = if kind_norm == "music" || kind_norm == "bgm" {
+        "stable-audio-3-small-music"
+    } else {
+        "stable-audio-3-small-sfx"
+    };
+    let duration = if request.duration_seconds.is_finite() {
+        request.duration_seconds.clamp(1.0, 30.0)
+    } else {
+        5.0
+    };
+
+    let out_dir = audiobooks_audio_dir(settings_manager.inner(), &request.project_id)?;
+    let out_path = out_dir.join(format!(
+        "{}_{}.wav",
+        if model_id.ends_with("music") { "bgm" } else { "sfx" },
+        uuid::Uuid::new_v4().simple()
+    ));
+
+    let ac = audiocpp_state.inner().clone();
+    let settings = settings_manager.inner().clone();
+    let model_id_owned = model_id.to_string();
+    let out_path_clone = out_path.clone();
+
+    let actual_duration = tokio::task::spawn_blocking(move || {
+        let speech_cfg = settings.get().speech;
+        let use_gpu = speech_cfg.use_gpu;
+        let backend_override = if use_gpu { None } else { Some("cpu") };
+        let device_id = speech_cfg.gpu_device;
+
+        let wav_bytes = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+            .generate_audio(
+                &model_id_owned,
+                &prompt,
+                duration,
+                crate::audiocpp::AudioCppGenOptions {
+                    num_inference_steps: Some(8),
+                    guidance_scale: Some(1.0),
+                    backend_override,
+                    device_id,
+                },
+            )?;
+
+        std::fs::write(&out_path_clone, &wav_bytes)
+            .map_err(|e| format!("Failed writing generated audio asset: {e}"))?;
+        let probed = crate::audio::probe_duration(&out_path_clone).unwrap_or(duration);
+        Ok::<f32, String>(probed)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    Ok(AudiobookGenerateAssetResult {
+        path: out_path.to_string_lossy().to_string(),
+        duration_seconds: actual_duration,
+        model_id: model_id.to_string(),
+    })
 }
 
 #[tauri::command]

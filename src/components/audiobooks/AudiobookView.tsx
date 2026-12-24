@@ -8,15 +8,12 @@ import {
   usePathDropTarget,
 } from '../../shared-ui';
 import { api } from '../../api/tauri';
-import { useAudioDataUrlPreview } from '../../hooks/useTtsAudioPlayback';
 import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
 import {
-  AUDIOBOOK_COVER_EXTENSIONS,
   AUDIOBOOK_SOURCE_EXTENSIONS,
   computeAudiobookStats,
   createEmptySegment,
-  isSegmentReady,
   makeAudiobookId,
   mergeSegmentWithNext,
   moveArrayItem,
@@ -28,11 +25,10 @@ import {
 import type {
   AppSettings,
   AudiobookChapter,
-  AudiobookExportFormat,
+  AudiobookExportPrefs,
   AudiobookExportProgressEvent,
   AudiobookImportOptions,
   AudiobookProject,
-  AudiobookProjectSummary,
   AudiobookSegment,
 } from '../../types';
 import { AudiobookToolbar } from './AudiobookToolbar';
@@ -42,7 +38,10 @@ import { AudiobookImportModal } from './AudiobookImportModal';
 import { AudiobookMetadataModal } from './AudiobookMetadataModal';
 import { AudiobookExportModal } from './AudiobookExportModal';
 import { AudiobookAiModal } from './AudiobookAiModal';
+import { AudiobookMiniPlayer } from './AudiobookMiniPlayer';
 import { useAudiobookQueue } from './useAudiobookQueue';
+import { useAudiobookLibrary } from './useAudiobookLibrary';
+import { useAudiobookPlayback } from './useAudiobookPlayback';
 
 export interface AudiobookViewProps {
   settings: AppSettings;
@@ -59,37 +58,18 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const [library, setLibrary] = useState<AudiobookProjectSummary[]>([]);
-  const [project, setProject] = useState<AudiobookProject | null>(null);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [sidebarMode, setSidebarMode] = useState<'chapters' | 'library'>('library');
-  const [isImporting, setIsImporting] = useState(false);
-
   const [showImportModal, setShowImportModal] = useState(false);
   const [showMetadataModal, setShowMetadataModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [pendingDeleteProjectId, setPendingDeleteProjectId] = useState<string | null>(null);
-
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<AudiobookExportProgressEvent | null>(null);
-  const [isPlayingChapter, setIsPlayingChapter] = useState(false);
   const [spokenPreviews, setSpokenPreviews] = useState<Record<string, string>>({});
 
-  const projectRef = useRef<AudiobookProject | null>(null);
-  const saveTimerRef = useRef<number | null>(null);
-  const dirtySaveRef = useRef(false);
-  const chapterPlayCancelRef = useRef(false);
-
-  const {
-    playingKey: playingSegmentId,
-    playFromPath,
-    stopPreview: stopPlayback,
-  } = useAudioDataUrlPreview<string>(api.readDubbingAudioDataUrl);
-
-  useEffect(() => {
-    projectRef.current = project;
-  }, [project]);
+  const stopPlaybackRef = useRef<() => void>(() => {});
 
   const notify = useCallback(
     (msg: string, type: 'success' | 'error' | 'info' = 'info') => {
@@ -98,31 +78,44 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     [onShowToast]
   );
 
-  const refreshLibrary = useCallback(async () => {
-    try {
-      const items = await api.listAudiobookProjects();
-      setLibrary(items);
-    } catch (err) {
-      logger.error('Audiobooks', 'Failed to list audiobook projects', String(err));
-    }
-  }, []);
+  const {
+    library,
+    project,
+    projectRef,
+    isImporting,
+    commitProject,
+    handleSelectProject,
+    deleteProject,
+    handleImportSourcePath,
+    handleImportFile,
+    handleSubmitPasteText,
+    handleOpenProjectFile,
+    handleSaveProjectFile,
+    handlePickCover,
+  } = useAudiobookLibrary({
+    notify,
+    onStopPlayback: useCallback(() => stopPlaybackRef.current(), []),
+    onProjectOpened: useCallback((loaded: AudiobookProject) => {
+      setActiveChapterId(loaded.chapters[0]?.id ?? null);
+      setSidebarMode('chapters');
+    }, []),
+    onProjectDeleted: useCallback(() => {
+      setActiveChapterId(null);
+      setSidebarMode('library');
+    }, []),
+  });
+
+  const playback = useAudiobookPlayback({
+    projectRef,
+    onActivateChapter: useCallback((chapterId: string) => {
+      setActiveChapterId(chapterId);
+    }, []),
+  });
 
   useEffect(() => {
-    let active = true;
-    void api
-      .listAudiobookProjects()
-      .then((items) => {
-        if (active) setLibrary(items);
-      })
-      .catch((err) => {
-        logger.error('Audiobooks', 'Failed to list audiobook projects', String(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    stopPlaybackRef.current = playback.stopPlayback;
+  }, [playback.stopPlayback]);
 
-  // Subscribe to backend export progress events
   useEffect(() => {
     let unlistenExport: (() => void) | null = null;
     void api
@@ -139,161 +132,6 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     };
   }, []);
 
-  // Debounced autosave with guaranteed flush on unmount & beforeunload
-  const flushSaveNow = useCallback(() => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    if (!dirtySaveRef.current || !projectRef.current) return;
-    dirtySaveRef.current = false;
-    const snapshot = projectRef.current;
-    void api
-      .saveAudiobookProject(snapshot)
-      .then((summary) => {
-        setLibrary((prev) => {
-          const others = prev.filter((item) => item.id !== summary.id);
-          return [summary, ...others].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        });
-      })
-      .catch((err) => {
-        logger.error('Audiobooks', 'Autosave failed', String(err));
-      });
-  }, []);
-
-  const scheduleSave = useCallback((nextProject: AudiobookProject) => {
-    projectRef.current = nextProject;
-    dirtySaveRef.current = true;
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-    }
-    saveTimerRef.current = window.setTimeout(() => {
-      flushSaveNow();
-    }, 650);
-  }, [flushSaveNow]);
-
-  useEffect(() => {
-    const onBeforeUnload = () => flushSaveNow();
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      flushSaveNow();
-    };
-  }, [flushSaveNow]);
-
-  const commitProject = useCallback(
-    (updater: (prev: AudiobookProject) => AudiobookProject) => {
-      setProject((prev) => {
-        if (!prev) return prev;
-        const next = updater(prev);
-        projectRef.current = next;
-        scheduleSave(next);
-        return next;
-      });
-    },
-    [scheduleSave]
-  );
-
-  const openProjectState = useCallback((loaded: AudiobookProject) => {
-    stopPlayback();
-    setProject(loaded);
-    projectRef.current = loaded;
-    setActiveChapterId(loaded.chapters[0]?.id ?? null);
-    setSidebarMode('chapters');
-  }, [stopPlayback]);
-
-  const handleSelectProject = useCallback(
-    async (projectId: string) => {
-      try {
-        const loaded = await api.loadAudiobookProject(projectId);
-        if (loaded) {
-          openProjectState(loaded);
-        }
-      } catch (err) {
-        logger.error('Audiobooks', 'Failed to load project', String(err));
-        notify(
-          t('audiobooks.loadFailed', { defaultValue: 'Failed to load audiobook project.' }),
-          'error'
-        );
-      }
-    },
-    [notify, openProjectState, t]
-  );
-
-  const handleDeleteProjectConfirmed = useCallback(async () => {
-    if (!pendingDeleteProjectId) return;
-    const id = pendingDeleteProjectId;
-    setPendingDeleteProjectId(null);
-    try {
-      await api.deleteAudiobookProject(id, true);
-      setLibrary((prev) => prev.filter((item) => item.id !== id));
-      if (projectRef.current?.id === id) {
-        stopPlayback();
-        setProject(null);
-        projectRef.current = null;
-        setActiveChapterId(null);
-        setSidebarMode('library');
-      }
-      notify(t('audiobooks.projectDeleted', { defaultValue: 'Audiobook project deleted.' }), 'info');
-    } catch (err) {
-      logger.error('Audiobooks', 'Failed to delete project', String(err));
-      notify(
-        t('audiobooks.deleteFailed', { defaultValue: 'Failed to delete audiobook project.' }),
-        'error'
-      );
-    }
-  }, [notify, pendingDeleteProjectId, stopPlayback, t]);
-
-  const handleImportSourcePath = useCallback(
-    async (path: string) => {
-      setIsImporting(true);
-      try {
-        const imported = await api.importAudiobookSource(path, {
-          maxSegmentChars: 500,
-          defaultPauseMs: 350,
-          chapterPauseMs: 1200,
-        });
-        openProjectState(imported);
-        await refreshLibrary();
-        soundEffects.playSuccessChime();
-        notify(
-          t('audiobooks.importSuccess', {
-            title: imported.metadata.title,
-            chapters: imported.chapters.length,
-            defaultValue: 'Imported "{{title}}" ({{chapters}} chapters).',
-          }),
-          'success'
-        );
-      } catch (err) {
-        soundEffects.playErrorTone();
-        logger.error('Audiobooks', 'Failed to import source file', String(err));
-        notify(String(err), 'error');
-      } finally {
-        setIsImporting(false);
-      }
-    },
-    [notify, openProjectState, refreshLibrary, t]
-  );
-
-  const handleImportFile = useCallback(async () => {
-    try {
-      const selected = await open({
-        multiple: false,
-        filters: [
-          {
-            name: 'Books & Documents',
-            extensions: [...AUDIOBOOK_SOURCE_EXTENSIONS],
-          },
-        ],
-      });
-      if (typeof selected === 'string' && selected.trim()) {
-        await handleImportSourcePath(selected);
-      }
-    } catch (err) {
-      logger.error('Audiobooks', 'File dialog failed', String(err));
-    }
-  }, [handleImportSourcePath]);
-
   const { dropRef, isDragOver } = usePathDropTarget({
     disabled: !isActive || showImportModal || showMetadataModal || showExportModal,
     priority: 5,
@@ -308,102 +146,6 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     },
   });
 
-  const handleSubmitPasteText = useCallback(
-    async (text: string, options: AudiobookImportOptions) => {
-      setIsImporting(true);
-      try {
-        const created = await api.parseAudiobookText(text, options);
-        setShowImportModal(false);
-        openProjectState(created);
-        await refreshLibrary();
-        soundEffects.playSuccessChime();
-        notify(
-          t('audiobooks.createdSuccess', {
-            title: created.metadata.title,
-            defaultValue: 'Created audiobook "{{title}}".',
-          }),
-          'success'
-        );
-      } catch (err) {
-        soundEffects.playErrorTone();
-        logger.error('Audiobooks', 'Failed to parse pasted text', String(err));
-        notify(String(err), 'error');
-      } finally {
-        setIsImporting(false);
-      }
-    },
-    [notify, openProjectState, refreshLibrary, t]
-  );
-
-  const handleOpenProjectFile = useCallback(async () => {
-    try {
-      const selected = await open({
-        multiple: false,
-        filters: [{ name: 'Audiobook Project', extensions: ['json'] }],
-      });
-      if (typeof selected === 'string' && selected.trim()) {
-        const loaded = await api.loadAudiobookProjectFile(selected);
-        openProjectState(loaded);
-        await refreshLibrary();
-        notify(
-          t('audiobooks.loadedProjectFile', { defaultValue: 'Loaded audiobook project file.' }),
-          'success'
-        );
-      }
-    } catch (err) {
-      logger.error('Audiobooks', 'Failed to load project file', String(err));
-      notify(String(err), 'error');
-    }
-  }, [notify, openProjectState, refreshLibrary, t]);
-
-  const handleSaveProjectFile = useCallback(async () => {
-    const current = projectRef.current;
-    if (!current) return;
-    try {
-      const target = await save({
-        defaultPath: suggestAudiobookExportFilename(current.metadata.title, 'audiobook.json'),
-        filters: [{ name: 'Audiobook Project', extensions: ['json'] }],
-      });
-      if (typeof target === 'string' && target.trim()) {
-        await api.saveAudiobookProjectFile(target, current);
-        notify(
-          t('audiobooks.savedProjectFile', { defaultValue: 'Saved audiobook project file.' }),
-          'success'
-        );
-      }
-    } catch (err) {
-      logger.error('Audiobooks', 'Failed to save project file', String(err));
-      notify(String(err), 'error');
-    }
-  }, [notify, t]);
-
-  const handlePickCover = useCallback(async () => {
-    const current = projectRef.current;
-    if (!current) return;
-    try {
-      const selected = await open({
-        multiple: false,
-        filters: [
-          {
-            name: 'Images',
-            extensions: [...AUDIOBOOK_COVER_EXTENSIONS],
-          },
-        ],
-      });
-      if (typeof selected === 'string' && selected.trim()) {
-        const savedPath = await api.importAudiobookCover(current.id, selected);
-        commitProject((prev) => ({
-          ...prev,
-          metadata: { ...prev.metadata, coverPath: savedPath },
-        }));
-      }
-    } catch (err) {
-      logger.error('Audiobooks', 'Failed to import cover', String(err));
-      notify(String(err), 'error');
-    }
-  }, [commitProject, notify]);
-
-  // Chapter & segment mutations
   const activeChapter: AudiobookChapter | null = useMemo(() => {
     if (!project) return null;
     return project.chapters.find((c) => c.id === activeChapterId) ?? project.chapters[0] ?? null;
@@ -571,7 +313,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
       notify(String(err), 'error');
       return null;
     }
-  }, [notify, t]);
+  }, [notify, projectRef, t]);
 
   const handlePreviewSpokenText = useCallback(
     async (segmentId: string) => {
@@ -590,37 +332,8 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         logger.error('Audiobooks', 'Failed to preview speech text', String(err));
       }
     },
-    [activeChapter, settings.translation.target_language]
+    [activeChapter, projectRef, settings.translation.target_language]
   );
-
-  const handleStopAllPlayback = useCallback(() => {
-    chapterPlayCancelRef.current = true;
-    setIsPlayingChapter(false);
-    stopPlayback();
-  }, [stopPlayback]);
-
-  const handlePlayChapter = useCallback(async () => {
-    if (!activeChapter) return;
-    const playable = activeChapter.segments.filter((s) => isSegmentReady(s) && s.audioFile);
-    if (playable.length === 0) return;
-
-    chapterPlayCancelRef.current = false;
-    setIsPlayingChapter(true);
-    try {
-      for (const seg of playable) {
-        if (chapterPlayCancelRef.current || !seg.audioFile) break;
-        const ok = await playFromPath(seg.audioFile, seg.id);
-        if (!ok || chapterPlayCancelRef.current) break;
-        const waitMs = Math.max(250, Math.round(((seg.audioDuration || 1) * 1000) + (seg.pauseAfterMs || 0)));
-        const step = 100;
-        for (let elapsed = 0; elapsed < waitMs && !chapterPlayCancelRef.current; elapsed += step) {
-          await new Promise((resolve) => window.setTimeout(resolve, step));
-        }
-      }
-    } finally {
-      setIsPlayingChapter(false);
-    }
-  }, [activeChapter, playFromPath]);
 
   const handlePickMusic = useCallback(async (): Promise<string | null> => {
     try {
@@ -635,20 +348,38 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     }
   }, []);
 
+  const handleGenerateAudioAsset = useCallback(
+    async (params: { kind: 'sfx' | 'music'; prompt: string; durationSeconds: number }) => {
+      const current = projectRef.current;
+      if (!current) return null;
+      try {
+        const res = await api.generateAudiobookAudioAsset({
+          projectId: current.id,
+          kind: params.kind,
+          prompt: params.prompt,
+          durationSeconds: params.durationSeconds,
+        });
+        soundEffects.playSuccessChime();
+        notify(
+          t('audiobooks.assetGenerated', {
+            model: res.modelId,
+            defaultValue: 'Generated audio asset with {{model}}.',
+          }),
+          'success'
+        );
+        return { path: res.path, durationSeconds: res.durationSeconds };
+      } catch (err) {
+        soundEffects.playErrorTone();
+        logger.error('Audiobooks', 'Failed to generate audio asset', String(err));
+        notify(String(err), 'error');
+        return null;
+      }
+    },
+    [notify, projectRef, t]
+  );
+
   const handleStartExport = useCallback(
-    async (options: {
-      format: AudiobookExportFormat;
-      bitrateKbps: number;
-      sampleRate: number;
-      mono: boolean;
-      normalizeLoudness: boolean;
-      targetLufs: number;
-      includeChapters: boolean;
-      includeCover: boolean;
-      backgroundMusicPath?: string | null;
-      musicVolume: number;
-      musicDuckPct: number;
-    }) => {
+    async (options: AudiobookExportPrefs) => {
       const current = projectRef.current;
       if (!current) return;
       try {
@@ -697,14 +428,21 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         setExportProgress(null);
       }
     },
-    [notify, stats.completedCount, t]
+    [notify, projectRef, stats.completedCount, t]
+  );
+
+  const handlePasteSubmit = useCallback(
+    async (text: string, options: AudiobookImportOptions) => {
+      const ok = await handleSubmitPasteText(text, options);
+      if (ok) setShowImportModal(false);
+    },
+    [handleSubmitPasteText]
   );
 
   const ttsProviderLabel = settings.tts.active_provider || 'web_speech';
-  const ttsVoiceLabel =
-    ttsProviderLabel.includes('gemini')
-      ? settings.tts.gemini_voice || 'Kore'
-      : settings.tts.voice || 'default';
+  const ttsVoiceLabel = ttsProviderLabel.includes('gemini')
+    ? settings.tts.gemini_voice || 'Kore'
+    : settings.tts.voice || 'default';
 
   return (
     <div
@@ -780,10 +518,10 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           <AudiobookSegmentList
             chapter={activeChapter}
             voiceProfiles={settings.tts.voice_profiles ?? []}
-            playingSegmentId={playingSegmentId}
+            playingSegmentId={playback.playingSegmentId}
             activeGeneratingSegmentId={activeGeneratingSegmentId}
             isGenerating={isGenerating}
-            isPlayingChapter={isPlayingChapter}
+            isPlayingChapter={playback.isContinuous}
             onUpdateSegment={handleUpdateSegment}
             onAddSegment={() => {
               if (!activeChapter) return;
@@ -842,13 +580,11 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             }}
             onGenerateSegment={handleGenerateSingleSegment}
             onReanalyzeSegment={(segmentId) => void handleReanalyzeSegment(segmentId)}
-            onPlaySegment={(segmentId, audioPath) => {
-              chapterPlayCancelRef.current = true;
-              setIsPlayingChapter(false);
-              void playFromPath(audioPath, segmentId);
+            onPlaySegment={(segmentId, audioPath) => void playback.playSegment(segmentId, audioPath)}
+            onPlayChapter={() => {
+              if (activeChapter) playback.playFromChapter(activeChapter.id);
             }}
-            onPlayChapter={() => void handlePlayChapter()}
-            onStopPlayback={handleStopAllPlayback}
+            onStopPlayback={playback.stopPlayback}
             onSelectTake={handleSelectTake}
             onPreviewSpokenText={(segmentId) => void handlePreviewSpokenText(segmentId)}
             spokenPreviews={spokenPreviews}
@@ -889,11 +625,30 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         )}
       </div>
 
+      {playback.playingSegmentId && (
+        <AudiobookMiniPlayer
+          chapterTitle={playback.playingChapterTitle}
+          previewText={playback.playingPreviewText}
+          isPlaying={playback.isPlaying}
+          currentTime={playback.currentTime}
+          duration={playback.duration}
+          playbackRate={playback.playbackRate}
+          queuePos={playback.queuePos}
+          queueLen={playback.queueLen}
+          onTogglePlayPause={playback.togglePlayPause}
+          onSeek={playback.seek}
+          onChangeRate={playback.setPlaybackRate}
+          onPrev={playback.skipPrev}
+          onNext={playback.skipNext}
+          onStop={playback.stopPlayback}
+        />
+      )}
+
       <AudiobookImportModal
         isOpen={showImportModal}
         isBusy={isImporting}
         onClose={() => setShowImportModal(false)}
-        onSubmitText={(text, opts) => void handleSubmitPasteText(text, opts)}
+        onSubmitText={(text, opts) => void handlePasteSubmit(text, opts)}
       />
 
       {project && (
@@ -941,16 +696,22 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           isExporting={isExporting}
           progress={exportProgress}
           onClose={() => setShowExportModal(false)}
+          onSavePrefs={(prefs) => commitProject((prev) => ({ ...prev, exportPrefs: prefs }))}
           onStartExport={(opts) => void handleStartExport(opts)}
           onCancelExport={() => void api.cancelAudiobookExport()}
           onPickMusic={handlePickMusic}
+          onGenerateAudioAsset={handleGenerateAudioAsset}
         />
       )}
 
       <ConfirmModal
         isOpen={pendingDeleteProjectId !== null}
         onClose={() => setPendingDeleteProjectId(null)}
-        onConfirm={() => handleDeleteProjectConfirmed()}
+        onConfirm={() => {
+          const id = pendingDeleteProjectId;
+          setPendingDeleteProjectId(null);
+          if (id) void deleteProject(id);
+        }}
         title={t('audiobooks.deleteProjectTitle', { defaultValue: 'Delete audiobook project?' })}
         description={t('audiobooks.deleteProjectDesc', {
           defaultValue:

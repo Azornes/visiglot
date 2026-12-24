@@ -510,6 +510,7 @@ export interface WhisperVerifyRequest {
     | 'whisper'
     | 'qwen3-asr'
     | 'crisperwhisper'
+    | 'moss-transcribe-diarize'
     | 'cohere-transcribe'
     | 'parakeet'
     | 'canary'
@@ -1642,6 +1643,34 @@ export interface AudiobookChapter {
   segments: AudiobookSegment[];
 }
 
+export interface AudiobookExportPrefs {
+  format: AudiobookExportFormat;
+  bitrateKbps?: number;
+  sampleRate?: number;
+  mono: boolean;
+  normalizeLoudness: boolean;
+  targetLufs: number;
+  includeChapters: boolean;
+  includeCover: boolean;
+  backgroundMusicPath?: string | null;
+  musicVolume: number;
+  musicDuckPct: number;
+  sfxCues: AudiobookSfxCue[];
+}
+
+export interface AudiobookGenerateAssetRequest {
+  projectId: string;
+  kind: 'sfx' | 'music';
+  prompt: string;
+  durationSeconds: number;
+}
+
+export interface AudiobookGenerateAssetResult {
+  path: string;
+  durationSeconds: number;
+  modelId: string;
+}
+
 export interface AudiobookProject {
   schemaVersion: number;
   id: string;
@@ -1658,6 +1687,7 @@ export interface AudiobookProject {
   trimAudioSilence: boolean;
   remoteConcurrency?: number;
   defaultVoiceProfileId?: string | null;
+  exportPrefs?: AudiobookExportPrefs | null;
   chapters: AudiobookChapter[];
 }
 

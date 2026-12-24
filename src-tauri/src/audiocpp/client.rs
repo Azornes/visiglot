@@ -323,6 +323,84 @@ impl AudioCppClient {
         Ok(format_transcription_with_speakers(data))
     }
 
+    pub async fn generate_audio(
+        &self,
+        model_id: &str,
+        prompt: &str,
+        duration_seconds: f32,
+        num_inference_steps: Option<u32>,
+        guidance_scale: Option<f32>,
+    ) -> Result<Vec<u8>, String> {
+        let url = format!("{}/v1/tasks/run", self.base_url());
+        let dur = if duration_seconds.is_finite() {
+            duration_seconds.clamp(1.0, 30.0)
+        } else {
+            5.0
+        };
+        let mut options = serde_json::Map::new();
+        options.insert("duration_seconds".to_string(), json!(dur));
+        if let Some(steps) = num_inference_steps {
+            options.insert("num_inference_steps".to_string(), json!(steps.clamp(1, 100)));
+        }
+        if let Some(cfg) = guidance_scale {
+            options.insert("guidance_scale".to_string(), json!(cfg.clamp(0.1, 20.0)));
+        }
+
+        let payload = json!({
+            "task": "gen",
+            "model": model_id,
+            "text": prompt,
+            "duration_seconds": dur,
+            "response_format": "wav",
+            "options": options
+        });
+
+        let resp = self
+            .client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to send audio generation request: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp
+                .text()
+                .await
+                .unwrap_or_else(|_| "Unknown error".to_string());
+            return Err(format!("audio.cpp generation failed ({status}): {body}"));
+        }
+
+        let content_type = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed to read generated audio response: {e}"))?;
+
+        if content_type.contains("application/json") || bytes.starts_with(b"{") {
+            let parsed: serde_json::Value = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("Invalid JSON response from audio.cpp generation: {e}"))?;
+            let b64 = parsed
+                .get("audio_base64")
+                .or_else(|| parsed.get("audio"))
+                .or_else(|| parsed.get("data"))
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "audio.cpp generation JSON response missing audio bytes".to_string())?;
+            use base64::{engine::general_purpose, Engine as _};
+            return general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| format!("Invalid base64 audio from audio.cpp: {e}"));
+        }
+
+        Ok(bytes.to_vec())
+    }
+
     pub async fn align(
         &self,
         audio_path: &Path,
@@ -618,5 +696,26 @@ mod tests {
             super::format_transcription_with_speakers(plain),
             "No speakers"
         );
+    }
+
+    #[tokio::test]
+    async fn generate_audio_posts_gen_task_and_decodes_json_or_wav() {
+        let (port, rx, handle) = spawn_mock_audio_server(
+            "200 OK",
+            r#"{"audio_base64":"UklGRg=="}"#,
+        )
+        .await;
+        let client = super::AudioCppClient::new(port);
+        let bytes = client
+            .generate_audio("stable-audio-3-small-sfx", "door creaking", 4.0, Some(8), Some(1.0))
+            .await
+            .expect("generate audio ok");
+        let req = rx.await.expect("captured request");
+        handle.await.expect("server join");
+        assert!(req.starts_with("POST /v1/tasks/run "));
+        assert!(req.contains("\"task\":\"gen\""));
+        assert!(req.contains("\"model\":\"stable-audio-3-small-sfx\""));
+        assert!(req.contains("\"text\":\"door creaking\""));
+        assert_eq!(bytes, b"RIFF");
     }
 }

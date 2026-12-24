@@ -362,6 +362,7 @@ mod tests {
             trim_audio_silence: false,
             remote_concurrency: 1,
             default_voice_profile_id: None,
+            export_prefs: None,
             chapters: vec![AudiobookChapter {
                 id: "ch-1".to_string(),
                 title: "Chapter 1".to_string(),
