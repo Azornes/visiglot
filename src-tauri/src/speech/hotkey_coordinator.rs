@@ -515,6 +515,57 @@ impl DictationHotkeyManager {
     }
 }
 
+/// Captures a single global hotkey (including modifier-only chords like Right Alt / Ctrl / Super)
+/// via `handy_keys::KeyboardListener` within `timeout_ms`, returning canonical Visiglot syntax.
+pub fn capture_hotkey_with_handy_keys(timeout_ms: u64) -> Result<Option<String>, String> {
+    let listener = handy_keys::KeyboardListener::new()
+        .map_err(|e| format!("KeyboardListener unavailable: {e}"))?;
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(1000, 15_000));
+    let mut pressed_hotkey: Option<String> = None;
+
+    while Instant::now() < deadline {
+        if let Some(ev) = listener.try_recv() {
+            if ev.is_key_down {
+                if let Ok(hk) = ev.as_hotkey() {
+                    pressed_hotkey = Some(hk.to_string());
+                }
+            } else if pressed_hotkey.is_some() {
+                break;
+            }
+        }
+        thread::sleep(Duration::from_millis(12));
+    }
+
+    Ok(pressed_hotkey.map(|raw| handy_keys_to_canonical(&raw)))
+}
+
+/// Converts `handy-keys` notation (e.g. `ctrl+alt+d`) into Visiglot canonical syntax (`Control+Alt+D`).
+pub fn handy_keys_to_canonical(raw: &str) -> String {
+    raw.split('+')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => "Control".to_string(),
+            "alt" | "option" => "Alt".to_string(),
+            "shift" => "Shift".to_string(),
+            "super" | "meta" | "win" | "cmd" | "command" => "Super".to_string(),
+            "up" => "ArrowUp".to_string(),
+            "down" => "ArrowDown".to_string(),
+            "left" => "ArrowLeft".to_string(),
+            "right" => "ArrowRight".to_string(),
+            other if other.len() == 1 => other.to_ascii_uppercase(),
+            other => {
+                let mut chars = other.chars();
+                match chars.next() {
+                    Some(c) => format!("{}{}", c.to_uppercase(), chars.as_str()),
+                    None => String::new(),
+                }
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -524,6 +575,8 @@ mod tests {
         assert_eq!(shortcut_to_handy_keys("Control+Alt+D"), "ctrl+alt+d");
         assert_eq!(shortcut_to_handy_keys("Super+Shift+Space"), "super+shift+space");
         assert_eq!(shortcut_to_handy_keys("Alt+Q"), "alt+q");
+        assert_eq!(handy_keys_to_canonical("ctrl+alt+d"), "Control+Alt+D");
+        assert_eq!(handy_keys_to_canonical("super+shift+space"), "Super+Shift+Space");
         assert!("ctrl+alt+d".parse::<Hotkey>().is_ok());
         assert!("super+shift+space".parse::<Hotkey>().is_ok());
     }

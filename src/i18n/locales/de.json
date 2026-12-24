@@ -209,7 +209,11 @@
       "deleteFailed": "Löschen fehlgeschlagen: {{error}}",
       "clearedToast": "Verlauf der Sprachaufnahmen gelöscht.",
       "clearConfirmTitle": "Alle gespeicherten Aufnahmen löschen?",
-      "clearConfirmMessage": "Dies entfernt alle gespeicherten WAV-Clips und Transkripte dauerhaft von der Festplatte."
+      "clearConfirmMessage": "Dies entfernt alle gespeicherten WAV-Clips und Transkripte dauerhaft von der Festplatte.",
+      "transcribeFileBtn": "Datei transkribieren",
+      "transcribeFileTooltip": "Audiodatei von der Festplatte für die Hintergrund-Transkription einreihen",
+      "jobQueuedToast": "Audiodatei in die Transkriptions-Warteschlange eingereiht.",
+      "jobQueued": "In Warteschlange"
     },
     "title": "Bildschirm-OCR & Sofortübersetzung",
     "captureFullScreen": "Vollbild erfassen",
@@ -2037,6 +2041,9 @@
     "speechLocalAsrDeviceIndexDesc": "Konkrete Vulkan-GPU oder CPU von transcribe.dll für lokale GGUF-Modelle wählen",
     "speechLocalAsrDeviceIndexAuto": "Automatisch (Beste Vulkan-GPU / CPU)",
     "speechGgufMetaLabel": "GGUF-Header: {{arch}}",
+    "speechGgufMaybeIncompatible": "Ungeprüfte Architektur",
+    "aboutSetupWizardBtn": "Einrichtungsassistent starten",
+    "aboutWhatsNewBtn": "Neuigkeiten",
     "speechLlmPostProcessLabel": "LLM-Nachbearbeitung",
     "speechLlmPostProcessDesc": "Optional Zeichensetzung, Großschreibung und Formatierung nach STT per LLM bereinigen",
     "speechLlmPostProcessPromptLabel": "LLM-Nachbearbeitungsanweisungen",
@@ -4845,5 +4852,36 @@
     "deleteProjectTitle": "Hörbuch-Projekt löschen?",
     "deleteProjectDesc": "Dies entfernt das Projekt und die gespeicherten Audioclips aus der Bibliothek.",
     "delete": "Löschen"
+  },
+  "onboarding": {
+    "title": "Einrichtungsassistent für Sprache & Modelle",
+    "subtitle": "Konfiguriere deine gesprochenen Sprachen, den Diktiermodus und eine empfohlene lokale ASR-Engine in drei Schritten.",
+    "stepLanguagesTitle": "Bevorzugte gesprochene Sprachen",
+    "stepLanguagesDesc": "Wähle deine häufigsten Diktiersprachen, um die Auto-ID-Erkennung einzugrenzen und passende Modelle zu bewerten.",
+    "stepDictationTitle": "Diktierverhalten",
+    "stepDictationDesc": "Lege fest, wie der Diktier-Hotkey arbeitet und ob nach dem Einfügen ein Leerzeichen angehängt wird.",
+    "triggerModeLabel": "Auslösemodus für Diktate",
+    "triggerHoldOrToggle": "Auto (Halten oder Umschalten)",
+    "triggerPushToTalk": "Push-to-Talk (Halten)",
+    "triggerToggle": "Umschalten (Start / Stopp)",
+    "triggerVad": "Sprachaktivierung (VAD)",
+    "stepModelsTitle": "Empfohlene lokale Modelle",
+    "stepModelsDesc": "Wähle ein top-bewertetes Modell für deine Sprachen oder schließe ab, um die aktuelle Engine zu behalten.",
+    "noModelMatch": "Kein geprüftes lokales Modell entspricht dem aktuellen Filter.",
+    "back": "Zurück",
+    "next": "Weiter",
+    "finish": "Einrichtung abschließen"
+  },
+  "whatsNew": {
+    "title": "Neu in Visiglot {{version}}",
+    "subtitle": "Aktuelle Verbesserungen für Spracherkennung, Laufzeit und Zuverlässigkeit.",
+    "closeBtn": "Verstanden",
+    "itemTranscribe06": "Unterstützung für die lokale Laufzeit transcribe.cpp 0.6.0 mit isolierter Vulkan-/CPU-GPU-Prüfung und GGUF-Architekturcheck aktualisiert.",
+    "itemGrades": "ASR-Modellkatalog um A–F-Qualitätsnoten, Geschwindigkeitsbalken, Empfehlungen (Beste Qualität / Am schnellsten) und reaktive Spracheinstellungen erweitert.",
+    "itemJobQueue": "Hintergrund-Warteschlange für Transkriptionen mit Dateiauswahl, Drag-and-Drop, Fortschrittsbalken, Abbruch und automatischen Wiederholungen hinzugefügt.",
+    "itemOverlayNotices": "Statushinweise im schwebenden Diktat-Overlay, kalibrierte FFT-Visualisierungskurve sowie portablen Modus und CLI-Optionen hinzugefügt.",
+    "itemPasteOptions": "Abschließendes Leerzeichen, Einfügeverzögerungen, Auto-Absenden, VAD-Chunking für lange Aufnahmen, externes Einfügeskript und Tray-Diffing hinzugefügt.",
+    "itemPortableCli": "Automatischen hf-mirror-Fallback bei Download-Fehlern, RateMeter-ETA-Glättung und Bereinigung alter Teil-Downloads hinzugefügt.",
+    "itemSqliteHistory": "Sprachaufnahmeverlauf auf SQLite (WAL-Modus) mit automatischer Migration aus history.json und handy-keys-Hotkey-Aufnahme umgestellt."
   }
 }

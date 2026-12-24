@@ -11,18 +11,27 @@ import {
   Search,
   Square,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { formatDate, useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
 import {
   ConfirmModal,
   EmptyState,
   Modal,
+  ProgressBar,
   SearchableSelect,
   useClipboard,
 } from '../../shared-ui';
 import { buildSpeechSelectGroups } from '../../utils/engineCategories';
-import type { AppSettings, NativePluginInfo, SpeechRecordingEntry } from '../../types';
+import type {
+  AppSettings,
+  NativePluginInfo,
+  SpeechRecordingEntry,
+  SpeechTranscriptionJob,
+} from '../../types';
 
 export interface SpeechRecordingsModalProps {
   open: boolean;
@@ -58,6 +67,8 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   const [audioDataUrls, setAudioDataUrls] = useState<Record<string, string>>({});
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
   const [retranscribingId, setRetranscribingId] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<SpeechTranscriptionJob[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [selectedProviderOverride, setSelectedProviderOverride] = useState<string | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
@@ -97,8 +108,54 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
           );
         }
       });
+
+    api
+      .listSpeechJobs()
+      .then((list) => {
+        if (!cancelled) setJobs(list);
+      })
+      .catch(() => {});
+
+    let unlisten: (() => void) | null = null;
+    api
+      .onSpeechTranscriptionJob((job) => {
+        if (cancelled) return;
+        setJobs((prev) => {
+          const exists = prev.some((j) => j.job_id === job.job_id);
+          return exists ? prev.map((j) => (j.job_id === job.job_id ? job : j)) : [job, ...prev];
+        });
+        if (job.status.state === 'finished') {
+          if (job.recording_id) {
+            setRetranscribingId((cur) => (cur === job.recording_id ? null : cur));
+          }
+          void api
+            .listSpeechRecordings()
+            .then((list) => {
+              if (!cancelled) setEntries(list);
+            })
+            .catch(() => {});
+          onShowToast?.(t('ocr.recordingsModal.retranscribeSuccess'), 'success');
+        } else if (job.status.state === 'failed') {
+          if (job.recording_id) {
+            setRetranscribingId((cur) => (cur === job.recording_id ? null : cur));
+          }
+          onShowToast?.(
+            t('ocr.recordingsModal.retranscribeFailed', { error: job.status.error }),
+            'error'
+          );
+        } else if (job.status.state === 'cancelled' && job.recording_id) {
+          setRetranscribingId((cur) => (cur === job.recording_id ? null : cur));
+        }
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
+      if (unlisten) unlisten();
     };
   }, [open, onShowToast, t]);
 
@@ -159,21 +216,85 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   const handleRetranscribe = async (entry: SpeechRecordingEntry) => {
     setRetranscribingId(entry.id);
     try {
-      const updated = await api.retranscribeSpeechRecording(entry.id, {
-        providerOverride: effectiveProvider || undefined,
-        langOverride: settings.speech?.language || entry.language || 'auto',
-      });
-      setEntries((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
-      onShowToast?.(t('ocr.recordingsModal.retranscribeSuccess'), 'success');
+      const job = await api.enqueueSpeechRetranscribeJob(
+        entry.id,
+        settings.speech?.language || entry.language || 'auto',
+        effectiveProvider || undefined
+      );
+      setJobs((prev) => [job, ...prev.filter((j) => j.job_id !== job.job_id)]);
+    } catch {
+      // Fallback for non-Tauri browser preview environments
+      try {
+        const updated = await api.retranscribeSpeechRecording(entry.id, {
+          providerOverride: effectiveProvider || undefined,
+          langOverride: settings.speech?.language || entry.language || 'auto',
+        });
+        setEntries((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+        onShowToast?.(t('ocr.recordingsModal.retranscribeSuccess'), 'success');
+      } catch (err) {
+        onShowToast?.(
+          t('ocr.recordingsModal.retranscribeFailed', { error: String(err) }),
+          'error'
+        );
+      } finally {
+        setRetranscribingId(null);
+      }
+    }
+  };
+
+  const handleTranscribeFilePath = async (filePath: string) => {
+    const trimmed = filePath.trim();
+    if (!trimmed) return;
+    try {
+      const job = await api.enqueueSpeechFileJob(
+        trimmed,
+        settings.speech?.language || 'auto',
+        effectiveProvider || undefined
+      );
+      setJobs((prev) => [job, ...prev.filter((j) => j.job_id !== job.job_id)]);
+      onShowToast?.(t('ocr.recordingsModal.jobQueuedToast'), 'info');
     } catch (err) {
       onShowToast?.(
         t('ocr.recordingsModal.retranscribeFailed', { error: String(err) }),
         'error'
       );
-    } finally {
-      setRetranscribingId(null);
     }
   };
+
+  const handlePickAudioFile = async () => {
+    try {
+      const selected = await openFileDialog({
+        multiple: false,
+        filters: [
+          {
+            name: 'Audio',
+            extensions: ['wav', 'mp3', 'm4a', 'flac', 'ogg', 'opus', 'webm', 'aac'],
+          },
+        ],
+      });
+      if (typeof selected === 'string') {
+        await handleTranscribeFilePath(selected);
+      }
+    } catch (err) {
+      onShowToast?.(
+        t('ocr.recordingsModal.retranscribeFailed', { error: String(err) }),
+        'error'
+      );
+    }
+  };
+
+  const handleCancelJob = async (jobId: string) => {
+    try {
+      await api.cancelSpeechJob(jobId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const activeJobs = useMemo(
+    () => jobs.filter((j) => j.status.state === 'queued' || j.status.state === 'running'),
+    [jobs]
+  );
 
   const handlePaste = async (entry: SpeechRecordingEntry) => {
     try {
@@ -226,7 +347,24 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
         icon={<History size={16} className="text-[var(--accent)]" />}
         maxWidth="48rem"
       >
-        <div className="flex flex-col gap-3">
+        <div
+          className={`flex flex-col gap-3 rounded-lg transition-colors ${
+            isDragOver ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--panel)]' : ''
+          }`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isDragOver) setIsDragOver(true);
+          }}
+          onDragLeave={() => setIsDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragOver(false);
+            const first = e.dataTransfer.files?.[0] as (File & { path?: string }) | undefined;
+            if (first?.path) {
+              void handleTranscribeFilePath(first.path);
+            }
+          }}
+        >
           {/* Top toolbar */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]">
@@ -258,6 +396,16 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
 
             <button
               type="button"
+              onClick={() => void handlePickAudioFile()}
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[11.5px] text-[var(--fg)] flex items-center gap-1 cursor-pointer"
+              title={t('ocr.recordingsModal.transcribeFileTooltip')}
+            >
+              <Upload size={12} className="text-[var(--accent)]" />
+              <span>{t('ocr.recordingsModal.transcribeFileBtn')}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void loadRecordings()}
               className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[11.5px] text-[var(--fg)] flex items-center gap-1 cursor-pointer"
               title={t('common.refresh')}
@@ -277,6 +425,36 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
               </button>
             )}
           </div>
+
+          {activeJobs.length > 0 && (
+            <div className="flex flex-col gap-1.5 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)]">
+              {activeJobs.map((job) => {
+                const percent = job.status.state === 'running' ? job.status.percent : 0;
+                return (
+                  <div key={job.job_id} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate font-medium text-[var(--fg-heading)]">
+                        {job.label} ·{' '}
+                        {job.status.state === 'queued'
+                          ? t('ocr.recordingsModal.jobQueued')
+                          : `${percent}%`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCancelJob(job.job_id)}
+                        className="p-0.5 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] cursor-pointer"
+                        title={t('common.cancel')}
+                        aria-label={t('common.cancel')}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                    <ProgressBar percent={percent} variant="bar" />
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* List */}
           {loading && entries.length === 0 ? (

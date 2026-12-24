@@ -883,6 +883,18 @@ pub fn list_speech_jobs(
     jobs.list()
 }
 
+#[tauri::command]
+pub async fn capture_hotkey_with_handy_keys(
+    timeout_ms: Option<u64>,
+) -> Result<Option<String>, String> {
+    let ms = timeout_ms.unwrap_or(5000);
+    tokio::task::spawn_blocking(move || {
+        crate::speech::hotkey_coordinator::capture_hotkey_with_handy_keys(ms)
+    })
+    .await
+    .map_err(|e| format!("Błąd wątku przechwytywania skrótu: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::{read_audio_cue_data_url, SettingsRestoreGuard};

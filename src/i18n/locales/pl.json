@@ -209,7 +209,11 @@
       "deleteFailed": "Błąd usuwania: {{error}}",
       "clearedToast": "Wyczyszczono historię nagrań mowy.",
       "clearConfirmTitle": "Wyczyścić wszystkie zapisane nagrania?",
-      "clearConfirmMessage": "Spowoduje to trwałe usunięcie wszystkich zapisanych klipów WAV i transkrypcji z dysku."
+      "clearConfirmMessage": "Spowoduje to trwałe usunięcie wszystkich zapisanych klipów WAV i transkrypcji z dysku.",
+      "transcribeFileBtn": "Transkrybuj plik",
+      "transcribeFileTooltip": "Dodaj plik audio z dysku do kolejki transkrypcji w tle",
+      "jobQueuedToast": "Dodano plik audio do kolejki transkrypcji.",
+      "jobQueued": "W kolejce"
     },
     "title": "Rozpoznawanie tekstu OCR i tłumaczenie",
     "captureFullScreen": "Przechwyć cały ekran",
@@ -2037,6 +2041,9 @@
     "speechLocalAsrDeviceIndexDesc": "Wybierz konkretne GPU Vulkan lub CPU wykryte przez transcribe.dll dla lokalnych modeli GGUF",
     "speechLocalAsrDeviceIndexAuto": "Automatycznie (Najlepsze GPU Vulkan / CPU)",
     "speechGgufMetaLabel": "Nagłówek GGUF: {{arch}}",
+    "speechGgufMaybeIncompatible": "Niezweryfikowana architektura",
+    "aboutSetupWizardBtn": "Uruchom kreator konfiguracji",
+    "aboutWhatsNewBtn": "Co nowego",
     "speechLlmPostProcessLabel": "Post-processing LLM po transkrypcji",
     "speechLlmPostProcessDesc": "Opcjonalnie poprawia interpunkcję, wielkość liter i formatowanie przez skonfigurowane LLM",
     "speechLlmPostProcessPromptLabel": "Instrukcje dla LLM po transkrypcji",
@@ -4845,5 +4852,36 @@
     "deleteProjectTitle": "Usunąć projekt audiobooka?",
     "deleteProjectDesc": "Spowoduje to usunięcie projektu i zapisanych klipów audio z biblioteki.",
     "delete": "Usuń"
+  },
+  "onboarding": {
+    "title": "Kreator konfiguracji mowy i modeli",
+    "subtitle": "Ustaw preferowane języki, tryb dyktowania i polecany lokalny silnik ASR w trzech krótkich krokach.",
+    "stepLanguagesTitle": "Preferowane języki mowy",
+    "stepLanguagesDesc": "Wybierz języki, w których najczęściej dyktujesz, aby zawęzić wykrywanie Auto-ID i dopasować ranking modeli.",
+    "stepDictationTitle": "Zachowanie dyktowania",
+    "stepDictationDesc": "Wybierz sposób działania skrótu dyktowania oraz czy dopisywać spację po wklejonym tekście.",
+    "triggerModeLabel": "Tryb uruchamiania dyktowania",
+    "triggerHoldOrToggle": "Auto (Przytrzymaj lub przełącz)",
+    "triggerPushToTalk": "Naciśnij i mów (Przytrzymaj)",
+    "triggerToggle": "Przełącz (Start / Stop)",
+    "triggerVad": "Aktywacja głosem (VAD)",
+    "stepModelsTitle": "Polecane modele lokalne",
+    "stepModelsDesc": "Wybierz najwyżej oceniany model dla wybranych języków lub zakończ, aby zachować obecny silnik.",
+    "noModelMatch": "Żaden lokalny model z benchmarków nie pasuje do obecnego filtra.",
+    "back": "Wstecz",
+    "next": "Dalej",
+    "finish": "Zakończ konfigurację"
+  },
+  "whatsNew": {
+    "title": "Co nowego w Visiglot {{version}}",
+    "subtitle": "Najnowsze ulepszenia rozpoznawania mowy, środowiska uruchomieniowego i niezawodności.",
+    "closeBtn": "Rozumiem",
+    "itemTranscribe06": "Zaktualizowano obsługę lokalnego środowiska transcribe.cpp 0.6.0 wraz z izolowanym badaniem GPU Vulkan/CPU oraz sprawdzaniem zgodności architektury GGUF.",
+    "itemGrades": "Rozszerzono katalog modeli ASR o oceny jakości A–F, wskaźniki szybkości, wyróżnienia Najwyższa jakość / Najszybszy oraz reaktywne preferencje języków.",
+    "itemJobQueue": "Dodano kolejkę zadań transkrypcji w tle z wyborem pliku audio, przeciągnij i upuść, paskiem postępu, anulowaniem i ponawianiem fragmentów.",
+    "itemOverlayNotices": "Dodano powiadomienia statusu w pływającym overlayu dyktowania, skalibrowaną krzywą widma FFT oraz tryb przenośny i opcje CLI.",
+    "itemPasteOptions": "Dodano spację końcową, opóźnienia wklejania, klawisz zatwierdzenia, dzielenie długich nagrań VAD, zewnętrzny skrypt wklejania i diffowanie menu tray.",
+    "itemPortableCli": "Dodano automatyczny fallback na hf-mirror przy błędach pobierania, wygładzanie prędkości/ETA przez RateMeter oraz czyszczenie niekompletnych plików.",
+    "itemSqliteHistory": "Przeniesiono historię nagrań mowy do SQLite (tryb WAL) z automatyczną migracją z history.json oraz przechwytywaniem skrótów przez handy-keys."
   }
 }

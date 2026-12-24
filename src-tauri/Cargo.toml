@@ -41,8 +41,9 @@ abi_stable = "0.11.3"
 ocr_translator_sdk = { path = "../ocr_translator_sdk" }
 window-vibrancy = "0.8.1"
 handy-recorder = "0.1.2"
-handy-keys = "0.3.5"
-earshot = "1.2.2"
+handy-keys = "0.3.6"
+earshot = "2.0.0"
+rusqlite = { version = "0.37", features = ["bundled"] }
 hound = "3.5.1"
 rubato = "5"
 rustfft = "6.4.0"
