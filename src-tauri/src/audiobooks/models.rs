@@ -135,6 +135,10 @@ pub struct AudiobookChapter {
     pub segments: Vec<AudiobookSegment>,
 }
 
+fn default_one_u32() -> u32 {
+    1
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudiobookProject {
@@ -161,6 +165,8 @@ pub struct AudiobookProject {
     pub clean_text_for_speech: bool,
     #[serde(default)]
     pub trim_audio_silence: bool,
+    #[serde(default = "default_one_u32")]
+    pub remote_concurrency: u32,
     #[serde(default)]
     pub default_voice_profile_id: Option<String>,
     #[serde(default)]
@@ -265,6 +271,20 @@ pub struct AudiobookExportRequest {
     pub include_chapters: bool,
     #[serde(default = "default_true")]
     pub include_cover: bool,
+    #[serde(default)]
+    pub background_music_path: Option<String>,
+    #[serde(default = "default_music_volume")]
+    pub music_volume: f32,
+    #[serde(default = "default_music_duck_pct")]
+    pub music_duck_pct: f32,
+}
+
+fn default_music_volume() -> f32 {
+    0.18
+}
+
+fn default_music_duck_pct() -> f32 {
+    60.0
 }
 
 fn default_target_lufs() -> f32 {

@@ -975,6 +975,20 @@ export const api = {
     return await invoke<AudiobookCacheCleanupResult>('cleanup_audiobook_cache', { project });
   },
 
+  async previewAudiobookSpeechText(params: {
+    text: string;
+    cleanTextForSpeech: boolean;
+    normalizePolishText: boolean;
+    language?: string | null;
+  }): Promise<string> {
+    return await invoke<string>('preview_audiobook_speech_text', {
+      text: params.text,
+      cleanTextForSpeech: params.cleanTextForSpeech,
+      normalizePolishText: params.normalizePolishText,
+      language: params.language ?? null,
+    });
+  },
+
   async onAudiobookGenerationPhase(
     callback: (event: AudiobookGenerationPhaseEvent) => void
   ): Promise<UnlistenFn> {

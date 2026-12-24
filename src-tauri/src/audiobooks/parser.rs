@@ -218,6 +218,7 @@ fn build_project_from_parsed(
         normalize_polish_text: true,
         clean_text_for_speech: true,
         trim_audio_silence: false,
+        remote_concurrency: 1,
         default_voice_profile_id: None,
         chapters,
     }
@@ -269,9 +270,13 @@ pub(crate) fn import_audiobook_file(
             let file = File::open(path).map_err(|e| format!("Cannot open DOCX file: {e}"))?;
             parse_docx_reader(file, fallback_title)?
         }
+        "pdf" => {
+            let text = extract_pdf_text_via_cli(path)?;
+            parse_plain_text_document(&text, fallback_title, false, "pdf")
+        }
         other => {
             return Err(format!(
-                "Unsupported audiobook source format '.{other}'. Supported: TXT, MD, EPUB, DOCX."
+                "Unsupported audiobook source format '.{other}'. Supported: TXT, MD, EPUB, DOCX, PDF."
             ));
         }
     };
@@ -1160,6 +1165,30 @@ fn parse_docx_reader<R: Read + Seek>(
     }
 
     Ok(metadata.into_parsed(chapters, None, "docx".to_string()))
+}
+
+fn extract_pdf_text_via_cli(path: &Path) -> Result<String, String> {
+    let output = crate::runtime_utils::background_command("pdftotext")
+        .arg("-layout")
+        .arg("-enc")
+        .arg("UTF-8")
+        .arg(path)
+        .arg("-")
+        .output()
+        .map_err(|_| {
+            "PDF import requires 'pdftotext' (Poppler) installed and on PATH. You can also convert PDF to EPUB/TXT or paste text.".to_string()
+        })?;
+    if !output.status.success() {
+        return Err(format!(
+            "pdftotext failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    if text.trim().is_empty() {
+        return Err("PDF contains no extractable text (it may be a scanned image PDF).".to_string());
+    }
+    Ok(text)
 }
 
 #[cfg(test)]

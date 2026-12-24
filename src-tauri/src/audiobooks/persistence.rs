@@ -360,6 +360,7 @@ mod tests {
             normalize_polish_text: true,
             clean_text_for_speech: true,
             trim_audio_silence: false,
+            remote_concurrency: 1,
             default_voice_profile_id: None,
             chapters: vec![AudiobookChapter {
                 id: "ch-1".to_string(),

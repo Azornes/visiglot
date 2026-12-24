@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ImagePlus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Brush, ImagePlus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { Modal, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
-import type { AudiobookProject, VoiceProfile } from '../../types';
+import { formatFileSize } from '../../services/audiobookHelpers';
+import type {
+  AudiobookCacheCleanupResult,
+  AudiobookProject,
+  VoiceProfile,
+} from '../../types';
 
 export interface AudiobookMetadataModalProps {
   isOpen: boolean;
@@ -14,6 +19,7 @@ export interface AudiobookMetadataModalProps {
   onUpdateMetadata: (patch: Partial<AudiobookProject['metadata']>) => void;
   onPickCover: () => void;
   onRemoveCover: () => void;
+  onCleanupCache?: () => Promise<AudiobookCacheCleanupResult | null>;
 }
 
 export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
@@ -25,9 +31,12 @@ export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
   onUpdateMetadata,
   onPickCover,
   onRemoveCover,
+  onCleanupCache,
 }) => {
   const { t } = useTranslation();
   const [loadedCover, setLoadedCover] = useState<{ path: string; url: string } | null>(null);
+  const [isCleaningCache, setIsCleaningCache] = useState(false);
+  const [cleanupSummary, setCleanupSummary] = useState<AudiobookCacheCleanupResult | null>(null);
   const coverPath = project.metadata.coverPath || '';
 
   useEffect(() => {
@@ -253,7 +262,62 @@ export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
                 onChange={(checked) => onUpdateProject({ trimAudioSilence: checked })}
               />
             </label>
+            <label className="flex items-center justify-between gap-3">
+              <span>
+                {t('audiobooks.remoteConcurrency', {
+                  defaultValue: 'Cloud TTS parallel requests (1–4)',
+                })}
+              </span>
+              <select
+                value={project.remoteConcurrency ?? 1}
+                onChange={(e) =>
+                  onUpdateProject({
+                    remoteConcurrency: Math.max(1, Math.min(4, Number(e.target.value) || 1)),
+                  })
+                }
+                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[11.5px]"
+              >
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n} value={n}>
+                    {n}x
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+
+          {onCleanupCache && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+              <div className="text-[11px] text-[var(--fg-dim)]">
+                {cleanupSummary
+                  ? t('audiobooks.cacheCleanupResult', {
+                      deleted: cleanupSummary.deletedCount,
+                      freed: formatFileSize(cleanupSummary.freedBytes),
+                      defaultValue: 'Removed {{deleted}} unused files ({{freed}} freed).',
+                    })
+                  : t('audiobooks.cacheCleanupHint', {
+                      defaultValue: 'Remove unused cached clips not referenced by segments or takes.',
+                    })}
+              </div>
+              <button
+                type="button"
+                disabled={isCleaningCache}
+                data-testid="audiobook-cleanup-cache-btn"
+                onClick={() => {
+                  setIsCleaningCache(true);
+                  void onCleanupCache()
+                    .then((res) => {
+                      if (res) setCleanupSummary(res);
+                    })
+                    .finally(() => setIsCleaningCache(false));
+                }}
+                className="h-7 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] font-medium flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+              >
+                <Brush size={12} />
+                <span>{t('audiobooks.cleanupCache', { defaultValue: 'Clean unused cache' })}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end pt-1">

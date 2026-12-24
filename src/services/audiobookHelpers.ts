@@ -41,8 +41,8 @@ export interface ResolvedAudiobookVoice {
   profileName?: string | null;
 }
 
-export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav'] as const;
-export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx'] as const;
+export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4'] as const;
+export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'pdf'] as const;
 export const AUDIOBOOK_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 
 const AVG_CHARS_PER_SECOND = 14.5;
@@ -470,32 +470,104 @@ export function buildAudiobookSpeakerSettings(
   };
 }
 
-export function validateAudiobookGeneration(
+export type AudiobookValidationErrorCode =
+  | 'empty_targets'
+  | 'web_speech_unsupported'
+  | 'missing_gemini_key';
+
+export interface AudiobookValidationIssue {
+  code: AudiobookValidationErrorCode;
+  backend?: string;
+}
+
+export function getAudiobookValidationIssues(
   targets: readonly AudiobookQueueTarget[],
-  settings: AppSettings
-): string[] {
-  const errors: string[] = [];
+  settings: AppSettings,
+  resolvedVoices?: readonly ResolvedAudiobookVoice[]
+): AudiobookValidationIssue[] {
+  const issues: AudiobookValidationIssue[] = [];
   if (targets.length === 0) {
-    errors.push('No segments match the selected generation scope.');
+    issues.push({ code: 'empty_targets' });
+    return issues;
   }
-  const provider = (settings.tts.active_provider || '').trim().toLowerCase();
-  if (!provider || provider === 'web_speech') {
-    errors.push(
-      'Web Speech API cannot generate exportable audiobook files. Switch to a file-producing TTS engine in Settings -> TTS.'
-    );
-  }
-  if (provider.includes('gemini')) {
-    const url = (
-      settings.tts.gemini_api_url || 'https://generativelanguage.googleapis.com'
-    ).toLowerCase();
-    const hasKey = Boolean(
-      (settings.tts.gemini_api_key || '').trim() || (settings.llm?.api_key || '').trim()
-    );
-    if (url.includes('googleapis.com') && !hasKey) {
-      errors.push('Gemini TTS API key is missing. Configure it in Settings -> TTS.');
+
+  const backends =
+    resolvedVoices && resolvedVoices.length > 0
+      ? Array.from(
+          new Set(resolvedVoices.map((v) => (v.backend || '').trim().toLowerCase()))
+        )
+      : [(settings.tts.active_provider || '').trim().toLowerCase()];
+
+  for (const provider of backends) {
+    if (!provider || provider === 'web_speech') {
+      if (!issues.some((i) => i.code === 'web_speech_unsupported')) {
+        issues.push({ code: 'web_speech_unsupported', backend: provider || 'web_speech' });
+      }
+      continue;
+    }
+    if (provider.includes('gemini')) {
+      const url = (
+        settings.tts.gemini_api_url || 'https://generativelanguage.googleapis.com'
+      ).toLowerCase();
+      const hasKey = Boolean(
+        (settings.tts.gemini_api_key || '').trim() || (settings.llm?.api_key || '').trim()
+      );
+      if (
+        url.includes('googleapis.com') &&
+        !hasKey &&
+        !issues.some((i) => i.code === 'missing_gemini_key')
+      ) {
+        issues.push({ code: 'missing_gemini_key', backend: provider });
+      }
     }
   }
-  return errors;
+  return issues;
+}
+
+export function validateAudiobookGeneration(
+  targets: readonly AudiobookQueueTarget[],
+  settings: AppSettings,
+  resolvedVoices?: readonly ResolvedAudiobookVoice[]
+): string[] {
+  return getAudiobookValidationIssues(targets, settings, resolvedVoices).map((issue) => {
+    switch (issue.code) {
+      case 'empty_targets':
+        return 'No segments match the selected generation scope.';
+      case 'web_speech_unsupported':
+        return 'Web Speech API cannot generate exportable audiobook files. Switch to a file-producing TTS engine in Settings -> TTS.';
+      case 'missing_gemini_key':
+        return 'Gemini TTS API key is missing. Configure it in Settings -> TTS.';
+    }
+  });
+}
+
+export function splitChapterAtSegment(
+  chapters: readonly AudiobookChapter[],
+  chapterId: string,
+  segmentId: string,
+  newChapterTitle: string
+): { chapters: AudiobookChapter[]; newChapterId: string | null } {
+  const chIdx = chapters.findIndex((c) => c.id === chapterId);
+  if (chIdx < 0) return { chapters: [...chapters], newChapterId: null };
+  const chapter = chapters[chIdx];
+  const segIdx = chapter.segments.findIndex((s) => s.id === segmentId);
+  if (segIdx <= 0) return { chapters: [...chapters], newChapterId: null };
+
+  const head = reindexSegments(chapter.segments.slice(0, segIdx));
+  const tail = reindexSegments(chapter.segments.slice(segIdx));
+  const newChapterId = makeAudiobookId('ch');
+  const nextChapter: AudiobookChapter = {
+    id: newChapterId,
+    title: newChapterTitle.trim() || `${chapter.title} (2)`,
+    included: chapter.included,
+    pauseAfterMs: chapter.pauseAfterMs,
+    voiceProfileId: chapter.voiceProfileId ?? null,
+    segments: tail,
+  };
+
+  const next = [...chapters];
+  next.splice(chIdx, 1, { ...chapter, segments: head }, nextChapter);
+  return { chapters: next, newChapterId };
 }
 
 export function isRateLimitError(message: string): boolean {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Download, Square } from 'lucide-react';
+import { AlertTriangle, Download, Music, Square, Trash2 } from 'lucide-react';
 import { Modal, ProgressBar, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type {
@@ -29,8 +29,12 @@ export interface AudiobookExportModalProps {
     targetLufs: number;
     includeChapters: boolean;
     includeCover: boolean;
+    backgroundMusicPath?: string | null;
+    musicVolume: number;
+    musicDuckPct: number;
   }) => void;
   onCancelExport: () => void;
+  onPickMusic?: () => Promise<string | null>;
 }
 
 const BITRATE_OPTIONS = [48, 64, 96, 128, 192, 256];
@@ -45,6 +49,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   onClose,
   onStartExport,
   onCancelExport,
+  onPickMusic,
 }) => {
   const { t } = useTranslation();
   const [format, setFormat] = useState<AudiobookExportFormat>('m4b');
@@ -55,8 +60,11 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   const [targetLufs, setTargetLufs] = useState(-16);
   const [includeChapters, setIncludeChapters] = useState(true);
   const [includeCover, setIncludeCover] = useState(true);
+  const [musicPath, setMusicPath] = useState<string | null>(null);
+  const [musicVolume, setMusicVolume] = useState(0.18);
+  const [musicDuckPct, setMusicDuckPct] = useState(60);
 
-  const supportsLossyBitrate = format === 'm4b' || format === 'mp3' || format === 'opus';
+  const supportsLossyBitrate = format === 'm4b' || format === 'mp3' || format === 'opus' || format === 'mp4';
   const supportsCover = format === 'm4b' || format === 'mp3' || format === 'flac';
 
   const handleFormatChange = (next: AudiobookExportFormat) => {
@@ -64,6 +72,9 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     if (next === 'opus') {
       setSampleRate(48000);
       setBitrateKbps(48);
+    } else if (next === 'mp4') {
+      setSampleRate(48000);
+      setBitrateKbps(96);
     } else if (next === 'm4b') {
       setSampleRate(24000);
       setBitrateKbps(64);
@@ -115,7 +126,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
           <span className="text-[11px] font-medium text-[var(--fg-dim)]">
             {t('audiobooks.exportFormat', { defaultValue: 'Format' })}
           </span>
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
             {AUDIOBOOK_EXPORT_FORMATS.map((fmt) => (
               <button
                 key={fmt}
@@ -211,6 +222,81 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               </span>
             </label>
           )}
+          {onPickMusic && (
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[var(--fg)] flex items-center gap-1.5 min-w-0">
+                  <Music size={12} className="text-[var(--accent)] shrink-0" />
+                  <span className="truncate">
+                    {musicPath
+                      ? musicPath.split(/[\\/]/).pop()
+                      : t('audiobooks.backgroundMusicLabel', {
+                          defaultValue: 'Background music / ambience (optional)',
+                        })}
+                  </span>
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => {
+                      void onPickMusic().then((picked) => {
+                        if (picked) setMusicPath(picked);
+                      });
+                    }}
+                    className="h-6 px-2 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[10.5px] cursor-pointer"
+                  >
+                    {t('audiobooks.chooseAudio', { defaultValue: 'Choose...' })}
+                  </button>
+                  {musicPath && (
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => setMusicPath(null)}
+                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center cursor-pointer"
+                      title={t('audiobooks.removeMusic', { defaultValue: 'Remove music track' })}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {musicPath && (
+                <div className="flex flex-col gap-1.5 text-[10.5px] text-[var(--fg-dim)]">
+                  <label className="flex items-center gap-2">
+                    <span className="w-20 shrink-0">{t('audiobooks.musicVolume', { defaultValue: 'Volume' })}</span>
+                    <input
+                      type="range"
+                      min={0.02}
+                      max={0.8}
+                      step={0.02}
+                      value={musicVolume}
+                      onChange={(e) => setMusicVolume(Number(e.target.value))}
+                      className="flex-1 accent-[var(--accent)]"
+                    />
+                    <span className="w-10 text-end tabular-nums text-[var(--fg)]">
+                      {Math.round(musicVolume * 100)}%
+                    </span>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <span className="w-20 shrink-0">{t('audiobooks.musicDucking', { defaultValue: 'Ducking' })}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={95}
+                      step={5}
+                      value={musicDuckPct}
+                      onChange={(e) => setMusicDuckPct(Number(e.target.value))}
+                      className="flex-1 accent-[var(--accent)]"
+                    />
+                    <span className="w-10 text-end tabular-nums text-[var(--fg)]">
+                      {musicDuckPct}%
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Live export progress */}
@@ -256,6 +342,9 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
                     targetLufs,
                     includeChapters,
                     includeCover: includeCover && Boolean(project.metadata.coverPath),
+                    backgroundMusicPath: musicPath,
+                    musicVolume,
+                    musicDuckPct,
                   })
                 }
                 className="h-8 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"

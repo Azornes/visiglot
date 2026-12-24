@@ -11,6 +11,7 @@ import { api } from '../../api/tauri';
 import { useAudioDataUrlPreview } from '../../hooks/useTtsAudioPlayback';
 import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
+import { createBoundedAsyncTaskQueue } from '../../services/dubbingQueue';
 import {
   AUDIOBOOK_COVER_EXTENSIONS,
   AUDIOBOOK_SOURCE_EXTENSIONS,
@@ -19,6 +20,7 @@ import {
   computeAudiobookStats,
   computeRetryDelayMs,
   createEmptySegment,
+  getAudiobookValidationIssues,
   isRateLimitError,
   isSegmentReady,
   makeAudiobookId,
@@ -26,9 +28,9 @@ import {
   moveArrayItem,
   reindexSegments,
   resolveAudiobookVoice,
+  splitChapterAtSegment,
   splitSegmentAtPosition,
   suggestAudiobookExportFilename,
-  validateAudiobookGeneration,
   type AudiobookQueueTarget,
 } from '../../services/audiobookHelpers';
 import type {
@@ -47,6 +49,7 @@ import { AudiobookSegmentList } from './AudiobookSegmentList';
 import { AudiobookImportModal } from './AudiobookImportModal';
 import { AudiobookMetadataModal } from './AudiobookMetadataModal';
 import { AudiobookExportModal } from './AudiobookExportModal';
+import { AudiobookAiModal } from './AudiobookAiModal';
 
 export interface AudiobookViewProps {
   settings: AppSettings;
@@ -73,6 +76,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
 
   const [showImportModal, setShowImportModal] = useState(false);
   const [showMetadataModal, setShowMetadataModal] = useState(false);
+  const [showAiModal, setShowAiModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [pendingDeleteProjectId, setPendingDeleteProjectId] = useState<string | null>(null);
 
@@ -85,12 +89,16 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<AudiobookExportProgressEvent | null>(null);
+  const [isPlayingChapter, setIsPlayingChapter] = useState(false);
+  const [spokenPreviews, setSpokenPreviews] = useState<Record<string, string>>({});
 
   const pauseRef = useRef(false);
   const cancelRef = useRef(false);
   const cooldownUntilRef = useRef(0);
   const projectRef = useRef<AudiobookProject | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const dirtySaveRef = useRef(false);
+  const chapterPlayCancelRef = useRef(false);
 
   const {
     playingKey: playingSegmentId,
@@ -163,33 +171,47 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     };
   }, []);
 
-  // Debounced autosave to library storage whenever project mutates
+  // Debounced autosave with guaranteed flush on unmount & beforeunload
+  const flushSaveNow = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!dirtySaveRef.current || !projectRef.current) return;
+    dirtySaveRef.current = false;
+    const snapshot = projectRef.current;
+    void api
+      .saveAudiobookProject(snapshot)
+      .then((summary) => {
+        setLibrary((prev) => {
+          const others = prev.filter((item) => item.id !== summary.id);
+          return [summary, ...others].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        });
+      })
+      .catch((err) => {
+        logger.error('Audiobooks', 'Autosave failed', String(err));
+      });
+  }, []);
+
   const scheduleSave = useCallback((nextProject: AudiobookProject) => {
+    projectRef.current = nextProject;
+    dirtySaveRef.current = true;
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = window.setTimeout(() => {
-      void api
-        .saveAudiobookProject(nextProject)
-        .then((summary) => {
-          setLibrary((prev) => {
-            const others = prev.filter((item) => item.id !== summary.id);
-            return [summary, ...others].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-          });
-        })
-        .catch((err) => {
-          logger.error('Audiobooks', 'Autosave failed', String(err));
-        });
+      flushSaveNow();
     }, 650);
-  }, []);
+  }, [flushSaveNow]);
 
   useEffect(() => {
+    const onBeforeUnload = () => flushSaveNow();
+    window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      flushSaveNow();
     };
-  }, []);
+  }, [flushSaveNow]);
 
   const commitProject = useCallback(
     (updater: (prev: AudiobookProject) => AudiobookProject) => {
@@ -518,18 +540,49 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     [activeChapter, updateChapter]
   );
 
-  // Generation queue with retry + 429 cooldown
+  // Generation queue with per-target validation, retry + 429 cooldown & optional cloud concurrency
   const runGenerationQueue = useCallback(
     async (targets: AudiobookQueueTarget[], forceRegenerate: boolean) => {
       const current = projectRef.current;
       if (!current) return;
 
-      const errors = validateAudiobookGeneration(targets, settings);
-      if (errors.length > 0) {
+      const resolvedVoices = targets
+        .map((target) => {
+          const ch = current.chapters.find((c) => c.id === target.chapterId);
+          const seg = ch?.segments.find((s) => s.id === target.segmentId);
+          return ch && seg ? resolveAudiobookVoice(current, ch, seg, settings) : null;
+        })
+        .filter((v): v is NonNullable<typeof v> => v !== null);
+
+      const issues = getAudiobookValidationIssues(targets, settings, resolvedVoices);
+      if (issues.length > 0) {
+        const first = issues[0];
+        const msg =
+          first.code === 'empty_targets'
+            ? t('audiobooks.validation.emptyTargets', {
+                defaultValue: 'No segments match the selected generation scope.',
+              })
+            : first.code === 'web_speech_unsupported'
+              ? t('audiobooks.validation.webSpeechUnsupported', {
+                  defaultValue:
+                    'Web Speech API cannot generate exportable audiobook files. Switch to a file-producing TTS engine in Settings -> TTS.',
+                })
+              : t('audiobooks.validation.missingGeminiKey', {
+                  defaultValue: 'Gemini TTS API key is missing. Configure it in Settings -> TTS.',
+                });
         soundEffects.playErrorTone();
-        notify(errors[0], 'error');
+        notify(msg, 'error');
         return;
       }
+
+      const allCloud = resolvedVoices.every((v) => {
+        const b = v.backend.toLowerCase();
+        return b.includes('gemini') || b.includes('openai') || b.includes('custom_http');
+      });
+      const concurrency = allCloud
+        ? Math.max(1, Math.min(4, current.remoteConcurrency ?? 1))
+        : 1;
+      const taskQueue = createBoundedAsyncTaskQueue(concurrency);
 
       pauseRef.current = false;
       cancelRef.current = false;
@@ -539,22 +592,21 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
       setQueueTotal(targets.length);
       setPhaseMessage(null);
 
-      let completed = 0;
-      let failures = 0;
+      const counters = { completed: 0, failures: 0 };
 
-      for (const target of targets) {
+      const processTarget = async (target: AudiobookQueueTarget) => {
         while (pauseRef.current && !cancelRef.current) {
           await new Promise((resolve) => window.setTimeout(resolve, 200));
         }
-        if (cancelRef.current) break;
+        if (cancelRef.current) return;
 
         const latestProject = projectRef.current;
         const ch = latestProject?.chapters.find((c) => c.id === target.chapterId);
         const seg = ch?.segments.find((s) => s.id === target.segmentId);
         if (!latestProject || !ch || !seg) {
-          completed += 1;
-          setQueueCompleted(completed);
-          continue;
+          counters.completed += 1;
+          setQueueCompleted(counters.completed);
+          return;
         }
 
         const resolved = resolveAudiobookVoice(latestProject, ch, seg, settings);
@@ -648,7 +700,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         }
 
         if (!succeeded) {
-          failures += 1;
+          counters.failures += 1;
           commitProject((prev) => ({
             ...prev,
             chapters: prev.chapters.map((c) =>
@@ -670,9 +722,11 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           }));
         }
 
-        completed += 1;
-        setQueueCompleted(completed);
-      }
+        counters.completed += 1;
+        setQueueCompleted(counters.completed);
+      };
+
+      await Promise.all(targets.map((target) => taskQueue.enqueue(() => processTarget(target))));
 
       setActiveGeneratingSegmentId(null);
       setIsGenerating(false);
@@ -681,12 +735,12 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
 
       if (cancelRef.current) {
         notify(t('audiobooks.generationStopped', { defaultValue: 'Generation stopped.' }), 'info');
-      } else if (failures > 0) {
+      } else if (counters.failures > 0) {
         soundEffects.playErrorTone();
         notify(
           t('audiobooks.generationFinishedWithErrors', {
-            done: completed - failures,
-            failed: failures,
+            done: counters.completed - counters.failures,
+            failed: counters.failures,
             defaultValue: 'Finished: {{done}} generated, {{failed}} failed.',
           }),
           'error'
@@ -695,7 +749,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         soundEffects.playSuccessChime();
         notify(
           t('audiobooks.generationFinished', {
-            done: completed,
+            done: counters.completed,
             defaultValue: 'Generated {{done}} audiobook segments!',
           }),
           'success'
@@ -719,6 +773,126 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     }
     void runGenerationQueue(targets, false);
   }, [runGenerationQueue]);
+
+  const handleGenerateFailed = useCallback(() => {
+    const current = projectRef.current;
+    if (!current) return;
+    const targets: AudiobookQueueTarget[] = [];
+    for (const ch of current.chapters) {
+      if (!ch.included) continue;
+      for (const seg of ch.segments) {
+        if ((seg.status === 'failed' || Boolean(seg.error?.trim())) && seg.text.trim().length > 0) {
+          targets.push({ chapterId: ch.id, segmentId: seg.id });
+        }
+      }
+    }
+    void runGenerationQueue(targets, true);
+  }, [runGenerationQueue]);
+
+  const handleReanalyzeSegment = useCallback(
+    async (segmentId: string) => {
+      if (!activeChapter) return;
+      const seg = activeChapter.segments.find((s) => s.id === segmentId);
+      if (!seg?.audioFile) return;
+      try {
+        const updated = await api.reanalyzeAudiobookSegmentAudio(seg);
+        updateChapter(activeChapter.id, (ch) => ({
+          ...ch,
+          segments: ch.segments.map((s) => (s.id === segmentId ? updated : s)),
+        }));
+        notify(
+          t('audiobooks.reanalyzeDone', { defaultValue: 'Audio quality re-analyzed.' }),
+          'success'
+        );
+      } catch (err) {
+        logger.error('Audiobooks', 'Failed to re-analyze segment audio', String(err));
+        notify(String(err), 'error');
+      }
+    },
+    [activeChapter, notify, t, updateChapter]
+  );
+
+  const handleCleanupCache = useCallback(async () => {
+    const current = projectRef.current;
+    if (!current) return null;
+    try {
+      const res = await api.cleanupAudiobookCache(current);
+      notify(
+        t('audiobooks.cacheCleanupToast', {
+          deleted: res.deletedCount,
+          defaultValue: 'Cleaned {{deleted}} unused cached audio file(s).',
+        }),
+        'success'
+      );
+      return res;
+    } catch (err) {
+      logger.error('Audiobooks', 'Failed to clean audiobook cache', String(err));
+      notify(String(err), 'error');
+      return null;
+    }
+  }, [notify, t]);
+
+  const handlePreviewSpokenText = useCallback(
+    async (segmentId: string) => {
+      const current = projectRef.current;
+      const seg = activeChapter?.segments.find((s) => s.id === segmentId);
+      if (!current || !seg) return;
+      try {
+        const preview = await api.previewAudiobookSpeechText({
+          text: seg.spokenTextOverride?.trim() || seg.text,
+          cleanTextForSpeech: current.cleanTextForSpeech,
+          normalizePolishText: current.normalizePolishText,
+          language: current.metadata.language || settings.translation.target_language || 'pl',
+        });
+        setSpokenPreviews((prev) => ({ ...prev, [segmentId]: preview }));
+      } catch (err) {
+        logger.error('Audiobooks', 'Failed to preview speech text', String(err));
+      }
+    },
+    [activeChapter, settings.translation.target_language]
+  );
+
+  const handleStopAllPlayback = useCallback(() => {
+    chapterPlayCancelRef.current = true;
+    setIsPlayingChapter(false);
+    stopPlayback();
+  }, [stopPlayback]);
+
+  const handlePlayChapter = useCallback(async () => {
+    if (!activeChapter) return;
+    const playable = activeChapter.segments.filter((s) => isSegmentReady(s) && s.audioFile);
+    if (playable.length === 0) return;
+
+    chapterPlayCancelRef.current = false;
+    setIsPlayingChapter(true);
+    try {
+      for (const seg of playable) {
+        if (chapterPlayCancelRef.current || !seg.audioFile) break;
+        const ok = await playFromPath(seg.audioFile, seg.id);
+        if (!ok || chapterPlayCancelRef.current) break;
+        const waitMs = Math.max(250, Math.round(((seg.audioDuration || 1) * 1000) + (seg.pauseAfterMs || 0)));
+        const step = 100;
+        for (let elapsed = 0; elapsed < waitMs && !chapterPlayCancelRef.current; elapsed += step) {
+          await new Promise((resolve) => window.setTimeout(resolve, step));
+        }
+      }
+    } finally {
+      setIsPlayingChapter(false);
+    }
+  }, [activeChapter, playFromPath]);
+
+  const handlePickMusic = useCallback(async (): Promise<string | null> => {
+    try {
+      const selected = await open({
+        multiple: false,
+        filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'opus'] }],
+      });
+      return typeof selected === 'string' && selected.trim() ? selected : null;
+    } catch (err) {
+      logger.error('Audiobooks', 'Music picker failed', String(err));
+      return null;
+    }
+  }, []);
 
   const handleGenerateChapter = useCallback(() => {
     if (!activeChapter) return;
@@ -761,6 +935,9 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
       targetLufs: number;
       includeChapters: boolean;
       includeCover: boolean;
+      backgroundMusicPath?: string | null;
+      musicVolume: number;
+      musicDuckPct: number;
     }) => {
       const current = projectRef.current;
       if (!current) return;
@@ -850,9 +1027,11 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         onOpenProjectFile={() => void handleOpenProjectFile()}
         onSaveProjectFile={() => void handleSaveProjectFile()}
         onOpenMetadata={() => setShowMetadataModal(true)}
+        onOpenAiTools={() => setShowAiModal(true)}
         onOpenExport={() => setShowExportModal(true)}
         onOpenTtsSettings={() => onOpenTtsSettings?.()}
         onGenerateMissing={handleGenerateMissing}
+        onGenerateFailed={handleGenerateFailed}
         onGenerateChapter={handleGenerateChapter}
         onGenerateAll={handleGenerateAll}
         onTogglePause={() => {
@@ -901,6 +1080,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             playingSegmentId={playingSegmentId}
             activeGeneratingSegmentId={activeGeneratingSegmentId}
             isGenerating={isGenerating}
+            isPlayingChapter={isPlayingChapter}
             onUpdateSegment={handleUpdateSegment}
             onAddSegment={() => {
               if (!activeChapter) return;
@@ -912,12 +1092,25 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
                 ]),
               }));
             }}
-            onSplitSegment={(segmentId) => {
+            onSplitSegment={(segmentId, splitIndex) => {
               if (!activeChapter) return;
               updateChapter(activeChapter.id, (ch) => ({
                 ...ch,
-                segments: splitSegmentAtPosition(ch.segments, segmentId),
+                segments: splitSegmentAtPosition(ch.segments, segmentId, splitIndex),
               }));
+            }}
+            onSplitChapterHere={(segmentId) => {
+              if (!activeChapter) return;
+              commitProject((prev) => {
+                const { chapters, newChapterId } = splitChapterAtSegment(
+                  prev.chapters,
+                  activeChapter.id,
+                  segmentId,
+                  `${t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })} ${prev.chapters.length + 1}`
+                );
+                if (newChapterId) setActiveChapterId(newChapterId);
+                return { ...prev, chapters };
+              });
             }}
             onMergeWithNext={(segmentId) => {
               if (!activeChapter) return;
@@ -945,9 +1138,17 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
               }));
             }}
             onGenerateSegment={handleGenerateSingleSegment}
-            onPlaySegment={(segmentId, audioPath) => void playFromPath(audioPath, segmentId)}
-            onStopPlayback={stopPlayback}
+            onReanalyzeSegment={(segmentId) => void handleReanalyzeSegment(segmentId)}
+            onPlaySegment={(segmentId, audioPath) => {
+              chapterPlayCancelRef.current = true;
+              setIsPlayingChapter(false);
+              void playFromPath(audioPath, segmentId);
+            }}
+            onPlayChapter={() => void handlePlayChapter()}
+            onStopPlayback={handleStopAllPlayback}
             onSelectTake={handleSelectTake}
+            onPreviewSpokenText={(segmentId) => void handlePreviewSpokenText(segmentId)}
+            spokenPreviews={spokenPreviews}
           />
         ) : (
           <div className="flex-1 flex items-center justify-center p-6">
@@ -1012,6 +1213,20 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
               metadata: { ...prev.metadata, coverPath: null },
             }))
           }
+          onCleanupCache={handleCleanupCache}
+        />
+      )}
+
+      {project && activeChapter && (
+        <AudiobookAiModal
+          isOpen={showAiModal}
+          chapter={activeChapter}
+          language={project.metadata.language || settings.translation.target_language || 'pl'}
+          settings={settings}
+          onClose={() => setShowAiModal(false)}
+          onApplySegments={(nextSegments) =>
+            updateChapter(activeChapter.id, (ch) => ({ ...ch, segments: nextSegments }))
+          }
         />
       )}
 
@@ -1025,6 +1240,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           onClose={() => setShowExportModal(false)}
           onStartExport={(opts) => void handleStartExport(opts)}
           onCancelExport={() => void api.cancelAudiobookExport()}
+          onPickMusic={handlePickMusic}
         />
       )}
 

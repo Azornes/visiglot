@@ -7,10 +7,12 @@ import {
   filterAudiobookSegments,
   formatAudiobookDuration,
   formatFileSize,
+  getAudiobookValidationIssues,
   isRateLimitError,
   mergeSegmentWithNext,
   moveArrayItem,
   resolveAudiobookVoice,
+  splitChapterAtSegment,
   splitSegmentAtPosition,
   suggestAudiobookExportFilename,
   validateAudiobookGeneration,
@@ -188,4 +190,43 @@ test('validation, retry delay, formatting, moveArrayItem, and filename helpers',
   assert.equal(formatFileSize(1536), '1.5 KB');
   assert.equal(suggestAudiobookExportFilename('My Book: Vol/1?', 'm4b'), 'My_Book_Vol1.m4b');
   assert.deepEqual(moveArrayItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
+});
+
+test('per-target voice validation allows global web_speech when voice profile overrides backend', () => {
+  const settings = createDefaultAppSettings();
+  settings.tts.active_provider = 'web_speech';
+  const overridden = [
+    { backend: 'piper_tts', model: 'piper', voice: 'pl_PL-gosia-medium' },
+  ];
+  assert.equal(
+    getAudiobookValidationIssues([{ chapterId: 'c', segmentId: 's' }], settings, overridden).length,
+    0
+  );
+
+  const missingKey = getAudiobookValidationIssues(
+    [{ chapterId: 'c', segmentId: 's' }],
+    settings,
+    [{ backend: 'gemini-tts', model: 'gemini-2.5-flash-preview-tts', voice: 'Kore' }]
+  );
+  assert.equal(missingKey.length, 1);
+  assert.equal(missingKey[0].code, 'missing_gemini_key');
+});
+
+test('splitChapterAtSegment splits a chapter cleanly and reindexes segments', () => {
+  const proj = sampleProject();
+  const { chapters, newChapterId } = splitChapterAtSegment(
+    proj.chapters,
+    'ch-1',
+    'seg-2',
+    'Chapter 2'
+  );
+  assert.ok(newChapterId);
+  assert.equal(chapters.length, 2);
+  assert.equal(chapters[0].segments.length, 1);
+  assert.equal(chapters[1].title, 'Chapter 2');
+  assert.equal(chapters[1].segments.length, 2);
+  assert.deepEqual(
+    chapters[1].segments.map((s) => s.index),
+    [0, 1]
+  );
 });

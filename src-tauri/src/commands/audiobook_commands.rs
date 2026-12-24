@@ -186,3 +186,18 @@ pub(crate) fn cleanup_audiobook_cache(
 ) -> Result<AudiobookCacheCleanupResult, String> {
     cleanup_project_cache(settings_manager.inner(), &project)
 }
+
+#[tauri::command]
+pub(crate) fn preview_audiobook_speech_text(
+    text: String,
+    clean_text_for_speech: bool,
+    normalize_polish_text: bool,
+    language: Option<String>,
+) -> Result<String, String> {
+    Ok(crate::tts::prompt::prepare_speech_text_for_language(
+        &text,
+        clean_text_for_speech,
+        normalize_polish_text,
+        language.as_deref(),
+    ))
+}
