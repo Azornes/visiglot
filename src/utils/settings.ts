@@ -311,6 +311,7 @@ export function createDefaultAppSettings(
       local_asr_device: 'auto',
       local_asr_models_dir: '',
       hold_threshold_ms: 350,
+      extra_recording_buffer_ms: 0,
       runtime_model: '',
       aligner_backend: 'qwen3-forced-aligner',
       use_gpu: true,

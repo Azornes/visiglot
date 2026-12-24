@@ -2046,6 +2046,8 @@
     "speechModeVad": "Continuous (Auto VAD)",
     "speechHoldThresholdLabel": "Tap vs. Hold Threshold",
     "speechHoldThresholdDesc": "Holds shorter than this keep recording locked until the next press",
+    "speechExtraRecordingBufferLabel": "Post-Release Recording Buffer",
+    "speechExtraRecordingBufferDesc": "Keeps capturing audio briefly after stopping dictation so the final syllable isn't clipped",
     "speechNativeCaptureLabel": "Native Rust Audio Capture (WASAPI)",
     "speechNativeCaptureDesc": "Low-latency native microphone capture with Smoothed VAD and auto-mute",
     "speechAlwaysOnMicLabel": "Keep Microphone Warm (Always On)",

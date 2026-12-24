@@ -2046,6 +2046,8 @@
     "speechModeVad": "استماع مستمر (VAD تلقائي)",
     "speechHoldThresholdLabel": "عتبة النقر مقابل الضغط",
     "speechHoldThresholdDesc": "الضغط الأقصر من هذا يبقي التسجيل مقفلاً حتى الضغطة التالية",
+    "speechExtraRecordingBufferLabel": "مهلة التسجيل بعد الإيقاف",
+    "speechExtraRecordingBufferDesc": "يستمر في التقاط الصوت لفترة وجيزة بعد إيقاف الإملاء حتى لا يُقطع آخر مقطع",
     "speechNativeCaptureLabel": "التقاط الصوت الأصلي بـ Rust (WASAPI)",
     "speechNativeCaptureDesc": "التقاط ميكروفون محلي منخفض الكمون مع Smoothed VAD وكتم تلقائي",
     "speechAlwaysOnMicLabel": "إبقاء الميكروفون نشطاً دائماً (Always On)",

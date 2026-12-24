@@ -20,7 +20,7 @@ pub fn get_cursor_pos() -> (i32, i32) {
 fn send_key_event(
     vk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY,
     flags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS,
-) {
+) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     };
@@ -36,9 +36,8 @@ fn send_key_event(
             },
         },
     }];
-    unsafe {
-        SendInput(&input, std::mem::size_of::<INPUT>() as i32);
-    }
+    let inserted = unsafe { SendInput(&input, std::mem::size_of::<INPUT>() as i32) };
+    inserted == input.len() as u32
 }
 
 #[cfg(windows)]
@@ -109,7 +108,7 @@ pub async fn simulate_ctrl_c() {
 }
 
 #[cfg(windows)]
-pub async fn simulate_paste_chord(method: &str) {
+pub async fn simulate_paste_chord(method: &str) -> Result<(), String> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
         VK_INSERT, VK_SHIFT,
@@ -118,41 +117,48 @@ pub async fn simulate_paste_chord(method: &str) {
     release_modifiers();
     tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
 
+    let mut all_ok = true;
     match method.trim().to_ascii_lowercase().as_str() {
         "ctrl_shift_v" => {
             let vk_v = VIRTUAL_KEY(0x56);
-            send_key_event(VK_CONTROL, Default::default());
+            all_ok &= send_key_event(VK_CONTROL, Default::default());
             tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-            send_key_event(VK_SHIFT, Default::default());
+            all_ok &= send_key_event(VK_SHIFT, Default::default());
             tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-            send_key_event(vk_v, Default::default());
+            all_ok &= send_key_event(vk_v, Default::default());
             tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
-            send_key_event(vk_v, KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(vk_v, KEYEVENTF_KEYUP);
             tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-            send_key_event(VK_SHIFT, KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(VK_SHIFT, KEYEVENTF_KEYUP);
             tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-            send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
         }
         "shift_insert" => {
             let ext: KEYBD_EVENT_FLAGS = KEYEVENTF_EXTENDEDKEY;
-            send_key_event(VK_SHIFT, Default::default());
+            all_ok &= send_key_event(VK_SHIFT, Default::default());
             tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-            send_key_event(VK_INSERT, ext);
+            all_ok &= send_key_event(VK_INSERT, ext);
             tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
-            send_key_event(VK_INSERT, ext | KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(VK_INSERT, ext | KEYEVENTF_KEYUP);
             tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-            send_key_event(VK_SHIFT, KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(VK_SHIFT, KEYEVENTF_KEYUP);
         }
         _ => {
             let vk_v = VIRTUAL_KEY(0x56);
-            send_key_event(VK_CONTROL, Default::default());
+            all_ok &= send_key_event(VK_CONTROL, Default::default());
             tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
-            send_key_event(vk_v, Default::default());
+            all_ok &= send_key_event(vk_v, Default::default());
             tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
-            send_key_event(vk_v, KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(vk_v, KEYEVENTF_KEYUP);
             tokio::time::sleep(tokio::time::Duration::from_millis(15)).await;
-            send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+            all_ok &= send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
         }
+    }
+
+    if all_ok {
+        Ok(())
+    } else {
+        Err(format!("SendInput nie wstawił pełnego skrótu wklejania ({method})"))
     }
 }
 
@@ -254,49 +260,60 @@ pub async fn simulate_enter_key() {
 }
 
 #[cfg(windows)]
-pub async fn simulate_auto_submit_key(key: &str) {
+pub fn simulate_auto_submit_key_blocking(key: &str) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         KEYEVENTF_KEYUP, VK_CONTROL, VK_LWIN, VK_RETURN,
     };
-    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
     match key.trim().to_ascii_lowercase().as_str() {
         "ctrl_enter" | "ctrl+enter" => {
             send_key_event(VK_CONTROL, Default::default());
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_RETURN, Default::default());
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
         }
         "cmd_enter" | "super_enter" | "meta_enter" => {
             send_key_event(VK_LWIN, Default::default());
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_RETURN, Default::default());
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_LWIN, KEYEVENTF_KEYUP);
         }
         _ => {
             send_key_event(VK_RETURN, Default::default());
-            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            std::thread::sleep(std::time::Duration::from_millis(12));
             send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
         }
     }
+}
+
+#[cfg(windows)]
+pub async fn simulate_auto_submit_key(key: &str) {
+    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+    let owned = key.to_string();
+    let _ = tokio::task::spawn_blocking(move || simulate_auto_submit_key_blocking(&owned)).await;
 }
 
 #[cfg(not(windows))]
 pub async fn simulate_ctrl_c() {}
 
 #[cfg(not(windows))]
-pub async fn simulate_paste_chord(_method: &str) {}
+pub async fn simulate_paste_chord(_method: &str) -> Result<(), String> {
+    Ok(())
+}
 
 #[cfg(not(windows))]
 pub async fn simulate_direct_text(_text: &str) {}
 
 #[cfg(not(windows))]
 pub async fn simulate_enter_key() {}
+
+#[cfg(not(windows))]
+pub fn simulate_auto_submit_key_blocking(_key: &str) {}
 
 #[cfg(not(windows))]
 pub async fn simulate_auto_submit_key(_key: &str) {}

@@ -20,6 +20,7 @@ import type {
   CleanupOrphanedAudioResult,
   CudaGpuInfo,
   DetectedLine,
+  DictationHotkeyActionEvent,
   DubbingPackageImport,
   DubbingProjectAssetReport,
   DubbingProjectDocument,
@@ -77,7 +78,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 172 as const;
+export const IPC_COMMAND_COUNT = 173 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -138,6 +139,7 @@ export interface IpcCommandMap {
   transcribe_audio_file: { args: { filePath: string; lang: string; provider?: string | null }; return: string };
   show_dictation_overlay: { args: { phase: string; label?: string | null; noticeCode?: string | null }; return: void };
   hide_dictation_overlay: { args: Record<string, never>; return: void };
+  take_pending_dictation_action: { args: Record<string, never>; return: DictationHotkeyActionEvent | null };
   cancel_dictation_session: { args: Record<string, never>; return: void };
   list_speech_recordings: { args: Record<string, never>; return: SpeechRecordingEntry[] };
   search_speech_recordings: { args: { query: string }; return: SpeechRecordingEntry[] };
@@ -317,6 +319,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'transcribe_audio_file',
   'show_dictation_overlay',
   'hide_dictation_overlay',
+  'take_pending_dictation_action',
   'cancel_dictation_session',
   'list_speech_recordings',
   'search_speech_recordings',

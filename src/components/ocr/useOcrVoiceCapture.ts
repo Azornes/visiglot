@@ -539,41 +539,57 @@ export function useOcrVoiceCapture({
   });
 
   useEffect(() => {
+    const abortController = new AbortController();
     let unlistenAction: (() => void) | null = null;
-    api
-      .onDictationHotkeyAction((ev) => {
-        const forceLlm = Boolean(ev.force_llm_post_process);
-        if (ev.action === 'cancel') {
-          void cancelVoiceRecordingRef.current();
-        } else if (ev.action === 'start') {
-          if (!isRecordingRef.current) {
-            void startVoiceRecordingRef.current(true, forceLlm);
-          }
-        } else if (ev.action === 'stop') {
-          if (isRecordingRef.current) {
-            void stopVoiceRecordingRef.current();
-          }
-        } else if (ev.action === 'locked') {
-          setStatusMessageRef.current(tRef.current('ocr.voiceStatusLocked'));
-        } else if (ev.action === 'toggle_vad') {
-          if (nativeContinuousActiveRef.current) {
-            void stopContinuousVadRef.current();
-          } else {
-            void startContinuousVadRef.current(forceLlm);
-          }
-        } else {
-          if (isRecordingRef.current) {
-            void stopVoiceRecordingRef.current();
-          } else {
-            void startVoiceRecordingRef.current(true, forceLlm);
-          }
+    const handleDictationAction = (ev: { action: string; force_llm_post_process?: boolean }) => {
+      const forceLlm = Boolean(ev.force_llm_post_process);
+      if (ev.action === 'cancel') {
+        void cancelVoiceRecordingRef.current();
+      } else if (ev.action === 'start') {
+        if (!isRecordingRef.current) {
+          void startVoiceRecordingRef.current(true, forceLlm);
         }
-      })
+      } else if (ev.action === 'stop') {
+        if (isRecordingRef.current) {
+          void stopVoiceRecordingRef.current();
+        }
+      } else if (ev.action === 'locked') {
+        setStatusMessageRef.current(tRef.current('ocr.voiceStatusLocked'));
+      } else if (ev.action === 'toggle_vad') {
+        if (nativeContinuousActiveRef.current) {
+          void stopContinuousVadRef.current();
+        } else {
+          void startContinuousVadRef.current(forceLlm);
+        }
+      } else {
+        if (isRecordingRef.current) {
+          void stopVoiceRecordingRef.current();
+        } else {
+          void startVoiceRecordingRef.current(true, forceLlm);
+        }
+      }
+    };
+
+    api
+      .onDictationHotkeyAction(handleDictationAction)
       .then((unlisten) => {
+        if (abortController.signal.aborted) {
+          unlisten();
+          return;
+        }
         unlistenAction = unlisten;
+        void api
+          .takePendingDictationAction()
+          .then((pending) => {
+            if (pending && !abortController.signal.aborted) {
+              handleDictationAction(pending);
+            }
+          })
+          .catch(() => {});
       });
 
     return () => {
+      abortController.abort();
       if (unlistenAction) {
         unlistenAction();
       }

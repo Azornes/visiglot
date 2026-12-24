@@ -401,6 +401,79 @@ fn parse_log_level(raw: &str) -> log::LevelFilter {
     }
 }
 
+/// Stores a remote CLI dictation toggle received on a cold start so the frontend
+/// can drain it as soon as `useOcrVoiceCapture` subscribes to `dictation-hotkey-action`.
+#[derive(Default)]
+pub struct PendingDictationAction(
+    pub std::sync::Mutex<Option<speech::hotkey_coordinator::DictationHotkeyActionEvent>>,
+);
+
+fn build_cli_toggle_event(
+    trigger_mode: &str,
+    force_llm_post_process: bool,
+) -> speech::hotkey_coordinator::DictationHotkeyActionEvent {
+    speech::hotkey_coordinator::DictationHotkeyActionEvent {
+        action: if trigger_mode == "vad" {
+            "toggle_vad".to_string()
+        } else {
+            "toggle".to_string()
+        },
+        mode: trigger_mode.to_string(),
+        source: "cli".to_string(),
+        force_llm_post_process,
+    }
+}
+
+fn dispatch_remote_cli_command(app: &tauri::AppHandle, cmd: cli::RemoteCliCommand) {
+    match cmd {
+        cli::RemoteCliCommand::Cancel => {
+            if let Some(audio_mgr) =
+                app.try_state::<Arc<speech::audio_capture::NativeAudioManager>>()
+            {
+                audio_mgr.cancel_recording();
+            }
+            speech::transcribe_worker::get_transcribe_supervisor().cancel();
+            let _ = app.emit(
+                "dictation-hotkey-action",
+                speech::hotkey_coordinator::DictationHotkeyActionEvent {
+                    action: "cancel".to_string(),
+                    mode: "cli".to_string(),
+                    source: "cli".to_string(),
+                    force_llm_post_process: false,
+                },
+            );
+            tray::set_tray_phase(app, tray::TrayPhase::Idle);
+            hide_dictation_overlay_window(app);
+        }
+        cli::RemoteCliCommand::ToggleTranscription | cli::RemoteCliCommand::TogglePostProcess => {
+            let trigger_mode = app
+                .try_state::<Arc<SettingsManager>>()
+                .map(|sm| sm.get().speech.speech_trigger_mode)
+                .unwrap_or_else(|| "push_to_talk".to_string());
+            let force_llm = matches!(cmd, cli::RemoteCliCommand::TogglePostProcess);
+            let _ = app.emit(
+                "dictation-hotkey-action",
+                build_cli_toggle_event(&trigger_mode, force_llm),
+            );
+        }
+    }
+}
+
+pub fn should_disable_vulkan_implicit_layers(
+    existing_vk_disable: Option<&std::ffi::OsStr>,
+    keep_flag: Option<&str>,
+) -> bool {
+    if existing_vk_disable.is_some() {
+        return false;
+    }
+    !keep_flag.is_some_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
 fn default_log_level() -> log::LevelFilter {
     std::env::var("VISIGLOT_LOG")
         .or_else(|_| std::env::var("RUST_LOG"))
@@ -422,6 +495,8 @@ pub fn run() {
         std::process::exit(cli::run_headless_from_args(&raw_args));
     }
 
+    let startup_remote_cmd = cli::parse_remote_control_command(&raw_args);
+
     #[cfg(target_os = "windows")]
     unsafe {
         std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", WEBVIEW2_FAST_ARGS);
@@ -431,24 +506,8 @@ pub fn run() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if cli::has_cancel_flag(&args) {
-                if let Some(audio_mgr) =
-                    app.try_state::<Arc<speech::audio_capture::NativeAudioManager>>()
-                {
-                    audio_mgr.cancel_recording();
-                }
-                speech::transcribe_worker::get_transcribe_supervisor().cancel();
-                let _ = app.emit(
-                    "dictation-hotkey-action",
-                    speech::hotkey_coordinator::DictationHotkeyActionEvent {
-                        action: "cancel".to_string(),
-                        mode: "cli".to_string(),
-                        source: "cli".to_string(),
-                        force_llm_post_process: false,
-                    },
-                );
-                tray::set_tray_phase(app, tray::TrayPhase::Idle);
-                hide_dictation_overlay_window(app);
+            if let Some(cmd) = cli::parse_remote_control_command(&args) {
+                dispatch_remote_cli_command(app, cmd);
                 return;
             }
             if let Some(window) = app.get_webview_window("main") {
@@ -546,7 +605,7 @@ pub fn run() {
                 })
                 .build(),
         )
-        .setup(|app| {
+        .setup(move |app| {
             let t_setup = std::time::Instant::now();
             log::debug!("[Startup::Setup] Entered setup handler (+0ms)");
 
@@ -570,6 +629,18 @@ pub fn run() {
                 Arc::new(speech::recordings_history::SpeechRecordingsManager::new(&app_data_dir));
             app.manage(recordings_manager);
             app.manage(Arc::new(speech::transcription_jobs::SpeechJobQueue::new()));
+
+            let pending_action = PendingDictationAction::default();
+            if let Some(cmd @ (cli::RemoteCliCommand::ToggleTranscription
+            | cli::RemoteCliCommand::TogglePostProcess)) = startup_remote_cmd
+            {
+                let mode = settings_manager.get().speech.speech_trigger_mode;
+                let force_llm = matches!(cmd, cli::RemoteCliCommand::TogglePostProcess);
+                if let Ok(mut slot) = pending_action.0.lock() {
+                    *slot = Some(build_cli_toggle_event(&mode, force_llm));
+                }
+            }
+            app.manage(pending_action);
 
             let launched_minimized = std::env::args().any(|a| a == "--minimized");
 
@@ -845,6 +916,7 @@ pub fn run() {
             commands::transcribe_audio_file,
             commands::show_dictation_overlay,
             commands::hide_dictation_overlay,
+            commands::take_pending_dictation_action,
             commands::cancel_dictation_session,
             commands::list_speech_recordings,
             commands::search_speech_recordings,
@@ -1116,5 +1188,21 @@ mod shortcut_tests {
         assert_eq!(parse_log_level("off"), log::LevelFilter::Off);
         assert_eq!(parse_log_level(""), log::LevelFilter::Info);
         assert_eq!(parse_log_level("unknown"), log::LevelFilter::Info);
+    }
+
+    #[test]
+    fn vulkan_implicit_layer_policy_preserves_overrides_and_opt_out() {
+        use std::ffi::OsStr;
+        assert!(should_disable_vulkan_implicit_layers(None, None));
+        assert!(should_disable_vulkan_implicit_layers(None, Some("0")));
+        assert!(should_disable_vulkan_implicit_layers(None, Some("false")));
+        assert!(!should_disable_vulkan_implicit_layers(None, Some("1")));
+        assert!(!should_disable_vulkan_implicit_layers(None, Some(" TRUE ")));
+        assert!(!should_disable_vulkan_implicit_layers(None, Some("yes")));
+        assert!(!should_disable_vulkan_implicit_layers(None, Some("on")));
+        assert!(!should_disable_vulkan_implicit_layers(
+            Some(OsStr::new("VK_LAYER_KHRONOS_validation")),
+            None
+        ));
     }
 }

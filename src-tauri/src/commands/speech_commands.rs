@@ -646,6 +646,13 @@ pub fn hide_dictation_overlay(app_handle: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn take_pending_dictation_action(
+    pending: State<'_, crate::PendingDictationAction>,
+) -> Option<crate::speech::hotkey_coordinator::DictationHotkeyActionEvent> {
+    pending.0.lock().ok().and_then(|mut slot| slot.take())
+}
+
+#[tauri::command]
 pub fn cancel_dictation_session(
     app_handle: AppHandle,
     audio_mgr: State<'_, Arc<NativeAudioManager>>,

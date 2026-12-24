@@ -199,3 +199,17 @@ fn test_app_settings_first_plugin_config_str() {
         None
     );
 }
+
+#[test]
+fn test_speech_settings_extra_recording_buffer_defaults_to_zero() {
+    let mut default_settings = AppSettings::default();
+    default_settings.speech.extra_recording_buffer_ms = 250;
+
+    let mut json_val = serde_json::to_value(&default_settings).unwrap();
+    json_val["speech"]
+        .as_object_mut()
+        .unwrap()
+        .remove("extra_recording_buffer_ms");
+    let parsed: AppSettings = serde_json::from_value(json_val).unwrap();
+    assert_eq!(parsed.speech.extra_recording_buffer_ms, 0);
+}
