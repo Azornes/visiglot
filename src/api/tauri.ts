@@ -44,6 +44,7 @@ import type {
   RoiWatchEvaluation,
   ForegroundWindowInfo,
   SpeechRecordingEntry,
+  SpeechTranscriptionJob,
   DubbingRequestSettings,
   ExportDubbedAudioRequest,
   ExportDubbedVideoRequest,
@@ -1178,6 +1179,50 @@ export const api = {
 
   async clearSpeechRecordings(): Promise<void> {
     return await invoke<void>('clear_speech_recordings');
+  },
+
+  async enqueueSpeechFileJob(
+    filePath: string,
+    lang: string,
+    provider?: string,
+    modelOverride?: string
+  ): Promise<SpeechTranscriptionJob> {
+    return await invoke<SpeechTranscriptionJob>('enqueue_speech_file_job', {
+      filePath,
+      lang,
+      provider: provider || null,
+      modelOverride: modelOverride || null,
+    });
+  },
+
+  async enqueueSpeechRetranscribeJob(
+    recordingId: string,
+    lang?: string,
+    provider?: string,
+    modelOverride?: string
+  ): Promise<SpeechTranscriptionJob> {
+    return await invoke<SpeechTranscriptionJob>('enqueue_speech_retranscribe_job', {
+      recordingId,
+      lang: lang || null,
+      provider: provider || null,
+      modelOverride: modelOverride || null,
+    });
+  },
+
+  async cancelSpeechJob(jobId: string): Promise<boolean> {
+    return await invoke<boolean>('cancel_speech_job', { jobId });
+  },
+
+  async listSpeechJobs(): Promise<SpeechTranscriptionJob[]> {
+    return await invoke<SpeechTranscriptionJob[]>('list_speech_jobs');
+  },
+
+  async onSpeechTranscriptionJob(
+    cb: (job: SpeechTranscriptionJob) => void
+  ): Promise<UnlistenFn> {
+    return await listen<SpeechTranscriptionJob>('speech-transcription-job', (event) => {
+      cb(event.payload);
+    });
   },
 
   async readAudioCueDataUrl(filePath: string): Promise<string> {

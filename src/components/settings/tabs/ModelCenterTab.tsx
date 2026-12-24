@@ -42,7 +42,10 @@ import {
 import {
   buildCatalogFallbackItems,
   buildDefaultInventoryRequests,
+  computeCatalogPicks,
   computeDownloadFraction,
+  computeModelGrade,
+  computeModelSpeedLevel,
   filterInventoryItems,
   formatDownloadEta,
   formatModelBytes,
@@ -297,6 +300,27 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     return () => window.clearInterval(timer);
   }, [activeDownloads, activeJobEntries.length, refreshAll, t]);
 
+  const [preferredLanguages, setPreferredLanguages] = useState<string[]>(['en', 'pl']);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getSettings()
+      .then((s) => {
+        if (!active) return;
+        const prefs = s.speech?.preferred_languages;
+        if (Array.isArray(prefs) && prefs.length > 0) {
+          setPreferredLanguages(prefs);
+        } else if (s.speech?.language && s.speech.language !== 'auto') {
+          setPreferredLanguages([s.speech.language]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const catalogByRef = useMemo(() => {
     const map = new Map<string, RuntimeModelCatalogItem>();
     for (const c of catalog) {
@@ -304,6 +328,11 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
     return map;
   }, [catalog]);
+
+  const catalogPicks = useMemo(
+    () => computeCatalogPicks(catalog, preferredLanguages),
+    [catalog, preferredLanguages]
+  );
 
   const effectiveInventory = useMemo(
     () =>
@@ -1487,6 +1516,84 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                       {t('modelCenter.recommended')}
                                     </span>
                                   )}
+                                  {(() => {
+                                    const pick = catalogPicks.get(itemKey);
+                                    if (!pick || pick === 'recommended') return null;
+                                    return (
+                                      <span
+                                        className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                                        style={{
+                                          backgroundColor:
+                                            pick === 'accurate'
+                                              ? 'color-mix(in srgb, var(--c-working) 16%, transparent)'
+                                              : 'color-mix(in srgb, var(--c-new) 16%, transparent)',
+                                          color:
+                                            pick === 'accurate' ? 'var(--c-working)' : 'var(--c-new)',
+                                        }}
+                                      >
+                                        {pick === 'accurate'
+                                          ? t('modelCenter.pickAccurate')
+                                          : t('modelCenter.pickFastest')}
+                                      </span>
+                                    );
+                                  })()}
+                                  {catalogMeta?.streaming && (
+                                    <span
+                                      className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                                      style={{
+                                        backgroundColor:
+                                          'color-mix(in srgb, var(--c-processing) 15%, transparent)',
+                                        color: 'var(--c-processing)',
+                                      }}
+                                    >
+                                      {t('modelCenter.streamingBadge')}
+                                    </span>
+                                  )}
+                                  {(() => {
+                                    const grade = computeModelGrade(catalogMeta, preferredLanguages);
+                                    if (!grade) return null;
+                                    const gradeColor =
+                                      grade.letter === 'A' || grade.letter === 'B'
+                                        ? 'var(--c-working)'
+                                        : grade.letter === 'C'
+                                          ? 'var(--c-processing)'
+                                          : 'var(--c-errored)';
+                                    return (
+                                      <span
+                                        className="text-[10px] px-1.5 py-0.5 rounded font-semibold tabular-nums"
+                                        style={{
+                                          backgroundColor: `color-mix(in srgb, ${gradeColor} 16%, transparent)`,
+                                          color: gradeColor,
+                                        }}
+                                        title={`WER/CER: ${grade.error.toFixed(1)}% (${preferredLanguages.join(', ')})`}
+                                      >
+                                        {grade.letter} · {grade.error.toFixed(1)}%
+                                      </span>
+                                    );
+                                  })()}
+                                  {(() => {
+                                    const lvl = computeModelSpeedLevel(catalogMeta?.perfAccel);
+                                    if (!lvl || !catalogMeta?.perfAccel) return null;
+                                    return (
+                                      <span
+                                        className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] tabular-nums"
+                                        title={`${catalogMeta.perfAccel.toFixed(1)}× RT (GPU)`}
+                                      >
+                                        {Array.from({ length: 4 }).map((_, barIdx) => (
+                                          <span
+                                            key={barIdx}
+                                            className="w-[2px] rounded-full"
+                                            style={{
+                                              height: `${5 + barIdx * 2}px`,
+                                              backgroundColor:
+                                                barIdx < lvl ? 'var(--accent)' : 'var(--border-strong)',
+                                            }}
+                                          />
+                                        ))}
+                                        <span className="ms-0.5">{Math.round(catalogMeta.perfAccel)}×</span>
+                                      </span>
+                                    );
+                                  })()}
                                   {catalogMeta?.license && (
                                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)]">
                                       {catalogMeta.license}

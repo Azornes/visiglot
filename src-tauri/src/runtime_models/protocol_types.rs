@@ -119,6 +119,9 @@ pub enum AsrBackend {
     Canary,
     NemotronAsr,
     Voxtral,
+    SenseVoice,
+    GigaAm,
+    GraniteSpeech,
 }
 
 impl AsrBackend {
@@ -132,6 +135,9 @@ impl AsrBackend {
             Self::Canary => "canary",
             Self::NemotronAsr => "nemotron-asr",
             Self::Voxtral => "voxtral",
+            Self::SenseVoice => "sensevoice",
+            Self::GigaAm => "gigaam",
+            Self::GraniteSpeech => "granite-speech",
         }
     }
 
@@ -144,6 +150,9 @@ impl AsrBackend {
                 | Self::Canary
                 | Self::NemotronAsr
                 | Self::Voxtral
+                | Self::SenseVoice
+                | Self::GigaAm
+                | Self::GraniteSpeech
         )
     }
 
@@ -157,6 +166,9 @@ impl AsrBackend {
             Self::Canary => "canary-1b-v2",
             Self::NemotronAsr => "nemotron-3.5-asr-streaming-0.6b",
             Self::Voxtral => "Voxtral-Mini-4B-Realtime-2602",
+            Self::SenseVoice => "SenseVoiceSmall",
+            Self::GigaAm => "gigaam-v3-e2e-ctc",
+            Self::GraniteSpeech => "granite-speech-5.0-470m-turboctc",
         }
     }
 }
@@ -454,4 +466,16 @@ pub struct PythonModelCatalogItem {
     pub estimated_vram_gb: Option<f32>,
     #[serde(default)]
     pub cuda_recommended: bool,
+    #[serde(default)]
+    pub parameters: Option<String>,
+    #[serde(default)]
+    pub languages: Vec<String>,
+    #[serde(default)]
+    pub streaming: bool,
+    #[serde(default)]
+    pub perf_accel: Option<f32>,
+    #[serde(default)]
+    pub perf_cpu: Option<f32>,
+    #[serde(default)]
+    pub accuracy: std::collections::HashMap<String, f32>,
 }

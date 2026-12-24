@@ -302,8 +302,23 @@ export interface SpeechSettings {
   preferred_languages?: string[];
   llm_post_process_enabled?: boolean;
   llm_post_process_prompt?: string;
-  paste_method?: 'ctrl_v' | 'ctrl_shift_v' | 'shift_insert' | 'direct' | 'clipboard_only' | string;
+  paste_method?:
+    | 'ctrl_v'
+    | 'ctrl_shift_v'
+    | 'shift_insert'
+    | 'direct'
+    | 'external_script'
+    | 'clipboard_only'
+    | string;
   auto_submit_after_paste?: boolean;
+  auto_submit_key?: 'enter' | 'ctrl_enter' | 'cmd_enter' | string;
+  append_trailing_space?: boolean;
+  paste_delay_ms?: number;
+  paste_delay_after_ms?: number;
+  long_form_chunking?: boolean;
+  external_paste_script?: string;
+  clamshell_microphone?: string;
+  show_tray_icon?: boolean;
   dictation_overlay_enabled?: boolean;
   dictation_overlay_position?: 'bottom' | 'top' | 'none' | string;
   cancel_dictation_on_escape?: boolean;
@@ -1317,6 +1332,29 @@ export interface RuntimeModelCatalogItem {
   estimatedSizeBytes?: number | null;
   estimatedVramGb?: number | null;
   cudaRecommended: boolean;
+  parameters?: string | null;
+  languages?: string[];
+  streaming?: boolean;
+  perfAccel?: number | null;
+  perfCpu?: number | null;
+  accuracy?: Record<string, number>;
+}
+
+export type SpeechJobKind = 'file' | 'retranscribe';
+
+export type SpeechJobStatus =
+  | { state: 'queued' }
+  | { state: 'running'; percent: number }
+  | { state: 'finished'; text: string }
+  | { state: 'cancelled' }
+  | { state: 'failed'; error: string };
+
+export interface SpeechTranscriptionJob {
+  job_id: string;
+  kind: SpeechJobKind;
+  label: string;
+  recording_id?: string | null;
+  status: SpeechJobStatus;
 }
 
 export interface AudioCppGgufEntry {

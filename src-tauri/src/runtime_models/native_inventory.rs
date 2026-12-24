@@ -35,6 +35,22 @@ struct CatalogModelEntry {
     #[serde(default)]
     gguf_target_dir: Option<String>,
     #[serde(default)]
+    revision: Option<String>,
+    #[serde(default)]
+    sha256: Option<String>,
+    #[serde(default)]
+    parameters: Option<String>,
+    #[serde(default)]
+    languages: Vec<String>,
+    #[serde(default)]
+    streaming: bool,
+    #[serde(default)]
+    perf_accel: Option<f32>,
+    #[serde(default)]
+    perf_cpu: Option<f32>,
+    #[serde(default)]
+    accuracy: HashMap<String, f32>,
+    #[serde(default)]
     label: Option<String>,
     #[serde(default)]
     group: Option<String>,
@@ -58,6 +74,8 @@ pub struct GgufDownloadSpec {
     pub repo_file_path: String,
     pub target_dir_name: String,
     pub local_filename: String,
+    pub revision: Option<String>,
+    pub sha256: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -224,6 +242,8 @@ pub fn resolve_gguf_download_spec(backend: &str, reference: &str) -> Option<Gguf
         repo_file_path: repo_file_path.to_string(),
         target_dir_name: target_dir_name.to_string(),
         local_filename,
+        revision: entry.revision.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+        sha256: entry.sha256.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
     })
 }
 
@@ -524,7 +544,15 @@ fn find_catalog_requirements(
 fn is_transcribe_cpp_catalog_backend(catalog: &CatalogFile, backend: &str) -> bool {
     if matches!(
         backend,
-        "whisper" | "cohere-transcribe" | "parakeet" | "canary" | "nemotron-asr" | "voxtral"
+        "whisper"
+            | "cohere-transcribe"
+            | "parakeet"
+            | "canary"
+            | "nemotron-asr"
+            | "voxtral"
+            | "sensevoice"
+            | "gigaam"
+            | "granite-speech"
     ) {
         return true;
     }
@@ -857,6 +885,12 @@ pub fn native_model_catalog(
                 estimated_size_bytes: entry.estimated_size_bytes,
                 estimated_vram_gb: entry.estimated_vram_gb,
                 cuda_recommended: entry.cuda_recommended,
+                parameters: entry.parameters.clone(),
+                languages: entry.languages.clone(),
+                streaming: entry.streaming,
+                perf_accel: entry.perf_accel,
+                perf_cpu: entry.perf_cpu,
+                accuracy: entry.accuracy.clone(),
             });
         }
     }

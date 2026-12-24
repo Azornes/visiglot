@@ -324,6 +324,9 @@ fn is_transcribe_cpp_backend_name(backend: &str) -> bool {
             | "canary"
             | "nemotron-asr"
             | "voxtral"
+            | "sensevoice"
+            | "gigaam"
+            | "granite-speech"
             | "transcribe_cpp"
     )
 }

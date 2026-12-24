@@ -11,6 +11,7 @@ pub mod trait_def;
 pub mod transcribe_ffi;
 pub mod transcribe_worker;
 pub mod transcription_hook;
+pub mod transcription_jobs;
 pub mod vad;
 
 use std::path::{Path, PathBuf};
@@ -129,7 +130,16 @@ impl SpeechManager {
             "nemotron-asr" | "nemotron_asr" | "nemotron" | "nemotron-3.5-asr-streaming-0.6b" => {
                 Some(AsrBackend::NemotronAsr)
             }
-            "voxtral" | "voxtral-mini-4b-realtime-2602" => Some(AsrBackend::Voxtral),
+            "voxtral" | "voxtral-mini-4b-realtime-2602" | "voxtral-mini-3b-2507" => {
+                Some(AsrBackend::Voxtral)
+            }
+            "sensevoice" | "sensevoicesmall" => Some(AsrBackend::SenseVoice),
+            "gigaam" | "gigaam-v3-e2e-ctc" | "gigaam-v3-e2e-rnnt" => Some(AsrBackend::GigaAm),
+            "granite-speech"
+            | "granite_speech"
+            | "granite"
+            | "granite-speech-5.0-470m-turboctc"
+            | "granite-speech-4.1-2b" => Some(AsrBackend::GraniteSpeech),
             _ => None,
         }
     }
@@ -146,6 +156,12 @@ impl SpeechManager {
             "nemotron-asr"
         } else if norm.contains("voxtral") {
             "voxtral"
+        } else if norm.contains("sensevoice") {
+            "sensevoice"
+        } else if norm.contains("gigaam") {
+            "gigaam"
+        } else if norm.contains("granite") {
+            "granite-speech"
         } else if norm.contains("qwen3") {
             "qwen3-asr"
         } else {
@@ -411,18 +427,38 @@ impl SpeechManager {
             AsrBackend::CohereTranscribe => fallback_refs.extend([
                 "cohere-transcribe-2.0",
                 "cohere-transcribe-2.0-nano",
+                "cohere-transcribe-arabic-07-2026",
                 "cohere-transcribe-03-2026",
             ]),
             AsrBackend::Parakeet => {
-                if norm.contains("tdt") || norm.contains("0.6b") {
+                if norm.contains("unified") {
+                    fallback_refs.extend(["parakeet-unified-en-0.6b", "parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
+                } else if norm.contains("tdt_ctc") || norm.contains("110m") {
+                    fallback_refs.extend(["parakeet-tdt_ctc-110m", "parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
+                } else if norm.contains("v2") {
+                    fallback_refs.extend(["parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
+                } else if norm.contains("tdt") || norm.contains("0.6b") {
                     fallback_refs.extend(["parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
                 } else {
                     fallback_refs.extend(["parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
                 }
             }
-            AsrBackend::Canary => fallback_refs.push("canary-1b-v2"),
+            AsrBackend::Canary => fallback_refs.extend([
+                "canary-1b-v2",
+                "canary-qwen-2.5b",
+                "canary-180m-flash",
+            ]),
             AsrBackend::NemotronAsr => fallback_refs.push("nemotron-3.5-asr-streaming-0.6b"),
-            AsrBackend::Voxtral => fallback_refs.push("Voxtral-Mini-4B-Realtime-2602"),
+            AsrBackend::Voxtral => fallback_refs.extend([
+                "Voxtral-Mini-4B-Realtime-2602",
+                "Voxtral-Mini-3B-2507",
+            ]),
+            AsrBackend::SenseVoice => fallback_refs.push("SenseVoiceSmall"),
+            AsrBackend::GigaAm => fallback_refs.extend(["gigaam-v3-e2e-ctc", "gigaam-v3-e2e-rnnt"]),
+            AsrBackend::GraniteSpeech => fallback_refs.extend([
+                "granite-speech-5.0-470m-turboctc",
+                "granite-speech-4.1-2b",
+            ]),
             AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper => unreachable!(),
         }
 
@@ -592,6 +628,7 @@ impl SpeechManager {
                 vocabulary: &custom_words,
                 preferred_languages: &preferred_languages,
                 prompt: &prompt,
+                long_form_chunking: speech.long_form_chunking,
             })
         })
         .await

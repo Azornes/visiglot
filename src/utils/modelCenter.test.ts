@@ -3,13 +3,17 @@ import test from 'node:test';
 import {
   buildCatalogFallbackItems,
   buildDefaultInventoryRequests,
+  computeCatalogPicks,
   computeDownloadFraction,
+  computeModelGrade,
+  computeModelSpeedLevel,
   filterInventoryItems,
   formatDownloadEta,
   formatModelBytes,
   formatModelRowTitle,
   getBackendRuntimeRequirement,
   getModelBackendMeta,
+  gradeForError,
   groupInventoryByBackend,
   isRedundantCatalogEntry,
   isSecondaryModelVariant,
@@ -157,6 +161,9 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.equal(getBackendRuntimeRequirement('canary'), 'transcribe_cpp');
   assert.equal(getBackendRuntimeRequirement('nemotron-asr'), 'transcribe_cpp');
   assert.equal(getBackendRuntimeRequirement('voxtral'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('sensevoice'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('gigaam'), 'transcribe_cpp');
+  assert.equal(getBackendRuntimeRequirement('granite-speech'), 'transcribe_cpp');
 
   const audiocppGroup = groups.find((g) => g.backend === 'audiocpp');
   const fishGroup = groups.find((g) => g.backend === 'fish-speech');
@@ -165,7 +172,7 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
   assert.ok(fishGroup);
   assert.ok(parakeetGroup);
   assert.equal(parakeetGroup.runtimeKind, 'transcribe_cpp');
-  assert.equal(parakeetGroup.primaryItems.length, 2);
+  assert.equal(parakeetGroup.primaryItems.length, 5);
   assert.equal(audiocppGroup.runtimeKind, 'audiocpp');
   assert.equal(qwenGroup.runtimeKind, 'audiocpp');
   assert.equal(fishGroup.runtimeKind, 'audiocpp');
@@ -175,4 +182,26 @@ test('modelCenter — grouping hides redundant presets/aliases and separates sec
 
   assert.equal(isRedundantCatalogEntry(inventory.find((i) => i.configuredReference === 'models\\Qwen3-ASR-0.6B')!), true);
   assert.equal(isSecondaryModelVariant(inventory.find((i) => i.configuredReference === 'small_pro')!), true);
+});
+
+test('modelCenter — grades, speed levels, and picks match benchmark rubric', () => {
+  assert.equal(gradeForError(3.5).letter, 'A');
+  assert.equal(gradeForError(6.2).letter, 'B');
+  assert.equal(gradeForError(10.0).letter, 'C');
+  assert.equal(gradeForError(18.0).letter, 'D');
+  assert.equal(gradeForError(25.0).letter, 'F');
+  assert.equal(computeModelSpeedLevel(25), 4);
+  assert.equal(computeModelSpeedLevel(9), 3);
+  assert.equal(computeModelSpeedLevel(2.5), 2);
+  assert.equal(computeModelSpeedLevel(0.8), 1);
+  assert.equal(computeModelSpeedLevel(null), null);
+
+  const items = buildCatalogFallbackItems();
+  const cohere2 = items.find((i) => i.value === 'cohere-transcribe-2.0');
+  assert.ok(cohere2, 'cohere-transcribe-2.0 must exist in catalog');
+  const gradePl = computeModelGrade(cohere2, ['pl']);
+  assert.ok(gradePl && gradePl.letter === 'A', `expected A for pl, got ${gradePl?.letter}`);
+
+  const picks = computeCatalogPicks(items, ['en', 'pl']);
+  assert.equal(picks.get('cohere-transcribe::cohere-transcribe-2.0'), 'accurate');
 });

@@ -641,26 +641,124 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               <option value="ctrl_shift_v">Ctrl+Shift+V ({t('settings.speechPasteTerminal')})</option>
               <option value="shift_insert">Shift+Insert</option>
               <option value="direct">{t('settings.speechPasteDirect')}</option>
+              <option value="external_script">{t('settings.speechPasteExternalScript')}</option>
               <option value="clipboard_only">{t('settings.speechPasteClipboardOnly')}</option>
             </select>
           }
         />
 
-        {formData.speech.paste_method !== 'clipboard_only' && (
+        {formData.speech.paste_method === 'external_script' && (
           <SettingRow
-            label={t('settings.speechAutoSubmitLabel')}
-            description={t('settings.speechAutoSubmitDesc')}
+            label={t('settings.speechExternalPasteScriptLabel')}
+            description={t('settings.speechExternalPasteScriptDesc')}
             control={
-              <Switch
-                checked={Boolean(formData.speech.auto_submit_after_paste)}
-                onChange={(val) => updateSetting('speech', 'auto_submit_after_paste', val)}
+              <input
+                type="text"
+                value={formData.speech.external_paste_script || ''}
+                onChange={(e) => updateSetting('speech', 'external_paste_script', e.target.value)}
+                placeholder="C:\path\to\paste-script.bat"
+                className="form-input text-xs w-full sm:w-72"
               />
             }
           />
         )}
 
+        <SettingRow
+          label={t('settings.speechAppendTrailingSpaceLabel')}
+          description={t('settings.speechAppendTrailingSpaceDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.speech.append_trailing_space)}
+              onChange={(val) => updateSetting('speech', 'append_trailing_space', val)}
+            />
+          }
+        />
+
+        {formData.speech.paste_method !== 'clipboard_only' &&
+          formData.speech.paste_method !== 'external_script' && (
+            <>
+              <SettingRow
+                label={t('settings.speechPasteDelayLabel')}
+                description={t('settings.speechPasteDelayDesc')}
+                control={
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    step={10}
+                    value={formData.speech.paste_delay_ms ?? 50}
+                    onChange={(e) =>
+                      updateSetting(
+                        'speech',
+                        'paste_delay_ms',
+                        Math.max(0, Math.min(2000, Number(e.target.value) || 0))
+                      )
+                    }
+                    className="form-input text-xs w-28 tabular-nums"
+                  />
+                }
+              />
+              <SettingRow
+                label={t('settings.speechPasteDelayAfterLabel')}
+                description={t('settings.speechPasteDelayAfterDesc')}
+                control={
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    step={10}
+                    value={formData.speech.paste_delay_after_ms ?? 0}
+                    onChange={(e) =>
+                      updateSetting(
+                        'speech',
+                        'paste_delay_after_ms',
+                        Math.max(0, Math.min(2000, Number(e.target.value) || 0))
+                      )
+                    }
+                    className="form-input text-xs w-28 tabular-nums"
+                  />
+                }
+              />
+            </>
+          )}
+
+        {formData.speech.paste_method !== 'clipboard_only' &&
+          formData.speech.paste_method !== 'external_script' && (
+            <SettingRow
+              label={t('settings.speechAutoSubmitLabel')}
+              description={t('settings.speechAutoSubmitDesc')}
+              control={
+                <Switch
+                  checked={Boolean(formData.speech.auto_submit_after_paste)}
+                  onChange={(val) => updateSetting('speech', 'auto_submit_after_paste', val)}
+                />
+              }
+            />
+          )}
+
+        {formData.speech.auto_submit_after_paste &&
+          formData.speech.paste_method !== 'clipboard_only' &&
+          formData.speech.paste_method !== 'external_script' && (
+            <SettingRow
+              label={t('settings.speechAutoSubmitKeyLabel')}
+              description={t('settings.speechAutoSubmitKeyDesc')}
+              control={
+                <select
+                  value={formData.speech.auto_submit_key || 'enter'}
+                  onChange={(e) => updateSetting('speech', 'auto_submit_key', e.target.value)}
+                  className="form-input text-xs w-full sm:w-48 cursor-pointer"
+                >
+                  <option value="enter">Enter</option>
+                  <option value="ctrl_enter">Ctrl + Enter</option>
+                  <option value="cmd_enter">Super / Cmd + Enter</option>
+                </select>
+              }
+            />
+          )}
+
         {formData.speech.paste_method !== 'direct' &&
-          formData.speech.paste_method !== 'clipboard_only' && (
+          formData.speech.paste_method !== 'clipboard_only' &&
+          formData.speech.paste_method !== 'external_script' && (
             <SettingRow
               label={t('settings.speechRestoreClipboardLabel')}
               description={t('settings.speechRestoreClipboardDesc')}
@@ -672,6 +770,28 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
               }
             />
           )}
+
+        <SettingRow
+          label={t('settings.speechLongFormChunkingLabel')}
+          description={t('settings.speechLongFormChunkingDesc')}
+          control={
+            <Switch
+              checked={formData.speech.long_form_chunking ?? true}
+              onChange={(val) => updateSetting('speech', 'long_form_chunking', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechShowTrayIconLabel')}
+          description={t('settings.speechShowTrayIconDesc')}
+          control={
+            <Switch
+              checked={formData.speech.show_tray_icon ?? true}
+              onChange={(val) => updateSetting('speech', 'show_tray_icon', val)}
+            />
+          }
+        />
 
         <SettingRow
           label={t('settings.speechDictationOverlayLabel')}

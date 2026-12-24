@@ -40,6 +40,9 @@ const TRANSCRIBE_CPP_BACKENDS = new Set([
   'canary',
   'nemotron-asr',
   'voxtral',
+  'sensevoice',
+  'gigaam',
+  'granite-speech',
 ]);
 
 export function getBackendRuntimeRequirement(backend: string): ModelRuntimeRequirement {
@@ -122,6 +125,15 @@ export function buildCatalogFallbackItems(): RuntimeModelCatalogItem[] {
         estimatedSizeBytes: typeof entry.estimatedSizeBytes === 'number' ? entry.estimatedSizeBytes : null,
         estimatedVramGb: typeof entry.estimatedVramGb === 'number' ? entry.estimatedVramGb : null,
         cudaRecommended: Boolean(entry.cudaRecommended),
+        parameters: typeof entry.parameters === 'string' ? entry.parameters : null,
+        languages: Array.isArray(entry.languages) ? entry.languages.map((l) => String(l)) : [],
+        streaming: Boolean(entry.streaming),
+        perfAccel: typeof entry.perfAccel === 'number' ? entry.perfAccel : null,
+        perfCpu: typeof entry.perfCpu === 'number' ? entry.perfCpu : null,
+        accuracy:
+          entry.accuracy && typeof entry.accuracy === 'object'
+            ? (entry.accuracy as Record<string, number>)
+            : undefined,
       });
     }
   }
@@ -261,6 +273,9 @@ const BACKEND_DISPLAY_ORDER = [
   'canary',
   'nemotron-asr',
   'voxtral',
+  'sensevoice',
+  'gigaam',
+  'granite-speech',
   'crisperwhisper',
   'qwen3-forced-aligner',
   'dots-tts',
@@ -268,6 +283,99 @@ const BACKEND_DISPLAY_ORDER = [
   'voxcpm',
   'audiocpp',
 ];
+
+export const MODEL_GRADE_CEILINGS = { A: 4, B: 7, C: 12, D: 20 } as const;
+
+export type ModelGradeLetter = 'A' | 'B' | 'C' | 'D' | 'F';
+export type ModelPickRole = 'recommended' | 'fastest' | 'accurate';
+
+export function gradeForError(errorPct: number): { letter: ModelGradeLetter; error: number } {
+  if (errorPct <= MODEL_GRADE_CEILINGS.A) return { letter: 'A', error: errorPct };
+  if (errorPct <= MODEL_GRADE_CEILINGS.B) return { letter: 'B', error: errorPct };
+  if (errorPct <= MODEL_GRADE_CEILINGS.C) return { letter: 'C', error: errorPct };
+  if (errorPct <= MODEL_GRADE_CEILINGS.D) return { letter: 'D', error: errorPct };
+  return { letter: 'F', error: errorPct };
+}
+
+export function computeModelGrade(
+  meta: Pick<RuntimeModelCatalogItem, 'accuracy' | 'languages'> | undefined,
+  preferredLanguages: readonly string[]
+): { letter: ModelGradeLetter; error: number } | null {
+  if (!meta?.accuracy) return null;
+  const normalizedPrefs = preferredLanguages
+    .map((l) => l.trim().toLowerCase().split(/[-_]/)[0])
+    .filter((l) => l && l !== 'auto');
+  const keys = normalizedPrefs.length > 0 ? normalizedPrefs : ['en', 'pl'];
+
+  const matchedErrors: number[] = [];
+  for (const lang of keys) {
+    const val = meta.accuracy[lang];
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      matchedErrors.push(val);
+    }
+  }
+  if (matchedErrors.length === 0) {
+    const fallbackEn = meta.accuracy.en;
+    if (typeof fallbackEn === 'number' && Number.isFinite(fallbackEn)) {
+      return gradeForError(fallbackEn);
+    }
+    return null;
+  }
+  const product = matchedErrors.reduce((acc, v) => acc * Math.max(v, 0.01), 1);
+  const geoMean = Math.pow(product, 1 / matchedErrors.length);
+  return gradeForError(Math.round(geoMean * 100) / 100);
+}
+
+export function computeModelSpeedLevel(perfAccel: number | null | undefined): 1 | 2 | 3 | 4 | null {
+  if (typeof perfAccel !== 'number' || !Number.isFinite(perfAccel) || perfAccel <= 0) {
+    return null;
+  }
+  if (perfAccel >= 15) return 4;
+  if (perfAccel >= 5) return 3;
+  if (perfAccel >= 1.5) return 2;
+  return 1;
+}
+
+export function computeCatalogPicks(
+  catalogItems: readonly RuntimeModelCatalogItem[],
+  preferredLanguages: readonly string[]
+): Map<string, ModelPickRole> {
+  const picks = new Map<string, ModelPickRole>();
+  const normalizedPrefs = preferredLanguages
+    .map((l) => l.trim().toLowerCase().split(/[-_]/)[0])
+    .filter((l) => l && l !== 'auto');
+  const targetLangs = normalizedPrefs.length > 0 ? normalizedPrefs : ['en', 'pl'];
+
+  const candidates = catalogItems
+    .filter((m) => m.capabilities.includes('transcribe') && m.accuracy)
+    .map((m) => {
+      const coversAll = targetLangs.every(
+        (lang) => typeof m.accuracy?.[lang] === 'number' && Number.isFinite(m.accuracy[lang])
+      );
+      if (!coversAll) return null;
+      const grade = computeModelGrade(m, targetLangs);
+      if (!grade) return null;
+      return {
+        key: `${m.backend}::${m.value}`,
+        error: grade.error,
+        speed: m.perfAccel ?? 0,
+      };
+    })
+    .filter((x): x is { key: string; error: number; speed: number } => x !== null);
+
+  if (candidates.length === 0) return picks;
+
+  const byAccuracy = [...candidates].sort((a, b) => a.error - b.error || b.speed - a.speed);
+  picks.set(byAccuracy[0].key, 'accurate');
+
+  const bySpeed = [...candidates]
+    .filter((c) => c.error <= MODEL_GRADE_CEILINGS.C && c.speed > 0)
+    .sort((a, b) => b.speed - a.speed || a.error - b.error);
+  if (bySpeed.length > 0 && !picks.has(bySpeed[0].key)) {
+    picks.set(bySpeed[0].key, 'fastest');
+  }
+  return picks;
+}
 
 export function groupInventoryByBackend(
   items: readonly RuntimeModelInventoryItem[],

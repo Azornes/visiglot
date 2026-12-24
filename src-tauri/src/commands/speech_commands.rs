@@ -271,12 +271,19 @@ pub async fn paste_text_to_active_window(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
     let speech = settings_manager.get().speech;
-    let res = crate::clipboard_watcher::paste_text_to_focused_window_with_options(
+    let res = crate::clipboard_watcher::paste_text_to_focused_window_with_config(
         &app_handle,
         &text,
-        speech.restore_clipboard_after_paste,
-        &speech.paste_method,
-        speech.auto_submit_after_paste,
+        &crate::clipboard_watcher::PasteOptions {
+            restore_clipboard: speech.restore_clipboard_after_paste,
+            paste_method: &speech.paste_method,
+            auto_submit: speech.auto_submit_after_paste,
+            auto_submit_key: &speech.auto_submit_key,
+            append_trailing_space: speech.append_trailing_space,
+            paste_delay_ms: speech.paste_delay_ms,
+            paste_delay_after_ms: speech.paste_delay_after_ms,
+            external_script: &speech.external_paste_script,
+        },
     )
     .await;
     if let Err(ref err) = res
@@ -656,12 +663,19 @@ pub async fn repaste_last_transcript_impl(app_handle: &AppHandle) -> Result<Stri
         .try_state::<Arc<SettingsManager>>()
         .map(|sm| sm.get().speech)
         .unwrap_or_default();
-    let res = crate::clipboard_watcher::paste_text_to_focused_window_with_options(
+    let res = crate::clipboard_watcher::paste_text_to_focused_window_with_config(
         app_handle,
         &text,
-        speech.restore_clipboard_after_paste,
-        &speech.paste_method,
-        speech.auto_submit_after_paste,
+        &crate::clipboard_watcher::PasteOptions {
+            restore_clipboard: speech.restore_clipboard_after_paste,
+            paste_method: &speech.paste_method,
+            auto_submit: speech.auto_submit_after_paste,
+            auto_submit_key: &speech.auto_submit_key,
+            append_trailing_space: speech.append_trailing_space,
+            paste_delay_ms: speech.paste_delay_ms,
+            paste_delay_after_ms: speech.paste_delay_after_ms,
+            external_script: &speech.external_paste_script,
+        },
     )
     .await;
     if let Err(ref err) = res
@@ -797,6 +811,76 @@ pub fn read_audio_cue_data_url(file_path: String) -> Result<String, String> {
         "audio/wav",
         "Ścieżka pliku dźwiękowego jest pusta",
     )
+}
+
+#[tauri::command]
+pub fn enqueue_speech_file_job(
+    file_path: String,
+    lang: String,
+    provider: Option<String>,
+    model_override: Option<String>,
+    app_handle: AppHandle,
+    jobs: State<'_, Arc<crate::speech::transcription_jobs::SpeechJobQueue>>,
+) -> Result<crate::speech::transcription_jobs::SpeechTranscriptionJob, String> {
+    let trimmed = file_path.trim();
+    if trimmed.is_empty() {
+        return Err("Ścieżka do pliku audio jest pusta".to_string());
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.is_file() {
+        return Err("Wybrana ścieżka nie jest plikiem".to_string());
+    }
+    Ok(jobs.enqueue_file(&app_handle, path, lang, provider, model_override))
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn enqueue_speech_retranscribe_job(
+    recording_id: String,
+    lang: Option<String>,
+    provider: Option<String>,
+    model_override: Option<String>,
+    app_handle: AppHandle,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+    rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
+    jobs: State<'_, Arc<crate::speech::transcription_jobs::SpeechJobQueue>>,
+) -> Result<crate::speech::transcription_jobs::SpeechTranscriptionJob, String> {
+    let entry = rec_mgr
+        .get_entry(&recording_id)
+        .ok_or_else(|| "Nie znaleziono nagrania".to_string())?;
+    let effective_lang = lang
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| settings_manager.get().speech.language);
+    let label = entry
+        .source_file
+        .as_deref()
+        .and_then(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
+        .unwrap_or(&recording_id)
+        .to_string();
+    Ok(jobs.enqueue_retranscribe(
+        &app_handle,
+        recording_id,
+        label,
+        effective_lang,
+        provider,
+        model_override,
+    ))
+}
+
+#[tauri::command]
+pub fn cancel_speech_job(
+    job_id: String,
+    app_handle: AppHandle,
+    jobs: State<'_, Arc<crate::speech::transcription_jobs::SpeechJobQueue>>,
+) -> bool {
+    jobs.cancel(&app_handle, &job_id)
+}
+
+#[tauri::command]
+pub fn list_speech_jobs(
+    jobs: State<'_, Arc<crate::speech::transcription_jobs::SpeechJobQueue>>,
+) -> Vec<crate::speech::transcription_jobs::SpeechTranscriptionJob> {
+    jobs.list()
 }
 
 #[cfg(test)]
