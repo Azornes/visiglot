@@ -459,7 +459,9 @@ impl SpeechManager {
                 "granite-speech-5.0-470m-turboctc",
                 "granite-speech-4.1-2b",
             ]),
-            AsrBackend::Qwen3Asr | AsrBackend::CrisperWhisper => unreachable!(),
+            AsrBackend::Qwen3Asr
+            | AsrBackend::CrisperWhisper
+            | AsrBackend::MossTranscribeDiarize => unreachable!(),
         }
 
         let search_dirs = collect_transcribe_model_search_dirs(settings_manager);

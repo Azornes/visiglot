@@ -70,7 +70,9 @@ import { DubbingTimingAssistantModal } from './DubbingTimingAssistantModal';
 import { DubbingQualityReviewModal } from './DubbingQualityReviewModal';
 import type { VideoExportInitialOptions } from './VideoExportMuxView';
 import { DubbingAssetsModal } from './DubbingAssetsModal';
+import { DubbingAdvancedToolsModal } from './DubbingAdvancedToolsModal';
 import { DubbingTimeline } from './DubbingTimeline';
+import type { RecastSnapshot } from '../../services/dubbingUpgrades';
 
 export interface DubbingStudioPanelProps {
   project: SubtitleProject;
@@ -318,6 +320,8 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   const [showTimingAssistant, setShowTimingAssistant] = useState(false);
   const [showQualityReview, setShowQualityReview] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
+  const [showAdvancedTools, setShowAdvancedTools] = useState(false);
+  const [recastSnapshots, setRecastSnapshots] = useState<RecastSnapshot[]>([]);
   const [activeSubTab, setActiveSubTab] = useState<'timeline' | 'row' | 'speakers' | 'export' | null>(null);
   const [openMenu, setOpenMenu] = useState<'rows' | 'qa' | 'project' | null>(null);
 
@@ -732,6 +736,19 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                 >
                   <FolderSearch size={12} />
                   <span>{t('subtitles.dubbingAssetsBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={project.entries.length === 0}
+                  data-testid="dubbing-advanced-tools-btn"
+                  onClick={() => {
+                    setShowAdvancedTools(true);
+                    setOpenMenu(null);
+                  }}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--panel-hover)] text-start disabled:opacity-45 cursor-pointer"
+                >
+                  <Sliders size={12} />
+                  <span>{t('subtitles.advTools.menuBtn', { defaultValue: 'Blocks, Repair & Dispatch' })}</span>
                 </button>
               </div>
             )}
@@ -1654,6 +1671,20 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           onRefreshReport={onRefreshAssetReport}
           onRelinkAsset={onRelinkAsset}
           onClose={() => setShowAssetsModal(false)}
+        />
+      )}
+
+      {showAdvancedTools && (
+        <DubbingAdvancedToolsModal
+          isOpen={showAdvancedTools}
+          entries={project.entries}
+          targetLanguage={settings.translation.target_language || 'pl'}
+          recastSnapshots={recastSnapshots}
+          onSaveRecastSnapshot={(snap) => setRecastSnapshots((prev) => [snap, ...prev].slice(0, 12))}
+          onUpdateEntries={onUpdateEntries}
+          onJumpToRow={onJumpToRow}
+          onSelectRows={onSelectRows}
+          onClose={() => setShowAdvancedTools(false)}
         />
       )}
     </div>

@@ -3106,6 +3106,38 @@
           "pt": 9.8
         }
       }
+    ],
+    "moss-transcribe-diarize": [
+      {
+        "value": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        "modelId": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "MOSS-Transcribe-Diarize-GGUF/moss-transcribe-diarize-q8_0.gguf",
+        "ggufTargetDir": "MOSS-Transcribe-Diarize-GGUF",
+        "label": "MOSS Transcribe-Diarize 0.9B — speaker turns + ASR (Q8_0 GGUF)",
+        "group": "Official models",
+        "description": "Native audio.cpp transcription with speaker diarization and segment timestamps (Apache-2.0, parity-safe Q8_0).",
+        "recommended": true,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 1132110560,
+        "estimatedVramGb": 2.5,
+        "cudaRecommended": true
+      },
+      {
+        "value": "moss-transcribe-diarize-bf16",
+        "modelId": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "MOSS-Transcribe-Diarize-GGUF/moss-transcribe-diarize-bf16.gguf",
+        "ggufTargetDir": "MOSS-Transcribe-Diarize-GGUF",
+        "label": "MOSS Transcribe-Diarize 0.9B — reference weights (BF16 GGUF)",
+        "group": "Official models",
+        "description": "Original BF16 reference checkpoint for audio.cpp transcription and diarization (Apache-2.0).",
+        "recommended": false,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 1833018080,
+        "estimatedVramGb": 3.5,
+        "cudaRecommended": true
+      }
     ]
   },
   "backends": {
@@ -3292,6 +3324,15 @@
       "runtime": "transcribe_cpp",
       "capabilities": [
         "transcribe"
+      ],
+      "usesReferenceVoice": false
+    },
+    "moss-transcribe-diarize": {
+      "displayName": "MOSS Transcribe-Diarize",
+      "runtime": "audiocpp",
+      "capabilities": [
+        "transcribe",
+        "diarize"
       ],
       "usesReferenceVoice": false
     }

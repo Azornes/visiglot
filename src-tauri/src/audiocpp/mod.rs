@@ -232,6 +232,7 @@ impl AudioCppServer {
                     "qwen3-asr-1.7b"
                 }
             crate::runtime_models::AsrBackend::CrisperWhisper => "crisperwhisper",
+            crate::runtime_models::AsrBackend::MossTranscribeDiarize => "moss-transcribe-diarize",
             _ => "qwen3-asr",
         };
         let transcription_mode = if matches!(

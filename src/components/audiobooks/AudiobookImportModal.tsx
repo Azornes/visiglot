@@ -87,7 +87,7 @@ export const AudiobookImportModal: React.FC<AudiobookImportModalProps> = ({
               type="number"
               min={120}
               max={2500}
-              step={50}
+              step={10}
               value={maxSegmentChars}
               onChange={(e) => setMaxSegmentChars(Math.max(120, Math.min(2500, Number(e.target.value) || 500)))}
               className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px] tabular-nums"

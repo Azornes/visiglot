@@ -541,6 +541,21 @@ async function main() {
       await page.locator('[data-testid="subtitles-translation-panel"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="subtitles-col-original"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+      const qaMenuBtn = page.locator('[data-testid="subtitles-dubbing-panel"] button').filter({ hasText: /QA|Quality|Review/i }).first();
+      if (await qaMenuBtn.isVisible().catch(() => false)) {
+        await qaMenuBtn.click();
+        const advBtn = page.locator('[data-testid="dubbing-advanced-tools-btn"]');
+        if (await advBtn.isVisible().catch(() => false)) {
+          await advBtn.click();
+          await page.locator('[data-testid="dubbing-advanced-tools-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+          await page.locator('[data-testid="dubbing-adv-tab-repair"]').click();
+          await page.locator('[data-testid="dubbing-adv-tab-recast"]').click();
+          await page.locator('[data-testid="dubbing-adv-tab-dispatch"]').click();
+          await page.keyboard.press('Escape');
+          await page.locator('[data-testid="dubbing-advanced-tools-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
+          steps.push('PASS: Dubbing Advanced Tools modal verified (Blocks, Repair, Recast, Dispatch)');
+        }
+      }
       await page.locator('[data-testid="subtitles-dubbing-toggle-btn"]').click();
       await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'hidden', timeout: 5000 });
       steps.push('PASS: Subtitles Translation/Dubbing independent toggles & dubbing-only column hiding verified');
@@ -553,7 +568,8 @@ async function main() {
 
       await page.locator('[data-testid="audiobook-paste-text-btn"]').click();
       await page.locator('[data-testid="audiobook-paste-textarea"]').waitFor({ state: 'visible', timeout: 5000 });
-      await page.locator('[data-testid="audiobook-paste-textarea"]').fill('# Chapter 1\\n\\nFirst narration paragraph.\\n\\n# Chapter 2\\n\\nSecond chapter text.');
+      const nl = String.fromCharCode(10);
+      await page.locator('[data-testid="audiobook-paste-textarea"]').fill('# Chapter 1' + nl + nl + 'First narration paragraph.' + nl + nl + '# Chapter 2' + nl + nl + 'Second chapter text.');
       await page.locator('[data-testid="audiobook-paste-submit-btn"]').click();
       await page.locator('[data-testid="audiobook-segment-0"]').waitFor({ state: 'visible', timeout: 5000 });
 
