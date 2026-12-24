@@ -132,9 +132,11 @@ mod tests {
 
     #[test]
     fn build_missing_plugin_status_uses_default_port_and_custom_profile() {
-        let mut ts = TranslationSettings::default();
-        ts.grok_port = 0;
-        ts.grok_profile_dir = "C:\\profiles\\custom_grok".to_string();
+        let mut ts = TranslationSettings {
+            grok_port: 0,
+            grok_profile_dir: "C:\\profiles\\custom_grok".to_string(),
+            ..Default::default()
+        };
 
         let status = build_missing_plugin_status(&ts);
         assert!(!status.is_running);

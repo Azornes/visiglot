@@ -564,27 +564,27 @@ mod tests {
                     break;
                 }
                 raw.extend_from_slice(&buf[..n]);
-                if expected_total_len.is_none() {
-                    if let Some(hdr_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
-                        let headers = String::from_utf8_lossy(&raw[..hdr_end]);
-                        let content_len = headers
-                            .lines()
-                            .find_map(|line| {
-                                let (k, v) = line.split_once(':')?;
-                                if k.eq_ignore_ascii_case("content-length") {
-                                    v.trim().parse::<usize>().ok()
-                                } else {
-                                    None
-                                }
-                            })
-                            .unwrap_or(0);
-                        expected_total_len = Some(hdr_end + 4 + content_len);
-                    }
+                if expected_total_len.is_none()
+                    && let Some(hdr_end) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+                {
+                    let headers = String::from_utf8_lossy(&raw[..hdr_end]);
+                    let content_len = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (k, v) = line.split_once(':')?;
+                            if k.eq_ignore_ascii_case("content-length") {
+                                v.trim().parse::<usize>().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(0);
+                    expected_total_len = Some(hdr_end + 4 + content_len);
                 }
-                if let Some(total) = expected_total_len {
-                    if raw.len() >= total {
-                        break;
-                    }
+                if let Some(total) = expected_total_len
+                    && raw.len() >= total
+                {
+                    break;
                 }
             }
 

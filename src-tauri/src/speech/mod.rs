@@ -5,6 +5,7 @@ pub mod gguf_meta;
 pub mod hotkey_coordinator;
 pub mod language_detection;
 pub mod native_plugin;
+pub mod native_sound;
 pub mod post_process;
 pub mod recordings_history;
 pub mod trait_def;
@@ -58,6 +59,12 @@ pub const VOXLINGUA_LANGID_SPEC: RuntimeAssetSpec = RuntimeAssetSpec {
     url: "https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf/resolve/main/lang-id-voxlingua107-ecapa-Q8_0.gguf",
     sha256: "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a",
 };
+
+/// Returns `true` for empty strings and Whisper/ASR silence punctuation artifacts (`.`, `..`, `...`, `…`).
+pub fn is_silence_punctuation_artifact(text: &str) -> bool {
+    let trimmed = text.trim();
+    trimmed.is_empty() || matches!(trimmed, "." | ".." | "..." | "…")
+}
 
 pub(crate) fn unwrap_json_transcript_if_needed(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -420,6 +427,9 @@ impl SpeechManager {
             vocabulary_prompted,
             model_languages,
         );
+        if is_silence_punctuation_artifact(&cleaned) {
+            return String::new();
+        }
         let run_llm = force_llm_post_process.unwrap_or(speech.llm_post_process_enabled);
         let processed = if run_llm && !cleaned.is_empty() {
             run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
@@ -427,6 +437,9 @@ impl SpeechManager {
         } else {
             cleaned
         };
+        if is_silence_punctuation_artifact(&processed) {
+            return String::new();
+        }
         transcription_hook::apply(&settings_manager.app_data_dir(), processed).await
     }
 
@@ -555,6 +568,60 @@ impl SpeechManager {
             .unwrap_or_else(|| asr_backend.default_model_ref());
         Err(format!(
             "Brak modelu GGUF '{expected}' dla transcribe.cpp. Pobierz go w Centrum Modeli."
+        ))
+    }
+
+    /// Resolves an installed `transcribe.cpp` auxiliary role GGUF (`"diarize"` or `"turn-detection"`).
+    pub fn resolve_runtime_gguf_for_role(
+        settings_manager: &SettingsManager,
+        backend: &str,
+        model_ref: Option<&str>,
+    ) -> Result<(Option<PathBuf>, PathBuf), String> {
+        let runtime_dir = Self::resolve_transcribe_runtime_dir(settings_manager);
+        let fallback_refs: &[&str] = match backend {
+            "diarize" => &["Nemotron-3-Diarization", "diar_streaming_sortformer_4spk-v2.1"],
+            "turn-detection" => &["smart-turn-v3.2", "sava"],
+            other => {
+                return Err(format!("Nieobsługiwana rola runtime transcribe.cpp: {other}"));
+            }
+        };
+
+        let search_dirs = collect_transcribe_model_search_dirs(settings_manager);
+        let mut candidate_filenames: Vec<String> = Vec::new();
+        if let Some(m) = model_ref.map(str::trim).filter(|s| !s.is_empty()) {
+            for (_, fname) in
+                crate::runtime_models::native_inventory::list_gguf_candidate_filenames(backend, m)
+            {
+                if !candidate_filenames.contains(&fname) {
+                    candidate_filenames.push(fname);
+                }
+            }
+        }
+        for ref_id in fallback_refs {
+            for (_, fname) in crate::runtime_models::native_inventory::list_gguf_candidate_filenames(
+                backend, ref_id,
+            ) {
+                if !candidate_filenames.contains(&fname) {
+                    candidate_filenames.push(fname);
+                }
+            }
+        }
+
+        for fname in &candidate_filenames {
+            for dir in &search_dirs {
+                let candidate = dir.join(fname);
+                if candidate.is_file() {
+                    return Ok((runtime_dir, candidate));
+                }
+            }
+        }
+
+        let expected = candidate_filenames
+            .first()
+            .map(String::as_str)
+            .unwrap_or(fallback_refs[0]);
+        Err(format!(
+            "Brak modelu GGUF '{expected}' dla roli {backend}. Pobierz go w Centrum Modeli."
         ))
     }
 
@@ -985,10 +1052,12 @@ mod tests {
 
     #[test]
     fn post_processing_respects_custom_words_already_prompted_flag() {
-        let mut speech = SpeechSettings::default();
-        speech.custom_words = vec!["Visiglot".to_string()];
-        speech.word_correction_threshold = 0.45;
-        speech.filler_word_removal_enabled = true;
+        let speech = SpeechSettings {
+            custom_words: vec!["Visiglot".to_string()],
+            word_correction_threshold: 0.45,
+            filler_word_removal_enabled: true,
+            ..Default::default()
+        };
 
         let skipped_fuzzy =
             apply_speech_post_processing_with_prompted("uhm visi glot works", "en", &speech, true);
@@ -1113,6 +1182,44 @@ mod tests {
         let fallback_missing_key =
             SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", false).await;
         assert_eq!(fallback_missing_key, "Visiglot works");
+    }
+
+    #[test]
+    fn silence_punctuation_artifact_filters_lone_dots_only() {
+        assert!(is_silence_punctuation_artifact(""));
+        assert!(is_silence_punctuation_artifact("   "));
+        assert!(is_silence_punctuation_artifact("."));
+        assert!(is_silence_punctuation_artifact(" ... "));
+        assert!(is_silence_punctuation_artifact("…"));
+        assert!(!is_silence_punctuation_artifact("ok."));
+        assert!(!is_silence_punctuation_artifact("a"));
+        assert!(!is_silence_punctuation_artifact("Cześć."));
+    }
+
+    #[test]
+    fn resolve_runtime_gguf_for_role_finds_installed_diarize_and_turn_models() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let sm = SettingsManager::new(temp.path().to_path_buf());
+        let models_dir = temp.path().join("models");
+        std::fs::create_dir_all(&models_dir).expect("mkdir");
+        let mut cfg = sm.get();
+        cfg.speech.local_asr_models_dir = models_dir.to_string_lossy().to_string();
+        sm.save(cfg).expect("save");
+
+        let diar_spec = crate::runtime_models::native_inventory::list_gguf_candidate_filenames(
+            "diarize",
+            "diar_streaming_sortformer_4spk-v2.1",
+        );
+        assert!(!diar_spec.is_empty());
+        let diar_file = models_dir.join(&diar_spec[0].1);
+        std::fs::write(&diar_file, b"gguf").expect("write");
+        let (_, resolved) = SpeechManager::resolve_runtime_gguf_for_role(
+            &sm,
+            "diarize",
+            Some("diar_streaming_sortformer_4spk-v2.1"),
+        )
+        .expect("resolve diarize");
+        assert_eq!(resolved, diar_file);
     }
 
     #[test]

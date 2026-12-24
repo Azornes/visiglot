@@ -275,6 +275,9 @@ pub async fn paste_text_to_active_window(
     app_handle: tauri::AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
+    if crate::speech::is_silence_punctuation_artifact(&text) {
+        return Ok(());
+    }
     let speech = settings_manager.get().speech;
     let res = crate::clipboard_watcher::paste_text_to_focused_window_with_config(
         &app_handle,
@@ -919,6 +922,91 @@ pub async fn capture_hotkey_with_handy_keys(
     })
     .await
     .map_err(|e| format!("Błąd wątku przechwytywania skrótu: {e}"))?
+}
+
+#[tauri::command]
+pub fn play_native_sound_cue(
+    kind: String,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> bool {
+    let settings = settings_manager.get();
+    if !settings.ui.sound_cues_enabled {
+        return true;
+    }
+    let theme = settings.speech.sound_theme.as_str();
+    let custom_path = match kind.trim().to_ascii_lowercase().as_str() {
+        "start" => Some(settings.speech.sound_custom_start_path.as_str()),
+        "stop" => Some(settings.speech.sound_custom_stop_path.as_str()),
+        _ => None,
+    };
+    crate::speech::native_sound::play_cue(&kind, theme, custom_path)
+}
+
+#[tauri::command]
+pub async fn diarize_audio_file(
+    file_path: String,
+    model_id: Option<String>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<Vec<crate::speech::transcribe_ffi::SpeakerSegment>, String> {
+    let sm = settings_manager.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let p = PathBuf::from(file_path.trim());
+        if !p.is_file() {
+            return Err(format!("Plik audio nie istnieje: {}", p.display()));
+        }
+        let (runtime_dir, model_path) =
+            SpeechManager::resolve_runtime_gguf_for_role(&sm, "diarize", model_id.as_deref())?;
+        let dll_path = crate::speech::transcribe_ffi::find_runtime_dll(runtime_dir.as_deref())
+            .ok_or_else(|| {
+                "Brak zainstalowanej biblioteki transcribe.dll. Zainstaluj runtime w Centrum Modeli."
+                    .to_string()
+            })?;
+        let bytes = std::fs::read(&p).map_err(|e| format!("Błąd odczytu pliku audio: {e}"))?;
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("wav");
+        let pcm = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(&bytes, ext, 16_000)?;
+        let force_cpu = sm
+            .get()
+            .speech
+            .local_asr_device
+            .trim()
+            .eq_ignore_ascii_case("cpu");
+        let handle =
+            crate::speech::transcribe_ffi::DiarizeHandle::load(&dll_path, &model_path, force_cpu)?;
+        handle.run(&pcm)
+    })
+    .await
+    .map_err(|e| format!("Błąd zadania diaryzacji: {e}"))?
+}
+
+#[tauri::command]
+pub async fn detect_speech_turn(
+    audio_base64: String,
+    format: String,
+    model_id: Option<String>,
+    threshold: Option<f64>,
+    settings_manager: State<'_, Arc<SettingsManager>>,
+) -> Result<crate::speech::transcribe_ffi::TurnDetectionResult, String> {
+    let sm = settings_manager.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let (runtime_dir, model_path) = SpeechManager::resolve_runtime_gguf_for_role(
+            &sm,
+            "turn-detection",
+            model_id.as_deref(),
+        )?;
+        let dll_path = crate::speech::transcribe_ffi::find_runtime_dll(runtime_dir.as_deref())
+            .ok_or_else(|| {
+                "Brak zainstalowanej biblioteki transcribe.dll. Zainstaluj runtime w Centrum Modeli."
+                    .to_string()
+            })?;
+        let bytes = crate::commands::decode_base64_payload(&audio_base64)?;
+        let pcm =
+            crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(&bytes, &format, 16_000)?;
+        let handle =
+            crate::speech::transcribe_ffi::TurnHandle::load(&dll_path, &model_path, true)?;
+        handle.score(&pcm, threshold)
+    })
+    .await
+    .map_err(|e| format!("Błąd zadania turn-detection: {e}"))?
 }
 
 #[cfg(test)]

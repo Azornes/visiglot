@@ -13,6 +13,7 @@ pub mod speech_commands;
 pub mod subtitle_commands;
 pub mod translate_commands;
 pub mod tts_commands;
+pub mod updater_commands;
 
 pub use audio_commands::*;
 pub(crate) use audiobook_commands::*;
@@ -28,6 +29,7 @@ pub use speech_commands::*;
 pub use subtitle_commands::*;
 pub use translate_commands::*;
 pub use tts_commands::*;
+pub use updater_commands::*;
 
 use base64::Engine;
 

@@ -3,8 +3,10 @@ use app_lib::translation::{NativePluginTranslator, TranslationManager, Translati
 
 #[tokio::test]
 async fn test_google_free_translator() {
-    let mut settings = TranslationSettings::default();
-    settings.active_provider = "GoogleFree".to_string();
+    let settings = TranslationSettings {
+        active_provider: "GoogleFree".to_string(),
+        ..Default::default()
+    };
     let app_settings = AppSettings::default();
 
     println!("Testing Google Free Translator via Plugin...");
@@ -75,10 +77,12 @@ async fn test_dynamic_translators() {
     let app_settings = AppSettings::default();
     for prov in test_providers {
         println!("Testing dynamic translator '{}'...", prov);
-        let mut settings = TranslationSettings::default();
-        settings.active_provider = prov.to_string();
-        settings.source_language = "en".to_string();
-        settings.target_language = "pl".to_string();
+        let settings = TranslationSettings {
+            active_provider: prov.to_string(),
+            source_language: "en".to_string(),
+            target_language: "pl".to_string(),
+            ..Default::default()
+        };
 
         let result = TranslationManager::translate_for_app(
             &app_settings,

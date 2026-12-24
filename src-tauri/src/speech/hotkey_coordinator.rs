@@ -17,6 +17,18 @@ use crate::speech::audio_capture::NativeAudioManager;
 
 const DEBOUNCE: Duration = Duration::from_millis(30);
 const RELEASE_GRACE: Duration = Duration::from_millis(50);
+const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(12);
+// `handy-keys` 0.3.6 `HotkeyEvent` omits OS event timestamps, so tighten polling while a
+// press/release transition is active to minimize tap-vs-hold measurement jitter without idle spin.
+const ACTIVE_HOLD_POLL_INTERVAL: Duration = Duration::from_millis(2);
+
+fn poll_timeout_for_state(state: &HotkeyRuntimeState) -> Duration {
+    if state.press_started_at.is_some() || state.pending_release.is_some() {
+        ACTIVE_HOLD_POLL_INTERVAL
+    } else {
+        IDLE_POLL_INTERVAL
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DictationHotkeyActionEvent {
@@ -507,7 +519,7 @@ impl DictationHotkeyManager {
                 let _ = manager.unregister(id);
             }
 
-            match rx.recv_timeout(Duration::from_millis(12)) {
+            match rx.recv_timeout(poll_timeout_for_state(&state)) {
                 Ok(CoordinatorCmd::RegisterHotkeys {
                     primary,
                     post_process,
@@ -644,6 +656,14 @@ mod tests {
         assert_eq!(handy_keys_to_canonical("super+shift+space"), "Super+Shift+Space");
         assert!("ctrl+alt+d".parse::<Hotkey>().is_ok());
         assert!("super+shift+space".parse::<Hotkey>().is_ok());
+    }
+
+    #[test]
+    fn poll_timeout_tightens_only_while_hold_is_active() {
+        let mut state = HotkeyRuntimeState::new("hold_or_toggle".to_string(), 300, true);
+        assert_eq!(poll_timeout_for_state(&state), IDLE_POLL_INTERVAL);
+        state.press_started_at = Some(Instant::now());
+        assert_eq!(poll_timeout_for_state(&state), ACTIVE_HOLD_POLL_INTERVAL);
     }
 
     #[test]

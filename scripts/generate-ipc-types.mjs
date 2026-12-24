@@ -340,7 +340,7 @@ function skipBalanced(src, startIdx, openCh, closeCh) {
 
 function verifyTauriTsCalls(tauriSrc, handlerSet, defs) {
   const errors = [];
-  const startRe = /\binvoke\s*(?=[<(])/g;
+  const startRe = /\binvoke(?:Typed)?\s*(?=[<(])/g;
   let match;
   let callCount = 0;
 

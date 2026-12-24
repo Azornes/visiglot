@@ -934,6 +934,28 @@ export function installTauriBrowserPolyfill(): void {
         case 'capture_hotkey_with_handy_keys': {
           return null;
         }
+        case 'play_native_sound_cue': {
+          return false;
+        }
+        case 'diarize_audio_file': {
+          return [];
+        }
+        case 'detect_speech_turn': {
+          return { probability: 0.9, ended: true, threshold: 0.5 };
+        }
+        case 'check_app_update': {
+          return {
+            status: 'unconfigured',
+            current_version: '3.1.0',
+            latest_version: null,
+            release_notes: null,
+            date: null,
+            endpoint: 'https://github.com/Azornes/visiglot/releases/latest/download/latest.json',
+          };
+        }
+        case 'install_app_update': {
+          return false;
+        }
         case 'start_native_recording':
         case 'start_native_mic_test':
         case 'start_native_vad_continuous': {

@@ -168,6 +168,6 @@ mod tests {
     #[test]
     fn test_ass_time_conversion() {
         let ms = parse_timestamp_to_ms("1:02:03.50");
-        assert_eq!(ms, (1 * 3600 + 2 * 60 + 3) * 1000 + 500);
+        assert_eq!(ms, (3600 + 2 * 60 + 3) * 1000 + 500);
     }
 }

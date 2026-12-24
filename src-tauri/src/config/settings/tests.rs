@@ -42,9 +42,9 @@ fn test_tts_settings_defaults() {
     assert_eq!(tts.speed, 1.0);
     assert_eq!(tts.pitch, 1.0);
     assert_eq!(tts.volume, 1.0);
-    assert_eq!(tts.auto_read_ocr, false);
-    assert_eq!(tts.auto_read_translation, false);
-    assert_eq!(tts.auto_read_clipboard, false);
+    assert!(!tts.auto_read_ocr);
+    assert!(!tts.auto_read_translation);
+    assert!(!tts.auto_read_clipboard);
     assert_eq!(tts.openai_model, "tts-1");
     assert_eq!(tts.openai_voice, "alloy");
     assert_eq!(tts.piper_voice, "pl_PL-gosia-medium");

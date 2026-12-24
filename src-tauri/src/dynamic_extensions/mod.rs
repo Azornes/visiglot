@@ -39,7 +39,7 @@ mod tests {
         assert_eq!(manifest.id, "test_ext");
         assert_eq!(manifest.name, "Test Extension");
         assert_eq!(manifest.version, "1.2.3");
-        assert_eq!(manifest.enabled, true);
+        assert!(manifest.enabled);
         assert_eq!(manifest.priority, 50);
         assert_eq!(manifest.supported_languages, Some(vec!["pl".to_string(), "en".to_string()]));
 

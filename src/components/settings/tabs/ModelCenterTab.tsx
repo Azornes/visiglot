@@ -1422,6 +1422,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                 <button
                   key={chip}
                   type="button"
+                  data-testid={`model-center-filter-${chip}`}
                   onClick={() => setFilter(chip)}
                   className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                     filter === chip
@@ -1783,6 +1784,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                       }))
                                     }
                                     aria-label={t('modelCenter.quantSelectLabel')}
+                                    data-testid="model-center-quant-select"
                                     className="form-input text-[10px] font-mono !py-0.5 !px-1.5 h-[26px] cursor-pointer shrink-0"
                                   >
                                     {rowQuants.map((q) => (

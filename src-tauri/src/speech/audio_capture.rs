@@ -1380,9 +1380,11 @@ mod tests {
 
     #[test]
     fn build_smoothed_vad_respects_earshot_and_falls_back_without_dll() {
-        let mut settings = SpeechSettings::default();
-        settings.local_asr_models_dir = "__nonexistent_speech_dir_for_test__".to_string();
-        settings.vad_backend = "earshot".to_string();
+        let mut settings = SpeechSettings {
+            local_asr_models_dir: "__nonexistent_speech_dir_for_test__".to_string(),
+            vad_backend: "earshot".to_string(),
+            ..Default::default()
+        };
         let (_vad_earshot, label_earshot) = build_smoothed_vad(&settings, 250, false);
         assert_eq!(label_earshot, "earshot");
 

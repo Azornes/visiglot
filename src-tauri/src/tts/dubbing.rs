@@ -762,12 +762,16 @@ mod tests {
         assert_eq!(ctx.target_language.as_deref(), Some("pl"));
         assert!(ctx.use_translated);
 
-        let mut req2 = DubbingRequestSettings::default();
-        req2.voice = Some(" Puck ".to_string());
-        let mut opts2 = DubbingTtsOptions::default();
-        opts2.backend = Some("gemini".to_string());
-        opts2.target_language = Some(" de ".to_string());
-        opts2.use_translated_text = Some(false);
+        let req2 = DubbingRequestSettings {
+            voice: Some(" Puck ".to_string()),
+            ..Default::default()
+        };
+        let opts2 = DubbingTtsOptions {
+            backend: Some("gemini".to_string()),
+            target_language: Some(" de ".to_string()),
+            use_translated_text: Some(false),
+            ..Default::default()
+        };
 
         let ctx2 = resolve_dubbing_context(&app, &req2, &opts2, Some("HintVoice"));
         assert_eq!(ctx2.backend, "gemini-tts");

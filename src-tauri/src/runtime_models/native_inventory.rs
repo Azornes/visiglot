@@ -1404,7 +1404,7 @@ mod tests {
 
         let items = native_model_inventory(
             &requests,
-            &[extra_models.clone()],
+            std::slice::from_ref(&extra_models),
             resolved_hf.as_deref(),
             true,
             true,
@@ -1494,7 +1494,7 @@ mod tests {
 
         let items = native_model_inventory(
             &requests,
-            &[models_root.clone()],
+            std::slice::from_ref(&models_root),
             None,
             true,
             true,
@@ -1511,7 +1511,7 @@ mod tests {
         let del_res = native_delete_hf_cache_model(
             "voxcpm",
             "openbmb/VoxCPM2",
-            &[models_root.clone()],
+            std::slice::from_ref(&models_root),
             None,
         )
         .expect("delete local gguf");

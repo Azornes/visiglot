@@ -1803,4 +1803,26 @@ export interface AudiobookCacheCleanupResult {
   remainingCount: number;
 }
 
+export interface SpeakerSegment {
+  t0_ms: number;
+  t1_ms: number;
+  speaker_id: number;
+  confidence?: number | null;
+}
+
+export interface TurnDetectionResult {
+  probability: number;
+  ended: boolean;
+  threshold: number;
+}
+
+export interface AppUpdateInfo {
+  status: 'unconfigured' | 'up_to_date' | 'available';
+  current_version: string;
+  latest_version?: string | null;
+  release_notes?: string | null;
+  date?: string | null;
+  endpoint: string;
+}
+
 
