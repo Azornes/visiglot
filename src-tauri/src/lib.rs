@@ -444,6 +444,7 @@ pub fn run() {
                         action: "cancel".to_string(),
                         mode: "cli".to_string(),
                         source: "cli".to_string(),
+                        force_llm_post_process: false,
                     },
                 );
                 tray::set_tray_phase(app, tray::TrayPhase::Idle);
@@ -502,9 +503,28 @@ pub fn run() {
                                             },
                                             mode: s.speech.speech_trigger_mode.clone(),
                                             source: "global_shortcut".to_string(),
+                                            force_llm_post_process: false,
                                         },
                                     );
                                     let _ = app.emit("trigger-dictation-toggle", ());
+                                    return;
+                                }
+                            if !s.ui.dictation_post_process_hotkey.trim().is_empty()
+                                && let Ok(pp_sc) = s.ui.dictation_post_process_hotkey.parse::<Shortcut>()
+                                && shortcut == &pp_sc {
+                                    let _ = app.emit(
+                                        "dictation-hotkey-action",
+                                        speech::hotkey_coordinator::DictationHotkeyActionEvent {
+                                            action: if s.speech.speech_trigger_mode == "vad" {
+                                                "toggle_vad".to_string()
+                                            } else {
+                                                "toggle".to_string()
+                                            },
+                                            mode: s.speech.speech_trigger_mode.clone(),
+                                            source: "global_shortcut".to_string(),
+                                            force_llm_post_process: true,
+                                        },
+                                    );
                                     return;
                                 }
                             if let Ok(glob_sc) = s.ui.global_hotkey.parse::<Shortcut>()
@@ -1005,14 +1025,14 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
         let _ = global_shortcut.register(fallback);
     }
 
-    // Register global dictation hotkey via handy-keys (real Pressed/Released PTT);
-    // fall back to tauri-plugin-global-shortcut only when handy-keys cannot register it.
-    let handy_keys_ok = app
+    // Register global dictation hotkeys (primary & optional LLM post-process) via handy-keys
+    // (real Pressed/Released PTT); fall back to tauri-plugin-global-shortcut independently.
+    let hk_sync = app
         .try_state::<Arc<speech::hotkey_coordinator::DictationHotkeyManager>>()
         .map(|mgr| mgr.update_from_settings(settings))
-        .unwrap_or(false);
+        .unwrap_or_default();
 
-    if !handy_keys_ok {
+    if !hk_sync.primary_ok {
         if let Ok(dict_shortcut) = settings.ui.dictation_hotkey.parse::<Shortcut>() {
             if let Err(e) = global_shortcut.register(dict_shortcut) {
                 log::warn!("[Shortcut] Failed to register fallback dictation shortcut '{}': {}", settings.ui.dictation_hotkey, e);
@@ -1021,6 +1041,25 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
             }
         } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
             let _ = global_shortcut.register(fallback);
+        }
+    }
+
+    if !hk_sync.post_process_ok
+        && !settings.ui.dictation_post_process_hotkey.trim().is_empty()
+        && settings.ui.dictation_post_process_hotkey.trim() != settings.ui.dictation_hotkey.trim()
+        && let Ok(pp_shortcut) = settings.ui.dictation_post_process_hotkey.parse::<Shortcut>()
+    {
+        if let Err(e) = global_shortcut.register(pp_shortcut) {
+            log::warn!(
+                "[Shortcut] Failed to register fallback LLM post-process dictation shortcut '{}': {}",
+                settings.ui.dictation_post_process_hotkey,
+                e
+            );
+        } else {
+            log::debug!(
+                "[Shortcut] Registered fallback LLM post-process dictation shortcut: {}",
+                settings.ui.dictation_post_process_hotkey
+            );
         }
     }
 

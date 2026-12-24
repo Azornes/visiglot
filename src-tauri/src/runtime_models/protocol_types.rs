@@ -107,6 +107,16 @@ pub struct WhisperNeighborText {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelQuantOption {
+    pub quant: String,
+    pub filename: String,
+    pub size_bytes: u64,
+    #[serde(default)]
+    pub sha256: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AsrBackend {
@@ -124,6 +134,9 @@ pub enum AsrBackend {
     SenseVoice,
     GigaAm,
     GraniteSpeech,
+    Moonshine,
+    FunAsrNano,
+    MedAsr,
 }
 
 impl AsrBackend {
@@ -141,6 +154,9 @@ impl AsrBackend {
             Self::SenseVoice => "sensevoice",
             Self::GigaAm => "gigaam",
             Self::GraniteSpeech => "granite-speech",
+            Self::Moonshine => "moonshine",
+            Self::FunAsrNano => "funasr-nano",
+            Self::MedAsr => "medasr",
         }
     }
 
@@ -156,6 +172,9 @@ impl AsrBackend {
                 | Self::SenseVoice
                 | Self::GigaAm
                 | Self::GraniteSpeech
+                | Self::Moonshine
+                | Self::FunAsrNano
+                | Self::MedAsr
         )
     }
 
@@ -173,6 +192,9 @@ impl AsrBackend {
             Self::SenseVoice => "SenseVoiceSmall",
             Self::GigaAm => "gigaam-v3-e2e-ctc",
             Self::GraniteSpeech => "granite-speech-5.0-470m-turboctc",
+            Self::Moonshine => "moonshine-base",
+            Self::FunAsrNano => "Fun-ASR-MLT-Nano-2512",
+            Self::MedAsr => "medasr",
         }
     }
 }
@@ -356,6 +378,8 @@ pub struct ModelInventoryRequest {
 pub struct ModelManagementRequest {
     pub backend: String,
     pub model_path: String,
+    #[serde(default)]
+    pub quant: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -393,6 +417,10 @@ pub struct PythonModelInventoryItem {
     pub resolved_reference: Option<String>,
     #[serde(default)]
     pub model_revision: Option<String>,
+    #[serde(default)]
+    pub installed_quant: Option<String>,
+    #[serde(default)]
+    pub available_quants: Vec<ModelQuantOption>,
     pub downloaded: bool,
     pub location: Option<String>,
     pub size_bytes: Option<u64>,
@@ -482,4 +510,8 @@ pub struct PythonModelCatalogItem {
     pub perf_cpu: Option<f32>,
     #[serde(default)]
     pub accuracy: std::collections::HashMap<String, f32>,
+    #[serde(default)]
+    pub default_quant: Option<String>,
+    #[serde(default)]
+    pub quants: Vec<ModelQuantOption>,
 }

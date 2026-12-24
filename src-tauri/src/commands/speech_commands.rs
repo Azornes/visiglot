@@ -166,11 +166,14 @@ async fn execute_managed_transcription(
     format: &str,
     lang: &str,
     provider: Option<&str>,
+    force_llm_post_process: Option<bool>,
 ) -> Result<String, String> {
     let _busy_guard = ProcessingBusyGuard::acquire(ctx.app_handle, ctx.hk_mgr);
     let manager = SpeechManager::new(ctx.settings_manager.clone())
         .with_runtime_states(Some(ctx.audiocpp_state.clone()));
-    manager.transcribe(audio_bytes, format, lang, provider).await
+    manager
+        .transcribe_with_options(audio_bytes, format, lang, provider, force_llm_post_process)
+        .await
 }
 
 struct TranscriptionHistoryInput<'a> {
@@ -218,6 +221,7 @@ pub async fn transcribe_audio(
     format: String,
     lang: String,
     provider: Option<String>,
+    force_llm_post_process: Option<bool>,
     app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
     audiocpp_state: State<'_, AudioCppState>,
@@ -241,6 +245,7 @@ pub async fn transcribe_audio(
         &format,
         &lang,
         provider.as_deref(),
+        force_llm_post_process,
     )
     .await;
 
@@ -340,6 +345,7 @@ pub fn start_native_recording(
 #[tauri::command]
 pub async fn stop_native_recording(
     lang: Option<String>,
+    force_llm_post_process: Option<bool>,
     app_handle: AppHandle,
     audio_mgr: State<'_, Arc<NativeAudioManager>>,
     settings_manager: State<'_, Arc<SettingsManager>>,
@@ -361,12 +367,13 @@ pub async fn stop_native_recording(
         let speech = settings_manager.get().speech;
         let lang_code = lang.unwrap_or_else(|| speech.language.clone());
         let model_languages = get_transcribe_supervisor().loaded_model_languages();
-        let final_text = SpeechManager::finalize_transcript_with_languages(
+        let final_text = SpeechManager::finalize_transcript_with_options(
             &settings_manager,
             &raw_stream,
             &lang_code,
             result.stream_vocabulary_prompted,
             &model_languages,
+            force_llm_post_process,
         )
         .await;
         if !final_text.is_empty() {
@@ -548,6 +555,7 @@ pub async fn transcribe_audio_file(
         &format_hint,
         &lang,
         provider.as_deref(),
+        None,
     )
     .await;
 
@@ -647,6 +655,7 @@ pub fn cancel_dictation_session(
             action: "cancel".to_string(),
             mode: "overlay".to_string(),
             source: "overlay_button".to_string(),
+            force_llm_post_process: false,
         },
     );
     crate::tray::set_tray_phase(&app_handle, crate::tray::TrayPhase::Idle);
@@ -764,6 +773,7 @@ pub async fn retranscribe_speech_recording(
         &ext,
         &effective_lang,
         Some(&effective_provider),
+        None,
     )
     .await;
 

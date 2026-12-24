@@ -477,47 +477,52 @@ export const SettingsView = memo(({
   const [showScaffoldModal, setShowScaffoldModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
-  const [isCapturingHandyHotkey, setIsCapturingHandyHotkey] = useState(false);
+  const [isCapturingHandyHotkey, setIsCapturingHandyHotkey] = useState<'primary' | 'post_process' | null>(null);
   const [handyHotkeyFeedback, setHandyHotkeyFeedback] = useState<{
     type: 'success' | 'error' | 'info';
     message: string;
   } | null>(null);
 
-  const handleCaptureHandyHotkey = useCallback(async () => {
-    setIsCapturingHandyHotkey(true);
-    setHandyHotkeyFeedback(null);
-    try {
-      const captured = await api.captureHotkeyWithHandyKeys(6000);
-      if (!captured) {
+  const handleCaptureHandyHotkey = useCallback(
+    async (target: 'primary' | 'post_process' = 'primary') => {
+      setIsCapturingHandyHotkey(target);
+      setHandyHotkeyFeedback(null);
+      try {
+        const captured = await api.captureHotkeyWithHandyKeys(6000);
+        if (!captured) {
+          setHandyHotkeyFeedback({
+            type: 'info',
+            message: t('settings.hotkeyHandyCaptureEmpty'),
+          });
+          return;
+        }
+        const canonical = canonicalizeShortcut(captured);
+        const conflict = getPolishDiacriticConflict(canonical);
+        if (conflict) {
+          setHandyHotkeyFeedback({
+            type: 'error',
+            message: t('hotkey.conflictPolish', conflict),
+          });
+          return;
+        }
+        const field =
+          target === 'post_process' ? 'dictation_post_process_hotkey' : 'dictation_hotkey';
+        setFormData((prev) => setSettingField(prev, 'ui', field, canonical));
         setHandyHotkeyFeedback({
-          type: 'info',
-          message: t('settings.hotkeyHandyCaptureEmpty'),
+          type: 'success',
+          message: t('settings.hotkeyHandyCaptureSuccess', { shortcut: canonical }),
         });
-        return;
-      }
-      const canonical = canonicalizeShortcut(captured);
-      const conflict = getPolishDiacriticConflict(canonical);
-      if (conflict) {
+      } catch (err) {
         setHandyHotkeyFeedback({
           type: 'error',
-          message: t('hotkey.conflictPolish', conflict),
+          message: t('settings.hotkeyHandyCaptureFailed', { error: String(err) }),
         });
-        return;
+      } finally {
+        setIsCapturingHandyHotkey(null);
       }
-      setFormData((prev) => setSettingField(prev, 'ui', 'dictation_hotkey', canonical));
-      setHandyHotkeyFeedback({
-        type: 'success',
-        message: t('settings.hotkeyHandyCaptureSuccess', { shortcut: canonical }),
-      });
-    } catch (err) {
-      setHandyHotkeyFeedback({
-        type: 'error',
-        message: t('settings.hotkeyHandyCaptureFailed', { error: String(err) }),
-      });
-    } finally {
-      setIsCapturingHandyHotkey(false);
-    }
-  }, [t]);
+    },
+    [t]
+  );
 
   const handleApplySettingsPatch = useCallback(
     async (patch: Partial<AppSettings>) => {
@@ -1698,6 +1703,15 @@ export const SettingsView = memo(({
                   onChange: (val) => updateSetting('ui', 'dictation_hotkey', val),
                 },
                 {
+                  id: 'dictation_post_process_hotkey',
+                  label: t('settings.hotkeyDictationLlmLabel'),
+                  description: t('settings.hotkeyDictationLlmDesc'),
+                  tooltipText: t('settings.hotkeyDictationLlmDesc'),
+                  value: formData.ui.dictation_post_process_hotkey || '',
+                  defaultValue: '',
+                  onChange: (val) => updateSetting('ui', 'dictation_post_process_hotkey', val),
+                },
+                {
                   id: 'repaste_last_hotkey',
                   label: t('settings.hotkeyRepasteLabel'),
                   description: t('settings.hotkeyRepasteDesc'),
@@ -1713,6 +1727,7 @@ export const SettingsView = memo(({
                   selection_hotkey: 'Control+Alt+T',
                   replace_hotkey: 'Control+Alt+R',
                   dictation_hotkey: 'Control+Alt+D',
+                  dictation_post_process_hotkey: '',
                   repaste_last_hotkey: '',
                 });
               }}
@@ -1724,20 +1739,36 @@ export const SettingsView = memo(({
                   description={t('settings.hotkeyHandyCaptureDesc')}
                   control={
                     <div className="flex flex-col items-end gap-1.5">
-                      <button
-                        type="button"
-                        data-testid="capture-handy-hotkey-btn"
-                        disabled={isCapturingHandyHotkey}
-                        onClick={() => void handleCaptureHandyHotkey()}
-                        className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
-                      >
-                        <Keyboard size={13} className="text-[var(--accent)]" />
-                        <span>
-                          {isCapturingHandyHotkey
-                            ? t('settings.hotkeyHandyCaptureListening')
-                            : t('settings.hotkeyHandyCaptureBtn')}
-                        </span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          data-testid="capture-handy-hotkey-btn"
+                          disabled={isCapturingHandyHotkey !== null}
+                          onClick={() => void handleCaptureHandyHotkey('primary')}
+                          className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <Keyboard size={13} className="text-[var(--accent)]" />
+                          <span>
+                            {isCapturingHandyHotkey === 'primary'
+                              ? t('settings.hotkeyHandyCaptureListening')
+                              : t('settings.hotkeyHandyCaptureBtn')}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="capture-handy-llm-hotkey-btn"
+                          disabled={isCapturingHandyHotkey !== null}
+                          onClick={() => void handleCaptureHandyHotkey('post_process')}
+                          className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <Sparkles size={13} className="text-[var(--accent)]" />
+                          <span>
+                            {isCapturingHandyHotkey === 'post_process'
+                              ? t('settings.hotkeyHandyCaptureListening')
+                              : t('settings.hotkeyHandyCaptureLlmBtn')}
+                          </span>
+                        </button>
+                      </div>
                       {handyHotkeyFeedback && (
                         <span
                           className="text-[11px]"

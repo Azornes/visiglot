@@ -394,6 +394,7 @@ test('createDefaultAppSettings includes tray, autostart, recording history, soun
   assert.equal(defaults.ui.default_full_window, false);
   assert.equal(defaults.ui.confirm_before_exit, true);
   assert.equal(defaults.ui.repaste_last_hotkey, '');
+  assert.equal(defaults.ui.dictation_post_process_hotkey, '');
   assert.equal(defaults.ui.app_language, 'en');
 
   assert.equal(defaults.speech.save_recordings_history, true);

@@ -202,13 +202,15 @@ export const api = {
     audioBase64: string,
     format: string = 'wav',
     lang: string = 'auto',
-    provider?: string
+    provider?: string,
+    forceLlmPostProcess?: boolean
   ): Promise<string> {
     return await invoke<string>('transcribe_audio', {
       audioBase64,
       format,
       lang,
       provider: provider || null,
+      forceLlmPostProcess: forceLlmPostProcess ?? null,
     });
   },
 
@@ -281,9 +283,13 @@ export const api = {
     });
   },
 
-  async stopNativeRecording(lang?: string): Promise<NativeRecordingResult> {
+  async stopNativeRecording(
+    lang?: string,
+    forceLlmPostProcess?: boolean
+  ): Promise<NativeRecordingResult> {
     return await invoke<NativeRecordingResult>('stop_native_recording', {
       lang: lang || null,
+      forceLlmPostProcess: forceLlmPostProcess ?? null,
     });
   },
 

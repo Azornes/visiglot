@@ -46,6 +46,8 @@ import {
   computeDownloadFraction,
   computeModelGrade,
   computeModelSpeedLevel,
+  detectHardwareTier,
+  estimateVramGbFromSize,
   filterInventoryItems,
   formatDownloadEta,
   formatModelBytes,
@@ -53,6 +55,7 @@ import {
   getBackendRuntimeRequirement,
   groupInventoryByBackend,
   isRedundantCatalogEntry,
+  recommendQuantForHardware,
   summarizeModelInventory,
   type ModelCapabilityFilter,
   type ModelInventoryGroup,
@@ -69,6 +72,7 @@ import type {
   RuntimeModelCacheSummary,
   RuntimeModelCatalogItem,
   RuntimeModelInventoryItem,
+  TranscribeDeviceInfo,
 } from '../../../types';
 
 interface ActiveDownloadState {
@@ -101,6 +105,9 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [ffmpegOk, setFfmpegOk] = useState<boolean | null>(null);
   const [cudaGpus, setCudaGpus] = useState<CudaGpuInfo[]>([]);
+  const [localAsrDevices, setLocalAsrDevices] = useState<TranscribeDeviceInfo[]>([]);
+  const [selectedQuants, setSelectedQuants] = useState<Record<string, string>>({});
+  const [forcedCpuMode, setForcedCpuMode] = useState(false);
   const [runtimeStatus, setRuntimeStatus] = useState<PythonBackendRuntimeStatus | null>(null);
   const [audiocppStatus, setAudiocppStatus] = useState<AudioCppStatusResponse | null>(null);
   const [audiocppSetup, setAudiocppSetup] = useState<PythonSetupStatus | null>(null);
@@ -143,9 +150,10 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       setIsLoading(true);
     }
     try {
-      const [ff, gpus, acStatus, acSet, rtStatus] = await Promise.all([
+      const [ff, gpus, asrDevs, acStatus, acSet, rtStatus] = await Promise.all([
         api.checkFfmpeg().catch(() => false),
         api.listCudaGpus().catch(() => []),
+        api.listLocalAsrDevices().catch(() => []),
         api.getAudioCppStatus().catch(() => null),
         api.getAudioCppSetupStatus().catch(() => null),
         api.getRuntimeModelBackendStatus().catch(() => null),
@@ -153,6 +161,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
       setFfmpegOk(ff);
       setCudaGpus(gpus);
+      setLocalAsrDevices(Array.isArray(asrDevs) ? asrDevs : []);
       setAudiocppStatus(acStatus);
       setAudiocppSetup(acSet);
       setRuntimeStatus(rtStatus);
@@ -304,13 +313,16 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   useEffect(() => {
     let active = true;
-    const applyPrefs = (s: { speech?: { preferred_languages?: string[]; language?: string } }) => {
+    const applyPrefs = (s: {
+      speech?: { preferred_languages?: string[]; language?: string; local_asr_device?: string };
+    }) => {
       const prefs = s.speech?.preferred_languages;
       if (Array.isArray(prefs) && prefs.length > 0) {
         setPreferredLanguages(prefs);
       } else if (s.speech?.language && s.speech.language !== 'auto') {
         setPreferredLanguages([s.speech.language]);
       }
+      setForcedCpuMode((s.speech?.local_asr_device || '').toLowerCase() === 'cpu');
     };
     api
       .getSettings()
@@ -344,10 +356,49 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     return map;
   }, [catalog]);
 
-  const catalogPicks = useMemo(
-    () => computeCatalogPicks(catalog, preferredLanguages),
-    [catalog, preferredLanguages]
+  const detectedGpuVramGb = useMemo(() => {
+    const cudaTotalBytes = runtimeStatus?.cudaMemory?.totalBytes;
+    if (typeof cudaTotalBytes === 'number' && cudaTotalBytes > 0) {
+      return cudaTotalBytes / 1024 ** 3;
+    }
+    const maxLocalMb = localAsrDevices
+      .filter((d) => d.kind.toLowerCase() !== 'cpu' && d.memory_total_mb > 0)
+      .reduce((acc, d) => Math.max(acc, d.memory_total_mb), 0);
+    return maxLocalMb > 0 ? maxLocalMb / 1024 : null;
+  }, [runtimeStatus?.cudaMemory?.totalBytes, localAsrDevices]);
+
+  const hasSelectableGpu = useMemo(
+    () =>
+      cudaGpus.some((g) => g.selectable) ||
+      localAsrDevices.some((d) => d.kind.toLowerCase() !== 'cpu'),
+    [cudaGpus, localAsrDevices]
   );
+
+  const hardwareTier = useMemo(
+    () =>
+      detectHardwareTier({
+        hasSelectableGpu,
+        vramGb: detectedGpuVramGb,
+        forcedCpu: forcedCpuMode,
+      }),
+    [hasSelectableGpu, detectedGpuVramGb, forcedCpuMode]
+  );
+
+  const catalogPicks = useMemo(
+    () => computeCatalogPicks(catalog, preferredLanguages, hardwareTier),
+    [catalog, preferredLanguages, hardwareTier]
+  );
+
+  const pickSummaryLabels = useMemo(() => {
+    const entries: Array<{ key: string; label: string; role: 'recommended' | 'fastest' | 'accurate' }> = [];
+    for (const [key, role] of catalogPicks.entries()) {
+      const meta = catalogByRef.get(key);
+      if (meta) {
+        entries.push({ key, label: formatModelRowTitle(meta.label || meta.value), role });
+      }
+    }
+    return entries;
+  }, [catalogPicks, catalogByRef]);
 
   const effectiveInventory = useMemo(
     () =>
@@ -467,7 +518,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
   };
 
-  const handleStartModelDownload = async (item: RuntimeModelInventoryItem) => {
+  const handleStartModelDownload = async (item: RuntimeModelInventoryItem, quant?: string | null) => {
     const key = `${item.backend}::${item.configuredReference}`;
     setActionBusyKey(`dl-${key}`);
     setFeedback(null);
@@ -475,6 +526,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       const job = await api.startRuntimeModelDownload({
         backend: item.backend,
         modelPath: item.configuredReference,
+        quant: quant || null,
       });
       setActiveDownloads((prev) => ({
         ...prev,
@@ -550,6 +602,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
       const res = await api.deleteRuntimeModel({
         backend: target.backend,
         modelPath: target.configuredReference,
+        quant: target.installedQuant || null,
       });
       setFeedback({ type: 'success', message: res.message });
       await refreshAll();
@@ -618,7 +671,14 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     }
     setFeedback(null);
     for (const item of missing) {
-      await handleStartModelDownload(item);
+      const itemKey = `${item.backend}::${item.configuredReference}`;
+      const catalogMeta = catalogByRef.get(itemKey);
+      const quants = item.availableQuants?.length ? item.availableQuants : (catalogMeta?.quants ?? []);
+      const q =
+        selectedQuants[itemKey] ||
+        recommendQuantForHardware(quants, hardwareTier, catalogMeta?.defaultQuant) ||
+        undefined;
+      await handleStartModelDownload(item, q);
     }
   };
 
@@ -1306,9 +1366,59 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         description={t('modelCenter.inventoryDesc')}
       >
         <div className="p-4 space-y-4">
+          <div
+            data-testid="model-center-hardware-advisor"
+            className="px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <Cpu size={14} className="text-[var(--accent)] shrink-0" />
+              <span className="font-medium text-[var(--fg-heading)]">
+                {t('modelCenter.hardwareAdvisorTitle')}:
+              </span>
+              <span
+                className="text-[11px] px-2 py-0.5 rounded-full font-medium"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                  color: 'var(--accent)',
+                }}
+              >
+                {t(`modelCenter.hardwareTier.${hardwareTier}`)}
+                {detectedGpuVramGb != null && hardwareTier !== 'cpu'
+                  ? ` · ${detectedGpuVramGb.toFixed(1)} GB VRAM`
+                  : ''}
+              </span>
+              <span className="text-[11px] text-[var(--fg-dim)]">
+                ({preferredLanguages.join(', ')})
+              </span>
+            </div>
+            {pickSummaryLabels.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {pickSummaryLabels.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => setSearchQuery(p.key.split('::')[1] || '')}
+                    className="text-[10px] px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)] text-[var(--fg)] transition-colors cursor-pointer"
+                    title={t('modelCenter.hardwareAdvisorFilterHint')}
+                  >
+                    <strong className="text-[var(--accent)]">
+                      {p.role === 'accurate'
+                        ? t('modelCenter.pickAccurate')
+                        : p.role === 'fastest'
+                          ? t('modelCenter.pickFastest')
+                          : t('modelCenter.pickBestFit')}
+                      :
+                    </strong>{' '}
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
-              {(['all', 'tts', 'asr', 'align', 'installed'] as const).map((chip) => (
+              {(['all', 'tts', 'asr', 'align', 'diarize', 'installed'] as const).map((chip) => (
                 <button
                   key={chip}
                   type="button"
@@ -1507,6 +1617,29 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                         const missingRuntimeHint = t('modelCenter.runtimeMissingHintNamed', {
                           runtime: getRequiredRuntimeShortName(getBackendRuntimeRequirement(item.backend)),
                         });
+                        const rowQuants = item.availableQuants?.length
+                          ? item.availableQuants
+                          : (catalogMeta?.quants ?? []);
+                        const recQuant = recommendQuantForHardware(
+                          rowQuants,
+                          hardwareTier,
+                          catalogMeta?.defaultQuant
+                        );
+                        const chosenQuant =
+                          selectedQuants[itemKey] || item.installedQuant || recQuant || '';
+                        const chosenQuantObj = rowQuants.find(
+                          (q) => q.quant.toUpperCase() === chosenQuant.toUpperCase()
+                        );
+                        const displayDiskBytes = item.downloaded
+                          ? (item.sizeBytes ?? item.estimatedSizeBytes)
+                          : (chosenQuantObj?.sizeBytes ?? item.sizeBytes ?? item.estimatedSizeBytes);
+                        const displayVramGb = item.downloaded
+                          ? item.estimatedVramGb
+                          : estimateVramGbFromSize(chosenQuantObj?.sizeBytes, item.estimatedVramGb);
+                        const displaySpeed =
+                          hardwareTier === 'cpu'
+                            ? (catalogMeta?.perfCpu ?? catalogMeta?.perfAccel)
+                            : catalogMeta?.perfAccel;
 
                         return (
                           <div
@@ -1533,22 +1666,26 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                   )}
                                   {(() => {
                                     const pick = catalogPicks.get(itemKey);
-                                    if (!pick || pick === 'recommended') return null;
+                                    if (!pick) return null;
+                                    const pickColor =
+                                      pick === 'accurate'
+                                        ? 'var(--c-working)'
+                                        : pick === 'fastest'
+                                          ? 'var(--c-new)'
+                                          : 'var(--accent)';
                                     return (
                                       <span
                                         className="text-[10px] px-1.5 py-0.5 rounded font-medium"
                                         style={{
-                                          backgroundColor:
-                                            pick === 'accurate'
-                                              ? 'color-mix(in srgb, var(--c-working) 16%, transparent)'
-                                              : 'color-mix(in srgb, var(--c-new) 16%, transparent)',
-                                          color:
-                                            pick === 'accurate' ? 'var(--c-working)' : 'var(--c-new)',
+                                          backgroundColor: `color-mix(in srgb, ${pickColor} 16%, transparent)`,
+                                          color: pickColor,
                                         }}
                                       >
                                         {pick === 'accurate'
                                           ? t('modelCenter.pickAccurate')
-                                          : t('modelCenter.pickFastest')}
+                                          : pick === 'fastest'
+                                            ? t('modelCenter.pickFastest')
+                                            : t('modelCenter.pickBestFit')}
                                       </span>
                                     );
                                   })()}
@@ -1587,12 +1724,12 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                     );
                                   })()}
                                   {(() => {
-                                    const lvl = computeModelSpeedLevel(catalogMeta?.perfAccel);
-                                    if (!lvl || !catalogMeta?.perfAccel) return null;
+                                    const lvl = computeModelSpeedLevel(displaySpeed);
+                                    if (!lvl || !displaySpeed) return null;
                                     return (
                                       <span
                                         className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] tabular-nums"
-                                        title={`${catalogMeta.perfAccel.toFixed(1)}× RT (GPU)`}
+                                        title={`${displaySpeed.toFixed(1)}× RT (${hardwareTier === 'cpu' ? 'CPU' : 'GPU'})`}
                                       >
                                         {Array.from({ length: 4 }).map((_, barIdx) => (
                                           <span
@@ -1605,10 +1742,15 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                             }}
                                           />
                                         ))}
-                                        <span className="ms-0.5">{Math.round(catalogMeta.perfAccel)}×</span>
+                                        <span className="ms-0.5">{Math.round(displaySpeed)}×</span>
                                       </span>
                                     );
                                   })()}
+                                  {item.installedQuant && (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/12 text-[var(--accent)] font-mono">
+                                      {item.installedQuant}
+                                    </span>
+                                  )}
                                   {catalogMeta?.license && (
                                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)]">
                                       {catalogMeta.license}
@@ -1631,14 +1773,34 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                               </div>
 
                               <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+                                {!item.downloaded && rowQuants.length > 1 && (
+                                  <select
+                                    value={chosenQuant}
+                                    onChange={(e) =>
+                                      setSelectedQuants((prev) => ({
+                                        ...prev,
+                                        [itemKey]: e.target.value,
+                                      }))
+                                    }
+                                    aria-label={t('modelCenter.quantSelectLabel')}
+                                    className="form-input text-[10px] font-mono !py-0.5 !px-1.5 h-[26px] cursor-pointer shrink-0"
+                                  >
+                                    {rowQuants.map((q) => (
+                                      <option key={q.quant} value={q.quant}>
+                                        {q.quant} · {formatModelBytes(q.sizeBytes)}
+                                        {q.quant === recQuant ? ' ★' : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                                 <div className="flex items-center gap-3 sm:gap-4 text-[11px] text-[var(--fg-dim)] tabular-nums">
                                   <span className="sm:w-16 sm:text-center" title={t('modelCenter.sizeLabel')}>
                                     <span className="sm:hidden">{t('modelCenter.colDisk')}: </span>
-                                    {formatModelBytes(item.sizeBytes ?? item.estimatedSizeBytes)}
+                                    {formatModelBytes(displayDiskBytes)}
                                   </span>
                                   <span className="sm:w-16 sm:text-center" title="VRAM">
                                     <span className="sm:hidden">VRAM: </span>
-                                    {item.estimatedVramGb != null ? `~${item.estimatedVramGb} GB` : '—'}
+                                    {displayVramGb != null ? `~${displayVramGb} GB` : '—'}
                                   </span>
                                 </div>
 
@@ -1700,7 +1862,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                     {!item.downloaded && item.canDownload && (
                                       <button
                                         type="button"
-                                        onClick={() => handleStartModelDownload(item)}
+                                        onClick={() => handleStartModelDownload(item, chosenQuant || undefined)}
                                         disabled={actionBusyKey === `dl-${itemKey}`}
                                         title={
                                           !item.runtimeAvailable

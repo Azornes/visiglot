@@ -395,7 +395,7 @@ impl SpeechRecordingsManager {
         let conn = self.conn.lock().unwrap();
         let Ok(mut stmt) = conn.prepare(
             "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text
-             FROM recordings ORDER BY timestamp_ms DESC",
+             FROM recordings ORDER BY timestamp_ms DESC, rowid DESC",
         ) else {
             return Vec::new();
         };

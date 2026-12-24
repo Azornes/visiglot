@@ -7,6 +7,8 @@ import {
   computeDownloadFraction,
   computeModelGrade,
   computeModelSpeedLevel,
+  detectHardwareTier,
+  estimateVramGbFromSize,
   filterInventoryItems,
   formatDownloadEta,
   formatModelBytes,
@@ -17,6 +19,7 @@ import {
   groupInventoryByBackend,
   isRedundantCatalogEntry,
   isSecondaryModelVariant,
+  recommendQuantForHardware,
   summarizeModelInventory,
 } from './modelCenter.ts';
 import type { RuntimeModelCatalogItem, RuntimeModelInventoryItem } from '../types/index.ts';
@@ -204,4 +207,29 @@ test('modelCenter — grades, speed levels, and picks match benchmark rubric', (
 
   const picks = computeCatalogPicks(items, ['en', 'pl']);
   assert.equal(picks.get('cohere-transcribe::cohere-transcribe-2.0'), 'accurate');
+
+  // Quantization catalog enrichment & new Handy backends
+  assert.ok(cohere2.quants && cohere2.quants.length >= 4);
+  assert.ok(cohere2.quants.some((q) => q.quant === 'Q4_K_M'));
+  assert.ok(cohere2.quants.some((q) => q.quant === 'Q8_0'));
+  assert.equal(cohere2.defaultQuant, 'Q8_0');
+  assert.ok(items.some((i) => i.backend === 'moonshine' && i.value === 'moonshine-base'));
+  assert.ok(items.some((i) => i.backend === 'funasr-nano' && i.value === 'Fun-ASR-MLT-Nano-2512'));
+  assert.ok(items.some((i) => i.backend === 'medasr' && i.value === 'medasr'));
+  assert.ok(items.some((i) => i.backend === 'diarize' && i.value === 'Nemotron-3-Diarization'));
+  assert.ok(items.some((i) => i.backend === 'turn-detection' && i.value === 'smart-turn-v3.2'));
+
+  // Hardware tier & quantization recommendations
+  assert.equal(detectHardwareTier({ hasSelectableGpu: false, forcedCpu: false }), 'cpu');
+  assert.equal(detectHardwareTier({ hasSelectableGpu: true, vramGb: 12 }), 'gpu-high');
+  assert.equal(detectHardwareTier({ hasSelectableGpu: true, vramGb: 6 }), 'gpu-mid');
+  assert.equal(detectHardwareTier({ hasSelectableGpu: true, vramGb: 2 }), 'gpu-low');
+  assert.equal(detectHardwareTier({ hasSelectableGpu: true, vramGb: 16, forcedCpu: true }), 'cpu');
+
+  assert.equal(recommendQuantForHardware(cohere2.quants, 'cpu', cohere2.defaultQuant), 'Q4_K_M');
+  assert.equal(recommendQuantForHardware(cohere2.quants, 'gpu-high', cohere2.defaultQuant), 'Q8_0');
+  assert.ok((estimateVramGbFromSize(cohere2.quants[0].sizeBytes) ?? 0) > 0);
+
+  const cpuPicks = computeCatalogPicks(items, ['en', 'pl'], 'cpu');
+  assert.ok(cpuPicks.size > 0);
 });

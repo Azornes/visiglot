@@ -8,9 +8,9 @@ use crate::audiocpp::{AudioCppSetupState, AudioCppState};
 use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::SettingsManager;
 use crate::runtime_models::native_inventory::{
-    native_delete_hf_cache_model, native_model_cache_summary, native_model_catalog,
+    native_delete_hf_cache_model_with_quant, native_model_cache_summary, native_model_catalog,
     native_model_inventory, native_prune_hf_cache, native_runtime_status,
-    resolve_gguf_download_spec, resolve_hf_hub_cache_root, resolve_hf_repo_id,
+    resolve_gguf_download_spec_with_quant, resolve_hf_hub_cache_root, resolve_hf_repo_id,
 };
 use crate::runtime_models::{
     self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, NativeHfDownloadState,
@@ -327,6 +327,11 @@ fn is_transcribe_cpp_backend_name(backend: &str) -> bool {
             | "sensevoice"
             | "gigaam"
             | "granite-speech"
+            | "moonshine"
+            | "funasr-nano"
+            | "medasr"
+            | "diarize"
+            | "turn-detection"
             | "transcribe_cpp"
     )
 }
@@ -356,7 +361,11 @@ pub(crate) async fn start_runtime_model_download(
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
 ) -> Result<PythonBackendJobStart, String> {
-    if let Some(gguf_spec) = resolve_gguf_download_spec(&request.backend, &request.model_path) {
+    if let Some(gguf_spec) = resolve_gguf_download_spec_with_quant(
+        &request.backend,
+        &request.model_path,
+        request.quant.as_deref(),
+    ) {
         let resolved = resolve_settings_paths(settings_manager.inner());
         let models_root = if gguf_spec.target_dir_name.eq_ignore_ascii_case("transcribe") {
             resolve_engine_models_dir("transcribe", settings_manager.inner())
@@ -419,9 +428,10 @@ pub(crate) async fn delete_runtime_model(
     request: ModelManagementRequest,
 ) -> Result<PythonModelOperationResult, String> {
     let (search_dirs, hf_hub_root) = resolve_search_dirs_and_hf(settings_manager.inner());
-    native_delete_hf_cache_model(
+    native_delete_hf_cache_model_with_quant(
         &request.backend,
         &request.model_path,
+        request.quant.as_deref(),
         &search_dirs,
         hf_hub_root.as_deref(),
     )

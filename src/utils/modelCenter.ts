@@ -1,12 +1,15 @@
 import sharedCatalog from '../../catalog.json' with { type: 'json' };
 import type {
   ModelInventoryRequest,
+  ModelQuantOption,
   RuntimeModelCatalogItem,
   RuntimeModelInventoryItem,
   PythonModelDownloadProgress,
 } from '../types';
 
-export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'installed';
+export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'diarize' | 'installed';
+
+export type HardwareTier = 'gpu-high' | 'gpu-mid' | 'gpu-low' | 'cpu';
 
 export type ModelRuntimeRequirement = 'transcribe_cpp' | 'audiocpp';
 
@@ -43,7 +46,104 @@ const TRANSCRIBE_CPP_BACKENDS = new Set([
   'sensevoice',
   'gigaam',
   'granite-speech',
+  'moonshine',
+  'funasr-nano',
+  'medasr',
+  'diarize',
+  'turn-detection',
 ]);
+
+const QUANT_DISPLAY_ORDER = ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'F16', 'BF16', 'F32'];
+
+function quantDisplayRank(quant: string): number {
+  const idx = QUANT_DISPLAY_ORDER.indexOf(quant.trim().toUpperCase());
+  return idx === -1 ? 99 : idx;
+}
+
+function parseCatalogQuants(raw: unknown): ModelQuantOption[] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+  const out: ModelQuantOption[] = [];
+  for (const [quant, info] of Object.entries(raw as Record<string, unknown>)) {
+    if (!info || typeof info !== 'object') continue;
+    const obj = info as Record<string, unknown>;
+    const filename = typeof obj.filename === 'string' ? obj.filename.trim() : '';
+    const sizeBytes = typeof obj.sizeBytes === 'number' && Number.isFinite(obj.sizeBytes) ? obj.sizeBytes : 0;
+    if (!filename || sizeBytes <= 0) continue;
+    out.push({
+      quant,
+      filename,
+      sizeBytes,
+      sha256: typeof obj.sha256 === 'string' && obj.sha256.trim() ? obj.sha256.trim() : null,
+    });
+  }
+  return out.sort(
+    (a, b) => quantDisplayRank(a.quant) - quantDisplayRank(b.quant) || a.quant.localeCompare(b.quant)
+  );
+}
+
+export function detectHardwareTier(params: {
+  hasSelectableGpu: boolean;
+  vramGb?: number | null;
+  forcedCpu?: boolean;
+}): HardwareTier {
+  if (params.forcedCpu || !params.hasSelectableGpu) return 'cpu';
+  if (typeof params.vramGb === 'number' && Number.isFinite(params.vramGb) && params.vramGb > 0) {
+    if (params.vramGb >= 7.5) return 'gpu-high';
+    if (params.vramGb >= 3.5) return 'gpu-mid';
+    return 'gpu-low';
+  }
+  return 'gpu-low';
+}
+
+export function estimateVramGbFromSize(
+  sizeBytes: number | null | undefined,
+  fallback?: number | null
+): number | null {
+  if (typeof sizeBytes !== 'number' || !Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return fallback ?? null;
+  }
+  const gb = sizeBytes / 1024 ** 3;
+  if (gb <= 0.15) return 0.4;
+  if (gb <= 0.4) return 0.8;
+  return Math.round(Math.max(0.8, gb * 1.45 + 0.4) * 10) / 10;
+}
+
+export function recommendQuantForHardware(
+  quants: readonly ModelQuantOption[],
+  tier: HardwareTier,
+  defaultQuant?: string | null
+): string | null {
+  if (quants.length === 0) return defaultQuant ?? null;
+  const byName = new Map(quants.map((q) => [q.quant.toUpperCase(), q]));
+  const pickFirst = (order: string[]): string | null => {
+    for (const q of order) {
+      const hit = byName.get(q);
+      if (hit) return hit.quant;
+    }
+    return null;
+  };
+  const q8Size = byName.get('Q8_0')?.sizeBytes ?? 0;
+
+  if (tier === 'cpu') {
+    if (q8Size > 0 && q8Size <= 600 * 1024 * 1024) {
+      return pickFirst(['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M']) ?? defaultQuant ?? quants[0].quant;
+    }
+    return pickFirst(['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0']) ?? defaultQuant ?? quants[0].quant;
+  }
+  if (tier === 'gpu-low') {
+    if (q8Size > 0 && q8Size <= 1024 * 1024 * 1024) {
+      return pickFirst(['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M']) ?? defaultQuant ?? quants[0].quant;
+    }
+    return pickFirst(['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0']) ?? defaultQuant ?? quants[0].quant;
+  }
+  if (tier === 'gpu-mid') {
+    if (q8Size > 0 && q8Size <= 2.4 * 1024 ** 3) {
+      return pickFirst(['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M']) ?? defaultQuant ?? quants[0].quant;
+    }
+    return pickFirst(['Q6_K', 'Q5_K_M', 'Q4_K_M', 'Q8_0']) ?? defaultQuant ?? quants[0].quant;
+  }
+  return pickFirst(['Q8_0', 'Q6_K', 'F16', 'BF16', 'Q5_K_M', 'Q4_K_M']) ?? defaultQuant ?? quants[0].quant;
+}
 
 export function getBackendRuntimeRequirement(backend: string): ModelRuntimeRequirement {
   const normalized = backend.trim().toLowerCase();
@@ -134,6 +234,8 @@ export function buildCatalogFallbackItems(): RuntimeModelCatalogItem[] {
           entry.accuracy && typeof entry.accuracy === 'object'
             ? (entry.accuracy as Record<string, number>)
             : undefined,
+        defaultQuant: typeof entry.defaultQuant === 'string' ? entry.defaultQuant : null,
+        quants: parseCatalogQuants(entry.quants),
       });
     }
   }
@@ -168,6 +270,13 @@ export function filterInventoryItems(
     if (filter === 'tts' && !item.capabilities.includes('synthesize')) return false;
     if (filter === 'asr' && !item.capabilities.includes('transcribe')) return false;
     if (filter === 'align' && !item.capabilities.includes('align')) return false;
+    if (
+      filter === 'diarize' &&
+      !item.capabilities.includes('diarize') &&
+      !item.capabilities.includes('turn')
+    ) {
+      return false;
+    }
     if (filter === 'installed' && !item.downloaded && !item.loaded) return false;
     if (!q) return true;
     const backendMeta = getModelBackendMeta(item.backend);
@@ -262,6 +371,12 @@ export function isSecondaryModelVariant(
   if (item.backend === 'crisperwhisper') {
     return catalogMeta?.group === 'Pro models' || item.configuredReference.endsWith('_pro');
   }
+  if (item.backend === 'moonshine') {
+    return catalogMeta?.group === 'Multilingual & Tiny';
+  }
+  if (catalogMeta?.group === 'Extra variants') {
+    return true;
+  }
   return false;
 }
 
@@ -273,11 +388,16 @@ const BACKEND_DISPLAY_ORDER = [
   'canary',
   'nemotron-asr',
   'voxtral',
+  'moonshine',
+  'funasr-nano',
   'sensevoice',
   'gigaam',
   'granite-speech',
+  'medasr',
   'crisperwhisper',
   'moss-transcribe-diarize',
+  'diarize',
+  'turn-detection',
   'qwen3-forced-aligner',
   'dots-tts',
   'fish-speech',
@@ -341,7 +461,8 @@ export function computeModelSpeedLevel(perfAccel: number | null | undefined): 1 
 
 export function computeCatalogPicks(
   catalogItems: readonly RuntimeModelCatalogItem[],
-  preferredLanguages: readonly string[]
+  preferredLanguages: readonly string[],
+  hardwareTier?: HardwareTier
 ): Map<string, ModelPickRole> {
   const picks = new Map<string, ModelPickRole>();
   const normalizedPrefs = preferredLanguages
@@ -349,7 +470,16 @@ export function computeCatalogPicks(
     .filter((l) => l && l !== 'auto');
   const targetLangs = normalizedPrefs.length > 0 ? normalizedPrefs : ['en', 'pl'];
 
-  const candidates = catalogItems
+  const maxVramGb =
+    hardwareTier === 'cpu'
+      ? 2.5
+      : hardwareTier === 'gpu-low'
+        ? 4.5
+        : hardwareTier === 'gpu-mid'
+          ? 8.5
+          : null;
+
+  const allCandidates = catalogItems
     .filter((m) => m.capabilities.includes('transcribe') && m.accuracy)
     .map((m) => {
       const coversAll = targetLangs.every(
@@ -358,15 +488,21 @@ export function computeCatalogPicks(
       if (!coversAll) return null;
       const grade = computeModelGrade(m, targetLangs);
       if (!grade) return null;
+      const speed = hardwareTier === 'cpu' ? (m.perfCpu ?? m.perfAccel ?? 0) : (m.perfAccel ?? 0);
       return {
         key: `${m.backend}::${m.value}`,
         error: grade.error,
-        speed: m.perfAccel ?? 0,
+        speed,
+        vramGb: m.estimatedVramGb ?? 0,
       };
     })
-    .filter((x): x is { key: string; error: number; speed: number } => x !== null);
+    .filter((x): x is { key: string; error: number; speed: number; vramGb: number } => x !== null);
 
-  if (candidates.length === 0) return picks;
+  if (allCandidates.length === 0) return picks;
+
+  const budgeted =
+    maxVramGb !== null ? allCandidates.filter((c) => c.vramGb <= maxVramGb) : allCandidates;
+  const candidates = budgeted.length > 0 ? budgeted : allCandidates;
 
   const byAccuracy = [...candidates].sort((a, b) => a.error - b.error || b.speed - a.speed);
   picks.set(byAccuracy[0].key, 'accurate');
@@ -376,6 +512,19 @@ export function computeCatalogPicks(
     .sort((a, b) => b.speed - a.speed || a.error - b.error);
   if (bySpeed.length > 0 && !picks.has(bySpeed[0].key)) {
     picks.set(bySpeed[0].key, 'fastest');
+  }
+
+  if (hardwareTier) {
+    const byBalance = [...candidates]
+      .filter((c) => c.error <= MODEL_GRADE_CEILINGS.C && c.speed > 0)
+      .sort((a, b) => {
+        const scoreA = a.error + 30 / Math.max(a.speed, 0.5);
+        const scoreB = b.error + 30 / Math.max(b.speed, 0.5);
+        return scoreA - scoreB;
+      });
+    if (byBalance.length > 0 && !picks.has(byBalance[0].key)) {
+      picks.set(byBalance[0].key, 'recommended');
+    }
   }
   return picks;
 }

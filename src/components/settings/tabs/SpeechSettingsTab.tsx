@@ -1088,7 +1088,8 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
           }
         />
 
-        {formData.speech.llm_post_process_enabled && (
+        {(formData.speech.llm_post_process_enabled ||
+          Boolean(formData.ui.dictation_post_process_hotkey?.trim())) && (
           <SettingRow
             label={t('settings.speechLlmPostProcessPromptLabel')}
             description={t('settings.speechLlmPostProcessPromptDesc')}

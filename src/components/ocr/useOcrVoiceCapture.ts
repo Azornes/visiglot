@@ -53,6 +53,8 @@ export function useOcrVoiceCapture({
   const lastVolumeUpdateTsRef = useRef(0);
   const lastVolumeValueRef = useRef(0);
   const isDictationHotKeyTriggered = useRef(false);
+  const isPostProcessDictationRef = useRef(false);
+  const vadForceLlmRef = useRef(false);
   const sttControllerRef = useRef<ReturnType<typeof createAppSttCaptureController> | null>(null);
   const nativeContinuousActiveRef = useRef(false);
   const continuousUnlistenersRef = useRef<Array<() => void>>([]);
@@ -175,7 +177,13 @@ export function useOcrVoiceCapture({
         enabled: settings.speech?.vad_enabled ?? true,
         threshold: settings.speech?.vad_threshold ?? 0.015,
       };
-      const res = await controller.stop({ lang, provider, vadOptions });
+      const forceLlm = isPostProcessDictationRef.current ? true : undefined;
+      const res = await controller.stop({
+        lang,
+        provider,
+        vadOptions,
+        forceLlmPostProcess: forceLlm,
+      });
       if (!res) return;
 
       if (res.backend === 'native') {
@@ -231,6 +239,7 @@ export function useOcrVoiceCapture({
     } finally {
       setIsLoading(false);
       isDictationHotKeyTriggered.current = false;
+      isPostProcessDictationRef.current = false;
       void api.notifyDictationProcessingState(false).catch(() => {});
       if (!keepNoticeVisible) {
         void api.hideDictationOverlay().catch(() => {});
@@ -238,8 +247,12 @@ export function useOcrVoiceCapture({
     }
   };
 
-  const startVoiceRecording = async (isDictationMode: boolean = false) => {
+  const startVoiceRecording = async (
+    isDictationMode: boolean = false,
+    forceLlmPostProcess: boolean = false
+  ) => {
     isDictationHotKeyTriggered.current = isDictationMode;
+    isPostProcessDictationRef.current = forceLlmPostProcess;
     setIsRecording(true);
 
     const provider = settings.speech?.active_provider || 'ChromeWebSpeech';
@@ -255,16 +268,20 @@ export function useOcrVoiceCapture({
       void playDictationStartCue(settings);
     }
 
-    const initialStatus = isDictationMode
-      ? t('ocr.voiceStatusDictatingStart')
-      : t('ocr.voiceStatusListeningStart');
+    const initialStatus = forceLlmPostProcess
+      ? t('ocr.voiceStatusDictatingLlmStart')
+      : isDictationMode
+        ? t('ocr.voiceStatusDictatingStart')
+        : t('ocr.voiceStatusListeningStart');
     setStatusMessage(initialStatus);
 
     startRecordingTimer((next) => {
       setStatusMessage(
-        isDictationMode
-          ? t('ocr.voiceStatusDictatingActiveWindow', { seconds: next })
-          : t('ocr.voiceStatusMicDictating', { seconds: next })
+        forceLlmPostProcess
+          ? t('ocr.voiceStatusDictatingLlmActiveWindow', { seconds: next })
+          : isDictationMode
+            ? t('ocr.voiceStatusDictatingActiveWindow', { seconds: next })
+            : t('ocr.voiceStatusMicDictating', { seconds: next })
       );
     });
 
@@ -379,6 +396,7 @@ export function useOcrVoiceCapture({
 
   const stopContinuousVad = async () => {
     nativeContinuousActiveRef.current = false;
+    vadForceLlmRef.current = false;
     setIsContinuousVadActive(false);
     setAudioVolume(0);
     clearContinuousListeners();
@@ -390,11 +408,12 @@ export function useOcrVoiceCapture({
     setStatusMessage(t('ocr.voiceStatusVadStopped'));
   };
 
-  const startContinuousVad = async () => {
+  const startContinuousVad = async (forceLlmPostProcess: boolean = false) => {
     if (nativeContinuousActiveRef.current) return;
     if (isRecordingRef.current) {
       await stopVoiceRecording();
     }
+    vadForceLlmRef.current = forceLlmPostProcess;
     try {
       clearContinuousListeners();
       const unMic = await api.onNativeMicLevel((ev) => {
@@ -404,7 +423,8 @@ export function useOcrVoiceCapture({
         try {
           const lang = settings.speech?.language || settings.translation.source_language || 'auto';
           const provider = settings.speech?.active_provider || 'GroqWhisper';
-          const transcript = await api.transcribeAudio(ev.wav_base64, 'wav', lang, provider);
+          const forceLlm = vadForceLlmRef.current ? true : undefined;
+          const transcript = await api.transcribeAudio(ev.wav_base64, 'wav', lang, provider, forceLlm);
           await finalizeTranscript({
             rawText: transcript,
             trim: true,
@@ -443,6 +463,7 @@ export function useOcrVoiceCapture({
     lastVolumeValueRef.current = 0;
     lastVolumeUpdateTsRef.current = 0;
     isDictationHotKeyTriggered.current = false;
+    isPostProcessDictationRef.current = false;
     sttControllerRef.current?.cancel();
     void api.notifyDictationProcessingState(false).catch(() => {});
     void api.hideDictationOverlay().catch(() => {});
@@ -521,11 +542,12 @@ export function useOcrVoiceCapture({
     let unlistenAction: (() => void) | null = null;
     api
       .onDictationHotkeyAction((ev) => {
+        const forceLlm = Boolean(ev.force_llm_post_process);
         if (ev.action === 'cancel') {
           void cancelVoiceRecordingRef.current();
         } else if (ev.action === 'start') {
           if (!isRecordingRef.current) {
-            void startVoiceRecordingRef.current(true);
+            void startVoiceRecordingRef.current(true, forceLlm);
           }
         } else if (ev.action === 'stop') {
           if (isRecordingRef.current) {
@@ -537,13 +559,13 @@ export function useOcrVoiceCapture({
           if (nativeContinuousActiveRef.current) {
             void stopContinuousVadRef.current();
           } else {
-            void startContinuousVadRef.current();
+            void startContinuousVadRef.current(forceLlm);
           }
         } else {
           if (isRecordingRef.current) {
             void stopVoiceRecordingRef.current();
           } else {
-            void startVoiceRecordingRef.current(true);
+            void startVoiceRecordingRef.current(true, forceLlm);
           }
         }
       })

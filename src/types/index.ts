@@ -317,7 +317,6 @@ export interface SpeechSettings {
   paste_delay_after_ms?: number;
   long_form_chunking?: boolean;
   external_paste_script?: string;
-  clamshell_microphone?: string;
   show_tray_icon?: boolean;
   dictation_overlay_enabled?: boolean;
   dictation_overlay_position?: 'bottom' | 'top' | 'none' | string;
@@ -422,9 +421,10 @@ export interface NativeVadUtteranceEvent {
 }
 
 export interface DictationHotkeyActionEvent {
-  action: 'start' | 'stop' | 'toggle' | 'locked' | 'toggle_vad' | string;
+  action: 'start' | 'stop' | 'toggle' | 'locked' | 'toggle_vad' | 'cancel' | string;
   mode: string;
   source: string;
+  force_llm_post_process?: boolean;
 }
 
 export interface FishReferenceSample {
@@ -680,6 +680,7 @@ export interface UiSettings {
   selection_hotkey?: string;
   replace_hotkey?: string;
   dictation_hotkey?: string;
+  dictation_post_process_hotkey?: string;
   sound_cues_enabled?: boolean;
   theme_preset?: string;
   light_theme_preset?: string;
@@ -1209,9 +1210,17 @@ export interface ModelInventoryRequest {
   modelPath: string;
 }
 
+export interface ModelQuantOption {
+  quant: string;
+  filename: string;
+  sizeBytes: number;
+  sha256?: string | null;
+}
+
 export interface ModelManagementRequest {
   backend: string;
   modelPath: string;
+  quant?: string | null;
 }
 
 export interface ModelLoadRequest {
@@ -1257,6 +1266,8 @@ export interface RuntimeModelInventoryItem {
   configuredReference: string;
   resolvedReference?: string | null;
   modelRevision?: string | null;
+  installedQuant?: string | null;
+  availableQuants?: ModelQuantOption[];
   downloaded: boolean;
   location?: string | null;
   sizeBytes?: number | null;
@@ -1342,6 +1353,8 @@ export interface RuntimeModelCatalogItem {
   perfAccel?: number | null;
   perfCpu?: number | null;
   accuracy?: Record<string, number>;
+  defaultQuant?: string | null;
+  quants?: ModelQuantOption[];
 }
 
 export type SpeechJobKind = 'file' | 'retranscribe';

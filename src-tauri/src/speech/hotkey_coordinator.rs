@@ -20,15 +20,25 @@ const RELEASE_GRACE: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DictationHotkeyActionEvent {
-    /// One of `"start"`, `"stop"`, `"toggle"`, `"locked"`, `"toggle_vad"`.
+    /// One of `"start"`, `"stop"`, `"toggle"`, `"locked"`, `"toggle_vad"`, `"cancel"`.
     pub action: String,
     pub mode: String,
     pub source: String,
+    #[serde(default)]
+    pub force_llm_post_process: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DictationHotkeySyncResult {
+    pub primary_ok: bool,
+    pub post_process_ok: bool,
 }
 
 enum CoordinatorCmd {
-    RegisterHotkey(String),
-    UnregisterHotkey,
+    RegisterHotkeys {
+        primary: Option<String>,
+        post_process: Option<String>,
+    },
     SyncMode {
         trigger_mode: String,
         hold_threshold_ms: u32,
@@ -40,8 +50,8 @@ enum CoordinatorCmd {
 
 #[derive(Debug, Clone, Copy)]
 enum PendingPress {
-    Start { started_at: Instant },
-    Toggle { received_at: Instant },
+    Start { started_at: Instant, force_llm: bool },
+    Toggle { received_at: Instant, force_llm: bool },
 }
 
 struct HotkeyRuntimeState {
@@ -51,6 +61,7 @@ struct HotkeyRuntimeState {
     last_press_time: Option<Instant>,
     press_started_at: Option<Instant>,
     locked_session: bool,
+    active_force_llm: bool,
     pending_release: Option<PendingRelease>,
     pending_press: Option<PendingPress>,
 }
@@ -69,6 +80,7 @@ impl HotkeyRuntimeState {
             last_press_time: None,
             press_started_at: None,
             locked_session: false,
+            active_force_llm: false,
             pending_release: None,
             pending_press: None,
         }
@@ -99,13 +111,14 @@ pub fn shortcut_to_handy_keys(raw: &str) -> String {
         .join("+")
 }
 
-fn emit_action(app: &AppHandle, action: &str, mode: &str, source: &str) {
+fn emit_action(app: &AppHandle, action: &str, mode: &str, source: &str, force_llm_post_process: bool) {
     let _ = app.emit(
         "dictation-hotkey-action",
         DictationHotkeyActionEvent {
             action: action.to_string(),
             mode: mode.to_string(),
             source: source.to_string(),
+            force_llm_post_process,
         },
     );
 }
@@ -191,9 +204,9 @@ impl DictationHotkeyManager {
         }
     }
 
-    pub fn update_from_settings(&self, s: &AppSettings) -> bool {
+    pub fn update_from_settings(&self, s: &AppSettings) -> DictationHotkeySyncResult {
         if !self.available.load(Ordering::Acquire) {
-            return false;
+            return DictationHotkeySyncResult::default();
         }
         let _ = self.tx.lock().unwrap().send(CoordinatorCmd::SyncMode {
             trigger_mode: s.speech.speech_trigger_mode.clone(),
@@ -201,31 +214,46 @@ impl DictationHotkeyManager {
             cancel_on_escape: s.speech.cancel_dictation_on_escape,
         });
 
-        let raw = s.ui.dictation_hotkey.trim();
-        if raw.is_empty() {
-            let _ = self.tx.lock().unwrap().send(CoordinatorCmd::UnregisterHotkey);
-            self.registered.store(false, Ordering::Release);
-            return true;
-        }
+        let parse_binding = |raw: &str, label: &str| -> (Option<String>, bool) {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return (None, true);
+            }
+            let hk_str = shortcut_to_handy_keys(trimmed);
+            if hk_str.parse::<Hotkey>().is_err() {
+                log::warn!(
+                    "[DictationHotkey] Cannot parse {label} '{}' (converted '{}') for handy-keys; fallback to global-shortcut",
+                    trimmed,
+                    hk_str
+                );
+                return (None, false);
+            }
+            (Some(hk_str), true)
+        };
 
-        let hk_str = shortcut_to_handy_keys(raw);
-        if hk_str.parse::<Hotkey>().is_err() {
+        let (primary, primary_ok) = parse_binding(&s.ui.dictation_hotkey, "primary");
+        let (mut post_process, post_process_ok) =
+            parse_binding(&s.ui.dictation_post_process_hotkey, "post_process");
+
+        if primary.is_some() && primary == post_process {
             log::warn!(
-                "[DictationHotkey] Cannot parse '{}' (converted '{}') for handy-keys; fallback to global-shortcut",
-                raw,
-                hk_str
+                "[DictationHotkey] Post-process hotkey duplicates primary hotkey; ignoring duplicate"
             );
-            let _ = self.tx.lock().unwrap().send(CoordinatorCmd::UnregisterHotkey);
-            self.registered.store(false, Ordering::Release);
-            return false;
+            post_process = None;
         }
 
-        let _ = self
-            .tx
-            .lock()
-            .unwrap()
-            .send(CoordinatorCmd::RegisterHotkey(hk_str));
-        true
+        if primary.is_none() {
+            self.registered.store(false, Ordering::Release);
+        }
+
+        let _ = self.tx.lock().unwrap().send(CoordinatorCmd::RegisterHotkeys {
+            primary,
+            post_process,
+        });
+        DictationHotkeySyncResult {
+            primary_ok,
+            post_process_ok,
+        }
     }
 
     pub fn shutdown(&self) {
@@ -239,6 +267,7 @@ impl DictationHotkeyManager {
         app: &AppHandle,
         state: &mut HotkeyRuntimeState,
         pressed: bool,
+        force_llm: bool,
         processing_busy: &AtomicBool,
     ) {
         let mode = state.trigger_mode.as_str();
@@ -257,12 +286,18 @@ impl DictationHotkeyManager {
                         if state.pending_press.is_some() {
                             state.pending_press = None;
                         } else {
-                            state.pending_press = Some(PendingPress::Toggle { received_at: now });
+                            state.pending_press = Some(PendingPress::Toggle {
+                                received_at: now,
+                                force_llm,
+                            });
                         }
                     }
                     _ => {
                         state.pending_release = None;
-                        state.pending_press = Some(PendingPress::Start { started_at: now });
+                        state.pending_press = Some(PendingPress::Start {
+                            started_at: now,
+                            force_llm,
+                        });
                     }
                 }
             } else if matches!(state.pending_press, Some(PendingPress::Start { .. })) {
@@ -279,7 +314,8 @@ impl DictationHotkeyManager {
                             return;
                         }
                     state.last_press_time = Some(now);
-                    emit_action(app, "toggle_vad", "vad", "handy_keys");
+                    state.active_force_llm = force_llm;
+                    emit_action(app, "toggle_vad", "vad", "handy_keys", force_llm);
                 }
             }
             "toggle" => {
@@ -289,7 +325,13 @@ impl DictationHotkeyManager {
                             return;
                         }
                     state.last_press_time = Some(now);
-                    emit_action(app, "toggle", "toggle", "handy_keys");
+                    let emit_force_llm = if is_recording_now(app) {
+                        state.active_force_llm
+                    } else {
+                        state.active_force_llm = force_llm;
+                        force_llm
+                    };
+                    emit_action(app, "toggle", "toggle", "handy_keys", emit_force_llm);
                 }
             }
             "hold_or_toggle" => {
@@ -305,13 +347,15 @@ impl DictationHotkeyManager {
                     state.last_press_time = Some(now);
 
                     if state.locked_session || is_recording_now(app) {
+                        let emit_force_llm = state.active_force_llm;
                         state.locked_session = false;
                         state.press_started_at = None;
-                        emit_action(app, "stop", "hold_or_toggle", "handy_keys");
+                        emit_action(app, "stop", "hold_or_toggle", "handy_keys", emit_force_llm);
                     } else {
                         state.press_started_at = Some(now);
                         state.locked_session = false;
-                        emit_action(app, "start", "hold_or_toggle", "handy_keys");
+                        state.active_force_llm = force_llm;
+                        emit_action(app, "start", "hold_or_toggle", "handy_keys", force_llm);
                     }
                 } else if state.press_started_at.is_some() {
                     state.pending_release = Some(PendingRelease {
@@ -332,7 +376,8 @@ impl DictationHotkeyManager {
                         }
                     state.last_press_time = Some(now);
                     state.press_started_at = Some(now);
-                    emit_action(app, "start", "push_to_talk", "handy_keys");
+                    state.active_force_llm = force_llm;
+                    emit_action(app, "start", "push_to_talk", "handy_keys", force_llm);
                 } else if state.press_started_at.is_some() {
                     state.pending_release = Some(PendingRelease {
                         deadline: now + RELEASE_GRACE,
@@ -353,21 +398,23 @@ impl DictationHotkeyManager {
         let now = Instant::now();
         let max_age = Duration::from_secs(15);
         match pending {
-            PendingPress::Toggle { received_at } => {
+            PendingPress::Toggle { received_at, force_llm } => {
                 if now.duration_since(received_at) <= max_age {
+                    state.active_force_llm = force_llm;
                     let action = if state.trigger_mode == "vad" {
                         "toggle_vad"
                     } else {
                         "toggle"
                     };
-                    emit_action(app, action, &state.trigger_mode, "handy_keys_pending");
+                    emit_action(app, action, &state.trigger_mode, "handy_keys_pending", force_llm);
                 }
             }
-            PendingPress::Start { started_at } => {
+            PendingPress::Start { started_at, force_llm } => {
                 if now.duration_since(started_at) <= max_age && !is_recording_now(app) {
                     state.press_started_at = Some(started_at);
                     state.locked_session = false;
-                    emit_action(app, "start", &state.trigger_mode, "handy_keys_pending");
+                    state.active_force_llm = force_llm;
+                    emit_action(app, "start", &state.trigger_mode, "handy_keys_pending", force_llm);
                 }
             }
         }
@@ -382,6 +429,7 @@ impl DictationHotkeyManager {
         }
         let pending = state.pending_release.take().unwrap();
         let started = state.press_started_at.take();
+        let force_llm = state.active_force_llm;
 
         if state.trigger_mode == "hold_or_toggle" {
             let held_ms = started
@@ -389,14 +437,14 @@ impl DictationHotkeyManager {
                 .unwrap_or_default();
             if held_ms >= state.hold_threshold {
                 state.locked_session = false;
-                emit_action(app, "stop", "hold_or_toggle", "handy_keys");
+                emit_action(app, "stop", "hold_or_toggle", "handy_keys", force_llm);
             } else {
                 // Quick tap -> lock session open until next press
                 state.locked_session = true;
-                emit_action(app, "locked", "hold_or_toggle", "handy_keys");
+                emit_action(app, "locked", "hold_or_toggle", "handy_keys", force_llm);
             }
         } else {
-            emit_action(app, "stop", "push_to_talk", "handy_keys");
+            emit_action(app, "stop", "push_to_talk", "handy_keys", force_llm);
         }
     }
 
@@ -412,6 +460,7 @@ impl DictationHotkeyManager {
             processing_busy,
         } = ctx;
         let mut active_id: Option<handy_keys::HotkeyId> = None;
+        let mut post_process_id: Option<handy_keys::HotkeyId> = None;
         let mut cancel_id: Option<handy_keys::HotkeyId> = None;
         let mut state =
             HotkeyRuntimeState::new(initial_mode, initial_hold_ms, initial_cancel_on_escape);
@@ -428,14 +477,18 @@ impl DictationHotkeyManager {
                         state.pending_release = None;
                         state.press_started_at = None;
                         state.locked_session = false;
-                        emit_action(&app, "cancel", &state.trigger_mode, "escape");
+                        state.active_force_llm = false;
+                        emit_action(&app, "cancel", &state.trigger_mode, "escape", false);
                         crate::hide_dictation_overlay_window(&app);
                     }
                     continue;
                 }
                 if active_id == Some(ev.id) {
                     let pressed = ev.state == HotkeyState::Pressed;
-                    Self::handle_key_event(&app, &mut state, pressed, &processing_busy);
+                    Self::handle_key_event(&app, &mut state, pressed, false, &processing_busy);
+                } else if post_process_id == Some(ev.id) {
+                    let pressed = ev.state == HotkeyState::Pressed;
+                    Self::handle_key_event(&app, &mut state, pressed, true, &processing_busy);
                 }
             }
 
@@ -455,35 +508,44 @@ impl DictationHotkeyManager {
             }
 
             match rx.recv_timeout(Duration::from_millis(12)) {
-                Ok(CoordinatorCmd::RegisterHotkey(hk_str)) => {
+                Ok(CoordinatorCmd::RegisterHotkeys {
+                    primary,
+                    post_process,
+                }) => {
                     if let Some(old_id) = active_id.take() {
                         let _ = manager.unregister(old_id);
-                        registered_flag.store(false, Ordering::Release);
                     }
-                    match hk_str.parse::<Hotkey>() {
-                        Ok(hk) => match manager.register(hk) {
-                            Ok(id) => {
-                                active_id = Some(id);
-                                registered_flag.store(true, Ordering::Release);
-                                log::debug!("[DictationHotkey] Registered handy-keys: {hk_str}");
-                            }
-                            Err(e) => {
-                                log::warn!(
-                                    "[DictationHotkey] Register '{}' failed: {e}",
-                                    hk_str
-                                );
-                            }
-                        },
-                        Err(e) => {
-                            log::warn!("[DictationHotkey] Parse '{}' failed: {e}", hk_str);
-                        }
-                    }
-                }
-                Ok(CoordinatorCmd::UnregisterHotkey) => {
-                    if let Some(old_id) = active_id.take() {
+                    if let Some(old_id) = post_process_id.take() {
                         let _ = manager.unregister(old_id);
                     }
                     registered_flag.store(false, Ordering::Release);
+
+                    let register_one = |hk_str: &str, label: &str| -> Option<handy_keys::HotkeyId> {
+                        match hk_str.parse::<Hotkey>() {
+                            Ok(hk) => match manager.register(hk) {
+                                Ok(id) => {
+                                    log::debug!("[DictationHotkey] Registered handy-keys {label}: {hk_str}");
+                                    Some(id)
+                                }
+                                Err(e) => {
+                                    log::warn!("[DictationHotkey] Register {label} '{}' failed: {e}", hk_str);
+                                    None
+                                }
+                            },
+                            Err(e) => {
+                                log::warn!("[DictationHotkey] Parse {label} '{}' failed: {e}", hk_str);
+                                None
+                            }
+                        }
+                    };
+
+                    if let Some(hk_str) = primary {
+                        active_id = register_one(&hk_str, "primary");
+                        registered_flag.store(active_id.is_some(), Ordering::Release);
+                    }
+                    if let Some(hk_str) = post_process {
+                        post_process_id = register_one(&hk_str, "post_process");
+                    }
                 }
                 Ok(CoordinatorCmd::SyncMode {
                     trigger_mode,
@@ -503,6 +565,9 @@ impl DictationHotkeyManager {
                         let _ = manager.unregister(old_id);
                     }
                     if let Some(old_id) = active_id.take() {
+                        let _ = manager.unregister(old_id);
+                    }
+                    if let Some(old_id) = post_process_id.take() {
                         let _ = manager.unregister(old_id);
                     }
                     registered_flag.store(false, Ordering::Release);
@@ -579,5 +644,19 @@ mod tests {
         assert_eq!(handy_keys_to_canonical("super+shift+space"), "Super+Shift+Space");
         assert!("ctrl+alt+d".parse::<Hotkey>().is_ok());
         assert!("super+shift+space".parse::<Hotkey>().is_ok());
+    }
+
+    #[test]
+    fn dictation_hotkey_event_defaults_force_llm_false() {
+        let ev: DictationHotkeyActionEvent =
+            serde_json::from_str(r#"{"action":"toggle","mode":"toggle","source":"handy_keys"}"#)
+                .unwrap();
+        assert!(!ev.force_llm_post_process);
+
+        let llm_ev: DictationHotkeyActionEvent = serde_json::from_str(
+            r#"{"action":"start","mode":"push_to_talk","source":"handy_keys","force_llm_post_process":true}"#,
+        )
+        .unwrap();
+        assert!(llm_ev.force_llm_post_process);
     }
 }
