@@ -377,6 +377,7 @@ export interface GgufInspectResult {
   supports_translate: boolean;
   supports_vocabulary: boolean;
   languages: string[];
+  compatibility?: 'compatible' | 'maybe_incompatible' | 'unknown' | string;
 }
 
 export interface NativeAudioDevice {
@@ -715,6 +716,8 @@ export interface UiSettings {
   confirm_before_exit?: boolean;
   repaste_last_hotkey?: string;
   app_language?: string;
+  onboarding_completed?: boolean;
+  last_seen_version?: string;
 }
 
 export interface ClipboardCapturedPayload {

@@ -1225,6 +1225,16 @@ export const api = {
     });
   },
 
+  async captureHotkeyWithHandyKeys(timeoutMs = 5000): Promise<string | null> {
+    return await invoke<string | null>('capture_hotkey_with_handy_keys', { timeoutMs });
+  },
+
+  async onSettingsUpdatedFromBackend(cb: (settings: AppSettings) => void): Promise<UnlistenFn> {
+    return await listen<AppSettings>('settings-updated-from-backend', (event) => {
+      cb(event.payload);
+    });
+  },
+
   async readAudioCueDataUrl(filePath: string): Promise<string> {
     return await invoke<string>('read_audio_cue_data_url', { filePath });
   },

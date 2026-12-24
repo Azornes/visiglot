@@ -1214,10 +1214,24 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 description={t('settings.speechLocalAsrDeviceIndexDesc')}
                 badge={
                   effectiveGgufMeta?.architecture ? (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
-                      {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
-                      {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
-                      {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
+                    <span className="inline-flex items-center gap-1 flex-wrap">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] border border-[var(--border)] font-mono">
+                        {t('settings.speechGgufMetaLabel', { arch: effectiveGgufMeta.architecture })}
+                        {effectiveGgufMeta.supports_streaming ? ' • stream' : ''}
+                        {effectiveGgufMeta.supports_vocabulary ? ' • vocab' : ''}
+                      </span>
+                      {effectiveGgufMeta.compatibility === 'maybe_incompatible' && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                          style={{
+                            backgroundColor:
+                              'color-mix(in srgb, var(--c-processing) 16%, transparent)',
+                            color: 'var(--c-processing)',
+                          }}
+                        >
+                          {t('settings.speechGgufMaybeIncompatible')}
+                        </span>
+                      )}
                     </span>
                   ) : undefined
                 }

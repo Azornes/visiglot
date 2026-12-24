@@ -88,6 +88,10 @@ pub struct UiSettings {
     pub repaste_last_hotkey: String,
     #[serde(default = "default_app_language")]
     pub app_language: String,
+    #[serde(default = "default_true")]
+    pub onboarding_completed: bool,
+    #[serde(default)]
+    pub last_seen_version: String,
 }
 
 fn default_app_language() -> String {
@@ -204,6 +208,8 @@ impl Default for UiSettings {
             confirm_before_exit: true,
             repaste_last_hotkey: String::new(),
             app_language: default_app_language(),
+            onboarding_completed: true,
+            last_seen_version: String::new(),
         }
     }
 }

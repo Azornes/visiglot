@@ -77,12 +77,12 @@ impl EarshotVad {
             return Err("EarshotVad received non-finite audio sample".to_string());
         }
         if frame.iter().all(|s| (-1.0..=1.0).contains(s)) {
-            Ok(self.engine.predict_f32(frame))
+            Ok(self.engine.predict(frame).as_f32())
         } else {
             for (dst, &src) in self.clamped_frame.iter_mut().zip(frame.iter()) {
                 *dst = src.clamp(-1.0, 1.0);
             }
-            Ok(self.engine.predict_f32(&self.clamped_frame))
+            Ok(self.engine.predict(&self.clamped_frame[..]).as_f32())
         }
     }
 }

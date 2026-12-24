@@ -425,6 +425,51 @@ pub(crate) fn hf_resolve_url_with_revision(
     format!("https://huggingface.co/{repo_id}/resolve/{rev}/{repo_file_path}")
 }
 
+pub(crate) fn hf_mirror_resolve_url_with_revision(
+    repo_id: &str,
+    repo_file_path: &str,
+    revision: Option<&str>,
+) -> String {
+    let rev = revision
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("main");
+    format!("https://hf-mirror.com/{repo_id}/resolve/{rev}/{repo_file_path}")
+}
+
+/// Removes stale `.part` / `.partial` download leftovers older than `max_age`.
+pub fn cleanup_stale_partial_files(dir: &Path, max_age: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            removed += cleanup_stale_partial_files(&path, max_age);
+            continue;
+        }
+        let is_partial = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "part" | "partial" | "extracting"));
+        if !is_partial {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|mod_time| now.duration_since(mod_time).ok())
+            .is_some_and(|age| age >= max_age);
+        if stale && std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 pub(crate) struct HfStreamRequest<'a> {
     pub url: &'a str,
     pub final_path: &'a Path,
@@ -654,6 +699,11 @@ async fn run_gguf_file_download(
         &spec.repo_file_path,
         spec.revision.as_deref(),
     );
+    let mirror_url = hf_mirror_resolve_url_with_revision(
+        &spec.repo_id,
+        &spec.repo_file_path,
+        spec.revision.as_deref(),
+    );
     update_job_progress(
         jobs_map,
         JobProgressUpdate {
@@ -668,6 +718,39 @@ async fn run_gguf_file_download(
         },
     );
 
+    // 1-second tick so RateMeter decays gracefully when a transfer pauses/stalls
+    let tick_done = Arc::new(AtomicBool::new(false));
+    let tick_done_bg = Arc::clone(&tick_done);
+    let tick_jobs = Arc::clone(jobs_map);
+    let tick_job_id = job_id.to_string();
+    let tick_handle = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(1));
+        ticker.tick().await;
+        while !tick_done_bg.load(Ordering::Relaxed) {
+            ticker.tick().await;
+            if tick_done_bg.load(Ordering::Relaxed) {
+                break;
+            }
+            if let Ok(mut guard) = tick_jobs.lock()
+                && let Some(record) = guard.get_mut(&tick_job_id)
+                && record.status.status == "running"
+                && let Some(payload) = record.status.progress_payload.as_mut()
+                && let Some(speed) = record
+                    .rate_meter
+                    .sample(payload.downloaded_bytes, Instant::now())
+            {
+                payload.speed_bytes_per_second = (speed > 0.0).then_some(speed);
+                payload.eta_seconds = payload.total_bytes.and_then(|t| {
+                    if speed > 0.0 {
+                        Some(((t.saturating_sub(payload.downloaded_bytes)) as f64 / speed).max(0.0))
+                    } else {
+                        None
+                    }
+                });
+            }
+        }
+    });
+
     let ctx = StreamDownloadContext {
         job_id,
         backend,
@@ -680,7 +763,29 @@ async fn run_gguf_file_download(
         cancel,
         jobs_map,
     };
-    let size_bytes = stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await?;
+    let size_bytes = match stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await {
+        Ok(n) => n,
+        Err(DownloadFailure::Cancelled) => {
+            tick_done.store(true, Ordering::Relaxed);
+            tick_handle.abort();
+            return Err(DownloadFailure::Cancelled);
+        }
+        Err(primary_err) => {
+            log::warn!(
+                "[HfDownloader] Primary HF URL failed for {} ({}); retrying via hf-mirror.com",
+                spec.local_filename,
+                match &primary_err {
+                    DownloadFailure::Error(e) => e.as_str(),
+                    DownloadFailure::Cancelled => "cancelled",
+                }
+            );
+            stream_http_file_with_progress(&clients, &mirror_url, &final_path, &ctx)
+                .await
+                .map_err(|_| primary_err)?
+        }
+    };
+    tick_done.store(true, Ordering::Relaxed);
+    tick_handle.abort();
     if let Some(expected_sha) = spec.sha256.as_deref() {
         let path_owned = final_path.clone();
         let sha_owned = expected_sha.to_string();

@@ -209,7 +209,11 @@
       "deleteFailed": "Delete failed: {{error}}",
       "clearedToast": "Speech recordings history cleared.",
       "clearConfirmTitle": "Clear all saved recordings?",
-      "clearConfirmMessage": "This permanently removes all saved WAV clips and transcripts from disk."
+      "clearConfirmMessage": "This permanently removes all saved WAV clips and transcripts from disk.",
+      "transcribeFileBtn": "Transcribe file",
+      "transcribeFileTooltip": "Queue an audio file from disk for background transcription",
+      "jobQueuedToast": "Audio file queued for transcription.",
+      "jobQueued": "Queued"
     },
     "title": "Screen OCR & Instant Translation",
     "captureFullScreen": "Full Screen Capture",
@@ -2037,6 +2041,9 @@
     "speechLocalAsrDeviceIndexDesc": "Select a specific Vulkan GPU / CPU backend reported by transcribe.dll for local GGUF models",
     "speechLocalAsrDeviceIndexAuto": "Auto (Best Vulkan GPU / CPU)",
     "speechGgufMetaLabel": "GGUF Header: {{arch}}",
+    "speechGgufMaybeIncompatible": "Unverified architecture",
+    "aboutSetupWizardBtn": "Run Setup Wizard",
+    "aboutWhatsNewBtn": "What's New",
     "speechLlmPostProcessLabel": "LLM Transcript Post-Processing",
     "speechLlmPostProcessDesc": "Optionally clean punctuation, capitalization, and formatting via your configured LLM after STT",
     "speechLlmPostProcessPromptLabel": "LLM Post-Processing Instructions",
@@ -4845,5 +4852,36 @@
     "deleteProjectTitle": "Delete audiobook project?",
     "deleteProjectDesc": "This removes the project and its cached audio clips from the library.",
     "delete": "Delete"
+  },
+  "onboarding": {
+    "title": "Voice & Model Setup Wizard",
+    "subtitle": "Configure your spoken languages, dictation mode, and recommended local ASR engine in three quick steps.",
+    "stepLanguagesTitle": "Preferred Spoken Languages",
+    "stepLanguagesDesc": "Select the languages you dictate most often to narrow Auto-ID detection and rank compatible models.",
+    "stepDictationTitle": "Dictation Behavior",
+    "stepDictationDesc": "Choose how the dictation hotkey works and whether a trailing space is added after pasted text.",
+    "triggerModeLabel": "Dictation Trigger Mode",
+    "triggerHoldOrToggle": "Auto (Hold or Toggle)",
+    "triggerPushToTalk": "Push-to-Talk (Hold)",
+    "triggerToggle": "Toggle (Press to start/stop)",
+    "triggerVad": "Voice Activation (VAD)",
+    "stepModelsTitle": "Recommended Local Models",
+    "stepModelsDesc": "Pick a top-ranked model for your selected languages, or finish to keep your current engine.",
+    "noModelMatch": "No benchmarked local model matches the current filter.",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish Setup"
+  },
+  "whatsNew": {
+    "title": "What's New in Visiglot {{version}}",
+    "subtitle": "Recent speech, runtime, and reliability upgrades inspired by best-in-class desktop dictation tools.",
+    "closeBtn": "Got it",
+    "itemTranscribe06": "Updated local speech runtime support to transcribe.cpp 0.6.0 with isolated Vulkan/CPU GPU probing and GGUF architecture compatibility checks.",
+    "itemGrades": "Expanded ASR model catalog with A–F accuracy grades, speed indicators, Best Quality / Fastest picks, and reactive language preferences.",
+    "itemJobQueue": "Added a background transcription job queue with audio file picker, drag-and-drop, progress bar, cancel support, and automatic chunk retries.",
+    "itemOverlayNotices": "Added floating dictation overlay status notices, calibrated FFT visualizer curve, and portable CLI/mode support.",
+    "itemPasteOptions": "Added configurable trailing space, paste delays, auto-submit key, long-form VAD chunking, external paste script hook, and tray diffing.",
+    "itemPortableCli": "Added native hf-mirror fallback for stalled downloads, sliding-window RateMeter ETA smoothing, and automatic stale partial-file cleanup.",
+    "itemSqliteHistory": "Migrated speech recordings history to SQLite (WAL mode) with automatic one-time migration from legacy history.json and handy-keys hotkey capture."
   }
 }

@@ -18,6 +18,7 @@ import {
   Info,
   X,
   HardDrive,
+  Sparkles,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -185,6 +186,14 @@ const ScaffoldPluginModal = lazyWithRetry(
 const LanguagePresetsModal = lazyWithRetry(
   () => import('../ocr/LanguagePresetsModal').then((m) => ({ default: m.LanguagePresetsModal })),
   { label: 'LanguagePresetsModal', reloadPath: '/src/components/ocr/LanguagePresetsModal.tsx' }
+);
+const OnboardingModal = lazyWithRetry(
+  () => import('../common/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
+  { label: 'OnboardingModal', reloadPath: '/src/components/common/OnboardingModal.tsx' }
+);
+const WhatsNewModal = lazyWithRetry(
+  () => import('../common/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })),
+  { label: 'WhatsNewModal', reloadPath: '/src/components/common/WhatsNewModal.tsx' }
 );
 
 interface SettingsViewProps {
@@ -462,6 +471,36 @@ export const SettingsView = memo(({
   const [languagePresets, setLanguagePresets] = useState<LanguagePreset[]>(() => loadLanguagePresets());
   const [showLanguagePresetsModal, setShowLanguagePresetsModal] = useState(false);
   const [showScaffoldModal, setShowScaffoldModal] = useState(false);
+  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
+  const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
+
+  const handleApplySettingsPatch = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      const updated: AppSettings = {
+        ...formData,
+        ...patch,
+        speech: patch.speech ? { ...formData.speech, ...patch.speech } : formData.speech,
+        ui: patch.ui ? { ...formData.ui, ...patch.ui } : formData.ui,
+      };
+      await api.saveSettings(updated);
+      prevSettingsUiRef.current = updated.ui;
+      setFormData(updated);
+      onUpdateSettings(updated);
+    },
+    [formData, onUpdateSettings]
+  );
+
+  const handleCloseWhatsNew = useCallback(() => {
+    setShowWhatsNewModal(false);
+    if (formData.ui?.last_seen_version !== VISIGLOT_APP_VERSION) {
+      void handleApplySettingsPatch({
+        ui: {
+          ...formData.ui,
+          last_seen_version: VISIGLOT_APP_VERSION,
+        },
+      }).catch(() => {});
+    }
+  }, [formData.ui, handleApplySettingsPatch]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1934,6 +1973,24 @@ export const SettingsView = memo(({
               },
             ]}
           />
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowOnboardingModal(true)}
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer"
+            >
+              <Sparkles size={14} className="text-[var(--accent)]" />
+              <span>{t('settings.aboutSetupWizardBtn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowWhatsNewModal(true)}
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs px-3 py-1.5 cursor-pointer"
+            >
+              <Info size={14} className="text-[var(--accent)]" />
+              <span>{t('settings.aboutWhatsNewBtn')}</span>
+            </button>
+          </div>
         </KeepAliveTabPanel>
       </SettingsLayout>
       </div>
@@ -1981,6 +2038,27 @@ export const SettingsView = memo(({
             await api.openLogsFolder();
           }}
         />
+      )}
+
+      {showOnboardingModal && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            isOpen={showOnboardingModal}
+            settings={formData}
+            onSavePatch={handleApplySettingsPatch}
+            onClose={() => setShowOnboardingModal(false)}
+          />
+        </Suspense>
+      )}
+
+      {showWhatsNewModal && (
+        <Suspense fallback={null}>
+          <WhatsNewModal
+            isOpen={showWhatsNewModal}
+            appVersion={VISIGLOT_APP_VERSION}
+            onClose={handleCloseWhatsNew}
+          />
+        </Suspense>
       )}
     </>
   );

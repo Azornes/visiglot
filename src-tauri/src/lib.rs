@@ -637,6 +637,21 @@ pub fn run() {
                 .map(std::path::PathBuf::from)
                 .collect();
             app.manage(runtime_models::new_hf_download_state());
+            {
+                let cleanup_dir = app_data_dir.join("models");
+                let _ = std::thread::Builder::new()
+                    .name("partial-cleanup".into())
+                    .spawn(move || {
+                        let removed =
+                            runtime_models::native_hf_downloader::cleanup_stale_partial_files(
+                                &cleanup_dir,
+                                std::time::Duration::from_secs(24 * 3600),
+                            );
+                        if removed > 0 {
+                            log::info!("[Startup] Removed {removed} stale partial download file(s)");
+                        }
+                    });
+            }
             let audiocpp_state = audiocpp::new_state();
             if let Ok(mut ac) = audiocpp_state.lock() {
                 let hf_cache = (!settings.huggingface_cache_dir.trim().is_empty())
@@ -819,6 +834,7 @@ pub fn run() {
             commands::enqueue_speech_retranscribe_job,
             commands::cancel_speech_job,
             commands::list_speech_jobs,
+            commands::capture_hotkey_with_handy_keys,
             commands::read_audio_cue_data_url,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,

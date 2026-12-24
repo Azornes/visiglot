@@ -304,20 +304,35 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
 
   useEffect(() => {
     let active = true;
+    const applyPrefs = (s: { speech?: { preferred_languages?: string[]; language?: string } }) => {
+      const prefs = s.speech?.preferred_languages;
+      if (Array.isArray(prefs) && prefs.length > 0) {
+        setPreferredLanguages(prefs);
+      } else if (s.speech?.language && s.speech.language !== 'auto') {
+        setPreferredLanguages([s.speech.language]);
+      }
+    };
     api
       .getSettings()
       .then((s) => {
-        if (!active) return;
-        const prefs = s.speech?.preferred_languages;
-        if (Array.isArray(prefs) && prefs.length > 0) {
-          setPreferredLanguages(prefs);
-        } else if (s.speech?.language && s.speech.language !== 'auto') {
-          setPreferredLanguages([s.speech.language]);
-        }
+        if (active) applyPrefs(s);
       })
       .catch(() => {});
+
+    let unlisten: (() => void) | null = null;
+    api
+      .onSettingsUpdatedFromBackend((next) => {
+        if (active) applyPrefs(next);
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
+      if (unlisten) unlisten();
     };
   }, []);
 

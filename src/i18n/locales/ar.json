@@ -209,7 +209,11 @@
       "deleteFailed": "فشل الحذف: {{error}}",
       "clearedToast": "تم مسح سجل التسجيلات الصوتية.",
       "clearConfirmTitle": "مسح كل التسجيلات المحفوظة؟",
-      "clearConfirmMessage": "سيؤدي هذا إلى حذف جميع مقاطع WAV والنصوص المحفوظة نهائياً من القرص."
+      "clearConfirmMessage": "سيؤدي هذا إلى حذف جميع مقاطع WAV والنصوص المحفوظة نهائياً من القرص.",
+      "transcribeFileBtn": "تفريغ ملف",
+      "transcribeFileTooltip": "إضافة ملف صوتي من القرص إلى قائمة التفريغ في الخلفية",
+      "jobQueuedToast": "تمت إضافة الملف الصوتي إلى قائمة التفريغ.",
+      "jobQueued": "في الانتظار"
     },
     "title": "التعرف على النص والترجمة الفورية",
     "captureFullScreen": "التقاط الشاشة كاملة",
@@ -2037,6 +2041,9 @@
     "speechLocalAsrDeviceIndexDesc": "اختر معالج Vulkan GPU أو CPU محدداً من transcribe.dll لنماذج GGUF المحلية",
     "speechLocalAsrDeviceIndexAuto": "تلقائي (أفضل Vulkan GPU / CPU)",
     "speechGgufMetaLabel": "ترويسة GGUF: {{arch}}",
+    "speechGgufMaybeIncompatible": "معمارية غير متحقق منها",
+    "aboutSetupWizardBtn": "تشغيل معالج الإعداد",
+    "aboutWhatsNewBtn": "ما الجديد",
     "speechLlmPostProcessLabel": "المعالجة اللاحقة عبر LLM",
     "speechLlmPostProcessDesc": "تحسين علامات الترقيم والأحرف والتنسيق اختيارياً عبر نموذج LLM بعد التحويل الصوتي",
     "speechLlmPostProcessPromptLabel": "تعليمات المعالجة اللاحقة لـ LLM",
@@ -4845,5 +4852,36 @@
     "deleteProjectTitle": "حذف مشروع الكتاب الصوتي؟",
     "deleteProjectDesc": "سيؤدي هذا إلى إزالة المشروع ومقاطع الصوت المؤقتة من المكتبة.",
     "delete": "حذف"
+  },
+  "onboarding": {
+    "title": "معالج إعداد الصوت والنماذج",
+    "subtitle": "اضبط لغاتك المحكية ووضع الإملاء ومحرك ASR المحلي الموصى به في ثلاث خطوات سريعة.",
+    "stepLanguagesTitle": "اللغات المحكية المفضلة",
+    "stepLanguagesDesc": "اختر اللغات التي تمليها غالباً لتضييق الكشف التلقائي Auto-ID وترتيب النماذج المتوافقة.",
+    "stepDictationTitle": "سلوك الإملاء",
+    "stepDictationDesc": "اختر طريقة عمل اختصار الإملاء وما إذا كانت تُضاف مسافة تلقائياً بعد النص الملصوق.",
+    "triggerModeLabel": "وضع تشغيل الإملاء",
+    "triggerHoldOrToggle": "تلقائي (ضغط مطوّل أو تبديل)",
+    "triggerPushToTalk": "اضغط للتحدث (ضغط مطوّل)",
+    "triggerToggle": "تبديل (بدء / إيقاف)",
+    "triggerVad": "تفعيل صوتي (VAD)",
+    "stepModelsTitle": "النماذج المحلية الموصى بها",
+    "stepModelsDesc": "اختر نموذجاً عالي التقييم للغاتك أو أنهِ الإعداد للاحتفاظ بمحركك الحالي.",
+    "noModelMatch": "لا يوجد نموذج محلي مقاس يطابق عامل التصفية الحالي.",
+    "back": "السابق",
+    "next": "التالي",
+    "finish": "إنهاء الإعداد"
+  },
+  "whatsNew": {
+    "title": "ما الجديد في Visiglot {{version}}",
+    "subtitle": "أحدث التحسينات في التعرف على الكلام وبيئة التشغيل والموثوقية.",
+    "closeBtn": "حسناً",
+    "itemTranscribe06": "تحديث دعم بيئة transcribe.cpp 0.6.0 المحلية مع فحص معزول لوحدات Vulkan/CPU والتحقق من توافق معمارية GGUF.",
+    "itemGrades": "توسيع كتالوج نماذج ASR بتقييمات جودة A–F ومؤشرات السرعة وترشيحات أعلى جودة / الأسرع وتفضيلات لغة تفاعلية.",
+    "itemJobQueue": "إضافة قائمة مهام تفريغ في الخلفية مع اختيار الملفات والسحب والإفلات وشريط التقدم والإلغاء وإعادة المحاولة التلقائية.",
+    "itemOverlayNotices": "إضافة إشعارات الحالة في نافذة الإملاء العائمة ومعايرة منحنى FFT ودعم الوضع المحمول وخيارات CLI.",
+    "itemPasteOptions": "إضافة المسافة اللاحقة وتأخيرات اللصق ومفتاح الإرسال التلقائي وتقسيم التسجيلات الطويلة VAD وسكربت اللصق الخارجي ومقارنة قائمة النظام.",
+    "itemPortableCli": "إضافة بديل تلقائي عبر hf-mirror عند تعثّر التنزيل وتنعيم سرعة/وقت RateMeter وتنظيف الملفات الجزئية القديمة.",
+    "itemSqliteHistory": "ترحيل سجل التسجيلات الصوتية إلى SQLite (وضع WAL) مع ترحيل تلقائي من history.json والتقاط الاختصارات عبر handy-keys."
   }
 }

@@ -29,6 +29,7 @@ use crate::speech::transcribe_worker::{
 use crate::speech::SpeechManager;
 
 const DICTATION_POLL: Duration = Duration::from_millis(200);
+const MAX_CHUNK_ATTEMPTS: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -393,31 +394,55 @@ fn execute_job(
         let total = chunks.len().max(1);
         let mut parts = Vec::with_capacity(total);
         let mut any_vocab_prompted = false;
-        let mark = supervisor.cancel_mark();
-
         for (idx, chunk) in chunks.into_iter().enumerate() {
-            if !wait_for_dictation_idle(app, &task.cancel) {
-                return Ok(None);
+            let mut chunk_res = None;
+            for attempt in 1..=MAX_CHUNK_ATTEMPTS {
+                if !wait_for_dictation_idle(app, &task.cancel) {
+                    return Ok(None);
+                }
+                let effective_lang = supervisor.resolve_effective_language(
+                    runtime_dir.as_deref(),
+                    silero_path.as_deref(),
+                    caps.as_ref(),
+                    &chunk,
+                    &task.lang,
+                    &speech.preferred_languages,
+                );
+                let mark = supervisor.cancel_mark();
+                match supervisor.transcribe_chunk_with_device_and_mark(ChunkTranscribeRequest {
+                    dll_path: &dll_path,
+                    model_path: &model_path,
+                    pcm: &chunk,
+                    lang: &effective_lang,
+                    force_cpu,
+                    device_index: speech.local_asr_device_index,
+                    vocabulary: &speech.custom_words,
+                    prompt: &speech.whisper_initial_prompt,
+                    mark,
+                }) {
+                    Ok(res) => {
+                        chunk_res = Some(res);
+                        break;
+                    }
+                    Err(err)
+                        if !task.cancel.load(Ordering::Acquire)
+                            && attempt < MAX_CHUNK_ATTEMPTS
+                            && err.to_ascii_lowercase().contains("anulowan") =>
+                    {
+                        log::debug!(
+                            "[SpeechJobQueue] Chunk {}/{} interrupted by dictation cancel; retrying ({}/{MAX_CHUNK_ATTEMPTS})",
+                            idx + 1,
+                            total,
+                            attempt
+                        );
+                        continue;
+                    }
+                    Err(err) => return Err(err),
+                }
             }
-            let effective_lang = supervisor.resolve_effective_language(
-                runtime_dir.as_deref(),
-                silero_path.as_deref(),
-                caps.as_ref(),
-                &chunk,
-                &task.lang,
-                &speech.preferred_languages,
-            );
-            let res = supervisor.transcribe_chunk_with_device_and_mark(ChunkTranscribeRequest {
-                dll_path: &dll_path,
-                model_path: &model_path,
-                pcm: &chunk,
-                lang: &effective_lang,
-                force_cpu,
-                device_index: speech.local_asr_device_index,
-                vocabulary: &speech.custom_words,
-                prompt: &speech.whisper_initial_prompt,
-                mark,
-            })?;
+            let Some(res) = chunk_res else {
+                return Ok(None);
+            };
             any_vocab_prompted |= res.vocabulary_prompted;
             if !res.text.trim().is_empty() {
                 parts.push(res.text);

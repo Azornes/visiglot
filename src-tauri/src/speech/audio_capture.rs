@@ -236,7 +236,8 @@ impl AudioVisualiser {
             let effective_floor = self.noise_floor[b].clamp(db_min, -42.0);
             let norm =
                 ((db - effective_floor) / (db_max - effective_floor).max(6.0)).clamp(0.0, 1.0);
-            bands.push(norm.powf(0.85));
+            // Match Handy's calibrated speech FFT curve so quieter mics stay lively.
+            bands.push((norm * 1.3).min(1.0).powf(0.7));
         }
 
         (rms.clamp(0.0, 1.0), peak.clamp(0.0, 1.0), bands)
