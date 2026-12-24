@@ -12,10 +12,12 @@ use crate::audio::{probe_duration, write_pcm_s16le_wav};
 use crate::runtime_utils::background_command;
 
 use super::ffmpeg_builder::{
-    build_ffmetadata, build_final_ffmpeg_args, build_video_book_ass, escape_concat_path,
-    measure_two_pass_loudnorm, normalize_export_format_ext, validate_target_lufs, ChapterMarker,
-    FinalEncodeArgs, ResolvedSfxCue,
+    build_ffmetadata_with_options, build_final_ffmpeg_args, build_video_book_ass,
+    escape_concat_path, measure_two_pass_loudnorm, normalize_export_format_ext, validate_target_lufs,
+    ChapterMarker, FinalEncodeArgs, ResolvedSfxCue,
 };
+#[cfg(test)]
+use super::ffmpeg_builder::build_ffmetadata;
 use super::models::{
     AudiobookExportProgressEvent, AudiobookExportRequest, AudiobookExportResult,
 };
@@ -388,7 +390,12 @@ where
         .map_err(|e| format!("Cannot write concat list: {e}"))?;
 
     let metadata_path = work_dir.path().join("ffmetadata.txt");
-    let meta_text = build_ffmetadata(&request.project.metadata, &markers, request.include_chapters);
+    let meta_text = build_ffmetadata_with_options(
+        &request.project.metadata,
+        &markers,
+        request.include_chapters,
+        request.include_ai_disclosure,
+    );
     fs::write(&metadata_path, meta_text)
         .map_err(|e| format!("Cannot write FFmpeg metadata file: {e}"))?;
 
@@ -577,6 +584,8 @@ mod tests {
             audio_silence_ratio: None,
             audio_lufs: None,
             audio_true_peak_db: None,
+            asr_verification_score: None,
+            asr_transcribed_text: None,
             status: "completed".to_string(),
             error: None,
             generation_fingerprint: None,
@@ -604,6 +613,7 @@ mod tests {
             trim_audio_silence: false,
             remote_concurrency: 1,
             default_voice_profile_id: None,
+            character_roster: Vec::new(),
             export_prefs: None,
             chapters: vec![
                 AudiobookChapter {
@@ -644,6 +654,11 @@ mod tests {
         assert!(rendered.contains("artist=Jan\\; Nowak"));
         assert!(rendered.contains("composer=Voice\\\\Pro"));
         assert!(rendered.contains("[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=12340\ntitle=Prolog"));
+        assert!(!rendered.contains("ai_generated=true"));
+
+        let disclosed = build_ffmetadata_with_options(&meta, &chapters, true, true);
+        assert!(disclosed.contains("ai_generated=true"));
+        assert!(disclosed.contains("Generated with AI voice synthesis (Visiglot)"));
     }
 
     #[test]
@@ -763,6 +778,7 @@ mod tests {
                     start_ms: None,
                     volume: 0.5,
                 }],
+                include_ai_disclosure: false,
             },
             |_, _, _, _, _| {},
         )
@@ -809,6 +825,7 @@ mod tests {
                 music_volume: 0.2,
                 music_duck_pct: 60.0,
                 sfx_cues: Vec::new(),
+                include_ai_disclosure: false,
             },
             |_, _, _, _, _| {},
         )

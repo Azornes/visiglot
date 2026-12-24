@@ -9,6 +9,50 @@ import type {
 
 export type ModelCapabilityFilter = 'all' | 'tts' | 'asr' | 'align' | 'diarize' | 'installed';
 
+export type ModelLicenseTier = 'commercial-safe' | 'conditional' | 'non-commercial' | 'unknown';
+
+export function classifyModelLicense(license: string | null | undefined): ModelLicenseTier {
+  const norm = (license ?? '').trim().toLowerCase();
+  if (!norm) return 'unknown';
+  if (
+    norm.includes('non-commercial') ||
+    norm.includes('noncommercial') ||
+    norm.includes('cc-by-nc') ||
+    norm.includes('research license') ||
+    norm.includes('research only') ||
+    norm.includes('cpml') ||
+    /\bnc\b/.test(norm)
+  ) {
+    return 'non-commercial';
+  }
+  if (
+    norm.includes('community') ||
+    norm.includes('commercial license') ||
+    norm === 'other' ||
+    norm.includes('custom') ||
+    norm.includes('proprietary') ||
+    norm.includes('funasr')
+  ) {
+    return 'conditional';
+  }
+  if (
+    norm === 'mit' ||
+    norm.startsWith('apache-2') ||
+    norm.startsWith('bsd') ||
+    norm === 'cc-by-4.0' ||
+    norm === 'cc0' ||
+    norm === 'isc' ||
+    norm === 'unlicense'
+  ) {
+    return 'commercial-safe';
+  }
+  return 'unknown';
+}
+
+export function isCommercialSafeLicense(license: string | null | undefined): boolean {
+  return classifyModelLicense(license) === 'commercial-safe';
+}
+
 export type HardwareTier = 'gpu-high' | 'gpu-mid' | 'gpu-low' | 'cpu';
 
 export type ModelRuntimeRequirement = 'transcribe_cpp' | 'audiocpp';
@@ -263,9 +307,15 @@ export function buildDefaultInventoryRequests(
 export function filterInventoryItems(
   items: readonly RuntimeModelInventoryItem[],
   filter: ModelCapabilityFilter,
-  query: string
+  query: string,
+  options?: {
+    commercialOnly?: boolean;
+    catalogByRef?: ReadonlyMap<string, RuntimeModelCatalogItem>;
+  }
 ): RuntimeModelInventoryItem[] {
   const q = query.trim().toLowerCase();
+  const commercialOnly = Boolean(options?.commercialOnly);
+  const catalogByRef = options?.catalogByRef;
   return items.filter((item) => {
     if (filter === 'tts' && !item.capabilities.includes('synthesize')) return false;
     if (filter === 'asr' && !item.capabilities.includes('transcribe')) return false;
@@ -278,6 +328,10 @@ export function filterInventoryItems(
       return false;
     }
     if (filter === 'installed' && !item.downloaded && !item.loaded) return false;
+    if (commercialOnly && catalogByRef) {
+      const meta = catalogByRef.get(`${item.backend}::${item.configuredReference}`);
+      if (!isCommercialSafeLicense(meta?.license)) return false;
+    }
     if (!q) return true;
     const backendMeta = getModelBackendMeta(item.backend);
     const backendDisplayName = backendMeta.displayName.toLowerCase();

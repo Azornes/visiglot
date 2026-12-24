@@ -2199,7 +2199,16 @@
     "audiocppPresetWhisper": "Flüstern",
     "hotkeyDictationLlmLabel": "Diktat + LLM-Nachbearbeitung",
     "hotkeyDictationLlmDesc": "Sprache aufnehmen und LLM-Bereinigung erzwingen, auch wenn die LLM-Nachbearbeitung für normales Diktieren deaktiviert ist.",
-    "hotkeyHandyCaptureLlmBtn": "LLM-Diktiertaste erfassen"
+    "hotkeyHandyCaptureLlmBtn": "LLM-Diktiertaste erfassen",
+    "ttsVoiceConsentSection": "Stimmeinwilligung & Herkunft",
+    "ttsVoiceIsAiGenerated": "Synthetische / KI-Stimme",
+    "ttsVoiceConsentHolder": "Stimmrechtsinhaber",
+    "ttsVoiceConsentHolderPlaceholder": "z. B. Max Mustermann (schriftliche Freigabe)",
+    "ttsVoiceConsentDate": "Einwilligungsdatum",
+    "ttsVoiceConsentNotes": "Nutzungsumfang / Lizenzhinweise",
+    "ttsVoiceConsentNotesPlaceholder": "z. B. nur interne Demo / kommerzielle Hörbuchfreigabe",
+    "dubbingThreeStageLabel": "Dreistufige Synchron-Adaption (Übersetzen → Prüfen → Anpassen)",
+    "dubbingThreeStageDesc": "Fügt einen zweiten LLM-Durchlauf hinzu, der Genauigkeit prüft und Zeilen an das Zeitfenster anpasst (~15 Zeichen/s). Verbraucht 2× Tokens; fällt bei Fehler auf Durchlauf 1 zurück."
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -4813,7 +4822,12 @@
       "gpu-low": "Einsteiger-GPU",
       "cpu": "Nur CPU"
     },
-    "quantSelectLabel": "Quantisierung"
+    "quantSelectLabel": "Quantisierung",
+    "commercialSafeOnly": "Kommerziell sicher",
+    "commercialSafeTooltip": "Nur MIT / Apache-2.0 / BSD / CC-BY-4.0 Modelle anzeigen",
+    "licenseSafe": "Kommerziell sichere Lizenz",
+    "licenseNonCommercial": "Nur nicht-kommerzielle / Forschungsgewichte",
+    "licenseConditional": "Bedingte Lizenz / bitte prüfen"
   },
   "select": {
     "clickToChangeHint": "Option ändern"
@@ -5021,8 +5035,20 @@
       "passiveImportLabel": "JSON-Ergebnis eines externen KI-Agenten einfügen",
       "loadProposals": "JSON-Vorschläge prüfen",
       "applyProposals": "Anwenden ({{count}})",
-      "noChanges": "Keine verwertbaren Änderungen vorgeschlagen."
-    }
+      "noChanges": "Keine verwertbaren Änderungen vorgeschlagen.",
+      "noRosterFound": "In diesem Kapitel wurden keine Figuren gefunden.",
+      "rosterTitle": "Durchlauf 1 · Figurenliste ({{count}})",
+      "extractRoster": "Figuren extrahieren",
+      "newCharacterName": "Figur",
+      "addCharacter": "Hinzufügen",
+      "exportRoster": "JSON kopieren",
+      "characterNamePlaceholder": "Kanonischer Name",
+      "aliasesPlaceholder": "Aliasse (kommagetrennt)",
+      "styleCuePlaceholder": "Ton/Stil",
+      "importRosterLabel": "Figurenliste als JSON aus einem anderen Band importieren",
+      "importRosterBtn": "Zusammenführen"
+    },
+    "includeAiDisclosure": "KI-Kennzeichnung in Metadaten einbetten (ai_generated=true)"
   },
   "onboarding": {
     "title": "Einrichtungsassistent für Sprache & Modelle",

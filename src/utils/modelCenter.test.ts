@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildCatalogFallbackItems,
   buildDefaultInventoryRequests,
+  classifyModelLicense,
   computeCatalogPicks,
   computeDownloadFraction,
   computeModelGrade,
@@ -17,6 +18,7 @@ import {
   getModelBackendMeta,
   gradeForError,
   groupInventoryByBackend,
+  isCommercialSafeLicense,
   isRedundantCatalogEntry,
   isSecondaryModelVariant,
   recommendQuantForHardware,
@@ -232,4 +234,59 @@ test('modelCenter — grades, speed levels, and picks match benchmark rubric', (
 
   const cpuPicks = computeCatalogPicks(items, ['en', 'pl'], 'cpu');
   assert.ok(cpuPicks.size > 0);
+});
+
+test('modelCenter — classifyModelLicense and commercial-safe filtering work accurately', () => {
+  assert.equal(classifyModelLicense('MIT'), 'commercial-safe');
+  assert.equal(classifyModelLicense('Apache-2.0'), 'commercial-safe');
+  assert.equal(classifyModelLicense('cc-by-4.0'), 'commercial-safe');
+  assert.equal(classifyModelLicense('CC-BY-NC-4.0'), 'non-commercial');
+  assert.equal(classifyModelLicense('Fish Audio Research License'), 'non-commercial');
+  assert.equal(classifyModelLicense('Non-commercial research'), 'non-commercial');
+  assert.equal(classifyModelLicense('Fish Audio Community License (<$500k/yr)'), 'conditional');
+  assert.equal(classifyModelLicense('other'), 'conditional');
+  assert.equal(classifyModelLicense(null), 'unknown');
+
+  assert.equal(isCommercialSafeLicense('MIT'), true);
+  assert.equal(isCommercialSafeLicense('CC-BY-NC-4.0'), false);
+
+  const catalog = buildCatalogFallbackItems();
+  const byRef = new Map(catalog.map((c) => [`${c.backend}::${c.value}`, c]));
+  const omni = catalog.find((c) => c.value === 'omnivoice');
+  assert.equal(omni?.license, 'CC-BY-NC-4.0');
+  const kugel = catalog.find((c) => c.value === 'kugelaudio-0-open');
+  assert.equal(kugel?.license, 'MIT');
+  const moss = catalog.find((c) => c.value === 'moss-tts-local-v1.5');
+  assert.equal(moss?.license, 'Apache-2.0');
+  const drama = catalog.find((c) => c.value === 'drama-3');
+  assert.equal(drama?.license, 'Fish Audio Community License (<$500k/yr)');
+
+  const inv: RuntimeModelInventoryItem[] = [omni!, kugel!, moss!, drama!].map((item) => ({
+    backend: item.backend,
+    displayName: item.label || item.modelId,
+    package: item.package,
+    capabilities: item.capabilities,
+    runtimeAvailable: true,
+    cuda: true,
+    estimatedSizeBytes: item.estimatedSizeBytes ?? null,
+    estimatedVramGb: item.estimatedVramGb ?? null,
+    cudaRecommended: item.cudaRecommended,
+    configuredReference: item.value,
+    resolvedReference: null,
+    downloaded: false,
+    sizeBytes: null,
+    loaded: false,
+    loadedCount: 0,
+    canDownload: true,
+    canDelete: false,
+    status: 'not-downloaded',
+  }));
+  const safe = filterInventoryItems(inv, 'all', '', {
+    commercialOnly: true,
+    catalogByRef: byRef,
+  });
+  assert.deepEqual(
+    safe.map((s) => s.configuredReference).sort(),
+    ['kugelaudio-0-open', 'moss-tts-local-v1.5']
+  );
 });

@@ -283,6 +283,18 @@ pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
         gguf_dir: "OmniVoice-GGUF",
         task: "tts",
     },
+    AudioCppModelSpec {
+        id: "kugelaudio-0-open",
+        family: "kugelaudio",
+        gguf_dir: "KugelAudio-0-Open-GGUF",
+        task: "tts",
+    },
+    AudioCppModelSpec {
+        id: "moss-tts-local-v1.5",
+        family: "moss_tts_local",
+        gguf_dir: "MOSS-TTS-Local-v1.5-GGUF",
+        task: "tts",
+    },
 ];
 
 pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
@@ -316,6 +328,12 @@ pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
         }
         "chatterbox" | "resembleai/chatterbox" => Some("chatterbox"),
         "omnivoice" | "k2-fsa/omnivoice" => Some("omnivoice"),
+        "kugelaudio-0-open" | "kugelaudio/kugelaudio-0-open" | "kugelaudio" => {
+            Some("kugelaudio-0-open")
+        }
+        "moss-tts-local-v1.5"
+        | "openmoss-team/moss-tts-local-transformer-v1.5"
+        | "moss-tts-local" => Some("moss-tts-local-v1.5"),
         _ => None,
     }
 }
@@ -1347,6 +1365,8 @@ mod tests {
             ("Qwen3-TTS-12Hz-1.7B-Base-GGUF", "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf", "qwen3-tts-1.7b-base", "qwen3_tts", "tts"),
             ("Chatterbox-GGUF", "chatterbox-q8_0.gguf", "chatterbox", "chatterbox", "tts"),
             ("OmniVoice-GGUF", "omnivoice-q8_0.gguf", "omnivoice", "omnivoice", "tts"),
+            ("KugelAudio-0-Open-GGUF", "kugelaudio-0-open-q8_0.gguf", "kugelaudio-0-open", "kugelaudio", "tts"),
+            ("MOSS-TTS-Local-v1.5-GGUF", "moss-tts-local-v1.5-q8_0.gguf", "moss-tts-local-v1.5", "moss_tts_local", "tts"),
             ("Stable-Audio-3-Small-SFX-GGUF", "stable-audio-3-small-sfx-q8_0.gguf", "stable-audio-3-small-sfx", "stable_audio", "gen"),
             ("MOSS-Transcribe-Diarize-GGUF", "moss-transcribe-diarize-q8_0.gguf", "moss-transcribe-diarize", "moss_transcribe_diarize", "asr"),
         ];
@@ -1365,6 +1385,13 @@ mod tests {
         }
         assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "kokoro-82m-multilingual", &search_dirs, None));
         assert_eq!(resolve_audiocpp_extra_tts_id("hexgrad/Kokoro-82M"), Some("kokoro-82m-multilingual"));
+        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "kugelaudio-0-open", &search_dirs, None));
+        assert_eq!(resolve_audiocpp_extra_tts_id("kugelaudio/kugelaudio-0-open"), Some("kugelaudio-0-open"));
+        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "moss-tts-local-v1.5", &search_dirs, None));
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
+            Some("moss-tts-local-v1.5")
+        );
         assert!(!has_local_tts_model_in_dirs_with_hf("audiocpp", "qwen3-tts-0.6b-base", &search_dirs, None));
     }
 

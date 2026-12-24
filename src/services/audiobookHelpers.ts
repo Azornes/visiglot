@@ -732,3 +732,43 @@ export function buildAudiobookVtt(project: AudiobookProject): string {
     .join('\n\n');
   return `WEBVTT\n\n${body}\n`;
 }
+
+export const AUDIOBOOK_ASR_MIN_SIMILARITY = 0.78;
+export const AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS = 3;
+
+export function resolveAudiobookAsrBackend(
+  activeSpeechProvider: string | null | undefined
+): 'whisper' | 'qwen3-asr' | 'crisperwhisper' | 'moss-transcribe-diarize' {
+  if (
+    activeSpeechProvider === 'qwen3-asr' ||
+    activeSpeechProvider === 'crisperwhisper' ||
+    activeSpeechProvider === 'moss-transcribe-diarize'
+  ) {
+    return activeSpeechProvider;
+  }
+  return 'whisper';
+}
+
+export function computeNextRetrySeed(
+  baseSeed: number | null | undefined,
+  seedAttemptIndex: number
+): number {
+  const normalizedBase =
+    typeof baseSeed === 'number' && Number.isFinite(baseSeed) && baseSeed >= 0
+      ? Math.floor(baseSeed)
+      : 1001;
+  return normalizedBase + seedAttemptIndex * 137;
+}
+
+export function shouldRetryAudiobookAsr(
+  similarity: number | null | undefined,
+  seedAttemptIndex: number,
+  autoRepairEnabled: boolean,
+  maxAttempts = AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
+  minSimilarity = AUDIOBOOK_ASR_MIN_SIMILARITY
+): boolean {
+  if (!autoRepairEnabled) return false;
+  if (seedAttemptIndex + 1 >= maxAttempts) return false;
+  if (typeof similarity !== 'number' || !Number.isFinite(similarity)) return false;
+  return similarity < minSimilarity;
+}

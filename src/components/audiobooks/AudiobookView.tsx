@@ -765,6 +765,10 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           chapter={activeChapter}
           language={project.metadata.language || settings.translation.target_language || 'pl'}
           settings={settings}
+          characterRoster={project.characterRoster ?? []}
+          onUpdateCharacterRoster={(nextRoster) =>
+            commitProject((prev) => ({ ...prev, characterRoster: nextRoster }))
+          }
           onClose={() => setShowAiModal(false)}
           onApplySegments={(nextSegments) =>
             updateChapter(activeChapter.id, (ch) => ({ ...ch, segments: nextSegments }))

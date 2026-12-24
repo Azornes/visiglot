@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyDetectedSpeakersAndVoices,
+  AUDIOBOOK_ASR_MIN_SIMILARITY,
   buildAudiobookSrt,
   buildAudiobookVtt,
   computeAudiobookStats,
+  computeNextRetrySeed,
   computeRetryDelayMs,
   createEmptySegment,
   detectDialogueSpeakers,
@@ -15,7 +17,9 @@ import {
   isRateLimitError,
   mergeSegmentWithNext,
   moveArrayItem,
+  resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
+  shouldRetryAudiobookAsr,
   splitChapterAtSegment,
   splitSegmentAtPosition,
   suggestAudiobookExportFilename,
@@ -261,4 +265,16 @@ test('buildAudiobookSrt and buildAudiobookVtt emit timed cues with pauses', () =
   const vtt = buildAudiobookVtt(proj);
   assert.ok(srt.includes('1\n00:00:00,000 --> 00:00:04,500'));
   assert.ok(vtt.startsWith('WEBVTT\n\n00:00:00.000 --> 00:00:04.500'));
+});
+
+test('ASR QA retry helpers compute deterministic seeds and retry thresholds', () => {
+  assert.equal(resolveAudiobookAsrBackend('qwen3-asr'), 'qwen3-asr');
+  assert.equal(resolveAudiobookAsrBackend('GroqWhisper'), 'whisper');
+  assert.equal(computeNextRetrySeed(42, 0), 42);
+  assert.equal(computeNextRetrySeed(42, 1), 179);
+  assert.equal(computeNextRetrySeed(null, 1), 1138);
+  assert.equal(shouldRetryAudiobookAsr(AUDIOBOOK_ASR_MIN_SIMILARITY - 0.1, 0, true), true);
+  assert.equal(shouldRetryAudiobookAsr(AUDIOBOOK_ASR_MIN_SIMILARITY + 0.05, 0, true), false);
+  assert.equal(shouldRetryAudiobookAsr(0.5, 2, true, 3), false);
+  assert.equal(shouldRetryAudiobookAsr(0.5, 0, false), false);
 });

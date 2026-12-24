@@ -178,6 +178,29 @@ export const SubtitlesSettingsTab: React.FC<SubtitlesSettingsTabProps> = ({
           }
         />
 
+        <SettingRow
+          label={t('settings.dubbingThreeStageLabel', {
+            defaultValue: 'Three-stage dubbing adaptation (Translate → Reflect → Adapt)',
+          })}
+          description={t('settings.dubbingThreeStageDesc', {
+            defaultValue:
+              'Adds a second LLM pass that reviews translation accuracy and tightens lines to fit each subtitle slot (~15 chars/sec). Uses 2× LLM tokens; falls back to pass 1 on error.',
+          })}
+          control={
+            <span data-testid="settings-three-stage-toggle" className="inline-flex">
+              <Switch
+                checked={Boolean(subtitles.dubbing_three_stage_translation)}
+                ariaLabel={t('settings.dubbingThreeStageLabel', {
+                  defaultValue: 'Three-stage dubbing adaptation (Translate → Reflect → Adapt)',
+                })}
+                onChange={(checked) =>
+                  onUpdateSubtitleSetting('dubbing_three_stage_translation', checked)
+                }
+              />
+            </span>
+          }
+        />
+
         <div className="p-4 border-t border-[var(--border)]/35 bg-[var(--control-bg)]/15 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <label className="text-[11px] text-[var(--fg-dim)] font-medium">

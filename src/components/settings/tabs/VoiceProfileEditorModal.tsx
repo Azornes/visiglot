@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Loader2, Mic, Play, Save, Square } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
 import { logger } from '../../../services/logger';
-import { Modal } from '../../../shared-ui';
+import { Modal, Switch } from '../../../shared-ui';
 import { ACCENT_PRESETS, STYLE_PRESETS } from '../../../utils/dubbingSettings';
 import {
   REFERENCE_AUDIO_DIALOG_FILTERS,
@@ -31,6 +31,10 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     ...profile,
     accent: profile.accent ?? '',
     notes: profile.notes ?? '',
+    consent_holder: profile.consent_holder ?? '',
+    consent_granted_at: profile.consent_granted_at ?? '',
+    consent_notes: profile.consent_notes ?? '',
+    is_ai_generated: Boolean(profile.is_ai_generated),
   });
   const {
     isPlaying: isPlayingRef,
@@ -298,6 +302,75 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
             className="form-input text-xs w-full"
           />
         </label>
+
+        {/* Voice Consent & Provenance Metadata */}
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-[var(--fg-heading)]">
+              {t('settings.ttsVoiceConsentSection', {
+                defaultValue: 'Voice Consent & Provenance',
+              })}
+            </span>
+            <label className="flex items-center gap-2 text-[11px] text-[var(--fg-dim)]">
+              <span>
+                {t('settings.ttsVoiceIsAiGenerated', {
+                  defaultValue: 'Synthetic / AI voice',
+                })}
+              </span>
+              <Switch
+                checked={Boolean(draft.is_ai_generated)}
+                onChange={(checked) => setDraft({ ...draft, is_ai_generated: checked })}
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label className="block space-y-1">
+              <span className="text-[10.5px] text-[var(--fg-dim)]">
+                {t('settings.ttsVoiceConsentHolder', {
+                  defaultValue: 'Voice owner / rights holder',
+                })}
+              </span>
+              <input
+                type="text"
+                value={draft.consent_holder ?? ''}
+                onChange={(e) => setDraft({ ...draft, consent_holder: e.target.value })}
+                placeholder={t('settings.ttsVoiceConsentHolderPlaceholder', {
+                  defaultValue: 'e.g. Jan Kowalski (written release)',
+                })}
+                className="form-input text-xs w-full"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[10.5px] text-[var(--fg-dim)]">
+                {t('settings.ttsVoiceConsentDate', {
+                  defaultValue: 'Consent date',
+                })}
+              </span>
+              <input
+                type="date"
+                value={draft.consent_granted_at ?? ''}
+                onChange={(e) => setDraft({ ...draft, consent_granted_at: e.target.value })}
+                className="form-input text-xs w-full"
+              />
+            </label>
+          </div>
+          <label className="block space-y-1">
+            <span className="text-[10.5px] text-[var(--fg-dim)]">
+              {t('settings.ttsVoiceConsentNotes', {
+                defaultValue: 'Usage scope / license notes',
+              })}
+            </span>
+            <input
+              type="text"
+              value={draft.consent_notes ?? ''}
+              onChange={(e) => setDraft({ ...draft, consent_notes: e.target.value })}
+              placeholder={t('settings.ttsVoiceConsentNotesPlaceholder', {
+                defaultValue: 'e.g. Internal demo only / commercial audiobook clearance',
+              })}
+              className="form-input text-xs w-full"
+            />
+          </label>
+        </div>
       </form>
     </Modal>
   );

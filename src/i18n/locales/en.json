@@ -2199,7 +2199,16 @@
     "audiocppPresetWhisper": "Whisper",
     "hotkeyDictationLlmLabel": "Dictation + LLM Post-Process",
     "hotkeyDictationLlmDesc": "Record speech and force LLM cleanup/formatting even when LLM post-processing is off for normal dictation.",
-    "hotkeyHandyCaptureLlmBtn": "Capture LLM Dictation Hotkey"
+    "hotkeyHandyCaptureLlmBtn": "Capture LLM Dictation Hotkey",
+    "ttsVoiceConsentSection": "Voice Consent & Provenance",
+    "ttsVoiceIsAiGenerated": "Synthetic / AI voice",
+    "ttsVoiceConsentHolder": "Voice owner / rights holder",
+    "ttsVoiceConsentHolderPlaceholder": "e.g. Jan Kowalski (written release)",
+    "ttsVoiceConsentDate": "Consent date",
+    "ttsVoiceConsentNotes": "Usage scope / license notes",
+    "ttsVoiceConsentNotesPlaceholder": "e.g. Internal demo only / commercial audiobook clearance",
+    "dubbingThreeStageLabel": "Three-stage dubbing adaptation (Translate → Reflect → Adapt)",
+    "dubbingThreeStageDesc": "Adds a second LLM pass that reviews translation accuracy and tightens lines to fit each subtitle slot (~15 chars/sec). Uses 2× LLM tokens; falls back to pass 1 on error."
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -4813,7 +4822,12 @@
       "gpu-low": "Entry GPU",
       "cpu": "CPU Only"
     },
-    "quantSelectLabel": "Quantization"
+    "quantSelectLabel": "Quantization",
+    "commercialSafeOnly": "Commercial-Safe",
+    "commercialSafeTooltip": "Show only MIT / Apache-2.0 / BSD / CC-BY-4.0 models",
+    "licenseSafe": "Commercial-safe license",
+    "licenseNonCommercial": "Non-commercial / research weights only",
+    "licenseConditional": "Conditional / review license terms"
   },
   "select": {
     "clickToChangeHint": "Change option"
@@ -5021,8 +5035,20 @@
       "passiveImportLabel": "Paste JSON result from external AI agent (passive dispatch)",
       "loadProposals": "Preview JSON proposals",
       "applyProposals": "Apply ({{count}})",
-      "noChanges": "No usable changes were proposed."
-    }
+      "noChanges": "No usable changes were proposed.",
+      "noRosterFound": "No characters were found in this chapter.",
+      "rosterTitle": "Pass 1 · Character Roster ({{count}})",
+      "extractRoster": "Extract characters",
+      "newCharacterName": "Character",
+      "addCharacter": "Add",
+      "exportRoster": "Copy JSON",
+      "characterNamePlaceholder": "Canonical name",
+      "aliasesPlaceholder": "Aliases (comma-separated)",
+      "styleCuePlaceholder": "Tone/style",
+      "importRosterLabel": "Import roster JSON from another volume/series",
+      "importRosterBtn": "Merge"
+    },
+    "includeAiDisclosure": "Embed AI-generated audio disclosure tag (ai_generated=true)"
   },
   "onboarding": {
     "title": "Voice & Model Setup Wizard",

@@ -91,8 +91,56 @@ pub async fn translate_subtitle_chunk(
     )
     .await?;
 
-    let (success, translations, error_message) =
+    let (mut success, mut translations, mut error_message) =
         chunk_manager.parse_translation_response(&raw_response, expected_count);
+
+    // Optional VideoLingo-style Stage 2/3 (Reflect + Timing-Budget Adaptation) pass for dubbing.
+    // Falls back gracefully to the valid Stage 1 translation if the refinement call fails or mismatches line count.
+    if success
+        && settings.subtitles.dubbing_three_stage_translation
+        && translations.len() == expected_count
+    {
+        let refine_prompt =
+            SubtitlePrompts::build_reflection_adaptation_prompt(&entries, &translations, &to_lang);
+        let refine_input = chunk_manager.prepare_numbered(&entries);
+        match TranslationManager::translate_for_app(
+            &settings,
+            &settings.translation,
+            &refine_input,
+            &from_lang,
+            &to_lang,
+            Some(refine_prompt),
+        )
+        .await
+        {
+            Ok(refined_raw) => {
+                let (ref_ok, ref_lines, _) =
+                    chunk_manager.parse_translation_response(&refined_raw, expected_count);
+                if ref_ok && ref_lines.len() == expected_count {
+                    translations = ref_lines;
+                    success = true;
+                    error_message.clear();
+                    return Ok(ChunkTranslationResponse {
+                        success,
+                        translations,
+                        error_message,
+                        raw_response: refined_raw,
+                        chunk_indices,
+                    });
+                }
+                log::warn!(
+                    "[Subtitles] Three-stage adaptation returned mismatched line count ({}/{}); keeping Stage 1 translation.",
+                    ref_lines.len(),
+                    expected_count
+                );
+            }
+            Err(err) => {
+                log::warn!(
+                    "[Subtitles] Three-stage adaptation pass failed ({err}); keeping Stage 1 translation."
+                );
+            }
+        }
+    }
 
     Ok(ChunkTranslationResponse {
         success,

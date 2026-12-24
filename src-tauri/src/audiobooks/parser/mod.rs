@@ -126,6 +126,8 @@ fn build_project_from_parsed(
                 audio_silence_ratio: None,
                 audio_lufs: None,
                 audio_true_peak_db: None,
+                asr_verification_score: None,
+                asr_transcribed_text: None,
                 status: "pending".to_string(),
                 error: None,
                 generation_fingerprint: None,
@@ -177,6 +179,7 @@ fn build_project_from_parsed(
         trim_audio_silence: false,
         remote_concurrency: 1,
         default_voice_profile_id: None,
+        character_roster: Vec::new(),
         export_prefs: None,
         chapters,
     }
