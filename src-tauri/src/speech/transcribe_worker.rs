@@ -92,6 +92,7 @@ pub struct LoadedModelCaps {
     pub supports_vocabulary: bool,
     pub supports_context_prompt: bool,
     pub supports_language_detect: bool,
+    pub supports_translate: bool,
     pub languages: Vec<String>,
 }
 
@@ -123,6 +124,7 @@ pub struct BatchTranscribeRequest<'a> {
     pub preferred_languages: &'a [String],
     pub prompt: &'a str,
     pub long_form_chunking: bool,
+    pub translate_to_english: bool,
 }
 
 pub struct ChunkTranscribeRequest<'a> {
@@ -134,6 +136,7 @@ pub struct ChunkTranscribeRequest<'a> {
     pub device_index: Option<usize>,
     pub vocabulary: &'a [String],
     pub prompt: &'a str,
+    pub translate_to_english: bool,
     pub mark: u64,
 }
 
@@ -178,6 +181,7 @@ struct LiveWorker {
     supports_vocabulary: bool,
     supports_context_prompt: bool,
     supports_language_detect: bool,
+    supports_translate: bool,
     languages: Vec<String>,
     force_cpu: bool,
     device_index: Option<usize>,
@@ -279,6 +283,7 @@ impl LiveWorker {
             supports_vocabulary: false,
             supports_context_prompt: false,
             supports_language_detect: false,
+            supports_translate: false,
             languages: Vec::new(),
             force_cpu,
             device_index,
@@ -305,6 +310,7 @@ impl LiveWorker {
                 supports_vocabulary,
                 supports_context_prompt,
                 supports_language_detect,
+                supports_translate,
                 languages,
             } => {
                 worker.backend = backend;
@@ -313,6 +319,7 @@ impl LiveWorker {
                 worker.supports_vocabulary = supports_vocabulary;
                 worker.supports_context_prompt = supports_context_prompt;
                 worker.supports_language_detect = supports_language_detect;
+                worker.supports_translate = supports_translate;
                 worker.languages = languages;
                 Ok(worker)
             }
@@ -524,6 +531,13 @@ impl TranscribeSupervisor {
         ))
     }
 
+    pub fn loaded_model_supports_translate(&self) -> bool {
+        let Ok(guard) = self.worker.lock() else {
+            return false;
+        };
+        guard.as_ref().is_some_and(|w| w.supports_translate)
+    }
+
     pub fn loaded_model_languages(&self) -> Vec<String> {
         let Ok(guard) = self.worker.lock() else {
             return Vec::new();
@@ -678,6 +692,7 @@ impl TranscribeSupervisor {
             supports_vocabulary: w.supports_vocabulary,
             supports_context_prompt: w.supports_context_prompt,
             supports_language_detect: w.supports_language_detect,
+            supports_translate: w.supports_translate,
             languages: w.languages.clone(),
         };
         self.ensure_worker_with_cpu_fallback(
@@ -1004,6 +1019,7 @@ impl TranscribeSupervisor {
             preferred_languages,
             prompt,
             long_form_chunking,
+            translate_to_english,
         } = req;
         self.touch();
         if pcm.is_empty() {
@@ -1063,6 +1079,7 @@ impl TranscribeSupervisor {
                 device_index,
                 vocabulary,
                 prompt,
+                translate_to_english,
                 mark,
             })?;
             any_vocab_prompted |= chunk_res.vocabulary_prompted;
@@ -1090,6 +1107,7 @@ impl TranscribeSupervisor {
             device_index,
             vocabulary,
             prompt,
+            translate_to_english,
             mark,
         } = req;
         let attempt = |cpu_flag: bool| -> Result<(BatchTranscribeResult, bool), (WorkerCallError, bool)> {
@@ -1117,6 +1135,7 @@ impl TranscribeSupervisor {
                             Vec::new()
                         },
                         prompt: eff_prompt,
+                        translate_to_english: translate_to_english && worker.supports_translate,
                     },
                     Some(pcm),
                     deadline,

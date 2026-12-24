@@ -375,6 +375,7 @@ fn run_transcribe_file(
             preferred_languages: &speech.preferred_languages,
             prompt: &speech.whisper_initial_prompt,
             long_form_chunking: speech.long_form_chunking,
+            translate_to_english: speech.translate_to_english,
         }) {
             Ok(r) => r,
             Err(e) => {
@@ -392,6 +393,11 @@ fn run_transcribe_file(
     }
 
     let model_languages = supervisor.loaded_model_languages();
+    let post_lang = if speech.translate_to_english && supervisor.loaded_model_supports_translate() {
+        "en"
+    } else {
+        speech.language.as_str()
+    };
     let final_text = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -400,7 +406,7 @@ fn run_transcribe_file(
             rt.block_on(SpeechManager::finalize_transcript_with_languages(
                 settings_manager,
                 &last_text,
-                &speech.language,
+                post_lang,
                 vocab_prompted,
                 &model_languages,
             ))

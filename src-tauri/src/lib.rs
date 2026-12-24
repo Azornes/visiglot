@@ -95,7 +95,63 @@ pub struct DictationOverlayStateEvent {
 
 const DICTATION_OVERLAY_WIDTH: f64 = 320.0;
 const DICTATION_OVERLAY_HEIGHT: f64 = 72.0;
+const DICTATION_OVERLAY_STREAM_WIDTH: f64 = 400.0;
+const DICTATION_OVERLAY_STREAM_HEIGHT: f64 = 120.0;
 const DICTATION_NOTICE_AUTO_HIDE_MS: u64 = 3800;
+
+fn dictation_overlay_dimensions(phase: &str) -> (f64, f64) {
+    if phase.eq_ignore_ascii_case("streaming") {
+        (DICTATION_OVERLAY_STREAM_WIDTH, DICTATION_OVERLAY_STREAM_HEIGHT)
+    } else {
+        (DICTATION_OVERLAY_WIDTH, DICTATION_OVERLAY_HEIGHT)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn windows_text_scale_factor() -> f64 {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+
+    let mut value: u32 = 100;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Accessibility"),
+            w!("TextScaleFactor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    if status.is_ok() {
+        (value as f64 / 100.0).clamp(1.0, 2.25)
+    } else {
+        1.0
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn windows_text_scale_factor() -> f64 {
+    1.0
+}
+
+pub fn should_start_minimized(
+    launched_minimized: bool,
+    start_minimized: bool,
+    show_tray_icon: bool,
+) -> bool {
+    show_tray_icon && (launched_minimized || start_minimized)
+}
+
+pub fn should_minimize_to_tray(
+    is_exiting: bool,
+    minimize_to_tray: bool,
+    show_tray_icon: bool,
+) -> bool {
+    !is_exiting && minimize_to_tray && show_tray_icon
+}
 
 static DICTATION_OVERLAY_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -239,16 +295,21 @@ pub fn show_dictation_overlay_window_with_notice(
 
     if let Some(mon) = target_mon {
         let scale = mon.scale_factor();
+        let text_scale = windows_text_scale_factor();
+        let content_scale = scale * text_scale;
+        let (logical_w, logical_h) = dictation_overlay_dimensions(phase);
         let wa = mon.work_area();
-        let w_phys = (DICTATION_OVERLAY_WIDTH * scale).round() as i32;
-        let h_phys = (DICTATION_OVERLAY_HEIGHT * scale).round() as i32;
+        let w_phys = (logical_w * content_scale).round().max(1.0) as i32;
+        let h_phys = (logical_h * content_scale).round().max(1.0) as i32;
         let x = wa.position.x + ((wa.size.width as i32 - w_phys) / 2).max(0);
+        // Keep edge offset DPI-only so the overlay stays flush near the work-area edge.
         let margin = (18.0 * scale).round() as i32;
         let y = if position_pref.eq_ignore_ascii_case("top") {
             wa.position.y + margin
         } else {
             wa.position.y + wa.size.height as i32 - h_phys - margin
         };
+        let _ = overlay.set_size(tauri::PhysicalSize::new(w_phys as u32, h_phys as u32));
         let _ = overlay.set_position(tauri::PhysicalPosition::new(x, y));
     }
 
@@ -703,8 +764,10 @@ pub fn run() {
                 #[cfg(target_os = "windows")]
                 harden_webview2_window(&window, true, false);
 
-                // Reveal window only after size, position, maximization, and theme are configured (unless launched --minimized)
-                if !launched_minimized && !ui_settings.start_minimized {
+                // Reveal window only after size, position, maximization, and theme are configured.
+                // Never start hidden when the tray icon is disabled, or the app becomes unreachable.
+                let show_tray = settings_manager.get().speech.show_tray_icon;
+                if !should_start_minimized(launched_minimized, ui_settings.start_minimized, show_tray) {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
@@ -847,10 +910,14 @@ pub fn run() {
                     log::debug!("[Startup::Webview] Window '{}' finished page load: {:?}", window.label(), payload.url());
                     if window.label() == "main" {
                         let launched_minimized = std::env::args().any(|a| a == "--minimized");
-                        let start_minimized = window
+                        let (start_minimized, show_tray) = window
                             .try_state::<Arc<SettingsManager>>()
-                            .is_some_and(|sm| sm.get().ui.start_minimized);
-                        if !launched_minimized && !start_minimized {
+                            .map(|sm| {
+                                let s = sm.get();
+                                (s.ui.start_minimized, s.speech.show_tray_icon)
+                            })
+                            .unwrap_or((false, true));
+                        if !should_start_minimized(launched_minimized, start_minimized, show_tray) {
                             let _ = window.show();
                         }
                     }
@@ -1039,11 +1106,14 @@ pub fn run() {
                 }
                 tauri::WindowEvent::CloseRequested { api, .. }
                     if window.label() == "main" => {
-                        let minimize_to_tray = !tray::is_exiting()
-                            && window
-                                .try_state::<Arc<SettingsManager>>()
-                                .is_some_and(|sm| sm.get().ui.minimize_to_tray);
-                        if minimize_to_tray {
+                        let (minimize_pref, show_tray) = window
+                            .try_state::<Arc<SettingsManager>>()
+                            .map(|sm| {
+                                let s = sm.get();
+                                (s.ui.minimize_to_tray, s.speech.show_tray_icon)
+                            })
+                            .unwrap_or((false, true));
+                        if should_minimize_to_tray(tray::is_exiting(), minimize_pref, show_tray) {
                             log::debug!("[Startup::Window] Main window minimize-to-tray triggered; hiding instead of exiting.");
                             api.prevent_close();
                             let _ = window.hide();
@@ -1204,5 +1274,32 @@ mod shortcut_tests {
             Some(OsStr::new("VK_LAYER_KHRONOS_validation")),
             None
         ));
+    }
+
+    #[test]
+    fn tray_visibility_guards_prevent_invisible_unreachable_window() {
+        assert!(should_start_minimized(true, false, true));
+        assert!(should_start_minimized(false, true, true));
+        assert!(!should_start_minimized(true, true, false));
+        assert!(!should_start_minimized(false, false, true));
+
+        assert!(should_minimize_to_tray(false, true, true));
+        assert!(!should_minimize_to_tray(false, true, false));
+        assert!(!should_minimize_to_tray(true, true, true));
+        assert!(!should_minimize_to_tray(false, false, true));
+    }
+
+    #[test]
+    fn dictation_overlay_expands_for_streaming_phase() {
+        assert_eq!(
+            dictation_overlay_dimensions("recording"),
+            (DICTATION_OVERLAY_WIDTH, DICTATION_OVERLAY_HEIGHT)
+        );
+        assert_eq!(
+            dictation_overlay_dimensions("streaming"),
+            (DICTATION_OVERLAY_STREAM_WIDTH, DICTATION_OVERLAY_STREAM_HEIGHT)
+        );
+        let scale = windows_text_scale_factor();
+        assert!((1.0..=2.25).contains(&scale));
     }
 }

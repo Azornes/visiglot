@@ -213,3 +213,13 @@ fn test_speech_settings_extra_recording_buffer_defaults_to_zero() {
     let parsed: AppSettings = serde_json::from_value(json_val).unwrap();
     assert_eq!(parsed.speech.extra_recording_buffer_ms, 0);
 }
+
+#[test]
+fn test_speech_settings_handy_parity_defaults() {
+    let s = SpeechSettings::default();
+    assert!((s.word_correction_threshold - 0.18).abs() < f32::EPSILON);
+    assert!((s.audio_feedback_volume - 1.0).abs() < f32::EPSILON);
+    assert!(!s.translate_to_english);
+    assert!(!s.airpods_mode);
+    assert!(s.custom_filler_words.is_none());
+}

@@ -369,11 +369,17 @@ pub async fn stop_native_recording(
     if let Some(raw_stream) = result.stream_text.take() {
         let speech = settings_manager.get().speech;
         let lang_code = lang.unwrap_or_else(|| speech.language.clone());
-        let model_languages = get_transcribe_supervisor().loaded_model_languages();
+        let sup = get_transcribe_supervisor();
+        let model_languages = sup.loaded_model_languages();
+        let post_lang = if speech.translate_to_english && sup.loaded_model_supports_translate() {
+            "en"
+        } else {
+            lang_code.as_str()
+        };
         let final_text = SpeechManager::finalize_transcript_with_options(
             &settings_manager,
             &raw_stream,
-            &lang_code,
+            post_lang,
             result.stream_vocabulary_prompted,
             &model_languages,
             force_llm_post_process,
@@ -946,7 +952,12 @@ pub fn play_native_sound_cue(
         "stop" => Some(settings.speech.sound_custom_stop_path.as_str()),
         _ => None,
     };
-    crate::speech::native_sound::play_cue(&kind, theme, custom_path)
+    crate::speech::native_sound::play_cue(
+        &kind,
+        theme,
+        custom_path,
+        settings.speech.audio_feedback_volume,
+    )
 }
 
 #[tauri::command]

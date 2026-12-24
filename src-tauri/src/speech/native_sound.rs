@@ -242,29 +242,91 @@ fn play_custom_wav_file_async(path: &std::path::Path) -> bool {
     }
 }
 
+/// Quantizes playback volume to 5% steps (`0..=100`) so async `PlaySoundW` buffers
+/// remain `'static` and bounded in memory.
+pub fn quantize_volume_pct(volume: f32) -> u8 {
+    let clamped = if volume.is_finite() {
+        volume.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    ((clamped * 20.0).round() as u8) * 5
+}
+
+fn scale_pcm16_wav_volume(base_wav: &[u8], volume_pct: u8) -> Vec<u8> {
+    if volume_pct >= 100 || base_wav.len() <= 44 {
+        return base_wav.to_vec();
+    }
+    let scale = volume_pct as f32 / 100.0;
+    let mut out = base_wav.to_vec();
+    for sample_bytes in out[44..].chunks_exact_mut(2) {
+        let sample = i16::from_le_bytes([sample_bytes[0], sample_bytes[1]]);
+        let scaled = ((sample as f32) * scale).round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        sample_bytes.copy_from_slice(&scaled.to_le_bytes());
+    }
+    out
+}
+
+fn static_cue_wav_with_volume(kind: &str, theme: &str, volume_pct: u8) -> &'static [u8] {
+    let norm_theme = match theme.trim().to_ascii_lowercase().as_str() {
+        "soft" => "soft",
+        "mechanical" => "mechanical",
+        _ => "builtin",
+    };
+    let norm_kind = match kind.trim().to_ascii_lowercase().as_str() {
+        "start" => "start",
+        "stop" => "stop",
+        "success" => "success",
+        _ => "error",
+    };
+    let base = static_cue_wav(norm_kind, norm_theme);
+    if volume_pct >= 100 {
+        return base;
+    }
+
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    type CueKey = (&'static str, &'static str, u8);
+    type CueCache = Mutex<HashMap<CueKey, &'static [u8]>>;
+    static CACHE: OnceLock<CueCache> = OnceLock::new();
+    let map = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(buf) = guard.get(&(norm_kind, norm_theme, volume_pct)) {
+        return buf;
+    }
+    let leaked: &'static [u8] = Box::leak(scale_pcm16_wav_volume(base, volume_pct).into_boxed_slice());
+    guard.insert((norm_kind, norm_theme, volume_pct), leaked);
+    leaked
+}
+
 /// Plays a native OS sound cue (`"start"`, `"stop"`, `"success"`, `"error"`).
-/// Returns `true` when playback was dispatched natively, or `false` on non-Windows platforms
-/// or when a custom non-WAV asset should fall back to Web Audio playback.
-pub fn play_cue(kind: &str, theme: &str, custom_path: Option<&str>) -> bool {
+/// Returns `true` when playback was dispatched natively (or muted at volume 0),
+/// or `false` on non-Windows platforms or when a custom asset should fall back to Web Audio
+/// (including custom WAV files below 100% volume so Web Audio applies exact scaling).
+pub fn play_cue(kind: &str, theme: &str, custom_path: Option<&str>, volume: f32) -> bool {
+    let pct = quantize_volume_pct(volume);
+    if pct == 0 {
+        return true;
+    }
     #[cfg(windows)]
     {
         if theme.trim().eq_ignore_ascii_case("custom")
             && let Some(raw) = custom_path
         {
             let trimmed = raw.trim();
-            if !trimmed.is_empty() && play_custom_wav_file_async(std::path::Path::new(trimmed)) {
-                return true;
-            }
             if !trimmed.is_empty() {
-                return false;
+                if pct < 100 {
+                    return false;
+                }
+                return play_custom_wav_file_async(std::path::Path::new(trimmed));
             }
         }
-        let wav = static_cue_wav(kind, theme);
+        let wav = static_cue_wav_with_volume(kind, theme, pct);
         play_wav_memory_async(wav)
     }
     #[cfg(not(windows))]
     {
-        let _ = (kind, theme, custom_path, MAX_CUSTOM_WAV_BYTES);
+        let _ = (kind, theme, custom_path, pct, MAX_CUSTOM_WAV_BYTES);
         false
     }
 }
@@ -272,6 +334,32 @@ pub fn play_cue(kind: &str, theme: &str, custom_path: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume_quantizes_and_scales_pcm16_wav_cleanly() {
+        assert_eq!(quantize_volume_pct(-0.5), 0);
+        assert_eq!(quantize_volume_pct(0.0), 0);
+        assert_eq!(quantize_volume_pct(0.52), 50);
+        assert_eq!(quantize_volume_pct(1.5), 100);
+        assert_eq!(quantize_volume_pct(f32::NAN), 100);
+
+        let full = static_cue_wav("start", "builtin");
+        let half = scale_pcm16_wav_volume(full, 50);
+        assert_eq!(half.len(), full.len());
+        assert_eq!(&half[..44], &full[..44]);
+        let peak_full = full[44..]
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
+            .max()
+            .unwrap();
+        let peak_half = half[44..]
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
+            .max()
+            .unwrap();
+        assert!(peak_half < peak_full);
+        assert!((peak_half as i32 - (peak_full as i32 / 2)).abs() <= 2);
+    }
 
     #[test]
     fn synthesizes_valid_pcm_wav_headers_for_all_cues() {

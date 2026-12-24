@@ -934,6 +934,44 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         />
 
         <SettingRow
+          label={t('settings.speechAirpodsModeLabel')}
+          description={t('settings.speechAirpodsModeDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.speech.airpods_mode)}
+              onChange={(val) => updateSetting('speech', 'airpods_mode', val)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.speechSoundVolumeLabel')}
+          description={t('settings.speechSoundVolumeDesc')}
+          control={
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round((formData.speech.audio_feedback_volume ?? 1) * 100)}
+                onChange={(e) =>
+                  updateSetting(
+                    'speech',
+                    'audio_feedback_volume',
+                    Math.max(0, Math.min(1, Number(e.target.value) / 100))
+                  )
+                }
+                className="w-28 accent-[var(--accent)]"
+              />
+              <span className="font-mono text-xs text-[var(--fg)] w-10 text-right tabular-nums">
+                {Math.round((formData.speech.audio_feedback_volume ?? 1) * 100)}%
+              </span>
+            </div>
+          }
+        />
+
+        <SettingRow
           label={t('settings.speechSoundThemeLabel')}
           description={t('settings.speechSoundThemeDesc')}
           control={
@@ -1034,6 +1072,17 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
         bodyClassName="!p-0"
       >
         <SettingRow
+          label={t('settings.speechTranslateToEnglishLabel')}
+          description={t('settings.speechTranslateToEnglishDesc')}
+          control={
+            <Switch
+              checked={Boolean(formData.speech.translate_to_english)}
+              onChange={(val) => updateSetting('speech', 'translate_to_english', val)}
+            />
+          }
+        />
+
+        <SettingRow
           label={t('settings.speechRemoveFillersLabel')}
           description={t('settings.speechRemoveFillersDesc')}
           control={
@@ -1043,6 +1092,38 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
             />
           }
         />
+
+        {(formData.speech.filler_word_removal_enabled ?? true) && (
+          <SettingRow
+            label={t('settings.speechCustomFillersLabel')}
+            description={t('settings.speechCustomFillersDesc')}
+            control={
+              <input
+                type="text"
+                value={
+                  formData.speech.custom_filler_words === null ||
+                  formData.speech.custom_filler_words === undefined
+                    ? ''
+                    : formData.speech.custom_filler_words.join(', ')
+                }
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (!raw.trim()) {
+                    updateSetting('speech', 'custom_filler_words', null);
+                    return;
+                  }
+                  const list = raw
+                    .split(/[,\n]/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  updateSetting('speech', 'custom_filler_words', list.length > 0 ? list : null);
+                }}
+                placeholder={t('settings.speechCustomFillersPlaceholder')}
+                className="form-input text-xs w-full sm:w-72"
+              />
+            }
+          />
+        )}
 
         <SettingRow
           label={t('settings.speechCollapseStuttersLabel')}

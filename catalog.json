@@ -3537,6 +3537,549 @@
         "accuracy": {
           "en": 6.52
         }
+      },
+      {
+        "value": "nemotron-labs-unified-asr-0.6b",
+        "modelId": "handy-computer/nemotron-labs-unified-asr-0.6b-gguf",
+        "ggufRepo": "handy-computer/nemotron-labs-unified-asr-0.6b-gguf",
+        "ggufFile": "nemotron-labs-unified-asr-0.6b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Nemotron Labs Unified ASR 0.6B — 25 languages, streaming (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Nemotron Labs Unified ASR 0.6B GGUF checkpoint (627M, 25 languages, streaming) for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 740361088,
+        "estimatedVramGb": 1.3,
+        "cudaRecommended": false,
+        "revision": "b4e9896606dea32ab54d35ad8751e54864fb1af2",
+        "sha256": "53af479a0b724cf53a4c60931bac1808f5cee6d3c0fe52bbd29a310ad8fd662c",
+        "parameters": "627M",
+        "languages": [
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "en",
+          "et",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "hu",
+          "it",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "pt",
+          "ro",
+          "sk",
+          "sl",
+          "es",
+          "sv",
+          "ru",
+          "uk"
+        ],
+        "streaming": true,
+        "quants": {
+          "F32": {
+            "filename": "nemotron-labs-unified-asr-0.6b-F32.gguf",
+            "sizeBytes": 2506964864,
+            "sha256": "994283d557f12a6e792ec2131109ae3b883a3207066c037a75aa8619087d4f42"
+          },
+          "F16": {
+            "filename": "nemotron-labs-unified-asr-0.6b-F16.gguf",
+            "sizeBytes": 1255980928,
+            "sha256": "f6db5a525812823401d369654c83d0842527932ee384c24161b8d4ad99c94c8b"
+          },
+          "Q8_0": {
+            "filename": "nemotron-labs-unified-asr-0.6b-Q8_0.gguf",
+            "sizeBytes": 740361088,
+            "sha256": "53af479a0b724cf53a4c60931bac1808f5cee6d3c0fe52bbd29a310ad8fd662c"
+          },
+          "Q6_K": {
+            "filename": "nemotron-labs-unified-asr-0.6b-Q6_K.gguf",
+            "sizeBytes": 610686848,
+            "sha256": "66a69231e2eb2f420a1749b9eaa52b26bb5376e3fd0c15c00e6508de42df581d"
+          },
+          "Q5_K_M": {
+            "filename": "nemotron-labs-unified-asr-0.6b-Q5_K_M.gguf",
+            "sizeBytes": 549012352,
+            "sha256": "d2c12832ead59a37f4702cc36fdbbc748b44aa7dba6c6fd41899d2675068c409"
+          },
+          "Q4_K_M": {
+            "filename": "nemotron-labs-unified-asr-0.6b-Q4_K_M.gguf",
+            "sizeBytes": 485229440,
+            "sha256": "60135c7fea8cfcce6df60da3edfc2de7cd372238b6dc32f8308d1e1b78eb3e21"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "nemotron-speech-streaming-en-0.6b",
+        "modelId": "handy-computer/nemotron-speech-streaming-en-0.6b-gguf",
+        "ggufRepo": "handy-computer/nemotron-speech-streaming-en-0.6b-gguf",
+        "ggufFile": "nemotron-speech-streaming-en-0.6b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Nemotron Speech Streaming English 0.6B — EN, streaming (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Nemotron Speech Streaming English 0.6B GGUF checkpoint (618M, EN, streaming) for transcribe.cpp.",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 729650176,
+        "estimatedVramGb": 1.3,
+        "cudaRecommended": false,
+        "revision": "7d9b719206789e4068d87c6398262ab4dfd4e45d",
+        "sha256": "90d8c89714cd31efc88be62a40c6b2bea57e0cc2063af1ffe2c28f1a228ca110",
+        "parameters": "618M",
+        "languages": [
+          "en"
+        ],
+        "streaming": true,
+        "quants": {
+          "F32": {
+            "filename": "nemotron-speech-streaming-en-0.6b-F32.gguf",
+            "sizeBytes": 2472386176,
+            "sha256": "53bdc1d4d21e419d4da513d2df31ce88784e25cc908841386490658854b13b41"
+          },
+          "F16": {
+            "filename": "nemotron-speech-streaming-en-0.6b-F16.gguf",
+            "sizeBytes": 1237652608,
+            "sha256": "dc8c4bd7dce6e1805b4e00bef391c3870aca4fa99a563ec02a6f5e0f15d2f489"
+          },
+          "Q8_0": {
+            "filename": "nemotron-speech-streaming-en-0.6b-Q8_0.gguf",
+            "sizeBytes": 729650176,
+            "sha256": "90d8c89714cd31efc88be62a40c6b2bea57e0cc2063af1ffe2c28f1a228ca110"
+          },
+          "Q6_K": {
+            "filename": "nemotron-speech-streaming-en-0.6b-Q6_K.gguf",
+            "sizeBytes": 600420352,
+            "sha256": "b31fcc5e9f3b00cb33c10ff0f05d7e71265f160eeed6b497a65cd296dddd21f3"
+          },
+          "Q5_K_M": {
+            "filename": "nemotron-speech-streaming-en-0.6b-Q5_K_M.gguf",
+            "sizeBytes": 538989568,
+            "sha256": "d6b8b36f9aca6a751779d064a29f6583f3e82c0c15646904383c8436a25c1489"
+          },
+          "Q4_K_M": {
+            "filename": "nemotron-speech-streaming-en-0.6b-Q4_K_M.gguf",
+            "sizeBytes": 475436032,
+            "sha256": "dc959ca31499b114e395c44eb4f0778968f20e5cfb03305a08a39925b2da8e1e"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-ctc-0.6b",
+        "modelId": "handy-computer/parakeet-ctc-0.6b-gguf",
+        "ggufRepo": "handy-computer/parakeet-ctc-0.6b-gguf",
+        "ggufFile": "parakeet-ctc-0.6b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet CTC 0.6B — EN (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet CTC 0.6B GGUF checkpoint (609M, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 722271424,
+        "estimatedVramGb": 1.3,
+        "cudaRecommended": false,
+        "revision": "cdc56f0467ec675a9509a46ef2e83f4c9e49af94",
+        "sha256": "e47ae86c1b34dbaf054334592575c29aee7de3546e75d1f0ccee05904c5c49ae",
+        "parameters": "609M",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-ctc-0.6b-F32.gguf",
+            "sizeBytes": 2435482816,
+            "sha256": "2956c41281192c0657da23ab24ab20a961278e3a4e8e038eab2cdb33145acd75"
+          },
+          "F16": {
+            "filename": "parakeet-ctc-0.6b-F16.gguf",
+            "sizeBytes": 1220181184,
+            "sha256": "9529e692dce3cd2c84dd63c576095d02cbed245fb4ccbe264783fdf59677f1b5"
+          },
+          "Q8_0": {
+            "filename": "parakeet-ctc-0.6b-Q8_0.gguf",
+            "sizeBytes": 722271424,
+            "sha256": "e47ae86c1b34dbaf054334592575c29aee7de3546e75d1f0ccee05904c5c49ae"
+          },
+          "Q6_K": {
+            "filename": "parakeet-ctc-0.6b-Q6_K.gguf",
+            "sizeBytes": 593644736,
+            "sha256": "3ecb616005ea4bffa67fb5e94a02f155a48b52cb40a466af7982a4a4173692f6"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-ctc-0.6b-Q5_K_M.gguf",
+            "sizeBytes": 532544704,
+            "sha256": "8837b9489682f870dae15e126940956d4c0a03fbe884d82edcd8b8c8b1dc0f22"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-ctc-0.6b-Q4_K_M.gguf",
+            "sizeBytes": 469302464,
+            "sha256": "2a0dc545d06184b30cd3441a38811f09867a1d6b7b89f008f16bd75c1030ccdb"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-ctc-1.1b",
+        "modelId": "handy-computer/parakeet-ctc-1.1b-gguf",
+        "ggufRepo": "handy-computer/parakeet-ctc-1.1b-gguf",
+        "ggufFile": "parakeet-ctc-1.1b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet CTC 1.1B — EN (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet CTC 1.1B GGUF checkpoint (1.1B, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 1259869216,
+        "estimatedVramGb": 2.1,
+        "cudaRecommended": true,
+        "revision": "a9607fbeb480b4a66a3e8bd77efc490e8410cdd4",
+        "sha256": "4f66c66bdef2c6901384a218a01d8a614698010e880bbdfe44f3bcf0b11ae0f2",
+        "parameters": "1.1B",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-ctc-1.1b-F32.gguf",
+            "sizeBytes": 4250639392,
+            "sha256": "dbbc3ed2ccf7a0633b4aaa18e930113973f79dd98a2f2f79b5d4f1ef0db4ff05"
+          },
+          "F16": {
+            "filename": "parakeet-ctc-1.1b-F16.gguf",
+            "sizeBytes": 2129368096,
+            "sha256": "1f4e4e6301d341655cf35f329852c7211a3fbcfa7564afd1dc9384b5142d3e32"
+          },
+          "Q8_0": {
+            "filename": "parakeet-ctc-1.1b-Q8_0.gguf",
+            "sizeBytes": 1259869216,
+            "sha256": "4f66c66bdef2c6901384a218a01d8a614698010e880bbdfe44f3bcf0b11ae0f2"
+          },
+          "Q6_K": {
+            "filename": "parakeet-ctc-1.1b-Q6_K.gguf",
+            "sizeBytes": 1035248672,
+            "sha256": "23a6fd82f39cba5ef97873cb1228dbe7acc2ffd6425276ad668c2d48b020b6eb"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-ctc-1.1b-Q5_K_M.gguf",
+            "sizeBytes": 928584736,
+            "sha256": "8b38f60bb1c56b518953a39703068adc09991993b5aab52782e038a86a6c04cc"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-ctc-1.1b-Q4_K_M.gguf",
+            "sizeBytes": 818156576,
+            "sha256": "9e4c104086067ee3afefbf7d41929024261682926cf0a57cc5a1f557fc5b69e5"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-primeline",
+        "modelId": "handy-computer/parakeet-primeline-gguf",
+        "ggufRepo": "handy-computer/parakeet-primeline-gguf",
+        "ggufFile": "parakeet-primeline-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet Primeline — 25 languages (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet Primeline GGUF checkpoint (627M, 25 languages) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 739508640,
+        "estimatedVramGb": 1.3,
+        "cudaRecommended": false,
+        "revision": "90880dc372f8cc0025ae7a08d2c887278124a538",
+        "sha256": "dbd1ec2985aea64d16550a0068ea9153c0bc01955bf2a5c18b74ca213546d3cd",
+        "parameters": "627M",
+        "languages": [
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "en",
+          "et",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "hu",
+          "it",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sk",
+          "sl",
+          "es",
+          "sv",
+          "uk"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-primeline-F32.gguf",
+            "sizeBytes": 2508435680,
+            "sha256": "6075ededee05ad520b3402bf089d00cd87819025b8509f746587c822d99a9a2d"
+          },
+          "F16": {
+            "filename": "parakeet-primeline-F16.gguf",
+            "sizeBytes": 1255869920,
+            "sha256": "a6f626fa7263cf55a27eda312d1f91dfe6edfeb8de85a5536fbb3cb93af064e1"
+          },
+          "Q8_0": {
+            "filename": "parakeet-primeline-Q8_0.gguf",
+            "sizeBytes": 739508640,
+            "sha256": "dbd1ec2985aea64d16550a0068ea9153c0bc01955bf2a5c18b74ca213546d3cd"
+          },
+          "Q6_K": {
+            "filename": "parakeet-primeline-Q6_K.gguf",
+            "sizeBytes": 610342304,
+            "sha256": "62301f4a2c393421a4162864718e85edac7eb85ce8ed82c343a4b994b6d85594"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-primeline-Q5_K_M.gguf",
+            "sizeBytes": 548946336,
+            "sha256": "a1dd12b7f374c33d5e33a61c8a852035d27064cefe53f8cdfc3410cddf3b31c8"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-primeline-Q4_K_M.gguf",
+            "sizeBytes": 485425568,
+            "sha256": "8b01f1893fa1db166d8b08375f8300c140fc7f110af7e9b68480a27b145dad7d"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-rnnt-0.6b",
+        "modelId": "handy-computer/parakeet-rnnt-0.6b-gguf",
+        "ggufRepo": "handy-computer/parakeet-rnnt-0.6b-gguf",
+        "ggufFile": "parakeet-rnnt-0.6b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet RNN-T 0.6B — EN (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet RNN-T 0.6B GGUF checkpoint (617M, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 729687456,
+        "estimatedVramGb": 1.3,
+        "cudaRecommended": false,
+        "revision": "6001ebcc1c64dd821cf70b7b4ffdd4d18097760a",
+        "sha256": "06da5ba773736984e0513037b27ff9300e95c55eaa2b79dbc688efc34b25df51",
+        "parameters": "617M",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-rnnt-0.6b-F32.gguf",
+            "sizeBytes": 2467033120,
+            "sha256": "9312f95f6a2271eae0f04d4e499647bfb8dcf1447e41d77709435f8d4df61f52"
+          },
+          "F16": {
+            "filename": "parakeet-rnnt-0.6b-F16.gguf",
+            "sizeBytes": 1235969568,
+            "sha256": "5adef2718a57b02745db5717c245b90aae8b450139ccbfb2cf5ed2fb955192c0"
+          },
+          "Q8_0": {
+            "filename": "parakeet-rnnt-0.6b-Q8_0.gguf",
+            "sizeBytes": 729687456,
+            "sha256": "06da5ba773736984e0513037b27ff9300e95c55eaa2b79dbc688efc34b25df51"
+          },
+          "Q6_K": {
+            "filename": "parakeet-rnnt-0.6b-Q6_K.gguf",
+            "sizeBytes": 600902048,
+            "sha256": "fcc8fd8e1b21311eefcc6ebabc2cc059df30cbbd296dc3013aa7727f070a3530"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-rnnt-0.6b-Q5_K_M.gguf",
+            "sizeBytes": 539714976,
+            "sha256": "b2910e4f81f35cc99ce830847040ac469c07aa27d289e9e517d6b73b47a4d7d5"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-rnnt-0.6b-Q4_K_M.gguf",
+            "sizeBytes": 476390816,
+            "sha256": "70b32229e2b576a3be66176ebc484476f3d715d911c11a4e17167790ce378cf7"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-rnnt-1.1b",
+        "modelId": "handy-computer/parakeet-rnnt-1.1b-gguf",
+        "ggufRepo": "handy-computer/parakeet-rnnt-1.1b-gguf",
+        "ggufFile": "parakeet-rnnt-1.1b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet RNN-T 1.1B — EN (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet RNN-T 1.1B GGUF checkpoint (1.1B, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 1267285248,
+        "estimatedVramGb": 2.1,
+        "cudaRecommended": true,
+        "revision": "58c3f5108699a6aba6d6dbb21f8fa153fe7d3f62",
+        "sha256": "e1918556aa0e2b857c12cb365cff4f33b0f1cbcc0e0769499ec38948c8363775",
+        "parameters": "1.1B",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-rnnt-1.1b-F32.gguf",
+            "sizeBytes": 4282189696,
+            "sha256": "875406c56378dcc355c7fb3ac1d9ba2e7a0ab76432b7840839f02cdf2ef60901"
+          },
+          "F16": {
+            "filename": "parakeet-rnnt-1.1b-F16.gguf",
+            "sizeBytes": 2145156480,
+            "sha256": "d4608d90b26a3ff3f741b091d74ee0d0d9f9d30a7888914f251cb8821c2e1358"
+          },
+          "Q8_0": {
+            "filename": "parakeet-rnnt-1.1b-Q8_0.gguf",
+            "sizeBytes": 1267285248,
+            "sha256": "e1918556aa0e2b857c12cb365cff4f33b0f1cbcc0e0769499ec38948c8363775"
+          },
+          "Q6_K": {
+            "filename": "parakeet-rnnt-1.1b-Q6_K.gguf",
+            "sizeBytes": 1042505984,
+            "sha256": "14378bc2ccd71be446d7c869fb369ec856dcd02ca5a895194da6855b1d529665"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-rnnt-1.1b-Q5_K_M.gguf",
+            "sizeBytes": 935755008,
+            "sha256": "8ee2ead0c30773440743591cd8a9f8ac180c27f450c9b053805b2bab6bf352cb"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-rnnt-1.1b-Q4_K_M.gguf",
+            "sizeBytes": 825244928,
+            "sha256": "9e8636f491867751ca5b5c18ca91adf52014b1ae406b46516a9a8680ba1049a1"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-tdt_ctc-1.1b",
+        "modelId": "handy-computer/parakeet-tdt_ctc-1.1b-gguf",
+        "ggufRepo": "handy-computer/parakeet-tdt_ctc-1.1b-gguf",
+        "ggufFile": "parakeet-tdt_ctc-1.1b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet TDT-CTC 1.1B — EN (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet TDT-CTC 1.1B GGUF checkpoint (1.1B, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 1267288320,
+        "estimatedVramGb": 2.1,
+        "cudaRecommended": true,
+        "revision": "f1ea20171bfb7a1741e8b695d02e0a9bb2855996",
+        "sha256": "56e826b96d0a625eb41f18d8f51d8600e8ec5959bf5278fe3929e5efefe787d6",
+        "parameters": "1.1B",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-tdt_ctc-1.1b-F32.gguf",
+            "sizeBytes": 4282202176,
+            "sha256": "16bdd9ecd6ae993e2b89edfa103ddc7ffc6e63a63d07e4f858038b8190a5972c"
+          },
+          "F16": {
+            "filename": "parakeet-tdt_ctc-1.1b-F16.gguf",
+            "sizeBytes": 2145162560,
+            "sha256": "185565daaf0352c33464d421ae3cab8e6057890f7d6ead9d5e2b8333cc7ecff7"
+          },
+          "Q8_0": {
+            "filename": "parakeet-tdt_ctc-1.1b-Q8_0.gguf",
+            "sizeBytes": 1267288320,
+            "sha256": "56e826b96d0a625eb41f18d8f51d8600e8ec5959bf5278fe3929e5efefe787d6"
+          },
+          "Q6_K": {
+            "filename": "parakeet-tdt_ctc-1.1b-Q6_K.gguf",
+            "sizeBytes": 1042509056,
+            "sha256": "961ac90755f0d0bff3515a1b09eaf1fee6049af46c03b733f94ffff6b857b917"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-tdt_ctc-1.1b-Q5_K_M.gguf",
+            "sizeBytes": 935758080,
+            "sha256": "da23eb8c78fe3813b88f616db85e8191cfbfffdbc2b8bb8bd74a94eb8987caee"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-tdt_ctc-1.1b-Q4_K_M.gguf",
+            "sizeBytes": 825248000,
+            "sha256": "5c27d9289e23019c459b1cef87baa5b672343733ccd3762796e68aec447169cd"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "parakeet-tdt-1.1b",
+        "modelId": "handy-computer/parakeet-tdt-1.1b-gguf",
+        "ggufRepo": "handy-computer/parakeet-tdt-1.1b-gguf",
+        "ggufFile": "parakeet-tdt-1.1b-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Parakeet TDT 1.1B — EN (Q8_0 GGUF)",
+        "group": "NVIDIA Parakeet",
+        "description": "Parakeet TDT 1.1B GGUF checkpoint (1.1B, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 1267288736,
+        "estimatedVramGb": 2.1,
+        "cudaRecommended": true,
+        "revision": "8c21810615694c53a4f4745996190fcca880f8e5",
+        "sha256": "8479e1ed0b7244e293ed81f547c69074a38c00e17511d8ecae2d273bc7b2ceda",
+        "parameters": "1.1B",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "parakeet-tdt-1.1b-F32.gguf",
+            "sizeBytes": 4282202592,
+            "sha256": "627ba3def22f056fa48d62bcdb70455b75c81d5fb7f30028f63682fb9ffe1684"
+          },
+          "F16": {
+            "filename": "parakeet-tdt-1.1b-F16.gguf",
+            "sizeBytes": 2145162976,
+            "sha256": "5d5e36992fa5102a1eac29c4356b51e6de8577c5d8e55e250cfd792a018dc8f2"
+          },
+          "Q8_0": {
+            "filename": "parakeet-tdt-1.1b-Q8_0.gguf",
+            "sizeBytes": 1267288736,
+            "sha256": "8479e1ed0b7244e293ed81f547c69074a38c00e17511d8ecae2d273bc7b2ceda"
+          },
+          "Q6_K": {
+            "filename": "parakeet-tdt-1.1b-Q6_K.gguf",
+            "sizeBytes": 1042509472,
+            "sha256": "7481b215629957031205893c99e9b6472278bc713354f723c682562c39ef52f4"
+          },
+          "Q5_K_M": {
+            "filename": "parakeet-tdt-1.1b-Q5_K_M.gguf",
+            "sizeBytes": 935758496,
+            "sha256": "18c22888fed10676fde72fdd5b833fab9175a6abf4e0cb390eb0a59b0b107cd3"
+          },
+          "Q4_K_M": {
+            "filename": "parakeet-tdt-1.1b-Q4_K_M.gguf",
+            "sizeBytes": 825248416,
+            "sha256": "38e85773763afe7b79c8538fbd091367b4644123358ea209eeb665879e3fcb13"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "cohere-transcribe": [
@@ -4095,6 +4638,64 @@
           }
         },
         "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "canary-1b-flash",
+        "modelId": "handy-computer/canary-1b-flash-gguf",
+        "ggufRepo": "handy-computer/canary-1b-flash-gguf",
+        "ggufFile": "canary-1b-flash-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Canary 1B Flash — 4 languages, translate (Q8_0 GGUF)",
+        "group": "NVIDIA Canary",
+        "description": "Canary 1B Flash GGUF checkpoint (890M, 4 languages, translate) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-4.0",
+        "estimatedSizeBytes": 1048131424,
+        "estimatedVramGb": 1.8,
+        "cudaRecommended": false,
+        "revision": "bd27c7ef67ca6347ae2f729a130658466beecc85",
+        "sha256": "b23202a996d716c8d90c2c0da708ef72c9d340eda0e90c9e4a4436064de980ea",
+        "parameters": "890M",
+        "languages": [
+          "en",
+          "de",
+          "es",
+          "fr"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "canary-1b-flash-F32.gguf",
+            "sizeBytes": 3560372064,
+            "sha256": "95983af8aa241b261ae6f59cc2a1d26a214ba2299250517be305c7a8357ea3fb"
+          },
+          "F16": {
+            "filename": "canary-1b-flash-F16.gguf",
+            "sizeBytes": 1785657184,
+            "sha256": "2bab1f9907a93a355b530516d787b680838600b9dcb38401c37e3492f988f925"
+          },
+          "Q8_0": {
+            "filename": "canary-1b-flash-Q8_0.gguf",
+            "sizeBytes": 1048131424,
+            "sha256": "b23202a996d716c8d90c2c0da708ef72c9d340eda0e90c9e4a4436064de980ea"
+          },
+          "Q6_K": {
+            "filename": "canary-1b-flash-Q6_K.gguf",
+            "sizeBytes": 857603936,
+            "sha256": "f49f6589a7375845a4ba80d490b94479185b9a7fabcd782abfb507d9d78c2fbf"
+          },
+          "Q5_K_M": {
+            "filename": "canary-1b-flash-Q5_K_M.gguf",
+            "sizeBytes": 769563488,
+            "sha256": "17f438ba2708841d526c1c26bf8b493ee98a01c4405d9a8afeeb47cd713680a9"
+          },
+          "Q4_K_M": {
+            "filename": "canary-1b-flash-Q4_K_M.gguf",
+            "sizeBytes": 677141344,
+            "sha256": "ba671f83391f22e81bb62b5d3a941d38afef7c14e56cbf24fbb455ca7de81f7a"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "nemotron-asr": [
@@ -4639,6 +5240,247 @@
           }
         },
         "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "gigaam-multilingual-v2-e2e-rnnt",
+        "modelId": "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+        "ggufRepo": "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+        "ggufFile": "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "GigaAM Multilingual v2 E2E-RNN-T — 21 languages (Q8_0 GGUF)",
+        "group": "GigaAM",
+        "description": "GigaAM Multilingual v2 E2E-RNN-T GGUF checkpoint (776M, 21 languages) for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 827548800,
+        "estimatedVramGb": 1.5,
+        "cudaRecommended": false,
+        "revision": "900498822f139362454a97a487a9e9778ca57b01",
+        "sha256": "7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03",
+        "parameters": "776M",
+        "languages": [
+          "ru",
+          "en",
+          "kk",
+          "ky",
+          "uz",
+          "be",
+          "fr",
+          "es",
+          "ba",
+          "ka",
+          "hy",
+          "ro",
+          "tk",
+          "az",
+          "tg",
+          "de",
+          "it",
+          "nl",
+          "pl",
+          "pt",
+          "tt"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "gigaam-multilingual-v2-e2e-rnnt-F32.gguf",
+            "sizeBytes": 3104463040,
+            "sha256": "8c7044f7a0ab1787792380a4f3ebe0bc2ef63d205fcda4068031937dd568bf89"
+          },
+          "F16": {
+            "filename": "gigaam-multilingual-v2-e2e-rnnt-F16.gguf",
+            "sizeBytes": 1554223552,
+            "sha256": "84ca8885f3106a5ec6784cf4867206999582f225cbe848d56cb387c2b1e6d1b1"
+          },
+          "Q8_0": {
+            "filename": "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf",
+            "sizeBytes": 827548800,
+            "sha256": "7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03"
+          },
+          "Q6_K": {
+            "filename": "gigaam-multilingual-v2-e2e-rnnt-Q6_K.gguf",
+            "sizeBytes": 641640064,
+            "sha256": "a7c4609681531417e4d73eecb03fea3120310060aaf1d977510d34fee727b956"
+          },
+          "Q5_K_M": {
+            "filename": "gigaam-multilingual-v2-e2e-rnnt-Q5_K_M.gguf",
+            "sizeBytes": 555713664,
+            "sha256": "229689d98286bd7f17698f33b8f7c8839567d66b256e29813ad1ab601d090031"
+          },
+          "Q4_K_M": {
+            "filename": "gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf",
+            "sizeBytes": 465101952,
+            "sha256": "787de12c943d14c947376447260da75272e92a1ff3eb981203b3985fb82379b6"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "gigaam-v3-ctc",
+        "modelId": "handy-computer/gigaam-v3-ctc-gguf",
+        "ggufRepo": "handy-computer/gigaam-v3-ctc-gguf",
+        "ggufFile": "gigaam-v3-ctc-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "GigaAM v3 CTC — RU (Q8_0 GGUF)",
+        "group": "GigaAM",
+        "description": "GigaAM v3 CTC GGUF checkpoint (221M, RU) for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 271803328,
+        "estimatedVramGb": 0.7,
+        "cudaRecommended": false,
+        "revision": "c3c611444004820c21c3b68312a41c83c1e4813b",
+        "sha256": "71e5c82890e9e243a6bd7575f129f5d1bd2c3ca3ae79aab75cfb1a6934c6a62b",
+        "parameters": "221M",
+        "languages": [
+          "ru"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "gigaam-v3-ctc-F32.gguf",
+            "sizeBytes": 882913216,
+            "sha256": "0feb1fdebf57d6b16769391e23d87e8bdba69549b6cf8864cbcbaa3b0f9caab6"
+          },
+          "F16": {
+            "filename": "gigaam-v3-ctc-F16.gguf",
+            "sizeBytes": 448750528,
+            "sha256": "1d958ddf73abf722e320ee36212190e9bdfc6bfdc89778d2e4deeaaeb5bce443"
+          },
+          "Q8_0": {
+            "filename": "gigaam-v3-ctc-Q8_0.gguf",
+            "sizeBytes": 271803328,
+            "sha256": "71e5c82890e9e243a6bd7575f129f5d1bd2c3ca3ae79aab75cfb1a6934c6a62b"
+          },
+          "Q6_K": {
+            "filename": "gigaam-v3-ctc-Q6_K.gguf",
+            "sizeBytes": 226091968,
+            "sha256": "7556f1c8b9ed0f93b3e224d14a954b51cc331c5a3d2be0f5988bd0523b962c7f"
+          },
+          "Q5_K_M": {
+            "filename": "gigaam-v3-ctc-Q5_K_M.gguf",
+            "sizeBytes": 204563392,
+            "sha256": "2002cd7603b99c318b52a88047d6676e69218083014f19b11c84da0223fb2023"
+          },
+          "Q4_K_M": {
+            "filename": "gigaam-v3-ctc-Q4_K_M.gguf",
+            "sizeBytes": 182150080,
+            "sha256": "16b329fed3eaa197f2191506ac3cad72f46502297ed6a0f915c79d2ac08c404e"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "gigaam-v3-rnnt",
+        "modelId": "handy-computer/gigaam-v3-rnnt-gguf",
+        "ggufRepo": "handy-computer/gigaam-v3-rnnt-gguf",
+        "ggufFile": "gigaam-v3-rnnt-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "GigaAM v3 RNN-T — RU (Q8_0 GGUF)",
+        "group": "GigaAM",
+        "description": "GigaAM v3 RNN-T GGUF checkpoint (222M, RU) for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 273022880,
+        "estimatedVramGb": 0.7,
+        "cudaRecommended": false,
+        "revision": "8f30356b4607ae2d79353ab7dc9e5eea6dc46b48",
+        "sha256": "130d54450be2922144b265d90d453b781fc2b5adaee52a16954b00f3686201f7",
+        "parameters": "222M",
+        "languages": [
+          "ru"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "gigaam-v3-rnnt-F32.gguf",
+            "sizeBytes": 887573536,
+            "sha256": "6e02744a354fd44e50af9a3cb555de417d7be7163ab79561ad7ff42796990df9"
+          },
+          "F16": {
+            "filename": "gigaam-v3-rnnt-F16.gguf",
+            "sizeBytes": 451084832,
+            "sha256": "b1fe43be121c64934e464c2320c576d74de1466cb7e91f2d8c2aa1149ebe8572"
+          },
+          "Q8_0": {
+            "filename": "gigaam-v3-rnnt-Q8_0.gguf",
+            "sizeBytes": 273022880,
+            "sha256": "130d54450be2922144b265d90d453b781fc2b5adaee52a16954b00f3686201f7"
+          },
+          "Q6_K": {
+            "filename": "gigaam-v3-rnnt-Q6_K.gguf",
+            "sizeBytes": 227252000,
+            "sha256": "ee329ee6ef93b5da62e1915927278a9930b04ac95b2735e7c80e64b725f3f82d"
+          },
+          "Q5_K_M": {
+            "filename": "gigaam-v3-rnnt-Q5_K_M.gguf",
+            "sizeBytes": 205690784,
+            "sha256": "3541b4e6b2c3909e99254bcb7c61565137038f24db5651a779885d0c08257348"
+          },
+          "Q4_K_M": {
+            "filename": "gigaam-v3-rnnt-Q4_K_M.gguf",
+            "sizeBytes": 183246752,
+            "sha256": "33b09558330ccfdc5c156e6d6b57c89759a0ac3b653bcdfcd5f1e13f20fc1e76"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "gigaam-v4-e2e-rnnt",
+        "modelId": "handy-computer/gigaam-v4-e2e-rnnt-gguf",
+        "ggufRepo": "handy-computer/gigaam-v4-e2e-rnnt-gguf",
+        "ggufFile": "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "GigaAM v4 E2E-RNN-T — 2 languages (Q8_0 GGUF)",
+        "group": "GigaAM",
+        "description": "GigaAM v4 E2E-RNN-T GGUF checkpoint (239M, 2 languages) for transcribe.cpp.",
+        "recommended": false,
+        "license": "mit",
+        "estimatedSizeBytes": 255076352,
+        "estimatedVramGb": 0.7,
+        "cudaRecommended": false,
+        "revision": "442d9ac7b0e71f6db48ad8021600a51bf48509c8",
+        "sha256": "debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29",
+        "parameters": "239M",
+        "languages": [
+          "ru",
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "F32": {
+            "filename": "gigaam-v4-e2e-rnnt-F32.gguf",
+            "sizeBytes": 956411456,
+            "sha256": "6cd32ae7ded4ec470075ac7acb79c248b64818f118c6913a96c4a81ae11cd745"
+          },
+          "F16": {
+            "filename": "gigaam-v4-e2e-rnnt-F16.gguf",
+            "sizeBytes": 478906688,
+            "sha256": "2316a5ed089c77567ad0efcb2a334d8af5ab043188f877d47d77b39464ecb39e"
+          },
+          "Q8_0": {
+            "filename": "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+            "sizeBytes": 255076352,
+            "sha256": "debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29"
+          },
+          "Q6_K": {
+            "filename": "gigaam-v4-e2e-rnnt-Q6_K.gguf",
+            "sizeBytes": 198385536,
+            "sha256": "2a026b8f602b657009440404c58babff079ca459d947f2af9b481e6e0cb2a38b"
+          },
+          "Q5_K_M": {
+            "filename": "gigaam-v4-e2e-rnnt-Q5_K_M.gguf",
+            "sizeBytes": 171524096,
+            "sha256": "2b9cbe16df68637047b7037ba705c6a7ddec44c04a258f97b9e09454f0dfa9f9"
+          },
+          "Q4_K_M": {
+            "filename": "gigaam-v4-e2e-rnnt-Q4_K_M.gguf",
+            "sizeBytes": 143673344,
+            "sha256": "69720d3f4f3b9e92babc29afb4c556569095b31c4581a696804dd236d4d26fbc"
+          }
+        },
+        "defaultQuant": "Q8_0"
       }
     ],
     "granite-speech": [
@@ -4768,6 +5610,239 @@
             "filename": "granite-speech-4.1-2b-BF16.gguf",
             "sizeBytes": 4631640064,
             "sha256": "6a0489017b2410b411e62460c20019573f1fb2163f44b2f92a892846d6b0c844"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "granite-4.0-1b-speech",
+        "modelId": "handy-computer/granite-4.0-1b-speech-gguf",
+        "ggufRepo": "handy-computer/granite-4.0-1b-speech-gguf",
+        "ggufFile": "granite-4.0-1b-speech-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Granite Speech 4.0 1B — 6 languages, translate (Q8_0 GGUF)",
+        "group": "IBM Granite Speech",
+        "description": "Granite Speech 4.0 1B GGUF checkpoint (2.3B, 6 languages, translate) for transcribe.cpp.",
+        "recommended": false,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 2559878848,
+        "estimatedVramGb": 3.8,
+        "cudaRecommended": true,
+        "revision": "5899f364fb5bc4bae48c54dec8489aff40b70253",
+        "sha256": "1a48716efce9468bc99f33619e15942ae6a262f7ef51883c3c39b519302a533f",
+        "parameters": "2.3B",
+        "languages": [
+          "en",
+          "fr",
+          "de",
+          "es",
+          "pt",
+          "ja"
+        ],
+        "streaming": false,
+        "quants": {
+          "BF16": {
+            "filename": "granite-4.0-1b-speech-BF16.gguf",
+            "sizeBytes": 4631640064,
+            "sha256": "c10ceec82a87949a6192917aab6b75ca2df5a07faed1d05140a06787cae12a76"
+          },
+          "F16": {
+            "filename": "granite-4.0-1b-speech-F16.gguf",
+            "sizeBytes": 4632623104,
+            "sha256": "443e5f2cb8ab47dbef8ddaba20823ff5d928662565eb16b2164215f281ec4053"
+          },
+          "Q8_0": {
+            "filename": "granite-4.0-1b-speech-Q8_0.gguf",
+            "sizeBytes": 2559878848,
+            "sha256": "1a48716efce9468bc99f33619e15942ae6a262f7ef51883c3c39b519302a533f"
+          },
+          "Q6_K": {
+            "filename": "granite-4.0-1b-speech-Q6_K.gguf",
+            "sizeBytes": 2024967936,
+            "sha256": "b50af8f3c99767f87ccae800589688096678d086daba5e482f6da14e59e2f99c"
+          },
+          "Q5_K_M": {
+            "filename": "granite-4.0-1b-speech-Q5_K_M.gguf",
+            "sizeBytes": 1829704544,
+            "sha256": "f5e371d2a894e5b30dce793d573df2a965d7705488750b4ef5a6cad1069e2572"
+          },
+          "Q4_K_M": {
+            "filename": "granite-4.0-1b-speech-Q4_K_M.gguf",
+            "sizeBytes": 1602904800,
+            "sha256": "eacd9bc06063a3fdb6bf904a2a82c2646d504922c6e4e5eb1988d61e780884d1"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "granite-speech-4.1-2b-nar",
+        "modelId": "handy-computer/granite-speech-4.1-2b-nar-gguf",
+        "ggufRepo": "handy-computer/granite-speech-4.1-2b-nar-gguf",
+        "ggufFile": "granite-speech-4.1-2b-nar-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Granite Speech 4.1 2B NAR — 5 languages (Q8_0 GGUF)",
+        "group": "IBM Granite Speech",
+        "description": "Granite Speech 4.1 2B NAR GGUF checkpoint (2.3B, 5 languages) for transcribe.cpp.",
+        "recommended": false,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 2498105472,
+        "estimatedVramGb": 3.7,
+        "cudaRecommended": true,
+        "revision": "ca53e8273416eb7e888f19bcebbcb9b6ab3edc17",
+        "sha256": "4762df797b9efa1ce0d73d2f5128517c86fdfdba2e9d00cd5cca97e624760b21",
+        "parameters": "2.3B",
+        "languages": [
+          "en",
+          "fr",
+          "de",
+          "es",
+          "pt"
+        ],
+        "streaming": false,
+        "quants": {
+          "BF16": {
+            "filename": "granite-speech-4.1-2b-nar-BF16.gguf",
+            "sizeBytes": 4514736032,
+            "sha256": "742575c3cea9ff717ad39b18cf635da7c0453f6238fc01baa687beae223ad7e5"
+          },
+          "F16": {
+            "filename": "granite-speech-4.1-2b-nar-F16.gguf",
+            "sizeBytes": 4515792768,
+            "sha256": "433c4925b3c7fdfea037a343eed60e4c9655acc25d293131ec6f71fd42dfe93f"
+          },
+          "Q8_0": {
+            "filename": "granite-speech-4.1-2b-nar-Q8_0.gguf",
+            "sizeBytes": 2498105472,
+            "sha256": "4762df797b9efa1ce0d73d2f5128517c86fdfdba2e9d00cd5cca97e624760b21"
+          },
+          "Q6_K": {
+            "filename": "granite-speech-4.1-2b-nar-Q6_K.gguf",
+            "sizeBytes": 1977417568,
+            "sha256": "cfdcdf223a8132ab58bd983df43e277d84056f2a4bf2115fdbc1d40d387f42e1"
+          },
+          "Q5_K_M": {
+            "filename": "granite-speech-4.1-2b-nar-Q5_K_M.gguf",
+            "sizeBytes": 1782089344,
+            "sha256": "88d7c7b5b8b59c95bb6580a1e7d5d81cae63943cef71405ff477527b0bb69fca"
+          },
+          "Q4_K_M": {
+            "filename": "granite-speech-4.1-2b-nar-Q4_K_M.gguf",
+            "sizeBytes": 1560008832,
+            "sha256": "68537a51d4d6d5a6be6e50f735a08af16646afba70fe8ab80dfe60ba7623325f"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "granite-speech-4.1-2b-plus",
+        "modelId": "handy-computer/granite-speech-4.1-2b-plus-gguf",
+        "ggufRepo": "handy-computer/granite-speech-4.1-2b-plus-gguf",
+        "ggufFile": "granite-speech-4.1-2b-plus-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Granite Speech 4.1 2B Plus — 5 languages (Q8_0 GGUF)",
+        "group": "IBM Granite Speech",
+        "description": "Granite Speech 4.1 2B Plus GGUF checkpoint (2.1B, 5 languages) for transcribe.cpp.",
+        "recommended": false,
+        "license": "apache-2.0",
+        "estimatedSizeBytes": 2345973152,
+        "estimatedVramGb": 3.5,
+        "cudaRecommended": true,
+        "revision": "f73a59df77fef89ac0a34bc539d09d756793b065",
+        "sha256": "a2ffe6c8db730f3eb3719ad0ac27016cad30c87b18cd33e214c7b2083e38ce10",
+        "parameters": "2.1B",
+        "languages": [
+          "en",
+          "fr",
+          "de",
+          "es",
+          "pt"
+        ],
+        "streaming": false,
+        "quants": {
+          "BF16": {
+            "filename": "granite-speech-4.1-2b-plus-BF16.gguf",
+            "sizeBytes": 4228988768,
+            "sha256": "fcf1499c5bcaf71f587337501d198b52c0cf0307c73732b619b2071ed0d2360c"
+          },
+          "F16": {
+            "filename": "granite-speech-4.1-2b-plus-F16.gguf",
+            "sizeBytes": 4229971808,
+            "sha256": "a9eba6a2df0d446c8c5020404abe6c9e3da0d077f010f772481ef1f221957c02"
+          },
+          "Q8_0": {
+            "filename": "granite-speech-4.1-2b-plus-Q8_0.gguf",
+            "sizeBytes": 2345973152,
+            "sha256": "a2ffe6c8db730f3eb3719ad0ac27016cad30c87b18cd33e214c7b2083e38ce10"
+          },
+          "Q6_K": {
+            "filename": "granite-speech-4.1-2b-plus-Q6_K.gguf",
+            "sizeBytes": 1859821504,
+            "sha256": "fe281f479ea53ad41d5d1e4d29f1c7174177803717c9b63771416312a3838817"
+          },
+          "Q5_K_M": {
+            "filename": "granite-speech-4.1-2b-plus-Q5_K_M.gguf",
+            "sizeBytes": 1691297088,
+            "sha256": "3415f2c2d5979ded038dc012e5a875d77602fa5a0699cc75ee7fa47991f42530"
+          },
+          "Q4_K_M": {
+            "filename": "granite-speech-4.1-2b-plus-Q4_K_M.gguf",
+            "sizeBytes": 1489663424,
+            "sha256": "5d52b6bb9bc2b504120448b4da61aeb383da3c1bcfe88b22c6ed667f2520206f"
+          }
+        },
+        "defaultQuant": "Q8_0"
+      },
+      {
+        "value": "granite-speech-5.0-470m-turboctc-nc",
+        "modelId": "handy-computer/granite-speech-5.0-470m-turboctc-nc-gguf",
+        "ggufRepo": "handy-computer/granite-speech-5.0-470m-turboctc-nc-gguf",
+        "ggufFile": "granite-speech-5.0-470m-turboctc-nc-Q8_0.gguf",
+        "ggufTargetDir": "transcribe",
+        "label": "Granite Speech 5.0 470M TurboCTC (Non-Commercial) — EN (Q8_0 GGUF)",
+        "group": "IBM Granite Speech",
+        "description": "Granite Speech 5.0 470M TurboCTC (Non-Commercial) GGUF checkpoint (473M, EN) for transcribe.cpp.",
+        "recommended": false,
+        "license": "cc-by-nc-sa-4.0",
+        "estimatedSizeBytes": 505885856,
+        "estimatedVramGb": 1,
+        "cudaRecommended": false,
+        "revision": "fb8091e2c1e50ef67d3e795ee9f84d703343d7c5",
+        "sha256": "383ab69dc940f441fb7064e8aa41f71ac2d24d5bc4c64b6d17167a044c68c03d",
+        "parameters": "473M",
+        "languages": [
+          "en"
+        ],
+        "streaming": false,
+        "quants": {
+          "BF16": {
+            "filename": "granite-speech-5.0-470m-turboctc-nc-BF16.gguf",
+            "sizeBytes": 948103840,
+            "sha256": "5a6b4c796207e5b20ee164ccc380df3f5ad2ea368bf414ba6814e820237879bc"
+          },
+          "F16": {
+            "filename": "granite-speech-5.0-470m-turboctc-nc-F16.gguf",
+            "sizeBytes": 948562592,
+            "sha256": "baceebaaf85210f50463dfec059eb46ae6dbea8ea9a090500fbdee4f92b0c302"
+          },
+          "Q8_0": {
+            "filename": "granite-speech-5.0-470m-turboctc-nc-Q8_0.gguf",
+            "sizeBytes": 505885856,
+            "sha256": "383ab69dc940f441fb7064e8aa41f71ac2d24d5bc4c64b6d17167a044c68c03d"
+          },
+          "Q6_K": {
+            "filename": "granite-speech-5.0-470m-turboctc-nc-Q6_K.gguf",
+            "sizeBytes": 392115360,
+            "sha256": "51ffd6f76904ee343e748736afd4cc9cf32caaf79b21cda85af395b2b0cbe56b"
+          },
+          "Q5_K_M": {
+            "filename": "granite-speech-5.0-470m-turboctc-nc-Q5_K_M.gguf",
+            "sizeBytes": 336016544,
+            "sha256": "0ad269ed1cacab002b4cc26fa4c12d134e7a90b395e6ddcb4ca0cba3bb710973"
+          },
+          "Q4_K_M": {
+            "filename": "granite-speech-5.0-470m-turboctc-nc-Q4_K_M.gguf",
+            "sizeBytes": 279393440,
+            "sha256": "b79b5b39c36f3d0596774ff352d132483b659a43927015864ad5e149ac85470a"
           }
         },
         "defaultQuant": "Q8_0"
