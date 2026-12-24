@@ -558,7 +558,16 @@
     "dictationOverlayArming": "جارٍ تجهيز الميكروفون...",
     "dictationOverlayRecording": "يستمع...",
     "dictationOverlayTranscribing": "جارٍ التحويل...",
-    "dictationOverlayCancelBtn": "إلغاء الإملاء"
+    "dictationOverlayCancelBtn": "إلغاء الإملاء",
+    "dictationNoticePasteBlockedElevated": "النافذة الهدف تعمل بصلاحيات المسؤول (تم حظر اللصق بواسطة UIPI).",
+    "dictationNoticeMicrophoneSilent": "سجّل الميكروفون صمتاً رقمياً.",
+    "dictationNoticeNoMicrophone": "لا يوجد ميكروفون متاح.",
+    "dictationNoticeMicPermissionDenied": "تم رفض إذن الميكروفون.",
+    "dictationNoticeRecordingFailed": "فشل التسجيل.",
+    "dictationNoticeTranscriptionFailed": "فشل تحويل الكلام.",
+    "dictationNoticePasteFailed": "تعذّر لصق النص.",
+    "dictationNoticeModelLoadFailed": "تعذّر تحميل نموذج الكلام.",
+    "dictationNoticeNoModelSelected": "لم يتم تحديد نموذج كلام."
   },
   "subtitles": {
     "title": "استوديو الترجمة",

@@ -240,19 +240,65 @@ fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
     }
 }
 
-/// Detects ISO 639-1 language code from transcribed text using `whatlang` + `isolang`
-/// when confidence is high enough for safe language-gated filler removal.
-pub fn detect_text_language_iso1(text: &str) -> Option<String> {
+/// Minimum whatlang confidence (0.0-1.0) to accept a detection alongside
+/// `is_reliable()`. Calibrated strictly to avoid deleting real words such as
+/// Portuguese/German `"um"` during automatic filler-word removal.
+const LANG_ID_MIN_CONFIDENCE: f64 = 0.9;
+
+fn whatlang_lang_for_model_code(code: &str) -> Option<whatlang::Lang> {
+    let primary = code
+        .trim()
+        .split(['-', '_'])
+        .next()?
+        .to_ascii_lowercase();
+    if primary == "zh" {
+        return Some(whatlang::Lang::Cmn);
+    }
+    let language = match primary.len() {
+        2 => isolang::Language::from_639_1(&primary)?,
+        3 => isolang::Language::from_639_3(&primary)?,
+        _ => return None,
+    };
+    whatlang::Lang::from_code(language.to_639_3())
+}
+
+fn iso639_1_for_whatlang(lang: whatlang::Lang) -> Option<&'static str> {
+    match lang {
+        whatlang::Lang::Cmn => Some("zh"),
+        other => isolang::Language::from_639_3(other.code())?.to_639_1(),
+    }
+}
+
+/// Detects the ISO 639-1 language of transcribed text, constrained to the active
+/// model's `supported_languages` allowlist when provided. Fails closed (`None`)
+/// whenever metadata is unrepresentable or confidence is below `0.9`.
+pub fn detect_output_language(text: &str, supported_languages: &[String]) -> Option<String> {
     if text.trim().chars().count() < 16 {
         return None;
     }
-    let info = whatlang::detect(text)?;
-    if !info.is_reliable() || info.confidence() < 0.75 {
+    let allowlist: Vec<whatlang::Lang> = supported_languages
+        .iter()
+        .filter_map(|code| whatlang_lang_for_model_code(code))
+        .collect();
+
+    let detector = if supported_languages.is_empty() {
+        whatlang::Detector::new()
+    } else if allowlist.is_empty() {
+        return None;
+    } else {
+        whatlang::Detector::with_allowlist(allowlist)
+    };
+    let info = detector.detect(text)?;
+    if !info.is_reliable() || info.confidence() < LANG_ID_MIN_CONFIDENCE {
         return None;
     }
-    let iso3 = info.lang().code();
-    let language = isolang::Language::from_639_3(iso3)?;
-    language.to_639_1().map(str::to_string)
+    iso639_1_for_whatlang(info.lang()).map(str::to_string)
+}
+
+/// Detects ISO 639-1 language code from transcribed text using `whatlang` + `isolang`
+/// when confidence meets the strict `0.9` gate.
+pub fn detect_text_language_iso1(text: &str) -> Option<String> {
+    detect_output_language(text, &[])
 }
 
 /// Whether a segment appended to `kept` would open a sentence: nothing but
@@ -280,9 +326,17 @@ fn push_restoring_capital(kept: &mut String, segment: &str, capital_owed: &mut b
 }
 
 /// Removes filler words conservatively (universal fillers always, language-specific when
-/// language is known or reliably detected via `whatlang`), restoring sentence-initial
-/// capitalization when a capitalized filler at a sentence start is deleted.
+/// language is known or reliably detected via `whatlang` constrained to `model_languages`),
+/// restoring sentence-initial capitalization when a capitalized filler at a sentence start is deleted.
 pub fn remove_filler_words(text: &str, lang: &str) -> String {
+    remove_filler_words_with_allowlist(text, lang, &[])
+}
+
+pub fn remove_filler_words_with_allowlist(
+    text: &str,
+    lang: &str,
+    model_languages: &[String],
+) -> String {
     if text.trim().is_empty() {
         return text.to_string();
     }
@@ -292,7 +346,7 @@ pub fn remove_filler_words(text: &str, lang: &str) -> String {
         if !lang.trim().is_empty() && !lang.eq_ignore_ascii_case("auto") {
             Some(lang.to_string())
         } else {
-            detect_text_language_iso1(text)
+            detect_output_language(text, model_languages)
         };
     if let Some(ref l) = effective_lang {
         fillers.extend_from_slice(gated_filler_words_for_language(l));
@@ -410,6 +464,7 @@ pub fn echoes_vocabulary(text: &str, vocabulary: &[String]) -> bool {
 
 pub struct PostProcessOptions<'a> {
     pub lang: &'a str,
+    pub model_languages: &'a [String],
     pub custom_words: &'a [String],
     pub word_correction_threshold: f64,
     pub custom_words_already_prompted: bool,
@@ -429,7 +484,7 @@ pub fn post_process_text(raw: &str, opts: &PostProcessOptions<'_>) -> String {
     }
 
     if opts.filler_word_removal_enabled {
-        text = remove_filler_words(&text, opts.lang);
+        text = remove_filler_words_with_allowlist(&text, opts.lang, opts.model_languages);
     }
 
     let normalized = normalize_transcription_output(&text);
@@ -588,6 +643,7 @@ mod tests {
     fn removes_fillers_and_collapses_stutters() {
         let opts = PostProcessOptions {
             lang: "en",
+            model_languages: &[],
             custom_words: &[],
             word_correction_threshold: 0.45,
             custom_words_already_prompted: false,
@@ -626,6 +682,32 @@ mod tests {
             "auto",
         );
         assert_eq!(out, "I really think this speech recognition system works very well today");
+    }
+
+    #[test]
+    fn detect_output_language_constrains_allowlist_and_preserves_portuguese_um() {
+        let allowed = vec!["en".to_string(), "pt".to_string(), "es".to_string()];
+        let pt_sentence = "eu vi um carro na rua ontem de manhã quando fui ao mercado";
+        assert_eq!(detect_output_language(pt_sentence, &allowed).as_deref(), Some("pt"));
+        assert_eq!(
+            remove_filler_words_with_allowlist(pt_sentence, "auto", &allowed),
+            pt_sentence
+        );
+
+        let zh_allowed = vec!["zh".to_string(), "en".to_string()];
+        assert_eq!(
+            detect_output_language("我今天非常喜欢使用这个语音识别系统", &zh_allowed).as_deref(),
+            Some("zh")
+        );
+
+        // Unrepresentable model metadata must fail closed rather than guessing.
+        assert_eq!(
+            detect_output_language(
+                "um I really think this speech recognition system works very well today",
+                &["yue".to_string()],
+            ),
+            None
+        );
     }
 
     #[test]

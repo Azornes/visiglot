@@ -4,11 +4,15 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::CPU_ONLY_FLAG;
-use crate::speech::transcribe_ffi::TranscribeHandle;
+use crate::speech::transcribe_ffi::{list_transcribe_devices, TranscribeDeviceInfo, TranscribeHandle};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub(super) enum WorkerReq {
+    ListDevices {
+        dll_path: String,
+        force_cpu: bool,
+    },
     Load {
         dll_path: String,
         model_path: String,
@@ -59,6 +63,9 @@ pub(super) enum WorkerResp {
     StreamUpdate {
         committed: String,
         tentative: String,
+    },
+    Devices {
+        devices: Vec<TranscribeDeviceInfo>,
     },
     Ok,
     Error {
@@ -153,6 +160,13 @@ pub fn run_worker_stdio_loop() -> i32 {
 
         let resp = match req {
             WorkerReq::Ping => WorkerResp::Ok,
+            WorkerReq::ListDevices {
+                dll_path,
+                force_cpu,
+            } => match list_transcribe_devices(Path::new(&dll_path), force_cpu || cpu_only) {
+                Ok(devices) => WorkerResp::Devices { devices },
+                Err(message) => WorkerResp::Error { message },
+            },
             WorkerReq::Load {
                 dll_path,
                 model_path,

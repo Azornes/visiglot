@@ -331,8 +331,18 @@ export interface SpeechRecordingEntry {
 }
 
 export interface DictationOverlayStateEvent {
-  phase: 'arming' | 'recording' | 'streaming' | 'transcribing' | 'cancelled' | 'idle' | string;
+  phase:
+    | 'arming'
+    | 'recording'
+    | 'streaming'
+    | 'transcribing'
+    | 'warning'
+    | 'error'
+    | 'cancelled'
+    | 'idle'
+    | string;
   label?: string | null;
+  notice_code?: string | null;
 }
 
 export interface TranscribeDeviceInfo {

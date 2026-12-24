@@ -271,14 +271,32 @@ pub async fn paste_text_to_active_window(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
     let speech = settings_manager.get().speech;
-    crate::clipboard_watcher::paste_text_to_focused_window_with_options(
+    let res = crate::clipboard_watcher::paste_text_to_focused_window_with_options(
         &app_handle,
         &text,
         speech.restore_clipboard_after_paste,
         &speech.paste_method,
         speech.auto_submit_after_paste,
     )
-    .await
+    .await;
+    if let Err(ref err) = res
+        && speech.dictation_overlay_enabled
+    {
+        let code = crate::classify_dictation_notice_code(err);
+        let level = if code == "paste_blocked_elevated" {
+            "warning"
+        } else {
+            "error"
+        };
+        crate::show_dictation_notice(
+            &app_handle,
+            level,
+            code,
+            None,
+            &speech.dictation_overlay_position,
+        );
+    }
+    res
 }
 
 #[tauri::command]
@@ -335,11 +353,13 @@ pub async fn stop_native_recording(
     if let Some(raw_stream) = result.stream_text.take() {
         let speech = settings_manager.get().speech;
         let lang_code = lang.unwrap_or_else(|| speech.language.clone());
-        let final_text = SpeechManager::finalize_transcript(
+        let model_languages = get_transcribe_supervisor().loaded_model_languages();
+        let final_text = SpeechManager::finalize_transcript_with_languages(
             &settings_manager,
             &raw_stream,
             &lang_code,
             result.stream_vocabulary_prompted,
+            &model_languages,
         )
         .await;
         if !final_text.is_empty() {
@@ -548,6 +568,7 @@ pub async fn transcribe_audio_file(
 pub fn show_dictation_overlay(
     phase: String,
     label: Option<String>,
+    notice_code: Option<String>,
     app_handle: AppHandle,
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {
@@ -566,10 +587,34 @@ pub fn show_dictation_overlay(
         crate::hide_dictation_overlay_window(&app_handle);
         return Ok(());
     }
-    crate::show_dictation_overlay_window(
+    if matches!(phase.as_str(), "error" | "warning") {
+        let code = notice_code
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| {
+                label
+                    .as_deref()
+                    .map(crate::classify_dictation_notice_code)
+                    .unwrap_or(if phase == "warning" {
+                        "paste_blocked_elevated"
+                    } else {
+                        "transcription_failed"
+                    })
+            });
+        crate::show_dictation_notice(
+            &app_handle,
+            &phase,
+            code,
+            label.as_deref(),
+            &speech.dictation_overlay_position,
+        );
+        return Ok(());
+    }
+    crate::show_dictation_overlay_window_with_notice(
         &app_handle,
         &phase,
         label.as_deref(),
+        notice_code.as_deref(),
         &speech.dictation_overlay_position,
     );
     Ok(())
@@ -611,14 +656,32 @@ pub async fn repaste_last_transcript_impl(app_handle: &AppHandle) -> Result<Stri
         .try_state::<Arc<SettingsManager>>()
         .map(|sm| sm.get().speech)
         .unwrap_or_default();
-    crate::clipboard_watcher::paste_text_to_focused_window_with_options(
+    let res = crate::clipboard_watcher::paste_text_to_focused_window_with_options(
         app_handle,
         &text,
         speech.restore_clipboard_after_paste,
         &speech.paste_method,
         speech.auto_submit_after_paste,
     )
-    .await?;
+    .await;
+    if let Err(ref err) = res
+        && speech.dictation_overlay_enabled
+    {
+        let code = crate::classify_dictation_notice_code(err);
+        let level = if code == "paste_blocked_elevated" {
+            "warning"
+        } else {
+            "error"
+        };
+        crate::show_dictation_notice(
+            app_handle,
+            level,
+            code,
+            None,
+            &speech.dictation_overlay_position,
+        );
+    }
+    res?;
     Ok(text)
 }
 

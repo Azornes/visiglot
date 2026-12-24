@@ -165,6 +165,7 @@ export function useOcrVoiceCapture({
     void api.notifyDictationProcessingState(true).catch(() => {});
     void api.showDictationOverlay('transcribing').catch(() => {});
 
+    let keepNoticeVisible = false;
     try {
       setIsLoading(true);
       setStatusMessage(t('ocr.voiceStatusTranscribing'));
@@ -181,6 +182,10 @@ export function useOcrVoiceCapture({
         if (res.inputSilent && res.sampleCount === 0) {
           soundEffects.playErrorTone();
           setStatusMessage(t('ocr.voiceStatusMicSilent'));
+          keepNoticeVisible = true;
+          void api
+            .showDictationOverlay('warning', t('ocr.dictationNoticeMicrophoneSilent'), 'microphone_silent')
+            .catch(() => {});
           return;
         }
         if (res.sampleCount === 0) {
@@ -219,12 +224,17 @@ export function useOcrVoiceCapture({
       });
     } catch (err: unknown) {
       soundEffects.playErrorTone();
-      setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: String(err) }));
+      const errText = String(err);
+      setStatusMessage(t('ocr.voiceStatusTranscribeError', { error: errText }));
+      keepNoticeVisible = true;
+      void api.showDictationOverlay('error', errText).catch(() => {});
     } finally {
       setIsLoading(false);
       isDictationHotKeyTriggered.current = false;
       void api.notifyDictationProcessingState(false).catch(() => {});
-      void api.hideDictationOverlay().catch(() => {});
+      if (!keepNoticeVisible) {
+        void api.hideDictationOverlay().catch(() => {});
+      }
     }
   };
 
@@ -355,11 +365,15 @@ export function useOcrVoiceCapture({
       setAudioVolume(0);
       soundEffects.playErrorTone();
       stopRecordingTimer();
+      const errText = String(err);
       setStatusMessage(
         isChrome
-          ? t('ocr.voiceStatusChromeLaunchError', { error: String(err) })
-          : t('ocr.voiceStatusMicAccessError', { error: String(err) })
+          ? t('ocr.voiceStatusChromeLaunchError', { error: errText })
+          : t('ocr.voiceStatusMicAccessError', { error: errText })
       );
+      if (willAttemptNative) {
+        void api.showDictationOverlay('error', errText).catch(() => {});
+      }
     }
   };
 

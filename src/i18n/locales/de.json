@@ -558,7 +558,16 @@
     "dictationOverlayArming": "Mikrofon startet...",
     "dictationOverlayRecording": "Hört zu...",
     "dictationOverlayTranscribing": "Transkribiere...",
-    "dictationOverlayCancelBtn": "Diktat abbrechen"
+    "dictationOverlayCancelBtn": "Diktat abbrechen",
+    "dictationNoticePasteBlockedElevated": "Zielfenster läuft als Administrator (UIPI blockiert Einfügen).",
+    "dictationNoticeMicrophoneSilent": "Mikrofon hat digitale Stille aufgenommen.",
+    "dictationNoticeNoMicrophone": "Kein Mikrofon verfügbar.",
+    "dictationNoticeMicPermissionDenied": "Mikrofonberechtigung verweigert.",
+    "dictationNoticeRecordingFailed": "Aufnahme fehlgeschlagen.",
+    "dictationNoticeTranscriptionFailed": "Transkription fehlgeschlagen.",
+    "dictationNoticePasteFailed": "Text konnte nicht eingefügt werden.",
+    "dictationNoticeModelLoadFailed": "Sprachmodell konnte nicht geladen werden.",
+    "dictationNoticeNoModelSelected": "Kein Sprachmodell ausgewählt."
   },
   "subtitles": {
     "title": "Untertitel-Studio",

@@ -123,8 +123,9 @@ pub(crate) async fn ensure_transcribe_runtime_assets(
     let _ = std::fs::create_dir_all(&runtime_dir);
 
     if crate::speech::transcribe_ffi::find_runtime_dll(Some(abs_dir)).is_none() {
-        let archive_name = "transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
-        let runtime_url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.1/transcribe-native-0.5.1-windows-x86_64-cpu-vulkan.tar.gz";
+        let archive_name = "transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz";
+        let runtime_url = "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz";
+        let runtime_sha256 = "d30604227513b5b6545544940806379b5d4e2349efd47265d4db6611cdab453f";
         let target_archive = abs_dir.join(archive_name);
 
         download_and_extract_archive(
@@ -138,6 +139,7 @@ pub(crate) async fn ensure_transcribe_runtime_assets(
                 progress_label: archive_name,
                 user_agent: None,
                 magic_prefix: None,
+                expected_sha256: Some(runtime_sha256),
             },
             app_handle,
         )
@@ -222,6 +224,7 @@ pub(super) async fn download_model_impl(
                         progress_label: "piper_windows_amd64.zip",
                         user_agent: None,
                         magic_prefix: None,
+                        expected_sha256: None,
                     },
                     &app_handle,
                 )
@@ -491,6 +494,7 @@ pub(super) async fn download_model_impl(
                     progress_label: zip_name,
                     user_agent: Some("curl/8.5.0"),
                     magic_prefix: Some((b"PK\x03\x04", "ZIP archive")),
+                    expected_sha256: None,
                 },
                 &app_handle,
             )

@@ -221,10 +221,15 @@ export const api = {
     });
   },
 
-  async showDictationOverlay(phase: string, label?: string): Promise<void> {
+  async showDictationOverlay(
+    phase: string,
+    label?: string,
+    noticeCode?: string
+  ): Promise<void> {
     return await invoke<void>('show_dictation_overlay', {
       phase,
       label: label || null,
+      noticeCode: noticeCode || null,
     });
   },
 

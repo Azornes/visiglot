@@ -1,4 +1,5 @@
-//! Dynamic C-ABI loader for `transcribe.dll` (`handy-computer/transcribe.cpp` v0.5.1).
+//! Dynamic C-ABI loader for `transcribe.dll` (`handy-computer/transcribe.cpp` v0.6.0,
+//! backwards-compatible with v0.5.1 via `struct_size`-stamped `*_init()` calls).
 //! Loads prebuilt `transcribe.dll` + `ggml*.dll` at runtime via `libloading` without
 //! requiring CMake or a C++ toolchain at Rust compile time.
 
@@ -44,6 +45,7 @@ pub struct transcribe_model_load_params {
     pub backend: u32,
     pub device: *mut c_void,
     pub no_mmap: bool,
+    pub metadata_only: bool,
 }
 
 #[repr(C)]
@@ -73,6 +75,7 @@ pub struct transcribe_run_params {
     pub n_vocabulary: i32,
     pub prompt: *const c_char,
     pub prefix: *const c_char,
+    pub transcript_style: u32,
 }
 
 #[repr(C)]
@@ -163,6 +166,7 @@ pub struct transcribe_device_info {
     pub memory_total: u64,
     pub memory_free: u64,
     pub device_type: u32,
+    pub device_uuid: *const c_char,
 }
 
 #[repr(C)]
@@ -209,12 +213,13 @@ pub struct transcribe_langid_candidate {
     pub logit: f32,
 }
 
-// Compile-time ABI layout verification against transcribe.h v0.5.1
+// Compile-time ABI layout verification against transcribe.h v0.6.0
+// (trailing fields preserve binary compatibility with v0.5.1 via struct_size init)
 const _: () = {
     assert!(std::mem::size_of::<transcribe_backend_init_params>() == 24);
     assert!(std::mem::size_of::<transcribe_model_load_params>() == 32);
     assert!(std::mem::size_of::<transcribe_session_params>() == 24);
-    assert!(std::mem::size_of::<transcribe_run_params>() == 104);
+    assert!(std::mem::size_of::<transcribe_run_params>() == 112);
     assert!(std::mem::size_of::<transcribe_capabilities>() == 56);
     assert!(std::mem::size_of::<transcribe_stream_params>() == 24);
     assert!(std::mem::size_of::<transcribe_stream_update>() == 48);
@@ -222,7 +227,7 @@ const _: () = {
     assert!(std::mem::size_of::<transcribe_vad_info>() == 16);
     assert!(std::mem::size_of::<transcribe_vad_session_params>() == 16);
     assert!(std::mem::size_of::<transcribe_vad_result>() == 32);
-    assert!(std::mem::size_of::<transcribe_device_info>() == 64);
+    assert!(std::mem::size_of::<transcribe_device_info>() == 72);
     assert!(std::mem::size_of::<transcribe_langid_info>() == 24);
     assert!(std::mem::size_of::<transcribe_langid_session_params>() == 16);
     assert!(std::mem::size_of::<transcribe_langid_params>() == 24);
@@ -232,6 +237,7 @@ const _: () = {
 
 struct Symbols {
     _lib: Library,
+    version: Option<unsafe extern "C" fn() -> *const c_char>,
     status_string: unsafe extern "C" fn(c_int) -> *const c_char,
     backend_init_params_init: unsafe extern "C" fn(*mut transcribe_backend_init_params),
     init_backends_ex: unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32,
@@ -419,6 +425,7 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
         }
 
         Ok(Arc::new(Symbols {
+            version: opt_sym!(b"transcribe_version\0", unsafe extern "C" fn() -> *const c_char),
             status_string: sym!(b"transcribe_status_string\0", unsafe extern "C" fn(c_int) -> *const c_char),
             backend_init_params_init: sym!(b"transcribe_backend_init_params_init\0", unsafe extern "C" fn(*mut transcribe_backend_init_params)),
             init_backends_ex: sym!(b"transcribe_init_backends_ex\0", unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32),
@@ -536,8 +543,17 @@ pub struct TranscribeDeviceInfo {
     pub description: String,
     pub kind: String,
     pub device_id: Option<String>,
+    #[serde(default)]
+    pub device_uuid: Option<String>,
     pub memory_total_mb: u64,
     pub device_type: u32,
+}
+
+pub fn runtime_version(dll_path: &Path) -> Option<String> {
+    let syms = load_symbols(dll_path, true).ok()?;
+    let ver_fn = syms.version?;
+    let ver = unsafe { cstr_to_string(ver_fn()) };
+    (!ver.is_empty()).then_some(ver)
 }
 
 pub fn list_transcribe_devices(
@@ -545,6 +561,12 @@ pub fn list_transcribe_devices(
     cpu_only: bool,
 ) -> Result<Vec<TranscribeDeviceInfo>, String> {
     let syms = load_symbols(dll_path, cpu_only)?;
+    if let Some(ver_fn) = syms.version {
+        let ver = unsafe { cstr_to_string(ver_fn()) };
+        if !ver.is_empty() {
+            log::debug!("[TranscribeFFI] Enumerating devices via transcribe.dll v{ver}");
+        }
+    }
     let (Some(count_fn), Some(get_fn), Some(init_fn), Some(info_fn)) = (
         syms.device_count,
         syms.device_get,
@@ -564,14 +586,23 @@ pub fn list_transcribe_devices(
             }
             let mut info = std::mem::zeroed::<transcribe_device_info>();
             init_fn(&mut info);
+            let has_uuid_field =
+                info.struct_size as usize >= std::mem::size_of::<transcribe_device_info>();
             if info_fn(dev, &mut info) == TRANSCRIBE_OK {
                 let dev_id = cstr_to_string(info.device_id);
+                let dev_uuid = if has_uuid_field {
+                    let u = cstr_to_string(info.device_uuid);
+                    (!u.is_empty()).then_some(u)
+                } else {
+                    None
+                };
                 out.push(TranscribeDeviceInfo {
                     index: i,
                     name: cstr_to_string(info.name),
                     description: cstr_to_string(info.description),
                     kind: cstr_to_string(info.kind),
                     device_id: if dev_id.is_empty() { None } else { Some(dev_id) },
+                    device_uuid: dev_uuid,
                     memory_total_mb: info.memory_total / (1024 * 1024),
                     device_type: info.device_type,
                 });

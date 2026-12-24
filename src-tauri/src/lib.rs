@@ -2,6 +2,7 @@ pub mod audio;
 pub mod audiobooks;
 pub mod audiocpp;
 pub mod autostart;
+pub mod cli;
 pub mod clipboard_watcher;
 pub mod commands;
 pub mod config;
@@ -11,6 +12,7 @@ pub mod gemini_api;
 pub mod llm_client;
 pub mod ocr;
 pub mod plugins;
+pub mod portable;
 pub mod project;
 pub mod runtime_models;
 pub mod runtime_utils;
@@ -87,10 +89,46 @@ pub fn get_or_create_game_hud(app: &tauri::AppHandle) -> Result<tauri::WebviewWi
 pub struct DictationOverlayStateEvent {
     pub phase: String,
     pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice_code: Option<String>,
 }
 
-const DICTATION_OVERLAY_WIDTH: f64 = 300.0;
+const DICTATION_OVERLAY_WIDTH: f64 = 320.0;
 const DICTATION_OVERLAY_HEIGHT: f64 = 72.0;
+const DICTATION_NOTICE_AUTO_HIDE_MS: u64 = 3800;
+
+static DICTATION_OVERLAY_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Maps a raw dictation/paste/capture error string to a structured overlay notice code.
+pub fn classify_dictation_notice_code(raw: &str) -> &'static str {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("uipi") || lower.contains("administrator") || lower.contains("elevated") {
+        "paste_blocked_elevated"
+    } else if lower.contains("cyfrową ciszę") || lower.contains("digital silence") {
+        "microphone_silent"
+    } else if lower.contains("uprawnie") || lower.contains("permission") || lower.contains("not-allowed") {
+        "mic_permission_denied"
+    } else if lower.contains("brak dostępnego mikrofonu")
+        || lower.contains("no microphone")
+        || lower.contains("deviceunavailable")
+    {
+        "no_microphone"
+    } else if lower.contains("nie udało się załadować modelu")
+        || lower.contains("model_load")
+        || lower.contains("brak modelu gguf")
+        || lower.contains("brak biblioteki runtime")
+    {
+        "model_load_failed"
+    } else if lower.contains("nie wybrano modelu") || lower.contains("no model selected") {
+        "no_model_selected"
+    } else if lower.contains("wklej") || lower.contains("schowk") || lower.contains("paste") {
+        "paste_failed"
+    } else if lower.contains("nagrywani") || lower.contains("microphone") || lower.contains("audio-capture") {
+        "recording_failed"
+    } else {
+        "transcription_failed"
+    }
+}
 
 pub fn get_or_create_dictation_overlay(
     app: &tauri::AppHandle,
@@ -131,6 +169,17 @@ pub fn show_dictation_overlay_window(
     label: Option<&str>,
     position_pref: &str,
 ) {
+    show_dictation_overlay_window_with_notice(app, phase, label, None, position_pref);
+}
+
+pub fn show_dictation_overlay_window_with_notice(
+    app: &tauri::AppHandle,
+    phase: &str,
+    label: Option<&str>,
+    notice_code: Option<&str>,
+    position_pref: &str,
+) {
+    DICTATION_OVERLAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     if position_pref.eq_ignore_ascii_case("none") {
         hide_dictation_overlay_window(app);
         return;
@@ -140,6 +189,7 @@ pub fn show_dictation_overlay_window(
         DictationOverlayStateEvent {
             phase: phase.to_string(),
             label: label.map(str::to_string),
+            notice_code: notice_code.map(str::to_string),
         },
     );
 
@@ -208,12 +258,38 @@ pub fn show_dictation_overlay_window(
     }
 }
 
+pub fn show_dictation_notice(
+    app: &tauri::AppHandle,
+    level: &str,
+    notice_code: &str,
+    detail: Option<&str>,
+    position_pref: &str,
+) {
+    if position_pref.eq_ignore_ascii_case("none") {
+        return;
+    }
+    show_dictation_overlay_window_with_notice(app, level, detail, Some(notice_code), position_pref);
+    let my_gen = DICTATION_OVERLAY_GEN.load(std::sync::atomic::Ordering::SeqCst);
+    let app_clone = app.clone();
+    std::thread::Builder::new()
+        .name("dictation-notice-hide".into())
+        .spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(DICTATION_NOTICE_AUTO_HIDE_MS));
+            if DICTATION_OVERLAY_GEN.load(std::sync::atomic::Ordering::SeqCst) == my_gen {
+                hide_dictation_overlay_window(&app_clone);
+            }
+        })
+        .ok();
+}
+
 pub fn hide_dictation_overlay_window(app: &tauri::AppHandle) {
+    DICTATION_OVERLAY_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let _ = app.emit(
         "dictation-overlay-state",
         DictationOverlayStateEvent {
             phase: "idle".to_string(),
             label: None,
+            notice_code: None,
         },
     );
     if let Some(overlay) = app.get_webview_window("dictation-overlay") {
@@ -308,8 +384,16 @@ fn default_log_level() -> log::LevelFilter {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if std::env::args().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
+    let raw_args: Vec<String> = std::env::args().collect();
+    if raw_args.iter().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
         std::process::exit(speech::transcribe_worker::run_worker_stdio_loop());
+    }
+
+    // Detect portable mode before resolving app data dir or running headless CLI commands.
+    portable::init();
+
+    if cli::is_headless_request(&raw_args) {
+        std::process::exit(cli::run_headless_from_args(&raw_args));
     }
 
     #[cfg(target_os = "windows")]
@@ -317,7 +401,38 @@ pub fn run() {
         std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", WEBVIEW2_FAST_ARGS);
     }
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if cli::has_cancel_flag(&args) {
+                if let Some(audio_mgr) =
+                    app.try_state::<Arc<speech::audio_capture::NativeAudioManager>>()
+                {
+                    audio_mgr.cancel_recording();
+                }
+                speech::transcribe_worker::get_transcribe_supervisor().cancel();
+                let _ = app.emit(
+                    "dictation-hotkey-action",
+                    speech::hotkey_coordinator::DictationHotkeyActionEvent {
+                        action: "cancel".to_string(),
+                        mode: "cli".to_string(),
+                        source: "cli".to_string(),
+                    },
+                );
+                tray::set_tray_phase(app, tray::TrayPhase::Idle);
+                hide_dictation_overlay_window(app);
+                return;
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+
+    builder
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(default_log_level())
@@ -388,11 +503,17 @@ pub fn run() {
             let t_setup = std::time::Instant::now();
             log::debug!("[Startup::Setup] Entered setup handler (+0ms)");
 
-            let app_data_dir = app
+            let default_app_data_dir = app
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("visiglot"));
-            log::debug!("[Startup::Setup] App data dir resolved (+{:?}): {:?}", t_setup.elapsed(), app_data_dir);
+            let app_data_dir = portable::resolve_app_data_dir(default_app_data_dir);
+            log::debug!(
+                "[Startup::Setup] App data dir resolved (portable={}, +{:?}): {:?}",
+                portable::is_portable(),
+                t_setup.elapsed(),
+                app_data_dir
+            );
 
             let settings_manager = Arc::new(SettingsManager::new(app_data_dir.clone()));
             app.manage(settings_manager.clone());
