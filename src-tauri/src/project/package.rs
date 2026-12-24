@@ -819,6 +819,7 @@ mod tests {
                 { "id": "vp-1", "name": "Hero", "sample_path": sample_audio.to_string_lossy() }
             ]),
             audio_take_history: Some(history),
+            recast_snapshots: None,
         };
 
         let pack_path = dir.path().join("bundle.stdpack");

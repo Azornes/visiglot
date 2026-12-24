@@ -1152,7 +1152,12 @@
       "taskOptimize": "TTS Optimize",
       "copyPacket": "Copy JSON packet",
       "applyJson": "Apply JSON updates",
-      "dispatchApplied": "Applied {{count}} subtitle update(s)."
+      "dispatchApplied": "Applied {{count}} subtitle update(s).",
+      "synthesizeBlock": "Synthesize",
+      "splitNow": "Split row",
+      "diarizeApplyLabel": "Apply MOSS diarized speaker tags (\"[SPEAKER_00] text\" per line):",
+      "diarizeApplied": "Assigned speaker tags to {{count}} row(s).",
+      "applyDiarization": "Apply speaker tags"
     }
   },
   "chat": {
@@ -4295,6 +4300,7 @@
       "qwenAsrDesc": "Multilingual speech recognition via audio.cpp or Python runtime",
       "crisperWhisperLabel": "CrisperWhisper (Verbatim ASR + Align)",
       "crisperWhisperDesc": "Verbatim transcription and word-level timing via audio.cpp or Python",
+      "mossDiarizeDesc": "Multi-speaker transcription with speaker diarization tags via audio.cpp GGUF",
       "drama3AudiocppLabel": "Fish Audio Drama 3 (audio.cpp GGUF)",
       "drama3AudiocppDesc": "Local MoE GGUF voice synthesis and cloning via audio.cpp",
       "fishSpeechLabel": "Fish Speech S2 Pro (Local Cloning)",

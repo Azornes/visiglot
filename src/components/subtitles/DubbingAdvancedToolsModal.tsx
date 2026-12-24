@@ -18,6 +18,8 @@ import {
   buildSpeechBlocks,
   buildSubtitlePassivePacket,
   createRecastSnapshot,
+  parseDiarizedTranscriptToSpeakers,
+  splitSubtitleEntryProportionally,
   type RecastSnapshot,
 } from '../../services/dubbingUpgrades';
 import type { SubtitleEntry } from '../../types';
@@ -31,6 +33,7 @@ export interface DubbingAdvancedToolsModalProps {
   recastSnapshots: RecastSnapshot[];
   onSaveRecastSnapshot: (snap: RecastSnapshot) => void;
   onUpdateEntries: (nextEntries: SubtitleEntry[]) => void;
+  onSynthesizeBlock?: (indices: number[]) => void;
   onJumpToRow: (index: number) => void;
   onSelectRows: (indices: number[]) => void;
   onClose: () => void;
@@ -43,6 +46,7 @@ export const DubbingAdvancedToolsModal: React.FC<DubbingAdvancedToolsModalProps>
   recastSnapshots,
   onSaveRecastSnapshot,
   onUpdateEntries,
+  onSynthesizeBlock,
   onJumpToRow,
   onSelectRows,
   onClose,
@@ -60,6 +64,7 @@ export const DubbingAdvancedToolsModal: React.FC<DubbingAdvancedToolsModalProps>
   const [dispatchMsg, setDispatchMsg] = useState<string | null>(null);
   const [dispatchErr, setDispatchErr] = useState<string | null>(null);
   const [baselineSnapshot, setBaselineSnapshot] = useState<SubtitleEntry[] | null>(null);
+  const [diarizedInput, setDiarizedInput] = useState('');
 
   const speechBlocks = useMemo(
     () => buildSpeechBlocks(entries, { maxGapMs, maxChars, sameSpeakerOnly: true }),
@@ -204,17 +209,32 @@ export const DubbingAdvancedToolsModal: React.FC<DubbingAdvancedToolsModalProps>
                     <span className="tabular-nums">
                       #{b.entryIndices.join(', #')} · {b.combinedText.length} ch
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectRows(b.entryIndices);
-                        onJumpToRow(b.entryIndices[0]);
-                        onClose();
-                      }}
-                      className="text-[var(--accent)] hover:underline cursor-pointer"
-                    >
-                      {t('subtitles.advTools.selectBlock', { defaultValue: 'Select' })}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectRows(b.entryIndices);
+                          onJumpToRow(b.entryIndices[0]);
+                          onClose();
+                        }}
+                        className="text-[var(--accent)] hover:underline cursor-pointer"
+                      >
+                        {t('subtitles.advTools.selectBlock', { defaultValue: 'Select' })}
+                      </button>
+                      {onSynthesizeBlock && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectRows(b.entryIndices);
+                            onSynthesizeBlock(b.entryIndices);
+                            onClose();
+                          }}
+                          className="text-[var(--c-working)] hover:underline font-medium cursor-pointer"
+                        >
+                          {t('subtitles.advTools.synthesizeBlock', { defaultValue: 'Synthesize' })}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="text-[var(--fg)] leading-relaxed">{b.combinedText}</div>
                 </div>
@@ -282,17 +302,32 @@ export const DubbingAdvancedToolsModal: React.FC<DubbingAdvancedToolsModalProps>
                         })}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectRows(c.entryIndices);
-                        onJumpToRow(c.proposedSplitAfterEntryIndex);
-                        onClose();
-                      }}
-                      className="h-7 px-2.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer"
-                    >
-                      {t('subtitles.advTools.jumpToSplit', { defaultValue: 'Inspect' })}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectRows(c.entryIndices);
+                          onJumpToRow(c.proposedSplitAfterEntryIndex);
+                          onClose();
+                        }}
+                        className="h-7 px-2.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer"
+                      >
+                        {t('subtitles.advTools.jumpToSplit', { defaultValue: 'Inspect' })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = splitSubtitleEntryProportionally(
+                            entries,
+                            c.proposedSplitAfterEntryIndex
+                          );
+                          onUpdateEntries(next);
+                        }}
+                        className="h-7 px-2.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] font-semibold cursor-pointer"
+                      >
+                        {t('subtitles.advTools.splitNow', { defaultValue: 'Split row' })}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -424,6 +459,46 @@ export const DubbingAdvancedToolsModal: React.FC<DubbingAdvancedToolsModalProps>
               >
                 {t('subtitles.advTools.applyJson', { defaultValue: 'Apply JSON updates' })}
               </button>
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-2.5 flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-[var(--fg-dim)]">
+                {t('subtitles.advTools.diarizeApplyLabel', {
+                  defaultValue: 'Apply MOSS diarized speaker tags ("[SPEAKER_00] text" per line):',
+                })}
+              </span>
+              <textarea
+                value={diarizedInput}
+                onChange={(e) => setDiarizedInput(e.target.value)}
+                rows={3}
+                placeholder="[SPEAKER_00] Hello!\n[SPEAKER_01] Hi there!"
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--fg)]"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={!diarizedInput.trim()}
+                  onClick={() => {
+                    const parsed = parseDiarizedTranscriptToSpeakers(diarizedInput);
+                    const updated = entries.map((entry, i) => {
+                      const d = parsed[i];
+                      if (!d?.speaker) return entry;
+                      return { ...entry, speaker: d.speaker };
+                    });
+                    const count = parsed.filter((d, i) => Boolean(d.speaker && i < entries.length)).length;
+                    onUpdateEntries(updated);
+                    setDispatchMsg(
+                      t('subtitles.advTools.diarizeApplied', {
+                        count,
+                        defaultValue: 'Assigned speaker tags to {{count}} row(s).',
+                      })
+                    );
+                  }}
+                  className="h-7 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] disabled:opacity-45 cursor-pointer"
+                >
+                  {t('subtitles.advTools.applyDiarization', { defaultValue: 'Apply speaker tags' })}
+                </button>
+              </div>
             </div>
           </div>
         )}

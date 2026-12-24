@@ -541,6 +541,7 @@ mod tests {
             model_profiles: serde_json::json!([]),
             voice_profiles: serde_json::json!([]),
             audio_take_history: None,
+            recast_snapshots: None,
         };
         assert!(validate_dubbing_project(&doc).is_err());
 

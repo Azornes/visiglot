@@ -271,7 +271,7 @@ pub(crate) fn import_audiobook_file(
             parse_docx_reader(file, fallback_title)?
         }
         "pdf" => {
-            let text = extract_pdf_text_via_cli(path)?;
+            let text = extract_pdf_text(path)?;
             parse_plain_text_document(&text, fallback_title, false, "pdf")
         }
         other => {
@@ -1167,6 +1167,14 @@ fn parse_docx_reader<R: Read + Seek>(
     Ok(metadata.into_parsed(chapters, None, "docx".to_string()))
 }
 
+fn extract_pdf_text(path: &Path) -> Result<String, String> {
+    if let Ok(text) = extract_pdf_text_via_cli(path) {
+        return Ok(text);
+    }
+    let bytes = fs::read(path).map_err(|e| format!("Cannot read PDF file: {e}"))?;
+    extract_pdf_text_pure_rust(&bytes)
+}
+
 fn extract_pdf_text_via_cli(path: &Path) -> Result<String, String> {
     let output = crate::runtime_utils::background_command("pdftotext")
         .arg("-layout")
@@ -1175,9 +1183,7 @@ fn extract_pdf_text_via_cli(path: &Path) -> Result<String, String> {
         .arg(path)
         .arg("-")
         .output()
-        .map_err(|_| {
-            "PDF import requires 'pdftotext' (Poppler) installed and on PATH. You can also convert PDF to EPUB/TXT or paste text.".to_string()
-        })?;
+        .map_err(|_| "pdftotext unavailable".to_string())?;
     if !output.status.success() {
         return Err(format!(
             "pdftotext failed: {}",
@@ -1186,9 +1192,320 @@ fn extract_pdf_text_via_cli(path: &Path) -> Result<String, String> {
     }
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     if text.trim().is_empty() {
-        return Err("PDF contains no extractable text (it may be a scanned image PDF).".to_string());
+        return Err("pdftotext returned empty text".to_string());
     }
     Ok(text)
+}
+
+const MAX_PDF_DECOMPRESSED_STREAM_BYTES: u64 = 16 * 1024 * 1024;
+
+fn find_subslice(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if needle.is_empty() || from + needle.len() > haystack.len() {
+        return None;
+    }
+    haystack[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|rel| from + rel)
+}
+
+fn decode_pdf_literal_string(bytes: &[u8], start_after_open: usize) -> (Vec<u8>, usize) {
+    let mut out = Vec::new();
+    let mut i = start_after_open;
+    let mut depth = 1usize;
+
+    while i < bytes.len() && depth > 0 {
+        let b = bytes[i];
+        if b == b'\\' && i + 1 < bytes.len() {
+            i += 1;
+            match bytes[i] {
+                b'n' => out.push(b'\n'),
+                b'r' => out.push(b'\r'),
+                b't' => out.push(b'\t'),
+                b'b' => out.push(0x08),
+                b'f' => out.push(0x0c),
+                b'\r' => {
+                    if i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
+                        i += 1;
+                    }
+                }
+                b'\n' => {}
+                d @ b'0'..=b'7' => {
+                    let mut val = (d - b'0') as u32;
+                    let mut count = 1;
+                    while count < 3 && i + 1 < bytes.len() && matches!(bytes[i + 1], b'0'..=b'7') {
+                        i += 1;
+                        val = (val << 3) + (bytes[i] - b'0') as u32;
+                        count += 1;
+                    }
+                    out.push((val & 0xFF) as u8);
+                }
+                other => out.push(other),
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'(' {
+            depth += 1;
+            out.push(b);
+            i += 1;
+            continue;
+        }
+        if b == b')' {
+            depth -= 1;
+            if depth > 0 {
+                out.push(b);
+            }
+            i += 1;
+            continue;
+        }
+        out.push(b);
+        i += 1;
+    }
+
+    (out, i)
+}
+
+fn decode_pdf_hex_string(bytes: &[u8], start_after_open: usize) -> (Vec<u8>, usize) {
+    let mut nibbles = Vec::new();
+    let mut i = start_after_open;
+    while i < bytes.len() {
+        let b = bytes[i];
+        i += 1;
+        if b == b'>' {
+            break;
+        }
+        if let Some(n) = from_hex(b) {
+            nibbles.push(n);
+        }
+    }
+    if nibbles.len() % 2 == 1 {
+        nibbles.push(0);
+    }
+    let mut out = Vec::with_capacity(nibbles.len() / 2);
+    for pair in nibbles.chunks_exact(2) {
+        out.push((pair[0] << 4) | pair[1]);
+    }
+    (out, i)
+}
+
+fn decode_pdf_text_bytes(raw: &[u8]) -> String {
+    if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
+        let units: Vec<u16> = raw[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    if let Ok(s) = std::str::from_utf8(raw) {
+        return s.to_string();
+    }
+    let (decoded, _, _) = WINDOWS_1252.decode(raw);
+    decoded.into_owned()
+}
+
+fn extract_text_from_pdf_stream(stream: &[u8]) -> String {
+    let mut out = String::new();
+    let mut pos = 0usize;
+
+    while let Some(bt_rel) = find_subslice(stream, b"BT", pos) {
+        // Ensure BT is a standalone operator token
+        let prev_ok = bt_rel == 0 || !stream[bt_rel - 1].is_ascii_alphanumeric();
+        let next_ok = bt_rel + 2 >= stream.len() || !stream[bt_rel + 2].is_ascii_alphanumeric();
+        if !prev_ok || !next_ok {
+            pos = bt_rel + 2;
+            continue;
+        }
+        let Some(et_pos) = find_subslice(stream, b"ET", bt_rel + 2) else {
+            break;
+        };
+        let block = &stream[bt_rel + 2..et_pos];
+        pos = et_pos + 2;
+
+        let mut i = 0usize;
+        let mut last_bytes: Option<Vec<u8>> = None;
+        while i < block.len() {
+            match block[i] {
+                b'(' => {
+                    let (decoded, next) = decode_pdf_literal_string(block, i + 1);
+                    last_bytes = Some(decoded);
+                    i = next;
+                }
+                b'<' if i + 1 < block.len() && block[i + 1] != b'<' => {
+                    let (decoded, next) = decode_pdf_hex_string(block, i + 1);
+                    last_bytes = Some(decoded);
+                    i = next;
+                }
+                b'[' => {
+                    // TJ array: combine strings with large negative kerning mapped to spaces
+                    i += 1;
+                    let mut buf = String::new();
+                    while i < block.len() && block[i] != b']' {
+                        match block[i] {
+                            b'(' => {
+                                let (decoded, next) = decode_pdf_literal_string(block, i + 1);
+                                buf.push_str(&decode_pdf_text_bytes(&decoded));
+                                i = next;
+                            }
+                            b'<' if i + 1 < block.len() && block[i + 1] != b'<' => {
+                                let (decoded, next) = decode_pdf_hex_string(block, i + 1);
+                                buf.push_str(&decode_pdf_text_bytes(&decoded));
+                                i = next;
+                            }
+                            b'-' | b'0'..=b'9' => {
+                                let num_start = i;
+                                i += 1;
+                                while i < block.len()
+                                    && (block[i].is_ascii_digit() || block[i] == b'.')
+                                {
+                                    i += 1;
+                                }
+                                if let Ok(s) = std::str::from_utf8(&block[num_start..i])
+                                    && let Ok(kern) = s.parse::<f32>()
+                                    && kern <= -180.0
+                                    && !buf.ends_with(' ')
+                                {
+                                    buf.push(' ');
+                                }
+                            }
+                            _ => i += 1,
+                        }
+                    }
+                    if i < block.len() && block[i] == b']' {
+                        i += 1;
+                    }
+                    if !buf.trim().is_empty() {
+                        out.push_str(&buf);
+                        if !out.ends_with([' ', '\n']) {
+                            out.push(' ');
+                        }
+                    }
+                }
+                b'T' if i + 1 < block.len() => {
+                    let op = block[i + 1];
+                    if op == b'j' {
+                        if let Some(raw) = last_bytes.take() {
+                            let s = decode_pdf_text_bytes(&raw);
+                            if !s.is_empty() {
+                                out.push_str(&s);
+                            }
+                        }
+                        i += 2;
+                    } else if matches!(op, b'd' | b'D' | b'*') {
+                        if !out.is_empty() && !out.ends_with('\n') {
+                            out.push('\n');
+                        }
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                b'\'' | b'"' => {
+                    if let Some(raw) = last_bytes.take() {
+                        if !out.is_empty() && !out.ends_with('\n') {
+                            out.push('\n');
+                        }
+                        out.push_str(&decode_pdf_text_bytes(&raw));
+                    }
+                    i += 1;
+                }
+                _ => i += 1,
+            }
+        }
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+    }
+
+    out
+}
+
+fn inflate_pdf_stream(data: &[u8]) -> Option<Vec<u8>> {
+    let mut zlib_out = Vec::new();
+    let mut zlib = flate2::read::ZlibDecoder::new(data).take(MAX_PDF_DECOMPRESSED_STREAM_BYTES);
+    if zlib.read_to_end(&mut zlib_out).is_ok() && !zlib_out.is_empty() {
+        return Some(zlib_out);
+    }
+    let mut raw_out = Vec::new();
+    let mut raw = flate2::read::DeflateDecoder::new(data).take(MAX_PDF_DECOMPRESSED_STREAM_BYTES);
+    if raw.read_to_end(&mut raw_out).is_ok() && !raw_out.is_empty() {
+        return Some(raw_out);
+    }
+    None
+}
+
+pub(crate) fn extract_pdf_text_pure_rust(bytes: &[u8]) -> Result<String, String> {
+    if !bytes.starts_with(b"%PDF") {
+        return Err("File is not a valid PDF document.".to_string());
+    }
+
+    let mut extracted = String::new();
+    let mut cursor = 0usize;
+
+    while let Some(stream_kw) = find_subslice(bytes, b"stream", cursor) {
+        let dict_window_start = stream_kw.saturating_sub(512);
+        let dict_slice = &bytes[dict_window_start..stream_kw];
+        let dict_text = String::from_utf8_lossy(dict_slice);
+
+        // Must be followed by CRLF or LF (PDF spec)
+        let data_start = if stream_kw + 8 <= bytes.len()
+            && bytes[stream_kw + 6] == b'\r'
+            && bytes[stream_kw + 7] == b'\n'
+        {
+            stream_kw + 8
+        } else if stream_kw + 7 <= bytes.len() && bytes[stream_kw + 6] == b'\n' {
+            stream_kw + 7
+        } else {
+            cursor = stream_kw + 6;
+            continue;
+        };
+
+        let Some(end_kw) = find_subslice(bytes, b"endstream", data_start) else {
+            break;
+        };
+        let mut data_end = end_kw;
+        while data_end > data_start && matches!(bytes[data_end - 1], b'\r' | b'\n') {
+            data_end -= 1;
+        }
+        cursor = end_kw + 9;
+
+        if dict_text.contains("/Subtype /Image") || dict_text.contains("/Subtype/Image") {
+            continue;
+        }
+        let raw_stream = &bytes[data_start..data_end];
+        let decoded = if dict_text.contains("/FlateDecode") {
+            inflate_pdf_stream(raw_stream)
+        } else if !dict_text.contains("/Filter") {
+            Some(raw_stream.to_vec())
+        } else {
+            None
+        };
+
+        if let Some(content) = decoded {
+            let chunk = extract_text_from_pdf_stream(&content);
+            if !chunk.trim().is_empty() {
+                if !extracted.is_empty() && !extracted.ends_with('\n') {
+                    extracted.push('\n');
+                }
+                extracted.push_str(&chunk);
+            }
+        }
+    }
+
+    let cleaned_lines: Vec<String> = extracted
+        .lines()
+        .map(normalize_inline_ws)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let result = cleaned_lines.join("\n\n");
+    let has_alnum = result.chars().any(char::is_alphanumeric);
+    if !has_alnum {
+        return Err(
+            "PDF contains no extractable text (it may be a scanned image PDF or use unsupported font encoding). Install 'pdftotext' (Poppler), run OCR, or convert to EPUB/TXT."
+                .to_string(),
+        );
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -1293,5 +1610,30 @@ mod tests {
         assert_eq!(parsed.chapters.len(), 1);
         assert_eq!(parsed.chapters[0].title, "First Chapter");
         assert_eq!(parsed.chapters[0].paragraphs[0], "Body text with \"quotes\".");
+    }
+
+    #[test]
+    fn extracts_pdf_text_pure_rust_from_plain_and_flate_streams() {
+        use flate2::{write::ZlibEncoder, Compression};
+
+        let plain_content = b"BT (Chapter 1) Tj 0 -16 Td [(Hello) -250 (world!)] TJ ET";
+        let flate_content = b"BT <FEFF014100F30064017A> Tj ( (ok)) Tj ET";
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(flate_content).unwrap();
+        let compressed = enc.finish().unwrap();
+
+        let mut pdf = Vec::new();
+        pdf.extend_from_slice(b"%PDF-1.4\n");
+        pdf.extend_from_slice(b"1 0 obj\n<< /Length 50 >>\nstream\n");
+        pdf.extend_from_slice(plain_content);
+        pdf.extend_from_slice(b"\nendstream\nendobj\n");
+        pdf.extend_from_slice(b"2 0 obj\n<< /Filter /FlateDecode /Length 40 >>\nstream\n");
+        pdf.extend_from_slice(&compressed);
+        pdf.extend_from_slice(b"\nendstream\nendobj\n%%EOF");
+
+        let text = extract_pdf_text_pure_rust(&pdf).unwrap();
+        assert!(text.contains("Chapter 1"), "Got: {text}");
+        assert!(text.contains("Hello world!"), "Got: {text}");
+        assert!(text.contains("Łódź (ok)"), "Got: {text}");
     }
 }

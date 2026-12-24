@@ -253,6 +253,22 @@ pub struct AudiobookGenerationPhaseEvent {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AudiobookSfxCue {
+    pub path: String,
+    #[serde(default)]
+    pub segment_id: Option<String>,
+    #[serde(default)]
+    pub start_ms: Option<u64>,
+    #[serde(default = "default_sfx_volume")]
+    pub volume: f32,
+}
+
+fn default_sfx_volume() -> f32 {
+    0.6
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AudiobookExportRequest {
     pub project: AudiobookProject,
     pub output_path: String,
@@ -277,6 +293,8 @@ pub struct AudiobookExportRequest {
     pub music_volume: f32,
     #[serde(default = "default_music_duck_pct")]
     pub music_duck_pct: f32,
+    #[serde(default)]
+    pub sfx_cues: Vec<AudiobookSfxCue>,
 }
 
 fn default_music_volume() -> f32 {

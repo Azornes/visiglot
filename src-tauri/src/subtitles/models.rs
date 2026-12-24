@@ -542,6 +542,8 @@ pub struct DubbingProjectDocument {
     pub voice_profiles: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_take_history: Option<HashMap<String, Vec<AudioTakeEntry>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recast_snapshots: Option<Vec<Value>>,
 }
 
 #[derive(Debug, Clone, Serialize)]

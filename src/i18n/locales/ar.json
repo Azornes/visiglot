@@ -1152,7 +1152,12 @@
       "taskOptimize": "تحسين TTS",
       "copyPacket": "نسخ حزمة JSON",
       "applyJson": "تطبيق تحديثات JSON",
-      "dispatchApplied": "تم تطبيق {{count}} تحديث على الترجمة."
+      "dispatchApplied": "تم تطبيق {{count}} تحديث على الترجمة.",
+      "synthesizeBlock": "توليد الصوت",
+      "splitNow": "تقسيم السطر",
+      "diarizeApplyLabel": "تطبيق وسوم المتحدثين من MOSS (\"[SPEAKER_00] نص\" في كل سطر):",
+      "diarizeApplied": "تم تعيين وسوم المتحدثين لـ {{count}} سطر.",
+      "applyDiarization": "تطبيق وسوم المتحدثين"
     }
   },
   "chat": {
@@ -4295,6 +4300,7 @@
       "qwenAsrDesc": "التعرف على الكلام متعدد اللغات عبر audio.cpp أو Python",
       "crisperWhisperLabel": "CrisperWhisper (نسخ حرفي + محاذاة)",
       "crisperWhisperDesc": "نسخ حرفي وتوقيت على مستوى الكلمة عبر audio.cpp أو Python",
+      "mossDiarizeDesc": "نسخ متعدد المتحدثين مع وسوم تمييز المتحدثين عبر audio.cpp GGUF",
       "drama3AudiocppLabel": "Fish Audio Drama 3 (audio.cpp GGUF)",
       "drama3AudiocppDesc": "تركيب صوتي واستنساخ محلي بنموذج MoE GGUF عبر audio.cpp",
       "fishSpeechLabel": "Fish Speech S2 Pro (استنساخ محلي)",

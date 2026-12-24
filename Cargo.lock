@@ -8454,6 +8454,7 @@ dependencies = [
  "earshot",
  "encoding_rs",
  "ferrous-opencc",
+ "flate2",
  "futures-util",
  "handy-keys",
  "handy-recorder",

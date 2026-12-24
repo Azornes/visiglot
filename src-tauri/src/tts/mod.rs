@@ -479,7 +479,13 @@ impl TtsManager {
             );
         }
 
-        if backend_name != "audiocpp"
+        let extra_audiocpp_id = if backend_name == "audiocpp" {
+            crate::audiocpp::process::resolve_audiocpp_extra_tts_id(&model_ref)
+        } else {
+            None
+        };
+
+        if (backend_name != "audiocpp" || extra_audiocpp_id.is_some())
             && !crate::audiocpp::process::has_local_tts_model_in_dirs_with_hf(
                 backend_name,
                 &model_ref,
@@ -509,7 +515,9 @@ impl TtsManager {
             log::debug!("audio.cpp VoxCPM 2 ignores Python denoise toggle and synthesizes natively.");
         }
 
-        let model_id = if backend_name == "audiocpp" {
+        let model_id = if let Some(extra_id) = extra_audiocpp_id {
+            extra_id.to_string()
+        } else if backend_name == "audiocpp" {
             "drama-3".to_string()
         } else {
             backend_name.to_string()
