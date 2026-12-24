@@ -114,6 +114,8 @@ pub enum AsrBackend {
     Qwen3Asr,
     #[serde(rename = "crisperwhisper")]
     CrisperWhisper,
+    #[serde(rename = "moss-transcribe-diarize")]
+    MossTranscribeDiarize,
     CohereTranscribe,
     Parakeet,
     Canary,
@@ -130,6 +132,7 @@ impl AsrBackend {
             Self::Whisper => "whisper",
             Self::Qwen3Asr => "qwen3-asr",
             Self::CrisperWhisper => "crisperwhisper",
+            Self::MossTranscribeDiarize => "moss-transcribe-diarize",
             Self::CohereTranscribe => "cohere-transcribe",
             Self::Parakeet => "parakeet",
             Self::Canary => "canary",
@@ -161,6 +164,7 @@ impl AsrBackend {
             Self::Whisper => "base",
             Self::Qwen3Asr => "Qwen/Qwen3-ASR-0.6B",
             Self::CrisperWhisper => "crisperwhisper",
+            Self::MossTranscribeDiarize => "OpenMOSS-Team/MOSS-Transcribe-Diarize",
             Self::CohereTranscribe => "cohere-transcribe-2.0",
             Self::Parakeet => "parakeet-ultra",
             Self::Canary => "canary-1b-v2",

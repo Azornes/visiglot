@@ -1398,13 +1398,30 @@ export function installTauriBrowserPolyfill(): void {
             args.text ||
               '# Rozdział 1\nTo jest przykładowy akapit audiobooka w podglądzie przeglądarki.\n\n# Rozdział 2\nDrugi rozdział pozwala przetestować nawigację i kolejkę syntezy.'
           );
-          const blocks = rawText.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+          const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
           const now = new Date().toISOString();
           const projectId = `book-${Date.now()}`;
           const chapters: Array<Record<string, unknown>> = [];
           let curTitle = 'Chapter 1';
           let curSegs: Array<Record<string, unknown>> = [];
-          const flush = () => {
+          let paraBuf: string[] = [];
+          const flushPara = () => {
+            if (paraBuf.length === 0) return;
+            const text = paraBuf.join(' ').replace(/\s+/g, ' ').trim();
+            paraBuf = [];
+            if (!text) return;
+            curSegs.push({
+              id: `seg-${chapters.length}-${curSegs.length}`,
+              index: curSegs.length,
+              text,
+              pauseAfterMs: Number(opts.defaultPauseMs ?? 350),
+              audioQualityIssues: [],
+              status: 'pending',
+              takes: [],
+            });
+          };
+          const flushChapter = () => {
+            flushPara();
             if (curSegs.length === 0) return;
             chapters.push({
               id: `ch-${chapters.length + 1}`,
@@ -1416,23 +1433,20 @@ export function installTauriBrowserPolyfill(): void {
             });
             curSegs = [];
           };
-          for (const b of blocks) {
-            if (/^#{1,3}\s+/.test(b)) {
-              flush();
-              curTitle = b.replace(/^#{1,3}\s+/, '').trim();
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) {
+              flushPara();
               continue;
             }
-            curSegs.push({
-              id: `seg-${chapters.length}-${curSegs.length}`,
-              index: curSegs.length,
-              text: b,
-              pauseAfterMs: Number(opts.defaultPauseMs ?? 350),
-              audioQualityIssues: [],
-              status: 'pending',
-              takes: [],
-            });
+            if (/^#{1,3}\s+/.test(trimmed)) {
+              flushChapter();
+              curTitle = trimmed.replace(/^#{1,3}\s+/, '').trim() || `Chapter ${chapters.length + 1}`;
+              continue;
+            }
+            paraBuf.push(trimmed);
           }
-          flush();
+          flushChapter();
           const project = {
             schemaVersion: 1,
             id: projectId,

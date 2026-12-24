@@ -501,6 +501,14 @@ pub fn has_local_asr_model_in_dirs_with_hf(
     match backend_id {
         "qwen3-asr" | "qwen3-forced-aligner" => true,
         "crisperwhisper" => resolve_crisperwhisper_path_with_hf(search_dirs, hf_hub_root).is_some(),
+        "moss-transcribe-diarize" => resolve_qwen_model_path_with_hf(
+            "MOSS-Transcribe-Diarize",
+            "MOSS-Transcribe-Diarize-GGUF",
+            "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+            search_dirs,
+            hf_hub_root,
+        )
+        .is_some(),
         _ => false,
     }
 }
@@ -574,6 +582,13 @@ pub fn inspect_audiocpp_asr_models_in_dirs_with_hf(
         hf_hub_root,
     );
     let crisper_path = resolve_crisperwhisper_path_with_hf(search_dirs, hf_hub_root);
+    let moss_path = resolve_qwen_model_path_with_hf(
+        "MOSS-Transcribe-Diarize",
+        "MOSS-Transcribe-Diarize-GGUF",
+        "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        search_dirs,
+        hf_hub_root,
+    );
     let align_path = resolve_qwen_model_path_with_hf(
         "Qwen3-ForcedAligner-0.6B",
         "Qwen3-ForcedAligner-0.6B-GGUF",
@@ -614,6 +629,14 @@ pub fn inspect_audiocpp_asr_models_in_dirs_with_hf(
             resolved_path: crisper_path
                 .map(|p| format_config_path(&p))
                 .unwrap_or_else(|| "models/CrisperWhisper or CrisperWhisper-GGUF".to_string()),
+        },
+        AudioCppAsrEntry {
+            model_id: "moss-transcribe-diarize".to_string(),
+            display_name: "MOSS Transcribe-Diarize 0.9B (local)".to_string(),
+            local_ready: moss_path.is_some(),
+            resolved_path: moss_path
+                .map(|p| format_config_path(&p))
+                .unwrap_or_else(|| "models/MOSS-Transcribe-Diarize-GGUF".to_string()),
         },
     ]
 }
@@ -849,6 +872,22 @@ pub fn build_server_config_for_search_dirs_with_hf(
             "id": "crisperwhisper",
             "family": "crisperwhisper",
             "path": format_config_path(&crisper_path),
+            "task": "asr",
+            "mode": "offline"
+        }));
+    }
+
+    if let Some(moss_path) = resolve_qwen_model_path_with_hf(
+        "MOSS-Transcribe-Diarize",
+        "MOSS-Transcribe-Diarize-GGUF",
+        "OpenMOSS-Team/MOSS-Transcribe-Diarize",
+        search_dirs,
+        hf_hub_root,
+    ) {
+        model_entries.push(json!({
+            "id": "moss-transcribe-diarize",
+            "family": "moss_transcribe_diarize",
+            "path": format_config_path(&moss_path),
             "task": "asr",
             "mode": "offline"
         }));

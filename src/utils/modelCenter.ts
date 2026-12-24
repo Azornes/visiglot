@@ -277,6 +277,7 @@ const BACKEND_DISPLAY_ORDER = [
   'gigaam',
   'granite-speech',
   'crisperwhisper',
+  'moss-transcribe-diarize',
   'qwen3-forced-aligner',
   'dots-tts',
   'fish-speech',
