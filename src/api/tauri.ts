@@ -54,6 +54,16 @@ import type {
   DubbingProjectDocument,
   DubbingProjectAssetReport,
   DubbingPackageImport,
+  AudiobookCacheCleanupResult,
+  AudiobookExportProgressEvent,
+  AudiobookExportRequest,
+  AudiobookExportResult,
+  AudiobookGenerateSegmentRequest,
+  AudiobookGenerationPhaseEvent,
+  AudiobookImportOptions,
+  AudiobookProject,
+  AudiobookProjectSummary,
+  AudiobookSegment,
 } from '../types';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
@@ -880,6 +890,97 @@ export const api = {
     callback: (event: DubExportProgressEvent) => void
   ): Promise<UnlistenFn> {
     return await listen<DubExportProgressEvent>('dub-export-progress', (event) => {
+      callback(event.payload);
+    });
+  },
+
+  // Audiobooks Studio Commands
+  async listAudiobookProjects(): Promise<AudiobookProjectSummary[]> {
+    return await invoke<AudiobookProjectSummary[]>('list_audiobook_projects');
+  },
+
+  async loadAudiobookProject(projectId: string): Promise<AudiobookProject> {
+    return await invoke<AudiobookProject>('load_audiobook_project', { projectId });
+  },
+
+  async saveAudiobookProject(project: AudiobookProject): Promise<AudiobookProjectSummary> {
+    return await invoke<AudiobookProjectSummary>('save_audiobook_project', { project });
+  },
+
+  async deleteAudiobookProject(projectId: string, deleteAudioCache = true): Promise<void> {
+    return await invoke<void>('delete_audiobook_project', { projectId, deleteAudioCache });
+  },
+
+  async importAudiobookSource(
+    path: string,
+    options?: AudiobookImportOptions
+  ): Promise<AudiobookProject> {
+    return await invoke<AudiobookProject>('import_audiobook_source', {
+      path,
+      options: options ?? null,
+    });
+  },
+
+  async parseAudiobookText(
+    text: string,
+    options?: AudiobookImportOptions
+  ): Promise<AudiobookProject> {
+    return await invoke<AudiobookProject>('parse_audiobook_text', {
+      text,
+      options: options ?? null,
+    });
+  },
+
+  async saveAudiobookProjectFile(path: string, project: AudiobookProject): Promise<void> {
+    return await invoke<void>('save_audiobook_project_file', { path, project });
+  },
+
+  async loadAudiobookProjectFile(path: string): Promise<AudiobookProject> {
+    return await invoke<AudiobookProject>('load_audiobook_project_file', { path });
+  },
+
+  async importAudiobookCover(projectId: string, sourcePath: string): Promise<string> {
+    return await invoke<string>('import_audiobook_cover', { projectId, sourcePath });
+  },
+
+  async readAudiobookCoverDataUrl(path: string): Promise<string> {
+    return await invoke<string>('read_audiobook_cover_data_url', { path });
+  },
+
+  async generateAudiobookSegmentAudio(
+    request: AudiobookGenerateSegmentRequest
+  ): Promise<AudiobookSegment> {
+    return await invoke<AudiobookSegment>('generate_audiobook_segment_audio', { request });
+  },
+
+  async reanalyzeAudiobookSegmentAudio(segment: AudiobookSegment): Promise<AudiobookSegment> {
+    return await invoke<AudiobookSegment>('reanalyze_audiobook_segment_audio', { segment });
+  },
+
+  async exportAudiobook(request: AudiobookExportRequest): Promise<AudiobookExportResult> {
+    return await invoke<AudiobookExportResult>('export_audiobook', { request });
+  },
+
+  async cancelAudiobookExport(): Promise<void> {
+    return await invoke<void>('cancel_audiobook_export');
+  },
+
+  async cleanupAudiobookCache(project: AudiobookProject): Promise<AudiobookCacheCleanupResult> {
+    return await invoke<AudiobookCacheCleanupResult>('cleanup_audiobook_cache', { project });
+  },
+
+  async onAudiobookGenerationPhase(
+    callback: (event: AudiobookGenerationPhaseEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<AudiobookGenerationPhaseEvent>('audiobook-generation-phase', (event) => {
+      callback(event.payload);
+    });
+  },
+
+  async onAudiobookExportProgress(
+    callback: (event: AudiobookExportProgressEvent) => void
+  ): Promise<UnlistenFn> {
+    return await listen<AudiobookExportProgressEvent>('audiobook-export-progress', (event) => {
       callback(event.payload);
     });
   },

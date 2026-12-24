@@ -1,6 +1,6 @@
 import { MAX_HISTORY_ENTRIES } from '../shared-ui/utils/tabHistory.ts';
 
-export type AppTab = 'ocr' | 'subtitles' | 'chat' | 'benchmarks' | 'history' | 'settings';
+export type AppTab = 'ocr' | 'subtitles' | 'audiobooks' | 'chat' | 'benchmarks' | 'history' | 'settings';
 
 export type SettingsTabId =
   | 'general'
@@ -34,7 +34,7 @@ export type NavTarget = AppTab | NavLocation;
 
 export const MAX_TAB_HISTORY = MAX_HISTORY_ENTRIES;
 
-export const VALID_APP_TABS: AppTab[] = ['ocr', 'subtitles', 'chat', 'benchmarks', 'history', 'settings'];
+export const VALID_APP_TABS: AppTab[] = ['ocr', 'subtitles', 'audiobooks', 'chat', 'benchmarks', 'history', 'settings'];
 
 export const VALID_SETTINGS_TABS: SettingsTabId[] = [
   'general',

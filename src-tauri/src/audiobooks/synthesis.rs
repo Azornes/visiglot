@@ -1,0 +1,506 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::Utc;
+use sha2::{Digest, Sha256};
+use tauri::Emitter;
+use uuid::Uuid;
+
+use crate::audio::{
+    analysis::analyze_audio_quality, convert_pcm_at_sample_rate, probe_duration,
+    trim_leading_trailing_silence, PcmFormat,
+};
+use crate::audiocpp::AudioCppState;
+use crate::config::SettingsManager;
+use crate::runtime_models::TtsSynthesisOptions;
+use crate::tts::dubbing::{clean_voice_slug, decode_tts_audio_result, reusable_cached_audio, AudioData};
+use crate::tts::prompt::{
+    build_tts_prompt, format_audiocpp_prompt, prepare_speech_text_for_language,
+};
+use crate::tts::{resolve_gemini_tts_config, synthesize_gemini_tts_audio, TtsManager};
+
+use super::models::{
+    AudiobookAudioTake, AudiobookGenerateSegmentRequest, AudiobookGenerationPhaseEvent,
+    AudiobookSegment,
+};
+use super::persistence::audiobooks_audio_dir;
+
+const MAX_TAKES_PER_SEGMENT: usize = 10;
+
+struct PhaseNotice<'a> {
+    phase: &'a str,
+    model: &'a str,
+    voice: Option<&'a str>,
+    backend: &'a str,
+    message: &'a str,
+    progress: Option<f32>,
+}
+
+fn emit_phase(
+    app: &tauri::AppHandle,
+    req: &AudiobookGenerateSegmentRequest,
+    notice: PhaseNotice<'_>,
+) {
+    let _ = app.emit(
+        "audiobook-generation-phase",
+        AudiobookGenerationPhaseEvent {
+            project_id: req.project_id.clone(),
+            chapter_id: req.chapter_id.clone(),
+            segment_id: req.segment.id.clone(),
+            phase: notice.phase.to_string(),
+            model: notice.model.to_string(),
+            voice: notice.voice.map(ToOwned::to_owned),
+            backend: notice.backend.to_string(),
+            message: notice.message.to_string(),
+            progress: notice.progress,
+        },
+    );
+}
+
+fn cache_key(
+    prompt: &str,
+    voice: &str,
+    model: &str,
+    backend: &str,
+    segment: &AudiobookSegment,
+    options: Option<&crate::subtitles::models::DubbingTtsOptions>,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(prompt.as_bytes());
+    hasher.update(b"\x1f");
+    hasher.update(voice.as_bytes());
+    hasher.update(b"\x1f");
+    hasher.update(model.as_bytes());
+    hasher.update(b"\x1f");
+    hasher.update(backend.as_bytes());
+    hasher.update(b"\x1f");
+    hasher.update(
+        segment
+            .reference_audio_path
+            .as_deref()
+            .unwrap_or_default()
+            .as_bytes(),
+    );
+    hasher.update(b"\x1f");
+    hasher.update(
+        segment
+            .reference_text
+            .as_deref()
+            .unwrap_or_default()
+            .as_bytes(),
+    );
+    hasher.update(b"\x1f");
+    hasher.update(segment.style_prompt.as_deref().unwrap_or_default().as_bytes());
+    if let Some(opts) = options
+        && let Ok(json) = serde_json::to_vec(opts)
+    {
+        hasher.update(&json);
+    }
+    hasher
+        .finalize()
+        .iter()
+        .take(12)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+pub(crate) fn annotate_segment_audio(segment: &mut AudiobookSegment, path: &Path) {
+    match analyze_audio_quality(path) {
+        Ok(metrics) => {
+            segment.audio_duration = Some(metrics.duration);
+            segment.audio_peak_db = metrics.peak_db;
+            segment.audio_mean_db = metrics.mean_db;
+            segment.audio_silence_ratio = metrics.silence_ratio;
+            segment.audio_lufs = metrics.integrated_lufs;
+            segment.audio_true_peak_db = metrics.true_peak_db;
+            segment.audio_quality = Some(metrics.quality);
+            segment.audio_quality_issues = metrics.issues;
+        }
+        Err(err) => {
+            log::warn!(
+                "[Audiobooks][analyze:fallback] path={} error={err}",
+                path.display()
+            );
+            segment.audio_duration = probe_duration(path).ok();
+            segment.audio_peak_db = None;
+            segment.audio_mean_db = None;
+            segment.audio_silence_ratio = None;
+            segment.audio_lufs = None;
+            segment.audio_true_peak_db = None;
+            segment.audio_quality = Some("warning".to_string());
+            segment.audio_quality_issues = vec!["Audio analysis unavailable".to_string()];
+        }
+    }
+}
+
+fn push_take(
+    segment: &mut AudiobookSegment,
+    audio_file: &Path,
+    voice: &str,
+    backend: &str,
+    model: &str,
+) {
+    let path_str = audio_file.to_string_lossy().to_string();
+    segment.takes.retain(|t| t.audio_file != path_str);
+    segment.takes.insert(
+        0,
+        AudiobookAudioTake {
+            id: format!("take-{}", Uuid::new_v4().simple()),
+            audio_file: path_str,
+            audio_duration: segment.audio_duration,
+            voice_name: Some(voice.to_string()),
+            backend: Some(backend.to_string()),
+            model: Some(model.to_string()),
+            created_at: Utc::now().to_rfc3339(),
+        },
+    );
+    segment.takes.truncate(MAX_TAKES_PER_SEGMENT);
+}
+
+pub(crate) async fn generate_segment_audio(
+    app: &tauri::AppHandle,
+    settings_manager: &Arc<SettingsManager>,
+    audiocpp_backend: &AudioCppState,
+    request: AudiobookGenerateSegmentRequest,
+) -> Result<AudiobookSegment, String> {
+    let app_settings = settings_manager.get();
+    let tts_cfg = &app_settings.tts;
+    let opts = request.tts_options.clone().unwrap_or_default();
+
+    let raw_backend = request
+        .backend
+        .as_deref()
+        .or(opts.backend.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(tts_cfg.active_provider.as_str());
+    let backend = TtsManager::canonical_tts_provider(raw_backend);
+
+    if backend == "web_speech" {
+        return Err(
+            "Web Speech API does not produce exportable audio files. Select a file-producing TTS engine."
+                .to_string(),
+        );
+    }
+
+    let voice = request
+        .voice
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| request.segment.voice_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| {
+            if tts_cfg.voice.trim().is_empty() {
+                "Kore"
+            } else {
+                tts_cfg.voice.as_str()
+            }
+        })
+        .to_string();
+
+    let model = request
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| match backend.as_str() {
+            "gemini-tts" => {
+                if tts_cfg.gemini_model.trim().is_empty() {
+                    "gemini-2.5-flash-preview-tts"
+                } else {
+                    tts_cfg.gemini_model.as_str()
+                }
+            }
+            "audiocpp" => {
+                if tts_cfg.model.trim().is_empty() {
+                    "drama-3"
+                } else {
+                    tts_cfg.model.as_str()
+                }
+            }
+            other => other,
+        })
+        .to_string();
+
+    let target_language = request
+        .language
+        .as_deref()
+        .or(opts.target_language.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            let lang = app_settings.translation.target_language.trim();
+            (!lang.is_empty()).then(|| lang.to_string())
+        });
+
+    let mut segment = request.segment.clone();
+    let effective_raw_text = segment
+        .spoken_text_override
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(segment.text.as_str());
+
+    let speech_text = prepare_speech_text_for_language(
+        effective_raw_text,
+        request.clean_text_for_speech,
+        request.normalize_polish_text,
+        target_language.as_deref(),
+    );
+    if speech_text.trim().is_empty() {
+        return Err("Segment text is empty after speech cleanup".to_string());
+    }
+
+    let effective_style_prompt = segment
+        .style_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| opts.style_prompt.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            request
+                .speaker_settings
+                .as_ref()
+                .and_then(|s| s.director_note.as_deref().or(s.style.as_deref()))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .map(ToOwned::to_owned);
+
+    let effective_ref_audio = segment
+        .reference_audio_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| opts.reference_audio_path.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .map(ToOwned::to_owned);
+
+    let effective_ref_text = segment
+        .reference_text
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| opts.prompt_text.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .map(ToOwned::to_owned);
+
+    let prompt = if backend == "gemini-tts" {
+        build_tts_prompt(&speech_text, request.speaker_settings.as_ref())
+    } else if backend == "audiocpp" {
+        if let Some(ref style) = effective_style_prompt {
+            format_audiocpp_prompt(&speech_text, style)
+        } else {
+            speech_text.clone()
+        }
+    } else {
+        speech_text.clone()
+    };
+
+    emit_phase(
+        app,
+        &request,
+        PhaseNotice {
+            phase: "starting",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            message: "Preparing synthesis...",
+            progress: Some(0.1),
+        },
+    );
+
+    let out_dir = audiobooks_audio_dir(settings_manager, &request.project_id)?;
+    let key = cache_key(&prompt, &voice, &model, &backend, &segment, Some(&opts));
+    let output_path = out_dir.join(format!("seg_{key}_{}.mp3", clean_voice_slug(&voice)));
+
+    if reusable_cached_audio(&output_path, request.force_regenerate) {
+        segment.voice_name = Some(voice.clone());
+        segment.audio_file = Some(output_path.to_string_lossy().to_string());
+        segment.generation_fingerprint = Some(key);
+        annotate_segment_audio(&mut segment, &output_path);
+        push_take(&mut segment, &output_path, &voice, &backend, &model);
+        segment.status = "completed".to_string();
+        segment.error = None;
+        emit_phase(
+            app,
+            &request,
+            PhaseNotice {
+                phase: "completed",
+                model: &model,
+                voice: Some(&voice),
+                backend: &backend,
+                message: "Loaded cached audio",
+                progress: Some(1.0),
+            },
+        );
+        return Ok(segment);
+    }
+
+    emit_phase(
+        app,
+        &request,
+        PhaseNotice {
+            phase: "synthesizing",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            message: "Synthesizing audio...",
+            progress: Some(0.4),
+        },
+    );
+
+    let synthesis_opts = TtsSynthesisOptions {
+        language: target_language.clone(),
+        reference_audio_path: effective_ref_audio,
+        prompt_audio_path: segment
+            .reference_audio_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned),
+        prompt_text: effective_ref_text,
+        style_prompt: effective_style_prompt,
+        seed: opts.seed.and_then(|s| u64::try_from(s).ok()),
+        temperature: opts.temperature,
+        top_p: opts.top_p,
+        top_k: opts.top_k.and_then(|k| u32::try_from(k).ok()),
+        num_steps: opts.num_steps,
+        guidance_scale: opts.guidance_scale,
+        speaker_scale: opts.speaker_scale,
+        cfg_value: opts.cfg_value,
+        inference_timesteps: opts.inference_timesteps,
+        use_gpu: opts.use_gpu,
+        gpu_device: opts.gpu_device,
+        cpu_expert_layers: opts.cpu_expert_layers,
+        audiocpp_backend: opts.audiocpp_backend.clone(),
+        max_new_tokens: opts.max_new_tokens,
+        chunk_length: opts.chunk_length,
+        repetition_penalty: opts.repetition_penalty,
+        denoise: opts.denoise,
+        retry_badcase: opts.retry_badcase,
+        normalize_text: opts.normalize_text,
+        ode_method: opts.ode_method.clone(),
+        template_name: opts.template_name.clone(),
+        reference_id: opts.reference_id.clone(),
+        latency: opts.latency.clone(),
+        use_memory_cache: opts.use_memory_cache,
+        use_local: opts.use_local,
+        prefer_audiocpp: opts.prefer_audiocpp,
+        torch_compile: opts.torch_compile,
+        language_code: opts.language_code.clone(),
+        extra_references: opts.extra_references.clone(),
+    };
+
+    let tts_manager =
+        TtsManager::new(settings_manager.clone()).with_runtime_states(Some(audiocpp_backend.clone()));
+
+    let result = if backend == "gemini-tts"
+        && request
+            .api_key
+            .as_deref()
+            .is_some_and(|k| !k.trim().is_empty())
+    {
+        let gem = resolve_gemini_tts_config(
+            &app_settings,
+            request.api_url.as_deref(),
+            request.api_key.as_deref(),
+            Some(&model),
+            Some(&voice),
+            false,
+        );
+        synthesize_gemini_tts_audio(
+            &gem.api_url,
+            &gem.api_key,
+            &gem.model,
+            &voice,
+            &prompt,
+            opts.language_code.as_deref(),
+            opts.temperature,
+        )
+        .await
+        .map(|(bytes, sample_rate)| AudioData { bytes, sample_rate })
+    } else {
+        let lang_str = target_language.as_deref().unwrap_or("en");
+        match tts_manager
+            .synthesize_with_options(
+                &prompt,
+                lang_str,
+                Some(&backend),
+                Some(&voice),
+                None,
+                Some(synthesis_opts),
+            )
+            .await
+        {
+            Ok(res) => decode_tts_audio_result(res),
+            Err(err) => Err(err),
+        }
+    };
+
+    let audio = match result {
+        Ok(data) => data,
+        Err(err) => {
+            emit_phase(
+                app,
+                &request,
+                PhaseNotice {
+                    phase: "failed",
+                    model: &model,
+                    voice: Some(&voice),
+                    backend: &backend,
+                    message: &format!("Generation failed: {err}"),
+                    progress: None,
+                },
+            );
+            return Err(err);
+        }
+    };
+
+    emit_phase(
+        app,
+        &request,
+        PhaseNotice {
+            phase: "postprocessing",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            message: "Encoding and analyzing audio...",
+            progress: Some(0.8),
+        },
+    );
+
+    convert_pcm_at_sample_rate(audio.bytes, audio.sample_rate, &output_path, PcmFormat::Mp3)
+        .map_err(|e| e.to_string())?;
+
+    if request.trim_audio_silence
+        && let Err(err) = trim_leading_trailing_silence(&output_path)
+    {
+        log::warn!(
+            "[Audiobooks][trim:skipped] seg={} error={err}",
+            segment.id
+        );
+    }
+
+    segment.voice_name = Some(voice.clone());
+    segment.audio_file = Some(output_path.to_string_lossy().to_string());
+    segment.generation_fingerprint = Some(key);
+    annotate_segment_audio(&mut segment, &output_path);
+    push_take(&mut segment, &output_path, &voice, &backend, &model);
+    segment.status = "completed".to_string();
+    segment.error = None;
+
+    emit_phase(
+        app,
+        &request,
+        PhaseNotice {
+            phase: "completed",
+            model: &model,
+            voice: Some(&voice),
+            backend: &backend,
+            message: "Generation finished",
+            progress: Some(1.0),
+        },
+    );
+
+    Ok(segment)
+}

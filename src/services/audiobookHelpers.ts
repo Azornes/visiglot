@@ -1,0 +1,533 @@
+import type {
+  AppSettings,
+  AudiobookChapter,
+  AudiobookProject,
+  AudiobookSegment,
+  DubbingTtsOptions,
+  TtsSpeakerSettings,
+  VoiceProfile,
+} from '../types/index.ts';
+
+export type AudiobookSegmentFilter = 'all' | 'missing' | 'completed' | 'failed' | 'warning';
+
+export interface AudiobookStats {
+  chapterCount: number;
+  includedChapterCount: number;
+  segmentCount: number;
+  includedSegmentCount: number;
+  completedCount: number;
+  failedCount: number;
+  warningCount: number;
+  missingCount: number;
+  totalChars: number;
+  completedDurationSec: number;
+  estimatedTotalDurationSec: number;
+  completionPct: number;
+}
+
+export interface AudiobookQueueTarget {
+  chapterId: string;
+  segmentId: string;
+}
+
+export interface ResolvedAudiobookVoice {
+  backend: string;
+  model: string;
+  voice: string;
+  referenceAudioPath?: string | null;
+  referenceText?: string | null;
+  stylePrompt?: string | null;
+  accent?: string | null;
+  profileName?: string | null;
+}
+
+export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav'] as const;
+export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx'] as const;
+export const AUDIOBOOK_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
+
+const AVG_CHARS_PER_SECOND = 14.5;
+
+export function estimateSpeechDurationSeconds(text: string): number {
+  const len = text.trim().length;
+  if (len === 0) return 0;
+  return len / AVG_CHARS_PER_SECOND;
+}
+
+export function formatAudiobookDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0:00';
+  const totalSec = Math.round(seconds);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const ss = String(s).padStart(2, '0');
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${ss}`;
+  }
+  return `${m}:${ss}`;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function isSegmentReady(segment: Pick<AudiobookSegment, 'status' | 'audioFile'>): boolean {
+  return segment.status === 'completed' && Boolean(segment.audioFile?.trim());
+}
+
+export function computeAudiobookStats(project: AudiobookProject | null): AudiobookStats {
+  if (!project) {
+    return {
+      chapterCount: 0,
+      includedChapterCount: 0,
+      segmentCount: 0,
+      includedSegmentCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+      warningCount: 0,
+      missingCount: 0,
+      totalChars: 0,
+      completedDurationSec: 0,
+      estimatedTotalDurationSec: 0,
+      completionPct: 0,
+    };
+  }
+
+  let includedChapterCount = 0;
+  let segmentCount = 0;
+  let includedSegmentCount = 0;
+  let completedCount = 0;
+  let failedCount = 0;
+  let warningCount = 0;
+  let missingCount = 0;
+  let totalChars = 0;
+  let completedDurationSec = 0;
+  let estimatedTotalDurationSec = 0;
+
+  for (const ch of project.chapters) {
+    if (ch.included) includedChapterCount += 1;
+    let chapterHasContent = false;
+    for (const seg of ch.segments) {
+      segmentCount += 1;
+      const effectiveText = (seg.spokenTextOverride?.trim() || seg.text).trim();
+      const chars = effectiveText.length;
+      if (ch.included) {
+        includedSegmentCount += 1;
+        chapterHasContent = true;
+        totalChars += chars;
+        const dur =
+          isSegmentReady(seg) && typeof seg.audioDuration === 'number' && seg.audioDuration > 0
+            ? seg.audioDuration
+            : estimateSpeechDurationSeconds(effectiveText);
+        estimatedTotalDurationSec += dur + (seg.pauseAfterMs || 0) / 1000;
+      }
+
+      if (isSegmentReady(seg)) {
+        completedCount += 1;
+        if (ch.included) {
+          completedDurationSec += (seg.audioDuration || 0) + (seg.pauseAfterMs || 0) / 1000;
+        }
+        if (seg.audioQuality === 'warning' || seg.audioQuality === 'critical') {
+          warningCount += 1;
+        }
+      } else if (seg.status === 'failed' || Boolean(seg.error?.trim())) {
+        failedCount += 1;
+        missingCount += 1;
+      } else {
+        missingCount += 1;
+      }
+    }
+    if (ch.included && chapterHasContent) {
+      const chPauseSec = (ch.pauseAfterMs || 0) / 1000;
+      estimatedTotalDurationSec += chPauseSec;
+      if (ch.segments.some(isSegmentReady)) {
+        completedDurationSec += chPauseSec;
+      }
+    }
+  }
+
+  return {
+    chapterCount: project.chapters.length,
+    includedChapterCount,
+    segmentCount,
+    includedSegmentCount,
+    completedCount,
+    failedCount,
+    warningCount,
+    missingCount,
+    totalChars,
+    completedDurationSec,
+    estimatedTotalDurationSec,
+    completionPct: segmentCount > 0 ? Math.round((completedCount / segmentCount) * 100) : 0,
+  };
+}
+
+export function filterAudiobookSegments(
+  segments: readonly AudiobookSegment[],
+  filter: AudiobookSegmentFilter,
+  query: string
+): AudiobookSegment[] {
+  const q = query.trim().toLowerCase();
+  return segments.filter((seg) => {
+    const ready = isSegmentReady(seg);
+    if (filter === 'missing' && ready) return false;
+    if (filter === 'completed' && !ready) return false;
+    if (filter === 'failed' && seg.status !== 'failed' && !seg.error?.trim()) return false;
+    if (
+      filter === 'warning' &&
+      seg.audioQuality !== 'warning' &&
+      seg.audioQuality !== 'critical'
+    ) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      seg.text.toLowerCase().includes(q) ||
+      (seg.spokenTextOverride?.toLowerCase().includes(q) ?? false) ||
+      (seg.speaker?.toLowerCase().includes(q) ?? false)
+    );
+  });
+}
+
+export function reindexSegments(segments: AudiobookSegment[]): AudiobookSegment[] {
+  return segments.map((seg, index) => ({ ...seg, index }));
+}
+
+export function makeAudiobookId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function createEmptySegment(
+  pauseAfterMs: number,
+  text = '',
+  index = 0
+): AudiobookSegment {
+  return {
+    id: makeAudiobookId('seg'),
+    index,
+    text,
+    spokenTextOverride: null,
+    speaker: null,
+    voiceProfileId: null,
+    voiceName: null,
+    referenceAudioPath: null,
+    referenceText: null,
+    stylePrompt: null,
+    pauseAfterMs,
+    audioFile: null,
+    audioDuration: null,
+    audioQuality: null,
+    audioQualityIssues: [],
+    audioPeakDb: null,
+    audioMeanDb: null,
+    audioSilenceRatio: null,
+    audioLufs: null,
+    audioTruePeakDb: null,
+    status: 'pending',
+    error: null,
+    generationFingerprint: null,
+    takes: [],
+  };
+}
+
+export function splitSegmentAtPosition(
+  segments: readonly AudiobookSegment[],
+  segmentId: string,
+  splitIndex?: number
+): AudiobookSegment[] {
+  const idx = segments.findIndex((s) => s.id === segmentId);
+  if (idx < 0) return [...segments];
+  const target = segments[idx];
+  const raw = target.text;
+  if (raw.trim().length < 2) return [...segments];
+
+  let pos =
+    typeof splitIndex === 'number' && splitIndex > 0 && splitIndex < raw.length
+      ? splitIndex
+      : -1;
+
+  if (pos < 0) {
+    const mid = Math.floor(raw.length / 2);
+    const windowStart = Math.max(1, Math.floor(raw.length * 0.25));
+    const windowEnd = Math.min(raw.length - 1, Math.floor(raw.length * 0.75));
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = windowStart; i <= windowEnd; i++) {
+      if (/[.!?…]/.test(raw[i]) && (i + 1 >= raw.length || /\s/.test(raw[i + 1]))) {
+        const dist = Math.abs(i - mid);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = i + 1;
+        }
+      }
+    }
+    if (best < 0) {
+      for (let i = windowStart; i <= windowEnd; i++) {
+        if (/\s/.test(raw[i])) {
+          const dist = Math.abs(i - mid);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = i;
+          }
+        }
+      }
+    }
+    pos = best > 0 ? best : mid;
+  }
+
+  const firstText = raw.slice(0, pos).trim();
+  const secondText = raw.slice(pos).trim();
+  if (!firstText || !secondText) return [...segments];
+
+  const first: AudiobookSegment = {
+    ...target,
+    text: firstText,
+    spokenTextOverride: null,
+    audioFile: null,
+    audioDuration: null,
+    audioQuality: null,
+    audioQualityIssues: [],
+    audioLufs: null,
+    audioPeakDb: null,
+    audioMeanDb: null,
+    audioSilenceRatio: null,
+    audioTruePeakDb: null,
+    status: 'pending',
+    error: null,
+    generationFingerprint: null,
+  };
+  const second = createEmptySegment(target.pauseAfterMs, secondText, idx + 1);
+  second.speaker = target.speaker ?? null;
+  second.voiceProfileId = target.voiceProfileId ?? null;
+  second.voiceName = target.voiceName ?? null;
+  second.stylePrompt = target.stylePrompt ?? null;
+
+  const next = [...segments];
+  next.splice(idx, 1, first, second);
+  return reindexSegments(next);
+}
+
+export function mergeSegmentWithNext(
+  segments: readonly AudiobookSegment[],
+  segmentId: string
+): AudiobookSegment[] {
+  const idx = segments.findIndex((s) => s.id === segmentId);
+  if (idx < 0 || idx + 1 >= segments.length) return [...segments];
+  const current = segments[idx];
+  const following = segments[idx + 1];
+  const mergedText = `${current.text.trim()} ${following.text.trim()}`.trim();
+  const mergedSpoken =
+    current.spokenTextOverride?.trim() || following.spokenTextOverride?.trim()
+      ? `${(current.spokenTextOverride || current.text).trim()} ${(following.spokenTextOverride || following.text).trim()}`.trim()
+      : null;
+
+  const updated: AudiobookSegment = {
+    ...current,
+    text: mergedText,
+    spokenTextOverride: mergedSpoken,
+    pauseAfterMs: following.pauseAfterMs,
+    audioFile: null,
+    audioDuration: null,
+    audioQuality: null,
+    audioQualityIssues: [],
+    audioLufs: null,
+    audioPeakDb: null,
+    audioMeanDb: null,
+    audioSilenceRatio: null,
+    audioTruePeakDb: null,
+    status: 'pending',
+    error: null,
+    generationFingerprint: null,
+  };
+
+  const next = [...segments];
+  next.splice(idx, 2, updated);
+  return reindexSegments(next);
+}
+
+export function moveArrayItem<T>(items: readonly T[], fromIndex: number, toIndex: number): T[] {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= items.length ||
+    toIndex >= items.length ||
+    fromIndex === toIndex
+  ) {
+    return [...items];
+  }
+  const next = [...items];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+export function resolveAudiobookVoice(
+  project: AudiobookProject,
+  chapter: AudiobookChapter,
+  segment: AudiobookSegment,
+  settings: AppSettings
+): ResolvedAudiobookVoice {
+  const profiles: VoiceProfile[] = settings.tts.voice_profiles ?? [];
+  const profileId =
+    segment.voiceProfileId || chapter.voiceProfileId || project.defaultVoiceProfileId || null;
+  const profile = profileId ? profiles.find((p) => p.id === profileId) : undefined;
+
+  const backend = (profile?.provider || settings.tts.active_provider || 'audiocpp').trim();
+  const model = (
+    profile?.model ||
+    (backend.includes('gemini')
+      ? settings.tts.gemini_model || 'gemini-2.5-flash-preview-tts'
+      : settings.tts.model || backend)
+  ).trim();
+  const voice = (
+    segment.voiceName ||
+    profile?.voice_name ||
+    (backend.includes('gemini') ? settings.tts.gemini_voice : settings.tts.voice) ||
+    settings.tts.voice ||
+    'Kore'
+  ).trim();
+
+  return {
+    backend,
+    model,
+    voice,
+    referenceAudioPath:
+      segment.referenceAudioPath ||
+      profile?.reference_audio_path ||
+      settings.tts.reference_audio_path ||
+      null,
+    referenceText:
+      segment.referenceText || profile?.reference_text || settings.tts.reference_text || null,
+    stylePrompt:
+      segment.stylePrompt || profile?.style_prompt || settings.tts.style_prompt || null,
+    accent: profile?.accent || settings.tts.accent || null,
+    profileName: profile?.name || null,
+  };
+}
+
+export function buildAudiobookTtsOptions(
+  resolved: ResolvedAudiobookVoice,
+  settings: AppSettings,
+  language: string,
+  forceRegenerate: boolean
+): DubbingTtsOptions {
+  const tts = settings.tts;
+  const extraRefs = (tts.fish_extra_references ?? [])
+    .filter((r) => r.audio_path.trim().length > 0)
+    .map((r) => ({ audioPath: r.audio_path.trim(), promptText: r.prompt_text.trim() }));
+  return {
+    backend: resolved.backend,
+    targetLanguage: language,
+    useTranslatedText: false,
+    forceRegenerate,
+    seed: tts.seed ?? null,
+    temperature: tts.temperature ?? null,
+    topP: tts.top_p ?? null,
+    topK: tts.top_k ?? null,
+    numSteps: tts.dots_num_steps ?? null,
+    guidanceScale: tts.dots_guidance_scale ?? null,
+    speakerScale: tts.dots_speaker_scale ?? null,
+    cfgValue: tts.voxcpm_cfg_value ?? null,
+    inferenceTimesteps: tts.voxcpm_inference_timesteps ?? null,
+    referenceAudioPath: resolved.referenceAudioPath ?? null,
+    promptText: resolved.referenceText ?? null,
+    stylePrompt: resolved.stylePrompt ?? null,
+    useGpu: tts.use_gpu ?? true,
+    gpuDevice: tts.gpu_device ?? null,
+    cpuExpertLayers: tts.cpu_expert_layers ?? null,
+    audiocppBackend: tts.audiocpp_backend || null,
+    maxNewTokens: tts.fish_max_new_tokens ?? null,
+    chunkLength: tts.fish_chunk_length ?? null,
+    repetitionPenalty: tts.fish_repetition_penalty ?? null,
+    denoise: tts.voxcpm_denoise ?? false,
+    retryBadcase: tts.voxcpm_retry_badcase ?? true,
+    normalizeText: tts.dots_normalize_text ?? true,
+    odeMethod: tts.dots_ode_method || null,
+    templateName: tts.dots_template_name || null,
+    referenceId: tts.fish_reference_id || null,
+    latency: tts.fish_latency || null,
+    useMemoryCache: tts.fish_use_memory_cache ?? false,
+    useLocal: tts.fish_use_local ?? true,
+    preferAudiocpp: tts.prefer_audiocpp ?? true,
+    torchCompile: tts.use_torch_compile ?? false,
+    languageCode: tts.gemini_language_code || null,
+    extraReferences: extraRefs.length > 0 ? extraRefs : null,
+  };
+}
+
+export function buildAudiobookSpeakerSettings(
+  resolved: ResolvedAudiobookVoice,
+  settings: AppSettings
+): TtsSpeakerSettings {
+  return {
+    directorNote: resolved.stylePrompt || undefined,
+    style: settings.tts.style?.trim() || undefined,
+    pace: settings.tts.pace?.trim() || undefined,
+    accent: resolved.accent?.trim() || undefined,
+  };
+}
+
+export function validateAudiobookGeneration(
+  targets: readonly AudiobookQueueTarget[],
+  settings: AppSettings
+): string[] {
+  const errors: string[] = [];
+  if (targets.length === 0) {
+    errors.push('No segments match the selected generation scope.');
+  }
+  const provider = (settings.tts.active_provider || '').trim().toLowerCase();
+  if (!provider || provider === 'web_speech') {
+    errors.push(
+      'Web Speech API cannot generate exportable audiobook files. Switch to a file-producing TTS engine in Settings -> TTS.'
+    );
+  }
+  if (provider.includes('gemini')) {
+    const url = (
+      settings.tts.gemini_api_url || 'https://generativelanguage.googleapis.com'
+    ).toLowerCase();
+    const hasKey = Boolean(
+      (settings.tts.gemini_api_key || '').trim() || (settings.llm?.api_key || '').trim()
+    );
+    if (url.includes('googleapis.com') && !hasKey) {
+      errors.push('Gemini TTS API key is missing. Configure it in Settings -> TTS.');
+    }
+  }
+  return errors;
+}
+
+export function isRateLimitError(message: string): boolean {
+  return /\b429\b|rate.?limit|too many requests|quota/i.test(message);
+}
+
+export function computeRetryDelayMs(attempt: number, errorMessage: string): number {
+  const retryAfterMatch = /retry[-_\s]?after[:\s]+(\d+)/i.exec(errorMessage);
+  if (retryAfterMatch) {
+    const seconds = Number(retryAfterMatch[1]);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(60_000, seconds * 1000);
+    }
+  }
+  const base = isRateLimitError(errorMessage) ? 3000 : 900;
+  const exp = Math.min(30_000, base * Math.pow(2, Math.max(0, attempt - 1)));
+  return Math.round(exp);
+}
+
+export function suggestAudiobookExportFilename(
+  title: string,
+  format: string
+): string {
+  const withoutControls = Array.from(title || 'audiobook')
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && !'<>:"/\\|?*'.includes(ch);
+    })
+    .join('');
+  const clean = withoutControls
+    .trim()
+    .replace(/\s+/g, '_')
+    .slice(0, 80);
+  return `${clean || 'audiobook'}.${format.toLowerCase()}`;
+}

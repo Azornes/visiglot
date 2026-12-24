@@ -1,4 +1,5 @@
 pub mod audio_commands;
+pub mod audiobook_commands;
 pub mod grok_web_commands;
 pub mod hooker_commands;
 pub mod llm_commands;
@@ -14,6 +15,7 @@ pub mod translate_commands;
 pub mod tts_commands;
 
 pub use audio_commands::*;
+pub(crate) use audiobook_commands::*;
 pub use grok_web_commands::*;
 pub use hooker_commands::*;
 pub use llm_commands::*;

@@ -1,0 +1,271 @@
+import React, { useEffect, useState } from 'react';
+import { ImagePlus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Modal, Switch } from '../../shared-ui';
+import { useTranslation } from '../../i18n';
+import { api } from '../../api/tauri';
+import type { AudiobookProject, VoiceProfile } from '../../types';
+
+export interface AudiobookMetadataModalProps {
+  isOpen: boolean;
+  project: AudiobookProject;
+  voiceProfiles: VoiceProfile[];
+  onClose: () => void;
+  onUpdateProject: (patch: Partial<AudiobookProject>) => void;
+  onUpdateMetadata: (patch: Partial<AudiobookProject['metadata']>) => void;
+  onPickCover: () => void;
+  onRemoveCover: () => void;
+}
+
+export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
+  isOpen,
+  project,
+  voiceProfiles,
+  onClose,
+  onUpdateProject,
+  onUpdateMetadata,
+  onPickCover,
+  onRemoveCover,
+}) => {
+  const { t } = useTranslation();
+  const [loadedCover, setLoadedCover] = useState<{ path: string; url: string } | null>(null);
+  const coverPath = project.metadata.coverPath || '';
+
+  useEffect(() => {
+    if (!isOpen || !coverPath) {
+      return;
+    }
+    let active = true;
+    void api
+      .readAudiobookCoverDataUrl(coverPath)
+      .then((url) => {
+        if (active) setLoadedCover({ path: coverPath, url });
+      })
+      .catch(() => {
+        if (active) setLoadedCover({ path: coverPath, url: '' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, coverPath]);
+
+  const coverDataUrl = isOpen && coverPath && loadedCover?.path === coverPath ? loadedCover.url : '';
+
+  const meta = project.metadata;
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t('audiobooks.metadataModalTitle', { defaultValue: 'Audiobook Metadata & Defaults' })}
+      icon={<SlidersHorizontal size={16} className="text-[var(--accent)]" />}
+      maxWidth="max-w-2xl"
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row gap-4">
+          {/* Cover art box */}
+          <div className="flex flex-col items-center gap-2 shrink-0 w-[140px]">
+            <div className="w-[140px] h-[140px] rounded-xl border border-[var(--border-strong)] bg-[var(--control-bg)] overflow-hidden flex items-center justify-center">
+              {coverDataUrl ? (
+                <img
+                  src={coverDataUrl}
+                  alt={meta.title}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ImagePlus size={28} className="text-[var(--fg-dim)] opacity-60" />
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 w-full">
+              <button
+                type="button"
+                onClick={onPickCover}
+                className="flex-1 h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] font-medium cursor-pointer"
+              >
+                {t('audiobooks.pickCover', { defaultValue: 'Choose cover' })}
+              </button>
+              {meta.coverPath && (
+                <button
+                  type="button"
+                  onClick={onRemoveCover}
+                  className="h-7 w-7 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center cursor-pointer"
+                  title={t('audiobooks.removeCover', { defaultValue: 'Remove cover' })}
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Metadata inputs */}
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)] sm:col-span-2">
+              <span>{t('audiobooks.metaTitle', { defaultValue: 'Title' })}</span>
+              <input
+                type="text"
+                value={meta.title}
+                onChange={(e) => onUpdateMetadata({ title: e.target.value })}
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.metaAuthor', { defaultValue: 'Author' })}</span>
+              <input
+                type="text"
+                value={meta.author}
+                onChange={(e) => onUpdateMetadata({ author: e.target.value })}
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.metaNarrator', { defaultValue: 'Narrator' })}</span>
+              <input
+                type="text"
+                value={meta.narrator}
+                onChange={(e) => onUpdateMetadata({ narrator: e.target.value })}
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.metaLanguage', { defaultValue: 'Language code' })}</span>
+              <input
+                type="text"
+                value={meta.language}
+                onChange={(e) => onUpdateMetadata({ language: e.target.value })}
+                placeholder="pl / en / de"
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.metaYear', { defaultValue: 'Year' })}</span>
+              <input
+                type="text"
+                value={meta.year}
+                onChange={(e) => onUpdateMetadata({ year: e.target.value })}
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.metaGenre', { defaultValue: 'Genre' })}</span>
+              <input
+                type="text"
+                value={meta.genre}
+                onChange={(e) => onUpdateMetadata({ genre: e.target.value })}
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[12px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.metaPublisher', { defaultValue: 'Publisher' })}</span>
+              <input
+                type="text"
+                value={meta.publisher}
+                onChange={(e) => onUpdateMetadata({ publisher: e.target.value })}
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              />
+            </label>
+          </div>
+        </div>
+
+        <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+          <span>{t('audiobooks.metaDescription', { defaultValue: 'Description' })}</span>
+          <textarea
+            value={meta.description}
+            rows={3}
+            onChange={(e) => onUpdateMetadata({ description: e.target.value })}
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] resize-y"
+          />
+        </label>
+
+        {/* Project speech defaults */}
+        <div className="border-t border-[var(--border)] pt-3 flex flex-col gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.defaultVoiceProfile', { defaultValue: 'Default voice profile' })}</span>
+              <select
+                value={project.defaultVoiceProfileId || ''}
+                onChange={(e) =>
+                  onUpdateProject({ defaultVoiceProfileId: e.target.value || null })
+                }
+                className="h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px]"
+              >
+                <option value="">
+                  {t('audiobooks.useGlobalTts', { defaultValue: 'Global TTS settings' })}
+                </option>
+                {voiceProfiles.map((vp) => (
+                  <option key={vp.id} value={vp.id}>
+                    {vp.name} ({vp.voice_name})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.defaultPauseMs', { defaultValue: 'Segment pause (ms)' })}</span>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                step={50}
+                value={project.defaultPauseMs}
+                onChange={(e) =>
+                  onUpdateProject({
+                    defaultPauseMs: Math.max(0, Math.min(10000, Number(e.target.value) || 0)),
+                  })
+                }
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px] tabular-nums"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--fg-dim)]">
+              <span>{t('audiobooks.chapterPauseMs', { defaultValue: 'Chapter pause (ms)' })}</span>
+              <input
+                type="number"
+                min={0}
+                max={15000}
+                step={100}
+                value={project.chapterPauseMs}
+                onChange={(e) =>
+                  onUpdateProject({
+                    chapterPauseMs: Math.max(0, Math.min(15000, Number(e.target.value) || 0)),
+                  })
+                }
+                className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[12px] tabular-nums"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-2 text-[12px] text-[var(--fg)]">
+            <label className="flex items-center justify-between gap-3">
+              <span>{t('audiobooks.cleanSpeechText', { defaultValue: 'Clean text for speech synthesis' })}</span>
+              <Switch
+                checked={project.cleanTextForSpeech}
+                onChange={(checked) => onUpdateProject({ cleanTextForSpeech: checked })}
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3">
+              <span>{t('audiobooks.normalizePolish', { defaultValue: 'Polish numbers, dates & abbreviations normalization' })}</span>
+              <Switch
+                checked={project.normalizePolishText}
+                onChange={(checked) => onUpdateProject({ normalizePolishText: checked })}
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3">
+              <span>{t('audiobooks.trimSilence', { defaultValue: 'Trim leading & trailing silence on generated clips' })}</span>
+              <Switch
+                checked={project.trimAudioSilence}
+                onChange={(checked) => onUpdateProject({ trimAudioSilence: checked })}
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[12px] font-semibold cursor-pointer"
+          >
+            {t('audiobooks.done', { defaultValue: 'Done' })}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+};

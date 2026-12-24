@@ -35,9 +35,9 @@ use crate::{
 
 static PENDING_AUDIO_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-struct AudioData {
-    bytes: Vec<u8>,
-    sample_rate: u32,
+pub(crate) struct AudioData {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) sample_rate: u32,
 }
 
 pub(crate) fn generated_audio_dir(settings: &SettingsManager) -> Result<PathBuf, String> {
@@ -46,7 +46,7 @@ pub(crate) fn generated_audio_dir(settings: &SettingsManager) -> Result<PathBuf,
     Ok(dir)
 }
 
-fn clean_voice_slug(voice: &str) -> String {
+pub(crate) fn clean_voice_slug(voice: &str) -> String {
     let slug: String = voice
         .trim()
         .to_ascii_lowercase()
@@ -107,7 +107,7 @@ fn audio_cache_key(
     hex
 }
 
-fn reusable_cached_audio(path: &Path, force_regenerate: bool) -> bool {
+pub(crate) fn reusable_cached_audio(path: &Path, force_regenerate: bool) -> bool {
     !force_regenerate && fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 256)
 }
 
@@ -668,7 +668,7 @@ pub(crate) async fn generate_dubbing_batch(
     Ok(updated)
 }
 
-fn decode_tts_audio_result(res: crate::tts::TtsAudioResponse) -> Result<AudioData, String> {
+pub(crate) fn decode_tts_audio_result(res: crate::tts::TtsAudioResponse) -> Result<AudioData, String> {
     let raw = general_purpose::STANDARD
         .decode(&res.audio_base64)
         .map_err(|e| format!("Failed to decode synthesized audio base64: {e}"))?;
