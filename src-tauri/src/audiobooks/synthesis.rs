@@ -133,13 +133,16 @@ pub(crate) fn annotate_segment_audio(segment: &mut AudiobookSegment, path: &Path
     }
 }
 
-fn push_take(
-    segment: &mut AudiobookSegment,
-    audio_file: &Path,
-    voice: &str,
-    backend: &str,
-    model: &str,
-) {
+struct TakeProvenance<'a> {
+    voice: &'a str,
+    backend: &'a str,
+    model: &'a str,
+    seed: Option<u64>,
+    temperature: Option<f32>,
+    style_prompt: Option<&'a str>,
+}
+
+fn push_take(segment: &mut AudiobookSegment, audio_file: &Path, meta: TakeProvenance<'_>) {
     let path_str = audio_file.to_string_lossy().to_string();
     segment.takes.retain(|t| t.audio_file != path_str);
     segment.takes.insert(
@@ -148,9 +151,14 @@ fn push_take(
             id: format!("take-{}", Uuid::new_v4().simple()),
             audio_file: path_str,
             audio_duration: segment.audio_duration,
-            voice_name: Some(voice.to_string()),
-            backend: Some(backend.to_string()),
-            model: Some(model.to_string()),
+            voice_name: Some(meta.voice.to_string()),
+            backend: Some(meta.backend.to_string()),
+            model: Some(meta.model.to_string()),
+            seed: meta.seed,
+            temperature: meta.temperature,
+            style_prompt: meta.style_prompt.map(ToOwned::to_owned),
+            asr_similarity: segment.asr_verification_score,
+            asr_transcript: segment.asr_transcribed_text.clone(),
             created_at: Utc::now().to_rfc3339(),
         },
     );
@@ -318,7 +326,18 @@ pub(crate) async fn generate_segment_audio(
         segment.audio_file = Some(output_path.to_string_lossy().to_string());
         segment.generation_fingerprint = Some(key);
         annotate_segment_audio(&mut segment, &output_path);
-        push_take(&mut segment, &output_path, &voice, &backend, &model);
+        push_take(
+            &mut segment,
+            &output_path,
+            TakeProvenance {
+                voice: &voice,
+                backend: &backend,
+                model: &model,
+                seed: opts.seed.and_then(|s| u64::try_from(s).ok()),
+                temperature: opts.temperature,
+                style_prompt: effective_style_prompt.as_deref(),
+            },
+        );
         segment.status = "completed".to_string();
         segment.error = None;
         emit_phase(
@@ -348,6 +367,10 @@ pub(crate) async fn generate_segment_audio(
             progress: Some(0.4),
         },
     );
+
+    let take_seed = opts.seed.and_then(|s| u64::try_from(s).ok());
+    let take_temperature = opts.temperature;
+    let take_style_prompt = effective_style_prompt.clone();
 
     let synthesis_opts = TtsSynthesisOptions {
         language: target_language.clone(),
@@ -484,8 +507,21 @@ pub(crate) async fn generate_segment_audio(
     segment.voice_name = Some(voice.clone());
     segment.audio_file = Some(output_path.to_string_lossy().to_string());
     segment.generation_fingerprint = Some(key);
+    segment.asr_verification_score = None;
+    segment.asr_transcribed_text = None;
     annotate_segment_audio(&mut segment, &output_path);
-    push_take(&mut segment, &output_path, &voice, &backend, &model);
+    push_take(
+        &mut segment,
+        &output_path,
+        TakeProvenance {
+            voice: &voice,
+            backend: &backend,
+            model: &model,
+            seed: take_seed,
+            temperature: take_temperature,
+            style_prompt: take_style_prompt.as_deref(),
+        },
+    );
     segment.status = "completed".to_string();
     segment.error = None;
 

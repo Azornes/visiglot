@@ -247,6 +247,8 @@ pub struct SubtitleSettings {
     pub dub_export_duck_attenuation_pct: f32,
     #[serde(default = "default_true")]
     pub dub_export_preserve_surround: bool,
+    #[serde(default = "default_false")]
+    pub dubbing_three_stage_translation: bool,
 }
 
 impl Default for SubtitleSettings {
@@ -274,6 +276,7 @@ impl Default for SubtitleSettings {
             dub_export_original_volume: default_dub_export_original_volume(),
             dub_export_duck_attenuation_pct: default_dub_export_duck_attenuation_pct(),
             dub_export_preserve_surround: true,
+            dubbing_three_stage_translation: false,
         }
     }
 }
@@ -780,6 +783,14 @@ pub struct VoiceProfile {
     pub temperature: Option<f32>,
     #[serde(default)]
     pub seed: Option<u64>,
+    #[serde(default)]
+    pub consent_holder: String,
+    #[serde(default)]
+    pub consent_granted_at: String,
+    #[serde(default)]
+    pub consent_notes: String,
+    #[serde(default)]
+    pub is_ai_generated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

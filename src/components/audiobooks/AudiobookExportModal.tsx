@@ -85,6 +85,9 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   const [targetLufs, setTargetLufs] = useState(saved?.targetLufs ?? -16);
   const [includeChapters, setIncludeChapters] = useState(saved?.includeChapters ?? true);
   const [includeCover, setIncludeCover] = useState(saved?.includeCover ?? true);
+  const [includeAiDisclosure, setIncludeAiDisclosure] = useState(
+    saved?.includeAiDisclosure ?? false
+  );
   const [musicPath, setMusicPath] = useState<string | null>(saved?.backgroundMusicPath ?? null);
   const [musicVolume, setMusicVolume] = useState(saved?.musicVolume ?? 0.18);
   const [musicDuckPct, setMusicDuckPct] = useState(saved?.musicDuckPct ?? 60);
@@ -140,6 +143,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     musicVolume,
     musicDuckPct,
     sfxCues,
+    includeAiDisclosure,
   };
 
   const handleFormatChange = (next: AudiobookExportFormat) => {
@@ -304,6 +308,17 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
           <label className="flex items-center justify-between">
             <span>{t('audiobooks.includeChapters', { defaultValue: 'Embed chapter markers & metadata' })}</span>
             <Switch checked={includeChapters} onChange={setIncludeChapters} />
+          </label>
+          <label
+            data-testid="audiobook-export-ai-disclosure-toggle"
+            className="flex items-center justify-between"
+          >
+            <span>
+              {t('audiobooks.includeAiDisclosure', {
+                defaultValue: 'Embed AI-generated audio disclosure tag (ai_generated=true)',
+              })}
+            </span>
+            <Switch checked={includeAiDisclosure} onChange={setIncludeAiDisclosure} />
           </label>
           {supportsCover && (
             <label

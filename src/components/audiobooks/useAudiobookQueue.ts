@@ -5,16 +5,25 @@ import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
 import { createBoundedAsyncTaskQueue } from '../../services/dubbingQueue';
 import {
+  AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
   buildAudiobookSpeakerSettings,
   buildAudiobookTtsOptions,
+  computeNextRetrySeed,
   computeRetryDelayMs,
   getAudiobookValidationIssues,
   isRateLimitError,
   isSegmentReady,
+  resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
+  shouldRetryAudiobookAsr,
   type AudiobookQueueTarget,
 } from '../../services/audiobookHelpers';
-import type { AppSettings, AudiobookChapter, AudiobookProject } from '../../types';
+import type {
+  AppSettings,
+  AudiobookChapter,
+  AudiobookProject,
+  AudiobookSegment,
+} from '../../types';
 
 const MAX_SEGMENT_RETRIES = 3;
 
@@ -158,6 +167,59 @@ export function useAudiobookQueue({
 
         let succeeded = false;
         let lastError = '';
+        const autoVerifyAsr = Boolean(settings.tts.verify_with_whisper);
+        const autoRepairAsr = settings.tts.auto_repair_audio ?? true;
+        const asrBackend = resolveAudiobookAsrBackend(settings.speech.active_provider);
+
+        const attachAsrMetrics = async (
+          generated: AudiobookSegment
+        ): Promise<AudiobookSegment> => {
+          if (!autoVerifyAsr || !generated.audioFile) return generated;
+          try {
+            const expectedText = (generated.spokenTextOverride?.trim() || generated.text).trim();
+            const res = await api.verifyAudioWithWhisper({
+              audioPath: generated.audioFile,
+              expectedText,
+              neighborTexts: [],
+              asrBackend,
+              modelPath: settings.speech.runtime_model || 'small',
+              language: language || null,
+              useGpu: settings.speech.use_gpu ?? true,
+              gpuDevice: settings.speech.gpu_device ?? null,
+              transcriptionMode:
+                settings.speech.crisper_whisper_mode ||
+                settings.speech.transcription_mode ||
+                'verbatim',
+              whisperComputeType: settings.speech.whisper_compute_type ?? 'auto',
+              whisperVadFilter: settings.speech.whisper_vad_filter ?? true,
+              whisperInitialPrompt: settings.speech.whisper_initial_prompt || null,
+              autoReleaseModels: settings.speech.auto_release_models ?? true,
+            });
+            const updatedTakes = generated.takes.map((take, idx) =>
+              idx === 0 || take.audioFile === generated.audioFile
+                ? {
+                    ...take,
+                    asrSimilarity: res.similarity,
+                    asrTranscript: res.transcribedText,
+                  }
+                : take
+            );
+            return {
+              ...generated,
+              asrVerificationScore: res.similarity,
+              asrTranscribedText: res.transcribedText,
+              takes: updatedTakes,
+            };
+          } catch (asrErr) {
+            logger.warn(
+              'Audiobooks',
+              `Auto ASR verification skipped for segment ${generated.id}`,
+              asrErr
+            );
+            return generated;
+          }
+        };
+
         for (let attempt = 1; attempt <= MAX_SEGMENT_RETRIES && !cancelRef.current; attempt++) {
           const waitMs = cooldownUntilRef.current - Date.now();
           if (waitMs > 0) {
@@ -166,41 +228,80 @@ export function useAudiobookQueue({
           if (cancelRef.current) break;
 
           try {
-            const updatedSeg = await api.generateAudiobookSegmentAudio({
-              projectId: latestProject.id,
-              chapterId: ch.id,
-              segment: {
-                ...seg,
-                voiceName: resolved.voice,
-                referenceAudioPath: resolved.referenceAudioPath ?? null,
-                referenceText: resolved.referenceText ?? null,
-                stylePrompt: resolved.stylePrompt ?? null,
-              },
-              language,
-              voice: resolved.voice,
-              model: resolved.model,
-              backend: resolved.backend,
-              cleanTextForSpeech: latestProject.cleanTextForSpeech,
-              normalizePolishText: latestProject.normalizePolishText,
-              trimAudioSilence: latestProject.trimAudioSilence,
-              forceRegenerate,
-              apiUrl: settings.tts.gemini_api_url || null,
-              apiKey,
-              speakerSettings,
-              ttsOptions,
-            });
-            commitProject((prev) => ({
-              ...prev,
-              chapters: prev.chapters.map((c) =>
-                c.id === ch.id
-                  ? {
-                      ...c,
-                      segments: c.segments.map((s) => (s.id === seg.id ? updatedSeg : s)),
-                    }
-                  : c
-              ),
-            }));
-            succeeded = true;
+            let bestSeg: AudiobookSegment | null = null;
+            let bestScore = -1;
+            const maxSeedTries = autoVerifyAsr && autoRepairAsr ? AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS : 1;
+
+            for (let seedTry = 0; seedTry < maxSeedTries && !cancelRef.current; seedTry++) {
+              const attemptForce = forceRegenerate || seedTry > 0;
+              const attemptSeed =
+                seedTry === 0 ? ttsOptions.seed : computeNextRetrySeed(ttsOptions.seed, seedTry);
+              const attemptOpts =
+                seedTry === 0 ? ttsOptions : { ...ttsOptions, seed: attemptSeed };
+
+              let updatedSeg = await api.generateAudiobookSegmentAudio({
+                projectId: latestProject.id,
+                chapterId: ch.id,
+                segment: {
+                  ...seg,
+                  voiceName: resolved.voice,
+                  referenceAudioPath: resolved.referenceAudioPath ?? null,
+                  referenceText: resolved.referenceText ?? null,
+                  stylePrompt: resolved.stylePrompt ?? null,
+                },
+                language,
+                voice: resolved.voice,
+                model: resolved.model,
+                backend: resolved.backend,
+                cleanTextForSpeech: latestProject.cleanTextForSpeech,
+                normalizePolishText: latestProject.normalizePolishText,
+                trimAudioSilence: latestProject.trimAudioSilence,
+                forceRegenerate: attemptForce,
+                apiUrl: settings.tts.gemini_api_url || null,
+                apiKey,
+                speakerSettings,
+                ttsOptions: attemptOpts,
+              });
+
+              updatedSeg = await attachAsrMetrics(updatedSeg);
+              const score =
+                typeof updatedSeg.asrVerificationScore === 'number'
+                  ? updatedSeg.asrVerificationScore
+                  : -1;
+              if (!bestSeg || score >= bestScore) {
+                bestSeg = updatedSeg;
+                bestScore = score;
+              }
+              if (
+                !shouldRetryAudiobookAsr(
+                  updatedSeg.asrVerificationScore,
+                  seedTry,
+                  autoRepairAsr,
+                  maxSeedTries
+                )
+              ) {
+                break;
+              }
+              logger.info(
+                'Audiobooks',
+                `ASR similarity ${Math.round(score * 100)}% below threshold for segment ${seg.id}; retrying with seed ${computeNextRetrySeed(ttsOptions.seed, seedTry + 1)}`
+              );
+            }
+
+            if (bestSeg) {
+              commitProject((prev) => ({
+                ...prev,
+                chapters: prev.chapters.map((c) =>
+                  c.id === ch.id
+                    ? {
+                        ...c,
+                        segments: c.segments.map((s) => (s.id === seg.id ? bestSeg! : s)),
+                      }
+                    : c
+                ),
+              }));
+              succeeded = true;
+            }
             break;
           } catch (err) {
             lastError = String(err);

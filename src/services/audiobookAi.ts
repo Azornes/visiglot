@@ -1,4 +1,8 @@
-import type { AudiobookSegment, VoiceProfile } from '../types/index.ts';
+import type {
+  AudiobookCharacterEntry,
+  AudiobookSegment,
+  VoiceProfile,
+} from '../types/index.ts';
 
 export type AudiobookAiMode = 'cleanup' | 'tts_optimize' | 'speakers';
 export type AudiobookOptimizeStrictness = 'guarded' | 'flexible';
@@ -8,8 +12,14 @@ export interface AudiobookAiProposalItem {
   originalText: string;
   proposedText?: string;
   speaker?: string;
+  proposedStylePrompt?: string;
   suggestedVoiceProfileId?: string | null;
   accepted: boolean;
+}
+
+export interface AudiobookRosterPacket {
+  schema: 'visiglot.audiobook.roster.v1';
+  characters: AudiobookCharacterEntry[];
 }
 
 export interface AudiobookPassivePacketItem {
@@ -49,11 +59,176 @@ export function extractJsonPayload(raw: string): unknown {
   return JSON.parse(candidate.slice(start, end + 1));
 }
 
+export function buildCharacterRosterPrompt(
+  segments: readonly AudiobookSegment[],
+  language: string,
+  existingRoster: readonly AudiobookCharacterEntry[] = []
+): string {
+  const snippet = segments.map((s) => s.text).join('\n').slice(0, 12_000);
+  const known =
+    existingRoster.length > 0
+      ? `Existing roster (keep exact names/merge aliases): ${JSON.stringify(
+          existingRoster.map((c) => ({ name: c.name, aliases: c.aliases }))
+        )}\n`
+      : '';
+  return [
+    `You extract the speaking characters from a book excerpt in language "${language}" for multi-voice audiobook casting.`,
+    'Always include "Narrator" for descriptive narration. Merge aliases referring to the same person (e.g., "Jan", "kapitan", "Kowalski" -> name: "Jan Kowalski", aliases: ["Jan", "kapitan", "Kowalski"]).',
+    'Provide a brief voice casting description and optional default delivery style prompt (e.g. "warm calm narrator", "deep raspy male").',
+    known +
+      'Return ONLY a JSON array: [{"name":"...","aliases":["..."],"description":"...","defaultStylePrompt":"..."}].',
+    `Excerpt:\n${snippet}`,
+  ].join('\n');
+}
+
+function makeRosterId(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 24);
+  return `char-${slug || 'speaker'}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function mergeCharacterRoster(
+  existing: readonly AudiobookCharacterEntry[],
+  incoming: readonly AudiobookCharacterEntry[]
+): AudiobookCharacterEntry[] {
+  const merged = existing.map((c) => ({
+    ...c,
+    aliases: [...(c.aliases ?? [])],
+  }));
+
+  const matchesEntry = (a: AudiobookCharacterEntry, b: AudiobookCharacterEntry): boolean => {
+    const aTerms = new Set(
+      [a.name, ...(a.aliases ?? [])].map((t) => t.trim().toLowerCase()).filter(Boolean)
+    );
+    const bTerms = [b.name, ...(b.aliases ?? [])]
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    return bTerms.some((term) => aTerms.has(term));
+  };
+
+  for (const item of incoming) {
+    const name = item.name.trim();
+    if (!name) continue;
+    const hit = merged.find((m) => matchesEntry(m, item));
+    if (hit) {
+      const seen = new Set(
+        [hit.name, ...hit.aliases].map((s) => s.trim().toLowerCase()).filter(Boolean)
+      );
+      for (const candidate of [item.name, ...(item.aliases ?? [])]) {
+        const clean = candidate.trim();
+        if (clean && !seen.has(clean.toLowerCase())) {
+          hit.aliases.push(clean);
+          seen.add(clean.toLowerCase());
+        }
+      }
+      if (!hit.description && item.description) hit.description = item.description;
+      if (!hit.voiceProfileId && item.voiceProfileId) hit.voiceProfileId = item.voiceProfileId;
+      if (!hit.defaultStylePrompt && item.defaultStylePrompt) {
+        hit.defaultStylePrompt = item.defaultStylePrompt;
+      }
+    } else {
+      merged.push({
+        id: item.id || makeRosterId(name),
+        name,
+        aliases: Array.from(
+          new Set(
+            (item.aliases ?? [])
+              .map((a) => a.trim())
+              .filter((a) => a && a.toLowerCase() !== name.toLowerCase())
+          )
+        ),
+        voiceProfileId: item.voiceProfileId ?? null,
+        description: item.description?.trim() ?? '',
+        defaultStylePrompt: item.defaultStylePrompt?.trim() || null,
+      });
+    }
+  }
+
+  return merged;
+}
+
+export function parseCharacterRosterResponse(
+  rawResponse: string,
+  voiceProfiles: readonly VoiceProfile[] = []
+): AudiobookCharacterEntry[] {
+  const parsed = extractJsonPayload(rawResponse);
+  const rows = Array.isArray(parsed)
+    ? parsed
+    : (parsed as { characters?: unknown[] })?.characters;
+  if (!Array.isArray(rows)) {
+    throw new Error('Expected a JSON array of characters.');
+  }
+  const result: AudiobookCharacterEntry[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const rec = row as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    if (!name) continue;
+    const rawAliases = Array.isArray(rec.aliases)
+      ? rec.aliases.filter((a): a is string => typeof a === 'string').map((a) => a.trim())
+      : [];
+    const lowerName = name.toLowerCase();
+    const matchedProfile = voiceProfiles.find((vp) => {
+      const vpName = vp.name.trim().toLowerCase();
+      return vpName === lowerName || vpName.includes(lowerName) || lowerName.includes(vpName);
+    });
+    result.push({
+      id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : makeRosterId(name),
+      name,
+      aliases: Array.from(new Set(rawAliases.filter((a) => a && a.toLowerCase() !== lowerName))),
+      voiceProfileId:
+        typeof rec.voiceProfileId === 'string' && rec.voiceProfileId.trim()
+          ? rec.voiceProfileId.trim()
+          : (matchedProfile?.id ?? null),
+      description: typeof rec.description === 'string' ? rec.description.trim() : '',
+      defaultStylePrompt:
+        typeof rec.defaultStylePrompt === 'string' && rec.defaultStylePrompt.trim()
+          ? rec.defaultStylePrompt.trim()
+          : null,
+    });
+  }
+  return mergeCharacterRoster([], result);
+}
+
+export function buildRosterExportPacket(
+  characters: readonly AudiobookCharacterEntry[]
+): AudiobookRosterPacket {
+  return {
+    schema: 'visiglot.audiobook.roster.v1',
+    characters: [...characters],
+  };
+}
+
+export function parseRosterImportPacket(
+  rawJson: string,
+  voiceProfiles: readonly VoiceProfile[] = []
+): AudiobookCharacterEntry[] {
+  return parseCharacterRosterResponse(rawJson, voiceProfiles);
+}
+
+export function resolveRosterCharacter(
+  speaker: string,
+  roster: readonly AudiobookCharacterEntry[]
+): AudiobookCharacterEntry | null {
+  const norm = speaker.trim().toLowerCase();
+  if (!norm) return null;
+  for (const entry of roster) {
+    if (entry.name.trim().toLowerCase() === norm) return entry;
+    if ((entry.aliases ?? []).some((a) => a.trim().toLowerCase() === norm)) return entry;
+  }
+  return null;
+}
+
 export function buildAudiobookAiPrompt(
   mode: AudiobookAiMode,
   segments: readonly AudiobookSegment[],
   language: string,
-  strictness: AudiobookOptimizeStrictness = 'guarded'
+  strictness: AudiobookOptimizeStrictness = 'guarded',
+  characterRoster: readonly AudiobookCharacterEntry[] = []
 ): string {
   const payload = segments.map((s) => ({
     id: s.id,
@@ -84,10 +259,21 @@ export function buildAudiobookAiPrompt(
     ].join('\n');
   }
 
+  const rosterLine =
+    characterRoster.length > 0
+      ? `Canonical character roster (use exact "name" values and resolve aliases): ${JSON.stringify(
+          characterRoster.map((c) => ({
+            name: c.name,
+            aliases: c.aliases,
+            defaultStylePrompt: c.defaultStylePrompt ?? undefined,
+          }))
+        )}`
+      : 'Use "Narrator" for descriptive prose. Use consistent character names for direct dialogue.';
+
   return [
-    `You identify the active speaker for each narration segment in language "${language}".`,
-    'Use "Narrator" for descriptive prose. Use consistent character names for direct dialogue.',
-    'Return ONLY a JSON array of objects: [{"id":"...","speaker":"Narrator or Character Name"}]. Keep every id exactly once.',
+    `You identify the active speaker and optional emotional delivery cue for each narration segment in language "${language}".`,
+    rosterLine,
+    'Return ONLY a JSON array of objects: [{"id":"...","speaker":"Narrator or Character Name","stylePrompt":"optional short English emotion/tone cue like whispered, tense, warm calm"}]. Keep every id exactly once.',
     `Input: ${jsonInput}`,
   ].join('\n');
 }
@@ -105,7 +291,8 @@ export function parseAudiobookAiProposals(
   mode: AudiobookAiMode,
   rawResponse: string,
   segments: readonly AudiobookSegment[],
-  voiceProfiles: readonly VoiceProfile[]
+  voiceProfiles: readonly VoiceProfile[],
+  characterRoster: readonly AudiobookCharacterEntry[] = []
 ): AudiobookAiProposalItem[] {
   const parsed = extractJsonPayload(rawResponse);
   const rows = Array.isArray(parsed)
@@ -154,20 +341,31 @@ export function parseAudiobookAiProposals(
         accepted: true,
       });
     } else {
-      const speaker = typeof rec.speaker === 'string' ? rec.speaker.trim() : '';
-      if (!speaker) continue;
+      const rawSpeaker = typeof rec.speaker === 'string' ? rec.speaker.trim() : '';
+      if (!rawSpeaker) continue;
+      const rosterMatch = resolveRosterCharacter(rawSpeaker, characterRoster);
+      const speaker = rosterMatch ? rosterMatch.name : rawSpeaker;
       const lower = speaker.toLowerCase();
-      const matched = voiceProfiles.find(
-        (vp) =>
-          vp.name.trim().toLowerCase() === lower ||
-          vp.name.trim().toLowerCase().includes(lower) ||
-          lower.includes(vp.name.trim().toLowerCase())
-      );
+      const matched =
+        (rosterMatch?.voiceProfileId
+          ? voiceProfiles.find((vp) => vp.id === rosterMatch.voiceProfileId)
+          : undefined) ??
+        voiceProfiles.find(
+          (vp) =>
+            vp.name.trim().toLowerCase() === lower ||
+            vp.name.trim().toLowerCase().includes(lower) ||
+            lower.includes(vp.name.trim().toLowerCase())
+        );
+      const proposedStylePrompt =
+        typeof rec.stylePrompt === 'string' && rec.stylePrompt.trim()
+          ? rec.stylePrompt.trim()
+          : rosterMatch?.defaultStylePrompt?.trim() || undefined;
       proposals.push({
         segmentId: id,
         originalText: seg.text,
         speaker,
-        suggestedVoiceProfileId: matched?.id ?? null,
+        proposedStylePrompt,
+        suggestedVoiceProfileId: matched?.id ?? rosterMatch?.voiceProfileId ?? null,
         accepted: true,
       });
     }
@@ -208,6 +406,7 @@ export function applyAudiobookAiProposals(
         ...(p.suggestedVoiceProfileId !== undefined && p.suggestedVoiceProfileId !== null
           ? { voiceProfileId: p.suggestedVoiceProfileId }
           : {}),
+        ...(p.proposedStylePrompt ? { stylePrompt: p.proposedStylePrompt } : {}),
       };
     }
     return seg;

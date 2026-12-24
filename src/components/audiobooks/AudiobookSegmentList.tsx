@@ -251,6 +251,38 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         {seg.audioLufs.toFixed(1)} LUFS
                       </span>
                     )}
+                    {typeof seg.asrVerificationScore === 'number' && (
+                      <span
+                        data-testid={`audiobook-asr-badge-${fullIndex}`}
+                        className="px-1.5 py-0.5 rounded border font-medium tabular-nums"
+                        style={
+                          seg.asrVerificationScore >= 0.85
+                            ? {
+                                borderColor: 'color-mix(in srgb, var(--c-working) 45%, transparent)',
+                                backgroundColor: 'color-mix(in srgb, var(--c-working) 12%, transparent)',
+                                color: 'var(--c-working)',
+                              }
+                            : seg.asrVerificationScore >= 0.78
+                              ? {
+                                  borderColor: 'color-mix(in srgb, var(--c-new) 45%, transparent)',
+                                  backgroundColor: 'color-mix(in srgb, var(--c-new) 12%, transparent)',
+                                  color: 'var(--c-new)',
+                                }
+                              : {
+                                  borderColor: 'color-mix(in srgb, var(--c-errored) 45%, transparent)',
+                                  backgroundColor: 'color-mix(in srgb, var(--c-errored) 12%, transparent)',
+                                  color: 'var(--c-errored)',
+                                }
+                        }
+                        title={
+                          seg.asrTranscribedText
+                            ? `ASR: ${seg.asrTranscribedText}`
+                            : undefined
+                        }
+                      >
+                        ASR {Math.round(seg.asrVerificationScore * 100)}%
+                      </span>
+                    )}
                     <span className="text-[var(--fg-dim)] tabular-nums">
                       {seg.text.length} {t('audiobooks.chars', { defaultValue: 'ch' })}
                     </span>
@@ -507,7 +539,12 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       {seg.takes.map((take, tIdx) => (
                         <option key={take.id} value={take.audioFile}>
                           #{tIdx + 1} · {take.voiceName || take.backend || 'take'} (
-                          {formatAudiobookDuration(take.audioDuration || 0)})
+                          {formatAudiobookDuration(take.audioDuration || 0)}
+                          {typeof take.seed === 'number' ? `, seed ${take.seed}` : ''}
+                          {typeof take.asrSimilarity === 'number'
+                            ? `, ASR ${Math.round(take.asrSimilarity * 100)}%`
+                            : ''}
+                          )
                         </option>
                       ))}
                     </select>

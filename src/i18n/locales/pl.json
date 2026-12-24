@@ -2199,7 +2199,16 @@
     "audiocppPresetWhisper": "Szept",
     "hotkeyDictationLlmLabel": "Dyktowanie + post-processing LLM",
     "hotkeyDictationLlmDesc": "Nagraj mowę i wymuś oczyszczenie/formatowanie przez LLM nawet wtedy, gdy post-processing LLM jest wyłączony dla zwykłego dyktowania.",
-    "hotkeyHandyCaptureLlmBtn": "Przechwyć skrót dyktowania LLM"
+    "hotkeyHandyCaptureLlmBtn": "Przechwyć skrót dyktowania LLM",
+    "ttsVoiceConsentSection": "Zgoda głosowa i proweniencja",
+    "ttsVoiceIsAiGenerated": "Głos syntetyczny / AI",
+    "ttsVoiceConsentHolder": "Właściciel głosu / podmiot praw",
+    "ttsVoiceConsentHolderPlaceholder": "np. Jan Kowalski (zgoda pisemna)",
+    "ttsVoiceConsentDate": "Data zgody",
+    "ttsVoiceConsentNotes": "Zakres użycia / uwagi licencyjne",
+    "ttsVoiceConsentNotesPlaceholder": "np. tylko demo wewnętrzne / zgoda komercyjna na audiobook",
+    "dubbingThreeStageLabel": "3-etapowa adaptacja dubbingowa (Przetłumacz → Sprawdź → Dopasuj)",
+    "dubbingThreeStageDesc": "Dodaje drugi przebieg LLM weryfikujący trafność tłumaczenia i skracający kwestie pod czas slotu (~15 znaków/s). Zużywa 2× tokenów; przy błędzie wraca do przebiegu 1."
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
@@ -4813,7 +4822,12 @@
       "gpu-low": "GPU (podstawowy)",
       "cpu": "Tylko CPU"
     },
-    "quantSelectLabel": "Kwantyzacja"
+    "quantSelectLabel": "Kwantyzacja",
+    "commercialSafeOnly": "Bezpieczne komercyjnie",
+    "commercialSafeTooltip": "Pokaż wyłącznie modele na licencjach MIT / Apache-2.0 / BSD / CC-BY-4.0",
+    "licenseSafe": "Licencja bezpieczna komercyjnie",
+    "licenseNonCommercial": "Wagi wyłącznie niekomercyjne / badawcze",
+    "licenseConditional": "Licencja warunkowa / do weryfikacji"
   },
   "select": {
     "clickToChangeHint": "Zmień opcję"
@@ -5021,8 +5035,20 @@
       "passiveImportLabel": "Wklej wynik JSON od zewnętrznego agenta AI (passive dispatch)",
       "loadProposals": "Podgląd propozycji JSON",
       "applyProposals": "Zastosuj ({{count}})",
-      "noChanges": "Nie zaproponowano żadnych przydatnych zmian."
-    }
+      "noChanges": "Nie zaproponowano żadnych przydatnych zmian.",
+      "noRosterFound": "Nie wykryto postaci w tym rozdziale.",
+      "rosterTitle": "Przebieg 1 · Obsada postaci ({{count}})",
+      "extractRoster": "Wyodrębnij postaci",
+      "newCharacterName": "Postać",
+      "addCharacter": "Dodaj",
+      "exportRoster": "Kopiuj JSON",
+      "characterNamePlaceholder": "Nazwa kanoniczna",
+      "aliasesPlaceholder": "Aliasy (po przecinku)",
+      "styleCuePlaceholder": "Ton/styl",
+      "importRosterLabel": "Importuj obsadę JSON z innego tomu / serii",
+      "importRosterBtn": "Scal"
+    },
+    "includeAiDisclosure": "Osadź znacznik treści syntetycznych AI (ai_generated=true)"
   },
   "onboarding": {
     "title": "Kreator konfiguracji mowy i modeli",

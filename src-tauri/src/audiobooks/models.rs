@@ -43,7 +43,32 @@ pub struct AudiobookAudioTake {
     pub backend: Option<String>,
     #[serde(default)]
     pub model: Option<String>,
+    #[serde(default)]
+    pub seed: Option<u64>,
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    #[serde(default)]
+    pub style_prompt: Option<String>,
+    #[serde(default)]
+    pub asr_similarity: Option<f32>,
+    #[serde(default)]
+    pub asr_transcript: Option<String>,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudiobookCharacterEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub voice_profile_id: Option<String>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub default_style_prompt: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,6 +111,10 @@ pub struct AudiobookSegment {
     pub audio_lufs: Option<f32>,
     #[serde(default)]
     pub audio_true_peak_db: Option<f32>,
+    #[serde(default)]
+    pub asr_verification_score: Option<f32>,
+    #[serde(default)]
+    pub asr_transcribed_text: Option<String>,
     #[serde(default = "default_pending_status")]
     pub status: String,
     #[serde(default)]
@@ -169,6 +198,8 @@ pub struct AudiobookProject {
     pub remote_concurrency: u32,
     #[serde(default)]
     pub default_voice_profile_id: Option<String>,
+    #[serde(default)]
+    pub character_roster: Vec<AudiobookCharacterEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export_prefs: Option<AudiobookExportPrefs>,
     #[serde(default)]
@@ -202,6 +233,8 @@ pub struct AudiobookExportPrefs {
     pub music_duck_pct: f32,
     #[serde(default)]
     pub sfx_cues: Vec<AudiobookSfxCue>,
+    #[serde(default)]
+    pub include_ai_disclosure: bool,
 }
 
 fn default_export_format() -> String {
@@ -352,6 +385,8 @@ pub struct AudiobookExportRequest {
     pub music_duck_pct: f32,
     #[serde(default)]
     pub sfx_cues: Vec<AudiobookSfxCue>,
+    #[serde(default)]
+    pub include_ai_disclosure: bool,
 }
 
 fn default_music_volume() -> f32 {

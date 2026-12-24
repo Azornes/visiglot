@@ -249,6 +249,7 @@ export interface SubtitleSettings {
   dub_export_original_volume?: number;
   dub_export_duck_attenuation_pct?: number;
   dub_export_preserve_surround?: boolean;
+  dubbing_three_stage_translation?: boolean;
 }
 
 export interface SpeechSettings {
@@ -488,6 +489,10 @@ export interface VoiceProfile {
   speed?: number | null;
   temperature?: number | null;
   seed?: number | null;
+  consent_holder?: string;
+  consent_granted_at?: string;
+  consent_notes?: string;
+  is_ai_generated?: boolean;
 }
 
 export interface TtsSynthesisOptions {
@@ -745,6 +750,7 @@ export interface UiSettings {
   app_language?: string;
   onboarding_completed?: boolean;
   last_seen_version?: string;
+  commercial_safe_mode?: boolean;
 }
 
 export interface ClipboardCapturedPayload {
@@ -1642,7 +1648,21 @@ export interface AudiobookAudioTake {
   voiceName?: string | null;
   backend?: string | null;
   model?: string | null;
+  seed?: number | null;
+  temperature?: number | null;
+  stylePrompt?: string | null;
+  asrSimilarity?: number | null;
+  asrTranscript?: string | null;
   createdAt: string;
+}
+
+export interface AudiobookCharacterEntry {
+  id: string;
+  name: string;
+  aliases: string[];
+  voiceProfileId?: string | null;
+  description: string;
+  defaultStylePrompt?: string | null;
 }
 
 export interface AudiobookSegment {
@@ -1666,6 +1686,8 @@ export interface AudiobookSegment {
   audioSilenceRatio?: number | null;
   audioLufs?: number | null;
   audioTruePeakDb?: number | null;
+  asrVerificationScore?: number | null;
+  asrTranscribedText?: string | null;
   status: AudiobookSegmentStatus | string;
   error?: string | null;
   generationFingerprint?: string | null;
@@ -1694,6 +1716,7 @@ export interface AudiobookExportPrefs {
   musicVolume: number;
   musicDuckPct: number;
   sfxCues: AudiobookSfxCue[];
+  includeAiDisclosure?: boolean;
 }
 
 export interface AudiobookGenerateAssetRequest {
@@ -1725,6 +1748,7 @@ export interface AudiobookProject {
   trimAudioSilence: boolean;
   remoteConcurrency?: number;
   defaultVoiceProfileId?: string | null;
+  characterRoster?: AudiobookCharacterEntry[];
   exportPrefs?: AudiobookExportPrefs | null;
   chapters: AudiobookChapter[];
 }
@@ -1803,6 +1827,7 @@ export interface AudiobookExportRequest {
   musicVolume?: number;
   musicDuckPct?: number;
   sfxCues?: AudiobookSfxCue[];
+  includeAiDisclosure?: boolean;
 }
 
 export interface AudiobookExportProgressEvent {

@@ -66,10 +66,11 @@ pub(crate) fn escape_ffmpeg_filter_path(path: &Path) -> String {
         .replace('\'', "\\'")
 }
 
-pub(crate) fn build_ffmetadata(
+pub(crate) fn build_ffmetadata_with_options(
     meta: &AudiobookMetadata,
     chapters: &[ChapterMarker],
     include_chapters: bool,
+    include_ai_disclosure: bool,
 ) -> String {
     let mut out = String::from(";FFMETADATA1\n");
     let push_tag = |buf: &mut String, key: &str, val: &str| {
@@ -89,7 +90,20 @@ pub(crate) fn build_ffmetadata(
     push_tag(&mut out, "composer", &meta.narrator);
     push_tag(&mut out, "date", &meta.year);
     push_tag(&mut out, "genre", &meta.genre);
-    push_tag(&mut out, "comment", &meta.description);
+    if include_ai_disclosure {
+        let note = "Generated with AI voice synthesis (Visiglot)";
+        let combined = if meta.description.trim().is_empty() {
+            note.to_string()
+        } else if meta.description.contains(note) {
+            meta.description.trim().to_string()
+        } else {
+            format!("{} | {note}", meta.description.trim())
+        };
+        push_tag(&mut out, "comment", &combined);
+        push_tag(&mut out, "ai_generated", "true");
+    } else {
+        push_tag(&mut out, "comment", &meta.description);
+    }
     push_tag(&mut out, "publisher", &meta.publisher);
 
     if include_chapters {
@@ -104,6 +118,15 @@ pub(crate) fn build_ffmetadata(
     }
 
     out
+}
+
+#[cfg(test)]
+pub(crate) fn build_ffmetadata(
+    meta: &AudiobookMetadata,
+    chapters: &[ChapterMarker],
+    include_chapters: bool,
+) -> String {
+    build_ffmetadata_with_options(meta, chapters, include_chapters, false)
 }
 
 pub(crate) fn normalize_export_format_ext(raw: &str) -> Result<&'static str, String> {

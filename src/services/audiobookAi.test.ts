@@ -4,7 +4,13 @@ import {
   applyAudiobookAiProposals,
   buildAudiobookAiPrompt,
   buildAudiobookPassivePacket,
+  buildCharacterRosterPrompt,
+  buildRosterExportPacket,
+  mergeCharacterRoster,
   parseAudiobookAiProposals,
+  parseCharacterRosterResponse,
+  parseRosterImportPacket,
+  resolveRosterCharacter,
 } from './audiobookAi.ts';
 import { createEmptySegment } from './audiobookHelpers.ts';
 
@@ -77,4 +83,66 @@ test('buildAudiobookPassivePacket outputs schema v1 packet', () => {
   assert.equal(pkt.schema, 'visiglot.audiobook.dispatch.v1');
   assert.equal(pkt.items.length, 1);
   assert.equal(pkt.items[0].id, 'seg-a');
+});
+
+test('two-pass character roster merges aliases, binds voices, and applies style prompts', () => {
+  const s1 = createEmptySegment(350, '— Cisza! — szepnął kapitan.', 0);
+  s1.id = 'seg-1';
+  const prompt = buildCharacterRosterPrompt([s1], 'pl');
+  assert.ok(prompt.includes('Merge aliases'));
+
+  const parsed = parseCharacterRosterResponse(
+    '[{"name":"Jan Kowalski","aliases":["Jan","kapitan"],"description":"deep male","defaultStylePrompt":"deep calm"}]'
+  );
+  assert.equal(parsed.length, 1);
+  assert.deepEqual(parsed[0].aliases, ['Jan', 'kapitan']);
+
+  const merged = mergeCharacterRoster(parsed, [
+    {
+      id: 'new',
+      name: 'kapitan',
+      aliases: ['Kowalski'],
+      voiceProfileId: 'vp-jan',
+      description: '',
+      defaultStylePrompt: null,
+    },
+  ]);
+  assert.equal(merged.length, 1);
+  assert.ok(merged[0].aliases.includes('Kowalski'));
+  assert.equal(merged[0].voiceProfileId, 'vp-jan');
+
+  assert.equal(resolveRosterCharacter('Kowalski', merged)?.name, 'Jan Kowalski');
+
+  const exported = JSON.stringify(buildRosterExportPacket(merged));
+  const reimported = parseRosterImportPacket(exported);
+  assert.equal(reimported[0].name, 'Jan Kowalski');
+
+  const castPrompt = buildAudiobookAiPrompt('speakers', [s1], 'pl', 'guarded', merged);
+  assert.ok(castPrompt.includes('Jan Kowalski'));
+  const proposals = parseAudiobookAiProposals(
+    'speakers',
+    '[{"id":"seg-1","speaker":"kapitan","stylePrompt":"whispered tense"}]',
+    [s1],
+    [
+      {
+        id: 'vp-jan',
+        name: 'Jan Voice',
+        provider: 'voxcpm',
+        voice_name: 'default',
+        model: 'openbmb/VoxCPM2',
+        reference_audio_path: '',
+        reference_text: '',
+        style_prompt: '',
+      },
+    ],
+    merged
+  );
+  assert.equal(proposals[0].speaker, 'Jan Kowalski');
+  assert.equal(proposals[0].suggestedVoiceProfileId, 'vp-jan');
+  assert.equal(proposals[0].proposedStylePrompt, 'whispered tense');
+
+  const applied = applyAudiobookAiProposals('speakers', [s1], proposals);
+  assert.equal(applied[0].speaker, 'Jan Kowalski');
+  assert.equal(applied[0].voiceProfileId, 'vp-jan');
+  assert.equal(applied[0].stylePrompt, 'whispered tense');
 });

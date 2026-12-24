@@ -2199,7 +2199,16 @@
     "audiocppPresetWhisper": "همس",
     "hotkeyDictationLlmLabel": "الإملاء + معالجة LLM",
     "hotkeyDictationLlmDesc": "تسجيل الصوت وفرض تنقيح النص عبر LLM حتى عندما تكون معالجة LLM معطلة للإملاء العادي.",
-    "hotkeyHandyCaptureLlmBtn": "التقاط اختصار إملاء LLM"
+    "hotkeyHandyCaptureLlmBtn": "التقاط اختصار إملاء LLM",
+    "ttsVoiceConsentSection": "موافقة الصوت والمصدر",
+    "ttsVoiceIsAiGenerated": "صوت اصطناعي / ذكاء اصطناعي",
+    "ttsVoiceConsentHolder": "صاحب الصوت / مالك الحقوق",
+    "ttsVoiceConsentHolderPlaceholder": "مثال: أحمد علي (موافقة كتابية)",
+    "ttsVoiceConsentDate": "تاريخ الموافقة",
+    "ttsVoiceConsentNotes": "نطاق الاستخدام / ملاحظات الترخيص",
+    "ttsVoiceConsentNotesPlaceholder": "مثال: عرض داخلي فقط / تصريح كتاب صوتي تجاري",
+    "dubbingThreeStageLabel": "تكييف الدبلجة على 3 مراحل (ترجمة ← مراجعة ← مواءمة)",
+    "dubbingThreeStageDesc": "يضيف جولة ثانية من نموذج اللغة لمراجعة دقة الترجمة وضبط طول الجمل لتناسب المدة الزمنية (~15 حرفاً/ث). يستهلك ضعف الرموز ويعود للجولة الأولى عند الخطأ."
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",
@@ -4813,7 +4822,12 @@
       "gpu-low": "بطاقة رسوميات أساسية",
       "cpu": "المعالج فقط"
     },
-    "quantSelectLabel": "التكميم"
+    "quantSelectLabel": "التكميم",
+    "commercialSafeOnly": "آمن تجارياً",
+    "commercialSafeTooltip": "إظهار نماذج MIT / Apache-2.0 / BSD / CC-BY-4.0 فقط",
+    "licenseSafe": "ترخيص آمن للاستخدام التجاري",
+    "licenseNonCommercial": "أوزان غير تجارية أو بحثية فقط",
+    "licenseConditional": "ترخيص مشروط / يُرجى المراجعة"
   },
   "select": {
     "clickToChangeHint": "تغيير الخيار"
@@ -5021,8 +5035,20 @@
       "passiveImportLabel": "لصق نتيجة JSON من وكيل AI خارجي",
       "loadProposals": "معاينة اقتراحات JSON",
       "applyProposals": "تطبيق ({{count}})",
-      "noChanges": "لم يتم اقتراح تغييرات قابلة للاستخدام."
-    }
+      "noChanges": "لم يتم اقتراح تغييرات قابلة للاستخدام.",
+      "noRosterFound": "لم يتم العثور على شخصيات في هذا الفصل.",
+      "rosterTitle": "الجولة 1 · قائمة الشخصيات ({{count}})",
+      "extractRoster": "استخراج الشخصيات",
+      "newCharacterName": "شخصية",
+      "addCharacter": "إضافة",
+      "exportRoster": "نسخ JSON",
+      "characterNamePlaceholder": "الاسم الموحّد",
+      "aliasesPlaceholder": "الأسماء المستعارة (مفصولة بفاصلة)",
+      "styleCuePlaceholder": "النبرة/الأسلوب",
+      "importRosterLabel": "استيراد قائمة الشخصيات JSON من جزء آخر",
+      "importRosterBtn": "دمج"
+    },
+    "includeAiDisclosure": "تضمين وسم المحتوى المولّد بالذكاء الاصطناعي (ai_generated=true)"
   },
   "onboarding": {
     "title": "معالج إعداد الصوت والنماذج",

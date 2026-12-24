@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Check, Copy, FileJson, Loader2, Sparkles, Users, Wand2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  FileJson,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+  Users,
+  Wand2,
+} from 'lucide-react';
 import { Modal, useClipboard } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
@@ -7,7 +17,12 @@ import {
   applyAudiobookAiProposals,
   buildAudiobookAiPrompt,
   buildAudiobookPassivePacket,
+  buildCharacterRosterPrompt,
+  buildRosterExportPacket,
+  mergeCharacterRoster,
   parseAudiobookAiProposals,
+  parseCharacterRosterResponse,
+  parseRosterImportPacket,
   type AudiobookAiMode,
   type AudiobookAiProposalItem,
   type AudiobookOptimizeStrictness,
@@ -15,6 +30,7 @@ import {
 import type {
   AppSettings,
   AudiobookChapter,
+  AudiobookCharacterEntry,
   AudiobookSegment,
 } from '../../types';
 
@@ -23,6 +39,8 @@ export interface AudiobookAiModalProps {
   chapter: AudiobookChapter;
   language: string;
   settings: AppSettings;
+  characterRoster?: AudiobookCharacterEntry[];
+  onUpdateCharacterRoster?: (nextRoster: AudiobookCharacterEntry[]) => void;
   onClose: () => void;
   onApplySegments: (nextSegments: AudiobookSegment[]) => void;
 }
@@ -32,6 +50,8 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   chapter,
   language,
   settings,
+  characterRoster = [],
+  onUpdateCharacterRoster,
   onClose,
   onApplySegments,
 }) => {
@@ -41,24 +61,82 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   const [mode, setMode] = useState<AudiobookAiMode>('cleanup');
   const [strictness, setStrictness] = useState<AudiobookOptimizeStrictness>('guarded');
   const [isRunning, setIsRunning] = useState(false);
+  const [isExtractingRoster, setIsExtractingRoster] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposals, setProposals] = useState<AudiobookAiProposalItem[]>([]);
   const [passiveJson, setPassiveJson] = useState('');
+  const [rosterImportJson, setRosterImportJson] = useState('');
 
   const voiceProfiles = settings.tts.voice_profiles ?? [];
+
+  const runRosterExtraction = async () => {
+    if (!onUpdateCharacterRoster) return;
+    setError(null);
+    setIsExtractingRoster(true);
+    try {
+      const prompt = buildCharacterRosterPrompt(chapter.segments, language, characterRoster);
+      const res = await api.evaluateLlmJudge(prompt, settings.llm);
+      const extracted = parseCharacterRosterResponse(res.content, voiceProfiles);
+      if (extracted.length === 0) {
+        setError(
+          t('audiobooks.ai.noRosterFound', {
+            defaultValue: 'No characters were extracted from this chapter.',
+          })
+        );
+      } else {
+        onUpdateCharacterRoster(mergeCharacterRoster(characterRoster, extracted));
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsExtractingRoster(false);
+    }
+  };
+
+  const handleCopyRoster = () => {
+    const packet = buildRosterExportPacket(characterRoster);
+    void copy(JSON.stringify(packet, null, 2), 'ab-roster-packet');
+  };
+
+  const handleImportRoster = () => {
+    if (!onUpdateCharacterRoster) return;
+    setError(null);
+    try {
+      const imported = parseRosterImportPacket(rosterImportJson, voiceProfiles);
+      if (imported.length === 0) {
+        setError(
+          t('audiobooks.ai.noRosterFound', {
+            defaultValue: 'No characters found in the pasted roster JSON.',
+          })
+        );
+      } else {
+        onUpdateCharacterRoster(mergeCharacterRoster(characterRoster, imported));
+        setRosterImportJson('');
+      }
+    } catch (err) {
+      setError(String(err));
+    }
+  };
 
   const runLlm = async () => {
     setError(null);
     setProposals([]);
     setIsRunning(true);
     try {
-      const prompt = buildAudiobookAiPrompt(mode, chapter.segments, language, strictness);
+      const prompt = buildAudiobookAiPrompt(
+        mode,
+        chapter.segments,
+        language,
+        strictness,
+        characterRoster
+      );
       const res = await api.evaluateLlmJudge(prompt, settings.llm);
       const parsed = parseAudiobookAiProposals(
         mode,
         res.content,
         chapter.segments,
-        voiceProfiles
+        voiceProfiles,
+        characterRoster
       );
       if (parsed.length === 0) {
         setError(
@@ -94,7 +172,8 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
         mode,
         passiveJson,
         chapter.segments,
-        voiceProfiles
+        voiceProfiles,
+        characterRoster
       );
       if (parsed.length === 0) {
         setError(
@@ -186,6 +265,193 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
           )}
         </div>
 
+        {/* Pass 1: Persistent Character Roster (with alias merging & cross-volume export/import) */}
+        {mode === 'speakers' && onUpdateCharacterRoster && (
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/45 p-2.5 flex flex-col gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--fg-heading)]">
+                {t('audiobooks.ai.rosterTitle', {
+                  count: characterRoster.length,
+                  defaultValue: 'Pass 1 · Character Roster ({{count}})',
+                })}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isExtractingRoster || chapter.segments.length === 0}
+                  data-testid="audiobook-roster-extract-btn"
+                  onClick={() => void runRosterExtraction()}
+                  className="h-6 px-2 rounded border border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)] font-medium flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                >
+                  {isExtractingRoster ? (
+                    <Loader2 size={11} className="animate-spin" />
+                  ) : (
+                    <Users size={11} />
+                  )}
+                  <span>
+                    {t('audiobooks.ai.extractRoster', { defaultValue: 'Extract characters' })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateCharacterRoster([
+                      ...characterRoster,
+                      {
+                        id: `char-${Date.now().toString(36)}`,
+                        name: t('audiobooks.ai.newCharacterName', { defaultValue: 'Character' }),
+                        aliases: [],
+                        voiceProfileId: null,
+                        description: '',
+                        defaultStylePrompt: null,
+                      },
+                    ])
+                  }
+                  className="h-6 px-2 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={11} />
+                  <span>{t('audiobooks.ai.addCharacter', { defaultValue: 'Add' })}</span>
+                </button>
+                {characterRoster.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCopyRoster}
+                    className="h-6 px-2 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] flex items-center gap-1 cursor-pointer"
+                  >
+                    {isCopied('ab-roster-packet') ? <Check size={11} /> : <Copy size={11} />}
+                    <span>{t('audiobooks.ai.exportRoster', { defaultValue: 'Copy JSON' })}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {characterRoster.length > 0 && (
+              <div className="max-h-40 overflow-y-auto flex flex-col gap-1.5 pe-0.5">
+                {characterRoster.map((ch) => (
+                  <div
+                    key={ch.id}
+                    className="rounded border border-[var(--border)] bg-[var(--bg)] p-1.5 grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center"
+                  >
+                    <input
+                      type="text"
+                      value={ch.name}
+                      onChange={(e) =>
+                        onUpdateCharacterRoster(
+                          characterRoster.map((item) =>
+                            item.id === ch.id ? { ...item, name: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder={t('audiobooks.ai.characterNamePlaceholder', {
+                        defaultValue: 'Canonical name',
+                      })}
+                      className="sm:col-span-3 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
+                    />
+                    <input
+                      type="text"
+                      value={(ch.aliases ?? []).join(', ')}
+                      onChange={(e) =>
+                        onUpdateCharacterRoster(
+                          characterRoster.map((item) =>
+                            item.id === ch.id
+                              ? {
+                                  ...item,
+                                  aliases: e.target.value
+                                    .split(',')
+                                    .map((a) => a.trim())
+                                    .filter(Boolean),
+                                }
+                              : item
+                          )
+                        )
+                      }
+                      placeholder={t('audiobooks.ai.aliasesPlaceholder', {
+                        defaultValue: 'Aliases (comma-separated)',
+                      })}
+                      className="sm:col-span-3 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
+                    />
+                    <select
+                      value={ch.voiceProfileId ?? ''}
+                      onChange={(e) =>
+                        onUpdateCharacterRoster(
+                          characterRoster.map((item) =>
+                            item.id === ch.id
+                              ? { ...item, voiceProfileId: e.target.value || null }
+                              : item
+                          )
+                        )
+                      }
+                      className="sm:col-span-3 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
+                    >
+                      <option value="">
+                        {t('audiobooks.inheritVoice', { defaultValue: 'Inherit voice' })}
+                      </option>
+                      {voiceProfiles.map((vp) => (
+                        <option key={vp.id} value={vp.id}>
+                          {vp.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={ch.defaultStylePrompt ?? ''}
+                      onChange={(e) =>
+                        onUpdateCharacterRoster(
+                          characterRoster.map((item) =>
+                            item.id === ch.id
+                              ? { ...item, defaultStylePrompt: e.target.value || null }
+                              : item
+                          )
+                        )
+                      }
+                      placeholder={t('audiobooks.ai.styleCuePlaceholder', {
+                        defaultValue: 'Tone/style',
+                      })}
+                      className="sm:col-span-2 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateCharacterRoster(
+                          characterRoster.filter((item) => item.id !== ch.id)
+                        )
+                      }
+                      className="sm:col-span-1 h-6 w-6 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center justify-self-end cursor-pointer"
+                    >
+                      <Trash2 size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <details className="text-[10.5px]">
+              <summary className="cursor-pointer text-[var(--fg-dim)] hover:text-[var(--fg)]">
+                {t('audiobooks.ai.importRosterLabel', {
+                  defaultValue: 'Import roster JSON from another volume/series',
+                })}
+              </summary>
+              <div className="pt-1.5 flex gap-1.5">
+                <input
+                  type="text"
+                  value={rosterImportJson}
+                  onChange={(e) => setRosterImportJson(e.target.value)}
+                  placeholder='{"schema":"visiglot.audiobook.roster.v1","characters":[...]}'
+                  className="flex-1 h-6 px-2 rounded border border-[var(--border)] bg-[var(--bg)] font-mono text-[10.5px] text-[var(--fg)]"
+                />
+                <button
+                  type="button"
+                  disabled={!rosterImportJson.trim()}
+                  onClick={handleImportRoster}
+                  className="h-6 px-2.5 rounded border border-[var(--border-strong)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] disabled:opacity-45 cursor-pointer"
+                >
+                  {t('audiobooks.ai.importRosterBtn', { defaultValue: 'Merge' })}
+                </button>
+              </div>
+            </details>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -272,11 +538,18 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                     <div className="text-[var(--fg)] font-medium">{p.proposedText}</div>
                   )}
                   {p.speaker && (
-                    <div className="text-[var(--accent)] font-semibold">
-                      {p.speaker}
-                      {p.suggestedVoiceProfileId
-                        ? ` → ${voiceProfiles.find((vp) => vp.id === p.suggestedVoiceProfileId)?.name ?? p.suggestedVoiceProfileId}`
-                        : ''}
+                    <div className="text-[var(--accent)] font-semibold flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {p.speaker}
+                        {p.suggestedVoiceProfileId
+                          ? ` → ${voiceProfiles.find((vp) => vp.id === p.suggestedVoiceProfileId)?.name ?? p.suggestedVoiceProfileId}`
+                          : ''}
+                      </span>
+                      {p.proposedStylePrompt && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] font-normal">
+                          [{p.proposedStylePrompt}]
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

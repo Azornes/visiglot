@@ -42,6 +42,7 @@ import {
 import {
   buildCatalogFallbackItems,
   buildDefaultInventoryRequests,
+  classifyModelLicense,
   computeCatalogPicks,
   computeDownloadFraction,
   computeModelGrade,
@@ -118,6 +119,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const [cacheSummary, setCacheSummary] = useState<RuntimeModelCacheSummary | null>(null);
 
   const [filter, setFilter] = useState<ModelCapabilityFilter>('all');
+  const [commercialSafeOnly, setCommercialSafeOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeDownloads, setActiveDownloads] = useState<Record<string, ActiveDownloadState>>({});
   const [dramaProgress, setDramaProgress] = useState<AudioCppDownloadProgress | null>(null);
@@ -315,6 +317,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
     let active = true;
     const applyPrefs = (s: {
       speech?: { preferred_languages?: string[]; language?: string; local_asr_device?: string };
+      ui?: { commercial_safe_mode?: boolean };
     }) => {
       const prefs = s.speech?.preferred_languages;
       if (Array.isArray(prefs) && prefs.length > 0) {
@@ -323,6 +326,7 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
         setPreferredLanguages([s.speech.language]);
       }
       setForcedCpuMode((s.speech?.local_asr_device || '').toLowerCase() === 'cpu');
+      setCommercialSafeOnly(Boolean(s.ui?.commercial_safe_mode));
     };
     api
       .getSettings()
@@ -415,9 +419,31 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
   const stats = useMemo(() => summarizeModelInventory(effectiveInventory), [effectiveInventory]);
 
   const filteredInventory = useMemo(
-    () => filterInventoryItems(inventory, filter, searchQuery),
-    [inventory, filter, searchQuery]
+    () =>
+      filterInventoryItems(inventory, filter, searchQuery, {
+        commercialOnly: commercialSafeOnly,
+        catalogByRef,
+      }),
+    [inventory, filter, searchQuery, commercialSafeOnly, catalogByRef]
   );
+
+  const handleToggleCommercialSafe = useCallback(() => {
+    setCommercialSafeOnly((prev) => {
+      const next = !prev;
+      void api
+        .getSettings()
+        .then((current) =>
+          api.saveSettings({
+            ...current,
+            ui: { ...current.ui, commercial_safe_mode: next },
+          })
+        )
+        .catch((err) =>
+          logger.warn('ModelCenter', 'Failed persisting commercial_safe_mode', err)
+        );
+      return next;
+    });
+  }, []);
 
   const activeDownloadKeySet = useMemo(
     () => new Set(Object.keys(activeDownloads)),
@@ -1433,6 +1459,23 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                   {t(`modelCenter.filters.${chip}`)}
                 </button>
               ))}
+              <button
+                type="button"
+                data-testid="model-center-filter-commercial-safe"
+                aria-pressed={commercialSafeOnly}
+                onClick={handleToggleCommercialSafe}
+                title={t('modelCenter.commercialSafeTooltip', {
+                  defaultValue: 'Show only MIT / Apache-2.0 / BSD / CC-BY-4.0 models',
+                })}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                  commercialSafeOnly
+                    ? 'border-[var(--c-working)] bg-[var(--c-working)]/15 text-[var(--c-working)]'
+                    : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                <ShieldCheck size={12} />
+                {t('modelCenter.commercialSafeOnly', { defaultValue: 'Commercial-Safe' })}
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -1752,11 +1795,54 @@ export const ModelCenterTab: React.FC<ModelCenterTabProps> = ({
                                       {item.installedQuant}
                                     </span>
                                   )}
-                                  {catalogMeta?.license && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)]">
-                                      {catalogMeta.license}
-                                    </span>
-                                  )}
+                                  {catalogMeta?.license && (() => {
+                                    const tier = classifyModelLicense(catalogMeta.license);
+                                    const tierStyle =
+                                      tier === 'commercial-safe'
+                                        ? {
+                                            backgroundColor:
+                                              'color-mix(in srgb, var(--c-working) 14%, transparent)',
+                                            color: 'var(--c-working)',
+                                          }
+                                        : tier === 'non-commercial'
+                                          ? {
+                                              backgroundColor:
+                                                'color-mix(in srgb, var(--c-errored) 15%, transparent)',
+                                              color: 'var(--c-errored)',
+                                            }
+                                          : tier === 'conditional'
+                                            ? {
+                                                backgroundColor:
+                                                  'color-mix(in srgb, var(--c-new) 15%, transparent)',
+                                                color: 'var(--c-new)',
+                                              }
+                                            : undefined;
+                                    const tierTitle =
+                                      tier === 'commercial-safe'
+                                        ? t('modelCenter.licenseSafe', {
+                                            defaultValue: 'Commercial-safe license',
+                                          })
+                                        : tier === 'non-commercial'
+                                          ? t('modelCenter.licenseNonCommercial', {
+                                              defaultValue:
+                                                'Non-commercial / research weights only',
+                                            })
+                                          : tier === 'conditional'
+                                            ? t('modelCenter.licenseConditional', {
+                                                defaultValue:
+                                                  'Conditional / review license terms',
+                                              })
+                                            : undefined;
+                                    return (
+                                      <span
+                                        className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--control-bg)] text-[var(--fg-dim)] font-medium"
+                                        style={tierStyle}
+                                        title={tierTitle}
+                                      >
+                                        {catalogMeta.license}
+                                      </span>
+                                    );
+                                  })()}
                                 </div>
                                 {catalogMeta?.description && (
                                   <p
