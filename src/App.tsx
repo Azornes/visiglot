@@ -85,6 +85,18 @@ const AppCommandPalette = lazyWithRetry(loadAppCommandPalette, {
   label: 'AppCommandPalette',
   reloadPath: '/src/components/common/AppCommandPalette.tsx',
 });
+const OnboardingModal = lazyWithRetry(
+  () => import('./components/common/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
+  { label: 'OnboardingModal', reloadPath: '/src/components/common/OnboardingModal.tsx' }
+);
+const WhatsNewModal = lazyWithRetry(
+  () => import('./components/common/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })),
+  { label: 'WhatsNewModal', reloadPath: '/src/components/common/WhatsNewModal.tsx' }
+);
+const VISIGLOT_APP_VERSION =
+  typeof __VISIGLOT_APP_VERSION__ === 'string' && __VISIGLOT_APP_VERSION__.length > 0
+    ? __VISIGLOT_APP_VERSION__
+    : '3.1.0';
 
 const loadOcrView = () =>
   import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView }));
@@ -438,6 +450,8 @@ export function App() {
   }, [activeTab]);
 
   const [settings, setSettings] = useState<AppSettings>(() => createInitialSettingsWithCachedUi());
+  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
+  const [showWhatsNewModal, setShowWhatsNewModal] = useState(false);
 
   const handleUpdateThemeUi = useCallback((nextUi: AppSettings['ui']) => {
     saveCachedUiSettings(nextUi);
@@ -505,6 +519,11 @@ export function App() {
           llm: s.llm || prev.llm,
           tts: s.tts ? { ...prev.tts, ...s.tts } : prev.tts,
         }));
+        if (s.ui?.onboarding_completed === false) {
+          setShowOnboardingModal(true);
+        } else if (s.ui?.last_seen_version && s.ui.last_seen_version !== VISIGLOT_APP_VERSION) {
+          setShowWhatsNewModal(true);
+        }
       })
       .catch((err) => console.error('Failed to load settings:', err));
   }, []);
@@ -1106,6 +1125,54 @@ export function App() {
                 await api.openLogsFolder();
               }}
             />
+          )}
+          {showOnboardingModal && (
+            <Suspense fallback={null}>
+              <OnboardingModal
+                isOpen={showOnboardingModal}
+                settings={settings}
+                onSavePatch={async (patch) => {
+                  const next: AppSettings = {
+                    ...settings,
+                    ...patch,
+                    speech: patch.speech ? { ...settings.speech, ...patch.speech } : settings.speech,
+                    ui: {
+                      ...settings.ui,
+                      ...(patch.ui || {}),
+                      onboarding_completed: true,
+                      last_seen_version: VISIGLOT_APP_VERSION,
+                    },
+                  };
+                  saveCachedUiSettings(next.ui);
+                  setSettings(next);
+                  await api.saveSettings(next).catch(() => {});
+                }}
+                onClose={() => setShowOnboardingModal(false)}
+              />
+            </Suspense>
+          )}
+          {showWhatsNewModal && (
+            <Suspense fallback={null}>
+              <WhatsNewModal
+                isOpen={showWhatsNewModal}
+                appVersion={VISIGLOT_APP_VERSION}
+                onClose={() => {
+                  setShowWhatsNewModal(false);
+                  if (settings.ui?.last_seen_version !== VISIGLOT_APP_VERSION) {
+                    const next: AppSettings = {
+                      ...settings,
+                      ui: {
+                        ...settings.ui,
+                        last_seen_version: VISIGLOT_APP_VERSION,
+                      },
+                    };
+                    saveCachedUiSettings(next.ui);
+                    setSettings(next);
+                    void api.saveSettings(next).catch(() => {});
+                  }
+                }}
+              />
+            </Suspense>
           )}
         </>
       }

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ClipboardPaste,
   Copy,
+  Download,
   FileAudio,
   History,
   Loader2,
@@ -17,6 +18,7 @@ import {
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { formatDate, useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
+import { downloadTextFile } from '../../utils/download';
 import {
   ConfirmModal,
   EmptyState,
@@ -61,6 +63,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   const { copy, isCopied } = useClipboard();
 
   const [entries, setEntries] = useState<SpeechRecordingEntry[]>([]);
+  const [ftsState, setFtsState] = useState<{ query: string; items: SpeechRecordingEntry[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
@@ -71,6 +74,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedProviderOverride, setSelectedProviderOverride] = useState<string | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const handleTranscribeFilePathRef = useRef<(filePath: string) => Promise<void>>(async () => {});
 
   const effectiveProvider =
     selectedProviderOverride ?? (settings.speech?.active_provider || 'GroqWhisper');
@@ -159,6 +163,64 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
     };
   }, [open, onShowToast, t]);
 
+  // Native Tauri v2 drag-and-drop (WebView2 intercepts HTML5 File.path when dragDropEnabled is default)
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+    const state = { cancelled: false, unlisten: null as (() => void) | null };
+    const AUDIO_EXT_RE = /\.(wav|mp3|m4a|flac|ogg|opus|webm|aac)$/i;
+
+    void import('@tauri-apps/api/webviewWindow')
+      .then(({ getCurrentWebviewWindow }) =>
+        getCurrentWebviewWindow().onDragDropEvent((event) => {
+          if (state.cancelled) return;
+          const payload = event.payload;
+          if (payload.type === 'enter' || payload.type === 'over') {
+            setIsDragOver(true);
+          } else if (payload.type === 'leave') {
+            setIsDragOver(false);
+          } else if (payload.type === 'drop') {
+            setIsDragOver(false);
+            const audioPaths = payload.paths.filter((p) => AUDIO_EXT_RE.test(p));
+            for (const path of audioPaths) {
+              void handleTranscribeFilePathRef.current(path);
+            }
+          }
+        })
+      )
+      .then((fn) => {
+        if (state.cancelled) fn();
+        else state.unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      state.cancelled = true;
+      if (state.unlisten) state.unlisten();
+    };
+  }, [open]);
+
+  // Debounced SQLite FTS5 backend search
+  useEffect(() => {
+    if (!open) return;
+    const q = searchQuery.trim();
+    if (!q) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .searchSpeechRecordings(q)
+        .then((items) => {
+          if (!cancelled && Array.isArray(items)) {
+            setFtsState({ query: q, items });
+          }
+        })
+        .catch(() => {});
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, searchQuery]);
+
   const speechSelectGroups = useMemo(() => {
     const nativeSpeech = nativePlugins.filter((p) => p.has_speech);
     return buildSpeechSelectGroups({
@@ -178,16 +240,20 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
   ]);
 
   const filteredEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     if (!q) return entries;
+    if (ftsState && ftsState.query === q) {
+      return ftsState.items;
+    }
+    const lower = q.toLowerCase();
     return entries.filter(
       (item) =>
-        item.text.toLowerCase().includes(q) ||
-        item.provider.toLowerCase().includes(q) ||
-        item.language.toLowerCase().includes(q) ||
-        (item.source_file || '').toLowerCase().includes(q)
+        item.text.toLowerCase().includes(lower) ||
+        item.provider.toLowerCase().includes(lower) ||
+        item.language.toLowerCase().includes(lower) ||
+        (item.source_file || '').toLowerCase().includes(lower)
     );
-  }, [entries, searchQuery]);
+  }, [entries, searchQuery, ftsState]);
 
   const handleTogglePlay = async (entry: SpeechRecordingEntry) => {
     if (activeAudioId === entry.id) {
@@ -242,20 +308,47 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
     }
   };
 
-  const handleTranscribeFilePath = async (filePath: string) => {
-    const trimmed = filePath.trim();
-    if (!trimmed) return;
+  const speechLanguage = settings.speech?.language || 'auto';
+
+  const handleTranscribeFilePath = useCallback(
+    async (filePath: string) => {
+      const trimmed = filePath.trim();
+      if (!trimmed) return;
+      try {
+        const job = await api.enqueueSpeechFileJob(
+          trimmed,
+          speechLanguage,
+          effectiveProvider || undefined
+        );
+        setJobs((prev) => [job, ...prev.filter((j) => j.job_id !== job.job_id)]);
+        onShowToast?.(t('ocr.recordingsModal.jobQueuedToast'), 'info');
+      } catch (err) {
+        onShowToast?.(
+          t('ocr.recordingsModal.retranscribeFailed', { error: String(err) }),
+          'error'
+        );
+      }
+    },
+    [speechLanguage, effectiveProvider, onShowToast, t]
+  );
+
+  useEffect(() => {
+    handleTranscribeFilePathRef.current = handleTranscribeFilePath;
+  }, [handleTranscribeFilePath]);
+
+  const handleExport = async (format: 'txt' | 'srt') => {
     try {
-      const job = await api.enqueueSpeechFileJob(
-        trimmed,
-        settings.speech?.language || 'auto',
-        effectiveProvider || undefined
+      const content = await api.exportSpeechRecordings(format);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const mime = format === 'srt' ? 'application/x-subrip;charset=utf-8' : 'text/plain;charset=utf-8';
+      downloadTextFile(content, `visiglot-recordings-${stamp}.${format}`, mime);
+      onShowToast?.(
+        t('ocr.recordingsModal.exportSuccessToast', { format: format.toUpperCase() }),
+        'success'
       );
-      setJobs((prev) => [job, ...prev.filter((j) => j.job_id !== job.job_id)]);
-      onShowToast?.(t('ocr.recordingsModal.jobQueuedToast'), 'info');
     } catch (err) {
       onShowToast?.(
-        t('ocr.recordingsModal.retranscribeFailed', { error: String(err) }),
+        t('ocr.recordingsModal.exportFailed', { error: String(err) }),
         'error'
       );
     }
@@ -312,6 +405,9 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
     try {
       await api.deleteSpeechRecording(id);
       setEntries((prev) => prev.filter((it) => it.id !== id));
+      setFtsState((prev) =>
+        prev ? { ...prev, items: prev.items.filter((it) => it.id !== id) } : null
+      );
       if (activeAudioId === id) setActiveAudioId(null);
     } catch (err) {
       onShowToast?.(
@@ -326,6 +422,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
     try {
       await api.clearSpeechRecordings();
       setEntries([]);
+      setFtsState(null);
       setAudioDataUrls({});
       setActiveAudioId(null);
       onShowToast?.(t('ocr.recordingsModal.clearedToast'), 'info');
@@ -348,6 +445,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
         maxWidth="48rem"
       >
         <div
+          data-testid="speech-recordings-modal"
           className={`flex flex-col gap-3 rounded-lg transition-colors ${
             isDragOver ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--panel)]' : ''
           }`}
@@ -365,19 +463,25 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
             }
           }}
         >
+          {isDragOver && (
+            <div className="px-3 py-1.5 rounded-lg border border-dashed border-[var(--accent)] bg-[var(--accent)]/10 text-[11px] text-[var(--fg-heading)] text-center">
+              {t('ocr.recordingsModal.dropAudioHint')}
+            </div>
+          )}
+
           {/* Top toolbar */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]">
               <Search
                 size={13}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
+                className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
               />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('ocr.recordingsModal.searchPlaceholder')}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[12px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                className="w-full ps-8 pe-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[12px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
 
@@ -415,14 +519,36 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
             </button>
 
             {entries.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowClearConfirm(true)}
-                className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:border-[var(--c-errored)] text-[11.5px] text-[var(--c-errored)] flex items-center gap-1 cursor-pointer"
-              >
-                <Trash2 size={12} />
-                <span>{t('ocr.recordingsModal.clearAll')}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid="speech-recordings-export-txt"
+                  onClick={() => void handleExport('txt')}
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[11.5px] text-[var(--fg)] flex items-center gap-1 cursor-pointer"
+                  title={t('ocr.recordingsModal.exportTooltip', { format: 'TXT' })}
+                >
+                  <Download size={12} />
+                  <span>{t('ocr.recordingsModal.exportTxtBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="speech-recordings-export-srt"
+                  onClick={() => void handleExport('srt')}
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[11.5px] text-[var(--fg)] flex items-center gap-1 cursor-pointer"
+                  title={t('ocr.recordingsModal.exportTooltip', { format: 'SRT' })}
+                >
+                  <Download size={12} />
+                  <span>{t('ocr.recordingsModal.exportSrtBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowClearConfirm(true)}
+                  className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:border-[var(--c-errored)] text-[11.5px] text-[var(--c-errored)] flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 size={12} />
+                  <span>{t('ocr.recordingsModal.clearAll')}</span>
+                </button>
+              </>
             )}
           </div>
 
@@ -469,7 +595,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
               description={t('ocr.recordingsModal.emptyDesc')}
             />
           ) : (
-            <div className="flex flex-col gap-2 max-h-[58vh] overflow-y-auto pr-1">
+            <div className="flex flex-col gap-2 max-h-[58vh] overflow-y-auto pe-1">
               {filteredEntries.map((entry) => {
                 const isPlaying = activeAudioId === entry.id && Boolean(audioDataUrls[entry.id]);
                 const isLoadingAudio = loadingAudioId === entry.id;
@@ -583,7 +709,7 @@ export const SpeechRecordingsModal: React.FC<SpeechRecordingsModalProps> = ({
                               onUseTranscript(entry.text);
                               onClose();
                             }}
-                            className="px-2 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white flex items-center gap-1 cursor-pointer"
+                            className="btn-primary !px-2 !py-1 text-[11px] flex items-center gap-1 cursor-pointer"
                           >
                             <span>{t('ocr.recordingsModal.insertEditor')}</span>
                           </button>

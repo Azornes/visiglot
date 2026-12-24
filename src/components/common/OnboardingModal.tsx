@@ -103,7 +103,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       icon={<Sparkles size={16} className="text-[var(--accent)]" />}
       maxWidth="34rem"
     >
-      <div className="flex flex-col gap-4">
+      <div data-testid="onboarding-modal" className="flex flex-col gap-4">
         <div className="flex items-center gap-1.5">
           {[0, 1, 2].map((idx) => (
             <span

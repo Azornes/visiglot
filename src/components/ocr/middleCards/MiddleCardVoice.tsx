@@ -669,6 +669,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
           {onOpenRecordingsHistory && (
             <button
               type="button"
+              data-testid="ocr-recordings-history-btn"
               onClick={onOpenRecordingsHistory}
               className="px-2 py-1 rounded text-[10.5px] font-medium transition-all flex items-center gap-1 border cursor-pointer bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]"
               title={t('ocr.middleCard.recordingsHistoryTooltip')}

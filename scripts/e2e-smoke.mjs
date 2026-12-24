@@ -928,6 +928,44 @@ async function main() {
       await page.locator('[data-testid="open-snapshot-diff-btn"]').waitFor({ state: 'visible', timeout: 5000 });
       steps.push('PASS: Global Command Palette (Ctrl+Shift+P) jumped directly to Settings Glossary and Benchmarks');
 
+      // Step 8.5: Speech Recordings Modal, handy-keys capture button, Onboarding & What's New modals
+      const ocrNavForVoice = page.locator('aside button').filter({ hasText: /OCR|Translator/i }).first();
+      await ocrNavForVoice.click();
+      await page.waitForTimeout(300);
+      const voiceModeBtn = page.locator('main button:visible').filter({ hasText: /Voice|Głos/i }).first();
+      await voiceModeBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await voiceModeBtn.click();
+      await page.waitForTimeout(300);
+      const recHistoryBtn = page.locator('[data-testid="ocr-recordings-history-btn"]').first();
+      await recHistoryBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await recHistoryBtn.click();
+      await page.locator('[data-testid="speech-recordings-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="speech-recordings-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      const settingsNavForSpeech = page.locator('aside button').filter({ hasText: /Settings|Ustawienia/i }).last();
+      await settingsNavForSpeech.click();
+      await page.waitForTimeout(350);
+      const hotkeysTabBtn = page.locator('main button:visible').filter({ hasText: /Hotkeys|Shortcuts|Skróty/i }).first();
+      await hotkeysTabBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await hotkeysTabBtn.click();
+      await page.locator('[data-testid="capture-handy-hotkey-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      const aboutTabBtn = page.locator('main button:visible').filter({ hasText: /About|O aplikacji/i }).first();
+      await aboutTabBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await aboutTabBtn.click();
+      await page.locator('[data-testid="about-setup-wizard-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="about-setup-wizard-btn"]').click();
+      await page.locator('[data-testid="onboarding-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="onboarding-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      await page.locator('[data-testid="about-whats-new-btn"]').click();
+      await page.locator('[data-testid="whats-new-modal"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="whats-new-modal"]').waitFor({ state: 'hidden', timeout: 5000 });
+      steps.push('PASS: SpeechRecordingsModal, handy-keys capture control, OnboardingModal, and WhatsNewModal verified');
+
       // Step 9: Arabic (ar) RTL switching + layout integrity assertions
       const settingsNavForRtl = page.locator('aside button').filter({ hasText: /Settings|Ustawienia/i }).last();
       await settingsNavForRtl.click();

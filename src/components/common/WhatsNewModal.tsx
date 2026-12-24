@@ -35,7 +35,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
       icon={<Sparkles size={16} className="text-[var(--accent)]" />}
       maxWidth="34rem"
     >
-      <div className="flex flex-col gap-3">
+      <div data-testid="whats-new-modal" className="flex flex-col gap-3">
         <ul className="space-y-2.5">
           {HIGHLIGHT_KEYS.map((key) => (
             <li key={key} className="flex items-start gap-2.5 text-xs text-[var(--fg)]">

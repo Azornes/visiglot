@@ -20,6 +20,38 @@ import { isLocalLlmEndpoint } from '../utils/engineCategories.ts';
 
 const BROWSER_SETTINGS_KEY = 'visiglot_browser_settings_v1';
 
+const browserSpeechRecordings: Array<{
+  id: string;
+  timestamp_ms: number;
+  wav_filename: string | null;
+  source_file: string | null;
+  duration_ms: number;
+  provider: string;
+  model: string;
+  language: string;
+  text: string;
+}> = [];
+const browserSpeechJobs: Array<{
+  job_id: string;
+  kind: { type: 'file'; path: string } | { type: 'retranscribe'; recording_id: string };
+  label: string;
+  recording_id: string | null;
+  status:
+    | { state: 'queued' }
+    | { state: 'running'; percent: number }
+    | { state: 'finished'; text: string }
+    | { state: 'cancelled' }
+    | { state: 'failed'; error: string };
+}> = [];
+
+function formatPolyfillSrtTs(ms: number): string {
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const s = Math.floor((ms % 60_000) / 1000);
+  const r = ms % 1000;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(r).padStart(3, '0')}`;
+}
+
 const DEFAULT_DYNAMIC_TRANSLATORS: DynamicExtensionInfo[] = BUNDLED_DYNAMIC_TRANSLATORS_META.map((m) => ({
   id: m.id,
   name: m.name,
@@ -804,7 +836,36 @@ export function installTauriBrowserPolyfill(): void {
           return null;
         }
         case 'list_speech_recordings': {
-          return [];
+          return [...browserSpeechRecordings];
+        }
+        case 'search_speech_recordings': {
+          const q = String(args.query || '').trim().toLowerCase();
+          if (!q) return [...browserSpeechRecordings];
+          return browserSpeechRecordings.filter(
+            (e) =>
+              e.text.toLowerCase().includes(q) ||
+              e.provider.toLowerCase().includes(q) ||
+              e.language.toLowerCase().includes(q) ||
+              (e.source_file || '').toLowerCase().includes(q)
+          );
+        }
+        case 'export_speech_recordings': {
+          const fmt = String(args.format || 'txt').toLowerCase();
+          const ordered = [...browserSpeechRecordings].reverse();
+          if (fmt === 'srt') {
+            let cursor = 0;
+            return ordered
+              .map((e, idx) => {
+                const dur = Math.max(1000, e.duration_ms);
+                const block = `${idx + 1}\n${formatPolyfillSrtTs(cursor)} --> ${formatPolyfillSrtTs(cursor + dur)}\n${e.text.trim()}\n`;
+                cursor += dur + 200;
+                return block;
+              })
+              .join('\n');
+          }
+          return ordered
+            .map((e) => `[${e.timestamp_ms} | ${e.provider} | ${e.language} | ${(e.duration_ms / 1000).toFixed(1)}s]\n${e.text.trim()}\n`)
+            .join('\n');
         }
         case 'get_speech_recording_audio':
         case 'read_audio_cue_data_url': {
@@ -823,8 +884,54 @@ export function installTauriBrowserPolyfill(): void {
             text: 'Re-transcribed preview sample.',
           };
         }
-        case 'delete_speech_recording':
+        case 'delete_speech_recording': {
+          const id = String(args.id || '');
+          const idx = browserSpeechRecordings.findIndex((e) => e.id === id);
+          if (idx >= 0) browserSpeechRecordings.splice(idx, 1);
+          return null;
+        }
         case 'clear_speech_recordings': {
+          browserSpeechRecordings.length = 0;
+          return null;
+        }
+        case 'enqueue_speech_file_job': {
+          const filePath = String(args.filePath || 'audio.wav');
+          const label = filePath.split(/[\\/]/).pop() || filePath;
+          const jobId = `preview-job-${Date.now()}`;
+          const job = {
+            job_id: jobId,
+            kind: { type: 'file' as const, path: filePath },
+            label,
+            recording_id: null,
+            status: { state: 'finished' as const, text: 'Sample local audio file transcription preview.' },
+          };
+          browserSpeechJobs.unshift(job);
+          return job;
+        }
+        case 'enqueue_speech_retranscribe_job': {
+          const recordingId = String(args.recordingId || '');
+          const jobId = `preview-job-${Date.now()}`;
+          const job = {
+            job_id: jobId,
+            kind: { type: 'retranscribe' as const, recording_id: recordingId },
+            label: recordingId,
+            recording_id: recordingId,
+            status: { state: 'finished' as const, text: 'Re-transcribed preview sample.' },
+          };
+          browserSpeechJobs.unshift(job);
+          return job;
+        }
+        case 'cancel_speech_job': {
+          const jobId = String(args.jobId || '');
+          const target = browserSpeechJobs.find((j) => j.job_id === jobId);
+          if (!target) return false;
+          target.status = { state: 'cancelled' };
+          return true;
+        }
+        case 'list_speech_jobs': {
+          return [...browserSpeechJobs];
+        }
+        case 'capture_hotkey_with_handy_keys': {
           return null;
         }
         case 'start_native_recording':

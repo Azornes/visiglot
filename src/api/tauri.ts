@@ -1181,6 +1181,14 @@ export const api = {
     return await invoke<void>('clear_speech_recordings');
   },
 
+  async searchSpeechRecordings(query: string): Promise<SpeechRecordingEntry[]> {
+    return await invoke<SpeechRecordingEntry[]>('search_speech_recordings', { query });
+  },
+
+  async exportSpeechRecordings(format: 'txt' | 'srt'): Promise<string> {
+    return await invoke<string>('export_speech_recordings', { format });
+  },
+
   async enqueueSpeechFileJob(
     filePath: string,
     lang: string,
