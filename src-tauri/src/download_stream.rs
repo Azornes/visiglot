@@ -147,6 +147,43 @@ impl ResilientDownloadClients {
     }
 }
 
+/// Sliding-window transfer rate meter (5s window, decays gracefully when no bytes arrive).
+#[derive(Debug, Clone)]
+pub(crate) struct RateMeter {
+    start_bytes: u64,
+    samples: std::collections::VecDeque<(Instant, u64)>,
+}
+
+impl RateMeter {
+    const WINDOW: Duration = Duration::from_secs(5);
+    const MIN_SPAN: Duration = Duration::from_secs(1);
+
+    pub(crate) fn new(start_bytes: u64) -> Self {
+        Self {
+            start_bytes,
+            samples: std::collections::VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn sample(&mut self, bytes: u64, now: Instant) -> Option<f64> {
+        if bytes <= self.start_bytes && self.samples.is_empty() {
+            return None;
+        }
+        self.samples.push_back((now, bytes));
+        while self.samples.len() >= 2
+            && now.saturating_duration_since(self.samples[1].0) >= Self::WINDOW
+        {
+            self.samples.pop_front();
+        }
+        let (t0, b0) = *self.samples.front()?;
+        let span = now.saturating_duration_since(t0);
+        if span < Self::MIN_SPAN {
+            return None;
+        }
+        Some(bytes.saturating_sub(b0) as f64 / span.as_secs_f64())
+    }
+}
+
 pub(crate) fn parse_retry_after_secs(header_val: &str) -> Option<u64> {
     header_val
         .trim()
@@ -994,5 +1031,20 @@ mod tests {
             }),
             "msg:dns error"
         );
+    }
+
+    #[test]
+    fn rate_meter_smooths_sliding_window_and_decays() {
+        let t0 = Instant::now();
+        let mut meter = RateMeter::new(0);
+        assert!(meter.sample(0, t0).is_none());
+        // First non-zero sample anchors the window; span < 1s returns None
+        assert!(meter.sample(1000, t0 + Duration::from_millis(500)).is_none());
+        // (2000 - 1000) / (2.0 - 0.5) = 666.67 B/s
+        let r1 = meter.sample(2000, t0 + Duration::from_secs(2)).expect("rate");
+        assert!((r1 - (1000.0 / 1.5)).abs() < 1.0, "got {r1}");
+        // No new bytes by t+6s decays gracefully over the trailing 5s window
+        let r2 = meter.sample(2000, t0 + Duration::from_secs(6)).expect("decayed");
+        assert!(r2 < r1, "expected decay: r2={r2} >= r1={r1}");
     }
 }

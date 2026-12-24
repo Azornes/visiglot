@@ -62,6 +62,7 @@ struct PlannedHfFile {
 struct NativeHfJobRecord {
     status: PythonBackendJobStatus,
     cancel: Arc<AtomicBool>,
+    rate_meter: crate::download_stream::RateMeter,
 }
 
 #[derive(Debug, Default)]
@@ -188,6 +189,7 @@ impl NativeHfDownloadManager {
                 NativeHfJobRecord {
                     status: initial_status,
                     cancel: cancel.clone(),
+                    rate_meter: crate::download_stream::RateMeter::new(0),
                 },
             );
         }
@@ -359,20 +361,24 @@ fn update_job_progress(
     let bounded = total_bytes
         .map(|t| downloaded_bytes.min(t))
         .unwrap_or(downloaded_bytes);
-    let speed = bounded as f64 / elapsed;
+    let now = Instant::now();
     let progress = total_bytes
         .filter(|t| *t > 0)
         .map(|t| (bounded as f64 / t as f64).clamp(0.0, 1.0));
-    let eta = total_bytes.and_then(|t| {
-        if speed > 0.0 {
-            Some(((t.saturating_sub(bounded)) as f64 / speed).max(0.0))
-        } else {
-            None
-        }
-    });
 
     if let Ok(mut guard) = jobs_map.lock()
         && let Some(record) = guard.get_mut(job_id) {
+            let speed = record
+                .rate_meter
+                .sample(bounded, now)
+                .unwrap_or_else(|| bounded as f64 / elapsed);
+            let eta = total_bytes.and_then(|t| {
+                if speed > 0.0 {
+                    Some(((t.saturating_sub(bounded)) as f64 / speed).max(0.0))
+                } else {
+                    None
+                }
+            });
             record.status.status = "running".to_string();
             if let Some(p) = progress {
                 record.status.progress = p as f32;
@@ -404,7 +410,19 @@ pub(crate) fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -
 }
 
 pub(crate) fn hf_resolve_url(repo_id: &str, repo_file_path: &str) -> String {
-    format!("https://huggingface.co/{repo_id}/resolve/main/{repo_file_path}")
+    hf_resolve_url_with_revision(repo_id, repo_file_path, None)
+}
+
+pub(crate) fn hf_resolve_url_with_revision(
+    repo_id: &str,
+    repo_file_path: &str,
+    revision: Option<&str>,
+) -> String {
+    let rev = revision
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("main");
+    format!("https://huggingface.co/{repo_id}/resolve/{rev}/{repo_file_path}")
 }
 
 pub(crate) struct HfStreamRequest<'a> {
@@ -631,7 +649,11 @@ async fn run_gguf_file_download(
         });
     }
 
-    let url = hf_resolve_url(&spec.repo_id, &spec.repo_file_path);
+    let url = hf_resolve_url_with_revision(
+        &spec.repo_id,
+        &spec.repo_file_path,
+        spec.revision.as_deref(),
+    );
     update_job_progress(
         jobs_map,
         JobProgressUpdate {
@@ -659,6 +681,22 @@ async fn run_gguf_file_download(
         jobs_map,
     };
     let size_bytes = stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await?;
+    if let Some(expected_sha) = spec.sha256.as_deref() {
+        let path_owned = final_path.clone();
+        let sha_owned = expected_sha.to_string();
+        let verify_res = tokio::task::spawn_blocking(move || {
+            crate::commands::model_commands::integrity::verify_file_sha256(
+                &path_owned,
+                Some(&sha_owned),
+            )
+        })
+        .await
+        .map_err(|e| DownloadFailure::Error(format!("SHA-256 verification task failed: {e}")))?;
+        if let Err(err) = verify_res {
+            let _ = tokio::fs::remove_file(&final_path).await;
+            return Err(DownloadFailure::Error(err));
+        }
+    }
 
     Ok(PythonModelOperationResult {
         backend: backend.to_string(),

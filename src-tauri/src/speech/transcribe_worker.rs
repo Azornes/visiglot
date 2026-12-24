@@ -122,6 +122,7 @@ pub struct BatchTranscribeRequest<'a> {
     pub vocabulary: &'a [String],
     pub preferred_languages: &'a [String],
     pub prompt: &'a str,
+    pub long_form_chunking: bool,
 }
 
 pub struct ChunkTranscribeRequest<'a> {
@@ -1002,6 +1003,7 @@ impl TranscribeSupervisor {
             vocabulary,
             preferred_languages,
             prompt,
+            long_form_chunking,
         } = req;
         self.touch();
         if pcm.is_empty() {
@@ -1018,9 +1020,10 @@ impl TranscribeSupervisor {
 
         let caps =
             self.model_capabilities_with_device(runtime_dir, model_path, device_pref, device_index);
-        let skip_chunking = caps
-            .as_ref()
-            .is_some_and(|c| c.supports_long_form || c.supports_streaming);
+        let skip_chunking = !long_form_chunking
+            || caps
+                .as_ref()
+                .is_some_and(|c| c.supports_long_form || c.supports_streaming);
 
         let effective_lang = self.resolve_effective_language(
             runtime_dir,

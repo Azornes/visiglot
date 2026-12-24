@@ -421,6 +421,22 @@ pub struct SpeechSettings {
     pub paste_method: String,
     #[serde(default = "default_false")]
     pub auto_submit_after_paste: bool,
+    #[serde(default = "default_auto_submit_key")]
+    pub auto_submit_key: String, // "enter", "ctrl_enter", "cmd_enter"
+    #[serde(default = "default_false")]
+    pub append_trailing_space: bool,
+    #[serde(default = "default_paste_delay_ms")]
+    pub paste_delay_ms: u64,
+    #[serde(default)]
+    pub paste_delay_after_ms: u64,
+    #[serde(default = "default_true")]
+    pub long_form_chunking: bool,
+    #[serde(default)]
+    pub external_paste_script: String,
+    #[serde(default)]
+    pub clamshell_microphone: String,
+    #[serde(default = "default_true")]
+    pub show_tray_icon: bool,
     #[serde(default = "default_true")]
     pub dictation_overlay_enabled: bool,
     #[serde(default = "default_overlay_position")]
@@ -502,6 +518,14 @@ impl Default for SpeechSettings {
             llm_post_process_prompt: String::new(),
             paste_method: default_paste_method(),
             auto_submit_after_paste: false,
+            auto_submit_key: default_auto_submit_key(),
+            append_trailing_space: false,
+            paste_delay_ms: default_paste_delay_ms(),
+            paste_delay_after_ms: 0,
+            long_form_chunking: true,
+            external_paste_script: String::new(),
+            clamshell_microphone: String::new(),
+            show_tray_icon: true,
             dictation_overlay_enabled: true,
             dictation_overlay_position: default_overlay_position(),
             cancel_dictation_on_escape: true,
@@ -518,6 +542,14 @@ impl Default for SpeechSettings {
 
 fn default_paste_method() -> String {
     "ctrl_v".to_string()
+}
+
+fn default_auto_submit_key() -> String {
+    "enter".to_string()
+}
+
+fn default_paste_delay_ms() -> u64 {
+    50
 }
 
 fn default_overlay_position() -> String {

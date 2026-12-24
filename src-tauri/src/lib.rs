@@ -159,8 +159,34 @@ pub fn get_or_create_dictation_overlay(
     #[cfg(target_os = "windows")]
     {
         let _ = overlay.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+        harden_webview2_window(&overlay, false, true);
     }
     Ok(overlay)
+}
+
+#[cfg(target_os = "windows")]
+fn harden_webview2_window(
+    window: &tauri::WebviewWindow,
+    disable_accelerators: bool,
+    disable_context_menus: bool,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    let _ = window.with_webview(move |webview| unsafe {
+        if let Ok(core) = webview.controller().CoreWebView2()
+            && let Ok(settings) = core.Settings()
+        {
+            if disable_context_menus {
+                let _ = settings.SetAreDefaultContextMenusEnabled(false);
+            }
+            if disable_accelerators
+                && let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>()
+            {
+                let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+            }
+        }
+    });
 }
 
 pub fn show_dictation_overlay_window(
@@ -522,6 +548,7 @@ pub fn run() {
             let recordings_manager =
                 Arc::new(speech::recordings_history::SpeechRecordingsManager::new(&app_data_dir));
             app.manage(recordings_manager);
+            app.manage(Arc::new(speech::transcription_jobs::SpeechJobQueue::new()));
 
             let launched_minimized = std::env::args().any(|a| a == "--minimized");
 
@@ -580,6 +607,9 @@ pub fn run() {
                         Some(is_dark),
                     );
                 }
+
+                #[cfg(target_os = "windows")]
+                harden_webview2_window(&window, true, false);
 
                 // Reveal window only after size, position, maximization, and theme are configured (unless launched --minimized)
                 if !launched_minimized && !ui_settings.start_minimized {
@@ -785,6 +815,10 @@ pub fn run() {
             commands::retranscribe_speech_recording,
             commands::delete_speech_recording,
             commands::clear_speech_recordings,
+            commands::enqueue_speech_file_job,
+            commands::enqueue_speech_retranscribe_job,
+            commands::cancel_speech_job,
+            commands::list_speech_jobs,
             commands::read_audio_cue_data_url,
             commands::start_chrome_speech,
             commands::stop_chrome_speech,

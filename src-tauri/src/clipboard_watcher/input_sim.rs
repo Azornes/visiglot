@@ -250,11 +250,40 @@ pub async fn simulate_direct_text(text: &str) {
 
 #[cfg(windows)]
 pub async fn simulate_enter_key() {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, VK_RETURN};
+    simulate_auto_submit_key("enter").await;
+}
+
+#[cfg(windows)]
+pub async fn simulate_auto_submit_key(key: &str) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        KEYEVENTF_KEYUP, VK_CONTROL, VK_LWIN, VK_RETURN,
+    };
     tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
-    send_key_event(VK_RETURN, Default::default());
-    tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
-    send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
+    match key.trim().to_ascii_lowercase().as_str() {
+        "ctrl_enter" | "ctrl+enter" => {
+            send_key_event(VK_CONTROL, Default::default());
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_RETURN, Default::default());
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+        }
+        "cmd_enter" | "super_enter" | "meta_enter" => {
+            send_key_event(VK_LWIN, Default::default());
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_RETURN, Default::default());
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_LWIN, KEYEVENTF_KEYUP);
+        }
+        _ => {
+            send_key_event(VK_RETURN, Default::default());
+            tokio::time::sleep(tokio::time::Duration::from_millis(12)).await;
+            send_key_event(VK_RETURN, KEYEVENTF_KEYUP);
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -268,3 +297,6 @@ pub async fn simulate_direct_text(_text: &str) {}
 
 #[cfg(not(windows))]
 pub async fn simulate_enter_key() {}
+
+#[cfg(not(windows))]
+pub async fn simulate_auto_submit_key(_key: &str) {}

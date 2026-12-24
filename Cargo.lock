@@ -1587,7 +1587,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2864,9 +2864,9 @@ dependencies = [
 
 [[package]]
 name = "handy-recorder"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29602f3465cb080cc437b08903ea7ef395c55a41120264a897acdd25ff9b255a"
+checksum = "0c63d4f4f9a5553899d3476e27bed670f165f888b51c07efadd55a69223f230b"
 dependencies = [
  "dasp_sample",
  "futures",
@@ -8441,9 +8441,11 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "webview2-com",
  "whatlang",
  "window-vibrancy",
  "windows 0.58.0",
+ "windows-core 0.62.2",
  "zip 2.6.1",
 ]
 

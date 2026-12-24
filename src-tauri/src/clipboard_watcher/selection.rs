@@ -1,7 +1,7 @@
 //! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
 use super::input_sim::{
-    get_cursor_pos, simulate_ctrl_c, simulate_direct_text, simulate_enter_key,
+    get_cursor_pos, simulate_auto_submit_key, simulate_ctrl_c, simulate_direct_text,
     simulate_paste_chord,
 };
 #[cfg(windows)]
@@ -174,9 +174,98 @@ pub async fn paste_text_to_focused_window_with_restore(
     .await
 }
 
+#[derive(Debug, Clone)]
+pub struct PasteOptions<'a> {
+    pub restore_clipboard: bool,
+    pub paste_method: &'a str,
+    pub auto_submit: bool,
+    pub auto_submit_key: &'a str,
+    pub append_trailing_space: bool,
+    pub paste_delay_ms: u64,
+    pub paste_delay_after_ms: u64,
+    pub external_script: &'a str,
+}
+
+impl Default for PasteOptions<'static> {
+    fn default() -> Self {
+        Self {
+            restore_clipboard: true,
+            paste_method: "ctrl_v",
+            auto_submit: false,
+            auto_submit_key: "enter",
+            append_trailing_space: false,
+            paste_delay_ms: 50,
+            paste_delay_after_ms: 0,
+            external_script: "",
+        }
+    }
+}
+
+async fn run_external_paste_script(script: &str, text: &str) -> Result<(), String> {
+    let trimmed = script.trim();
+    if trimmed.is_empty() {
+        return Err("Nie skonfigurowano ścieżki skryptu wklejania (external_paste_script).".to_string());
+    }
+    let script_path = std::path::Path::new(trimmed);
+    if !script_path.is_file() {
+        return Err(format!("Skrypt wklejania nie istnieje: {trimmed}"));
+    }
+
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+
+    #[cfg(windows)]
+    let mut cmd = {
+        let ext = script_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase());
+        let mut c = if matches!(ext.as_deref(), Some("cmd" | "bat")) {
+            let mut cmd = tokio::process::Command::new("cmd.exe");
+            cmd.arg("/C").arg(script_path);
+            cmd
+        } else {
+            tokio::process::Command::new(script_path)
+        };
+        c.creation_flags(0x0800_0000);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut cmd = tokio::process::Command::new(script_path);
+
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("Nie udało się uruchomić skryptu wklejania: {e}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(text.as_bytes()).await;
+    }
+    let output = tokio::time::timeout(
+        tokio::time::Duration::from_secs(15),
+        child.wait_with_output(),
+    )
+    .await
+    .map_err(|_| "Skrypt wklejania przekroczył limit czasu (15s)".to_string())?
+    .map_err(|e| format!("Błąd skryptu wklejania: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "Skrypt wklejania zakończył się kodem {}: {}",
+            output.status,
+            stderr.trim()
+        ));
+    }
+    Ok(())
+}
+
 /// Wkleja lub wpisuje bezpośrednio tekst do aktywnego okna, obsługując tryby:
-/// `"ctrl_v"`, `"ctrl_shift_v"`, `"shift_insert"`, `"direct"` (SendInput Unicode bez zmiany schowka)
-/// oraz `"clipboard_only"`, wraz z opcjonalnym wysłaniem `Enter` (`auto_submit`) i UIPI checkiem.
+/// `"ctrl_v"`, `"ctrl_shift_v"`, `"shift_insert"`, `"direct"` (SendInput Unicode bez zmiany schowka),
+/// `"external_script"` oraz `"clipboard_only"`, wraz z opóźnieniami, spacją końcową i `auto_submit_key`.
 pub async fn paste_text_to_focused_window_with_options(
     app_handle: &AppHandle,
     text: &str,
@@ -184,18 +273,46 @@ pub async fn paste_text_to_focused_window_with_options(
     paste_method: &str,
     auto_submit: bool,
 ) -> Result<(), String> {
+    paste_text_to_focused_window_with_config(
+        app_handle,
+        text,
+        &PasteOptions {
+            restore_clipboard,
+            paste_method,
+            auto_submit,
+            ..PasteOptions::default()
+        },
+    )
+    .await
+}
+
+pub async fn paste_text_to_focused_window_with_config(
+    app_handle: &AppHandle,
+    text: &str,
+    opts: &PasteOptions<'_>,
+) -> Result<(), String> {
     if text.trim().is_empty() {
         return Ok(());
     }
 
-    let method = paste_method.trim().to_ascii_lowercase();
+    let payload = if opts.append_trailing_space && !text.ends_with(char::is_whitespace) {
+        format!("{text} ")
+    } else {
+        text.to_string()
+    };
+
+    let method = opts.paste_method.trim().to_ascii_lowercase();
+    if method == "external_script" {
+        return run_external_paste_script(opts.external_script, &payload).await;
+    }
+
     if method == "clipboard_only" {
         if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
-            watcher.set_last_text(text);
+            watcher.set_last_text(&payload);
         }
         app_handle
             .clipboard()
-            .write_text(text.to_string())
+            .write_text(payload)
             .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
         return Ok(());
     }
@@ -207,28 +324,43 @@ pub async fn paste_text_to_focused_window_with_options(
         );
     }
 
+    let pre_delay_ms = opts.paste_delay_ms.clamp(0, 2000);
+    let post_delay_ms = opts.paste_delay_after_ms.clamp(0, 2000);
+
     #[cfg(windows)]
     if method == "direct" {
-        simulate_direct_text(text).await;
-        if auto_submit {
-            simulate_enter_key().await;
+        if pre_delay_ms > 0 {
+            tokio::time::sleep(tokio::time::Duration::from_millis(pre_delay_ms)).await;
+        }
+        simulate_direct_text(&payload).await;
+        if post_delay_ms > 0 {
+            tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
+        }
+        if opts.auto_submit {
+            simulate_auto_submit_key(opts.auto_submit_key).await;
         }
         return Ok(());
     }
 
     // Suppress watcher from capturing Visiglot's own text write
     if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
-        watcher.set_last_text(text);
+        watcher.set_last_text(&payload);
     }
 
     #[cfg(windows)]
-    if restore_clipboard {
-        match delayed_paste::start_transaction(app_handle.clone(), text.to_string()) {
+    if opts.restore_clipboard {
+        match delayed_paste::start_transaction(app_handle.clone(), payload.clone()) {
             Ok(tx) => {
+                if pre_delay_ms > 0 {
+                    tokio::time::sleep(tokio::time::Duration::from_millis(pre_delay_ms)).await;
+                }
                 tx.mark_injected();
                 simulate_paste_chord(&method).await;
-                if auto_submit {
-                    simulate_enter_key().await;
+                if post_delay_ms > 0 {
+                    tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
+                }
+                if opts.auto_submit {
+                    simulate_auto_submit_key(opts.auto_submit_key).await;
                 }
                 return Ok(());
             }
@@ -239,7 +371,7 @@ pub async fn paste_text_to_focused_window_with_options(
     }
 
     #[cfg(windows)]
-    let saved_snapshot = if restore_clipboard {
+    let saved_snapshot = if opts.restore_clipboard {
         capture_windows_clipboard_snapshot()
     } else {
         None
@@ -247,19 +379,24 @@ pub async fn paste_text_to_focused_window_with_options(
 
     app_handle
         .clipboard()
-        .write_text(text.to_string())
+        .write_text(payload)
         .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
 
     #[cfg(windows)]
     let seq_after_write = get_clipboard_sequence_number();
 
-    tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+    if pre_delay_ms > 0 {
+        tokio::time::sleep(tokio::time::Duration::from_millis(pre_delay_ms)).await;
+    }
 
     #[cfg(windows)]
     {
         simulate_paste_chord(&method).await;
-        if auto_submit {
-            simulate_enter_key().await;
+        if post_delay_ms > 0 {
+            tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
+        }
+        if opts.auto_submit {
+            simulate_auto_submit_key(opts.auto_submit_key).await;
         }
     }
 

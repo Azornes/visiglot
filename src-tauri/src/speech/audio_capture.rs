@@ -929,7 +929,7 @@ impl NativeAudioManager {
         }
 
         // 2. Live long-form chunking during recording (for non-streaming, finite-window models)
-        if !caps.supports_long_form {
+        if settings.long_form_chunking && !caps.supports_long_form {
             let Some(dll_path) = find_runtime_dll(explicit_dir.as_deref()) else {
                 return (None, None);
             };

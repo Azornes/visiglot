@@ -9,9 +9,9 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 pub use input_sim::*;
 pub use selection::{
-    capture_selected_text, paste_text_to_focused_window, paste_text_to_focused_window_with_options,
-    paste_text_to_focused_window_with_restore, trigger_selection_replace,
-    trigger_selection_translate,
+    capture_selected_text, paste_text_to_focused_window, paste_text_to_focused_window_with_config,
+    paste_text_to_focused_window_with_options, paste_text_to_focused_window_with_restore,
+    trigger_selection_replace, trigger_selection_translate, PasteOptions,
 };
 
 #[derive(Clone, serde::Serialize)]

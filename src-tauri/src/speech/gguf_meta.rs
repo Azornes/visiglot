@@ -96,6 +96,46 @@ impl GgufMetadata {
     }
 }
 
+/// Architecture strings recognized by `transcribe.cpp` v0.6.0.
+pub const KNOWN_ARCHES: &[&str] = &[
+    "whisper",
+    "parakeet",
+    "qwen3_asr",
+    "voxtral",
+    "voxtral_realtime",
+    "cohere",
+    "cohere_asr",
+    "cohere_v2",
+    "canary",
+    "canary_qwen",
+    "moonshine",
+    "moonshine_streaming",
+    "sensevoice",
+    "gigaam",
+    "granite",
+    "granite_speech",
+    "granite_nar",
+    "granite_speech_nar",
+    "funasr_nano",
+    "granite5_ctc",
+    "granite_speech5_ctc",
+    "medasr",
+    "moss",
+    "sortformer",
+];
+
+/// Returns `"compatible"`, `"maybe_incompatible"`, or `"unknown"` for a GGUF architecture string.
+pub fn arch_compatibility(arch: Option<&str>) -> &'static str {
+    let Some(raw) = arch.map(str::trim).filter(|s| !s.is_empty()) else {
+        return "unknown";
+    };
+    if KNOWN_ARCHES.iter().any(|k| k.eq_ignore_ascii_case(raw)) {
+        "compatible"
+    } else {
+        "maybe_incompatible"
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GgufInspectResult {
     pub architecture: Option<String>,
@@ -104,6 +144,8 @@ pub struct GgufInspectResult {
     pub supports_translate: bool,
     pub supports_vocabulary: bool,
     pub languages: Vec<String>,
+    #[serde(default)]
+    pub compatibility: String,
 }
 
 #[derive(Debug)]
@@ -337,8 +379,10 @@ pub fn inspect_gguf_file(path: &Path) -> Result<GgufInspectResult, String> {
         read_total += n;
         match parse_header(&buf[..read_total], &wanted) {
             Ok(meta) => {
+                let architecture = meta.get_str("general.architecture").map(str::to_string);
+                let compatibility = arch_compatibility(architecture.as_deref()).to_string();
                 return Ok(GgufInspectResult {
-                    architecture: meta.get_str("general.architecture").map(str::to_string),
+                    architecture,
                     name: meta.get_str("general.name").map(str::to_string),
                     supports_streaming: meta
                         .get_bool("stt.capability.streaming")
@@ -352,6 +396,7 @@ pub fn inspect_gguf_file(path: &Path) -> Result<GgufInspectResult, String> {
                     languages: meta
                         .get_string_array("general.languages")
                         .unwrap_or_default(),
+                    compatibility,
                 });
             }
             Err(GgufError::Truncated { needed }) if n > 0 && read_total < FILE_PREFIX_READ_LIMIT => {
@@ -453,5 +498,15 @@ mod tests {
             parse_header(&full[..full.len() - 3], &["general.architecture"]),
             Err(GgufError::Truncated { .. })
         ));
+    }
+
+    #[test]
+    fn arch_compatibility_classifies_known_and_unknown_arches() {
+        assert_eq!(arch_compatibility(Some("cohere_v2")), "compatible");
+        assert_eq!(arch_compatibility(Some("granite_speech5_ctc")), "compatible");
+        assert_eq!(arch_compatibility(Some("sensevoice")), "compatible");
+        assert_eq!(arch_compatibility(Some("gigaam")), "compatible");
+        assert_eq!(arch_compatibility(Some("llama")), "maybe_incompatible");
+        assert_eq!(arch_compatibility(None), "unknown");
     }
 }

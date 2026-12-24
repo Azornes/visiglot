@@ -343,6 +343,7 @@ fn run_transcribe_file(
             vocabulary: &speech.custom_words,
             preferred_languages: &speech.preferred_languages,
             prompt: &speech.whisper_initial_prompt,
+            long_form_chunking: speech.long_form_chunking,
         }) {
             Ok(r) => r,
             Err(e) => {

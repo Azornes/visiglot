@@ -22,14 +22,30 @@ pub enum TrayPhase {
     Transcribing,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MenuSnapshot {
+    phase: TrayPhase,
+    locale: String,
+    has_last: bool,
+    language: String,
+    active_provider: String,
+    runtime_model: String,
+    whisper_tier: String,
+    installed_models: Vec<String>,
+}
+
 struct TrayRuntime {
     phase: TrayPhase,
     tray: Option<TrayIcon>,
+    visible: bool,
+    last_snapshot: Option<MenuSnapshot>,
 }
 
 static TRAY_STATE: Mutex<TrayRuntime> = Mutex::new(TrayRuntime {
     phase: TrayPhase::Idle,
     tray: None,
+    visible: true,
+    last_snapshot: None,
 });
 static APP_EXITING: AtomicBool = AtomicBool::new(false);
 
@@ -329,7 +345,13 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
 }
 
 pub fn init_tray(app: &AppHandle) -> Result<(), String> {
+    let settings = app
+        .try_state::<Arc<SettingsManager>>()
+        .map(|m| m.get())
+        .unwrap_or_default();
+    let initial_visible = settings.speech.show_tray_icon;
     let phase = TRAY_STATE.lock().unwrap().phase;
+    let snapshot = compute_menu_snapshot(app, phase);
     let menu = build_menu(app, phase)?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
@@ -355,8 +377,60 @@ pub fn init_tray(app: &AppHandle) -> Result<(), String> {
     }
 
     let tray = builder.build(app).map_err(|e| e.to_string())?;
-    TRAY_STATE.lock().unwrap().tray = Some(tray);
+    let _ = tray.set_visible(initial_visible);
+    let mut rt = TRAY_STATE.lock().unwrap();
+    rt.tray = Some(tray);
+    rt.visible = initial_visible;
+    rt.last_snapshot = Some(snapshot);
     Ok(())
+}
+
+fn compute_menu_snapshot(app: &AppHandle, phase: TrayPhase) -> MenuSnapshot {
+    let settings = app
+        .try_state::<Arc<SettingsManager>>()
+        .map(|m| m.get())
+        .unwrap_or_default();
+    let has_last = app
+        .try_state::<Arc<SpeechRecordingsManager>>()
+        .and_then(|m| m.get_last_transcript())
+        .is_some();
+    let models_dir = app
+        .try_state::<Arc<SettingsManager>>()
+        .map(|sm| resolve_engine_models_dir("transcribe", &sm));
+    let mut installed_models = Vec::new();
+    for (_backend, model_value, filename) in list_transcribe_cpp_catalog_entries() {
+        if models_dir.as_ref().is_some_and(|d| d.join(&filename).is_file()) {
+            installed_models.push(model_value);
+        }
+    }
+    MenuSnapshot {
+        phase,
+        locale: settings.ui.app_language,
+        has_last,
+        language: settings.speech.language,
+        active_provider: settings.speech.active_provider,
+        runtime_model: settings.speech.runtime_model,
+        whisper_tier: settings.speech.whisper_model_tier,
+        installed_models,
+    }
+}
+
+pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let mut rt = TRAY_STATE.lock().unwrap();
+        if rt.visible == visible {
+            return;
+        }
+        rt.visible = visible;
+        if let Some(tray) = rt.tray.as_ref() {
+            let _ = tray.set_visible(visible);
+        }
+        drop(rt);
+        if visible {
+            refresh_tray(&app_clone);
+        }
+    });
 }
 
 pub fn set_tray_phase(app: &AppHandle, phase: TrayPhase) {
@@ -374,27 +448,32 @@ pub fn refresh_tray(app: &AppHandle) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
         let phase = TRAY_STATE.lock().unwrap().phase;
+        let next_snapshot = compute_menu_snapshot(&app_clone, phase);
+        {
+            let rt = TRAY_STATE.lock().unwrap();
+            if rt.last_snapshot.as_ref() == Some(&next_snapshot) {
+                return;
+            }
+        }
         let Ok(menu) = build_menu(&app_clone, phase) else {
             return;
         };
-        let settings = app_clone
-            .try_state::<Arc<SettingsManager>>()
-            .map(|m| m.get())
-            .unwrap_or_default();
-        let tr = strings_for_locale(&settings.ui.app_language);
+        let tr = strings_for_locale(&next_snapshot.locale);
         let tip = match phase {
             TrayPhase::Idle => tr.status_idle,
             TrayPhase::Recording => tr.status_recording,
             TrayPhase::Transcribing => tr.status_transcribing,
         };
-        let guard = TRAY_STATE.lock().unwrap();
+        let mut guard = TRAY_STATE.lock().unwrap();
         if let Some(tray) = guard.tray.as_ref() {
             let _ = tray.set_menu(Some(menu));
             let _ = tray.set_tooltip(Some(tip));
         }
+        guard.last_snapshot = Some(next_snapshot);
     });
 }
 
-pub fn sync_from_settings(app: &AppHandle, _settings: &AppSettings) {
+pub fn sync_from_settings(app: &AppHandle, settings: &AppSettings) {
+    set_tray_visibility(app, settings.speech.show_tray_icon);
     refresh_tray(app);
 }
