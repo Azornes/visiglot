@@ -21,15 +21,56 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import process from 'node:process';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const SESSION = `visiglot-e2e-${process.pid}`;
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
 
+function resolvePlaywrightCliRunner() {
+  if (process.platform !== 'win32') {
+    return { cmd: 'playwright-cli', prefixArgs: [] };
+  }
+  try {
+    const out = execFileSync('where.exe', ['playwright-cli'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    for (const line of out.split(/\r?\n/)) {
+      const candidate = path.join(
+        path.dirname(line.trim()),
+        'node_modules',
+        '@playwright',
+        'cli',
+        'playwright-cli.js'
+      );
+      if (fs.existsSync(candidate)) {
+        return { cmd: process.execPath, prefixArgs: [candidate] };
+      }
+    }
+  } catch {}
+  try {
+    const globalRoot = execFileSync('npm', ['root', '-g'], {
+      encoding: 'utf8',
+      shell: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const candidate = path.join(globalRoot, '@playwright', 'cli', 'playwright-cli.js');
+    if (fs.existsSync(candidate)) {
+      return { cmd: process.execPath, prefixArgs: [candidate] };
+    }
+  } catch {}
+  return { cmd: 'playwright-cli', prefixArgs: [] };
+}
+
+const PW_RUNNER = resolvePlaywrightCliRunner();
+
 function pw(args, { allowFail = false } = {}) {
   try {
-    return execFileSync('playwright-cli', [`-s=${SESSION}`, ...args], {
+    return execFileSync(PW_RUNNER.cmd, [...PW_RUNNER.prefixArgs, `-s=${SESSION}`, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 180000,
@@ -38,8 +79,9 @@ function pw(args, { allowFail = false } = {}) {
     if (allowFail) return '';
     const stdout = err.stdout ? String(err.stdout) : '';
     const stderr = err.stderr ? String(err.stderr) : '';
+    const detail = stdout || stderr || err.message || '';
     throw new Error(
-      `playwright-cli ${args.join(' ')} failed:\n${stdout}\n${stderr}`.trim()
+      `playwright-cli ${args.join(' ')} failed:\n${detail}`.trim()
     );
   }
 }
@@ -92,6 +134,7 @@ async function main() {
       await page.evaluate(() => {
         try {
           localStorage.setItem('i18nextLng', 'en');
+          localStorage.setItem('visiglot_locale', 'en');
           localStorage.setItem('ocr_active_tab', 'ocr');
           localStorage.removeItem('visiglot_benchmark_trend_history_v1');
           const nowIso = new Date().toISOString();
@@ -857,7 +900,7 @@ async function main() {
         }
       }
       // Check About tab: CMR-style live resource version checker (up-to-date, update available, single refresh, EN localization)
-      let mockSharedUiVersion = '1.9.1';
+      let mockSharedUiVersion = '1.10.2';
       await page.route('https://raw.githubusercontent.com/Azornes/visiglot/master/src-tauri/tauri.conf.json', async (route) => {
         await route.fulfill({
           status: 200,
@@ -879,8 +922,8 @@ async function main() {
         await page.locator('[data-testid="about-resource-version-status"][data-status="update_available"]').first().waitFor({ state: 'visible', timeout: 8000 });
         const aboutBody = await page.locator('main').innerText();
         assert(
-          aboutBody.includes('(latest: v3.1.0)') && aboutBody.includes('(update: v1.9.1)'),
-          'About tab should show current Visiglot v3.1.0 and available shared-ui v1.9.1 update, got: ' + aboutBody.slice(0, 300)
+          aboutBody.includes('(latest: v3.1.0)') && aboutBody.includes('(update: v1.10.2)'),
+          'About tab should show current Visiglot v3.1.0 and available shared-ui v1.10.2 update, got: ' + aboutBody.slice(0, 300)
         );
         assert(
           !aboutBody.includes('Zasoby i linki') && !aboutBody.includes('Sprawdź aktualizacje'),
@@ -893,7 +936,7 @@ async function main() {
         );
 
         // Single-resource refresh recovers shared-ui to up-to-date
-        mockSharedUiVersion = '1.9.0';
+        mockSharedUiVersion = '1.10.1';
         const singleRefreshBtns = page.locator('[data-testid="about-check-single-btn"]');
         assert((await singleRefreshBtns.count()) === 2, 'Expected 2 per-resource version check buttons');
         await singleRefreshBtns.nth(1).click();
@@ -932,7 +975,7 @@ async function main() {
       const ocrNavForVoice = page.locator('aside button').filter({ hasText: /OCR|Translator/i }).first();
       await ocrNavForVoice.click();
       await page.waitForTimeout(300);
-      const voiceModeBtn = page.locator('main button:visible').filter({ hasText: /Voice|Głos/i }).first();
+      const voiceModeBtn = page.locator('[data-testid="ocr-input-mode-voice"]').first();
       await voiceModeBtn.waitFor({ state: 'visible', timeout: 5000 });
       await voiceModeBtn.click();
       await page.waitForTimeout(300);
@@ -1098,7 +1141,16 @@ async function main() {
       return { ok: true, steps };
     }`;
 
-    const out = pw(['run-code', runCode]);
+    const tmpCodePath = path.join(os.tmpdir(), `visiglot-e2e-${process.pid}.js`);
+    fs.writeFileSync(tmpCodePath, runCode, 'utf8');
+    let out = '';
+    try {
+      out = pw(['run-code', `--filename=${tmpCodePath}`]);
+    } finally {
+      try {
+        fs.unlinkSync(tmpCodePath);
+      } catch {}
+    }
     console.log(out.trim());
 
     if (KEEP_SCREENSHOT) {
