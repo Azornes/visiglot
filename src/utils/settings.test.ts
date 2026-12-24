@@ -269,7 +269,7 @@ test('createDefaultAppSettings returns fresh instances and applies overrides cle
   assert.equal(first.ui.theme, 'light');
   assert.equal(first.ui.theme_preset, 'nord');
   assert.equal(second.ui.theme, 'dark');
-  assert.equal(second.ui.theme_preset, 'visiglot');
+  assert.equal(second.ui.theme_preset, 'coral');
 
   // Ensure nested objects and arrays are not shared across instances
   first.ocr.selected_multi_engines?.push('tesseract');

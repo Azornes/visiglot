@@ -20,23 +20,23 @@ import {
   parseFontStyleAndWeight,
 } from './themeEngine.ts';
 
-test('THEME_PRESETS contains all ChatGPT and Visiglot presets', () => {
+test('THEME_PRESETS contains all ChatGPT and Coral presets', () => {
   const ids = THEME_PRESETS.map((p) => p.id);
   assert.ok(ids.includes('chatgpt'));
-  assert.ok(ids.includes('visiglot'));
+  assert.ok(ids.includes('coral'));
   assert.ok(ids.includes('oled'));
   assert.ok(ids.includes('midnight'));
   assert.ok(ids.includes('nord'));
 
-  const visiglot = THEME_PRESETS.find((p) => p.id === 'visiglot');
-  assert.equal(visiglot?.theme, 'dark');
-  assert.equal(visiglot?.bg, '#191918');
-  assert.equal(visiglot?.topbarBg, '#2c2c2a');
-  assert.equal(visiglot?.settingsSidebarBg, '#222220');
-  assert.equal(visiglot?.accent, '#d97757');
-  assert.equal(visiglot?.fgHeading, '#faf9f5');
-  assert.equal(visiglot?.light?.bg, '#faf9f5', 'Visiglot light variant is Warm Paper');
-  assert.equal(visiglot?.light?.accent, '#c96442');
+  const coral = THEME_PRESETS.find((p) => p.id === 'coral');
+  assert.equal(coral?.theme, 'dark');
+  assert.equal(coral?.bg, '#191918');
+  assert.equal(coral?.topbarBg, '#2c2c2a');
+  assert.equal(coral?.settingsSidebarBg, '#222220');
+  assert.equal(coral?.accent, '#d97757');
+  assert.equal(coral?.fgHeading, '#faf9f5');
+  assert.equal(coral?.light?.bg, '#faf9f5', 'Coral light variant is Warm Paper');
+  assert.equal(coral?.light?.accent, '#c96442');
 
   const chatgpt = THEME_PRESETS.find((p) => p.id === 'chatgpt');
   assert.equal(chatgpt?.theme, 'dark');
