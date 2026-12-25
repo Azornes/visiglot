@@ -41,8 +41,8 @@ export interface ResolvedAudiobookVoice {
   profileName?: string | null;
 }
 
-export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4', 'epub'] as const;
-export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'fb2', 'pdf'] as const;
+export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4', 'epub', 'audacity'] as const;
+export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'fb2', 'mobi', 'prc', 'pdf'] as const;
 export const AUDIOBOOK_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 
 const AVG_CHARS_PER_SECOND = 14.5;
@@ -601,7 +601,9 @@ export function suggestAudiobookExportFilename(
     .trim()
     .replace(/\s+/g, '_')
     .slice(0, 80);
-  return `${clean || 'audiobook'}.${format.toLowerCase()}`;
+  const normalizedFormat = format.toLowerCase();
+  const ext = normalizedFormat === 'audacity' ? 'zip' : normalizedFormat;
+  return `${clean || 'audiobook'}.${ext}`;
 }
 
 export interface DetectedSpeakerSummary {
