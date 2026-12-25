@@ -620,8 +620,10 @@ pub(crate) fn decode_speaker_embedding_response(bytes: &[u8]) -> Result<Vec<f32>
         return Err(format!("Invalid speaker embedding byte length: {}", raw.len()));
     }
     Ok(raw
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect())
 }
 

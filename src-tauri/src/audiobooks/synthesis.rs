@@ -247,8 +247,10 @@ fn concat_pcm16_mono_with_fade(parts: Vec<AudioData>) -> AudioData {
     for part in parts {
         let mut s: Vec<i16> = part
             .bytes
-            .chunks_exact(2)
-            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| i16::from_le_bytes(*c))
             .collect();
         if s.len() > fade_samples * 2 && fade_samples > 4 {
             for i in 0..fade_samples {
