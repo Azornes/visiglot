@@ -26,6 +26,7 @@ export interface DubbingQualityReviewItem {
   repairable: boolean;
   similarityPct: number | null;
   lufs: number | null;
+  snrDb: number | null;
 }
 
 export type DubbingReviewFilter =
@@ -95,6 +96,7 @@ export function collectDubbingQualityReviewItems(
     const hasAudio = diag.hasAudio;
     const simPct = diag.similarityPct;
     const lufs = typeof entry.audio_lufs === 'number' ? Number(entry.audio_lufs.toFixed(1)) : null;
+    const snrDb = typeof entry.audio_snr_db === 'number' ? Math.round(entry.audio_snr_db) : null;
 
     if (diag.hasGenerationFailure) {
       items.push({
@@ -108,6 +110,7 @@ export function collectDubbingQualityReviewItems(
         repairable: true,
         similarityPct: simPct,
         lufs,
+        snrDb,
       });
       continue;
     }
@@ -124,6 +127,7 @@ export function collectDubbingQualityReviewItems(
         repairable: true,
         similarityPct: null,
         lufs: null,
+        snrDb: null,
       });
       continue;
     }
@@ -142,6 +146,7 @@ export function collectDubbingQualityReviewItems(
         repairable: true,
         similarityPct: simPct,
         lufs,
+        snrDb,
       });
     } else if (diag.isOverrunWarning) {
       const slot = getSubtitleSlotDurationSeconds(entry);
@@ -157,6 +162,7 @@ export function collectDubbingQualityReviewItems(
         repairable: true,
         similarityPct: simPct,
         lufs,
+        snrDb,
       });
     }
 
@@ -173,6 +179,7 @@ export function collectDubbingQualityReviewItems(
         repairable: true,
         similarityPct: simPct,
         lufs,
+        snrDb,
       });
     }
 
@@ -188,6 +195,7 @@ export function collectDubbingQualityReviewItems(
         repairable: true,
         similarityPct: simPct,
         lufs,
+        snrDb,
       });
     }
 
@@ -206,6 +214,7 @@ export function collectDubbingQualityReviewItems(
         repairable: false,
         similarityPct: simPct,
         lufs,
+        snrDb,
       });
     }
   }

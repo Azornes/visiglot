@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Check,
+  Copy,
   Cpu,
   Edit3,
   HardDrive,
@@ -15,8 +16,9 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
-import type { AppSettings, ModelStatus, VoiceProfile } from '../../../types';
+import type { AppSettings, AudioCppVersionInfo, ModelStatus, VoiceProfile } from '../../../types';
 import { api } from '../../../api/tauri';
+import { buildLlamaSwapYaml } from '../../../utils/llamaSwapConfig';
 import { logger } from '../../../services/logger';
 import { useTranslation } from '../../../i18n';
 import {
@@ -24,6 +26,7 @@ import {
   SettingRow,
   SettingSection,
   Switch,
+  useClipboard,
 } from '../../../shared-ui';
 import { SearchableSelect, type SearchableSelectGroup } from '../../common/SearchableSelect';
 import {
@@ -1275,6 +1278,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             }
           />
         ) : null}
+        <AudioCppDiagnosticsRow settings={formData} />
       </SettingSection>
 
       <SettingSection
@@ -1326,5 +1330,56 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
         />
       )}
     </div>
+  );
+};
+
+const AudioCppDiagnosticsRow: React.FC<{ settings: AppSettings }> = ({ settings }) => {
+  const { t } = useTranslation();
+  const { copy, isCopied } = useClipboard();
+  const [info, setInfo] = useState<AudioCppVersionInfo | null>(null);
+
+  useEffect(() => {
+    void api
+      .getAudiocppVersion()
+      .then((res) => setInfo(res))
+      .catch(() => {});
+  }, []);
+
+  const desc = !info || !info.installed
+    ? t('settings.ttsAudiocppNotInstalled', { defaultValue: 'Not installed locally' })
+    : info.outdated
+      ? t('settings.ttsAudiocppOutdated', {
+          current: info.version || '?',
+          recommended: info.recommendedVersion,
+          defaultValue: 'v{{current}} (latest recommended: v{{recommended}})',
+        })
+      : t('settings.ttsAudiocppCurrent', {
+          current: info.version || info.recommendedVersion,
+          defaultValue: 'v{{current}} (up to date)',
+        });
+
+  return (
+    <SettingRow
+      label={t('settings.ttsAudiocppDiagLabel', { defaultValue: 'audio.cpp version & llama-swap' })}
+      description={desc}
+      control={
+        <button
+          type="button"
+          onClick={() =>
+            void copy(
+              buildLlamaSwapYaml({
+                idleUnloadSec: settings.tts.audiocpp_idle_unload_sec ?? 300,
+                llmModelName: settings.llm?.chat_model || settings.llm?.model || 'qwen3-14b',
+              }),
+              'llama-swap-yaml'
+            )
+          }
+          className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer"
+        >
+          {isCopied('llama-swap-yaml') ? <Check size={12} /> : <Copy size={12} />}
+          <span>{t('settings.ttsCopyLlamaSwapBtn', { defaultValue: 'Copy llama-swap.yaml' })}</span>
+        </button>
+      }
+    />
   );
 };

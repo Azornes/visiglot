@@ -98,6 +98,14 @@ pub struct SubtitleEntry {
     #[serde(default)]
     pub audio_true_peak_db: Option<f32>,
     #[serde(default)]
+    pub audio_snr_db: Option<f32>,
+    #[serde(default)]
+    pub audio_crest_db: Option<f32>,
+    #[serde(default)]
+    pub audio_clipping_ratio: Option<f32>,
+    #[serde(default)]
+    pub audio_hf_rolloff_ratio: Option<f32>,
+    #[serde(default)]
     pub dub_status: Option<String>,
     #[serde(default)]
     pub dub_error: Option<String>,
@@ -181,6 +189,10 @@ impl SubtitleEntry {
             audio_silence_ratio: None,
             audio_lufs: None,
             audio_true_peak_db: None,
+            audio_snr_db: None,
+            audio_crest_db: None,
+            audio_clipping_ratio: None,
+            audio_hf_rolloff_ratio: None,
             dub_status: None,
             dub_error: None,
             verification_score: None,

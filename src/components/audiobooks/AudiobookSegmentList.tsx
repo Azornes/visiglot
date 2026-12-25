@@ -20,6 +20,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
+import { AudioSpectrogramPreview } from '../common/AudioSpectrogramPreview';
 import type { AudiobookChapter, AudiobookSegment, VoiceProfile } from '../../types';
 import {
   filterAudiobookSegments,
@@ -316,7 +317,11 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                     )}
                     {typeof seg.audioSnrDb === 'number' && (
                       <span
-                        className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] tabular-nums"
+                        className={`px-1.5 py-0.5 rounded border tabular-nums ${
+                          seg.audioSnrDb < 12
+                            ? 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
+                            : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
+                        }`}
                         title={
                           typeof seg.audioCrestDb === 'number'
                             ? `SNR ~${seg.audioSnrDb.toFixed(1)} dB · Crest ${seg.audioCrestDb.toFixed(1)} dB`
@@ -324,6 +329,27 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         }
                       >
                         SNR {Math.round(seg.audioSnrDb)} dB
+                      </span>
+                    )}
+                    {typeof seg.audioClippingRatio === 'number' && seg.audioClippingRatio >= 0.005 && (
+                      <span
+                        className="px-1.5 py-0.5 rounded border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)] font-medium tabular-nums"
+                        title={t('audiobooks.dspClippingTooltip', {
+                          pct: (seg.audioClippingRatio * 100).toFixed(2),
+                          defaultValue: 'Hard clipping detected in {{pct}}% of samples',
+                        })}
+                      >
+                        {t('audiobooks.dspClipBadge', { defaultValue: 'CLIP' })} {(seg.audioClippingRatio * 100).toFixed(1)}%
+                      </span>
+                    )}
+                    {typeof seg.audioHfRolloffRatio === 'number' && seg.audioHfRolloffRatio < 0.002 && (
+                      <span
+                        className="px-1.5 py-0.5 rounded border border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)] font-medium"
+                        title={t('audiobooks.dspMuffledTooltip', {
+                          defaultValue: 'Very low high-frequency energy (>4 kHz) — possible muffled TTS output',
+                        })}
+                      >
+                        {t('audiobooks.dspMuffledBadge', { defaultValue: 'MUFFLED' })}
                       </span>
                     )}
                     {typeof seg.asrVerificationScore === 'number' && (
@@ -580,6 +606,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         {spokenPreviews[seg.id]}
                       </div>
                     )}
+                    {seg.audioFile && <AudioSpectrogramPreview path={seg.audioFile} height={36} />}
                   </div>
                 )}
 

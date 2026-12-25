@@ -1180,7 +1180,10 @@
       "diarizeApplyLabel": "تطبيق وسوم المتحدثين من MOSS (\"[SPEAKER_00] نص\" في كل سطر):",
       "diarizeApplied": "تم تعيين وسوم المتحدثين لـ {{count}} سطر.",
       "applyDiarization": "تطبيق وسوم المتحدثين"
-    }
+    },
+    "separateMediaHint": "فصل المسار الصوتي إلى موسيقى/مؤثرات/حوار أو غناء/مرافقة عبر audio.cpp",
+    "separateMediaBtn": "فصل M&E",
+    "dubbingMaxSpeedWarningTooltip": "التسريع فوق {{limit}}× قد يبدو غير طبيعي في الدبلجة"
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",
@@ -2235,7 +2238,12 @@
     "liveMcpBridgeDesc": "يسمح لـ scripts/visiglot-mcp.mjs بإعادة تشغيل audio.cpp وإعادة توليد المقاطع في التطبيق العامل",
     "liveMcpBridgeRunningDesc": "يستمع على 127.0.0.1:{{port}} باستخدام رمز الوصول في mcp-live.json",
     "liveMcpBridgeStart": "تشغيل الجسر",
-    "liveMcpBridgeStop": "إيقاف الجسر"
+    "liveMcpBridgeStop": "إيقاف الجسر",
+    "ttsAudiocppDiagLabel": "إصدار audio.cpp و llama-swap",
+    "ttsAudiocppOutdated": "v{{current}} (الموصى به: v{{recommended}})",
+    "ttsAudiocppCurrent": "v{{current}} (محدّث)",
+    "ttsAudiocppNotInstalled": "غير مثبّت محلياً",
+    "ttsCopyLlamaSwapBtn": "نسخ llama-swap.yaml"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",
@@ -3667,7 +3675,11 @@
       "colLicense": "الترخيص",
       "colVram": "VRAM تقديري",
       "colSize": "القرص",
-      "colNotes": "ملاحظات"
+      "colNotes": "ملاحظات",
+      "runBtn": "تشغيل اختبار PL",
+      "colMeasured": "القياس",
+      "notInstalled": "غير مثبّت",
+      "error": "خطأ"
     }
   },
   "common": {
@@ -5123,9 +5135,19 @@
       "fullBookScanDone": "تم فحص {{windows}} نوافذ متداخلة ({{count}} شخصية في القائمة).",
       "personaNeedsDesc": "أضف وصفاً قصيراً للصوت أو أسلوب الإلقاء قبل إنشاء الشخصية.",
       "personaGenerated": "تم إنشاء وربط شخصية VoiceDesign لـ {{name}}.",
-      "generatePersonaTooltip": "توليد عينة VoiceDesign وحفظها كملف صوتي"
+      "generatePersonaTooltip": "توليد عينة VoiceDesign وحفظها كملف صوتي",
+      "scanCancelled": "تم إلغاء الفحص (تم الاحتفاظ بـ {{count}} شخصية)."
     },
-    "includeAiDisclosure": "تضمين وسم المحتوى المولّد بالذكاء الاصطناعي (ai_generated=true)"
+    "includeAiDisclosure": "تضمين وسم المحتوى المولّد بالذكاء الاصطناعي (ai_generated=true)",
+    "dspClippingTooltip": "تم رصد تشوّه قصّي حاد في {{pct}}% من العينات",
+    "dspClipBadge": "قصّ",
+    "dspMuffledTooltip": "طاقة منخفضة جداً للترددات العالية (>4 kHz) — قد يكون الصوت مكتوماً",
+    "dspMuffledBadge": "مكتوم",
+    "exportCommercialSafeWarning": "تحذير الوضع الآمن تجارياً: تم توليد {{count}} مقطعاً بنموذج غير تجاري.",
+    "exportPresetsLabel": "قالب العمل:",
+    "workspaceFull": "كامل",
+    "workspaceScript": "النص",
+    "workspaceQa": "الجودة"
   },
   "onboarding": {
     "title": "معالج إعداد الصوت والنماذج",

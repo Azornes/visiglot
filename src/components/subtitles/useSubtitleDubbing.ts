@@ -4,6 +4,7 @@ import { api } from '../../api/tauri';
 import { useAudioDataUrlPreview } from '../../hooks/useTtsAudioPlayback';
 import { logger } from '../../services/logger';
 import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
+import { clearGlobalTask, reportGlobalTask } from '../../services/globalTaskStore';
 import { soundEffects } from '../../shared-ui';
 import {
   computeDubbingProgressStats,
@@ -604,6 +605,14 @@ export function useSubtitleDubbing({
                   refreshDubStatsSnapshot(nowMs);
                 }
                 setDubProgressPct(Math.round((doneSet.size / total) * 100));
+                reportGlobalTask({
+                  id: 'dubbing-queue',
+                  label: project.source_file.split(/[\\/]/).pop() || 'Dubbing',
+                  current: doneSet.size,
+                  total,
+                  paused: pauseRef.current,
+                  targetTab: 'subtitles',
+                });
                 if (
                   !isRemoteGemini &&
                   restartEveryN > 0 &&
@@ -634,6 +643,7 @@ export function useSubtitleDubbing({
         runTimingRef.current = null;
         setIsDubbing(false);
         setIsPaused(false);
+        clearGlobalTask('dubbing-queue');
         if (settings.tts.auto_release_models ?? true) {
           const provider = settings.tts.active_provider;
           if (['dots-tts', 'fish-speech', 'voxcpm'].includes(provider)) {

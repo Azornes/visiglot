@@ -52,6 +52,7 @@ export interface AudiobookViewProps {
   isActive: boolean;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
   onOpenTtsSettings?: () => void;
+  onSettingsUpdated?: (nextSettings: AppSettings) => void;
 }
 
 export const AudiobookView: React.FC<AudiobookViewProps> = ({
@@ -59,11 +60,13 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   isActive,
   onShowToast,
   onOpenTtsSettings,
+  onSettingsUpdated,
 }) => {
   const { t } = useTranslation();
 
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [sidebarMode, setSidebarMode] = useState<'chapters' | 'library'>('library');
+  const [workspacePreset, setWorkspacePreset] = useState<'full' | 'script' | 'qa'>('full');
   const [showImportModal, setShowImportModal] = useState(false);
   const [showMetadataModal, setShowMetadataModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
@@ -673,32 +676,62 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         </div>
       )}
 
+      {project && (
+        <div
+          data-testid="audiobook-workspace-switcher"
+          className="px-3 py-1 border-b border-[var(--border)] bg-[var(--panel)]/60 flex items-center justify-end gap-1 text-[10.5px]"
+        >
+          {(
+            [
+              ['full', t('audiobooks.workspaceFull', { defaultValue: 'Full' })],
+              ['script', t('audiobooks.workspaceScript', { defaultValue: 'Script' })],
+              ['qa', t('audiobooks.workspaceQa', { defaultValue: 'QA' })],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setWorkspacePreset(id)}
+              className={`h-6 px-2 rounded border transition-colors cursor-pointer ${
+                workspacePreset === id
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <AudiobookChaptersSidebar
-          mode={sidebarMode}
-          project={project}
-          library={library}
-          activeChapterId={activeChapter?.id ?? null}
-          voiceProfiles={settings.tts.voice_profiles ?? []}
-          onSelectProject={(id) => void handleSelectProject(id)}
-          onDeleteProject={(id) => setPendingDeleteProjectId(id)}
-          onSelectChapter={setActiveChapterId}
-          onAddChapter={handleAddChapter}
-          onToggleChapterIncluded={(chapterId, included) =>
-            updateChapter(chapterId, (ch) => ({ ...ch, included }))
-          }
-          onRenameChapter={(chapterId, title) =>
-            updateChapter(chapterId, (ch) => ({ ...ch, title }))
-          }
-          onMoveChapter={handleMoveChapter}
-          onDeleteChapter={handleDeleteChapter}
-          onUpdateChapterVoice={(chapterId, voiceProfileId) =>
-            updateChapter(chapterId, (ch) => ({ ...ch, voiceProfileId }))
-          }
-          onUpdateChapterPause={(chapterId, pauseAfterMs) =>
-            updateChapter(chapterId, (ch) => ({ ...ch, pauseAfterMs }))
-          }
-        />
+        {workspacePreset !== 'script' && (
+          <AudiobookChaptersSidebar
+            mode={sidebarMode}
+            project={project}
+            library={library}
+            activeChapterId={activeChapter?.id ?? null}
+            voiceProfiles={settings.tts.voice_profiles ?? []}
+            onSelectProject={(id) => void handleSelectProject(id)}
+            onDeleteProject={(id) => setPendingDeleteProjectId(id)}
+            onSelectChapter={setActiveChapterId}
+            onAddChapter={handleAddChapter}
+            onToggleChapterIncluded={(chapterId, included) =>
+              updateChapter(chapterId, (ch) => ({ ...ch, included }))
+            }
+            onRenameChapter={(chapterId, title) =>
+              updateChapter(chapterId, (ch) => ({ ...ch, title }))
+            }
+            onMoveChapter={handleMoveChapter}
+            onDeleteChapter={handleDeleteChapter}
+            onUpdateChapterVoice={(chapterId, voiceProfileId) =>
+              updateChapter(chapterId, (ch) => ({ ...ch, voiceProfileId }))
+            }
+            onUpdateChapterPause={(chapterId, pauseAfterMs) =>
+              updateChapter(chapterId, (ch) => ({ ...ch, pauseAfterMs }))
+            }
+          />
+        )}
 
         {project ? (
           <AudiobookSegmentList
@@ -885,6 +918,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
               tts: { ...settings.tts, voice_profiles: nextProfiles },
             };
             await api.saveSettings(nextSettings);
+            onSettingsUpdated?.(nextSettings);
           }}
           onBatchCastRosterAllChapters={() => {
             const current = projectRef.current;
@@ -913,6 +947,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           stats={stats}
           isExporting={isExporting}
           progress={exportProgress}
+          commercialSafeMode={Boolean(settings.ui?.commercial_safe_mode)}
           ttsLicenseInfo={ttsLicenseInfo}
           onClose={() => setShowExportModal(false)}
           onSavePrefs={(prefs) => commitProject((prev) => ({ ...prev, exportPrefs: prefs }))}

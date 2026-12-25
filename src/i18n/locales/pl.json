@@ -1180,7 +1180,10 @@
       "diarizeApplyLabel": "Zastosuj tagi mówców z MOSS (\"[SPEAKER_00] tekst\" w linii):",
       "diarizeApplied": "Przypisano tagi mówców do {{count}} wierszy.",
       "applyDiarization": "Zastosuj tagi mówców"
-    }
+    },
+    "separateMediaHint": "Rozdziel ścieżkę audio na muzykę/SFX/mowę lub wokal/podkład przez audio.cpp",
+    "separateMediaBtn": "Separuj M&E",
+    "dubbingMaxSpeedWarningTooltip": "Przyspieszenie powyżej {{limit}}× może brzmieć nienaturalnie w dubbingu"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -2235,7 +2238,12 @@
     "liveMcpBridgeDesc": "Pozwala scripts/visiglot-mcp.mjs restartować audio.cpp i regenerować segmenty w uruchomionej aplikacji",
     "liveMcpBridgeRunningDesc": "Nasłuchuje na 127.0.0.1:{{port}} z tokenem w mcp-live.json",
     "liveMcpBridgeStart": "Uruchom mostek",
-    "liveMcpBridgeStop": "Zatrzymaj mostek"
+    "liveMcpBridgeStop": "Zatrzymaj mostek",
+    "ttsAudiocppDiagLabel": "Wersja audio.cpp i llama-swap",
+    "ttsAudiocppOutdated": "v{{current}} (zalecana: v{{recommended}})",
+    "ttsAudiocppCurrent": "v{{current}} (aktualna)",
+    "ttsAudiocppNotInstalled": "Brak lokalnej instalacji",
+    "ttsCopyLlamaSwapBtn": "Kopiuj llama-swap.yaml"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
@@ -3667,7 +3675,11 @@
       "colLicense": "Licencja",
       "colVram": "Szac. VRAM",
       "colSize": "Dysk",
-      "colNotes": "Uwagi"
+      "colNotes": "Uwagi",
+      "runBtn": "Uruchom test PL",
+      "colMeasured": "Pomiar",
+      "notInstalled": "Nie zainstalowano",
+      "error": "Błąd"
     }
   },
   "common": {
@@ -5123,9 +5135,19 @@
       "fullBookScanDone": "Przeskanowano {{windows}} nakładających się okien ({{count}} postaci w obsadzie).",
       "personaNeedsDesc": "Dodaj krótki opis głosu lub wskazówkę stylu przed wygenerowaniem persony.",
       "personaGenerated": "Wygenerowano i przypięto personę VoiceDesign dla {{name}}.",
-      "generatePersonaTooltip": "Wygeneruj próbkę VoiceDesign i zapisz jako profil głosu"
+      "generatePersonaTooltip": "Wygeneruj próbkę VoiceDesign i zapisz jako profil głosu",
+      "scanCancelled": "Skanowanie anulowane ({{count}} postaci zachowano w obsadzie)."
     },
-    "includeAiDisclosure": "Osadź znacznik treści syntetycznych AI (ai_generated=true)"
+    "includeAiDisclosure": "Osadź znacznik treści syntetycznych AI (ai_generated=true)",
+    "dspClippingTooltip": "Wykryto twarde przesterowanie w {{pct}}% próbek",
+    "dspClipBadge": "PRZESTER",
+    "dspMuffledTooltip": "Bardzo mało wysokich częstotliwości (>4 kHz) — możliwe przytłumione audio TTS",
+    "dspMuffledBadge": "PRZYTŁUM.",
+    "exportCommercialSafeWarning": "Ostrzeżenie trybu komercyjnego: {{count}} segment(ów) wygenerowano modelem niekomercyjnym.",
+    "exportPresetsLabel": "Preset roboczy:",
+    "workspaceFull": "Pełny",
+    "workspaceScript": "Skrypt",
+    "workspaceQa": "QA"
   },
   "onboarding": {
     "title": "Kreator konfiguracji mowy i modeli",

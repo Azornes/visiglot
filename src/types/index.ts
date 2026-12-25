@@ -922,6 +922,10 @@ export interface SubtitleEntry {
   audio_silence_ratio?: number | null;
   audio_lufs?: number | null;
   audio_true_peak_db?: number | null;
+  audio_snr_db?: number | null;
+  audio_crest_db?: number | null;
+  audio_clipping_ratio?: number | null;
+  audio_hf_rolloff_ratio?: number | null;
   dub_status?: string | null;
   dub_error?: string | null;
   verification_score?: number | null;
@@ -1852,6 +1856,21 @@ export interface LiveMcpBridgeStatus {
   host: string;
   port?: number | null;
   stateFile?: string | null;
+}
+
+export interface AudioCppVersionInfo {
+  installed: boolean;
+  binaryPath?: string | null;
+  version?: string | null;
+  recommendedVersion: string;
+  outdated: boolean;
+}
+
+export interface AudioSpectrumResult {
+  path: string;
+  frames: number;
+  bins: number;
+  data: number[];
 }
 
 export interface MossFormerStemOutput {

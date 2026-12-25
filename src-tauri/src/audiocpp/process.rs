@@ -376,6 +376,41 @@ pub const AUDIOCPP_ENHANCE_MODELS: &[AudioCppExactFileSpec] = &[
         filename: "mel-band-roformer-q8_0.gguf",
         task: "sep",
     },
+    AudioCppExactFileSpec {
+        id: "dialogue-sidon2",
+        family: "dialogue_sidon2",
+        gguf_dir: "DialogueSidon2-GGUF",
+        filename: "dialogue-sidon2-q8_0.gguf",
+        task: "sep",
+    },
+    AudioCppExactFileSpec {
+        id: "overtone-base",
+        family: "overtone",
+        gguf_dir: "Overtone-GGUF",
+        filename: "overtone-base-f16.gguf",
+        task: "s2s",
+    },
+    AudioCppExactFileSpec {
+        id: "overtone-small",
+        family: "overtone",
+        gguf_dir: "Overtone-GGUF",
+        filename: "overtone-small-f16.gguf",
+        task: "s2s",
+    },
+    AudioCppExactFileSpec {
+        id: "wespeaker-resnet34-lm",
+        family: "wespeaker",
+        gguf_dir: "WeSpeaker-ResNet34-LM-GGUF",
+        filename: "wespeaker-resnet34-lm-f32.gguf",
+        task: "speaker",
+    },
+    AudioCppExactFileSpec {
+        id: "redimnet2-plus-lmft",
+        family: "redimnet",
+        gguf_dir: "ReDimNet2-Plus-LMFT-GGUF",
+        filename: "redimnet2-plus-lmft-f32.gguf",
+        task: "speaker",
+    },
 ];
 
 fn resolve_local_audiocpp_enhance_path(
@@ -1502,6 +1537,11 @@ mod tests {
             ("DBS-GGUF", "dbs-bsrnn-dnr-f32.gguf", "dbs-bsrnn-dnr", "dbs", "sep"),
             ("BS-RoFormer-ep368-GGUF", "bs-roformer-ep368-q8_0.gguf", "bs-roformer-ep368", "bs_roformer", "sep"),
             ("Mel-Band-RoFormer-GGUF", "mel-band-roformer-q8_0.gguf", "mel-band-roformer", "mel_band_roformer", "sep"),
+            ("DialogueSidon2-GGUF", "dialogue-sidon2-q8_0.gguf", "dialogue-sidon2", "dialogue_sidon2", "sep"),
+            ("Overtone-GGUF", "overtone-base-f16.gguf", "overtone-base", "overtone", "s2s"),
+            ("Overtone-GGUF", "overtone-small-f16.gguf", "overtone-small", "overtone", "s2s"),
+            ("WeSpeaker-ResNet34-LM-GGUF", "wespeaker-resnet34-lm-f32.gguf", "wespeaker-resnet34-lm", "wespeaker", "speaker"),
+            ("ReDimNet2-Plus-LMFT-GGUF", "redimnet2-plus-lmft-f32.gguf", "redimnet2-plus-lmft", "redimnet", "speaker"),
         ];
         for (dir, file, _, _, _) in fixtures {
             let p = models.join(dir);

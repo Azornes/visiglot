@@ -26,10 +26,37 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const [isSeparating, setIsSeparating] = useState(false);
+  const [isSeparatingMedia, setIsSeparatingMedia] = useState(false);
+  const [mediaSepModel, setMediaSepModel] = useState<
+    | 'dbs-tiger-dnr'
+    | 'dbs-bsrnn-dnr'
+    | 'bs-roformer-ep368'
+    | 'mel-band-roformer'
+    | 'dialogue-sidon2'
+  >('dbs-tiger-dnr');
   const [separatedStems, setSeparatedStems] = useState<MossFormerStemOutput[]>([]);
   const [separationError, setSeparationError] = useState<string | null>(null);
   const [isExtractingCenter, setIsExtractingCenter] = useState(false);
   const [centerResult, setCenterResult] = useState<CenterChannelExtractResult | null>(null);
+
+  const handleSeparateMediaStems = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: 'Media', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a', 'mp4', 'mkv', 'mov', 'avi'] }],
+    });
+    if (typeof selected !== 'string' || !selected.trim()) return;
+    setIsSeparatingMedia(true);
+    setSeparationError(null);
+    setSeparatedStems([]);
+    try {
+      const stems = await api.separateMediaStemsAudiocpp(selected.trim(), mediaSepModel);
+      setSeparatedStems(stems);
+    } catch (err) {
+      setSeparationError(String(err));
+    } finally {
+      setIsSeparatingMedia(false);
+    }
+  };
 
   const handleExtractCenterChannel = async () => {
     const selected = await open({
@@ -101,11 +128,47 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
               })
             : t('subtitles.dubbingAssetsEmpty')}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <select
+            data-testid="dubbing-media-sep-model-select"
+            value={mediaSepModel}
+            onChange={(e) =>
+              setMediaSepModel(
+                e.target.value as
+                  | 'dbs-tiger-dnr'
+                  | 'dbs-bsrnn-dnr'
+                  | 'bs-roformer-ep368'
+                  | 'mel-band-roformer'
+                  | 'dialogue-sidon2'
+              )
+            }
+            className="form-input text-[10.5px] !py-1 !px-1.5 h-[26px]"
+          >
+            <option value="dbs-tiger-dnr">DBS-TIGER (M&amp;E)</option>
+            <option value="dbs-bsrnn-dnr">DBS-BSRNN (M&amp;E)</option>
+            <option value="bs-roformer-ep368">BS-RoFormer</option>
+            <option value="mel-band-roformer">Mel-Band RoFormer</option>
+            <option value="dialogue-sidon2">DialogueSidon2 (2-spk)</option>
+          </select>
+          <button
+            type="button"
+            data-testid="dubbing-separate-media-btn"
+            disabled={isSeparatingMedia || isSeparating}
+            onClick={() => void handleSeparateMediaStems()}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+            title={t('subtitles.separateMediaHint', {
+              defaultValue: 'Separate soundtrack into music/SFX/speech or vocal/accompaniment stems via audio.cpp',
+            })}
+          >
+            {isSeparatingMedia ? <Loader2 size={12} className="animate-spin" /> : <Scissors size={12} />}
+            <span>
+              {t('subtitles.separateMediaBtn', { defaultValue: 'Separate M&E' })}
+            </span>
+          </button>
           <button
             type="button"
             data-testid="dubbing-separate-speakers-btn"
-            disabled={isSeparating}
+            disabled={isSeparating || isSeparatingMedia}
             onClick={() => void handleSeparateTwoSpeakers()}
             className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
             title={t('subtitles.separateSpeakersHint', {

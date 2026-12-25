@@ -1180,7 +1180,10 @@
       "diarizeApplyLabel": "MOSS-Sprechertags anwenden (\"[SPEAKER_00] Text\" pro Zeile):",
       "diarizeApplied": "Sprechertags für {{count}} Zeile(n) zugewiesen.",
       "applyDiarization": "Sprechertags anwenden"
-    }
+    },
+    "separateMediaHint": "Tonspur über audio.cpp in Musik/SFX/Sprache oder Gesang/Begleitung trennen",
+    "separateMediaBtn": "M&E trennen",
+    "dubbingMaxSpeedWarningTooltip": "Beschleunigung über {{limit}}× kann im Dubbing unnatürlich klingen"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -2235,7 +2238,12 @@
     "liveMcpBridgeDesc": "Erlaubt scripts/visiglot-mcp.mjs den Neustart von audio.cpp und Neugenerierung von Segmenten in der laufenden App",
     "liveMcpBridgeRunningDesc": "Lauscht auf 127.0.0.1:{{port}} mit Bearer-Token in mcp-live.json",
     "liveMcpBridgeStart": "Brücke starten",
-    "liveMcpBridgeStop": "Brücke stoppen"
+    "liveMcpBridgeStop": "Brücke stoppen",
+    "ttsAudiocppDiagLabel": "audio.cpp-Version & llama-swap",
+    "ttsAudiocppOutdated": "v{{current}} (empfohlen: v{{recommended}})",
+    "ttsAudiocppCurrent": "v{{current}} (aktuell)",
+    "ttsAudiocppNotInstalled": "Lokal nicht installiert",
+    "ttsCopyLlamaSwapBtn": "llama-swap.yaml kopieren"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -3667,7 +3675,11 @@
       "colLicense": "Lizenz",
       "colVram": "Gesch. VRAM",
       "colSize": "Speicher",
-      "colNotes": "Hinweise"
+      "colNotes": "Hinweise",
+      "runBtn": "Lokalen PL-Test starten",
+      "colMeasured": "Gemessen",
+      "notInstalled": "Nicht installiert",
+      "error": "Fehler"
     }
   },
   "common": {
@@ -5123,9 +5135,19 @@
       "fullBookScanDone": "{{windows}} überlappende Fenster gescannt ({{count}} Figuren im Cast).",
       "personaNeedsDesc": "Fügen Sie eine kurze Stimmbeschreibung oder einen Stilhinweis hinzu, bevor Sie eine Persona erzeugen.",
       "personaGenerated": "VoiceDesign-Persona für {{name}} erzeugt und verknüpft.",
-      "generatePersonaTooltip": "VoiceDesign-Stimmprobe erzeugen und als Stimmprofil speichern"
+      "generatePersonaTooltip": "VoiceDesign-Stimmprobe erzeugen und als Stimmprofil speichern",
+      "scanCancelled": "Scan abgebrochen ({{count}} Figuren im Cast behalten)."
     },
-    "includeAiDisclosure": "KI-Kennzeichnung in Metadaten einbetten (ai_generated=true)"
+    "includeAiDisclosure": "KI-Kennzeichnung in Metadaten einbetten (ai_generated=true)",
+    "dspClippingTooltip": "Hartes Clipping in {{pct}}% der Samples erkannt",
+    "dspClipBadge": "CLIP",
+    "dspMuffledTooltip": "Sehr geringe Hochfrequenzenergie (>4 kHz) — möglicherweise dumpfe TTS-Ausgabe",
+    "dspMuffledBadge": "DUMPFER",
+    "exportCommercialSafeWarning": "Warnung (kommerziell sicher): {{count}} Segment(e) wurden mit einem nicht-kommerziellen Modell erzeugt.",
+    "exportPresetsLabel": "Workflow-Preset:",
+    "workspaceFull": "Voll",
+    "workspaceScript": "Skript",
+    "workspaceQa": "QA"
   },
   "onboarding": {
     "title": "Einrichtungsassistent für Sprache & Modelle",

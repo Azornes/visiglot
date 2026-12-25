@@ -64,6 +64,7 @@ import {
 } from './utils/tabHistory';
 import { useTranslation, normalizeLocale } from './i18n';
 import { AppLogo } from './components/common/AppLogo';
+import { GlobalTaskCapsule } from './components/common/GlobalTaskCapsule';
 import {
   createInitialSettingsWithCachedUi,
   saveCachedUiSettings,
@@ -1228,6 +1229,7 @@ export function App() {
               isActive={renderedTab === 'audiobooks'}
               onShowToast={showToast}
               onOpenTtsSettings={() => handleNavigateSettings({ settingsTab: 'tts' })}
+              onSettingsUpdated={(next) => setSettings(next)}
             />
           </KeepAliveTabPanel>
 
@@ -1302,6 +1304,7 @@ export function App() {
           </KeepAliveTabPanel>
         </AppErrorBoundary>
       </main>
+      <GlobalTaskCapsule activeTab={renderedTab} onJumpToTab={handleSelectTab} />
     </AppShell>
   );
 }

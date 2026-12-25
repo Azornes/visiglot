@@ -3,6 +3,7 @@ import { AlertTriangle, Download, Loader2, Music, Plus, Sparkles, Square, Trash2
 import { downloadTextFile, Modal, ProgressBar, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import type { ActiveTtsLicenseInfo } from '../../utils/modelCenter';
+import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import type {
   AudiobookExportFormat,
   AudiobookExportPrefs,
@@ -26,6 +27,7 @@ export interface AudiobookExportModalProps {
   stats: AudiobookStats;
   isExporting: boolean;
   progress: AudiobookExportProgressEvent | null;
+  commercialSafeMode?: boolean;
   ttsLicenseInfo?: ActiveTtsLicenseInfo | null;
   onClose: () => void;
   onStartExport: (options: AudiobookExportPrefs) => void;
@@ -73,6 +75,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   stats,
   isExporting,
   progress,
+  commercialSafeMode = false,
   ttsLicenseInfo,
   onClose,
   onStartExport,
@@ -107,6 +110,56 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   const [genPrompt, setGenPrompt] = useState('');
   const [genDuration, setGenDuration] = useState(4);
   const [isGeneratingAsset, setIsGeneratingAsset] = useState(false);
+
+  const nonCommercialTakeCount = useMemo(() => {
+    let count = 0;
+    for (const ch of project.chapters) {
+      if (!ch.included) continue;
+      for (const seg of ch.segments) {
+        const lastTake = seg.takes[seg.takes.length - 1];
+        if (!lastTake) continue;
+        const lic = resolveActiveTtsLicenseInfo(lastTake.backend, lastTake.model);
+        if (lic?.tier === 'non-commercial') count += 1;
+      }
+    }
+    return count;
+  }, [project.chapters]);
+
+  const applyProductionPreset = (
+    preset: 'acx' | 'youtube' | 'podcast' | 'archive'
+  ) => {
+    if (preset === 'acx') {
+      setFormat('m4b');
+      setBitrateKbps(64);
+      setSampleRate(44100);
+      setMono(true);
+      setNormalizeLoudness(true);
+      setTargetLufs(-18);
+      setMasteringPreset('voice-warm');
+    } else if (preset === 'youtube') {
+      setFormat('mp4');
+      setBitrateKbps(128);
+      setSampleRate(48000);
+      setMono(false);
+      setNormalizeLoudness(true);
+      setTargetLufs(-14);
+      setMasteringPreset('broadcast');
+    } else if (preset === 'podcast') {
+      setFormat('mp3');
+      setBitrateKbps(128);
+      setSampleRate(44100);
+      setMono(true);
+      setNormalizeLoudness(true);
+      setTargetLufs(-16);
+      setMasteringPreset('voice-clean');
+    } else {
+      setFormat('wav');
+      setSampleRate(48000);
+      setMono(false);
+      setNormalizeLoudness(false);
+      setMasteringPreset('none');
+    }
+  };
 
   const supportsLossyBitrate =
     format === 'm4b' ||
@@ -292,6 +345,46 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
                 </span>
               </div>
             )}
+          {commercialSafeMode && nonCommercialTakeCount > 0 && (
+            <div
+              data-testid="audiobook-export-commercial-guard"
+              className="flex items-center gap-1.5 text-[11px] pt-0.5 text-[var(--c-errored)] font-medium"
+            >
+              <AlertTriangle size={12} />
+              <span>
+                {t('audiobooks.exportCommercialSafeWarning', {
+                  count: nonCommercialTakeCount,
+                  defaultValue:
+                    'Commercial-Safe Mode warning: {{count}} included segment(s) were generated with a non-commercial model.',
+                })}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* One-click Production Presets (Workflows -> Forms) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-[var(--fg-dim)] me-1">
+            {t('audiobooks.exportPresetsLabel', { defaultValue: 'Workflow preset:' })}
+          </span>
+          {(
+            [
+              ['acx', 'ACX / Audible (-18 LUFS)'],
+              ['youtube', 'YouTube MP4 (-14 LUFS)'],
+              ['podcast', 'Podcast MP3 (-16 LUFS)'],
+              ['archive', 'Archive WAV'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              disabled={isExporting}
+              onClick={() => applyProductionPreset(id)}
+              className="h-6 px-2 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[10.5px] text-[var(--fg)] cursor-pointer disabled:opacity-45"
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {/* Format pills */}

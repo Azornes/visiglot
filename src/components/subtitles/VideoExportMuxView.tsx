@@ -21,6 +21,10 @@ import {
 } from 'lucide-react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from '../../i18n';
+import {
+  DEFAULT_RECOMMENDED_MAX_SPEEDUP,
+  isSpeedupAboveRecommended,
+} from '../../utils/dubbingSettings';
 import { api } from '../../api/tauri';
 import { logger } from '../../services/logger';
 import { HelpTip, usePathDropTarget } from '../../shared-ui';
@@ -1212,6 +1216,19 @@ export const VideoExportMuxView = ({
                   >
                     ∞
                   </button>
+                  {(unlimitedSpeedup || isSpeedupAboveRecommended(maxSpeedup)) && (
+                    <span
+                      data-testid="dubbing-max-speed-warning"
+                      title={t('subtitles.dubbingMaxSpeedWarningTooltip', {
+                        limit: DEFAULT_RECOMMENDED_MAX_SPEEDUP.toFixed(1),
+                        defaultValue: 'Speedup above {{limit}}× can make dubbed speech sound unnatural',
+                      })}
+                      className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9.5px] font-medium border border-[var(--c-awaiting_permission)]/50 bg-[var(--c-awaiting_permission)]/10 text-[var(--c-awaiting_permission)]"
+                    >
+                      <AlertTriangle size={10} />
+                      <span>&gt;{DEFAULT_RECOMMENDED_MAX_SPEEDUP.toFixed(1)}×</span>
+                    </span>
+                  )}
                 </div>
 
                 <label className="col-span-2 inline-flex items-center gap-1.5 cursor-pointer text-[var(--fg)]">
