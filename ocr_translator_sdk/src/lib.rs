@@ -572,7 +572,6 @@ pub fn resolve_browser_profile_dir(subfolder: &str) -> std::path::PathBuf {
 /// Detects a legacy logged-in `ocrTranslator3` Grok Chrome profile on disk, if present.
 pub fn detect_legacy_grok_profile() -> Option<std::path::PathBuf> {
     let candidates = [
-        r"D:\Programowanie\Projekty\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
         r"..\ocrTranslator3\grok_chrome_profile",
         r"..\HelpApps\ocrTranslator3\grok_chrome_profile",
         r"..\..\Python\HelpApps\ocrTranslator3\grok_chrome_profile",
