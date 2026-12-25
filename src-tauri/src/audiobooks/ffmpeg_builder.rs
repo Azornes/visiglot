@@ -138,8 +138,9 @@ pub(crate) fn normalize_export_format_ext(raw: &str) -> Result<&'static str, Str
         "wav" => Ok("wav"),
         "mp4" => Ok("mp4"),
         "epub" => Ok("epub"),
+        "audacity" => Ok("audacity"),
         other => Err(format!(
-            "Unsupported audiobook export format '{other}'. Supported: m4b, mp3, opus, flac, wav, mp4, epub."
+            "Unsupported audiobook export format '{other}'. Supported: m4b, mp3, opus, flac, wav, mp4, epub, audacity."
         )),
     }
 }

@@ -3001,6 +3001,51 @@
         "estimatedSizeBytes": 1683576608,
         "estimatedVramGb": 3,
         "cudaRecommended": true
+      },
+      {
+        "value": "mossformer2-se-48k",
+        "modelId": "alibabasglab/MossFormer2_SE_48K",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "MossFormer2-GGUF/mossformer2-se-48k-f32.gguf",
+        "ggufTargetDir": "MossFormer2-GGUF",
+        "label": "MossFormer2 SE 48K — speech denoising (F32 GGUF)",
+        "group": "audio.cpp enhancement",
+        "description": "Commercial-safe Apache-2.0 48 kHz speech enhancement and denoising model for voice cloning reference cleanup (audio.cpp s2s task).",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 221204900,
+        "estimatedVramGb": 1.5,
+        "cudaRecommended": false
+      },
+      {
+        "value": "mossformer2-sr-48k",
+        "modelId": "alibabasglab/MossFormer2_SR_48K",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "MossFormer2-GGUF/mossformer2-sr-48k-f16.gguf",
+        "ggufTargetDir": "MossFormer2-GGUF",
+        "label": "MossFormer2 SR 48K — speech super-resolution (F16 GGUF)",
+        "group": "audio.cpp enhancement",
+        "description": "Commercial-safe Apache-2.0 48 kHz speech bandwidth restoration model (audio.cpp s2s task).",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 219883232,
+        "estimatedVramGb": 1.5,
+        "cudaRecommended": false
+      },
+      {
+        "value": "mossformer2-ss-16k",
+        "modelId": "alibabasglab/MossFormer2_SS_16K",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "MossFormer2-GGUF/mossformer2-ss-16k-f16.gguf",
+        "ggufTargetDir": "MossFormer2-GGUF",
+        "label": "MossFormer2 SS 16K — 2-speaker separation (F16 GGUF)",
+        "group": "audio.cpp enhancement",
+        "description": "Commercial-safe Apache-2.0 two-speaker source separation model (audio.cpp sep task).",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 112087204,
+        "estimatedVramGb": 1.2,
+        "cudaRecommended": false
       }
     ],
     "parakeet": [

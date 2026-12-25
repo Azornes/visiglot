@@ -44,12 +44,15 @@ function estimateOutputSizeLabel(
   durationSec: number,
   bitrateKbps: number,
   sampleRate: number,
-  mono: boolean
+  mono: boolean,
+  speakerCount = 1
 ): string {
   if (durationSec <= 0) return '—';
   let bytes = 0;
   if (format === 'wav') {
     bytes = durationSec * sampleRate * (mono ? 1 : 2) * 2;
+  } else if (format === 'audacity') {
+    bytes = durationSec * sampleRate * (mono ? 1 : 2) * 2 * Math.max(1, speakerCount);
   } else if (format === 'flac') {
     bytes = durationSec * sampleRate * (mono ? 1 : 2) * 2 * 0.55;
   } else {
@@ -126,6 +129,18 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     return out;
   }, [project.chapters]);
 
+  const speakerCount = useMemo(() => {
+    const speakers = new Set<string>();
+    for (const ch of project.chapters) {
+      if (!ch.included) continue;
+      for (const seg of ch.segments) {
+        const label = (seg.speaker || seg.voiceName || 'Narrator').trim();
+        if (label) speakers.add(label);
+      }
+    }
+    return Math.max(1, speakers.size);
+  }, [project.chapters]);
+
   const estimatedSize = useMemo(
     () =>
       estimateOutputSizeLabel(
@@ -133,9 +148,10 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
         stats.completedDurationSec,
         bitrateKbps,
         sampleRate,
-        mono
+        mono,
+        speakerCount
       ),
-    [bitrateKbps, format, mono, sampleRate, stats.completedDurationSec]
+    [bitrateKbps, format, mono, sampleRate, speakerCount, stats.completedDurationSec]
   );
 
   const currentPrefs: AudiobookExportPrefs = {
@@ -168,6 +184,8 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     } else if (next === 'mp3' || next === 'epub') {
       setSampleRate(24000);
       setBitrateKbps(next === 'epub' ? 64 : 128);
+    } else if (next === 'audacity') {
+      setSampleRate(48000);
     }
   };
 
@@ -253,7 +271,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
           <span className="text-[11px] font-medium text-[var(--fg-dim)]">
             {t('audiobooks.exportFormat', { defaultValue: 'Format' })}
           </span>
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5">
             {AUDIOBOOK_EXPORT_FORMATS.map((fmt) => (
               <button
                 key={fmt}
@@ -271,6 +289,14 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               </button>
             ))}
           </div>
+          {format === 'audacity' && (
+            <p className="text-[11px] text-[var(--fg-dim)]">
+              {t('audiobooks.audacityExportNote', {
+                defaultValue:
+                  'Exports a ZIP bundle with time-aligned PCM16 WAV stems per speaker, project.lof manifest, and chapter/segment TSV label tracks.',
+              })}
+            </p>
+          )}
         </div>
 
         {/* Bitrate & sample rate */}

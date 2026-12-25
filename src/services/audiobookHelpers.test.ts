@@ -278,4 +278,5 @@ test('ASR QA retry helpers compute deterministic seeds and retry thresholds', ()
   assert.equal(shouldRetryAudiobookAsr(0.5, 2, true, 3), false);
   assert.equal(shouldRetryAudiobookAsr(0.5, 0, false), false);
   assert.equal(suggestAudiobookExportFilename('My Book', 'epub'), 'My_Book.epub');
+  assert.equal(suggestAudiobookExportFilename('My Book', 'audacity'), 'My_Book.zip');
 });

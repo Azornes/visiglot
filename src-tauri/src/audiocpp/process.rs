@@ -312,6 +312,46 @@ pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
     },
 ];
 
+pub struct AudioCppExactFileSpec {
+    pub id: &'static str,
+    pub family: &'static str,
+    pub gguf_dir: &'static str,
+    pub filename: &'static str,
+    pub task: &'static str,
+}
+
+pub const AUDIOCPP_ENHANCE_MODELS: &[AudioCppExactFileSpec] = &[
+    AudioCppExactFileSpec {
+        id: "mossformer2-se-48k",
+        family: "mossformer2",
+        gguf_dir: "MossFormer2-GGUF",
+        filename: "mossformer2-se-48k-f32.gguf",
+        task: "s2s",
+    },
+    AudioCppExactFileSpec {
+        id: "mossformer2-sr-48k",
+        family: "mossformer2",
+        gguf_dir: "MossFormer2-GGUF",
+        filename: "mossformer2-sr-48k-f16.gguf",
+        task: "s2s",
+    },
+    AudioCppExactFileSpec {
+        id: "mossformer2-ss-16k",
+        family: "mossformer2",
+        gguf_dir: "MossFormer2-GGUF",
+        filename: "mossformer2-ss-16k-f16.gguf",
+        task: "sep",
+    },
+];
+
+fn resolve_local_audiocpp_enhance_path(
+    spec: &AudioCppExactFileSpec,
+    models_dir: &Path,
+) -> Option<PathBuf> {
+    let candidate = models_dir.join(spec.gguf_dir).join(spec.filename);
+    candidate.is_file().then_some(candidate)
+}
+
 pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
     let norm = model_ref.trim().to_ascii_lowercase();
     if norm.is_empty() {
@@ -1109,6 +1149,22 @@ pub fn build_server_config_for_search_dirs_with_hf(
         }
     }
 
+    for spec in AUDIOCPP_ENHANCE_MODELS {
+        if let Some(model_path) = search_dirs
+            .iter()
+            .find_map(|models_dir| resolve_local_audiocpp_enhance_path(spec, models_dir))
+        {
+            model_entries.push(json!({
+                "id": spec.id,
+                "family": spec.family,
+                "path": format_config_path(&model_path),
+                "task": spec.task,
+                "mode": "offline",
+                "threads": threads
+            }));
+        }
+    }
+
     json!({
         "host": "127.0.0.1",
         "port": port,
@@ -1369,6 +1425,9 @@ mod tests {
             ("MOSS-TTS-Local-v1.5-GGUF", "moss-tts-local-v1.5-q8_0.gguf", "moss-tts-local-v1.5", "moss_tts_local", "tts"),
             ("Stable-Audio-3-Small-SFX-GGUF", "stable-audio-3-small-sfx-q8_0.gguf", "stable-audio-3-small-sfx", "stable_audio", "gen"),
             ("MOSS-Transcribe-Diarize-GGUF", "moss-transcribe-diarize-q8_0.gguf", "moss-transcribe-diarize", "moss_transcribe_diarize", "asr"),
+            ("MossFormer2-GGUF", "mossformer2-se-48k-f32.gguf", "mossformer2-se-48k", "mossformer2", "s2s"),
+            ("MossFormer2-GGUF", "mossformer2-sr-48k-f16.gguf", "mossformer2-sr-48k", "mossformer2", "s2s"),
+            ("MossFormer2-GGUF", "mossformer2-ss-16k-f16.gguf", "mossformer2-ss-16k", "mossformer2", "sep"),
         ];
         for (dir, file, _, _, _) in fixtures {
             let p = models.join(dir);

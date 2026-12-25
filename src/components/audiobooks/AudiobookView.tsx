@@ -463,12 +463,17 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
       const current = projectRef.current;
       if (!current) return;
       try {
+        const exportExt = options.format === 'audacity' ? 'zip' : options.format;
+        const filterName =
+          options.format === 'audacity'
+            ? 'Audacity Multitrack ZIP'
+            : `${options.format.toUpperCase()} Audio`;
         const dest = await save({
           defaultPath: suggestAudiobookExportFilename(current.metadata.title, options.format),
           filters: [
             {
-              name: `${options.format.toUpperCase()} Audio`,
-              extensions: [options.format],
+              name: filterName,
+              extensions: [exportExt],
             },
           ],
         });
@@ -533,7 +538,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         <div className="absolute inset-0 z-40 bg-[var(--bg)]/85 border-2 border-dashed border-[var(--accent)] flex flex-col items-center justify-center gap-2 pointer-events-none">
           <UploadCloud size={36} className="text-[var(--accent)]" />
           <div className="text-[14px] font-semibold text-[var(--fg-heading)]">
-            {t('audiobooks.dropHint', { defaultValue: 'Drop TXT, MD, EPUB, DOCX, FB2, or PDF to import' })}
+            {t('audiobooks.dropHint', { defaultValue: 'Drop TXT, MD, EPUB, DOCX, FB2, MOBI, or PDF to import' })}
           </div>
         </div>
       )}
@@ -680,7 +685,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
               title={t('audiobooks.emptyTitle', { defaultValue: 'Audiobooks Studio' })}
               description={t('audiobooks.emptyDescription', {
                 defaultValue:
-                  'Import TXT, Markdown, EPUB, DOCX, FB2, or PDF books — or paste text — then edit chapters, synthesize with any Visiglot TTS engine, and export to M4B (with chapters & cover), MP3, OPUS, FLAC, WAV, or Video Book MP4.',
+                  'Import TXT, Markdown, EPUB, DOCX, FB2, MOBI, or PDF books — or paste text — then edit chapters, synthesize with any Visiglot TTS engine, and export to M4B (with chapters & cover), MP3, OPUS, FLAC, WAV, Video Book MP4, EPUB3 Read-Along, or Audacity ZIP.',
               })}
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">

@@ -138,6 +138,7 @@ fn normalize_clip_to_wav(
 
 struct ReadyClip {
     segment_id: String,
+    speaker: String,
     path: PathBuf,
     pause_ms: u32,
     text: String,
@@ -209,6 +210,13 @@ where
                 if !p.trim().is_empty() && pb.is_file() {
                     clips.push(ReadyClip {
                         segment_id: seg.id.clone(),
+                        speaker: seg
+                            .speaker
+                            .as_deref()
+                            .filter(|s| !s.trim().is_empty())
+                            .or(seg.voice_name.as_deref().filter(|s| !s.trim().is_empty()))
+                            .unwrap_or("Narrator")
+                            .to_string(),
                         path: pb,
                         pause_ms: seg.pause_after_ms,
                         text: seg.text.clone(),
@@ -334,6 +342,7 @@ where
     let mut markers: Vec<ChapterMarker> = Vec::new();
     let mut ass_entries: Vec<(u64, u64, String, String)> = Vec::new();
     let mut epub_chapters: Vec<super::epub3::Epub3ChapterInput<'_>> = Vec::new();
+    let mut audacity_clips: Vec<super::audacity_export::AudacityClipSpec> = Vec::new();
     let mut segment_starts: HashMap<String, u64> = HashMap::new();
     let mut cursor_ms: u64 = 0;
     let mut flat_idx = 0usize;
@@ -368,6 +377,13 @@ where
                 text: clip.text.clone(),
                 start_ms: ch_seg_start_ms,
                 end_ms: ch_cursor_ms,
+            });
+            audacity_clips.push(super::audacity_export::AudacityClipSpec {
+                speaker: clip.speaker.clone(),
+                wav_path: wav_path.clone(),
+                start_ms: seg_start_ms,
+                duration_ms: dur_ms,
+                label_text: clip.text.clone(),
             });
 
             let is_last_in_chapter = seg_idx + 1 == chapter.clips.len();
@@ -432,6 +448,30 @@ where
                 sample_rate,
                 bitrate_kbps,
                 include_ai_disclosure: request.include_ai_disclosure,
+                total_segments,
+            },
+            on_progress,
+        );
+    }
+
+    if format == "audacity" {
+        let ch_labels = markers
+            .iter()
+            .map(|m| super::audacity_export::AudacityChapterLabel {
+                title: m.title.clone(),
+                start_ms: m.start_ms,
+                end_ms: m.end_ms,
+            })
+            .collect();
+        return super::audacity_export::export_audacity_multitrack_zip(
+            super::audacity_export::AudacityExportParams {
+                title: &request.project.metadata.title,
+                clips: audacity_clips,
+                chapters: ch_labels,
+                sample_rate,
+                channels,
+                total_duration_ms: cursor_ms,
+                output_path: &output_path,
                 total_segments,
             },
             on_progress,

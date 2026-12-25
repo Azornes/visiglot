@@ -1,3 +1,4 @@
+pub mod audacity_export;
 pub mod epub3;
 pub mod export;
 pub mod ffmpeg_builder;

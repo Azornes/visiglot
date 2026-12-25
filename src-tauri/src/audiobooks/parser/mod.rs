@@ -1,6 +1,7 @@
 mod docx;
 mod epub;
 mod fb2;
+mod mobi;
 mod pdf;
 mod xml_zip;
 
@@ -19,6 +20,7 @@ use super::models::{
 use docx::parse_docx_reader;
 use epub::parse_epub_reader;
 use fb2::parse_fb2_reader;
+use mobi::parse_mobi_reader;
 use pdf::extract_pdf_text;
 pub(crate) use pdf::render_pdf_pages_for_ocr;
 use xml_zip::RE_MULTI_WS;
@@ -236,13 +238,17 @@ pub(crate) fn import_audiobook_file(
             let file = File::open(path).map_err(|e| format!("Cannot open FB2 file: {e}"))?;
             parse_fb2_reader(file, fallback_title)?
         }
+        "mobi" | "prc" => {
+            let file = File::open(path).map_err(|e| format!("Cannot open MOBI file: {e}"))?;
+            parse_mobi_reader(file, fallback_title)?
+        }
         "pdf" => {
             let text = extract_pdf_text(path)?;
             parse_plain_text_document(&text, fallback_title, false, "pdf")
         }
         other => {
             return Err(format!(
-                "Unsupported audiobook source format '.{other}'. Supported: TXT, MD, EPUB, DOCX, FB2, PDF."
+                "Unsupported audiobook source format '.{other}'. Supported: TXT, MD, EPUB, DOCX, FB2, MOBI, PDF."
             ));
         }
     };
