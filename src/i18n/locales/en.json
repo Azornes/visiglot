@@ -4940,6 +4940,8 @@
     "pronunciationCase": "Case",
     "addRule": "Add",
     "deleteRule": "Delete rule",
+    "licenseWarningTooltip": "Model {{model}} uses license: {{license}}",
+    "licenseConditionalShort": "License",
     "pasteModalTitle": "New Audiobook from Text",
     "metaTitle": "Title",
     "metaAuthor": "Author",

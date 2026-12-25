@@ -9,6 +9,7 @@ import {
 } from '../../shared-ui';
 import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
+import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { logger } from '../../services/logger';
 import {
   AUDIOBOOK_SOURCE_EXTENSIONS,
@@ -530,6 +531,10 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   const ttsVoiceLabel = ttsProviderLabel.includes('gemini')
     ? settings.tts.gemini_voice || 'Kore'
     : settings.tts.voice || 'default';
+  const ttsLicenseInfo = useMemo(
+    () => resolveActiveTtsLicenseInfo(settings.tts.active_provider, settings.tts.model),
+    [settings.tts.active_provider, settings.tts.model]
+  );
 
   return (
     <div
@@ -550,6 +555,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         stats={stats}
         ttsProviderLabel={ttsProviderLabel}
         ttsVoiceLabel={ttsVoiceLabel}
+        ttsLicenseInfo={ttsLicenseInfo}
         isGenerating={isGenerating}
         isPaused={isPaused}
         queueCompleted={queueCompleted}
@@ -793,6 +799,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           stats={stats}
           isExporting={isExporting}
           progress={exportProgress}
+          ttsLicenseInfo={ttsLicenseInfo}
           onClose={() => setShowExportModal(false)}
           onSavePrefs={(prefs) => commitProject((prev) => ({ ...prev, exportPrefs: prefs }))}
           onStartExport={(opts) => void handleStartExport(opts)}

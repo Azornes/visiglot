@@ -22,6 +22,7 @@ import {
   isRedundantCatalogEntry,
   isSecondaryModelVariant,
   recommendQuantForHardware,
+  resolveActiveTtsLicenseInfo,
   summarizeModelInventory,
 } from './modelCenter.ts';
 import type { RuntimeModelCatalogItem, RuntimeModelInventoryItem } from '../types/index.ts';
@@ -289,4 +290,12 @@ test('modelCenter — classifyModelLicense and commercial-safe filtering work ac
     safe.map((s) => s.configuredReference).sort(),
     ['kugelaudio-0-open', 'moss-tts-local-v1.5']
   );
+
+  const omniLic = resolveActiveTtsLicenseInfo('audiocpp', 'omnivoice', catalog);
+  assert.equal(omniLic?.tier, 'non-commercial');
+  assert.equal(omniLic?.license, 'CC-BY-NC-4.0');
+  const kugelLic = resolveActiveTtsLicenseInfo('audiocpp', 'kugelaudio-0-open', catalog);
+  assert.equal(kugelLic?.tier, 'commercial-safe');
+  const dramaLic = resolveActiveTtsLicenseInfo('audiocpp', '', catalog);
+  assert.equal(dramaLic?.tier, 'conditional');
 });

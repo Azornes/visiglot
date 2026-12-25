@@ -4940,6 +4940,8 @@
     "pronunciationCase": "حالة الأحرف",
     "addRule": "إضافة",
     "deleteRule": "حذف القاعدة",
+    "licenseWarningTooltip": "النموذج {{model}} يستخدم الترخيص: {{license}}",
+    "licenseConditionalShort": "ترخيص",
     "pasteModalTitle": "كتاب صوتي جديد من نص",
     "metaTitle": "العنوان",
     "metaAuthor": "المؤلف",

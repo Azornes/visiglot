@@ -4940,6 +4940,8 @@
     "pronunciationCase": "Groß/Klein",
     "addRule": "Hinzufügen",
     "deleteRule": "Regel löschen",
+    "licenseWarningTooltip": "Modell {{model}} nutzt Lizenz: {{license}}",
+    "licenseConditionalShort": "Lizenz",
     "pasteModalTitle": "Neues Hörbuch aus Text",
     "metaTitle": "Titel",
     "metaAuthor": "Autor",
