@@ -259,6 +259,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 text-[10.5px] font-mono text-[var(--fg-dim)]">
                   {item.lufs !== null && <span>{item.lufs} LUFS</span>}
+                  {item.snrDb !== null && <span>SNR {item.snrDb} dB</span>}
                   {item.similarityPct !== null && <span>{item.similarityPct}% ASR</span>}
                 </div>
               </div>

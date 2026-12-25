@@ -173,6 +173,102 @@ fn push_take(segment: &mut AudiobookSegment, audio_file: &Path, meta: TakeProven
     segment.takes.truncate(MAX_TAKES_PER_SEGMENT);
 }
 
+const LONG_SYNTH_SPLIT_CHARS: usize = 500;
+
+/// Splits ultra-long synthesis text on sentence boundaries (falling back to whitespace)
+/// so tokenizer-free engines like VoxCPM2 avoid truncation or drift on huge paragraphs.
+pub(crate) fn split_long_synthesis_text(input: &str, max_chars: usize) -> Vec<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    if trimmed.chars().count() <= max_chars || max_chars < 40 {
+        return vec![trimmed.to_string()];
+    }
+
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+    let mut sentence = String::new();
+
+    for ch in trimmed.chars() {
+        sentence.push(ch);
+        if matches!(ch, '.' | '!' | '?' | '…' | '\n') {
+            let candidate_len = current.chars().count() + sentence.chars().count();
+            if !current.is_empty() && candidate_len > max_chars {
+                chunks.push(current.trim().to_string());
+                current.clear();
+            }
+            if sentence.chars().count() > max_chars {
+                // Fall back to whitespace splitting for an unbroken run-on sentence.
+                let mut part = String::new();
+                for word in sentence.split_whitespace() {
+                    if !part.is_empty() && part.chars().count() + 1 + word.len() > max_chars {
+                        chunks.push(part.trim().to_string());
+                        part.clear();
+                    }
+                    if !part.is_empty() {
+                        part.push(' ');
+                    }
+                    part.push_str(word);
+                }
+                if !part.trim().is_empty() {
+                    current.push_str(part.trim());
+                    current.push(' ');
+                }
+            } else {
+                current.push_str(&sentence);
+            }
+            sentence.clear();
+        }
+    }
+    if !sentence.trim().is_empty() {
+        if !current.is_empty() && current.chars().count() + sentence.chars().count() > max_chars {
+            chunks.push(current.trim().to_string());
+            current.clear();
+        }
+        current.push_str(&sentence);
+    }
+    if !current.trim().is_empty() {
+        chunks.push(current.trim().to_string());
+    }
+    chunks
+}
+
+fn concat_pcm16_mono_with_fade(parts: Vec<AudioData>) -> AudioData {
+    if parts.is_empty() {
+        return AudioData {
+            bytes: Vec::new(),
+            sample_rate: 24_000,
+        };
+    }
+    let sample_rate = parts[0].sample_rate;
+    let fade_samples = ((sample_rate as usize) * 15) / 1000;
+    let mut out_samples: Vec<i16> = Vec::new();
+    for part in parts {
+        let mut s: Vec<i16> = part
+            .bytes
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        if s.len() > fade_samples * 2 && fade_samples > 4 {
+            for i in 0..fade_samples {
+                let t = (i as f32 + 0.5) / fade_samples as f32;
+                let g_in = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
+                let g_out = 0.5 + 0.5 * (std::f32::consts::PI * t).cos();
+                s[i] = ((s[i] as f32) * g_in).round() as i16;
+                let tail_idx = s.len() - fade_samples + i;
+                s[tail_idx] = ((s[tail_idx] as f32) * g_out).round() as i16;
+            }
+        }
+        out_samples.extend(s);
+    }
+    let mut bytes = Vec::with_capacity(out_samples.len() * 2);
+    for sample in out_samples {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    AudioData { bytes, sample_rate }
+}
+
 pub(crate) async fn generate_segment_audio(
     app: &tauri::AppHandle,
     settings_manager: &Arc<SettingsManager>,
@@ -456,19 +552,49 @@ pub(crate) async fn generate_segment_audio(
         .map(|(bytes, sample_rate)| AudioData { bytes, sample_rate })
     } else {
         let lang_str = target_language.as_deref().unwrap_or("en");
-        match tts_manager
-            .synthesize_with_options(
-                &prompt,
-                lang_str,
-                Some(&backend),
-                Some(&voice),
-                None,
-                Some(synthesis_opts),
-            )
-            .await
-        {
-            Ok(res) => decode_tts_audio_result(res),
-            Err(err) => Err(err),
+        let chunks = split_long_synthesis_text(&prompt, LONG_SYNTH_SPLIT_CHARS);
+        if chunks.len() <= 1 {
+            match tts_manager
+                .synthesize_with_options(
+                    &prompt,
+                    lang_str,
+                    Some(&backend),
+                    Some(&voice),
+                    None,
+                    Some(synthesis_opts),
+                )
+                .await
+            {
+                Ok(res) => decode_tts_audio_result(res),
+                Err(err) => Err(err),
+            }
+        } else {
+            let mut parts = Vec::with_capacity(chunks.len());
+            let mut chunk_err = None;
+            for chunk in chunks {
+                match tts_manager
+                    .synthesize_with_options(
+                        &chunk,
+                        lang_str,
+                        Some(&backend),
+                        Some(&voice),
+                        None,
+                        Some(synthesis_opts.clone()),
+                    )
+                    .await
+                    .and_then(decode_tts_audio_result)
+                {
+                    Ok(data) => parts.push(data),
+                    Err(err) => {
+                        chunk_err = Some(err);
+                        break;
+                    }
+                }
+            }
+            match chunk_err {
+                Some(err) => Err(err),
+                None => Ok(concat_pcm16_mono_with_fade(parts)),
+            }
         }
     };
 
@@ -551,4 +677,23 @@ pub(crate) async fn generate_segment_audio(
     );
 
     Ok(segment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_long_paragraphs_on_sentence_boundaries() {
+        let short = "Krótkie zdanie.";
+        assert_eq!(split_long_synthesis_text(short, 500), vec![short.to_string()]);
+
+        let s1 = "Pierwsze długie zdanie narratora w rozdziale otwierającym książkę.";
+        let s2 = "Drugie długie zdanie z wyraźną kropką na końcu fragmentu.";
+        let s3 = "Trzecie zdanie zamykające cały akapit testowy.";
+        let combined = format!("{s1} {s2} {s3}");
+        let chunks = split_long_synthesis_text(&combined, 80);
+        assert!(chunks.len() >= 3);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 80));
+    }
 }

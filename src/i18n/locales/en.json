@@ -1180,7 +1180,10 @@
       "diarizeApplyLabel": "Apply MOSS diarized speaker tags (\"[SPEAKER_00] text\" per line):",
       "diarizeApplied": "Assigned speaker tags to {{count}} row(s).",
       "applyDiarization": "Apply speaker tags"
-    }
+    },
+    "separateMediaHint": "Separate soundtrack into music/SFX/speech or vocal/accompaniment stems via audio.cpp",
+    "separateMediaBtn": "Separate M&E",
+    "dubbingMaxSpeedWarningTooltip": "Speedup above {{limit}}× can make dubbed speech sound unnatural"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -2235,7 +2238,12 @@
     "liveMcpBridgeDesc": "Allow scripts/visiglot-mcp.mjs to restart audio.cpp and regenerate segments in the running app",
     "liveMcpBridgeRunningDesc": "Listening on 127.0.0.1:{{port}} with bearer token in mcp-live.json",
     "liveMcpBridgeStart": "Start bridge",
-    "liveMcpBridgeStop": "Stop bridge"
+    "liveMcpBridgeStop": "Stop bridge",
+    "ttsAudiocppDiagLabel": "audio.cpp version & llama-swap",
+    "ttsAudiocppOutdated": "v{{current}} (latest recommended: v{{recommended}})",
+    "ttsAudiocppCurrent": "v{{current}} (up to date)",
+    "ttsAudiocppNotInstalled": "Not installed locally",
+    "ttsCopyLlamaSwapBtn": "Copy llama-swap.yaml"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -3667,7 +3675,11 @@
       "colLicense": "License",
       "colVram": "Est. VRAM",
       "colSize": "Disk",
-      "colNotes": "Notes"
+      "colNotes": "Notes",
+      "runBtn": "Run local PL test",
+      "colMeasured": "Measured",
+      "notInstalled": "Not installed",
+      "error": "Error"
     }
   },
   "common": {
@@ -5123,9 +5135,19 @@
       "fullBookScanDone": "Scanned {{windows}} overlapping windows ({{count}} characters in roster).",
       "personaNeedsDesc": "Add a short voice description or style cue before generating a persona.",
       "personaGenerated": "Generated and linked VoiceDesign persona for {{name}}.",
-      "generatePersonaTooltip": "Generate VoiceDesign persona sample and save as Voice Profile"
+      "generatePersonaTooltip": "Generate VoiceDesign persona sample and save as Voice Profile",
+      "scanCancelled": "Scan cancelled ({{count}} characters kept in roster)."
     },
-    "includeAiDisclosure": "Embed AI-generated audio disclosure tag (ai_generated=true)"
+    "includeAiDisclosure": "Embed AI-generated audio disclosure tag (ai_generated=true)",
+    "dspClippingTooltip": "Hard clipping detected in {{pct}}% of samples",
+    "dspClipBadge": "CLIP",
+    "dspMuffledTooltip": "Very low high-frequency energy (>4 kHz) — possible muffled TTS output",
+    "dspMuffledBadge": "MUFFLED",
+    "exportCommercialSafeWarning": "Commercial-Safe Mode warning: {{count}} included segment(s) were generated with a non-commercial model.",
+    "exportPresetsLabel": "Workflow preset:",
+    "workspaceFull": "Full",
+    "workspaceScript": "Script",
+    "workspaceQa": "QA"
   },
   "onboarding": {
     "title": "Voice & Model Setup Wizard",

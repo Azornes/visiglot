@@ -288,6 +288,53 @@ const TOOLS = [
     },
   },
   {
+    name: 'live_separate_stems',
+    description: 'Separate soundtrack into music/SFX/speech or vocal/accompaniment stems via the running Visiglot Live MCP bridge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        audioPath: { type: 'string' },
+        modelId: { type: 'string' },
+      },
+      required: ['audioPath', 'modelId'],
+    },
+  },
+  {
+    name: 'live_audiobook_qa_summary',
+    description: 'Compute live audiobook QA summary and DSP/ASR flags through the running Visiglot Live MCP bridge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'object' },
+        minAsrScore: { type: 'number' },
+      },
+      required: ['project'],
+    },
+  },
+  {
+    name: 'live_export_audiobook',
+    description: 'Trigger audiobook export through the running Visiglot Live MCP bridge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        request: { type: 'object' },
+      },
+      required: ['request'],
+    },
+  },
+  {
+    name: 'live_regenerate_dub_row',
+    description: 'Regenerate a single dubbing subtitle row inside the running Visiglot app.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entry: { type: 'object' },
+        settings: { type: 'object' },
+      },
+      required: ['entry', 'settings'],
+    },
+  },
+  {
     name: 'get_audiobook_qa_summary',
     description: 'Summarize audiobook readiness, average ASR score %, and flagged segments (failed, quality warnings, or ASR < 78%).',
     inputSchema: {
@@ -596,7 +643,15 @@ async function handleMessage(msg) {
               ? await callLiveBridge('POST', '/audiocpp/restart')
               : name === 'live_regenerate_segment'
                 ? await callLiveBridge('POST', '/audiobook/regenerate', args?.request)
-                : callTool(name, args);
+                : name === 'live_separate_stems'
+                  ? await callLiveBridge('POST', '/dubbing/separate-stems', args)
+                  : name === 'live_audiobook_qa_summary'
+                    ? await callLiveBridge('POST', '/audiobook/qa-summary', args)
+                    : name === 'live_export_audiobook'
+                      ? await callLiveBridge('POST', '/audiobook/export', args?.request)
+                      : name === 'live_regenerate_dub_row'
+                        ? await callLiveBridge('POST', '/dubbing/regenerate-row', args)
+                        : callTool(name, args);
       sendResponse({
         jsonrpc: '2.0',
         id,

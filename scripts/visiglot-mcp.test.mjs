@@ -122,7 +122,7 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
     ]);
 
     assert.equal(responses.find((r) => r.id === 1).result.serverInfo.name, 'visiglot-mcp');
-    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 12);
+    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 16);
     const listed = JSON.parse(responses.find((r) => r.id === 3).result.content[0].text);
     assert.equal(listed.projects.length, 2);
 

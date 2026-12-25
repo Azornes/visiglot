@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{broadcast, oneshot, Mutex};
 
 use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
@@ -104,6 +104,8 @@ impl LiveMcpBridgeManager {
         .map_err(|e| format!("Failed writing mcp-live.json: {e}"))?;
 
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
+        let (events_tx, _) = broadcast::channel::<String>(64);
+        let events_srv = events_tx.clone();
         let token_srv = token.clone();
         let sm_srv = settings_manager.clone();
         let ac_srv = audiocpp_state.clone();
@@ -122,8 +124,9 @@ impl LiveMcpBridgeManager {
                                 let sm = sm_srv.clone();
                                 let ac = ac_srv.clone();
                                 let ah = app_srv.clone();
+                                let ev = events_srv.clone();
                                 tokio::spawn(async move {
-                                    if let Err(err) = handle_connection(stream, &t, ah, sm, ac).await {
+                                    if let Err(err) = handle_connection(stream, &t, ah, sm, ac, ev).await {
                                         log::debug!("[McpBridge] connection closed: {err}");
                                     }
                                 });
@@ -258,6 +261,7 @@ async fn handle_connection(
     app: AppHandle,
     settings_manager: Arc<SettingsManager>,
     audiocpp_state: AudioCppState,
+    events_tx: broadcast::Sender<String>,
 ) -> Result<(), String> {
     let (method, path, headers, body) = read_http_request(&mut stream).await?;
     if method == "GET" && path == "/health" {
@@ -318,6 +322,174 @@ async fn handle_connection(
                 &serde_json::json!({ "ok": true, "stoppedPrevious": stopped }),
             )
             .await
+        }
+        ("GET", "/events") => {
+            let mut rx = events_tx.subscribe();
+            let hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\ndata: {\"event\":\"connected\"}\n\n";
+            stream.write_all(hdr.as_bytes()).await.map_err(|e| e.to_string())?;
+            while let Ok(msg) = rx.recv().await {
+                let frame = format!("data: {msg}\n\n");
+                if stream.write_all(frame.as_bytes()).await.is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        }
+        ("POST", "/dubbing/separate-stems") => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct SepReq {
+                audio_path: String,
+                model_id: String,
+            }
+            let req: SepReq = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                    )
+                    .await;
+                }
+            };
+            let _ = events_tx.send(serde_json::json!({ "event": "separate_start", "modelId": req.model_id }).to_string());
+            let sm = settings_manager.clone();
+            let ac = audiocpp_state.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                crate::commands::audio_commands::run_separate_media_stems_blocking(
+                    &sm, &ac, &req.audio_path, &req.model_id,
+                )
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+            match res {
+                Ok(stems) => {
+                    let _ = events_tx.send(serde_json::json!({ "event": "separate_done", "count": stems.len() }).to_string());
+                    write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "stems": stems })).await
+                }
+                Err(err) => {
+                    write_json_response(&mut stream, "500 Internal Server Error", &serde_json::json!({ "ok": false, "error": err })).await
+                }
+            }
+        }
+        ("POST", "/audiobook/qa-summary") => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct QaReq {
+                project: crate::audiobooks::models::AudiobookProject,
+                #[serde(default)]
+                min_asr_score: Option<f32>,
+            }
+            let req: QaReq = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                    )
+                    .await;
+                }
+            };
+            let min_asr = req.min_asr_score.unwrap_or(0.78);
+            let mut total = 0usize;
+            let mut ready = 0usize;
+            let mut flagged = Vec::new();
+            for ch in &req.project.chapters {
+                for seg in &ch.segments {
+                    total += 1;
+                    if seg.audio_file.is_some() {
+                        ready += 1;
+                    }
+                    let low_asr = seg.asr_verification_score.is_some_and(|s| s < min_asr);
+                    let bad_q = seg.audio_quality.as_deref().is_some_and(|q| q == "critical" || q == "warning");
+                    if seg.status == "failed" || low_asr || bad_q || !seg.audio_quality_issues.is_empty() {
+                        flagged.push(serde_json::json!({
+                            "chapterId": ch.id,
+                            "segmentId": seg.id,
+                            "status": seg.status,
+                            "quality": seg.audio_quality,
+                            "asrScore": seg.asr_verification_score,
+                            "snrDb": seg.audio_snr_db,
+                            "issues": seg.audio_quality_issues,
+                        }));
+                    }
+                }
+            }
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({ "ok": true, "total": total, "ready": ready, "flaggedCount": flagged.len(), "flagged": flagged }),
+            )
+            .await
+        }
+        ("POST", "/audiobook/export") => {
+            let req: crate::audiobooks::models::AudiobookExportRequest =
+                match serde_json::from_slice(&body) {
+                    Ok(r) => r,
+                    Err(err) => {
+                        return write_json_response(
+                            &mut stream,
+                            "400 Bad Request",
+                            &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                        )
+                        .await;
+                    }
+                };
+            let _ = events_tx.send(serde_json::json!({ "event": "export_start", "format": req.format }).to_string());
+            let cancel = crate::audiobooks::export::AudiobookExportCancel::default();
+            let res = tokio::task::spawn_blocking(move || {
+                crate::audiobooks::export::export_audiobook_core(&cancel, req, |_, _, _, _, _| {})
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+            match res {
+                Ok(out) => {
+                    let _ = events_tx.send(serde_json::json!({ "event": "export_done", "outputPath": out.output_path }).to_string());
+                    write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "result": out })).await
+                }
+                Err(err) => {
+                    write_json_response(&mut stream, "500 Internal Server Error", &serde_json::json!({ "ok": false, "error": err })).await
+                }
+            }
+        }
+        ("POST", "/dubbing/regenerate-row") => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct DubRowReq {
+                entry: crate::subtitles::models::SubtitleEntry,
+                settings: crate::subtitles::models::DubbingRequestSettings,
+            }
+            let req: DubRowReq = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(err) => {
+                    return write_json_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                    )
+                    .await;
+                }
+            };
+            let _ = events_tx.send(serde_json::json!({ "event": "dub_row_start", "index": req.entry.index }).to_string());
+            match crate::tts::dubbing::generate_dubbing_for_entry(
+                &app,
+                &settings_manager,
+                &audiocpp_state,
+                req.entry,
+                req.settings,
+            )
+            .await
+            {
+                Ok(updated) => {
+                    let _ = events_tx.send(serde_json::json!({ "event": "dub_row_done", "index": updated.index }).to_string());
+                    write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "entry": updated })).await
+                }
+                Err(err) => {
+                    write_json_response(&mut stream, "500 Internal Server Error", &serde_json::json!({ "ok": false, "error": err })).await
+                }
+            }
         }
         ("POST", "/audiobook/regenerate") => {
             let req: crate::audiobooks::models::AudiobookGenerateSegmentRequest =

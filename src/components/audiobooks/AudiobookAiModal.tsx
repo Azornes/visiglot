@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -6,6 +6,7 @@ import {
   Loader2,
   Plus,
   Sparkles,
+  Square,
   Trash2,
   Users,
   Wand2,
@@ -71,6 +72,8 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   const [strictness, setStrictness] = useState<AudiobookOptimizeStrictness>('guarded');
   const [isRunning, setIsRunning] = useState(false);
   const [isExtractingRoster, setIsExtractingRoster] = useState(false);
+  const [rosterProgress, setRosterProgress] = useState<{ current: number; total: number } | null>(null);
+  const cancelRosterRef = useRef(false);
   const [generatingPersonaId, setGeneratingPersonaId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [proposals, setProposals] = useState<AudiobookAiProposalItem[]>([]);
@@ -94,8 +97,15 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
         : [sourceSegments];
       let nextRoster = characterRoster;
       let discovered = 0;
+      cancelRosterRef.current = false;
+      setRosterProgress(windows.length > 1 ? { current: 0, total: windows.length } : null);
 
-      for (const batch of windows) {
+      for (let i = 0; i < windows.length; i++) {
+        if (cancelRosterRef.current) break;
+        const batch = windows[i];
+        if (windows.length > 1) {
+          setRosterProgress({ current: i + 1, total: windows.length });
+        }
         const prompt = buildCharacterRosterPrompt(batch, language, nextRoster);
         const res = await api.evaluateLlmJudge(prompt, settings.llm);
         const extracted = parseCharacterRosterResponse(res.content, voiceProfiles);
@@ -104,7 +114,15 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
           nextRoster = mergeCharacterRoster(nextRoster, extracted);
         }
       }
-      if (discovered === 0) {
+      if (cancelRosterRef.current) {
+        onUpdateCharacterRoster(nextRoster);
+        setCastNote(
+          t('audiobooks.ai.scanCancelled', {
+            count: nextRoster.length,
+            defaultValue: 'Scan cancelled ({{count}} characters kept in roster).',
+          })
+        );
+      } else if (discovered === 0) {
         setError(
           t('audiobooks.ai.noRosterFound', {
             defaultValue: 'No characters were extracted from this chapter.',
@@ -126,6 +144,8 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
       setError(String(err));
     } finally {
       setIsExtractingRoster(false);
+      setRosterProgress(null);
+      cancelRosterRef.current = false;
     }
   };
 
@@ -411,6 +431,21 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                     {t('audiobooks.ai.extractRoster', { defaultValue: 'Extract characters' })}
                   </span>
                 </button>
+                {isExtractingRoster && rosterProgress && (
+                  <button
+                    type="button"
+                    data-testid="audiobook-roster-cancel-scan-btn"
+                    onClick={() => {
+                      cancelRosterRef.current = true;
+                    }}
+                    className="h-6 px-2 rounded border border-[var(--c-errored)]/60 bg-[var(--c-errored)]/10 text-[var(--c-errored)] font-medium flex items-center gap-1 cursor-pointer tabular-nums"
+                  >
+                    <Square size={10} />
+                    <span>
+                      {rosterProgress.current}/{rosterProgress.total} · {t('common.cancel', { defaultValue: 'Cancel' })}
+                    </span>
+                  </button>
+                )}
                 {allChapters && allChapters.length > 1 && (
                   <button
                     type="button"

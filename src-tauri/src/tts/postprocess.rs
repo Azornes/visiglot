@@ -182,6 +182,10 @@ fn annotate_audio_quality_metrics(entry: &mut SubtitleEntry, metrics: AudioQuali
     entry.audio_silence_ratio = metrics.silence_ratio;
     entry.audio_lufs = metrics.integrated_lufs;
     entry.audio_true_peak_db = metrics.true_peak_db;
+    entry.audio_snr_db = metrics.estimated_snr_db;
+    entry.audio_crest_db = metrics.crest_factor_db;
+    entry.audio_clipping_ratio = metrics.clipping_ratio;
+    entry.audio_hf_rolloff_ratio = metrics.hf_rolloff_ratio;
 }
 
 pub(crate) fn clear_audio_quality(entry: &mut SubtitleEntry) {
@@ -192,6 +196,10 @@ pub(crate) fn clear_audio_quality(entry: &mut SubtitleEntry) {
     entry.audio_silence_ratio = None;
     entry.audio_lufs = None;
     entry.audio_true_peak_db = None;
+    entry.audio_snr_db = None;
+    entry.audio_crest_db = None;
+    entry.audio_clipping_ratio = None;
+    entry.audio_hf_rolloff_ratio = None;
 }
 
 pub(crate) fn clear_audio_metadata(entry: &mut SubtitleEntry) {

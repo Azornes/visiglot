@@ -4,6 +4,7 @@ import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
 import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
+import { clearGlobalTask, reportGlobalTask } from '../../services/globalTaskStore';
 import { createBoundedAsyncTaskQueue } from '../../services/dubbingQueue';
 import {
   AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
@@ -155,6 +156,14 @@ export function useAudiobookQueue({
       setQueueCompleted(0);
       setQueueTotal(targets.length);
       setPhaseMessage(null);
+      reportGlobalTask({
+        id: 'audiobook-queue',
+        label: current.metadata.title || 'Audiobook',
+        current: 0,
+        total: targets.length,
+        paused: false,
+        targetTab: 'audiobooks',
+      });
 
       const counters = { completed: 0, failures: 0 };
 
@@ -381,6 +390,14 @@ export function useAudiobookQueue({
 
         counters.completed += 1;
         setQueueCompleted(counters.completed);
+        reportGlobalTask({
+          id: 'audiobook-queue',
+          label: current.metadata.title || 'Audiobook',
+          current: counters.completed,
+          total: targets.length,
+          paused: pauseRef.current,
+          targetTab: 'audiobooks',
+        });
         if (
           !allCloud &&
           restartEveryN > 0 &&
@@ -403,6 +420,7 @@ export function useAudiobookQueue({
       setIsGenerating(false);
       setIsPaused(false);
       setPhaseMessage(null);
+      clearGlobalTask('audiobook-queue');
 
       if (cancelRef.current) {
         notify(t('audiobooks.generationStopped', { defaultValue: 'Generation stopped.' }), 'info');

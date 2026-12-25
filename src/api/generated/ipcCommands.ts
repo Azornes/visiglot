@@ -6,6 +6,8 @@ import type {
   AppUpdateInfo,
   AudioCppGgufEntry,
   AudioCppStatusResponse,
+  AudioCppVersionInfo,
+  AudioSpectrumResult,
   AudiobookCacheCleanupResult,
   AudiobookExportRequest,
   AudiobookExportResult,
@@ -87,7 +89,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 188 as const;
+export const IPC_COMMAND_COUNT = 191 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -253,6 +255,9 @@ export interface IpcCommandMap {
   enhance_audio_with_mossformer2: { args: { audioPath: string; mode: string }; return: MossFormerEnhanceResult };
   separate_speakers_with_mossformer2: { args: { audioPath: string }; return: MossFormerStemOutput[] };
   separate_media_stems_audiocpp: { args: { audioPath: string; modelId: string }; return: MossFormerStemOutput[] };
+  enhance_audio_with_overtone: { args: { audioPath: string; variant?: string | null }; return: MossFormerEnhanceResult };
+  get_audiocpp_version: { args: Record<string, never>; return: AudioCppVersionInfo };
+  get_audio_spectrum_frames: { args: { path: string; frames?: number | null; bins?: number | null }; return: AudioSpectrumResult };
   restart_audiocpp_server: { args: Record<string, never>; return: boolean };
   unload_local_llm: { args: { apiUrl: string; model: string }; return: LocalLlmUnloadResult };
   get_live_mcp_bridge_status: { args: Record<string, never>; return: LiveMcpBridgeStatus };
@@ -448,6 +453,9 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'enhance_audio_with_mossformer2',
   'separate_speakers_with_mossformer2',
   'separate_media_stems_audiocpp',
+  'enhance_audio_with_overtone',
+  'get_audiocpp_version',
+  'get_audio_spectrum_frames',
   'restart_audiocpp_server',
   'unload_local_llm',
   'get_live_mcp_bridge_status',

@@ -1697,6 +1697,12 @@ mod tests {
             "dbs-bsrnn-dnr",
             "bs-roformer-ep368",
             "mel-band-roformer",
+            "dialogue-sidon2",
+            "overtone-base",
+            "overtone-small",
+            "wespeaker-resnet34-lm",
+            "redimnet2-plus-lmft",
+            "zonos3-mini-raw-ref",
         ] {
             let spec = resolve_gguf_download_spec("audiocpp", model_id)
                 .unwrap_or_else(|| panic!("missing gguf spec for {model_id}"));

@@ -1033,9 +1033,33 @@ export const api = {
 
   async separateMediaStemsAudiocpp(
     audioPath: string,
-    modelId: 'dbs-tiger-dnr' | 'dbs-bsrnn-dnr' | 'bs-roformer-ep368' | 'mel-band-roformer'
+    modelId:
+      | 'dbs-tiger-dnr'
+      | 'dbs-bsrnn-dnr'
+      | 'bs-roformer-ep368'
+      | 'mel-band-roformer'
+      | 'dialogue-sidon2'
   ): Promise<import('../types').MossFormerStemOutput[]> {
     return await invokeTyped('separate_media_stems_audiocpp', { audioPath, modelId });
+  },
+
+  async enhanceAudioWithOvertone(
+    audioPath: string,
+    variant: 'base' | 'small' = 'base'
+  ): Promise<import('../types').MossFormerEnhanceResult> {
+    return await invokeTyped('enhance_audio_with_overtone', { audioPath, variant });
+  },
+
+  async getAudiocppVersion(): Promise<import('../types').AudioCppVersionInfo> {
+    return await invokeTyped('get_audiocpp_version');
+  },
+
+  async getAudioSpectrumFrames(
+    path: string,
+    frames = 72,
+    bins = 24
+  ): Promise<import('../types').AudioSpectrumResult> {
+    return await invokeTyped('get_audio_spectrum_frames', { path, frames, bins });
   },
 
   async restartAudiocppServer(): Promise<boolean> {
