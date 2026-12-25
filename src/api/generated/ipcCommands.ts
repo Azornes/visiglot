@@ -45,6 +45,8 @@ import type {
   ModelLoadRequest,
   ModelManagementRequest,
   ModelStatus,
+  MossFormerEnhanceResult,
+  MossFormerStemOutput,
   MultiOcrResult,
   MultiTranslationResult,
   NativeAudioDevice,
@@ -54,6 +56,7 @@ import type {
   PluginTestResult,
   PluginUpdateInfo,
   ProcessResourceMetrics,
+  PronunciationRule,
   PythonBackendRuntimeStatus,
   PythonSetupStatus,
   RoiWatchEvaluation,
@@ -81,7 +84,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 178 as const;
+export const IPC_COMMAND_COUNT = 180 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -244,6 +247,8 @@ export interface IpcCommandMap {
   save_dubbing_autosave: { args: { document: DubbingProjectDocument }; return: void };
   load_dubbing_autosave: { args: Record<string, never>; return: DubbingProjectDocument | null };
   clear_dubbing_autosave: { args: Record<string, never>; return: void };
+  enhance_audio_with_mossformer2: { args: { audioPath: string; mode: string }; return: MossFormerEnhanceResult };
+  separate_speakers_with_mossformer2: { args: { audioPath: string }; return: MossFormerStemOutput[] };
   get_audio_waveform_peaks: { args: { path: string; buckets?: number | null }; return: WaveformPeaksResult };
   list_audiobook_projects: { args: Record<string, never>; return: AudiobookProjectSummary[] };
   load_audiobook_project: { args: { projectId: string }; return: AudiobookProject };
@@ -261,7 +266,7 @@ export interface IpcCommandMap {
   export_audiobook: { args: { request: AudiobookExportRequest }; return: AudiobookExportResult };
   cancel_audiobook_export: { args: Record<string, never>; return: void };
   cleanup_audiobook_cache: { args: { project: AudiobookProject }; return: AudiobookCacheCleanupResult };
-  preview_audiobook_speech_text: { args: { text: string; cleanTextForSpeech: boolean; normalizePolishText: boolean; language?: string | null }; return: string };
+  preview_audiobook_speech_text: { args: { text: string; cleanTextForSpeech: boolean; normalizePolishText: boolean; language?: string | null; pronunciationRules?: PronunciationRule[] | null }; return: string };
 }
 
 export type IpcCommandName = keyof IpcCommandMap;
@@ -429,6 +434,8 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'save_dubbing_autosave',
   'load_dubbing_autosave',
   'clear_dubbing_autosave',
+  'enhance_audio_with_mossformer2',
+  'separate_speakers_with_mossformer2',
   'get_audio_waveform_peaks',
   'list_audiobook_projects',
   'load_audiobook_project',

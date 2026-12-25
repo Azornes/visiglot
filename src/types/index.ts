@@ -593,6 +593,15 @@ export interface ForcedAlignResult {
   backend: string;
 }
 
+export interface PronunciationRule {
+  id: string;
+  term: string;
+  spoken: string;
+  is_regex?: boolean;
+  case_sensitive?: boolean;
+  enabled?: boolean;
+}
+
 export interface TtsSettings {
   active_provider: string; // 'web_speech' | 'piper_tts' | 'pocket_tts' | 'openai' | 'custom_http' | 'dots-tts' | 'fish-speech' | 'voxcpm' | 'audiocpp' | 'gemini-tts' | string
   voice: string;
@@ -635,6 +644,7 @@ export interface TtsSettings {
   top_k?: number;
   voice_profiles?: VoiceProfile[];
   model_profiles?: ModelProfile[];
+  pronunciation_rules?: PronunciationRule[];
   quality_preset?: 'fast' | 'balanced' | 'best' | 'custom' | string;
   gemini_language_code?: string;
   dots_num_steps?: number;
@@ -1756,6 +1766,7 @@ export interface AudiobookProject {
   remoteConcurrency?: number;
   defaultVoiceProfileId?: string | null;
   characterRoster?: AudiobookCharacterEntry[];
+  pronunciationRules?: PronunciationRule[];
   exportPrefs?: AudiobookExportPrefs | null;
   chapters: AudiobookChapter[];
 }
@@ -1798,6 +1809,18 @@ export interface AudiobookGenerateSegmentRequest {
   apiKey?: string | null;
   speakerSettings?: TtsSpeakerSettings | null;
   ttsOptions?: DubbingTtsOptions | null;
+  pronunciationRules?: PronunciationRule[];
+}
+
+export interface MossFormerEnhanceResult {
+  outputPath: string;
+  modelId: string;
+  sampleRate: number;
+}
+
+export interface MossFormerStemOutput {
+  name: string;
+  path: string;
 }
 
 export interface AudiobookGenerationPhaseEvent {

@@ -363,6 +363,7 @@ mod tests {
             remote_concurrency: 1,
             default_voice_profile_id: None,
             character_roster: Vec::new(),
+            pronunciation_rules: Vec::new(),
             export_prefs: None,
             chapters: vec![AudiobookChapter {
                 id: "ch-1".to_string(),

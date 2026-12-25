@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyDetectedSpeakersAndVoices,
+  applyPronunciationRules,
   AUDIOBOOK_ASR_MIN_SIMILARITY,
   buildAudiobookSrt,
   buildAudiobookVtt,
@@ -17,6 +18,7 @@ import {
   isRateLimitError,
   mergeSegmentWithNext,
   moveArrayItem,
+  parseSegmentRangeSpec,
   resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
   shouldRetryAudiobookAsr,
@@ -279,4 +281,17 @@ test('ASR QA retry helpers compute deterministic seeds and retry thresholds', ()
   assert.equal(shouldRetryAudiobookAsr(0.5, 0, false), false);
   assert.equal(suggestAudiobookExportFilename('My Book', 'epub'), 'My_Book.epub');
   assert.equal(suggestAudiobookExportFilename('My Book', 'audacity'), 'My_Book.zip');
+});
+
+test('applyPronunciationRules and parseSegmentRangeSpec handle literal, regex, and ranges', () => {
+  const rules = [
+    { id: '1', term: 'C++', spoken: 'C plus plus', is_regex: false, case_sensitive: false, enabled: true },
+    { id: '2', term: '\\bAI\\b', spoken: 'ej aj', is_regex: true, case_sensitive: true, enabled: true },
+    { id: '3', term: '[bad', spoken: 'x', is_regex: true, case_sensitive: false, enabled: true },
+    { id: '4', term: 'skip', spoken: 'NO', is_regex: false, case_sensitive: false, enabled: false },
+  ];
+  assert.equal(applyPronunciationRules('c++ oraz AI, skip ai', rules), 'C plus plus oraz ej aj, skip ai');
+  assert.deepEqual(parseSegmentRangeSpec('3-5, 9, 12-15', 20), [2, 3, 4, 8, 11, 12, 13, 14]);
+  assert.deepEqual(parseSegmentRangeSpec('5-3, 1, 99, abc', 6), [0, 2, 3, 4]);
+  assert.deepEqual(parseSegmentRangeSpec('', 10), []);
 });

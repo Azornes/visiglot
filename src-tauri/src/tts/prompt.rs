@@ -1,6 +1,38 @@
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 
+use crate::config::settings::PronunciationRule;
 use crate::subtitles::models::{SubtitleEntry, TtsSpeakerSettings};
+
+pub(crate) fn apply_pronunciation_rules(text: &str, rules: &[PronunciationRule]) -> String {
+    if rules.is_empty() || text.is_empty() {
+        return text.to_string();
+    }
+    let mut out = text.to_string();
+    for rule in rules {
+        if !rule.enabled {
+            continue;
+        }
+        let pattern = rule.term.trim();
+        if pattern.is_empty() {
+            continue;
+        }
+        let compiled = if rule.is_regex {
+            RegexBuilder::new(pattern)
+                .case_insensitive(!rule.case_sensitive)
+                .build()
+        } else {
+            RegexBuilder::new(&regex::escape(pattern))
+                .case_insensitive(!rule.case_sensitive)
+                .build()
+        };
+        if let Ok(re) = compiled {
+            out = re
+                .replace_all(&out, regex::NoExpand(rule.spoken.as_str()))
+                .into_owned();
+        }
+    }
+    out
+}
 
 pub(crate) fn is_polish_target_language(target_language: Option<&str>) -> bool {
     let Some(raw) = target_language else {
@@ -49,10 +81,27 @@ pub(crate) fn prepare_speech_text_for_language(
     expand_polish_text: bool,
     target_language: Option<&str>,
 ) -> String {
+    prepare_speech_text_with_rules(
+        text,
+        clean_text_for_speech,
+        expand_polish_text,
+        target_language,
+        &[],
+    )
+}
+
+pub(crate) fn prepare_speech_text_with_rules(
+    text: &str,
+    clean_text_for_speech: bool,
+    expand_polish_text: bool,
+    target_language: Option<&str>,
+    pronunciation_rules: &[PronunciationRule],
+) -> String {
+    let pronounced = apply_pronunciation_rules(text, pronunciation_rules);
     let expanded = if expand_polish_text && is_polish_target_language(target_language) {
-        expand_polish_text_for_speech(text)
+        expand_polish_text_for_speech(&pronounced)
     } else {
-        text.to_string()
+        pronounced
     };
     text_for_speech(&expanded, clean_text_for_speech)
 }
@@ -551,5 +600,47 @@ mod tests {
         entry.is_translated = true;
         assert_eq!(entry_dub_text(&entry, true), "Witaj świecie");
         assert_eq!(entry_dub_text(&entry, false), "Hello world");
+    }
+
+    #[test]
+    fn pronunciation_rules_apply_literal_and_regex_safely() {
+        let rules = vec![
+            PronunciationRule {
+                id: "1".to_string(),
+                term: "C++".to_string(),
+                spoken: "C plus plus".to_string(),
+                is_regex: false,
+                case_sensitive: false,
+                enabled: true,
+            },
+            PronunciationRule {
+                id: "2".to_string(),
+                term: r"\bAI\b".to_string(),
+                spoken: "ej aj".to_string(),
+                is_regex: true,
+                case_sensitive: true,
+                enabled: true,
+            },
+            PronunciationRule {
+                id: "3".to_string(),
+                term: "[unclosed".to_string(),
+                spoken: "ignored".to_string(),
+                is_regex: true,
+                case_sensitive: false,
+                enabled: true,
+            },
+            PronunciationRule {
+                id: "4".to_string(),
+                term: "off".to_string(),
+                spoken: "ON".to_string(),
+                is_regex: false,
+                case_sensitive: false,
+                enabled: false,
+            },
+        ];
+        assert_eq!(
+            apply_pronunciation_rules("Lubię c++ i AI, off ai.", &rules),
+            "Lubię C plus plus i ej aj, off ai."
+        );
     }
 }

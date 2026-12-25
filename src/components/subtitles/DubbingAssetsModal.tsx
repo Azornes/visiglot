@@ -1,9 +1,14 @@
-import React from 'react';
-import { CheckCircle2, FolderSearch, Link2, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, FolderSearch, Link2, Loader2, RefreshCw, Scissors } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
+import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
-import { EmptyState, Modal } from '../../shared-ui';
-import type { DubbingProjectAsset, DubbingProjectAssetReport } from '../../types';
+import { CopyButton, EmptyState, Modal } from '../../shared-ui';
+import type {
+  DubbingProjectAsset,
+  DubbingProjectAssetReport,
+  MossFormerStemOutput,
+} from '../../types';
 
 interface DubbingAssetsModalProps {
   report: DubbingProjectAssetReport | null;
@@ -19,6 +24,28 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
+  const [isSeparating, setIsSeparating] = useState(false);
+  const [separatedStems, setSeparatedStems] = useState<MossFormerStemOutput[]>([]);
+  const [separationError, setSeparationError] = useState<string | null>(null);
+
+  const handleSeparateTwoSpeakers = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
+    });
+    if (typeof selected !== 'string' || !selected.trim()) return;
+    setIsSeparating(true);
+    setSeparationError(null);
+    setSeparatedStems([]);
+    try {
+      const stems = await api.separateSpeakersWithMossformer2(selected.trim());
+      setSeparatedStems(stems);
+    } catch (err) {
+      setSeparationError(String(err));
+    } finally {
+      setIsSeparating(false);
+    }
+  };
 
   const handleBrowseAndRelink = async (asset: DubbingProjectAsset) => {
     const isSubtitle = asset.kind === 'subtitle-source';
@@ -52,15 +79,52 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
               })
             : t('subtitles.dubbingAssetsEmpty')}
         </div>
-        <button
-          type="button"
-          onClick={onRefreshReport}
-          className="btn-secondary !py-1 !px-2.5 text-[11px]"
-        >
-          <RefreshCw size={12} />
-          <span>{t('common.refresh')}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="dubbing-separate-speakers-btn"
+            disabled={isSeparating}
+            onClick={() => void handleSeparateTwoSpeakers()}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+            title={t('subtitles.separateSpeakersHint', {
+              defaultValue: 'Split overlapping 2-speaker clip into separate WAV tracks via MossFormer2 SS 16K',
+            })}
+          >
+            {isSeparating ? <Loader2 size={12} className="animate-spin" /> : <Scissors size={12} />}
+            <span>
+              {t('subtitles.separateSpeakersBtn', { defaultValue: 'Separate 2 speakers' })}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onRefreshReport}
+            className="btn-secondary !py-1 !px-2.5 text-[11px]"
+          >
+            <RefreshCw size={12} />
+            <span>{t('common.refresh')}</span>
+          </button>
+        </div>
       </div>
+
+      {separationError && (
+        <div className="rounded-lg border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 px-2.5 py-1.5 text-[11px] text-[var(--c-errored)]">
+          {separationError}
+        </div>
+      )}
+      {separatedStems.length > 0 && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2 space-y-1">
+          <div className="text-[10.5px] font-semibold text-[var(--fg-heading)]">
+            {t('subtitles.separatedStemsHeading', { defaultValue: 'Separated speaker stems' })}
+          </div>
+          {separatedStems.map((stem) => (
+            <div key={stem.path} className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="font-medium text-[var(--fg)] shrink-0">{stem.name}.wav</span>
+              <span className="font-mono text-[var(--fg-dim)] truncate flex-1">{stem.path}</span>
+              <CopyButton text={stem.path} />
+            </div>
+          ))}
+        </div>
+      )}
 
       {!report || report.assets.length === 0 ? (
         <EmptyState

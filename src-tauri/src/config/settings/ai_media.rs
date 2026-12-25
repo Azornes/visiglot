@@ -755,6 +755,22 @@ pub struct ModelProfile {
     pub extra_settings: serde_json::Value,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct PronunciationRule {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub term: String,
+    #[serde(default)]
+    pub spoken: String,
+    #[serde(default, alias = "isRegex")]
+    pub is_regex: bool,
+    #[serde(default, alias = "caseSensitive")]
+    pub case_sensitive: bool,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct VoiceProfile {
     #[serde(default)]
@@ -875,6 +891,8 @@ pub struct TtsSettings {
     pub voice_profiles: Vec<VoiceProfile>,
     #[serde(default)]
     pub model_profiles: Vec<ModelProfile>,
+    #[serde(default)]
+    pub pronunciation_rules: Vec<PronunciationRule>,
     #[serde(default = "default_quality_preset")]
     pub quality_preset: String,
     #[serde(default)]
@@ -980,6 +998,7 @@ impl Default for TtsSettings {
             top_p: default_tts_top_p(),
             voice_profiles: Vec::new(),
             model_profiles: Vec::new(),
+            pronunciation_rules: Vec::new(),
             quality_preset: default_quality_preset(),
             gemini_language_code: String::new(),
             top_k: default_audiocpp_top_k(),

@@ -25,7 +25,7 @@ use crate::{
         },
         prompt::{
             build_tts_prompt, combine_texts_with_silence_options, entry_dub_text,
-            format_audiocpp_prompt, prepare_speech_text_for_language, text_for_speech,
+            format_audiocpp_prompt, prepare_speech_text_with_rules, text_for_speech,
         },
         resolve_gemini_tts_config,
         segments::{split_audio_by_silence, split_audio_by_text_weights},
@@ -241,11 +241,12 @@ pub(crate) async fn generate_dubbing_for_entry(
     }
 
     let raw_text = entry_dub_text(&entry, use_translated);
-    let speech_text = prepare_speech_text_for_language(
+    let speech_text = prepare_speech_text_with_rules(
         raw_text,
         settings.clean_text_for_speech,
         settings.normalize_polish_text,
         target_language,
+        &app_settings.tts.pronunciation_rules,
     );
     if speech_text.trim().is_empty() {
         return Err("Subtitle text is empty after cleanup".to_string());

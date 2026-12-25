@@ -183,6 +183,7 @@ fn build_project_from_parsed(
         remote_concurrency: 1,
         default_voice_profile_id: None,
         character_roster: Vec::new(),
+        pronunciation_rules: Vec::new(),
         export_prefs: None,
         chapters,
     }

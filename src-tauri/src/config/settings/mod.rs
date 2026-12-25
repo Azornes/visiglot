@@ -6,7 +6,8 @@ mod ui;
 mod tests;
 
 pub use ai_media::{
-    LlmProviderProfile, LlmSettings, SpeechSettings, SubtitleSettings, TtsSettings, VoiceProfile,
+    LlmProviderProfile, LlmSettings, PronunciationRule, SpeechSettings, SubtitleSettings,
+    TtsSettings, VoiceProfile,
 };
 pub use ocr_translation::{
     GlossaryEntry, OcrSettings, RegexRule, TextCleanSettings, TextCleanupRule, TranslationSettings,

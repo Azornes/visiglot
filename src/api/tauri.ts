@@ -1007,13 +1007,28 @@ export const api = {
     cleanTextForSpeech: boolean;
     normalizePolishText: boolean;
     language?: string | null;
+    pronunciationRules?: import('../types').PronunciationRule[];
   }): Promise<string> {
     return await invokeTyped('preview_audiobook_speech_text', {
       text: params.text,
       cleanTextForSpeech: params.cleanTextForSpeech,
       normalizePolishText: params.normalizePolishText,
       language: params.language ?? null,
+      pronunciationRules: params.pronunciationRules ?? null,
     });
+  },
+
+  async enhanceAudioWithMossformer2(
+    audioPath: string,
+    mode: 'denoise' | 'superres'
+  ): Promise<import('../types').MossFormerEnhanceResult> {
+    return await invokeTyped('enhance_audio_with_mossformer2', { audioPath, mode });
+  },
+
+  async separateSpeakersWithMossformer2(
+    audioPath: string
+  ): Promise<import('../types').MossFormerStemOutput[]> {
+    return await invokeTyped('separate_speakers_with_mossformer2', { audioPath });
   },
 
   async getAudioWaveformPeaks(path: string, buckets = 64): Promise<WaveformPeaksResult> {

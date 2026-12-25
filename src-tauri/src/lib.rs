@@ -1150,6 +1150,8 @@ pub fn run() {
             commands::save_dubbing_autosave,
             commands::load_dubbing_autosave,
             commands::clear_dubbing_autosave,
+            commands::enhance_audio_with_mossformer2,
+            commands::separate_speakers_with_mossformer2,
             commands::get_audio_waveform_peaks,
             commands::list_audiobook_projects,
             commands::load_audiobook_project,

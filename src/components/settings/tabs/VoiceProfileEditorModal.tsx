@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Loader2, Mic, Play, Save, Square } from 'lucide-react';
+import { Loader2, Mic, Play, Save, Sparkles, Square } from 'lucide-react';
+import { api } from '../../../api/tauri';
 import { useTranslation } from '../../../i18n';
 import { logger } from '../../../services/logger';
 import { Modal, Switch } from '../../../shared-ui';
@@ -53,6 +54,33 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
     onPlayError: (err) => logger.warn('VoiceProfileEditor', 'Failed playing reference sample', err),
     emptyAsrMessage: t('settings.ttsAsrEmptyResult'),
   });
+
+  const [enhancingMode, setEnhancingMode] = useState<'denoise' | 'superres' | null>(null);
+  const [enhanceMsg, setEnhanceMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleEnhanceReference = async (mode: 'denoise' | 'superres') => {
+    const src = draft.reference_audio_path.trim();
+    if (!src || enhancingMode) return;
+    stopPreview();
+    setEnhancingMode(mode);
+    setEnhanceMsg(null);
+    try {
+      const res = await api.enhanceAudioWithMossformer2(src, mode);
+      setDraft((prev) => ({ ...prev, reference_audio_path: res.outputPath }));
+      setEnhanceMsg({
+        kind: 'ok',
+        text: t('settings.ttsEnhanceSampleDone', {
+          model: res.modelId,
+          defaultValue: 'Enhanced reference audio with {{model}}.',
+        }),
+      });
+    } catch (err) {
+      logger.warn('VoiceProfileEditor', `MossFormer2 ${mode} failed`, err);
+      setEnhanceMsg({ kind: 'err', text: String(err) });
+    } finally {
+      setEnhancingMode(null);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,6 +201,51 @@ export const VoiceProfileEditorModal: React.FC<VoiceProfileEditorModalProps> = (
               </button>
             }
           />
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <button
+              type="button"
+              data-testid="voice-profile-denoise-btn"
+              disabled={!draft.reference_audio_path.trim() || enhancingMode !== null}
+              onClick={() => void handleEnhanceReference('denoise')}
+              className="btn-secondary !py-0.5 !px-2 text-[10.5px] disabled:opacity-45"
+              title={t('settings.ttsDenoiseSampleHint', {
+                defaultValue: 'Denoise reference clip using MossFormer2 SE 48 kHz (audio.cpp)',
+              })}
+            >
+              {enhancingMode === 'denoise' ? (
+                <Loader2 size={11} className="animate-spin" />
+              ) : (
+                <Sparkles size={11} className="text-[var(--accent)]" />
+              )}
+              <span>{t('settings.ttsDenoiseSampleBtn', { defaultValue: 'Denoise 48 kHz' })}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="voice-profile-superres-btn"
+              disabled={!draft.reference_audio_path.trim() || enhancingMode !== null}
+              onClick={() => void handleEnhanceReference('superres')}
+              className="btn-secondary !py-0.5 !px-2 text-[10.5px] disabled:opacity-45"
+              title={t('settings.ttsSuperResSampleHint', {
+                defaultValue: 'Restore high frequencies using MossFormer2 SR 48 kHz (audio.cpp)',
+              })}
+            >
+              {enhancingMode === 'superres' ? (
+                <Loader2 size={11} className="animate-spin" />
+              ) : (
+                <Sparkles size={11} className="text-[var(--accent)]" />
+              )}
+              <span>{t('settings.ttsSuperResSampleBtn', { defaultValue: 'Super-Res 48 kHz' })}</span>
+            </button>
+            {enhanceMsg && (
+              <span
+                className={`text-[10.5px] ${
+                  enhanceMsg.kind === 'ok' ? 'text-[var(--c-working)]' : 'text-[var(--c-errored)]'
+                }`}
+              >
+                {enhanceMsg.text}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="block space-y-1">

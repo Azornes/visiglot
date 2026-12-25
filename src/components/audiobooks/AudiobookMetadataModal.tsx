@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Brush, ImagePlus, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import { BookA, Brush, ImagePlus, Plus, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Modal, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
@@ -11,6 +11,7 @@ import {
 import type {
   AudiobookCacheCleanupResult,
   AudiobookProject,
+  PronunciationRule,
   VoiceProfile,
 } from '../../types';
 
@@ -43,6 +44,26 @@ export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
   const [cleanupSummary, setCleanupSummary] = useState<AudiobookCacheCleanupResult | null>(null);
   const [speakerMap, setSpeakerMap] = useState<Record<string, string>>({});
   const [assignMsg, setAssignMsg] = useState<string | null>(null);
+  const [newTerm, setNewTerm] = useState('');
+  const [newSpoken, setNewSpoken] = useState('');
+  const [newIsRegex, setNewIsRegex] = useState(false);
+  const [newCaseSensitive, setNewCaseSensitive] = useState(false);
+  const pronunciationRules = project.pronunciationRules ?? [];
+  const handleAddPronunciationRule = () => {
+    const term = newTerm.trim();
+    if (!term) return;
+    const nextRule: PronunciationRule = {
+      id: `pr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      term,
+      spoken: newSpoken,
+      is_regex: newIsRegex,
+      case_sensitive: newCaseSensitive,
+      enabled: true,
+    };
+    onUpdateProject({ pronunciationRules: [...pronunciationRules, nextRule] });
+    setNewTerm('');
+    setNewSpoken('');
+  };
   const detectedSpeakers = useMemo(
     () => detectDialogueSpeakers(project.chapters),
     [project.chapters]
@@ -365,6 +386,117 @@ export const AudiobookMetadataModal: React.FC<AudiobookMetadataModalProps> = ({
               )}
             </div>
           )}
+
+          <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[var(--fg-heading)] flex items-center gap-1.5">
+                <BookA size={12} className="text-[var(--accent)]" />
+                <span>
+                  {t('audiobooks.pronunciationTitle', {
+                    defaultValue: 'Pronunciation dictionary (project lexicon)',
+                  })}
+                </span>
+              </span>
+              <span className="text-[10.5px] text-[var(--fg-dim)] tabular-nums">
+                {pronunciationRules.length}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <input
+                type="text"
+                data-testid="pronunciation-term-input"
+                value={newTerm}
+                onChange={(e) => setNewTerm(e.target.value)}
+                placeholder={t('audiobooks.pronunciationTermPlaceholder', {
+                  defaultValue: 'Term or regex (e.g. C++)',
+                })}
+                className="flex-1 min-w-[120px] h-7 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
+              />
+              <input
+                type="text"
+                data-testid="pronunciation-spoken-input"
+                value={newSpoken}
+                onChange={(e) => setNewSpoken(e.target.value)}
+                placeholder={t('audiobooks.pronunciationSpokenPlaceholder', {
+                  defaultValue: 'Spoken form (e.g. C plus plus)',
+                })}
+                className="flex-1 min-w-[130px] h-7 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
+              />
+              <label className="inline-flex items-center gap-1 text-[10.5px] text-[var(--fg-dim)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newIsRegex}
+                  onChange={(e) => setNewIsRegex(e.target.checked)}
+                />
+                <span>{t('audiobooks.pronunciationRegex', { defaultValue: 'Regex' })}</span>
+              </label>
+              <label className="inline-flex items-center gap-1 text-[10.5px] text-[var(--fg-dim)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newCaseSensitive}
+                  onChange={(e) => setNewCaseSensitive(e.target.checked)}
+                />
+                <span>{t('audiobooks.pronunciationCase', { defaultValue: 'Case' })}</span>
+              </label>
+              <button
+                type="button"
+                data-testid="pronunciation-add-btn"
+                disabled={!newTerm.trim()}
+                onClick={handleAddPronunciationRule}
+                className="h-7 px-2.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] font-medium flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+              >
+                <Plus size={11} />
+                <span>{t('audiobooks.addRule', { defaultValue: 'Add' })}</span>
+              </button>
+            </div>
+            {pronunciationRules.length > 0 && (
+              <div className="max-h-[130px] overflow-y-auto flex flex-col gap-1">
+                {pronunciationRules.map((rule) => (
+                  <div
+                    key={rule.id}
+                    className="flex items-center gap-2 rounded border border-[var(--border)] bg-[var(--control-bg)]/40 px-2 py-1 text-[11px]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={rule.enabled !== false}
+                      onChange={(e) =>
+                        onUpdateProject({
+                          pronunciationRules: pronunciationRules.map((r) =>
+                            r.id === rule.id ? { ...r, enabled: e.target.checked } : r
+                          ),
+                        })
+                      }
+                    />
+                    <span className="font-mono text-[var(--fg)] truncate">{rule.term}</span>
+                    <span className="text-[var(--fg-dim)]">→</span>
+                    <span className="text-[var(--accent)] truncate flex-1">{rule.spoken}</span>
+                    {rule.is_regex && (
+                      <span className="text-[9.5px] uppercase px-1 rounded border border-[var(--border)] text-[var(--fg-dim)]">
+                        re
+                      </span>
+                    )}
+                    {rule.case_sensitive && (
+                      <span className="text-[9.5px] uppercase px-1 rounded border border-[var(--border)] text-[var(--fg-dim)]">
+                        Aa
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateProject({
+                          pronunciationRules: pronunciationRules.filter((r) => r.id !== rule.id),
+                        })
+                      }
+                      className="text-[var(--fg-dim)] hover:text-[var(--c-errored)] cursor-pointer"
+                      aria-label={t('audiobooks.deleteRule', { defaultValue: 'Delete rule' })}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {onCleanupCache && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">

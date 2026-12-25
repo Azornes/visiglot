@@ -191,6 +191,90 @@ struct AlignmentResponse {
     words: Vec<WordAlignment>,
 }
 
+#[derive(Debug, Clone)]
+pub struct NamedAudioOutput {
+    pub name: String,
+    pub wav_bytes: Vec<u8>,
+}
+
+pub(crate) fn build_audio_task_payload(model_id: &str, wav_bytes: &[u8]) -> serde_json::Value {
+    use base64::{engine::general_purpose, Engine as _};
+    json!({
+        "model": model_id,
+        "request": {
+            "audio_base64": general_purpose::STANDARD.encode(wav_bytes)
+        }
+    })
+}
+
+pub(crate) fn decode_single_audio_task_response(
+    content_type: &str,
+    bytes: &[u8],
+    op_label: &str,
+) -> Result<Vec<u8>, String> {
+    if content_type.contains("application/json") || bytes.starts_with(b"{") {
+        let parsed: serde_json::Value = serde_json::from_slice(bytes)
+            .map_err(|e| format!("Invalid JSON response from audio.cpp {op_label}: {e}"))?;
+        let b64 = parsed
+            .get("audio")
+            .or_else(|| parsed.get("audio_base64"))
+            .or_else(|| parsed.get("data"))
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("audio.cpp {op_label} JSON response missing audio bytes"))?;
+        let clean = b64
+            .trim()
+            .strip_prefix("data:audio/wav;base64,")
+            .unwrap_or(b64.trim());
+        use base64::{engine::general_purpose, Engine as _};
+        return general_purpose::STANDARD
+            .decode(clean)
+            .map_err(|e| format!("Invalid base64 audio from audio.cpp {op_label}: {e}"));
+    }
+    Ok(bytes.to_vec())
+}
+
+pub(crate) fn decode_named_audio_outputs_response(
+    bytes: &[u8],
+    op_label: &str,
+) -> Result<Vec<NamedAudioOutput>, String> {
+    use base64::{engine::general_purpose, Engine as _};
+    let parsed: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|e| format!("Invalid JSON response from audio.cpp {op_label}: {e}"))?;
+    let arr = parsed
+        .get("named_audio_outputs")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| format!("audio.cpp {op_label} response missing named_audio_outputs"))?;
+    let mut outputs = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let raw_b64 = item
+            .get("audio")
+            .or_else(|| item.get("audio_base64"))
+            .or_else(|| item.get("data"))
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("audio.cpp {op_label} stem #{idx} missing audio data"))?;
+        let clean = raw_b64
+            .trim()
+            .strip_prefix("data:audio/wav;base64,")
+            .unwrap_or(raw_b64.trim());
+        let wav_bytes = general_purpose::STANDARD
+            .decode(clean)
+            .map_err(|e| format!("Invalid base64 stem #{idx} from audio.cpp {op_label}: {e}"))?;
+        let name = item
+            .get("name")
+            .or_else(|| item.get("id"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("speaker_{}", idx + 1));
+        outputs.push(NamedAudioOutput { name, wav_bytes });
+    }
+    if outputs.is_empty() {
+        return Err(format!("audio.cpp {op_label} returned no separated stems"));
+    }
+    Ok(outputs)
+}
+
 impl AudioCppClient {
     pub fn new(port: u16) -> Self {
         let client = reqwest::Client::builder()
@@ -383,22 +467,77 @@ impl AudioCppClient {
             .await
             .map_err(|e| format!("Failed to read generated audio response: {e}"))?;
 
-        if content_type.contains("application/json") || bytes.starts_with(b"{") {
-            let parsed: serde_json::Value = serde_json::from_slice(&bytes)
-                .map_err(|e| format!("Invalid JSON response from audio.cpp generation: {e}"))?;
-            let b64 = parsed
-                .get("audio_base64")
-                .or_else(|| parsed.get("audio"))
-                .or_else(|| parsed.get("data"))
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| "audio.cpp generation JSON response missing audio bytes".to_string())?;
-            use base64::{engine::general_purpose, Engine as _};
-            return general_purpose::STANDARD
-                .decode(b64.trim())
-                .map_err(|e| format!("Invalid base64 audio from audio.cpp: {e}"));
+        decode_single_audio_task_response(&content_type, &bytes, "generation")
+    }
+
+    pub async fn enhance_audio(
+        &self,
+        model_id: &str,
+        wav_bytes: &[u8],
+    ) -> Result<Vec<u8>, String> {
+        let url = format!("{}/v1/tasks/run", self.base_url());
+        let payload = build_audio_task_payload(model_id, wav_bytes);
+        let resp = self
+            .client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to send audio enhancement request: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp
+                .text()
+                .await
+                .unwrap_or_else(|_| "Unknown error".to_string());
+            return Err(format!("audio.cpp enhancement failed ({status}): {body}"));
         }
 
-        Ok(bytes.to_vec())
+        let content_type = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed to read enhanced audio response: {e}"))?;
+
+        decode_single_audio_task_response(&content_type, &bytes, "enhancement")
+    }
+
+    pub async fn separate_audio(
+        &self,
+        model_id: &str,
+        wav_bytes: &[u8],
+    ) -> Result<Vec<NamedAudioOutput>, String> {
+        let url = format!("{}/v1/tasks/run", self.base_url());
+        let payload = build_audio_task_payload(model_id, wav_bytes);
+        let resp = self
+            .client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Failed to send audio separation request: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp
+                .text()
+                .await
+                .unwrap_or_else(|_| "Unknown error".to_string());
+            return Err(format!("audio.cpp separation failed ({status}): {body}"));
+        }
+
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed to read separation response: {e}"))?;
+
+        decode_named_audio_outputs_response(&bytes, "separation")
     }
 
     pub async fn align(
@@ -717,5 +856,48 @@ mod tests {
         assert!(req.contains("\"model\":\"stable-audio-3-small-sfx\""));
         assert!(req.contains("\"text\":\"door creaking\""));
         assert_eq!(bytes, b"RIFF");
+    }
+
+    #[tokio::test]
+    async fn enhance_audio_posts_audio_base64_and_decodes_wav() {
+        let (port, rx, handle) = spawn_mock_audio_server(
+            "200 OK",
+            r#"{"audio":"UklGRg==","sample_rate":48000,"channels":1}"#,
+        )
+        .await;
+        let client = super::AudioCppClient::new(port);
+        let bytes = client
+            .enhance_audio("mossformer2-se-48k", b"RIFF")
+            .await
+            .expect("enhance ok");
+        let req = rx.await.expect("captured request");
+        handle.await.expect("server join");
+        assert!(req.starts_with("POST /v1/tasks/run "));
+        assert!(req.contains("\"model\":\"mossformer2-se-48k\""));
+        assert!(req.contains("\"audio_base64\":\"UklGRg==\""));
+        assert_eq!(bytes, b"RIFF");
+    }
+
+    #[tokio::test]
+    async fn separate_audio_decodes_named_audio_outputs() {
+        let (port, rx, handle) = spawn_mock_audio_server(
+            "200 OK",
+            r#"{"named_audio_outputs":[{"name":"speaker_1","audio":"UklGRg=="},{"name":"speaker_2","audio":"data:audio/wav;base64,V0FW"}],"timing":null}"#,
+        )
+        .await;
+        let client = super::AudioCppClient::new(port);
+        let stems = client
+            .separate_audio("mossformer2-ss-16k", b"RIFF")
+            .await
+            .expect("separate ok");
+        let req = rx.await.expect("captured request");
+        handle.await.expect("server join");
+        assert!(req.starts_with("POST /v1/tasks/run "));
+        assert!(req.contains("\"model\":\"mossformer2-ss-16k\""));
+        assert_eq!(stems.len(), 2);
+        assert_eq!(stems[0].name, "speaker_1");
+        assert_eq!(stems[0].wav_bytes, b"RIFF");
+        assert_eq!(stems[1].name, "speaker_2");
+        assert_eq!(stems[1].wav_bytes, b"WAV");
     }
 }

@@ -327,15 +327,20 @@ pub(crate) fn cleanup_audiobook_cache(
 
 #[tauri::command]
 pub(crate) fn preview_audiobook_speech_text(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
     text: String,
     clean_text_for_speech: bool,
     normalize_polish_text: bool,
     language: Option<String>,
+    pronunciation_rules: Option<Vec<crate::config::settings::PronunciationRule>>,
 ) -> Result<String, String> {
-    Ok(crate::tts::prompt::prepare_speech_text_for_language(
+    let mut rules = pronunciation_rules.unwrap_or_default();
+    rules.extend(settings_manager.get().tts.pronunciation_rules);
+    Ok(crate::tts::prompt::prepare_speech_text_with_rules(
         &text,
         clean_text_for_speech,
         normalize_polish_text,
         language.as_deref(),
+        &rules,
     ))
 }

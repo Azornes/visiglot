@@ -13,6 +13,7 @@ import {
   getAudiobookValidationIssues,
   isRateLimitError,
   isSegmentReady,
+  parseSegmentRangeSpec,
   resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
   shouldRetryAudiobookAsr,
@@ -261,6 +262,7 @@ export function useAudiobookQueue({
                 apiKey,
                 speakerSettings,
                 ttsOptions: attemptOpts,
+                pronunciationRules: latestProject.pronunciationRules ?? [],
               });
 
               updatedSeg = await attachAsrMetrics(updatedSeg);
@@ -444,6 +446,28 @@ export function useAudiobookQueue({
     [activeChapter, runGenerationQueue]
   );
 
+  const handleGenerateRange = useCallback(
+    (spec: string) => {
+      if (!activeChapter) return;
+      const indices = parseSegmentRangeSpec(spec, activeChapter.segments.length);
+      const targets = indices
+        .map((idx) => activeChapter.segments[idx])
+        .filter((s): s is AudiobookSegment => Boolean(s && s.text.trim().length > 0))
+        .map((s) => ({ chapterId: activeChapter.id, segmentId: s.id }));
+      if (targets.length === 0) {
+        notify(
+          t('audiobooks.invalidRangeSpec', {
+            defaultValue: 'No valid segments matched the range (example: 3-5, 9, 12-15).',
+          }),
+          'info'
+        );
+        return;
+      }
+      void runGenerationQueue(targets, true);
+    },
+    [activeChapter, notify, runGenerationQueue, t]
+  );
+
   const togglePause = useCallback(() => {
     pauseRef.current = !pauseRef.current;
     setIsPaused(pauseRef.current);
@@ -467,6 +491,7 @@ export function useAudiobookQueue({
     handleGenerateChapter,
     handleGenerateAll,
     handleGenerateSingleSegment,
+    handleGenerateRange,
     togglePause,
     cancelGeneration,
   };

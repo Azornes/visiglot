@@ -231,6 +231,30 @@ impl AudioCppServer {
         ))?
     }
 
+    pub fn enhance_audio(
+        &mut self,
+        model_id: &str,
+        wav_bytes: &[u8],
+        backend_override: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<Vec<u8>, String> {
+        let port = self.ensure_started_full(backend_override, None, None, device_id)?;
+        let client = AudioCppClient::new(port);
+        block_on_current_thread(client.enhance_audio(model_id, wav_bytes))?
+    }
+
+    pub fn separate_audio(
+        &mut self,
+        model_id: &str,
+        wav_bytes: &[u8],
+        backend_override: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<Vec<client::NamedAudioOutput>, String> {
+        let port = self.ensure_started_full(backend_override, None, None, device_id)?;
+        let client = AudioCppClient::new(port);
+        block_on_current_thread(client.separate_audio(model_id, wav_bytes))?
+    }
+
     pub fn transcribe(
         &mut self,
         audio_path: &Path,

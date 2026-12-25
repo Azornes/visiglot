@@ -342,6 +342,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     handleGenerateChapter,
     handleGenerateAll,
     handleGenerateSingleSegment,
+    handleGenerateRange,
     togglePause,
     cancelGeneration,
   } = useAudiobookQueue({
@@ -406,6 +407,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           cleanTextForSpeech: current.cleanTextForSpeech,
           normalizePolishText: current.normalizePolishText,
           language: current.metadata.language || settings.translation.target_language || 'pl',
+          pronunciationRules: current.pronunciationRules ?? [],
         });
         setSpokenPreviews((prev) => ({ ...prev, [segmentId]: preview }));
       } catch (err) {
@@ -668,6 +670,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
               }));
             }}
             onGenerateSegment={handleGenerateSingleSegment}
+            onGenerateRange={handleGenerateRange}
             onReanalyzeSegment={(segmentId) => void handleReanalyzeSegment(segmentId)}
             onPlaySegment={(segmentId, audioPath) => void playback.playSegment(segmentId, audioPath)}
             onPlayChapter={() => {
