@@ -697,7 +697,7 @@ export function installTauriBrowserPolyfill(): void {
             error: null,
           };
         case 'auto_detect_grok_profile':
-          return 'D:\\Programowanie\\Projekty\\Python\\HelpApps\\ocrTranslator3\\grok_chrome_profile';
+          return 'C:\\Users\\User\\ocrTranslator3\\grok_chrome_profile';
         case 'copy_grok_profile_from_source':
           return 'C:\\Users\\User\\AppData\\Local\\visiglot\\browser_profiles\\grok';
         case 'check_plugin_updates':

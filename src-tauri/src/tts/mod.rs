@@ -1002,8 +1002,9 @@ mod audiocpp_ref_tests {
         let resolved = ensure_audiocpp_wav_reference(&wav_path.to_string_lossy()).unwrap();
         assert_eq!(resolved, wav_path.to_string_lossy());
 
-        let mp3_path = Path::new(r"C:\Users\User\AppData\Roaming\com.azornes.visiglot\voices\Jacek Brzostyński lektor serialu Alf.mp3");
-        if mp3_path.is_file() {
+        if let Some(mp3_path) = std::env::var_os("VISIGLOT_TEST_REF_MP3").map(std::path::PathBuf::from)
+            && mp3_path.is_file()
+        {
             let converted = ensure_audiocpp_wav_reference(&mp3_path.to_string_lossy()).unwrap();
             assert!(converted.ends_with(".wav"));
             let bytes = std::fs::read(&converted).unwrap();

@@ -63,6 +63,7 @@ inspect_vision.*
 gen_jpg.ps1
 test_point.jpg
 
-# AI Studio & Playwright CLI artifacts
+# AI Studio & Playwright CLI/MCP artifacts
 .aistudio/
 .playwright-cli/
+.playwright-mcp/
