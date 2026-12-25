@@ -1023,8 +1023,8 @@ mod tests {
         let enc_off = header["encoder.bias"]["data_offsets"].as_array().unwrap();
         let enc_bytes = &payload[enc_off[0].as_u64().unwrap() as usize..enc_off[1].as_u64().unwrap() as usize];
         let mut floats = Vec::new();
-        for c in enc_bytes.chunks_exact(4) {
-            floats.push(f32::from_le_bytes(c.try_into().unwrap()));
+        for c in enc_bytes.as_chunks::<4>().0 {
+            floats.push(f32::from_le_bytes(*c));
         }
         assert_eq!(floats, vec![1.5f32, -2.25f32]);
 
@@ -1033,8 +1033,8 @@ mod tests {
         let dec_off = header["decoder.matrix"]["data_offsets"].as_array().unwrap();
         let dec_bytes = &payload[dec_off[0].as_u64().unwrap() as usize..dec_off[1].as_u64().unwrap() as usize];
         let mut ints = Vec::new();
-        for c in dec_bytes.chunks_exact(4) {
-            ints.push(i32::from_le_bytes(c.try_into().unwrap()));
+        for c in dec_bytes.as_chunks::<4>().0 {
+            ints.push(i32::from_le_bytes(*c));
         }
         // storage_offset=1, shape=[2,2], stride=[1,2] over [99, 10, 20, 30, 40]:
         // (0,0)->1->10, (0,1)->3->30, (1,0)->2->20, (1,1)->4->40

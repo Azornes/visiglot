@@ -282,8 +282,8 @@ mod tests {
 
     fn make_solid_rgba(val: u8) -> Vec<u8> {
         let mut frame = vec![0u8; 16 * 16 * 4];
-        for px in frame.chunks_exact_mut(4) {
-            px.copy_from_slice(&[val, val, val, 255]);
+        for px in frame.as_chunks_mut::<4>().0 {
+            *px = [val, val, val, 255];
         }
         frame
     }
@@ -291,7 +291,7 @@ mod tests {
     #[test]
     fn identical_frames_have_zero_distance_and_delta() {
         let mut frame = vec![0u8; 16 * 16 * 4];
-        for (i, px) in frame.chunks_exact_mut(4).enumerate() {
+        for (i, px) in frame.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let v = ((i * 7) % 255) as u8;
             px[0] = v;
             px[1] = v;

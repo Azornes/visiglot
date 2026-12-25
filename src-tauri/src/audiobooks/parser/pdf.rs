@@ -124,7 +124,7 @@ fn decode_pdf_hex_string(bytes: &[u8], start_after_open: usize) -> (Vec<u8>, usi
         nibbles.push(0);
     }
     let mut out = Vec::with_capacity(nibbles.len() / 2);
-    for pair in nibbles.chunks_exact(2) {
+    for pair in nibbles.as_chunks::<2>().0 {
         out.push((pair[0] << 4) | pair[1]);
     }
     (out, i)
@@ -133,8 +133,10 @@ fn decode_pdf_hex_string(bytes: &[u8], start_after_open: usize) -> (Vec<u8>, usi
 fn decode_pdf_text_bytes(raw: &[u8]) -> String {
     if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
         let units: Vec<u16> = raw[2..]
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
             .collect();
         return String::from_utf16_lossy(&units);
     }
@@ -158,8 +160,10 @@ fn decode_pdf_hex_to_utf16(hex_str: &str) -> String {
     }
     if raw.len() % 2 == 0 {
         let units: Vec<u16> = raw
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
             .collect();
         String::from_utf16_lossy(&units)
     } else {

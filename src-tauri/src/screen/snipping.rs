@@ -326,7 +326,7 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
 
     if lines > 0 {
         // Darken by ~50%
-        for chunk in pixels.chunks_exact_mut(4) {
+        for chunk in pixels.as_chunks_mut::<4>().0 {
             chunk[0] = (chunk[0] as u16 * 128 / 255) as u8; // B
             chunk[1] = (chunk[1] as u16 * 128 / 255) as u8; // G
             chunk[2] = (chunk[2] as u16 * 128 / 255) as u8; // R

@@ -371,7 +371,7 @@ fn update_job_progress(
             let speed = record
                 .rate_meter
                 .sample(bounded, now)
-                .unwrap_or_else(|| bounded as f64 / elapsed);
+                .unwrap_or(bounded as f64 / elapsed);
             let eta = total_bytes.and_then(|t| {
                 if speed > 0.0 {
                     Some(((t.saturating_sub(bounded)) as f64 / speed).max(0.0))
