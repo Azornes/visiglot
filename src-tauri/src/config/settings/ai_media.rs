@@ -715,6 +715,14 @@ fn default_audiocpp_top_k() -> u32 {
     30
 }
 
+fn default_audiocpp_max_loaded_models() -> u32 {
+    2
+}
+
+fn default_audiocpp_idle_unload_sec() -> u32 {
+    300
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct FishReferenceSample {
     #[serde(default)]
@@ -861,6 +869,10 @@ pub struct TtsSettings {
     pub gpu_device: Option<i32>,
     #[serde(default = "default_audiocpp_backend")]
     pub audiocpp_backend: String,
+    #[serde(default = "default_audiocpp_max_loaded_models")]
+    pub audiocpp_max_loaded_models: u32,
+    #[serde(default = "default_audiocpp_idle_unload_sec")]
+    pub audiocpp_idle_unload_sec: u32,
     #[serde(default = "default_true")]
     pub prefer_audiocpp: bool,
     #[serde(default)]
@@ -983,6 +995,8 @@ impl Default for TtsSettings {
             use_gpu: true,
             gpu_device: None,
             audiocpp_backend: default_audiocpp_backend(),
+            audiocpp_max_loaded_models: default_audiocpp_max_loaded_models(),
+            audiocpp_idle_unload_sec: default_audiocpp_idle_unload_sec(),
             prefer_audiocpp: true,
             cpu_expert_layers: 0,
             auto_release_models: true,

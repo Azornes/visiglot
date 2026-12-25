@@ -65,6 +65,8 @@ pub struct AudioCppServer {
     cpu_expert_layers: Option<u32>,
     drama_model: Option<String>,
     device_id: Option<i32>,
+    max_loaded_models: Option<u32>,
+    idle_unload_ms: Option<u64>,
 }
 
 impl AudioCppServer {
@@ -82,6 +84,21 @@ impl AudioCppServer {
 
     pub fn set_hf_cache_dir(&mut self, hf_cache_dir: Option<PathBuf>) {
         self.hf_cache_dir = hf_cache_dir.filter(|p| !p.as_os_str().is_empty());
+    }
+
+    pub fn set_server_limits(&mut self, max_loaded_models: u32, idle_unload_sec: u32) {
+        let next_max = max_loaded_models.clamp(1, 4);
+        let next_idle_ms = if idle_unload_sec == 0 {
+            0
+        } else {
+            u64::from(idle_unload_sec.clamp(30, 1800)) * 1000
+        };
+        if self.max_loaded_models != Some(next_max) || self.idle_unload_ms != Some(next_idle_ms) {
+            self.max_loaded_models = Some(next_max);
+            self.idle_unload_ms = Some(next_idle_ms);
+            // Force clean restart on next call so updated VRAM limits take effect.
+            self.active_process = None;
+        }
     }
 
     pub fn effective_hf_hub_root(&self) -> Option<PathBuf> {
@@ -175,6 +192,8 @@ impl AudioCppServer {
             cpu_expert_layers: requested_expert_layers.or(self.cpu_expert_layers),
             drama_model: effective_drama_model,
             device_id: effective_device,
+            max_loaded_models: self.max_loaded_models,
+            idle_unload_ms: self.idle_unload_ms,
         })?;
 
         block_on_current_thread(wait_for_server_healthy(port, Duration::from_secs(10)))??;

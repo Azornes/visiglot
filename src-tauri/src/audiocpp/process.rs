@@ -980,6 +980,26 @@ pub fn build_server_config_for_search_dirs_with_hf(
     cpu_expert_layers: Option<u32>,
     drama_model: Option<&str>,
 ) -> serde_json::Value {
+    build_server_config_for_search_dirs_with_hf_and_limits(
+        port,
+        backend,
+        search_dirs,
+        hf_hub_root,
+        cpu_expert_layers,
+        drama_model,
+        None,
+    )
+}
+
+pub fn build_server_config_for_search_dirs_with_hf_and_limits(
+    port: u16,
+    backend: &str,
+    search_dirs: &[PathBuf],
+    hf_hub_root: Option<&Path>,
+    cpu_expert_layers: Option<u32>,
+    drama_model: Option<&str>,
+    max_loaded_models: Option<u32>,
+) -> serde_json::Value {
     if let Some(first) = search_dirs.first() {
         log::info!(
             "audio.cpp using models search dirs (primary: {})",
@@ -1171,7 +1191,7 @@ pub fn build_server_config_for_search_dirs_with_hf(
         "backend": backend,
         "threads": threads,
         "lazy_load": true,
-        "max_loaded_models": 2,
+        "max_loaded_models": max_loaded_models.unwrap_or(2).clamp(1, 4),
         "models": model_entries
     })
 }
@@ -1185,6 +1205,8 @@ pub struct AudioCppSpawnOptions<'a> {
     pub cpu_expert_layers: Option<u32>,
     pub drama_model: Option<&'a str>,
     pub device_id: Option<i32>,
+    pub max_loaded_models: Option<u32>,
+    pub idle_unload_ms: Option<u64>,
 }
 
 pub fn spawn_audiocpp_server_with_dirs_and_hf(
@@ -1199,6 +1221,8 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         cpu_expert_layers,
         drama_model,
         device_id,
+        max_loaded_models,
+        idle_unload_ms,
     } = opts;
     if let Some(vox_path) = resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
         && vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
@@ -1215,13 +1239,14 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
     let temp_dir = std::env::temp_dir();
     let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
 
-    let config_json = build_server_config_for_search_dirs_with_hf(
+    let config_json = build_server_config_for_search_dirs_with_hf_and_limits(
         port,
         backend,
         search_dirs,
         hf_hub_root,
         cpu_expert_layers,
         drama_model,
+        max_loaded_models,
     );
     fs::write(&config_path, config_json.to_string())
         .map_err(|e| format!("Failed to write audio.cpp server config: {e}"))?;
@@ -1246,9 +1271,14 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         .arg("--backend")
         .arg(backend)
         .arg("--threads")
-        .arg(threads.to_string())
-        .arg("--idle-unload-ms")
-        .arg("300000")
+        .arg(threads.to_string());
+    let effective_idle_ms = idle_unload_ms.unwrap_or(300_000);
+    if effective_idle_ms > 0 {
+        command
+            .arg("--idle-unload-ms")
+            .arg(effective_idle_ms.to_string());
+    }
+    command
         .arg("--no-ui")
         .arg("--log")
         .arg("--load-progress")
@@ -1580,5 +1610,30 @@ mod tests {
             format_config_path(Path::new("models/piper/voice.onnx")),
             "models/piper/voice.onnx"
         );
+    }
+
+    #[test]
+    fn test_build_server_config_clamps_max_loaded_models() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let cfg_one = build_server_config_for_search_dirs_with_hf_and_limits(
+            59999,
+            "cuda",
+            &[temp.path().to_path_buf()],
+            None,
+            None,
+            None,
+            Some(1),
+        );
+        assert_eq!(cfg_one["max_loaded_models"], 1);
+        let cfg_clamped = build_server_config_for_search_dirs_with_hf_and_limits(
+            59999,
+            "cuda",
+            &[temp.path().to_path_buf()],
+            None,
+            None,
+            None,
+            Some(99),
+        );
+        assert_eq!(cfg_clamped["max_loaded_models"], 4);
     }
 }

@@ -24,6 +24,14 @@ pub fn save_settings(
     if let Some(audio_mgr) = app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>() {
         audio_mgr.sync_from_settings(&app, &settings.speech);
     }
+    if let Some(ac_state) = app.try_state::<crate::audiocpp::AudioCppState>()
+        && let Ok(mut ac) = ac_state.lock()
+    {
+        ac.set_server_limits(
+            settings.tts.audiocpp_max_loaded_models,
+            settings.tts.audiocpp_idle_unload_sec,
+        );
+    }
     if !settings.speech.local_asr_device.eq_ignore_ascii_case("cpu") {
         crate::speech::transcribe_worker::get_transcribe_supervisor().retry_gpu();
     }
