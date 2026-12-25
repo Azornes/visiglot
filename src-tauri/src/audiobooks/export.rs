@@ -333,27 +333,42 @@ where
     let mut concat_lines: Vec<String> = Vec::new();
     let mut markers: Vec<ChapterMarker> = Vec::new();
     let mut ass_entries: Vec<(u64, u64, String, String)> = Vec::new();
+    let mut epub_chapters: Vec<super::epub3::Epub3ChapterInput<'_>> = Vec::new();
     let mut segment_starts: HashMap<String, u64> = HashMap::new();
     let mut cursor_ms: u64 = 0;
     let mut flat_idx = 0usize;
 
     for (ch_idx, chapter) in ready_chapters.iter().enumerate() {
         let ch_start_ms = cursor_ms;
+        let mut ch_cursor_ms: u64 = 0;
+        let mut ch_concat_lines: Vec<String> = Vec::new();
+        let mut ch_epub_segs: Vec<super::epub3::Epub3SegmentSpan> = Vec::new();
+
         for (seg_idx, clip) in chapter.clips.iter().enumerate() {
             let (_, _, wav_path) = &flat_jobs[flat_idx];
             let dur_ms = measured_durations[flat_idx];
             flat_idx += 1;
 
             let seg_start_ms = cursor_ms;
+            let ch_seg_start_ms = ch_cursor_ms;
             segment_starts.insert(clip.segment_id.clone(), seg_start_ms);
-            concat_lines.push(format!("file '{}'", escape_concat_path(wav_path)));
+            let file_line = format!("file '{}'", escape_concat_path(wav_path));
+            concat_lines.push(file_line.clone());
+            ch_concat_lines.push(file_line);
             cursor_ms += dur_ms;
+            ch_cursor_ms += dur_ms;
             ass_entries.push((
                 seg_start_ms,
                 cursor_ms,
                 chapter.title.to_string(),
                 clip.text.clone(),
             ));
+            ch_epub_segs.push(super::epub3::Epub3SegmentSpan {
+                id: format!("seg_{:04}", seg_idx + 1),
+                text: clip.text.clone(),
+                start_ms: ch_seg_start_ms,
+                end_ms: ch_cursor_ms,
+            });
 
             let is_last_in_chapter = seg_idx + 1 == chapter.clips.len();
             let is_last_chapter = ch_idx + 1 == ready_chapters.len();
@@ -366,10 +381,22 @@ where
             if let Some(sil_path) =
                 ensure_silence_wav(&mut silence_cache, work_dir.path(), pause_ms, sample_rate, channels)?
             {
-                concat_lines.push(format!("file '{}'", escape_concat_path(&sil_path)));
+                let sil_line = format!("file '{}'", escape_concat_path(&sil_path));
+                concat_lines.push(sil_line.clone());
                 cursor_ms += pause_ms as u64;
+                if !is_last_in_chapter {
+                    ch_concat_lines.push(sil_line);
+                    ch_cursor_ms += pause_ms as u64;
+                }
             }
         }
+
+        epub_chapters.push(super::epub3::Epub3ChapterInput {
+            title: chapter.title,
+            segments: ch_epub_segs,
+            concat_lines: ch_concat_lines,
+            duration_ms: ch_cursor_ms,
+        });
 
         markers.push(ChapterMarker {
             title: chapter.title.to_string(),
@@ -380,6 +407,35 @@ where
 
     if cancel_flag.is_cancelled() {
         return Err("Export cancelled".to_string());
+    }
+
+    let cover_path = if request.include_cover {
+        request
+            .project
+            .metadata
+            .cover_path
+            .as_deref()
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+    } else {
+        None
+    };
+
+    if format == "epub" {
+        return super::epub3::export_epub3_readalong(
+            super::epub3::Epub3ExportParams {
+                metadata: &request.project.metadata,
+                chapters: epub_chapters,
+                work_dir: work_dir.path(),
+                output_path: &output_path,
+                cover_path: cover_path.as_deref(),
+                sample_rate,
+                bitrate_kbps,
+                include_ai_disclosure: request.include_ai_disclosure,
+                total_segments,
+            },
+            on_progress,
+        );
     }
 
     let concat_path = work_dir.path().join("concat.txt");
@@ -417,18 +473,6 @@ where
             "Measuring loudness (EBU R128 pass 1/2)...",
         );
         measure_two_pass_loudnorm(&concat_path, target_lufs)
-    } else {
-        None
-    };
-
-    let cover_path = if request.include_cover {
-        request
-            .project
-            .metadata
-            .cover_path
-            .as_deref()
-            .map(PathBuf::from)
-            .filter(|p| p.is_file())
     } else {
         None
     };

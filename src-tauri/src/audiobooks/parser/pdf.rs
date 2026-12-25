@@ -508,3 +508,83 @@ pub(crate) fn extract_pdf_text_pure_rust(bytes: &[u8]) -> Result<String, String>
     Ok(result)
 }
 
+/// Renders scanned PDF pages to temporary PNG files using Poppler `pdftoppm` for OCR fallback.
+pub(crate) fn render_pdf_pages_for_ocr(
+    path: &Path,
+    temp_dir: &Path,
+    max_pages: usize,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let prefix = temp_dir.join("page");
+    let output = crate::runtime_utils::background_command("pdftoppm")
+        .arg("-png")
+        .arg("-r")
+        .arg("200")
+        .arg("-l")
+        .arg(max_pages.max(1).to_string())
+        .arg(path)
+        .arg(&prefix)
+        .output()
+        .map_err(|_| {
+            "Scanned PDF OCR fallback requires 'pdftoppm' (Poppler) installed on PATH."
+                .to_string()
+        })?;
+    if !output.status.success() {
+        return Err(format!(
+            "pdftoppm failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let mut pages: Vec<std::path::PathBuf> = fs::read_dir(temp_dir)
+        .map_err(|e| format!("Cannot read rendered PDF pages dir: {e}"))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+        })
+        .collect();
+    pages.sort_by_key(|p| parse_trailing_page_number(p));
+    if pages.is_empty() {
+        return Err("pdftoppm produced no page images for OCR.".to_string());
+    }
+    Ok(pages)
+}
+
+fn parse_trailing_page_number(path: &Path) -> (usize, String) {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let num = stem
+        .rsplit('-')
+        .next()
+        .and_then(|part| part.parse::<usize>().ok())
+        .unwrap_or(usize::MAX);
+    (num, stem.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sorts_pdftoppm_pages_numerically() {
+        let mut pages = vec![
+            std::path::PathBuf::from("page-10.png"),
+            std::path::PathBuf::from("page-2.png"),
+            std::path::PathBuf::from("page-1.png"),
+        ];
+        pages.sort_by_key(|p| parse_trailing_page_number(p));
+        assert_eq!(
+            pages,
+            vec![
+                std::path::PathBuf::from("page-1.png"),
+                std::path::PathBuf::from("page-2.png"),
+                std::path::PathBuf::from("page-10.png"),
+            ]
+        );
+    }
+}
+

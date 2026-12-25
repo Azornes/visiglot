@@ -99,9 +99,17 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   const [isGeneratingAsset, setIsGeneratingAsset] = useState(false);
 
   const supportsLossyBitrate =
-    format === 'm4b' || format === 'mp3' || format === 'opus' || format === 'mp4';
+    format === 'm4b' ||
+    format === 'mp3' ||
+    format === 'opus' ||
+    format === 'mp4' ||
+    format === 'epub';
   const supportsCover =
-    format === 'm4b' || format === 'mp3' || format === 'flac' || format === 'mp4';
+    format === 'm4b' ||
+    format === 'mp3' ||
+    format === 'flac' ||
+    format === 'mp4' ||
+    format === 'epub';
 
   const allSegments = useMemo(() => {
     const out: Array<{ id: string; label: string }> = [];
@@ -157,9 +165,9 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     } else if (next === 'm4b') {
       setSampleRate(24000);
       setBitrateKbps(64);
-    } else if (next === 'mp3') {
+    } else if (next === 'mp3' || next === 'epub') {
       setSampleRate(24000);
-      setBitrateKbps(128);
+      setBitrateKbps(next === 'epub' ? 64 : 128);
     }
   };
 
@@ -245,7 +253,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
           <span className="text-[11px] font-medium text-[var(--fg-dim)]">
             {t('audiobooks.exportFormat', { defaultValue: 'Format' })}
           </span>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
             {AUDIOBOOK_EXPORT_FORMATS.map((fmt) => (
               <button
                 key={fmt}

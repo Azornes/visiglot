@@ -12,6 +12,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
+import { api } from '../../api/tauri';
 import type { SubtitleEntry } from '../../types';
 import type { DubbingAudioQaSummary, TimelineTrackSummary } from '../../services/dubbingQueue';
 import type { SubtitleQaIssue } from '../../services/subtitleQa';
@@ -103,6 +104,49 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
     }
     return map;
   }, [entries]);
+
+  // Cached pure-Rust quantized waveform peaks (.dat) keyed by audio_file path
+  const [peaksByPath, setPeaksByPath] = useState<Record<string, number[]>>({});
+  const peaksRequestedRef = useRef<Set<string>>(new Set());
+
+  const visibleAudioPaths = useMemo(() => {
+    const paths = new Set<string>();
+    for (const entry of entries) {
+      const p = entry.audio_file?.trim();
+      if (p) paths.add(p);
+    }
+    return Array.from(paths).slice(0, 80);
+  }, [entries]);
+
+  useEffect(() => {
+    const pending = visibleAudioPaths.filter((p) => !peaksRequestedRef.current.has(p));
+    if (pending.length === 0) return;
+    let cancelled = false;
+    let cursor = 0;
+
+    const runWorker = async () => {
+      while (!cancelled && cursor < pending.length) {
+        const path = pending[cursor++];
+        peaksRequestedRef.current.add(path);
+        try {
+          const res = await api.getAudioWaveformPeaks(path, 64);
+          if (!cancelled && Array.isArray(res?.peaks) && res.peaks.length > 0) {
+            setPeaksByPath((prev) =>
+              prev[path] ? prev : { ...prev, [path]: res.peaks }
+            );
+          }
+        } catch {
+          // Ignore unavailable files in browser preview or deleted audio clips
+        }
+      }
+    };
+
+    const workers = Array.from({ length: Math.min(4, pending.length) }, () => runWorker());
+    void Promise.all(workers);
+    return () => {
+      cancelled = true;
+    };
+  }, [visibleAudioPaths]);
 
   const speakerLanes = useMemo(() => groupTimelineBySpeaker(richBlocks), [richBlocks]);
   const speakerColorMap = useMemo(() => {
@@ -688,17 +732,49 @@ export const DubbingTimeline: React.FC<DubbingTimelineProps> = React.memo(({
                 role="separator"
                 aria-orientation="vertical"
                 onPointerDown={(e) => startEdgeTrim(e, rawBlock, 'start')}
-                className="absolute start-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-[var(--fg-heading)]/40"
+                className="absolute start-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-[var(--fg-heading)]/40 z-10"
               />
             )}
 
+            {(() => {
+              const audioPath = entryByIndex.get(rawBlock.index)?.audio_file?.trim();
+              const peaks = audioPath ? peaksByPath[audioPath] : undefined;
+              if (!peaks || peaks.length === 0 || widthPx < 24) return null;
+              const barCount = Math.min(peaks.length, Math.max(8, Math.floor(widthPx / 3)));
+              const stride = peaks.length / barCount;
+              return (
+                <svg
+                  aria-hidden="true"
+                  viewBox={`0 0 ${barCount} 100`}
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 w-full h-full pointer-events-none opacity-30"
+                  style={{ color: 'var(--fg-heading)' }}
+                >
+                  {Array.from({ length: barCount }, (_, i) => {
+                    const p = peaks[Math.min(peaks.length - 1, Math.floor(i * stride))] ?? 0;
+                    const h = Math.max(8, (p / 255) * 90);
+                    return (
+                      <rect
+                        key={i}
+                        x={i + 0.12}
+                        y={(100 - h) / 2}
+                        width={0.76}
+                        height={h}
+                        fill="currentColor"
+                      />
+                    );
+                  })}
+                </svg>
+              );
+            })()}
+
             {widthPx >= 28 && (
-              <span className="text-[9.5px] font-mono font-semibold text-[var(--fg-heading)] shrink-0 leading-none">
+              <span className="relative z-10 text-[9.5px] font-mono font-semibold text-[var(--fg-heading)] shrink-0 leading-none">
                 #{rawBlock.index}
               </span>
             )}
             {widthPx >= 86 && rawBlock.textPreview && (
-              <span className="text-[10px] text-[var(--fg)]/90 truncate leading-none">
+              <span className="relative z-10 text-[10px] text-[var(--fg)]/90 truncate leading-none">
                 {rawBlock.textPreview}
               </span>
             )}

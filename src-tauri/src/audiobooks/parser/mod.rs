@@ -20,6 +20,7 @@ use docx::parse_docx_reader;
 use epub::parse_epub_reader;
 use fb2::parse_fb2_reader;
 use pdf::extract_pdf_text;
+pub(crate) use pdf::render_pdf_pages_for_ocr;
 use xml_zip::RE_MULTI_WS;
 
 const MIN_SEGMENT_CHARS: usize = 120;
@@ -250,6 +251,26 @@ pub(crate) fn import_audiobook_file(
     let source_str = path.to_string_lossy().to_string();
     let project = build_project_from_parsed(parsed, Some(source_str), options);
     Ok((project, cover))
+}
+
+pub(crate) fn build_project_from_ocr_pdf(
+    text: &str,
+    source_path: &Path,
+    options: &AudiobookImportOptions,
+) -> Result<AudiobookProject, String> {
+    if text.trim().is_empty() {
+        return Err("OCR produced no readable text from the scanned PDF.".to_string());
+    }
+    let fallback_title = source_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Untitled Audiobook");
+    let parsed = parse_plain_text_document(text, fallback_title, false, "pdf-ocr");
+    Ok(build_project_from_parsed(
+        parsed,
+        Some(source_path.to_string_lossy().to_string()),
+        options,
+    ))
 }
 
 pub(crate) fn parse_pasted_audiobook_text(

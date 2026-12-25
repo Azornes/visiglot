@@ -1150,6 +1150,7 @@ pub fn run() {
             commands::save_dubbing_autosave,
             commands::load_dubbing_autosave,
             commands::clear_dubbing_autosave,
+            commands::get_audio_waveform_peaks,
             commands::list_audiobook_projects,
             commands::load_audiobook_project,
             commands::save_audiobook_project,
