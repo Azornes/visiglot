@@ -1823,6 +1823,12 @@ export interface MossFormerStemOutput {
   path: string;
 }
 
+export interface CenterChannelExtractResult {
+  outputPath: string;
+  channels: number;
+  layout: string;
+}
+
 export interface AudiobookGenerationPhaseEvent {
   projectId: string;
   chapterId: string;

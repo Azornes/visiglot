@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { CheckCircle2, FolderSearch, Link2, Loader2, RefreshCw, Scissors } from 'lucide-react';
+import { CheckCircle2, FolderSearch, Link2, Loader2, RefreshCw, Scissors, Volume2 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
 import { CopyButton, EmptyState, Modal } from '../../shared-ui';
 import type {
+  CenterChannelExtractResult,
   DubbingProjectAsset,
   DubbingProjectAssetReport,
   MossFormerStemOutput,
@@ -27,6 +28,27 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
   const [isSeparating, setIsSeparating] = useState(false);
   const [separatedStems, setSeparatedStems] = useState<MossFormerStemOutput[]>([]);
   const [separationError, setSeparationError] = useState<string | null>(null);
+  const [isExtractingCenter, setIsExtractingCenter] = useState(false);
+  const [centerResult, setCenterResult] = useState<CenterChannelExtractResult | null>(null);
+
+  const handleExtractCenterChannel = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: 'Media', extensions: ['mkv', 'mp4', 'mov', 'avi', 'ac3', 'eac3', 'flac', 'wav'] }],
+    });
+    if (typeof selected !== 'string' || !selected.trim()) return;
+    setIsExtractingCenter(true);
+    setSeparationError(null);
+    setCenterResult(null);
+    try {
+      const res = await api.extractSurroundCenterChannel(selected.trim());
+      setCenterResult(res);
+    } catch (err) {
+      setSeparationError(String(err));
+    } finally {
+      setIsExtractingCenter(false);
+    }
+  };
 
   const handleSeparateTwoSpeakers = async () => {
     const selected = await open({
@@ -97,6 +119,21 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="dubbing-extract-center-btn"
+            disabled={isExtractingCenter}
+            onClick={() => void handleExtractCenterChannel()}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+            title={t('subtitles.extractCenterHint', {
+              defaultValue: 'Extract mono center (FC) dialogue channel from 5.1/7.1 surround media',
+            })}
+          >
+            {isExtractingCenter ? <Loader2 size={12} className="animate-spin" /> : <Volume2 size={12} />}
+            <span>
+              {t('subtitles.extractCenterBtn', { defaultValue: 'Extract 5.1 FC' })}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={onRefreshReport}
             className="btn-secondary !py-1 !px-2.5 text-[11px]"
           >
@@ -109,6 +146,17 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
       {separationError && (
         <div className="rounded-lg border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 px-2.5 py-1.5 text-[11px] text-[var(--c-errored)]">
           {separationError}
+        </div>
+      )}
+      {centerResult && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2 flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="font-medium text-[var(--c-working)] shrink-0">
+            {centerResult.layout} → FC
+          </span>
+          <span className="font-mono text-[var(--fg-dim)] truncate flex-1">
+            {centerResult.outputPath}
+          </span>
+          <CopyButton text={centerResult.outputPath} />
         </div>
       )}
       {separatedStems.length > 0 && (

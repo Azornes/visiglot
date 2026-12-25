@@ -427,6 +427,199 @@ pub(crate) async fn separate_speakers_with_mossformer2(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CenterChannelExtractResult {
+    pub output_path: String,
+    pub channels: u32,
+    pub layout: String,
+}
+
+#[tauri::command]
+pub(crate) async fn extract_surround_center_channel(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    media_path: String,
+    audio_stream_index: Option<usize>,
+) -> Result<CenterChannelExtractResult, String> {
+    let trimmed = media_path.trim().to_string();
+    let src_path = PathBuf::from(&trimmed);
+    let out_dir = settings_manager.app_data_dir().join("extracted_dialogue");
+
+    tokio::task::spawn_blocking(move || {
+        if !src_path.is_file() {
+            return Err(format!("Media file does not exist: {}", src_path.display()));
+        }
+        let probe = FfmpegExtractor::probe_media_streams(&trimmed)?;
+        let audio_streams: Vec<_> = probe
+            .streams
+            .iter()
+            .filter(|s| s.codec_type.eq_ignore_ascii_case("audio") && s.channels.unwrap_or(0) >= 3)
+            .collect();
+        let chosen = if let Some(idx) = audio_stream_index {
+            probe
+                .streams
+                .iter()
+                .find(|s| {
+                    s.stream_index == idx
+                        && s.codec_type.eq_ignore_ascii_case("audio")
+                        && s.channels.unwrap_or(0) >= 3
+                })
+                .ok_or_else(|| "Selected audio stream does not have a surround center (FC) channel".to_string())?
+        } else {
+            audio_streams
+                .first()
+                .copied()
+                .ok_or_else(|| "No surround (3+ channel) audio stream found in media file".to_string())?
+        };
+        let channels = chosen.channels.unwrap_or(6);
+        let layout = chosen
+            .channel_layout
+            .clone()
+            .unwrap_or_else(|| format!("{channels}ch"));
+
+        std::fs::create_dir_all(&out_dir)
+            .map_err(|e| format!("Failed creating extracted_dialogue directory: {e}"))?;
+        let slug: String = src_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("media")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .take(32)
+            .collect();
+        let out_path = out_dir.join(format!(
+            "{}_fc_{}.wav",
+            if slug.is_empty() { "media" } else { &slug },
+            uuid::Uuid::new_v4().simple()
+        ));
+        let map_arg = format!("0:{}", chosen.stream_index);
+        let output = background_command("ffmpeg")
+            .args(["-y", "-v", "error", "-i"])
+            .arg(&src_path)
+            .args([
+                "-map",
+                &map_arg,
+                "-af",
+                "pan=mono|c0=FC",
+                "-ac",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&out_path)
+            .output()
+            .map_err(|e| format!("Failed invoking ffmpeg for center-channel extraction: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("FFmpeg center-channel extraction failed: {}", stderr.trim()));
+        }
+        Ok(CenterChannelExtractResult {
+            output_path: out_path.to_string_lossy().to_string(),
+            channels,
+            layout,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn export_dubbing_audacity_zip(
+    path: String,
+    entries: Vec<SubtitleEntry>,
+    title: Option<String>,
+    sample_rate: Option<u32>,
+) -> Result<crate::audiobooks::models::AudiobookExportResult, String> {
+    tokio::task::spawn_blocking(move || {
+        validate_audio_export_path(&path)?;
+        ensure_export_parent_dir(&path)?;
+        let sr = sample_rate.unwrap_or(24_000).clamp(16_000, 48_000);
+        let temp_dir = tempfile::tempdir()
+            .map_err(|e| format!("Failed creating temp dir for Audacity export: {e}"))?;
+        let mut clips = Vec::new();
+        let mut total_duration_ms = 0_u64;
+
+        for (idx, entry) in entries.iter().enumerate() {
+            let Some(audio_file) = entry
+                .audio_file
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+            else {
+                continue;
+            };
+            let src = Path::new(audio_file);
+            if !src.is_file() {
+                continue;
+            }
+            let wav_bytes = transcode_file_to_mono_pcm16_wav_bytes(src, sr)?;
+            let wav_path = temp_dir.path().join(format!("clip_{idx:05}.wav"));
+            std::fs::write(&wav_path, &wav_bytes)
+                .map_err(|e| format!("Failed writing temp clip WAV: {e}"))?;
+            let start_ms = (export_time_to_seconds(&entry.start_time) * 1000.0)
+                .max(0.0)
+                .round() as u64;
+            let duration_ms = audio::wav_duration_ms(&wav_bytes).max(
+                ((export_time_to_seconds(&entry.end_time) - export_time_to_seconds(&entry.start_time))
+                    * 1000.0)
+                    .max(0.0)
+                    .round() as u64,
+            );
+            total_duration_ms = total_duration_ms.max(start_ms + duration_ms);
+            let speaker = entry
+                .speaker
+                .as_deref()
+                .or(entry.voice_name.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Speaker")
+                .to_string();
+            let label_text = if !entry.translated_text.trim().is_empty() {
+                entry.translated_text.trim().to_string()
+            } else {
+                entry.original_text.trim().to_string()
+            };
+            clips.push(crate::audiobooks::audacity_export::AudacityClipSpec {
+                speaker,
+                wav_path,
+                start_ms,
+                duration_ms,
+                label_text,
+            });
+        }
+
+        if clips.is_empty() {
+            return Err("No dubbed audio clips available to export to Audacity ZIP".to_string());
+        }
+        let seg_count = clips.len();
+        let project_title = title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Visiglot Dubbing");
+        let chapter = crate::audiobooks::audacity_export::AudacityChapterLabel {
+            title: project_title.to_string(),
+            start_ms: 0,
+            end_ms: total_duration_ms,
+        };
+        crate::audiobooks::audacity_export::export_audacity_multitrack_zip(
+            crate::audiobooks::audacity_export::AudacityExportParams {
+                title: project_title,
+                clips,
+                chapters: vec![chapter],
+                sample_rate: sr,
+                channels: 1,
+                total_duration_ms,
+                output_path: Path::new(&path),
+                total_segments: seg_count,
+            },
+            |_, _, _, _, _| {},
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub(crate) async fn get_audio_waveform_peaks(
     settings_manager: tauri::State<'_, Arc<SettingsManager>>,

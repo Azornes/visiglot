@@ -1827,6 +1827,7 @@ export const SubtitleView = memo(({
               onAlignRow={dubbing.handleAlignRow}
               onRestoreTake={dubbing.handleRestoreTake}
               onExportDubbedAudio={dubbing.handleExportDubbedAudio}
+              onExportDubbingAudacityZip={dubbing.handleExportDubbingAudacityZip}
               onOpenVideoExport={openVideoExport}
               onCleanupOrphans={dubbing.handleCleanupOrphans}
               onSaveDubbingProject={dubbing.handleSaveDubbingProject}

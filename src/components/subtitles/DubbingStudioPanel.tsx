@@ -143,6 +143,7 @@ export interface DubbingStudioPanelProps {
     maxSpeedup: number | null;
     allowTailOverlap?: boolean;
   }) => void;
+  onExportDubbingAudacityZip?: () => void;
   onOpenVideoExport: (opts: VideoExportInitialOptions) => void;
   onCleanupOrphans: () => void;
   onSaveDubbingProject: () => void;
@@ -273,6 +274,7 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   onAlignRow,
   onRestoreTake,
   onExportDubbedAudio,
+  onExportDubbingAudacityZip,
   onOpenVideoExport,
   onCleanupOrphans,
   onSaveDubbingProject,
@@ -1621,6 +1623,21 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                       )}
                       <span>{t('subtitles.dubbingExportAudioBtn')}</span>
                     </button>
+                    {onExportDubbingAudacityZip && (
+                      <button
+                        type="button"
+                        data-testid="dubbing-export-audacity-btn"
+                        disabled={timeline.dubbedCount === 0 || Boolean(isExporting)}
+                        onClick={onExportDubbingAudacityZip}
+                        title={t('subtitles.dubbingExportAudacityHint', {
+                          defaultValue: 'Export aligned speaker WAV stems + project.lof + TSV labels as ZIP',
+                        })}
+                        className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+                      >
+                        <FileAudio size={12} className="text-[var(--c-working)]" />
+                        <span>{t('subtitles.dubbingExportAudacityBtn', { defaultValue: 'Audacity ZIP' })}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       data-testid="dubbing-export-video-btn"
