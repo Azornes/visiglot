@@ -721,6 +721,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         <AudiobookMiniPlayer
           chapterTitle={playback.playingChapterTitle}
           previewText={playback.playingPreviewText}
+          audioPath={playback.playingAudioFile}
           isPlaying={playback.isPlaying}
           currentTime={playback.currentTime}
           duration={playback.duration}

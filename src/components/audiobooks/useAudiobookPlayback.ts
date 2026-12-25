@@ -68,6 +68,7 @@ export function useAudiobookPlayback({
   const playAtIndexRef = useRef<(idx: number) => Promise<void>>(async () => {});
 
   const [playingSegmentId, setPlayingSegmentId] = useState<string | null>(null);
+  const [playingAudioFile, setPlayingAudioFile] = useState<string | null>(null);
   const [playingChapterTitle, setPlayingChapterTitle] = useState<string>('');
   const [playingPreviewText, setPlayingPreviewText] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -99,6 +100,7 @@ export function useAudiobookPlayback({
     setIsPlaying(false);
     setIsContinuous(false);
     setPlayingSegmentId(null);
+    setPlayingAudioFile(null);
     setPlayingChapterTitle('');
     setPlayingPreviewText('');
     setCurrentTime(0);
@@ -161,6 +163,7 @@ export function useAudiobookPlayback({
       setQueuePos(idx + 1);
       setQueueLen(playlistRef.current.length);
       setPlayingSegmentId(item.segmentId);
+      setPlayingAudioFile(item.audioFile);
       setPlayingChapterTitle(item.chapterTitle);
       setPlayingPreviewText(item.previewText);
       setCurrentTime(0);
@@ -233,6 +236,7 @@ export function useAudiobookPlayback({
       setQueuePos(1);
       setQueueLen(1);
       setPlayingSegmentId(segmentId);
+      setPlayingAudioFile(audioPath);
       setPlayingChapterTitle(chTitle);
       setPlayingPreviewText(preview);
       setCurrentTime(0);
@@ -311,6 +315,7 @@ export function useAudiobookPlayback({
 
   return {
     playingSegmentId,
+    playingAudioFile,
     playingChapterTitle,
     playingPreviewText,
     isPlaying,

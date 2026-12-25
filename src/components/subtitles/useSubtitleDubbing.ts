@@ -1058,6 +1058,35 @@ export function useSubtitleDubbing({
     [project, setStatusMessage, t]
   );
 
+  const handleExportDubbingAudacityZip = useCallback(async () => {
+    if (!project) return;
+    const outPath = await save({
+      title: t('subtitles.dubbingExportAudacityBtn', { defaultValue: 'Audacity ZIP' }),
+      defaultPath: 'dubbing_audacity.zip',
+      filters: [{ name: 'Audacity Multitrack ZIP', extensions: ['zip'] }],
+    });
+    if (typeof outPath !== 'string' || !outPath.trim()) return;
+    setIsExporting('audio');
+    setExportProgress({ phase: 'preparing', current: 0, total: 1, percent: 10 });
+    try {
+      await api.exportDubbingAudacityZip({
+        path: outPath,
+        entries: project.entries,
+        title: project.source_file?.split(/[\\/]/).pop() || 'Visiglot Dubbing',
+        sampleRate: 24000,
+      });
+      soundEffects.playSuccessChime();
+      setStatusMessage(t('subtitles.exportedToStatus', { path: outPath }));
+    } catch (err) {
+      logger.error('SubtitleDubbing', 'Audacity ZIP export failed', err);
+      soundEffects.playErrorTone();
+      setStatusMessage(t('subtitles.exportErrorShort', { error: String(err) }));
+    } finally {
+      setIsExporting(null);
+      setExportProgress(null);
+    }
+  }, [project, setStatusMessage, t]);
+
   const handleExportDubbedVideo = useCallback(
     async (request: ExportDubbedVideoRequest): Promise<boolean> => {
       setIsExporting('video');
@@ -1239,6 +1268,7 @@ export function useSubtitleDubbing({
     handleRelinkAsset,
     handleRestoreTake,
     handleExportDubbedAudio,
+    handleExportDubbingAudacityZip,
     handleExportDubbedVideo,
     handleSaveDubbingProject,
     handleLoadDubbingProject,

@@ -16,6 +16,7 @@ import type {
   AudiobookProject,
   AudiobookProjectSummary,
   AudiobookSegment,
+  CenterChannelExtractResult,
   ChunkTranslationResponse,
   CleanupOrphanedAudioResult,
   CudaGpuInfo,
@@ -84,7 +85,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 180 as const;
+export const IPC_COMMAND_COUNT = 182 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -249,6 +250,8 @@ export interface IpcCommandMap {
   clear_dubbing_autosave: { args: Record<string, never>; return: void };
   enhance_audio_with_mossformer2: { args: { audioPath: string; mode: string }; return: MossFormerEnhanceResult };
   separate_speakers_with_mossformer2: { args: { audioPath: string }; return: MossFormerStemOutput[] };
+  extract_surround_center_channel: { args: { mediaPath: string; audioStreamIndex?: number | null }; return: CenterChannelExtractResult };
+  export_dubbing_audacity_zip: { args: { path: string; entries: SubtitleEntry[]; title?: string | null; sampleRate?: number | null }; return: AudiobookExportResult };
   get_audio_waveform_peaks: { args: { path: string; buckets?: number | null }; return: WaveformPeaksResult };
   list_audiobook_projects: { args: Record<string, never>; return: AudiobookProjectSummary[] };
   load_audiobook_project: { args: { projectId: string }; return: AudiobookProject };
@@ -436,6 +439,8 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'clear_dubbing_autosave',
   'enhance_audio_with_mossformer2',
   'separate_speakers_with_mossformer2',
+  'extract_surround_center_channel',
+  'export_dubbing_audacity_zip',
   'get_audio_waveform_peaks',
   'list_audiobook_projects',
   'load_audiobook_project',

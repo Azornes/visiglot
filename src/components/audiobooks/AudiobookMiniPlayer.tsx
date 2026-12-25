@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react';
+import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
 
 export interface AudiobookMiniPlayerProps {
   chapterTitle: string;
   previewText: string;
+  audioPath?: string | null;
   isPlaying: boolean;
   currentTime: number;
   duration: number;
@@ -31,6 +33,7 @@ function formatClock(sec: number): string {
 export const AudiobookMiniPlayer: React.FC<AudiobookMiniPlayerProps> = ({
   chapterTitle,
   previewText,
+  audioPath,
   isPlaying,
   currentTime,
   duration,
@@ -46,6 +49,27 @@ export const AudiobookMiniPlayer: React.FC<AudiobookMiniPlayerProps> = ({
 }) => {
   const { t } = useTranslation();
   const maxDur = duration > 0 ? duration : 1;
+  const [loadedPeaks, setLoadedPeaks] = useState<{ path: string; peaks: number[] } | null>(null);
+
+  useEffect(() => {
+    const cleanPath = audioPath?.trim();
+    if (!cleanPath) return;
+    let cancelled = false;
+    void api
+      .getAudioWaveformPeaks(cleanPath, 96)
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.peaks) && res.peaks.length > 0) {
+          setLoadedPeaks({ path: cleanPath, peaks: res.peaks });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [audioPath]);
+
+  const peaks = audioPath && loadedPeaks?.path === audioPath ? loadedPeaks.peaks : null;
+  const progressRatio = Math.max(0, Math.min(1, currentTime / maxDur));
 
   return (
     <div
@@ -109,16 +133,54 @@ export const AudiobookMiniPlayer: React.FC<AudiobookMiniPlayerProps> = ({
         <span className="tabular-nums text-[var(--fg-dim)] w-9 text-end">
           {formatClock(currentTime)}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={maxDur}
-          step={0.1}
-          value={Math.min(currentTime, maxDur)}
-          onChange={(e) => onSeek(Number(e.target.value))}
-          className="flex-1 accent-[var(--accent)]"
-          aria-label={t('audiobooks.player.seek', { defaultValue: 'Seek playback position' })}
-        />
+        {peaks ? (
+          <button
+            type="button"
+            data-testid="audiobook-mini-player-waveform"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              onSeek(ratio * maxDur);
+            }}
+            aria-label={t('audiobooks.player.seek', { defaultValue: 'Seek playback position' })}
+            className="flex-1 h-7 rounded-md bg-[var(--control-bg)]/60 border border-[var(--border)] px-1 flex items-center cursor-pointer overflow-hidden"
+          >
+            <svg
+              viewBox={`0 0 ${peaks.length * 4} 24`}
+              preserveAspectRatio="none"
+              className="w-full h-5"
+              aria-hidden="true"
+            >
+              {peaks.map((amp, idx) => {
+                const h = Math.max(2, Math.round((amp / 255) * 22));
+                const played = idx / peaks.length <= progressRatio;
+                return (
+                  <rect
+                    key={idx}
+                    x={idx * 4 + 0.5}
+                    y={(24 - h) / 2}
+                    width={2.5}
+                    height={h}
+                    rx={1}
+                    fill={played ? 'var(--accent)' : 'var(--border-strong)'}
+                  />
+                );
+              })}
+            </svg>
+          </button>
+        ) : (
+          <input
+            type="range"
+            min={0}
+            max={maxDur}
+            step={0.1}
+            value={Math.min(currentTime, maxDur)}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            className="flex-1 accent-[var(--accent)]"
+            aria-label={t('audiobooks.player.seek', { defaultValue: 'Seek playback position' })}
+          />
+        )}
         <span className="tabular-nums text-[var(--fg-dim)] w-9">
           {formatClock(duration)}
         </span>

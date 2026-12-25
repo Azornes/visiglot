@@ -1152,6 +1152,8 @@ pub fn run() {
             commands::clear_dubbing_autosave,
             commands::enhance_audio_with_mossformer2,
             commands::separate_speakers_with_mossformer2,
+            commands::extract_surround_center_channel,
+            commands::export_dubbing_audacity_zip,
             commands::get_audio_waveform_peaks,
             commands::list_audiobook_projects,
             commands::load_audiobook_project,

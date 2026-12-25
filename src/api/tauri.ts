@@ -1031,6 +1031,30 @@ export const api = {
     return await invokeTyped('separate_speakers_with_mossformer2', { audioPath });
   },
 
+  async extractSurroundCenterChannel(
+    mediaPath: string,
+    audioStreamIndex?: number | null
+  ): Promise<import('../types').CenterChannelExtractResult> {
+    return await invokeTyped('extract_surround_center_channel', {
+      mediaPath,
+      audioStreamIndex: audioStreamIndex ?? null,
+    });
+  },
+
+  async exportDubbingAudacityZip(params: {
+    path: string;
+    entries: SubtitleEntry[];
+    title?: string | null;
+    sampleRate?: number | null;
+  }): Promise<AudiobookExportResult> {
+    return await invokeTyped('export_dubbing_audacity_zip', {
+      path: params.path,
+      entries: params.entries,
+      title: params.title ?? null,
+      sampleRate: params.sampleRate ?? null,
+    });
+  },
+
   async getAudioWaveformPeaks(path: string, buckets = 64): Promise<WaveformPeaksResult> {
     return await invokeTyped('get_audio_waveform_peaks', { path, buckets });
   },
