@@ -573,6 +573,56 @@ impl AudioCppClient {
             backend: format!("audio.cpp ({model_id})"),
         })
     }
+    pub async fn extract_speaker_embedding(
+        &self,
+        model_id: &str,
+        wav_bytes: &[u8],
+    ) -> Result<Vec<f32>, String> {
+        let url = format!("http://127.0.0.1:{}/v1/tasks/run", self.port);
+        let payload = build_audio_task_payload(model_id, wav_bytes);
+        let resp = self
+            .client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Failed connecting to audio.cpp speaker encoder: {e}"))?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            return Err(format!("audio.cpp speaker encoder returned HTTP {status}: {text}"));
+        }
+        let body = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed reading audio.cpp speaker embedding response: {e}"))?;
+        decode_speaker_embedding_response(&body)
+    }
+}
+
+pub(crate) fn decode_speaker_embedding_response(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    use base64::{engine::general_purpose, Engine as _};
+    let parsed: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|e| format!("Invalid JSON response from audio.cpp speaker encoder: {e}"))?;
+    let artifacts = parsed
+        .get("artifacts")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "audio.cpp speaker encoder response missing artifacts array".to_string())?;
+    let payload_b64 = artifacts
+        .iter()
+        .find(|a| a.get("kind").and_then(|k| k.as_str()) == Some("speaker_embedding"))
+        .and_then(|a| a.get("payload").and_then(|p| p.as_str()))
+        .ok_or_else(|| "audio.cpp response missing speaker_embedding artifact".to_string())?;
+    let raw = general_purpose::STANDARD
+        .decode(payload_b64.trim())
+        .map_err(|e| format!("Invalid base64 speaker embedding payload: {e}"))?;
+    if raw.is_empty() || !raw.len().is_multiple_of(4) {
+        return Err(format!("Invalid speaker embedding byte length: {}", raw.len()));
+    }
+    Ok(raw
+        .chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect())
 }
 
 #[cfg(test)]
@@ -899,5 +949,33 @@ mod tests {
         assert_eq!(stems[0].wav_bytes, b"RIFF");
         assert_eq!(stems[1].name, "speaker_2");
         assert_eq!(stems[1].wav_bytes, b"WAV");
+    }
+
+    #[tokio::test]
+    async fn extract_speaker_embedding_decodes_f32_artifact() {
+        use base64::{engine::general_purpose, Engine as _};
+        let mut raw = Vec::new();
+        for v in [0.6_f32, 0.8_f32] {
+            raw.extend_from_slice(&v.to_le_bytes());
+        }
+        let b64 = general_purpose::STANDARD.encode(&raw);
+        let body: &'static str = Box::leak(
+            format!(
+                r#"{{"artifacts":[{{"kind":"speaker_embedding","payload":"{b64}"}}]}}"#
+            )
+            .into_boxed_str(),
+        );
+        let (port, rx, handle) = spawn_mock_audio_server("200 OK", body).await;
+        let client = super::AudioCppClient::new(port);
+        let emb = client
+            .extract_speaker_embedding("wespeaker-resnet34-lm", b"RIFF")
+            .await
+            .expect("embedding ok");
+        let req = rx.await.expect("captured request");
+        handle.await.expect("server join");
+        assert!(req.starts_with("POST /v1/tasks/run "));
+        assert_eq!(emb.len(), 2);
+        assert!((emb[0] - 0.6).abs() < 1e-5);
+        assert!((emb[1] - 0.8).abs() < 1e-5);
     }
 }

@@ -737,6 +737,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           <AudiobookSegmentList
             chapter={activeChapter}
             voiceProfiles={settings.tts.voice_profiles ?? []}
+            externalFilter={workspacePreset === 'qa' ? 'flagged' : undefined}
             playingSegmentId={playback.playingSegmentId}
             activeGeneratingSegmentId={activeGeneratingSegmentId}
             isGenerating={isGenerating}

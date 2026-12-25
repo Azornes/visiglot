@@ -1873,6 +1873,13 @@ export interface AudioSpectrumResult {
   data: number[];
 }
 
+export interface SpeakerSimilarityResult {
+  modelId: string;
+  cosineSimilarity: number;
+  similarityPct: number;
+  embeddingDim: number;
+}
+
 export interface MossFormerStemOutput {
   name: string;
   path: string;

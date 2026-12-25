@@ -274,6 +274,18 @@ impl AudioCppServer {
         block_on_current_thread(client.separate_audio(model_id, wav_bytes))?
     }
 
+    pub fn speaker_embedding(
+        &mut self,
+        model_id: &str,
+        wav_bytes: &[u8],
+        backend_override: Option<&str>,
+        device_id: Option<i32>,
+    ) -> Result<Vec<f32>, String> {
+        let port = self.ensure_started_full(backend_override, None, None, device_id)?;
+        let client = AudioCppClient::new(port);
+        block_on_current_thread(client.extract_speaker_embedding(model_id, wav_bytes))?
+    }
+
     pub fn transcribe(
         &mut self,
         audio_path: &Path,

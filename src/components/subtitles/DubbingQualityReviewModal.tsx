@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { EmptyState, Modal } from '../../shared-ui';
+import { AudioSpectrogramPreview } from '../common/AudioSpectrogramPreview';
 import {
   collectDubbingQualityReviewItems,
   filterAndSortQualityReviewItems,
@@ -225,6 +226,26 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
       </div>
 
       {/* Review List */}
+      {activeItem?.hasAudio && (() => {
+        const activeEntry = entries.find((e) => e.index === activeItem.index);
+        const audioPath = activeEntry?.audio_file?.trim();
+        return audioPath ? (
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/40 p-2 space-y-1">
+            <div className="flex items-center justify-between text-[10.5px] font-mono text-[var(--fg-dim)]">
+              <span>#{activeItem.index} · {activeItem.speaker}</span>
+              <span className="flex items-center gap-2">
+                {activeEntry?.audio_snr_db != null && <span>SNR {Math.round(activeEntry.audio_snr_db)} dB</span>}
+                {activeEntry?.audio_crest_db != null && <span>Crest {activeEntry.audio_crest_db.toFixed(1)} dB</span>}
+                {activeEntry?.audio_clipping_ratio != null && activeEntry.audio_clipping_ratio >= 0.005 && (
+                  <span className="text-[var(--c-errored)]">Clip {(activeEntry.audio_clipping_ratio * 100).toFixed(1)}%</span>
+                )}
+              </span>
+            </div>
+            <AudioSpectrogramPreview path={audioPath} height={42} />
+          </div>
+        ) : null;
+      })()}
+
       {visibleItems.length === 0 ? (
         <EmptyState
           title={t('subtitles.dubbingReviewEmptyTitle')}

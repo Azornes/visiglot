@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, FolderSearch, Link2, Loader2, RefreshCw, Scissors, Volume2 } from 'lucide-react';
+import { CheckCircle2, FolderSearch, Link2, Loader2, RefreshCw, Scissors, Sparkles, UserCheck, Volume2 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
@@ -8,13 +8,16 @@ import type {
   CenterChannelExtractResult,
   DubbingProjectAsset,
   DubbingProjectAssetReport,
+  MossFormerEnhanceResult,
   MossFormerStemOutput,
+  SpeakerSimilarityResult,
 } from '../../types';
 
 interface DubbingAssetsModalProps {
   report: DubbingProjectAssetReport | null;
   onRefreshReport: () => void;
   onRelinkAsset: (asset: DubbingProjectAsset, newPath: string) => void;
+  onUseStemInMixer?: (path: string) => void;
   onClose: () => void;
 }
 
@@ -22,6 +25,7 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
   report,
   onRefreshReport,
   onRelinkAsset,
+  onUseStemInMixer,
   onClose,
 }) => {
   const { t } = useTranslation();
@@ -38,6 +42,57 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
   const [separationError, setSeparationError] = useState<string | null>(null);
   const [isExtractingCenter, setIsExtractingCenter] = useState(false);
   const [centerResult, setCenterResult] = useState<CenterChannelExtractResult | null>(null);
+  const [isRestoringOvertone, setIsRestoringOvertone] = useState(false);
+  const [overtoneVariant, setOvertoneVariant] = useState<'base' | 'small'>('base');
+  const [overtoneResult, setOvertoneResult] = useState<MossFormerEnhanceResult | null>(null);
+  const [isComparingSpeakers, setIsComparingSpeakers] = useState(false);
+  const [speakerModel, setSpeakerModel] = useState<'wespeaker-resnet34-lm' | 'redimnet2-plus-lmft'>('wespeaker-resnet34-lm');
+  const [speakerSimResult, setSpeakerSimResult] = useState<SpeakerSimilarityResult | null>(null);
+
+  const handleRestoreOvertone = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
+    });
+    if (typeof selected !== 'string' || !selected.trim()) return;
+    setIsRestoringOvertone(true);
+    setSeparationError(null);
+    setOvertoneResult(null);
+    try {
+      const res = await api.enhanceAudioWithOvertone(selected.trim(), overtoneVariant);
+      setOvertoneResult(res);
+    } catch (err) {
+      setSeparationError(String(err));
+    } finally {
+      setIsRestoringOvertone(false);
+    }
+  };
+
+  const handleCompareSpeakers = async () => {
+    const refPick = await open({
+      title: 'Reference voice clip',
+      multiple: false,
+      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
+    });
+    if (typeof refPick !== 'string' || !refPick.trim()) return;
+    const candPick = await open({
+      title: 'Synthesized clip to compare',
+      multiple: false,
+      filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
+    });
+    if (typeof candPick !== 'string' || !candPick.trim()) return;
+    setIsComparingSpeakers(true);
+    setSeparationError(null);
+    setSpeakerSimResult(null);
+    try {
+      const res = await api.computeSpeakerSimilarityAudiocpp(refPick.trim(), candPick.trim(), speakerModel);
+      setSpeakerSimResult(res);
+    } catch (err) {
+      setSeparationError(String(err));
+    } finally {
+      setIsComparingSpeakers(false);
+    }
+  };
 
   const handleSeparateMediaStems = async () => {
     const selected = await open({
@@ -206,6 +261,80 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
         </div>
       </div>
 
+      {/* Overtone 48 kHz restoration & WeSpeaker / ReDimNet2+ similarity check */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--panel)] border border-[var(--border)] rounded-lg p-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            value={overtoneVariant}
+            onChange={(e) => setOvertoneVariant(e.target.value as 'base' | 'small')}
+            className="form-input text-[10.5px] !py-1 !px-1.5 h-[26px]"
+          >
+            <option value="base">Overtone Base</option>
+            <option value="small">Overtone Small</option>
+          </select>
+          <button
+            type="button"
+            data-testid="dubbing-overtone-restore-btn"
+            disabled={isRestoringOvertone}
+            onClick={() => void handleRestoreOvertone()}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+          >
+            {isRestoringOvertone ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            <span>{t('subtitles.overtoneRestoreBtn', { defaultValue: 'Restore 48 kHz' })}</span>
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            value={speakerModel}
+            onChange={(e) =>
+              setSpeakerModel(e.target.value as 'wespeaker-resnet34-lm' | 'redimnet2-plus-lmft')
+            }
+            className="form-input text-[10.5px] !py-1 !px-1.5 h-[26px]"
+          >
+            <option value="wespeaker-resnet34-lm">WeSpeaker</option>
+            <option value="redimnet2-plus-lmft">ReDimNet2+</option>
+          </select>
+          <button
+            type="button"
+            data-testid="dubbing-speaker-similarity-btn"
+            disabled={isComparingSpeakers}
+            onClick={() => void handleCompareSpeakers()}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] disabled:opacity-45"
+          >
+            {isComparingSpeakers ? <Loader2 size={12} className="animate-spin" /> : <UserCheck size={12} />}
+            <span>{t('subtitles.compareSpeakersBtn', { defaultValue: 'Check timbre' })}</span>
+          </button>
+        </div>
+      </div>
+
+      {overtoneResult && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2 flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="font-medium text-[var(--c-working)] shrink-0">
+            {overtoneResult.modelId} (48 kHz)
+          </span>
+          <span className="font-mono text-[var(--fg-dim)] truncate flex-1">{overtoneResult.outputPath}</span>
+          <CopyButton text={overtoneResult.outputPath} />
+        </div>
+      )}
+      {speakerSimResult && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--control-bg)]/50 p-2 flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="font-medium text-[var(--fg-heading)]">
+            {speakerSimResult.modelId} ({speakerSimResult.embeddingDim}d)
+          </span>
+          <span
+            className={`font-mono font-semibold ${
+              speakerSimResult.similarityPct >= 75
+                ? 'text-[var(--c-working)]'
+                : speakerSimResult.similarityPct >= 55
+                  ? 'text-[var(--c-new)]'
+                  : 'text-[var(--c-errored)]'
+            }`}
+          >
+            {speakerSimResult.similarityPct}% (cos {speakerSimResult.cosineSimilarity.toFixed(3)})
+          </span>
+        </div>
+      )}
+
       {separationError && (
         <div className="rounded-lg border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 px-2.5 py-1.5 text-[11px] text-[var(--c-errored)]">
           {separationError}
@@ -231,6 +360,18 @@ export const DubbingAssetsModal: React.FC<DubbingAssetsModalProps> = ({
             <div key={stem.path} className="flex items-center justify-between gap-2 text-[10.5px]">
               <span className="font-medium text-[var(--fg)] shrink-0">{stem.name}.wav</span>
               <span className="font-mono text-[var(--fg-dim)] truncate flex-1">{stem.path}</span>
+              {onUseStemInMixer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUseStemInMixer(stem.path);
+                    onClose();
+                  }}
+                  className="px-1.5 py-0.5 rounded border border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)] hover:bg-[var(--accent)]/20 cursor-pointer shrink-0"
+                >
+                  {t('subtitles.useStemInMixerBtn', { defaultValue: 'Use in mixer' })}
+                </button>
+              )}
               <CopyButton text={stem.path} />
             </div>
           ))}

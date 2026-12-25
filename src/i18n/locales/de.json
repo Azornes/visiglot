@@ -1183,7 +1183,10 @@
     },
     "separateMediaHint": "Tonspur über audio.cpp in Musik/SFX/Sprache oder Gesang/Begleitung trennen",
     "separateMediaBtn": "M&E trennen",
-    "dubbingMaxSpeedWarningTooltip": "Beschleunigung über {{limit}}× kann im Dubbing unnatürlich klingen"
+    "dubbingMaxSpeedWarningTooltip": "Beschleunigung über {{limit}}× kann im Dubbing unnatürlich klingen",
+    "overtoneRestoreBtn": "48 kHz wiederherstellen",
+    "compareSpeakersBtn": "Klangfarbe prüfen",
+    "useStemInMixerBtn": "Im Mixer nutzen"
   },
   "chat": {
     "title": "KI-Übersetzungs- & Terminologieassistent",
@@ -2243,7 +2246,9 @@
     "ttsAudiocppOutdated": "v{{current}} (empfohlen: v{{recommended}})",
     "ttsAudiocppCurrent": "v{{current}} (aktuell)",
     "ttsAudiocppNotInstalled": "Lokal nicht installiert",
-    "ttsCopyLlamaSwapBtn": "llama-swap.yaml kopieren"
+    "ttsCopyLlamaSwapBtn": "llama-swap.yaml kopieren",
+    "ttsAudiocppUpdateBtn": "Update v{{version}}",
+    "ttsAudiocppInstallBtn": "Installieren v{{version}}"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -5147,7 +5152,8 @@
     "exportPresetsLabel": "Workflow-Preset:",
     "workspaceFull": "Voll",
     "workspaceScript": "Skript",
-    "workspaceQa": "QA"
+    "workspaceQa": "QA",
+    "spectrumToggleTooltip": "FFT-Spektrum umschalten"
   },
   "onboarding": {
     "title": "Einrichtungsassistent für Sprache & Modelle",

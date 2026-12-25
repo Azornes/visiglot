@@ -1156,6 +1156,42 @@ export function installTauriBrowserPolyfill(): void {
         case 'list_audiocpp_models': {
           return [];
         }
+        case 'get_audiocpp_version': {
+          return {
+            installed: false,
+            binaryPath: null,
+            version: null,
+            recommendedVersion: '0.9.9',
+            outdated: false,
+          };
+        }
+        case 'restart_audiocpp_server': {
+          return false;
+        }
+        case 'unload_local_llm': {
+          return {
+            unloaded: false,
+            provider: 'browser',
+            message: 'Browser preview mode',
+          };
+        }
+        case 'get_live_mcp_bridge_status':
+        case 'stop_live_mcp_bridge': {
+          return {
+            running: false,
+            host: '127.0.0.1',
+            port: null,
+            stateFile: null,
+          };
+        }
+        case 'get_audio_spectrum_frames': {
+          return {
+            path: String((args as { path?: string })?.path ?? ''),
+            frames: 72,
+            bins: 24,
+            data: new Array(72 * 24).fill(0),
+          };
+        }
         case 'list_gemini_tts_models': {
           return ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
         }

@@ -1062,6 +1062,18 @@ export const api = {
     return await invokeTyped('get_audio_spectrum_frames', { path, frames, bins });
   },
 
+  async computeSpeakerSimilarityAudiocpp(
+    referencePath: string,
+    candidatePath: string,
+    modelId: 'wespeaker-resnet34-lm' | 'redimnet2-plus-lmft' = 'wespeaker-resnet34-lm'
+  ): Promise<import('../types').SpeakerSimilarityResult> {
+    return await invokeTyped('compute_speaker_similarity_audiocpp', {
+      referencePath,
+      candidatePath,
+      modelId,
+    });
+  },
+
   async restartAudiocppServer(): Promise<boolean> {
     return await invokeTyped('restart_audiocpp_server');
   },

@@ -60,7 +60,11 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   useEffect(() => {
     void api
       .getLiveMcpBridgeStatus()
-      .then((s) => setMcpStatus(s))
+      .then((s) => {
+        if (s && typeof s.running === 'boolean') {
+          setMcpStatus(s);
+        }
+      })
       .catch(() => {});
   }, []);
 
