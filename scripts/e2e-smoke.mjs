@@ -573,24 +573,59 @@ async function main() {
       await page.locator('[data-testid="audiobook-paste-submit-btn"]').click();
       await page.locator('[data-testid="audiobook-segment-0"]').waitFor({ state: 'visible', timeout: 5000 });
 
+      // Range regeneration controls
+      await page.locator('[data-testid="audiobook-range-input"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-range-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      // Global Find & Replace across all chapters
+      await page.locator('[data-testid="audiobook-find-replace-toggle"]').click();
+      await page.locator('[data-testid="audiobook-find-replace-bar"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-global-find-input"]').fill('narration');
+      await page.locator('[data-testid="audiobook-global-replace-input"]').fill('spoken');
+      await page.locator('[data-testid="audiobook-global-replace-btn"]').click();
+      await page.waitForTimeout(200);
+      const replacedSegText = await page.locator('[data-testid="audiobook-segment-0"] textarea').first().inputValue();
+      assert(
+        replacedSegText.includes('spoken') && !replacedSegText.includes('narration'),
+        'Global Find & Replace should update text in segment 0 (got: ' + replacedSegText + ')'
+      );
+      await page.locator('[data-testid="audiobook-find-replace-toggle"]').click();
+      await page.locator('[data-testid="audiobook-find-replace-bar"]').waitFor({ state: 'hidden', timeout: 5000 });
+
+      // Metadata modal: Pronunciation lexicon + Cache cleanup
       await page.locator('[data-testid="audiobook-metadata-btn"]').click();
+      await page.locator('[data-testid="pronunciation-term-input"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="pronunciation-term-input"]').fill('AI');
+      await page.locator('[data-testid="pronunciation-spoken-input"]').fill('ej aj');
+      await page.locator('[data-testid="pronunciation-add-btn"]').click();
+      await page.waitForTimeout(150);
+      assert(
+        (await page.locator('[data-testid="pronunciation-term-input"]').inputValue()) === '',
+        'Adding a pronunciation rule should clear the term input'
+      );
       await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').click();
       await page.waitForTimeout(200);
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="audiobook-cleanup-cache-btn"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      // Verify Export Modal (MP4 cover toggle, SFX cues, estimated size, SRT/VTT) directly
+      // Verify Export Modal (MP4 cover toggle, AI disclosure, mastering preset, Audacity ZIP, SFX cues, estimated size)
       await page.locator('[data-testid="audiobook-export-btn"]').click();
       await page.locator('[data-testid="audiobook-export-format-mp4"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="audiobook-export-format-mp4"]').click();
       await page.locator('[data-testid="audiobook-export-cover-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-ai-disclosure-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-mastering-select"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-mastering-select"]').selectOption('voice-warm');
       await page.locator('[data-testid="audiobook-export-estimated-size"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="audiobook-add-sfx-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-format-audacity"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="audiobook-export-format-audacity"]').click();
+      await page.locator('[data-testid="audiobook-export-mastering-select"]').waitFor({ state: 'hidden', timeout: 5000 });
       await page.keyboard.press('Escape');
       await page.locator('[data-testid="audiobook-export-format-mp4"]').waitFor({ state: 'hidden', timeout: 5000 });
 
-      steps.push('PASS: Audiobooks Studio verified (navigation, paste import, segments, metadata, cache cleanup & Export Modal MP4/cover/SFX/size)');
+      steps.push('PASS: Audiobooks Studio verified (navigation, paste import, range regen, global Find/Replace, pronunciation lexicon, cache cleanup & Export Modal MP4/Audacity/mastering/AI-disclosure/cover/SFX/size)');
 
       // Step 4: History view (search, provider filter, pin/unpin entries)
       const historyNav = page.locator('aside button').filter({ hasText: /History|Historia/i }).first();
