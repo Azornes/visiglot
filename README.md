@@ -1,9 +1,37 @@
-# Visiglot
+<h1 align="center">Visiglot – Screen OCR, Live Translation, Subtitles &amp; Audiobooks</h1>
 
-[![CI](https://github.com/Azornes/visiglot/actions/workflows/ci.yml/badge.svg)](https://github.com/Azornes/visiglot/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<p align="center"><i>Desktop application for screen OCR, live translation, subtitle and dubbing workflows, and multi-voice audiobook production. Built with <strong>Tauri 2 (Rust)</strong> and <strong>React 19 (TypeScript, Vite 8, TailwindCSS v4)</strong>.</i></p>
 
-Desktop application for screen OCR, live translation, subtitle and dubbing workflows, and multi-voice audiobook production. Built with **Tauri 2 (Rust)** and **React 19 (TypeScript, Vite 8, TailwindCSS v4)**.
+<p align="center">
+  <a href="https://github.com/Azornes/visiglot/releases"><img alt="Visiglot" src="https://img.shields.io/badge/Visiglot-1a1a1a?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtOS41MjQgLTExLjkwNSkgc2NhbGUoMS4xOTA0NzYpIj4KICAgIDxwYXRoIGZpbGw9IiNEOTc3M0EiIGQ9Ik04IDUxYzItMTMgNy0yMCAxNS0yNGwtMi02Yy0xLTQgMS03IDYtOXMxMC0yIDEyIDJsMyA4aDE2bDMtOGMyLTQgNy00IDEyLTJzNyA1IDYgOWwtMiA2YzggNCAxMyAxMSAxNSAyNEw4MCA1N0gyMCIvPgogICAgPHBhdGggZmlsbD0iIzdENDAyNiIgZD0iTTggNTFsMTIgNiA2MCAwIDEyLTZjMiAxNi0yIDMxLTIyIDMzLTEzIDItMjcgMi00MC0xbC0xNCA4Yy0zIDItNCAwLTMtNGwzLTExYy04LTYtOS0xNS04LTI1Ii8%2BCiAgICA8cmVjdCB3aWR0aD0iNjMiIGhlaWdodD0iNDAiIHg9IjE4LjUiIHk9IjM0IiBmaWxsPSIjRThFNURGIiByeD0iMjAiLz4KICAgIDxwYXRoIGZpbGw9IiMyNTI1MjQiIGQ9Ik0zNyA0Mi41YTcuMyAxMS40IDYgMTAwIDIzIDcuMyAxMS40IDYgMTAwLTIzbTIgNGEyLjUgMy40IDE0IDExLS4xIDBNNjMgNDIuNWE3LjMgMTEuNCA2IDEwMCAyMyA3LjMgMTEuNCA2IDEwMC0yM20xLjYgNGEyLjUgMy40IDE0IDExLS4xIDAiLz4KICA8L2c%2BCjwvc3ZnPgo%3D"><img alt="Version v3.1.0" src="https://img.shields.io/badge/v3.1.0-0D2A4A?style=for-the-badge"></a>
+  <a href="https://github.com/Azornes/visiglot"><img alt="GitHub Clones" src="https://img.shields.io/badge/dynamic/json?color=2F80ED&amp;label=Clone&amp;query=count&amp;url=https://gist.githubusercontent.com/Azornes/1b92dd5ed9243578c286dcd89058ef30/raw/clone.json&amp;logo=github&amp;style=for-the-badge&amp;labelColor=1a1a1a"></a>
+  <a href="https://visitorbadge.io/status?path=https%3A%2F%2Fgithub.com%2FAzornes%2Fvisiglot"><img alt="Visitors" src="https://api.visitorbadge.io/api/combined?path=https%3A%2F%2Fgithub.com%2FAzornes%2Fvisiglot&amp;countColor=%2303ae5f&amp;style=for-the-badge&amp;labelStyle=none&amp;labelColor=1a1a1a"></a>
+  <img alt="Rust 1.90+" src="https://img.shields.io/badge/Rust-1.90+-2564ae?style=for-the-badge&amp;logo=rust&amp;logoColor=white&amp;labelColor=1a1a1a">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-1a1a1a?style=for-the-badge&amp;logo=typescript&amp;logoColor=3178C6&amp;labelColor=1a1a1a">
+</p>
+
+<p align="center">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-0D2A4A?style=for-the-badge&amp;logo=tauri&amp;logoColor=24C8D8&amp;labelColor=1a1a1a">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-2564ae?style=for-the-badge&amp;logo=react&amp;logoColor=61DAFB&amp;labelColor=1a1a1a">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-0D2A4A?style=for-the-badge&amp;labelColor=1a1a1a"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sponsors/Azornes"><img alt="Sponsor" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=magenta&amp;labelColor=1a1a1a"><img alt="GitHub" src="https://img.shields.io/badge/--1a1a1a?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://ko-fi.com/azornes"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&amp;logo=ko-fi&amp;logoColor=white"></a>
+</p>
+
+<p align="center">
+  <strong>🔹 <a href="#quick-start">Quick Start</a></strong>
+  &nbsp; | &nbsp;
+  <strong>⚙️ <a href="#build-and-verification">Build &amp; Verification</a></strong>
+  &nbsp; | &nbsp;
+  <strong>🔌 <a href="docs/MCP_SERVER.md">MCP Server</a></strong>
+  &nbsp; | &nbsp;
+  <strong>🤝 <a href="CONTRIBUTING.md">Contributing</a></strong>
+</p>
+
+---
 
 ## Features
 
@@ -51,6 +79,8 @@ npm run tauri dev
 ```
 
 ## Build and Verification
+
+[![CI](https://github.com/Azornes/visiglot/actions/workflows/ci.yml/badge.svg)](https://github.com/Azornes/visiglot/actions/workflows/ci.yml)
 
 ```bash
 # Frontend: shared-ui checks, 4-locale i18n parity, IPC parity, unit tests, lint, type-check & build
