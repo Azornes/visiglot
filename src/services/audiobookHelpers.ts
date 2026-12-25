@@ -9,7 +9,13 @@ import type {
   VoiceProfile,
 } from '../types/index.ts';
 
-export type AudiobookSegmentFilter = 'all' | 'missing' | 'completed' | 'failed' | 'warning';
+export type AudiobookSegmentFilter =
+  | 'all'
+  | 'missing'
+  | 'completed'
+  | 'failed'
+  | 'warning'
+  | 'flagged';
 
 export interface AudiobookStats {
   chapterCount: number;
@@ -182,6 +188,9 @@ export function filterAudiobookSegments(
       seg.audioQuality !== 'warning' &&
       seg.audioQuality !== 'critical'
     ) {
+      return false;
+    }
+    if (filter === 'flagged' && !isSegmentFlaggedForQa(seg)) {
       return false;
     }
     if (!q) return true;
@@ -761,6 +770,79 @@ export function computeNextRetrySeed(
       ? Math.floor(baseSeed)
       : 1001;
   return normalizedBase + seedAttemptIndex * 137;
+}
+
+export function isSegmentFlaggedForQa(
+  seg: Pick<AudiobookSegment, 'status' | 'error' | 'audioQuality' | 'asrVerificationScore'>
+): boolean {
+  if (seg.status === 'failed' || Boolean(seg.error?.trim())) return true;
+  if (seg.audioQuality === 'warning' || seg.audioQuality === 'critical') return true;
+  if (
+    typeof seg.asrVerificationScore === 'number' &&
+    Number.isFinite(seg.asrVerificationScore) &&
+    seg.asrVerificationScore < AUDIOBOOK_ASR_MIN_SIMILARITY
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export interface AudiobookQaSummary {
+  scoredCount: number;
+  avgAsrPct: number | null;
+  lowAsrCount: number;
+  qualityWarningCount: number;
+  failedCount: number;
+  flaggedTargets: AudiobookQueueTarget[];
+}
+
+export function computeAudiobookQaSummary(project: AudiobookProject | null): AudiobookQaSummary {
+  if (!project) {
+    return {
+      scoredCount: 0,
+      avgAsrPct: null,
+      lowAsrCount: 0,
+      qualityWarningCount: 0,
+      failedCount: 0,
+      flaggedTargets: [],
+    };
+  }
+  let scoredCount = 0;
+  let scoreSum = 0;
+  let lowAsrCount = 0;
+  let qualityWarningCount = 0;
+  let failedCount = 0;
+  const flaggedTargets: AudiobookQueueTarget[] = [];
+
+  for (const ch of project.chapters) {
+    for (const seg of ch.segments) {
+      if (typeof seg.asrVerificationScore === 'number' && Number.isFinite(seg.asrVerificationScore)) {
+        scoredCount += 1;
+        scoreSum += seg.asrVerificationScore;
+        if (seg.asrVerificationScore < AUDIOBOOK_ASR_MIN_SIMILARITY) {
+          lowAsrCount += 1;
+        }
+      }
+      if (seg.audioQuality === 'warning' || seg.audioQuality === 'critical') {
+        qualityWarningCount += 1;
+      }
+      if (seg.status === 'failed' || Boolean(seg.error?.trim())) {
+        failedCount += 1;
+      }
+      if (ch.included && isSegmentFlaggedForQa(seg) && seg.text.trim().length > 0) {
+        flaggedTargets.push({ chapterId: ch.id, segmentId: seg.id });
+      }
+    }
+  }
+
+  return {
+    scoredCount,
+    avgAsrPct: scoredCount > 0 ? Math.round((scoreSum / scoredCount) * 100) : null,
+    lowAsrCount,
+    qualityWarningCount,
+    failedCount,
+    flaggedTargets,
+  };
 }
 
 export function shouldRetryAudiobookAsr(

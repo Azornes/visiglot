@@ -24,12 +24,15 @@ import type { ActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import type { AudiobookProject } from '../../types';
 import {
   formatAudiobookDuration,
+  type AudiobookQaSummary,
   type AudiobookStats,
 } from '../../services/audiobookHelpers';
 
 export interface AudiobookToolbarProps {
   project: AudiobookProject | null;
   stats: AudiobookStats;
+  qaStats?: AudiobookQaSummary | null;
+  onRegenerateFlagged?: () => void;
   ttsProviderLabel: string;
   ttsVoiceLabel: string;
   ttsLicenseInfo?: ActiveTtsLicenseInfo | null;
@@ -64,6 +67,8 @@ export interface AudiobookToolbarProps {
 export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   project,
   stats,
+  qaStats,
+  onRegenerateFlagged,
   ttsProviderLabel,
   ttsVoiceLabel,
   ttsLicenseInfo,
@@ -408,6 +413,40 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               defaultValue: '{{completed}}/{{total}} segments · {{chapters}} ch · ~{{duration}}',
             })}
           </span>
+          {qaStats && qaStats.avgAsrPct !== null && (
+            <span
+              data-testid="audiobook-qa-avg-asr"
+              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium tabular-nums ${
+                qaStats.avgAsrPct >= 85
+                  ? 'border-[var(--c-working)]/50 bg-[var(--c-working)]/10 text-[var(--c-working)]'
+                  : qaStats.avgAsrPct >= 78
+                    ? 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
+                    : 'border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)]'
+              }`}
+            >
+              {t('audiobooks.avgAsrLabel', {
+                pct: qaStats.avgAsrPct,
+                count: qaStats.scoredCount,
+                defaultValue: 'Avg ASR {{pct}}% ({{count}})',
+              })}
+            </span>
+          )}
+          {qaStats && qaStats.flaggedTargets.length > 0 && !isGenerating && onRegenerateFlagged && (
+            <button
+              type="button"
+              data-testid="audiobook-regen-flagged-btn"
+              onClick={onRegenerateFlagged}
+              className="px-2 py-0.5 rounded border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 hover:bg-[var(--c-errored)]/20 text-[var(--c-errored)] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw size={10} />
+              <span>
+                {t('audiobooks.regenFlaggedCount', {
+                  count: qaStats.flaggedTargets.length,
+                  defaultValue: 'Regenerate flagged ({{count}})',
+                })}
+              </span>
+            </button>
+          )}
           {isGenerating && (
             <div className="flex items-center gap-2 flex-1 min-w-[180px] max-w-[360px]">
               <div className="flex-1">

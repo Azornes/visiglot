@@ -13,6 +13,7 @@ import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { logger } from '../../services/logger';
 import {
   AUDIOBOOK_SOURCE_EXTENSIONS,
+  computeAudiobookQaSummary,
   computeAudiobookStats,
   createEmptySegment,
   makeAudiobookId,
@@ -159,6 +160,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   }, [project, activeChapterId]);
 
   const stats = useMemo(() => computeAudiobookStats(project), [project]);
+  const qaStats = useMemo(() => computeAudiobookQaSummary(project), [project]);
 
   const commitWithUndo = useCallback(
     (updater: (prev: AudiobookProject) => AudiobookProject) => {
@@ -344,6 +346,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     handleGenerateAll,
     handleGenerateSingleSegment,
     handleGenerateRange,
+    handleRegenerateFlagged,
     togglePause,
     cancelGeneration,
   } = useAudiobookQueue({
@@ -553,6 +556,8 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
       <AudiobookToolbar
         project={project}
         stats={stats}
+        qaStats={qaStats}
+        onRegenerateFlagged={handleRegenerateFlagged}
         ttsProviderLabel={ttsProviderLabel}
         ttsVoiceLabel={ttsVoiceLabel}
         ttsLicenseInfo={ttsLicenseInfo}

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -84,6 +84,15 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   const [expandedSpokenIds, setExpandedSpokenIds] = useState<Record<string, boolean>>({});
   const [visibleLimit, setVisibleLimit] = useState(80);
   const cursorMapRef = useRef<Record<string, number>>({});
+  const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  useEffect(() => {
+    if (!playingSegmentId) return;
+    const node = cardRefs.current.get(playingSegmentId);
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [playingSegmentId, chapter?.id]);
 
   if (!chapter) {
     return (
@@ -96,7 +105,12 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   }
 
   const visibleSegments = filterAudiobookSegments(chapter.segments, filter, query);
-  const renderedSegments = visibleSegments.slice(0, visibleLimit);
+  const playingVisibleIdx = playingSegmentId
+    ? visibleSegments.findIndex((s) => s.id === playingSegmentId)
+    : -1;
+  const effectiveLimit =
+    playingVisibleIdx >= visibleLimit ? playingVisibleIdx + 20 : visibleLimit;
+  const renderedSegments = visibleSegments.slice(0, effectiveLimit);
   const hasMoreSegments = visibleSegments.length > renderedSegments.length;
   const readyCountInChapter = chapter.segments.filter(isSegmentReady).length;
 
@@ -105,6 +119,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
     { id: 'missing', label: t('audiobooks.filterMissing', { defaultValue: 'Missing' }) },
     { id: 'completed', label: t('audiobooks.filterCompleted', { defaultValue: 'Ready' }) },
     { id: 'warning', label: t('audiobooks.filterWarnings', { defaultValue: 'Warnings' }) },
+    { id: 'flagged', label: t('audiobooks.filterFlagged', { defaultValue: 'Flagged QA' }) },
     { id: 'failed', label: t('audiobooks.filterFailed', { defaultValue: 'Failed' }) },
   ];
 
@@ -239,17 +254,24 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
             return (
               <article
                 key={seg.id}
+                ref={(el) => {
+                  if (el) cardRefs.current.set(seg.id, el);
+                  else cardRefs.current.delete(seg.id);
+                }}
                 data-testid={`audiobook-segment-${fullIndex}`}
-                className={`rounded-xl border p-3 flex flex-col gap-2 transition-colors bg-[var(--panel)] ${
-                  isBusy
-                    ? 'border-[var(--c-processing)]'
-                    : isFailed
-                      ? 'border-[var(--c-errored)]/70'
-                      : isQualityWarn
-                        ? 'border-[var(--c-new)]/70'
-                        : ready
-                          ? 'border-[var(--border-strong)]'
-                          : 'border-[var(--border)]'
+                data-read-along-active={isPlaying ? 'true' : undefined}
+                className={`rounded-xl border p-3 flex flex-col gap-2 transition-colors ${
+                  isPlaying
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/5 ring-2 ring-[var(--accent)]/50'
+                    : isBusy
+                      ? 'border-[var(--c-processing)] bg-[var(--panel)]'
+                      : isFailed
+                        ? 'border-[var(--c-errored)]/70 bg-[var(--panel)]'
+                        : isQualityWarn
+                          ? 'border-[var(--c-new)]/70 bg-[var(--panel)]'
+                          : ready
+                            ? 'border-[var(--border-strong)] bg-[var(--panel)]'
+                            : 'border-[var(--border)] bg-[var(--panel)]'
                 }`}
               >
                 {/* Card top metadata row */}
