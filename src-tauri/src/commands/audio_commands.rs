@@ -269,6 +269,22 @@ pub(crate) fn load_dubbing_autosave(
 }
 
 #[tauri::command]
+pub(crate) async fn get_audio_waveform_peaks(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    path: String,
+    buckets: Option<usize>,
+) -> Result<crate::audio::peaks::WaveformPeaksResult, String> {
+    let target = PathBuf::from(path.trim());
+    let cache_dir = settings_manager.app_data_dir().join("waveform_peaks");
+    let count = buckets.unwrap_or(96);
+    tokio::task::spawn_blocking(move || {
+        crate::audio::peaks::compute_or_load_waveform_peaks(&target, count, Some(&cache_dir))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn clear_dubbing_autosave(
     settings_manager: tauri::State<'_, Arc<SettingsManager>>,
 ) -> Result<(), String> {

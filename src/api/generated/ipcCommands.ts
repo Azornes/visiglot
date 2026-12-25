@@ -76,11 +76,12 @@ import type {
   TranscribeDeviceInfo,
   TtsSynthesisOptions,
   TurnDetectionResult,
+  WaveformPeaksResult,
   WhisperVerifyRequest,
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 177 as const;
+export const IPC_COMMAND_COUNT = 178 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -243,6 +244,7 @@ export interface IpcCommandMap {
   save_dubbing_autosave: { args: { document: DubbingProjectDocument }; return: void };
   load_dubbing_autosave: { args: Record<string, never>; return: DubbingProjectDocument | null };
   clear_dubbing_autosave: { args: Record<string, never>; return: void };
+  get_audio_waveform_peaks: { args: { path: string; buckets?: number | null }; return: WaveformPeaksResult };
   list_audiobook_projects: { args: Record<string, never>; return: AudiobookProjectSummary[] };
   load_audiobook_project: { args: { projectId: string }; return: AudiobookProject };
   save_audiobook_project: { args: { project: AudiobookProject }; return: AudiobookProjectSummary };
@@ -427,6 +429,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'save_dubbing_autosave',
   'load_dubbing_autosave',
   'clear_dubbing_autosave',
+  'get_audio_waveform_peaks',
   'list_audiobook_projects',
   'load_audiobook_project',
   'save_audiobook_project',

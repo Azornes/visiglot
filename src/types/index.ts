@@ -1625,8 +1625,15 @@ export interface DubbingPackageImport {
   extractedFiles: string[];
 }
 
-export type AudiobookSourceFormat = 'txt' | 'md' | 'epub' | 'docx' | 'pdf' | 'paste';
-export type AudiobookExportFormat = 'm4b' | 'mp3' | 'opus' | 'flac' | 'wav' | 'mp4';
+export type AudiobookSourceFormat = 'txt' | 'md' | 'epub' | 'docx' | 'pdf' | 'pdf-ocr' | 'paste';
+export type AudiobookExportFormat = 'm4b' | 'mp3' | 'opus' | 'flac' | 'wav' | 'mp4' | 'epub';
+
+export interface WaveformPeaksResult {
+  path: string;
+  durationSec: number;
+  sampleRate: number;
+  peaks: number[];
+}
 export type AudiobookSegmentStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface AudiobookMetadata {

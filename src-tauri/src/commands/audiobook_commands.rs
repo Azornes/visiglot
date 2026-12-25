@@ -9,7 +9,10 @@ use crate::audiobooks::{
         AudiobookGenerateSegmentRequest, AudiobookImportOptions, AudiobookProject,
         AudiobookProjectSummary, AudiobookSegment,
     },
-    parser::{import_audiobook_file, parse_pasted_audiobook_text},
+    parser::{
+        build_project_from_ocr_pdf, import_audiobook_file, parse_pasted_audiobook_text,
+        render_pdf_pages_for_ocr,
+    },
     persistence::{
         audiobooks_audio_dir, cleanup_project_cache, delete_library_project, import_cover_file,
         list_library_projects, load_project_from_library, load_project_from_path,
@@ -57,13 +60,77 @@ pub(crate) fn delete_audiobook_project(
 }
 
 #[tauri::command]
-pub(crate) fn import_audiobook_source(
+pub(crate) async fn import_audiobook_source(
     settings_manager: tauri::State<'_, Arc<SettingsManager>>,
     path: String,
     options: Option<AudiobookImportOptions>,
 ) -> Result<AudiobookProject, String> {
     let opts = options.unwrap_or_default();
-    let (mut project, cover_opt) = import_audiobook_file(&PathBuf::from(path.trim()), &opts)?;
+    let trimmed = path.trim().to_string();
+    let source_path = PathBuf::from(&trimmed);
+    let is_pdf = source_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+
+    let import_res = import_audiobook_file(&source_path, &opts);
+    let (mut project, cover_opt) = match import_res {
+        Ok(pair) => pair,
+        Err(pdf_err) if is_pdf && source_path.is_file() => {
+            log::info!(
+                "[Audiobooks][pdf] No text layer found ({pdf_err}); attempting OCR fallback via pdftoppm + configured OCR engine"
+            );
+            let temp_dir = tempfile::tempdir()
+                .map_err(|e| format!("Cannot create temp dir for PDF OCR fallback: {e}"))?;
+            let render_path = source_path.clone();
+            let temp_root = temp_dir.path().to_path_buf();
+            let pages = tokio::task::spawn_blocking(move || {
+                render_pdf_pages_for_ocr(&render_path, &temp_root, 200)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|ocr_setup_err| format!("{pdf_err} ({ocr_setup_err})"))?;
+
+            let app_settings = settings_manager.get();
+            let ocr_lang = opts
+                .language_override
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(app_settings.translation.source_language.as_str())
+                .to_string();
+
+            let mut page_texts = Vec::with_capacity(pages.len());
+            for page_path in pages {
+                let Ok(img_bytes) = tokio::fs::read(&page_path).await else {
+                    continue;
+                };
+                match crate::ocr::OcrEngineManager::run_ocr_for_app(
+                    Some(&app_settings),
+                    &app_settings.ocr,
+                    &img_bytes,
+                    &ocr_lang,
+                )
+                .await
+                {
+                    Ok(text) if !text.trim().is_empty() => page_texts.push(text),
+                    Ok(_) => {}
+                    Err(err) => {
+                        log::warn!(
+                            "[Audiobooks][pdf-ocr] Page {} OCR failed: {err}",
+                            page_path.display()
+                        );
+                    }
+                }
+            }
+
+            let combined = page_texts.join("\n\n");
+            let proj = build_project_from_ocr_pdf(&combined, &source_path, &opts)
+                .map_err(|err| format!("{pdf_err} ({err})"))?;
+            (proj, None)
+        }
+        Err(err) => return Err(err),
+    };
+
     if let Some((bytes, ext)) = cover_opt
         && let Ok(saved_path) = save_cover_bytes(settings_manager.inner(), &project.id, &bytes, &ext)
     {

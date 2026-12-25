@@ -6,6 +6,7 @@ use crate::runtime_utils::background_command;
 
 pub(crate) mod analysis;
 pub(crate) mod parallel_export;
+pub(crate) mod peaks;
 
 #[derive(Clone, Copy)]
 pub(crate) enum PcmFormat {

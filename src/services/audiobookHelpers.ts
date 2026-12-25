@@ -41,7 +41,7 @@ export interface ResolvedAudiobookVoice {
   profileName?: string | null;
 }
 
-export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4'] as const;
+export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4', 'epub'] as const;
 export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'fb2', 'pdf'] as const;
 export const AUDIOBOOK_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 

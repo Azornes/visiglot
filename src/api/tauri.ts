@@ -73,6 +73,7 @@ import type {
   SpeakerSegment,
   TurnDetectionResult,
   AppUpdateInfo,
+  WaveformPeaksResult,
 } from '../types';
 import { registerDynamicTranslatorDetails, registerDynamicOcrDetails } from '../utils/translatorDetails.ts';
 
@@ -1013,6 +1014,10 @@ export const api = {
       normalizePolishText: params.normalizePolishText,
       language: params.language ?? null,
     });
+  },
+
+  async getAudioWaveformPeaks(path: string, buckets = 64): Promise<WaveformPeaksResult> {
+    return await invokeTyped('get_audio_waveform_peaks', { path, buckets });
   },
 
   async onAudiobookGenerationPhase(
