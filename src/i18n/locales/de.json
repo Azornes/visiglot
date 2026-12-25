@@ -1026,6 +1026,11 @@
     "dubbingMuxNo": "Nein",
     "dubbingMuxRolePureDub": "Reine Synchronspur",
     "dubbingMuxRoleIntegrated": "Gemischt mit #{{id}}",
+    "dubbingMuxBackgroundTitle": "Hintergrund-M&E-Spur",
+    "dubbingMuxBackgroundHint": "Ersetzt den Originalton des Videos beim Mischen neuer Stimmen",
+    "dubbingMuxBackgroundPlaceholder": "Optionaler getrennter Musik- + SFX-Stem (WAV/FLAC/MP3)...",
+    "dubbingMuxClearBackgroundTooltip": "Hintergrund-M&E-Spur entfernen",
+    "dubbingMuxRoleBackgroundTrack": "Gemischt mit M&E",
     "dubbingMuxTargetSelected": "Ziel",
     "dubbingMuxTargetSelect": "Integrieren",
     "dubbingMuxIntegrationTitle": "Audio-Integration & Ducking",
@@ -1815,6 +1820,9 @@
     "ttsStylePaceAccentDesc": "Optionale Prosodie-Merkmale für kompatible Sprecher und Gemini TTS",
     "ttsAutoVerifyAsrLabel": "Erzeugte Clips automatisch per ASR prüfen",
     "ttsAutoVerifyAsrDesc": "Jede neu erzeugte Zeile automatisch transkribieren (etwas langsamer)",
+    "ttsVerifySpeakerLabel": "Stimmfarbe automatisch prüfen (WeSpeaker)",
+    "ttsVerifySpeakerDesc": "Vergleicht erzeugte Clips per WeSpeaker-Kosinusähnlichkeit mit der Referenzstimme und wiederholt unterhalb des Schwellenwerts",
+    "ttsVerifySpeakerThresholdTitle": "Minimaler Schwellenwert für Kosinusähnlichkeit (0.20 - 0.95)",
     "ttsDefaultSystemVoice": "Standard-Systemstimme (auto)",
     "ttsLivePreviewDesc": "Beispieltext oben mit der aktiven TTS-Engine und den Parametern abspielen",
     "ttsLivePreviewLabel": "Stimmenvorschau",
@@ -3684,7 +3692,9 @@
       "runBtn": "Lokalen PL-Test starten",
       "colMeasured": "Gemessen",
       "notInstalled": "Nicht installiert",
-      "error": "Fehler"
+      "error": "Fehler",
+      "verifyWhisperLabel": "Mit Whisper prüfen",
+      "exportJsonBtn": "JSON exportieren"
     }
   },
   "common": {
@@ -5148,6 +5158,7 @@
     "dspClipBadge": "CLIP",
     "dspMuffledTooltip": "Sehr geringe Hochfrequenzenergie (>4 kHz) — möglicherweise dumpfe TTS-Ausgabe",
     "dspMuffledBadge": "DUMPFER",
+    "speakerSimilarityTooltip": "WeSpeaker-Klangfarbenähnlichkeit (cos): {{pct}}%",
     "exportCommercialSafeWarning": "Warnung (kommerziell sicher): {{count}} Segment(e) wurden mit einem nicht-kommerziellen Modell erzeugt.",
     "exportPresetsLabel": "Workflow-Preset:",
     "workspaceFull": "Voll",

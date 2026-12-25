@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Loader2, Play, ShieldAlert, ShieldCheck, Volume2 } from 'lucide-react';
+import { Download, Loader2, Play, ShieldAlert, ShieldCheck, Volume2 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import { api } from '../../api/tauri';
+import { downloadTextFile } from '../../shared-ui';
 import { PL_BENCHMARK_SENTENCE } from '../../services/polishTtsBenchmarkData';
 import sharedCatalog from '../../../catalog.json';
 import { classifyModelLicense } from '../../utils/modelCenter';
@@ -23,6 +24,8 @@ interface LocalRunResult {
   rtf?: number;
   snrDb?: number | null;
   lufs?: number | null;
+  asrSimilarity?: number | null;
+  asrError?: string | null;
   message?: string;
 }
 
@@ -39,6 +42,7 @@ const TARGET_PL_TTS_IDS = [
 export const PolishTtsCatalogCard: React.FC = () => {
   const { t } = useTranslation();
   const [running, setRunning] = useState(false);
+  const [verifyWithWhisper, setVerifyWithWhisper] = useState(false);
   const [results, setResults] = useState<Record<string, LocalRunResult>>({});
 
   const entries = useMemo(() => {
@@ -108,6 +112,30 @@ export const PolishTtsCatalogCard: React.FC = () => {
         });
         const wallMs = Math.round(performance.now() - t0);
         const dur = typeof res.audioDuration === 'number' && res.audioDuration > 0 ? res.audioDuration : undefined;
+        let asrSimilarity: number | null = null;
+        let asrError: string | null = null;
+        if (verifyWithWhisper && res.audioFile) {
+          try {
+            const verifyRes = await api.verifyAudioWithWhisper({
+              audioPath: res.audioFile,
+              expectedText: PL_BENCHMARK_SENTENCE,
+              neighborTexts: [],
+              asrBackend: 'whisper',
+              modelPath: 'small',
+              language: 'pl',
+              useGpu: true,
+              gpuDevice: null,
+              transcriptionMode: 'verbatim',
+              whisperComputeType: 'auto',
+              whisperVadFilter: true,
+              whisperInitialPrompt: null,
+              autoReleaseModels: true,
+            });
+            asrSimilarity = verifyRes.similarity;
+          } catch (asrErr) {
+            asrError = String(asrErr).slice(0, 120);
+          }
+        }
         setResults((prev) => ({
           ...prev,
           [row.id]: {
@@ -117,6 +145,8 @@ export const PolishTtsCatalogCard: React.FC = () => {
             rtf: dur ? Number(((wallMs / 1000) / dur).toFixed(2)) : undefined,
             snrDb: res.audioSnrDb ?? null,
             lufs: res.audioLufs ?? null,
+            asrSimilarity,
+            asrError,
           },
         }));
       } catch (err) {
@@ -133,6 +163,41 @@ export const PolishTtsCatalogCard: React.FC = () => {
       }
     }
     setRunning(false);
+  };
+
+  const hasMeasuredResults = Object.keys(results).length > 0;
+
+  const handleExportJson = () => {
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      language: 'pl',
+      verifyWithWhisper,
+      models: entries.map((row) => {
+        const r = results[row.id];
+        return {
+          id: row.id,
+          label: row.label,
+          backend: row.backend,
+          license: row.license,
+          estimatedVramGb: row.vramGb,
+          estimatedDiskGb: row.sizeGb,
+          status: r?.status ?? 'not_run',
+          wallMs: r?.wallMs ?? null,
+          durationSec: r?.durationSec ?? null,
+          rtf: r?.rtf ?? null,
+          snrDb: r?.snrDb ?? null,
+          lufs: r?.lufs ?? null,
+          asrSimilarity: r?.asrSimilarity ?? null,
+          asrError: r?.asrError ?? null,
+          message: r?.message ?? null,
+        };
+      }),
+    };
+    downloadTextFile(
+      JSON.stringify(payload, null, 2),
+      `visiglot-polish-tts-benchmark-${new Date().toISOString().slice(0, 10)}.json`,
+      'application/json'
+    );
   };
 
   if (entries.length === 0) return null;
@@ -157,6 +222,33 @@ export const PolishTtsCatalogCard: React.FC = () => {
               defaultValue: 'Verified license, VRAM and disk estimates from catalog.json (no synthetic Elo scores)',
             })}
           </span>
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--fg-dim)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              data-testid="polish-tts-verify-whisper-toggle"
+              checked={verifyWithWhisper}
+              disabled={running}
+              onChange={(e) => setVerifyWithWhisper(e.target.checked)}
+              className="accent-[var(--accent)]"
+            />
+            <span>
+              {t('benchmarks.polishTts.verifyWhisperLabel', {
+                defaultValue: 'Verify with Whisper',
+              })}
+            </span>
+          </label>
+          <button
+            type="button"
+            data-testid="polish-tts-export-json-btn"
+            disabled={!hasMeasuredResults}
+            onClick={handleExportJson}
+            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+          >
+            <Download size={12} />
+            <span>
+              {t('benchmarks.polishTts.exportJsonBtn', { defaultValue: 'Export JSON' })}
+            </span>
+          </button>
           <button
             type="button"
             data-testid="polish-tts-run-benchmark-btn"
@@ -220,6 +312,9 @@ export const PolishTtsCatalogCard: React.FC = () => {
                       <span className="text-[var(--c-working)] tabular-nums">
                         {r.wallMs}ms{r.rtf !== undefined ? ` · RTF ${r.rtf}` : ''}
                         {typeof r.snrDb === 'number' ? ` · SNR ${Math.round(r.snrDb)}dB` : ''}
+                        {typeof r.asrSimilarity === 'number'
+                          ? ` · ASR ${Math.round(r.asrSimilarity * 100)}% (WER ${Math.round((1 - r.asrSimilarity) * 100)}%)`
+                          : ''}
                       </span>
                     ) : r.status === 'unavailable' ? (
                       <span className="text-[var(--fg-dim)]" title={r.message}>

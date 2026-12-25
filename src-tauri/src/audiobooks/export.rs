@@ -751,6 +751,7 @@ mod tests {
             audio_clipping_ratio: None,
             audio_hf_rolloff_ratio: None,
             asr_verification_score: None,
+            speaker_similarity: None,
             asr_transcribed_text: None,
             status: "completed".to_string(),
             error: None,

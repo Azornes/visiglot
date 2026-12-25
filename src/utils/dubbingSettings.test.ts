@@ -137,6 +137,14 @@ test('buildDubbingGenerationManifest omits secrets and shouldAutoRepairDubbingEn
   assert.equal(manifest.speakerSettings.style, 'dramatic narrator');
   assert.equal(shouldAutoRepairDubbingEntry(entry), true);
   assert.equal(shouldAutoRepairDubbingEntry({ ...entry, audio_quality: 'good', verification_score: 0.92 }), false);
+  assert.equal(
+    shouldAutoRepairDubbingEntry({ ...entry, audio_quality: 'good', verification_score: 0.92, speaker_similarity: 0.42 }, 0.55),
+    true
+  );
+  assert.equal(
+    shouldAutoRepairDubbingEntry({ ...entry, audio_quality: 'good', verification_score: 0.92, speaker_similarity: 0.72 }, 0.55),
+    false
+  );
 });
 
 test('insertSubtitleRow inserts above and below with clean 1-based reindexing', () => {

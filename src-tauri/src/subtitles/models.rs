@@ -112,6 +112,8 @@ pub struct SubtitleEntry {
     #[serde(default)]
     pub verification_score: Option<f32>,
     #[serde(default)]
+    pub speaker_similarity: Option<f32>,
+    #[serde(default)]
     pub transcribed_text: Option<String>,
     #[serde(default)]
     pub alignment: Option<Vec<SubtitleAlignment>>,
@@ -196,6 +198,7 @@ impl SubtitleEntry {
             dub_status: None,
             dub_error: None,
             verification_score: None,
+            speaker_similarity: None,
             transcribed_text: None,
             alignment: None,
             generation_fingerprint: None,
@@ -470,6 +473,8 @@ pub struct ExportDubbedVideoRequest {
     #[serde(default)]
     pub dub_audio_path: Option<String>,
     #[serde(default)]
+    pub background_audio_path: Option<String>,
+    #[serde(default)]
     pub target_original_audio_stream_index: Option<usize>,
     #[serde(default)]
     pub duck_attenuation_percent: Option<f32>,
@@ -511,6 +516,7 @@ impl Default for ExportDubbedVideoRequest {
             audio_mix_mode: default_audio_mix_mode(),
             original_audio_volume: default_original_audio_volume(),
             dub_audio_path: None,
+            background_audio_path: None,
             target_original_audio_stream_index: None,
             duck_attenuation_percent: None,
             kept_stream_indices: None,

@@ -62,6 +62,8 @@ export const DEFAULT_TTS_SETTINGS: Readonly<TtsSettings> = {
   pace: '',
   accent: '',
   verify_with_whisper: false,
+  verify_speaker_similarity: false,
+  speaker_similarity_threshold: 0.55,
   seed: null,
   temperature: 0.8,
   top_p: 0.8,

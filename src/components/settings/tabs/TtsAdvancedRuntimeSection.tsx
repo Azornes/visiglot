@@ -264,6 +264,42 @@ export const TtsAdvancedRuntimeSection: React.FC<TtsAdvancedRuntimeSectionProps>
       />
 
       <SettingRow
+        label={t('settings.ttsVerifySpeakerLabel', {
+          defaultValue: 'Auto-verify speaker timbre (WeSpeaker)',
+        })}
+        description={t('settings.ttsVerifySpeakerDesc', {
+          defaultValue:
+            'Compare generated clips against the reference voice with WeSpeaker cosine similarity and retry if below threshold',
+        })}
+        control={
+          <div className="flex items-center gap-2.5">
+            <input
+              type="number"
+              data-testid="tts-speaker-similarity-threshold-input"
+              min={0.2}
+              max={0.95}
+              step={0.05}
+              disabled={!(tts.verify_speaker_similarity ?? false)}
+              value={tts.speaker_similarity_threshold ?? 0.55}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                const clamped = Number.isFinite(raw) ? Math.max(0.2, Math.min(0.95, raw)) : 0.55;
+                updateField('speaker_similarity_threshold', Number(clamped.toFixed(2)));
+              }}
+              className="form-input text-xs w-20 text-center font-mono disabled:opacity-45"
+              title={t('settings.ttsVerifySpeakerThresholdTitle', {
+                defaultValue: 'Minimum cosine similarity threshold (0.20 - 0.95)',
+              })}
+            />
+            <Switch
+              checked={tts.verify_speaker_similarity ?? false}
+              onChange={(val) => updateField('verify_speaker_similarity', val)}
+            />
+          </div>
+        }
+      />
+
+      <SettingRow
         label={t('settings.ttsRemoteConcurrencyLabel')}
         description={t('settings.ttsRemoteConcurrencyDesc')}
         control={

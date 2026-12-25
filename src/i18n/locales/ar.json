@@ -1026,6 +1026,11 @@
     "dubbingMuxNo": "لا",
     "dubbingMuxRolePureDub": "دبلجة مستقلة",
     "dubbingMuxRoleIntegrated": "ممزوج مع #{{id}}",
+    "dubbingMuxBackgroundTitle": "مسار الخلفية M&E",
+    "dubbingMuxBackgroundHint": "يستبدل صوت الفيديو الأصلي عند مزج الأصوات الجديدة",
+    "dubbingMuxBackgroundPlaceholder": "ملف موسيقى ومؤثرات مفصول اختياري (WAV/FLAC/MP3)...",
+    "dubbingMuxClearBackgroundTooltip": "مسح مسار الخلفية M&E",
+    "dubbingMuxRoleBackgroundTrack": "ممزوج مع M&E",
     "dubbingMuxTargetSelected": "مختار",
     "dubbingMuxTargetSelect": "دمج",
     "dubbingMuxIntegrationTitle": "دمج الصوت وخفض الخلفية",
@@ -1815,6 +1820,9 @@
     "ttsStylePaceAccentDesc": "سمات نبرة اختيارية تُمرر إلى المتحدثين المدعومين و Gemini TTS",
     "ttsAutoVerifyAsrLabel": "التحقق التلقائي من المقاطع عبر ASR",
     "ttsAutoVerifyAsrDesc": "نسخ كل سطر مولد تلقائياً لقياس دقة المطابقة (أبطأ قليلاً)",
+    "ttsVerifySpeakerLabel": "التحقق التلقائي من نبرة المتحدث (WeSpeaker)",
+    "ttsVerifySpeakerDesc": "يقارن المقاطع المولدة بالصوت المرجعي عبر تشابه جيب التمام من WeSpeaker ويعيد المحاولة دون الحد الأدنى",
+    "ttsVerifySpeakerThresholdTitle": "الحد الأدنى لتشابه جيب التمام (0.20 - 0.95)",
     "ttsDefaultSystemVoice": "صوت النظام الافتراضي (تلقائي)",
     "ttsLivePreviewDesc": "تشغيل النص التجريبي أعلاه باستخدام محرك TTS النشط وإعداداته",
     "ttsLivePreviewLabel": "معاينة الصوت",
@@ -3684,7 +3692,9 @@
       "runBtn": "تشغيل اختبار PL",
       "colMeasured": "القياس",
       "notInstalled": "غير مثبّت",
-      "error": "خطأ"
+      "error": "خطأ",
+      "verifyWhisperLabel": "تحقق عبر Whisper",
+      "exportJsonBtn": "تصدير JSON"
     }
   },
   "common": {
@@ -5148,6 +5158,7 @@
     "dspClipBadge": "قصّ",
     "dspMuffledTooltip": "طاقة منخفضة جداً للترددات العالية (>4 kHz) — قد يكون الصوت مكتوماً",
     "dspMuffledBadge": "مكتوم",
+    "speakerSimilarityTooltip": "تشابه نبرة المتحدث WeSpeaker: {{pct}}%",
     "exportCommercialSafeWarning": "تحذير الوضع الآمن تجارياً: تم توليد {{count}} مقطعاً بنموذج غير تجاري.",
     "exportPresetsLabel": "قالب العمل:",
     "workspaceFull": "كامل",

@@ -643,6 +643,10 @@ fn default_audiocpp_backend() -> String {
     "cuda".to_string()
 }
 
+fn default_speaker_similarity_threshold() -> f32 {
+    0.55
+}
+
 fn default_tts_temperature() -> f32 {
     0.8
 }
@@ -895,6 +899,10 @@ pub struct TtsSettings {
     pub accent: String,
     #[serde(default = "default_false")]
     pub verify_with_whisper: bool,
+    #[serde(default = "default_false")]
+    pub verify_speaker_similarity: bool,
+    #[serde(default = "default_speaker_similarity_threshold")]
+    pub speaker_similarity_threshold: f32,
     #[serde(default)]
     pub seed: Option<u64>,
     #[serde(default = "default_tts_temperature")]
@@ -1010,6 +1018,8 @@ impl Default for TtsSettings {
             pace: String::new(),
             accent: String::new(),
             verify_with_whisper: false,
+            verify_speaker_similarity: false,
+            speaker_similarity_threshold: default_speaker_similarity_threshold(),
             seed: None,
             temperature: default_tts_temperature(),
             top_p: default_tts_top_p(),

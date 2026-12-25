@@ -202,10 +202,12 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
             defaultValue: 'Prevent runtime model downloads (mirrors HF_HUB_OFFLINE=1) for air-gapped or zero-telemetry use',
           })}
           control={
-            <Switch
-              checked={Boolean(uiSettings?.offline_mode)}
-              onChange={(checked) => onUpdateUiSetting?.('offline_mode', checked)}
-            />
+            <span data-testid="settings-offline-mode-toggle">
+              <Switch
+                checked={Boolean(uiSettings?.offline_mode)}
+                onChange={(checked) => onUpdateUiSetting?.('offline_mode', checked)}
+              />
+            </span>
           }
         />
 
@@ -224,6 +226,7 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
           control={
             <button
               type="button"
+              data-testid="settings-live-mcp-toggle-btn"
               disabled={mcpBusy}
               onClick={() => void handleToggleMcpBridge()}
               className="btn-secondary inline-flex items-center gap-1.5 text-xs !py-1.5 !px-3 disabled:opacity-50"

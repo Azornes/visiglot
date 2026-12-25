@@ -1938,6 +1938,7 @@ pub(crate) fn build_video_mux_filter_with_options(
     )
 }
 
+#[cfg(test)]
 pub(crate) fn build_video_mux_filter_with_surround(
     dub_filter: &str,
     has_original_audio: bool,
@@ -1947,14 +1948,42 @@ pub(crate) fn build_video_mux_filter_with_surround(
     duck_attenuation_percent: Option<f32>,
     surround_spec: Option<&SurroundLayoutSpec>,
 ) -> String {
+    build_video_mux_filter_with_background(
+        dub_filter,
+        has_original_audio,
+        audio_mix_mode,
+        original_audio_volume,
+        target_original_stream_index,
+        duck_attenuation_percent,
+        surround_spec,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_video_mux_filter_with_background(
+    dub_filter: &str,
+    has_original_audio: bool,
+    audio_mix_mode: &str,
+    original_audio_volume: f32,
+    target_original_stream_index: Option<usize>,
+    duck_attenuation_percent: Option<f32>,
+    surround_spec: Option<&SurroundLayoutSpec>,
+    use_external_background: bool,
+) -> String {
     let dub_prefixed = dub_filter.replacen("[out]", "[dub]", 1);
     let vol = original_audio_volume.clamp(0.0, 2.0);
-    if !has_original_audio || audio_mix_mode == "replace" {
+    let effective_has_base = use_external_background || has_original_audio;
+    if !effective_has_base || audio_mix_mode == "replace" {
         return format!("{dub_prefixed};[dub]anull[out]");
     }
-    let orig_ref = match target_original_stream_index {
-        Some(idx) => format!("[0:{idx}]"),
-        None => "[0:a:0]".to_string(),
+    let orig_ref = if use_external_background {
+        "[2:a:0]".to_string()
+    } else {
+        match target_original_stream_index {
+            Some(idx) => format!("[0:{idx}]"),
+            None => "[0:a:0]".to_string(),
+        }
     };
     let effective_mix = if audio_mix_mode == "mix" {
         true
@@ -2223,6 +2252,21 @@ fn export_video_blocking(
         ));
     }
 
+    let background_audio = request
+        .background_audio_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    if let Some(ref bg_path) = background_audio
+        && !bg_path.is_file()
+    {
+        return Err(format!(
+            "Background M&E audio file does not exist: {}",
+            bg_path.display()
+        ));
+    }
+
     emit_dub_export_progress(app, "preparing", 0, 1, 2);
 
     let probed_video = if request.kept_stream_indices.is_some()
@@ -2234,7 +2278,11 @@ fn export_video_blocking(
         None
     };
 
-    let surround_spec = resolve_target_surround_spec(&request, probed_video.as_ref());
+    let surround_spec = if background_audio.is_some() {
+        None
+    } else {
+        resolve_target_surround_spec(&request, probed_video.as_ref())
+    };
 
     let has_original_audio = if let Some(target_idx) = request.target_original_audio_stream_index {
         if let Some(ref probe) = probed_video {
@@ -2248,6 +2296,7 @@ fn export_video_blocking(
     } else {
         video_has_audio_stream(video_path)
     };
+    let use_external_background = background_audio.is_some() && request.audio_mix_mode != "replace";
 
     if let Some(dub_audio_path) = external_dub_audio {
         let video_dur = audio::probe_duration(video_path).ok().filter(|d| *d > 0.05);
@@ -2263,6 +2312,7 @@ fn export_video_blocking(
         };
 
         let use_pure_stream_copy = target_lufs.is_none()
+            && !use_external_background
             && (!has_original_audio || request.audio_mix_mode == "replace")
             && can_stream_copy_dub_audio(&dub_audio_path, Path::new(&request.output_path));
 
@@ -2308,7 +2358,7 @@ fn export_video_blocking(
         } else {
             "[1:a:0]asetpts=PTS-STARTPTS,apad[out]".to_string()
         };
-        let full_filter = build_video_mux_filter_with_surround(
+        let full_filter = build_video_mux_filter_with_background(
             &base_dub_filter,
             has_original_audio,
             &request.audio_mix_mode,
@@ -2316,6 +2366,7 @@ fn export_video_blocking(
             request.target_original_audio_stream_index,
             request.duck_attenuation_percent,
             surround_spec.as_ref(),
+            use_external_background,
         );
         let (_filter_temp, filter_path) =
             write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
@@ -2331,9 +2382,11 @@ fn export_video_blocking(
             .arg("-i")
             .arg(video_path)
             .arg("-i")
-            .arg(&dub_audio_path)
-            .arg("-filter_complex_script")
-            .arg(&filter_path);
+            .arg(&dub_audio_path);
+        if use_external_background && let Some(ref bg_path) = background_audio {
+            command.arg("-i").arg(bg_path);
+        }
+        command.arg("-filter_complex_script").arg(&filter_path);
 
         append_video_mux_stream_args_with_options(
             &mut command,
@@ -2373,7 +2426,7 @@ fn export_video_blocking(
     )?;
 
     let base_dub_filter = "[1:a:0]asetpts=PTS-STARTPTS[out]".to_string();
-    let full_filter = build_video_mux_filter_with_surround(
+    let full_filter = build_video_mux_filter_with_background(
         &base_dub_filter,
         has_original_audio,
         &request.audio_mix_mode,
@@ -2381,6 +2434,7 @@ fn export_video_blocking(
         request.target_original_audio_stream_index,
         request.duck_attenuation_percent,
         surround_spec.as_ref(),
+        use_external_background,
     );
 
     let (_filter_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
@@ -2402,9 +2456,11 @@ fn export_video_blocking(
         .arg("-ac")
         .arg("1")
         .arg("-i")
-        .arg("pipe:0")
-        .arg("-filter_complex_script")
-        .arg(&filter_path);
+        .arg("pipe:0");
+    if use_external_background && let Some(ref bg_path) = background_audio {
+        command.arg("-i").arg(bg_path);
+    }
+    command.arg("-filter_complex_script").arg(&filter_path);
 
     append_video_mux_stream_args(&mut command, &request, probed_video.as_ref())?;
     command.arg("-shortest").arg(&request.output_path);
@@ -2907,6 +2963,33 @@ mod tests {
         assert!(surround_duck.contains("pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0[dub_sc]"));
         assert!(surround_duck.contains("pan=5.1(side)|FC=c0[dub_mix]"));
         assert!(surround_duck.contains("alimiter=limit=0.89:attack=5:release=50:level=disabled"));
+
+        let bg_duck = build_video_mux_filter_with_background(
+            base,
+            false,
+            "duck",
+            0.85,
+            Some(1),
+            Some(60.0),
+            None,
+            true,
+        );
+        assert!(bg_duck.contains("[2:a:0]volume=0.850"));
+        assert!(!bg_duck.contains("[0:1]"));
+        assert!(bg_duck.contains("sidechaincompress="));
+
+        let bg_replace = build_video_mux_filter_with_background(
+            base,
+            false,
+            "replace",
+            0.85,
+            None,
+            None,
+            None,
+            true,
+        );
+        assert!(!bg_replace.contains("[2:a:0]"));
+        assert!(bg_replace.ends_with(";[dub]anull[out]"));
     }
 
     #[test]

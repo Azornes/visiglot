@@ -1026,6 +1026,11 @@
     "dubbingMuxNo": "No",
     "dubbingMuxRolePureDub": "Standalone dub",
     "dubbingMuxRoleIntegrated": "Mixed w/ #{{id}}",
+    "dubbingMuxBackgroundTitle": "Background M&E track",
+    "dubbingMuxBackgroundHint": "Replaces original video audio when mixing new voices",
+    "dubbingMuxBackgroundPlaceholder": "Optional separated music + SFX stem (WAV/FLAC/MP3)...",
+    "dubbingMuxClearBackgroundTooltip": "Clear background M&E track",
+    "dubbingMuxRoleBackgroundTrack": "Mixed w/ M&E",
     "dubbingMuxTargetSelected": "Target",
     "dubbingMuxTargetSelect": "Integrate",
     "dubbingMuxIntegrationTitle": "Audio Integration & Ducking",
@@ -1815,6 +1820,9 @@
     "ttsStylePaceAccentDesc": "Optional prosody traits forwarded to compatible speakers and Gemini TTS prompts",
     "ttsAutoVerifyAsrLabel": "Auto-verify generated clips with ASR",
     "ttsAutoVerifyAsrDesc": "Automatically transcribe each newly dubbed line to score word fidelity (slower batch)",
+    "ttsVerifySpeakerLabel": "Auto-verify speaker timbre (WeSpeaker)",
+    "ttsVerifySpeakerDesc": "Compare generated clips against the reference voice with WeSpeaker cosine similarity and retry if below threshold",
+    "ttsVerifySpeakerThresholdTitle": "Minimum cosine similarity threshold (0.20 - 0.95)",
     "ttsDefaultSystemVoice": "Default system voice (auto)",
     "ttsLivePreviewDesc": "Play the sample text above using the active TTS engine and parameters",
     "ttsLivePreviewLabel": "Voice Preview",
@@ -3684,7 +3692,9 @@
       "runBtn": "Run local PL test",
       "colMeasured": "Measured",
       "notInstalled": "Not installed",
-      "error": "Error"
+      "error": "Error",
+      "verifyWhisperLabel": "Verify with Whisper",
+      "exportJsonBtn": "Export JSON"
     }
   },
   "common": {
@@ -5148,6 +5158,7 @@
     "dspClipBadge": "CLIP",
     "dspMuffledTooltip": "Very low high-frequency energy (>4 kHz) — possible muffled TTS output",
     "dspMuffledBadge": "MUFFLED",
+    "speakerSimilarityTooltip": "WeSpeaker timbre cosine similarity: {{pct}}%",
     "exportCommercialSafeWarning": "Commercial-Safe Mode warning: {{count}} included segment(s) were generated with a non-commercial model.",
     "exportPresetsLabel": "Workflow preset:",
     "workspaceFull": "Full",

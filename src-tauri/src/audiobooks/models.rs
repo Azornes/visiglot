@@ -123,6 +123,8 @@ pub struct AudiobookSegment {
     #[serde(default)]
     pub asr_verification_score: Option<f32>,
     #[serde(default)]
+    pub speaker_similarity: Option<f32>,
+    #[serde(default)]
     pub asr_transcribed_text: Option<String>,
     #[serde(default = "default_pending_status")]
     pub status: String,

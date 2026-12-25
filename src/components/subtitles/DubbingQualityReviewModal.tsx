@@ -235,6 +235,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
               <span>#{activeItem.index} · {activeItem.speaker}</span>
               <span className="flex items-center gap-2">
                 {activeEntry?.audio_snr_db != null && <span>SNR {Math.round(activeEntry.audio_snr_db)} dB</span>}
+                {activeEntry?.speaker_similarity != null && <span>ID {Math.round(activeEntry.speaker_similarity * 100)}%</span>}
                 {activeEntry?.audio_crest_db != null && <span>Crest {activeEntry.audio_crest_db.toFixed(1)} dB</span>}
                 {activeEntry?.audio_clipping_ratio != null && activeEntry.audio_clipping_ratio >= 0.005 && (
                   <span className="text-[var(--c-errored)]">Clip {(activeEntry.audio_clipping_ratio * 100).toFixed(1)}%</span>
@@ -281,6 +282,7 @@ export const DubbingQualityReviewModal: React.FC<DubbingQualityReviewModalProps>
                 <div className="flex items-center gap-2 shrink-0 text-[10.5px] font-mono text-[var(--fg-dim)]">
                   {item.lufs !== null && <span>{item.lufs} LUFS</span>}
                   {item.snrDb !== null && <span>SNR {item.snrDb} dB</span>}
+                  {item.speakerSimilarityPct != null && <span>ID {item.speakerSimilarityPct}%</span>}
                   {item.similarityPct !== null && <span>{item.similarityPct}% ASR</span>}
                 </div>
               </div>

@@ -317,6 +317,11 @@ test('computeAudiobookQaSummary aggregates average ASR, low scores, and flagged 
     ['seg-2', 'seg-3']
   );
   assert.equal(filterAudiobookSegments(proj.chapters[0].segments, 'flagged', '').length, 2);
+
+  proj.chapters[0].segments[0].speakerSimilarity = 0.41;
+  assert.equal(filterAudiobookSegments(proj.chapters[0].segments, 'flagged', '').length, 3);
+  proj.chapters[0].segments[0].speakerSimilarity = 0.78;
+  assert.equal(filterAudiobookSegments(proj.chapters[0].segments, 'flagged', '').length, 2);
 });
 
 test('replaceTextAcrossChapters and applyCharacterRosterAcrossChapters update whole book', () => {

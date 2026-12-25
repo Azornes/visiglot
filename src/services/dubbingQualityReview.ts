@@ -25,6 +25,7 @@ export interface DubbingQualityReviewItem {
   hasAudio: boolean;
   repairable: boolean;
   similarityPct: number | null;
+  speakerSimilarityPct?: number | null;
   lufs: number | null;
   snrDb: number | null;
 }
@@ -95,6 +96,10 @@ export function collectDubbingQualityReviewItems(
     const diag = assessDubbingEntryDiagnostics(entry, { qaIssues: rowQa });
     const hasAudio = diag.hasAudio;
     const simPct = diag.similarityPct;
+    const speakerSimilarityPct =
+      typeof entry.speaker_similarity === 'number' && Number.isFinite(entry.speaker_similarity)
+        ? Math.round(entry.speaker_similarity * 100)
+        : null;
     const lufs = typeof entry.audio_lufs === 'number' ? Number(entry.audio_lufs.toFixed(1)) : null;
     const snrDb = typeof entry.audio_snr_db === 'number' ? Math.round(entry.audio_snr_db) : null;
 
@@ -109,6 +114,7 @@ export function collectDubbingQualityReviewItems(
         hasAudio,
         repairable: true,
         similarityPct: simPct,
+        speakerSimilarityPct,
         lufs,
         snrDb,
       });
@@ -194,6 +200,24 @@ export function collectDubbingQualityReviewItems(
         hasAudio: true,
         repairable: true,
         similarityPct: simPct,
+        speakerSimilarityPct,
+        lufs,
+        snrDb,
+      });
+    }
+
+    if (speakerSimilarityPct !== null && speakerSimilarityPct < 55) {
+      items.push({
+        index: entry.index,
+        speaker,
+        voice,
+        severity: 'warning',
+        category: 'verification',
+        summary: `Speaker timbre similarity low (${speakerSimilarityPct}%)`,
+        hasAudio: true,
+        repairable: true,
+        similarityPct: simPct,
+        speakerSimilarityPct,
         lufs,
         snrDb,
       });

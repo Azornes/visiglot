@@ -641,6 +641,8 @@ export interface TtsSettings {
   pace?: string;
   accent?: string;
   verify_with_whisper?: boolean;
+  verify_speaker_similarity?: boolean;
+  speaker_similarity_threshold?: number;
   seed?: number | null;
   temperature?: number;
   top_p?: number;
@@ -929,6 +931,7 @@ export interface SubtitleEntry {
   dub_status?: string | null;
   dub_error?: string | null;
   verification_score?: number | null;
+  speaker_similarity?: number | null;
   transcribed_text?: string | null;
   alignment?: SubtitleAlignment[] | null;
   generation_fingerprint?: string | null;
@@ -1566,6 +1569,7 @@ export interface ExportDubbedVideoRequest {
   audioMixMode?: 'duck' | 'mix' | 'replace' | string;
   originalAudioVolume?: number;
   dubAudioPath?: string | null;
+  backgroundAudioPath?: string | null;
   targetOriginalAudioStreamIndex?: number | null;
   duckAttenuationPercent?: number | null;
   keptStreamIndices?: number[] | null;
@@ -1728,6 +1732,7 @@ export interface AudiobookSegment {
   audioClippingRatio?: number | null;
   audioHfRolloffRatio?: number | null;
   asrVerificationScore?: number | null;
+  speakerSimilarity?: number | null;
   asrTranscribedText?: string | null;
   status: AudiobookSegmentStatus | string;
   error?: string | null;
