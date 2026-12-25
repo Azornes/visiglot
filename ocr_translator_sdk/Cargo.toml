@@ -3,6 +3,7 @@ name = "ocr_translator_sdk"
 version = "0.1.0"
 edition = "2024"
 authors = ["Azornes"]
+license = "MIT"
 description = "Universal Native Plugin SDK for Visiglot using abi_stable"
 
 [dependencies]
