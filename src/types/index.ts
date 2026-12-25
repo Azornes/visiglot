@@ -1736,7 +1736,10 @@ export interface AudiobookExportPrefs {
   musicDuckPct: number;
   sfxCues: AudiobookSfxCue[];
   includeAiDisclosure?: boolean;
+  masteringPreset?: AudiobookMasteringPreset;
 }
+
+export type AudiobookMasteringPreset = 'none' | 'voice-clean' | 'voice-warm' | 'broadcast';
 
 export interface AudiobookGenerateAssetRequest {
   projectId: string;
@@ -1866,6 +1869,7 @@ export interface AudiobookExportRequest {
   musicDuckPct?: number;
   sfxCues?: AudiobookSfxCue[];
   includeAiDisclosure?: boolean;
+  masteringPreset?: AudiobookMasteringPreset;
 }
 
 export interface AudiobookExportProgressEvent {

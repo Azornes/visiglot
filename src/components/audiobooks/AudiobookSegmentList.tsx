@@ -46,6 +46,13 @@ export interface AudiobookSegmentListProps {
   onGenerateRange?: (spec: string) => void;
   onReanalyzeSegment: (segmentId: string) => void;
   onPlaySegment: (segmentId: string, audioPath: string) => void;
+  onPlayBoundary?: (
+    firstSegmentId: string,
+    firstAudioPath: string,
+    pauseAfterMs: number,
+    secondSegmentId: string,
+    secondAudioPath: string
+  ) => void;
   onPlayChapter?: () => void;
   onStopPlayback: () => void;
   onSelectTake: (segmentId: string, takeAudioFile: string) => void;
@@ -71,6 +78,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   onGenerateRange,
   onReanalyzeSegment,
   onPlaySegment,
+  onPlayBoundary,
   onPlayChapter,
   onStopPlayback,
   onSelectTake,
@@ -373,6 +381,37 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         </span>
                       </button>
                     )}
+
+                    {onPlayBoundary &&
+                      ready &&
+                      seg.audioFile &&
+                      fullIndex >= 0 &&
+                      fullIndex + 1 < chapter.segments.length &&
+                      isSegmentReady(chapter.segments[fullIndex + 1]) &&
+                      chapter.segments[fullIndex + 1].audioFile && (
+                        <button
+                          type="button"
+                          data-testid={`audiobook-boundary-btn-${fullIndex}`}
+                          onClick={() => {
+                            const nextSeg = chapter.segments[fullIndex + 1];
+                            onPlayBoundary(
+                              seg.id,
+                              seg.audioFile!,
+                              seg.pauseAfterMs,
+                              nextSeg.id,
+                              nextSeg.audioFile!
+                            );
+                          }}
+                          title={t('audiobooks.boundaryPreviewHint', {
+                            ms: seg.pauseAfterMs,
+                            defaultValue: 'Preview join: last 2s + {{ms}}ms pause + next 2s',
+                          })}
+                          className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--accent)] text-[10px] font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <Play size={9} />
+                          <span>{t('audiobooks.boundaryPreviewBtn', { defaultValue: 'Join' })}</span>
+                        </button>
+                      )}
 
                     <button
                       type="button"

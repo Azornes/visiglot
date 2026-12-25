@@ -684,6 +684,9 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             onGenerateRange={handleGenerateRange}
             onReanalyzeSegment={(segmentId) => void handleReanalyzeSegment(segmentId)}
             onPlaySegment={(segmentId, audioPath) => void playback.playSegment(segmentId, audioPath)}
+            onPlayBoundary={(aId, aPath, pauseMs, bId, bPath) =>
+              void playback.playBoundary(aId, aPath, pauseMs, bId, bPath)
+            }
             onPlayChapter={() => {
               if (activeChapter) playback.playFromChapter(activeChapter.id);
             }}

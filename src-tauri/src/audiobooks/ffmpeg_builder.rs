@@ -35,6 +35,16 @@ pub(crate) struct FinalEncodeArgs<'a> {
     pub sfx_cues: &'a [ResolvedSfxCue],
     pub ass_path: Option<&'a Path>,
     pub total_duration_sec: f32,
+    pub mastering_preset: Option<&'a str>,
+}
+
+pub(crate) fn resolve_mastering_filter_chain(preset: Option<&str>) -> Option<&'static str> {
+    match preset.unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "voice-clean" => Some("highpass=f=80,deesser=i=0.4:m=0.5,alimiter=limit=0.95"),
+        "voice-warm" => Some("highpass=f=70,equalizer=f=180:t=q:w=1.2:g=2.5,equalizer=f=3500:t=q:w=1.5:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,alimiter=limit=0.95"),
+        "broadcast" => Some("highpass=f=85,deesser=i=0.5:m=0.5,acompressor=threshold=-18dB:ratio=3.5:attack=10:release=150:makeup=2,alimiter=limit=0.92"),
+        _ => None,
+    }
 }
 
 pub(crate) fn escape_ffmetadata_value(input: &str) -> String {
@@ -324,15 +334,18 @@ pub(crate) fn build_final_ffmpeg_args(spec: &FinalEncodeArgs<'_>) -> Vec<String>
         0
     };
 
-    let voice_filter = if spec.normalize_loudness {
-        Some(
+    let mut voice_stages: Vec<String> = Vec::new();
+    if let Some(mastering) = resolve_mastering_filter_chain(spec.mastering_preset) {
+        voice_stages.push(mastering.to_string());
+    }
+    if spec.normalize_loudness {
+        voice_stages.push(
             spec.loudnorm_filter
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| format!("loudnorm=I={:.1}:TP=-1.5:LRA=11", spec.target_lufs)),
-        )
-    } else {
-        None
-    };
+        );
+    }
+    let voice_filter = (!voice_stages.is_empty()).then(|| voice_stages.join(","));
 
     let use_complex_audio = music_input_idx.is_some() || !sfx_input_indices.is_empty();
     let mut filter_parts: Vec<String> = Vec::new();

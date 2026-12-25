@@ -7,6 +7,7 @@ import type {
   AudiobookExportFormat,
   AudiobookExportPrefs,
   AudiobookExportProgressEvent,
+  AudiobookMasteringPreset,
   AudiobookProject,
   AudiobookSfxCue,
 } from '../../types';
@@ -94,6 +95,9 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   const [includeAiDisclosure, setIncludeAiDisclosure] = useState(
     saved?.includeAiDisclosure ?? false
   );
+  const [masteringPreset, setMasteringPreset] = useState<AudiobookMasteringPreset>(
+    saved?.masteringPreset ?? 'none'
+  );
   const [musicPath, setMusicPath] = useState<string | null>(saved?.backgroundMusicPath ?? null);
   const [musicVolume, setMusicVolume] = useState(saved?.musicVolume ?? 0.18);
   const [musicDuckPct, setMusicDuckPct] = useState(saved?.musicDuckPct ?? 60);
@@ -171,6 +175,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
     musicDuckPct,
     sfxCues,
     includeAiDisclosure,
+    masteringPreset,
   };
 
   const handleFormatChange = (next: AudiobookExportFormat) => {
@@ -417,6 +422,35 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               <span className="tabular-nums text-[var(--fg)] w-14 text-end">
                 {targetLufs.toFixed(1)} dB
               </span>
+            </label>
+          )}
+          {format !== 'audacity' && (
+            <label className="flex items-center justify-between gap-3 text-[11.5px]">
+              <span className="text-[var(--fg)]">
+                {t('audiobooks.masteringPresetLabel', {
+                  defaultValue: 'Voice mastering preset (FFmpeg)',
+                })}
+              </span>
+              <select
+                data-testid="audiobook-export-mastering-select"
+                value={masteringPreset}
+                disabled={isExporting}
+                onChange={(e) => setMasteringPreset(e.target.value as AudiobookMasteringPreset)}
+                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[11.5px]"
+              >
+                <option value="none">
+                  {t('audiobooks.masteringNone', { defaultValue: 'None' })}
+                </option>
+                <option value="voice-clean">
+                  {t('audiobooks.masteringClean', { defaultValue: 'Clean Voice (HPF + De-esser)' })}
+                </option>
+                <option value="voice-warm">
+                  {t('audiobooks.masteringWarm', { defaultValue: 'Warm Voice (EQ + Soft Comp)' })}
+                </option>
+                <option value="broadcast">
+                  {t('audiobooks.masteringBroadcast', { defaultValue: 'Broadcast (Comp + Limiter)' })}
+                </option>
+              </select>
             </label>
           )}
 

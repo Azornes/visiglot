@@ -61,6 +61,12 @@ export function useAudiobookPlayback({
 }: UseAudiobookPlaybackParams) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const pauseTimerRef = useRef<number | null>(null);
+  const boundaryStopTimerRef = useRef<number | null>(null);
+  const boundaryRef = useRef<{
+    secondSegmentId: string;
+    secondAudioPath: string;
+    pauseAfterMs: number;
+  } | null>(null);
   const playlistRef = useRef<PlaybackQueueItem[]>([]);
   const playlistIdxRef = useRef<number>(-1);
   const autoAdvanceRef = useRef<boolean>(false);
@@ -84,6 +90,11 @@ export function useAudiobookPlayback({
       window.clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
     }
+    if (boundaryStopTimerRef.current !== null) {
+      window.clearTimeout(boundaryStopTimerRef.current);
+      boundaryStopTimerRef.current = null;
+    }
+    boundaryRef.current = null;
   }, []);
 
   const stopPlayback = useCallback(() => {
@@ -131,6 +142,33 @@ export function useAudiobookPlayback({
     });
     el.addEventListener('ended', () => {
       setIsPlaying(false);
+      if (boundaryRef.current) {
+        const nextBoundary = boundaryRef.current;
+        boundaryRef.current = null;
+        const delayMs = Math.min(3000, Math.max(0, Math.round(nextBoundary.pauseAfterMs / rateRef.current)));
+        if (pauseTimerRef.current !== null) window.clearTimeout(pauseTimerRef.current);
+        pauseTimerRef.current = window.setTimeout(() => {
+          void (async () => {
+            try {
+              const dataUrl = await api.readDubbingAudioDataUrl(nextBoundary.secondAudioPath);
+              if (!dataUrl || !audioRef.current) return;
+              const secondEl = audioRef.current;
+              setPlayingSegmentId(nextBoundary.secondSegmentId);
+              setPlayingAudioFile(nextBoundary.secondAudioPath);
+              secondEl.src = dataUrl;
+              secondEl.playbackRate = rateRef.current;
+              await secondEl.play();
+              if (boundaryStopTimerRef.current !== null) window.clearTimeout(boundaryStopTimerRef.current);
+              boundaryStopTimerRef.current = window.setTimeout(() => {
+                stopPlayback();
+              }, Math.round(2200 / rateRef.current));
+            } catch {
+              stopPlayback();
+            }
+          })();
+        }, delayMs);
+        return;
+      }
       if (!autoAdvanceRef.current) {
         setPlayingSegmentId(null);
         return;
@@ -256,6 +294,55 @@ export function useAudiobookPlayback({
     [clearPauseTimer, ensureAudioElement, projectRef]
   );
 
+  const playBoundary = useCallback(
+    async (
+      firstSegmentId: string,
+      firstAudioPath: string,
+      pauseAfterMs: number,
+      secondSegmentId: string,
+      secondAudioPath: string
+    ) => {
+      clearPauseTimer();
+      autoAdvanceRef.current = false;
+      setIsContinuous(false);
+      boundaryRef.current = { secondSegmentId, secondAudioPath, pauseAfterMs };
+      setQueuePos(1);
+      setQueueLen(2);
+      setPlayingSegmentId(firstSegmentId);
+      setPlayingAudioFile(firstAudioPath);
+      setPlayingChapterTitle('Join Preview');
+      setPlayingPreviewText(`Pause: ${pauseAfterMs} ms`);
+      setCurrentTime(0);
+      setDuration(0);
+
+      try {
+        const dataUrl = await api.readDubbingAudioDataUrl(firstAudioPath);
+        if (!dataUrl) {
+          boundaryRef.current = null;
+          return;
+        }
+        const el = ensureAudioElement();
+        el.src = dataUrl;
+        el.playbackRate = rateRef.current;
+        const seekTail = () => {
+          if (Number.isFinite(el.duration) && el.duration > 2.2) {
+            el.currentTime = Math.max(0, el.duration - 2.0);
+          }
+        };
+        if (el.readyState >= 1) {
+          seekTail();
+        } else {
+          el.addEventListener('loadedmetadata', seekTail, { once: true });
+        }
+        await el.play();
+      } catch {
+        boundaryRef.current = null;
+        setIsPlaying(false);
+      }
+    },
+    [clearPauseTimer, ensureAudioElement]
+  );
+
   const playFromChapter = useCallback(
     (chapterId: string, startSegmentId?: string) => {
       const current = projectRef.current;
@@ -326,6 +413,7 @@ export function useAudiobookPlayback({
     queuePos,
     queueLen,
     playSegment,
+    playBoundary,
     playFromChapter,
     togglePlayPause,
     seek,
