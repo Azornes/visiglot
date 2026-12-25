@@ -44,6 +44,7 @@ import type { TestFeedbackState } from '../engineTestHelpers';
 import { VoiceProfileEditorModal } from './VoiceProfileEditorModal';
 import { TtsAdvancedRuntimeSection } from './TtsAdvancedRuntimeSection';
 import { ManagedPathInput } from '../../common/ManagedPathInput';
+import { PronunciationRulesEditor } from '../../common/PronunciationRulesEditor';
 import { REFERENCE_AUDIO_DIALOG_FILTERS } from '../../../hooks/useReferenceAudioSample';
 import { soundEffects } from '../../../shared-ui';
 import { useModelCenterEngineStatus } from '../useModelCenterEngineStatus';
@@ -1172,7 +1173,7 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
             description={t('settings.ttsAudiocppBackendDesc')}
             tooltipText={t('settings.ttsCpuExpertLayersHelp')}
             control={
-              <div className="w-full sm:w-72 grid grid-cols-2 gap-2 items-end">
+              <div className="w-full sm:w-[400px] grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
                 <label className="flex flex-col gap-0.5 min-w-0">
                   <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
                     {t('settings.ttsAudiocppBackendShortLabel')}
@@ -1203,10 +1204,82 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     className="form-input text-xs w-full h-[34px] font-mono"
                   />
                 </label>
+                <label className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
+                    {t('settings.ttsAudiocppMaxModelsShort', { defaultValue: 'Max models' })}
+                  </span>
+                  <input
+                    type="number"
+                    data-testid="tts-audiocpp-max-models-input"
+                    min={1}
+                    max={4}
+                    value={formData.tts.audiocpp_max_loaded_models ?? 2}
+                    onChange={(e) =>
+                      updateSetting(
+                        'tts',
+                        'audiocpp_max_loaded_models',
+                        Math.max(1, Math.min(4, Number(e.target.value) || 2))
+                      )
+                    }
+                    title={t('settings.ttsAudiocppMaxModelsHint', {
+                      defaultValue: 'Maximum models kept simultaneously in audio.cpp VRAM (1–4)',
+                    })}
+                    className="form-input text-xs w-full h-[34px] font-mono"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
+                    {t('settings.ttsAudiocppIdleUnloadShort', { defaultValue: 'Unload (s)' })}
+                  </span>
+                  <input
+                    type="number"
+                    data-testid="tts-audiocpp-idle-unload-input"
+                    min={0}
+                    max={1800}
+                    step={30}
+                    value={formData.tts.audiocpp_idle_unload_sec ?? 300}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      const next = Number.isFinite(raw) ? Math.max(0, Math.min(1800, Math.round(raw))) : 300;
+                      updateSetting('tts', 'audiocpp_idle_unload_sec', next);
+                    }}
+                    title={t('settings.ttsAudiocppIdleUnloadHint', {
+                      defaultValue: 'Idle seconds before unloading audio.cpp models (0 = never)',
+                    })}
+                    className="form-input text-xs w-full h-[34px] font-mono"
+                  />
+                </label>
               </div>
             }
           />
         ) : null}
+      </SettingSection>
+
+      <SettingSection
+        title={t('settings.ttsGlobalPronunciationTitle', {
+          defaultValue: 'Global Pronunciation Dictionary',
+        })}
+        description={t('settings.ttsGlobalPronunciationDesc', {
+          defaultValue:
+            'Applied to dubbing and all audiobooks after project-specific lexicon rules. Supports Visiglot JSON and W3C PLS 1.0 XML import/export.',
+        })}
+      >
+        <div className="p-3">
+          <PronunciationRulesEditor
+            rules={formData.tts.pronunciation_rules ?? []}
+            onChange={(next) => updateSetting('tts', 'pronunciation_rules', next)}
+            title={t('settings.ttsGlobalPronunciationTitle', {
+              defaultValue: 'Global Pronunciation Dictionary',
+            })}
+            language={
+              formData.translation.target_language && formData.translation.target_language !== 'auto'
+                ? formData.translation.target_language
+                : 'pl-PL'
+            }
+            testIdPrefix="global-pronunciation"
+            maxHeightClass="max-h-[220px]"
+          />
+        </div>
       </SettingSection>
 
       <TtsAdvancedRuntimeSection

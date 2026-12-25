@@ -879,6 +879,10 @@ pub fn run() {
                 ac.set_paths(Some(app_data_dir.clone()), custom_models);
                 ac.set_extra_models_dirs(extra_models);
                 ac.set_hf_cache_dir(hf_cache);
+                ac.set_server_limits(
+                    settings.tts.audiocpp_max_loaded_models,
+                    settings.tts.audiocpp_idle_unload_sec,
+                );
             }
             app.manage(audiocpp_state);
             let audiocpp_setup_state = audiocpp::new_setup_state();

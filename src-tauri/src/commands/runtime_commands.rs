@@ -153,6 +153,11 @@ pub(crate) fn sync_audiocpp_paths(
     server.set_paths(Some(resolved.app_data_dir), resolved.custom_models);
     server.set_extra_models_dirs(resolved.extra_models);
     server.set_hf_cache_dir(resolved.hf_cache_dir);
+    let tts_cfg = settings_manager.get().tts;
+    server.set_server_limits(
+        tts_cfg.audiocpp_max_loaded_models,
+        tts_cfg.audiocpp_idle_unload_sec,
+    );
 }
 
 pub(crate) struct AudioCppRuntimeEnv {
