@@ -21,7 +21,7 @@ export const AudioSpectrogramPreview: React.FC<AudioSpectrogramPreviewProps> = (
     void api
       .getAudioSpectrumFrames(path, 72, 24)
       .then((res) => {
-        if (token.cancelled || !canvasRef.current) return;
+        if (token.cancelled || !canvasRef.current || !res || !Array.isArray(res.data)) return;
         const canvas = canvasRef.current;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;

@@ -68,6 +68,7 @@ export interface VideoExportInitialOptions {
   clipFadeMs: number;
   maxSpeedup: number | null;
   allowTailOverlap?: boolean;
+  externalDubAudioPath?: string;
 }
 
 interface VideoExportMuxViewProps {
@@ -100,9 +101,11 @@ export const VideoExportMuxView = ({
   const [isProbingVideo, setIsProbingVideo] = useState(false);
 
   const [dubSourceMode, setDubSourceMode] = useState<'project' | 'external'>(
-    dubbedCount > 0 ? 'project' : 'external'
+    initialOptions.externalDubAudioPath ? 'external' : dubbedCount > 0 ? 'project' : 'external'
   );
-  const [dubAudioPath, setDubAudioPath] = useState<string>('');
+  const [dubAudioPath, setDubAudioPath] = useState<string>(
+    initialOptions.externalDubAudioPath ?? ''
+  );
   const [dubAudioProbe, setDubAudioProbe] = useState<MediaFileProbeResult | null>(null);
   const [isProbingDubAudio, setIsProbingDubAudio] = useState(false);
 

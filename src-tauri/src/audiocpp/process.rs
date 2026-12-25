@@ -402,14 +402,14 @@ pub const AUDIOCPP_ENHANCE_MODELS: &[AudioCppExactFileSpec] = &[
         family: "wespeaker",
         gguf_dir: "WeSpeaker-ResNet34-LM-GGUF",
         filename: "wespeaker-resnet34-lm-f32.gguf",
-        task: "speaker",
+        task: "spk",
     },
     AudioCppExactFileSpec {
         id: "redimnet2-plus-lmft",
         family: "redimnet",
         gguf_dir: "ReDimNet2-Plus-LMFT-GGUF",
         filename: "redimnet2-plus-lmft-f32.gguf",
-        task: "speaker",
+        task: "spk",
     },
 ];
 
@@ -1540,8 +1540,8 @@ mod tests {
             ("DialogueSidon2-GGUF", "dialogue-sidon2-q8_0.gguf", "dialogue-sidon2", "dialogue_sidon2", "sep"),
             ("Overtone-GGUF", "overtone-base-f16.gguf", "overtone-base", "overtone", "s2s"),
             ("Overtone-GGUF", "overtone-small-f16.gguf", "overtone-small", "overtone", "s2s"),
-            ("WeSpeaker-ResNet34-LM-GGUF", "wespeaker-resnet34-lm-f32.gguf", "wespeaker-resnet34-lm", "wespeaker", "speaker"),
-            ("ReDimNet2-Plus-LMFT-GGUF", "redimnet2-plus-lmft-f32.gguf", "redimnet2-plus-lmft", "redimnet", "speaker"),
+            ("WeSpeaker-ResNet34-LM-GGUF", "wespeaker-resnet34-lm-f32.gguf", "wespeaker-resnet34-lm", "wespeaker", "spk"),
+            ("ReDimNet2-Plus-LMFT-GGUF", "redimnet2-plus-lmft-f32.gguf", "redimnet2-plus-lmft", "redimnet", "spk"),
         ];
         for (dir, file, _, _, _) in fixtures {
             let p = models.join(dir);

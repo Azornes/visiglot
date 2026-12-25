@@ -72,6 +72,7 @@ import type {
   RuntimeModelInventoryItem,
   RuntimeModelOperationResult,
   SpeakerSegment,
+  SpeakerSimilarityResult,
   SpeechRecordingEntry,
   SpeechTranscriptionJob,
   SubtitleEntry,
@@ -89,7 +90,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 191 as const;
+export const IPC_COMMAND_COUNT = 192 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -256,6 +257,7 @@ export interface IpcCommandMap {
   separate_speakers_with_mossformer2: { args: { audioPath: string }; return: MossFormerStemOutput[] };
   separate_media_stems_audiocpp: { args: { audioPath: string; modelId: string }; return: MossFormerStemOutput[] };
   enhance_audio_with_overtone: { args: { audioPath: string; variant?: string | null }; return: MossFormerEnhanceResult };
+  compute_speaker_similarity_audiocpp: { args: { referencePath: string; candidatePath: string; modelId?: string | null }; return: SpeakerSimilarityResult };
   get_audiocpp_version: { args: Record<string, never>; return: AudioCppVersionInfo };
   get_audio_spectrum_frames: { args: { path: string; frames?: number | null; bins?: number | null }; return: AudioSpectrumResult };
   restart_audiocpp_server: { args: Record<string, never>; return: boolean };
@@ -454,6 +456,7 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'separate_speakers_with_mossformer2',
   'separate_media_stems_audiocpp',
   'enhance_audio_with_overtone',
+  'compute_speaker_similarity_audiocpp',
   'get_audiocpp_version',
   'get_audio_spectrum_frames',
   'restart_audiocpp_server',

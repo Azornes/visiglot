@@ -1724,6 +1724,14 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           report={assetReport}
           onRefreshReport={onRefreshAssetReport}
           onRelinkAsset={onRelinkAsset}
+          onUseStemInMixer={(stemPath) =>
+            onOpenVideoExport({
+              ...buildExportOpts(),
+              audioMixMode,
+              originalAudioVolume: originalVolume,
+              externalDubAudioPath: stemPath,
+            })
+          }
           onClose={() => setShowAssetsModal(false)}
         />
       )}

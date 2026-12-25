@@ -1183,7 +1183,10 @@
     },
     "separateMediaHint": "Separate soundtrack into music/SFX/speech or vocal/accompaniment stems via audio.cpp",
     "separateMediaBtn": "Separate M&E",
-    "dubbingMaxSpeedWarningTooltip": "Speedup above {{limit}}× can make dubbed speech sound unnatural"
+    "dubbingMaxSpeedWarningTooltip": "Speedup above {{limit}}× can make dubbed speech sound unnatural",
+    "overtoneRestoreBtn": "Restore 48 kHz",
+    "compareSpeakersBtn": "Check timbre",
+    "useStemInMixerBtn": "Use in mixer"
   },
   "chat": {
     "title": "AI Translation & Terminology Assistant",
@@ -2243,7 +2246,9 @@
     "ttsAudiocppOutdated": "v{{current}} (latest recommended: v{{recommended}})",
     "ttsAudiocppCurrent": "v{{current}} (up to date)",
     "ttsAudiocppNotInstalled": "Not installed locally",
-    "ttsCopyLlamaSwapBtn": "Copy llama-swap.yaml"
+    "ttsCopyLlamaSwapBtn": "Copy llama-swap.yaml",
+    "ttsAudiocppUpdateBtn": "Update v{{version}}",
+    "ttsAudiocppInstallBtn": "Install v{{version}}"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -5147,7 +5152,8 @@
     "exportPresetsLabel": "Workflow preset:",
     "workspaceFull": "Full",
     "workspaceScript": "Script",
-    "workspaceQa": "QA"
+    "workspaceQa": "QA",
+    "spectrumToggleTooltip": "Toggle FFT spectrum preview"
   },
   "onboarding": {
     "title": "Voice & Model Setup Wizard",

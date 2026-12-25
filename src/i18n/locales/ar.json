@@ -1183,7 +1183,10 @@
     },
     "separateMediaHint": "فصل المسار الصوتي إلى موسيقى/مؤثرات/حوار أو غناء/مرافقة عبر audio.cpp",
     "separateMediaBtn": "فصل M&E",
-    "dubbingMaxSpeedWarningTooltip": "التسريع فوق {{limit}}× قد يبدو غير طبيعي في الدبلجة"
+    "dubbingMaxSpeedWarningTooltip": "التسريع فوق {{limit}}× قد يبدو غير طبيعي في الدبلجة",
+    "overtoneRestoreBtn": "استعادة 48 kHz",
+    "compareSpeakersBtn": "فحص النبرة",
+    "useStemInMixerBtn": "استخدام في المازج"
   },
   "chat": {
     "title": "مساعد الذكاء الاصطناعي للمصطلحات والترجمة",
@@ -2243,7 +2246,9 @@
     "ttsAudiocppOutdated": "v{{current}} (الموصى به: v{{recommended}})",
     "ttsAudiocppCurrent": "v{{current}} (محدّث)",
     "ttsAudiocppNotInstalled": "غير مثبّت محلياً",
-    "ttsCopyLlamaSwapBtn": "نسخ llama-swap.yaml"
+    "ttsCopyLlamaSwapBtn": "نسخ llama-swap.yaml",
+    "ttsAudiocppUpdateBtn": "تحديث v{{version}}",
+    "ttsAudiocppInstallBtn": "تثبيت v{{version}}"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",
@@ -5147,7 +5152,8 @@
     "exportPresetsLabel": "قالب العمل:",
     "workspaceFull": "كامل",
     "workspaceScript": "النص",
-    "workspaceQa": "الجودة"
+    "workspaceQa": "الجودة",
+    "spectrumToggleTooltip": "إظهار/إخفاء الطيف FFT"
   },
   "onboarding": {
     "title": "معالج إعداد الصوت والنماذج",

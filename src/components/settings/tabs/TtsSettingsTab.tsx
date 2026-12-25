@@ -1337,13 +1337,35 @@ const AudioCppDiagnosticsRow: React.FC<{ settings: AppSettings }> = ({ settings 
   const { t } = useTranslation();
   const { copy, isCopied } = useClipboard();
   const [info, setInfo] = useState<AudioCppVersionInfo | null>(null);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     void api
       .getAudiocppVersion()
-      .then((res) => setInfo(res))
+      .then((res) => {
+        if (res && typeof res.installed === 'boolean') {
+          setInfo(res);
+        }
+      })
       .catch(() => {});
   }, []);
+
+  const handleUpdateAudiocpp = async () => {
+    setUpdating(true);
+    try {
+      const backend =
+        settings.tts.audiocpp_backend === 'cuda' ||
+        settings.tts.audiocpp_backend === 'vulkan' ||
+        settings.tts.audiocpp_backend === 'cpu'
+          ? settings.tts.audiocpp_backend
+          : 'auto';
+      await api.startAudioCppSetup(backend, Boolean(info?.installed));
+    } catch (err) {
+      logger.warn('TtsSettings', 'Failed starting audio.cpp update', err);
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   const desc = !info || !info.installed
     ? t('settings.ttsAudiocppNotInstalled', { defaultValue: 'Not installed locally' })
@@ -1363,22 +1385,46 @@ const AudioCppDiagnosticsRow: React.FC<{ settings: AppSettings }> = ({ settings 
       label={t('settings.ttsAudiocppDiagLabel', { defaultValue: 'audio.cpp version & llama-swap' })}
       description={desc}
       control={
-        <button
-          type="button"
-          onClick={() =>
-            void copy(
-              buildLlamaSwapYaml({
-                idleUnloadSec: settings.tts.audiocpp_idle_unload_sec ?? 300,
-                llmModelName: settings.llm?.chat_model || settings.llm?.model || 'qwen3-14b',
-              }),
-              'llama-swap-yaml'
-            )
-          }
-          className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer"
-        >
-          {isCopied('llama-swap-yaml') ? <Check size={12} /> : <Copy size={12} />}
-          <span>{t('settings.ttsCopyLlamaSwapBtn', { defaultValue: 'Copy llama-swap.yaml' })}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {info && (!info.installed || info.outdated) && (
+            <button
+              type="button"
+              data-testid="tts-audiocpp-update-btn"
+              disabled={updating}
+              onClick={() => void handleUpdateAudiocpp()}
+              className="btn-primary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+            >
+              {updating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+              <span>
+                {info.installed
+                  ? t('settings.ttsAudiocppUpdateBtn', {
+                      version: info.recommendedVersion,
+                      defaultValue: 'Update v{{version}}',
+                    })
+                  : t('settings.ttsAudiocppInstallBtn', {
+                      version: info.recommendedVersion,
+                      defaultValue: 'Install v{{version}}',
+                    })}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              void copy(
+                buildLlamaSwapYaml({
+                  idleUnloadSec: settings.tts.audiocpp_idle_unload_sec ?? 300,
+                  llmModelName: settings.llm?.chat_model || settings.llm?.model || 'qwen3-14b',
+                }),
+                'llama-swap-yaml'
+              )
+            }
+            className="btn-secondary !py-1 !px-2.5 text-[11px] flex items-center gap-1.5 cursor-pointer"
+          >
+            {isCopied('llama-swap-yaml') ? <Check size={12} /> : <Copy size={12} />}
+            <span>{t('settings.ttsCopyLlamaSwapBtn', { defaultValue: 'Copy llama-swap.yaml' })}</span>
+          </button>
+        </div>
       }
     />
   );

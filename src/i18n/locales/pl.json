@@ -1183,7 +1183,10 @@
     },
     "separateMediaHint": "Rozdziel ścieżkę audio na muzykę/SFX/mowę lub wokal/podkład przez audio.cpp",
     "separateMediaBtn": "Separuj M&E",
-    "dubbingMaxSpeedWarningTooltip": "Przyspieszenie powyżej {{limit}}× może brzmieć nienaturalnie w dubbingu"
+    "dubbingMaxSpeedWarningTooltip": "Przyspieszenie powyżej {{limit}}× może brzmieć nienaturalnie w dubbingu",
+    "overtoneRestoreBtn": "Odbuduj 48 kHz",
+    "compareSpeakersBtn": "Sprawdź barwę",
+    "useStemInMixerBtn": "Użyj w mikserze"
   },
   "chat": {
     "title": "Asystent tłumaczeń i terminologii",
@@ -2243,7 +2246,9 @@
     "ttsAudiocppOutdated": "v{{current}} (zalecana: v{{recommended}})",
     "ttsAudiocppCurrent": "v{{current}} (aktualna)",
     "ttsAudiocppNotInstalled": "Brak lokalnej instalacji",
-    "ttsCopyLlamaSwapBtn": "Kopiuj llama-swap.yaml"
+    "ttsCopyLlamaSwapBtn": "Kopiuj llama-swap.yaml",
+    "ttsAudiocppUpdateBtn": "Aktualizuj v{{version}}",
+    "ttsAudiocppInstallBtn": "Zainstaluj v{{version}}"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
@@ -5147,7 +5152,8 @@
     "exportPresetsLabel": "Preset roboczy:",
     "workspaceFull": "Pełny",
     "workspaceScript": "Skrypt",
-    "workspaceQa": "QA"
+    "workspaceQa": "QA",
+    "spectrumToggleTooltip": "Pokaż/ukryj spektrogram FFT"
   },
   "onboarding": {
     "title": "Kreator konfiguracji mowy i modeli",

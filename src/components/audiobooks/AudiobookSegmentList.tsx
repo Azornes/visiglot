@@ -59,6 +59,7 @@ export interface AudiobookSegmentListProps {
   onSelectTake: (segmentId: string, takeAudioFile: string) => void;
   onPreviewSpokenText?: (segmentId: string) => void;
   spokenPreviews?: Record<string, string>;
+  externalFilter?: AudiobookSegmentFilter;
 }
 
 export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
@@ -85,12 +86,15 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   onSelectTake,
   onPreviewSpokenText,
   spokenPreviews = {},
+  externalFilter,
 }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<AudiobookSegmentFilter>('all');
+  const effectiveFilter = externalFilter ?? filter;
   const [query, setQuery] = useState('');
   const [rangeSpec, setRangeSpec] = useState('');
   const [expandedSpokenIds, setExpandedSpokenIds] = useState<Record<string, boolean>>({});
+  const [expandedSpectrumIds, setExpandedSpectrumIds] = useState<Record<string, boolean>>({});
   const [visibleLimit, setVisibleLimit] = useState(80);
   const cursorMapRef = useRef<Record<string, number>>({});
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -113,7 +117,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
     );
   }
 
-  const visibleSegments = filterAudiobookSegments(chapter.segments, filter, query);
+  const visibleSegments = filterAudiobookSegments(chapter.segments, effectiveFilter, query);
   const playingVisibleIdx = playingSegmentId
     ? visibleSegments.findIndex((s) => s.id === playingSegmentId)
     : -1;
@@ -420,6 +424,29 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       </button>
                     )}
 
+                    {ready && seg.audioFile && (
+                      <button
+                        type="button"
+                        data-testid={`audiobook-spectrum-toggle-${fullIndex}`}
+                        onClick={() =>
+                          setExpandedSpectrumIds((prev) => ({
+                            ...prev,
+                            [seg.id]: !prev[seg.id],
+                          }))
+                        }
+                        title={t('audiobooks.spectrumToggleTooltip', {
+                          defaultValue: 'Toggle FFT spectrum preview',
+                        })}
+                        className={`h-6 px-1.5 rounded border text-[10.5px] font-medium flex items-center gap-1 cursor-pointer ${
+                          expandedSpectrumIds[seg.id]
+                            ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                            : 'border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)]'
+                        }`}
+                      >
+                        <Activity size={10} />
+                      </button>
+                    )}
+
                     {onPlayBoundary &&
                       ready &&
                       seg.audioFile &&
@@ -608,6 +635,10 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                     )}
                     {seg.audioFile && <AudioSpectrogramPreview path={seg.audioFile} height={36} />}
                   </div>
+                )}
+
+                {expandedSpectrumIds[seg.id] && seg.audioFile && !showSpoken && (
+                  <AudioSpectrogramPreview path={seg.audioFile} height={44} />
                 )}
 
                 {/* Per-segment controls footer */}

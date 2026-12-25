@@ -828,6 +828,91 @@ pub(crate) async fn get_audio_spectrum_frames(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerSimilarityResult {
+    pub model_id: String,
+    pub cosine_similarity: f32,
+    pub similarity_pct: u32,
+    pub embedding_dim: usize,
+}
+
+/// Computes safe cosine similarity in `[-1.0, 1.0]` between two speaker embeddings.
+pub(crate) fn cosine_similarity_f32(a: &[f32], b: &[f32]) -> Result<f32, String> {
+    if a.is_empty() || a.len() != b.len() {
+        return Err(format!(
+            "Speaker embedding dimension mismatch: {} vs {}",
+            a.len(),
+            b.len()
+        ));
+    }
+    let mut dot = 0.0_f64;
+    let mut na = 0.0_f64;
+    let mut nb = 0.0_f64;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        dot += (x as f64) * (y as f64);
+        na += (x as f64) * (x as f64);
+        nb += (y as f64) * (y as f64);
+    }
+    let denom = na.sqrt() * nb.sqrt();
+    if denom <= 1e-12 {
+        return Ok(0.0);
+    }
+    Ok((dot / denom).clamp(-1.0, 1.0) as f32)
+}
+
+/// Computes timbre similarity between a reference voice clip and a synthesized clip
+/// using `WeSpeaker ResNet34-LM` or `ReDimNet2+ LMFT` via `audio.cpp` (`/v1/tasks/run`).
+#[tauri::command]
+pub(crate) async fn compute_speaker_similarity_audiocpp(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+    reference_path: String,
+    candidate_path: String,
+    model_id: Option<String>,
+) -> Result<SpeakerSimilarityResult, String> {
+    let resolved_model = match model_id
+        .as_deref()
+        .unwrap_or("wespeaker-resnet34-lm")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "redimnet2-plus-lmft" | "redimnet" => "redimnet2-plus-lmft",
+        _ => "wespeaker-resnet34-lm",
+    };
+    let ref_path = PathBuf::from(reference_path.trim());
+    let cand_path = PathBuf::from(candidate_path.trim());
+    let ac = audiocpp_state.inner().clone();
+    let settings = settings_manager.inner().clone();
+
+    tokio::task::spawn_blocking(move || {
+        // Trim to 30 s mono 16 kHz PCM16 as required by audio.cpp speaker encoders.
+        let ref_wav = transcode_file_to_mono_pcm16_wav_bytes(&ref_path, 16_000)?;
+        let cand_wav = transcode_file_to_mono_pcm16_wav_bytes(&cand_path, 16_000)?;
+        let speech_cfg = settings.get().speech;
+        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let mut guard = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?;
+        let emb_a = guard.speaker_embedding(resolved_model, &ref_wav, backend_override, speech_cfg.gpu_device)?;
+        let emb_b = guard.speaker_embedding(resolved_model, &cand_wav, backend_override, speech_cfg.gpu_device)?;
+        let cos = cosine_similarity_f32(&emb_a, &emb_b)?;
+        let pct = (cos.clamp(0.0, 1.0) * 100.0).round() as u32;
+        Ok(SpeakerSimilarityResult {
+            model_id: resolved_model.to_string(),
+            cosine_similarity: cos,
+            similarity_pct: pct,
+            embedding_dim: emb_a.len(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Gracefully stops the active `audio.cpp` worker process so the next request spawns a fresh
 /// process with clean VRAM (used for cyclic restarts during long audiobook/dubbing batches).
 #[tauri::command]
@@ -3216,5 +3301,15 @@ amovie=filename=two.wav,aresample=48000,aformat=sample_rates=48000:channel_layou
             let mp3_meta = std::fs::metadata(&out_mp3).unwrap();
             assert!(mp3_meta.len() > 5_000, "Expected non-empty piped MP3 output");
         }
+    }
+
+    #[test]
+    fn cosine_similarity_handles_identical_orthogonal_and_mismatch() {
+        let a = [0.6_f32, 0.8_f32];
+        let b = [0.6_f32, 0.8_f32];
+        let c = [-0.8_f32, 0.6_f32];
+        assert!((cosine_similarity_f32(&a, &b).unwrap() - 1.0).abs() < 1e-5);
+        assert!(cosine_similarity_f32(&a, &c).unwrap().abs() < 1e-5);
+        assert!(cosine_similarity_f32(&a, &[1.0]).is_err());
     }
 }

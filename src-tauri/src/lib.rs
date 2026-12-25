@@ -1160,6 +1160,7 @@ pub fn run() {
             commands::separate_speakers_with_mossformer2,
             commands::separate_media_stems_audiocpp,
             commands::enhance_audio_with_overtone,
+            commands::compute_speaker_similarity_audiocpp,
             commands::get_audiocpp_version,
             commands::get_audio_spectrum_frames,
             commands::restart_audiocpp_server,
