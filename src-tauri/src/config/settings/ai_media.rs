@@ -873,6 +873,8 @@ pub struct TtsSettings {
     pub audiocpp_max_loaded_models: u32,
     #[serde(default = "default_audiocpp_idle_unload_sec")]
     pub audiocpp_idle_unload_sec: u32,
+    #[serde(default)]
+    pub audiocpp_restart_every_n: u32,
     #[serde(default = "default_true")]
     pub prefer_audiocpp: bool,
     #[serde(default)]
@@ -997,6 +999,7 @@ impl Default for TtsSettings {
             audiocpp_backend: default_audiocpp_backend(),
             audiocpp_max_loaded_models: default_audiocpp_max_loaded_models(),
             audiocpp_idle_unload_sec: default_audiocpp_idle_unload_sec(),
+            audiocpp_restart_every_n: 0,
             prefer_audiocpp: true,
             cpu_expert_layers: 0,
             auto_release_models: true,

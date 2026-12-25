@@ -5,7 +5,9 @@ import {
   buildAudiobookAiPrompt,
   buildAudiobookPassivePacket,
   buildCharacterRosterPrompt,
+  buildPersonaSampleText,
   buildRosterExportPacket,
+  buildSlidingWindowCharacterBatches,
   mergeCharacterRoster,
   parseAudiobookAiProposals,
   parseCharacterRosterResponse,
@@ -145,4 +147,22 @@ test('two-pass character roster merges aliases, binds voices, and applies style 
   assert.equal(applied[0].speaker, 'Jan Kowalski');
   assert.equal(applied[0].voiceProfileId, 'vp-jan');
   assert.equal(applied[0].stylePrompt, 'whispered tense');
+});
+
+test('buildSlidingWindowCharacterBatches splits long books with overlap and builds localized persona samples', () => {
+  const segs = Array.from({ length: 8 }, (_, idx) => {
+    const s = createEmptySegment(350, `Segment ${idx} ` + 'a'.repeat(400), idx);
+    s.id = `s-${idx}`;
+    return s;
+  });
+  const windows = buildSlidingWindowCharacterBatches(segs, 1_100, 1, 10);
+  assert.ok(windows.length >= 3);
+  assert.equal(windows[0][0].id, 's-0');
+  // Overlapping boundary segment appears in consecutive windows
+  assert.equal(windows[0][windows[0].length - 1].id, windows[1][0].id);
+
+  assert.ok(buildPersonaSampleText('Anna', 'pl').includes('Nazywam się Anna'));
+  assert.ok(buildPersonaSampleText('Anna', 'de').includes('Mein Name ist Anna'));
+  assert.ok(buildPersonaSampleText('Anna', 'ar').includes('اسمي Anna'));
+  assert.ok(buildPersonaSampleText('Anna', 'en').includes('My name is Anna'));
 });

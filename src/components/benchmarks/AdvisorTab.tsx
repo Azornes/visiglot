@@ -23,6 +23,7 @@ import { useTranslation } from '../../i18n';
 import type { AppSettings } from '../../types';
 import { EngineIcon } from '../common/EngineIcons';
 import { HelpTip, Switch } from '../../shared-ui';
+import { PolishTtsCatalogCard } from './PolishTtsCatalogCard';
 import {
   BENCHMARK_USE_CASES,
   computeHudFrameBudget,
@@ -1325,6 +1326,8 @@ export const AdvisorTab: React.FC<AdvisorTabProps> = ({
         onOpenInspectorForDocLayout={onOpenInspectorForDocLayout}
         onTestSingleTranslator={onTestSingleTranslator}
       />
+
+      <PolishTtsCatalogCard />
 
       <AdvisorPendingEnginesSection
         ocrPending={useCaseRanking.ocrPending}

@@ -314,6 +314,18 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         {seg.audioLufs.toFixed(1)} LUFS
                       </span>
                     )}
+                    {typeof seg.audioSnrDb === 'number' && (
+                      <span
+                        className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] tabular-nums"
+                        title={
+                          typeof seg.audioCrestDb === 'number'
+                            ? `SNR ~${seg.audioSnrDb.toFixed(1)} dB · Crest ${seg.audioCrestDb.toFixed(1)} dB`
+                            : `SNR ~${seg.audioSnrDb.toFixed(1)} dB`
+                        }
+                      >
+                        SNR {Math.round(seg.audioSnrDb)} dB
+                      </span>
+                    )}
                     {typeof seg.asrVerificationScore === 'number' && (
                       <span
                         data-testid={`audiobook-asr-badge-${fullIndex}`}

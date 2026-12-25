@@ -2226,7 +2226,16 @@
     "ttsGlobalPronunciationTitle": "Globales Aussprachewörterbuch",
     "ttsGlobalPronunciationDesc": "Gilt für Dubbing und alle Hörbücher nach den projektbezogenen Regeln. Unterstützt Visiglot-JSON und W3C-PLS-1.0-XML.",
     "dubbingThreeStageLabel": "Dreistufige Synchron-Adaption (Übersetzen → Prüfen → Anpassen)",
-    "dubbingThreeStageDesc": "Fügt einen zweiten LLM-Durchlauf hinzu, der Genauigkeit prüft und Zeilen an das Zeitfenster anpasst (~15 Zeichen/s). Verbraucht 2× Tokens; fällt bei Fehler auf Durchlauf 1 zurück."
+    "dubbingThreeStageDesc": "Fügt einen zweiten LLM-Durchlauf hinzu, der Genauigkeit prüft und Zeilen an das Zeitfenster anpasst (~15 Zeichen/s). Verbraucht 2× Tokens; fällt bei Fehler auf Durchlauf 1 zurück.",
+    "ttsAudiocppRestartEveryShort": "Neustart / N",
+    "ttsAudiocppRestartEveryHint": "audio.cpp-Worker alle N synthetisierte Segmente neu starten, um VRAM-Lecks zu vermeiden (0 = aus, 50–100 empfohlen)",
+    "offlineModeLabel": "Offlinemodus (HF-Downloads sperren)",
+    "offlineModeDesc": "Blockiert Modell-Downloads zur Laufzeit (entspricht HF_HUB_OFFLINE=1) für isolierten Offline-Betrieb",
+    "liveMcpBridgeLabel": "Live-MCP-Brücke (127.0.0.1)",
+    "liveMcpBridgeDesc": "Erlaubt scripts/visiglot-mcp.mjs den Neustart von audio.cpp und Neugenerierung von Segmenten in der laufenden App",
+    "liveMcpBridgeRunningDesc": "Lauscht auf 127.0.0.1:{{port}} mit Bearer-Token in mcp-live.json",
+    "liveMcpBridgeStart": "Brücke starten",
+    "liveMcpBridgeStop": "Brücke stoppen"
   },
   "tooltips": {
     "tesseractPath": "Pfad zur Datei tesseract.exe",
@@ -3650,7 +3659,16 @@
     },
     "saveAsProfileBtn": "Als Profil speichern",
     "savedAsProfileBtn": "Profil gespeichert",
-    "saveAsProfileTooltip": "Dieses OCR- + Übersetzer-Paar als Spielprofil speichern"
+    "saveAsProfileTooltip": "Dieses OCR- + Übersetzer-Paar als Spielprofil speichern",
+    "polishTts": {
+      "title": "Polnische lokale TTS-Referenz (Katalogdaten)",
+      "subtitle": "Geprüfte Lizenz-, VRAM- und Festplattenschätzungen aus catalog.json (ohne synthetische Elo-Werte)",
+      "colModel": "Modell",
+      "colLicense": "Lizenz",
+      "colVram": "Gesch. VRAM",
+      "colSize": "Speicher",
+      "colNotes": "Hinweise"
+    }
   },
   "common": {
     "copied": "Kopiert",
@@ -4607,7 +4625,7 @@
       "groqWhisperHint": "Whisper-Turbo-Transkription auf Groq-LPUs (~200 ms Latenz).",
       "openaiWhisperHint": "Offizielles whisper-1-Spracherkennungsmodell von OpenAI.",
       "customWhisperUrlLabel": "Whisper-API-Server-URL",
-      "customWhisperUrlHint": "Funktioniert mit lokalem Faster-Whisper, Whisper.cpp oder REST-Servern.",
+      "customWhisperUrlHint": "Funktioniert mit lokalem Faster-Whisper, Whisper.cpp (>1.8.4-58; CVE-2026-17512), Speaches oder REST-Servern.",
       "customWhisperModelHint": "Modellname für HTTP-Anfragen (z. B. whisper-large-v3, whisper-1).",
       "customWhisperKeyLabel": "Bearer-Auth-Schlüssel (optional)",
       "customWhisperKeyPlaceholder": "Bearer-Token oder API-Key...",
@@ -5071,7 +5089,8 @@
     "validation": {
       "emptyTargets": "Keine Segmente entsprechen dem gewählten Bereich.",
       "webSpeechUnsupported": "Web Speech API erzeugt keine Audiodateien. Wähle eine andere TTS-Engine in den Einstellungen.",
-      "missingGeminiKey": "Gemini-TTS-API-Schlüssel fehlt. Bitte in den TTS-Einstellungen eintragen."
+      "missingGeminiKey": "Gemini-TTS-API-Schlüssel fehlt. Bitte in den TTS-Einstellungen eintragen.",
+      "commercialSafeBlocked": "Der kommerziell sichere Modus hat die Synthese mit {{model}} ({{license}}) blockiert. Wählen Sie eine MIT/Apache-2.0-Engine oder deaktivieren Sie den Modus."
     },
     "ai": {
       "toolbarBtn": "KI-Tools",
@@ -5099,7 +5118,12 @@
       "aliasesPlaceholder": "Aliasse (kommagetrennt)",
       "styleCuePlaceholder": "Ton/Stil",
       "importRosterLabel": "Figurenliste als JSON aus einem anderen Band importieren",
-      "importRosterBtn": "Zusammenführen"
+      "importRosterBtn": "Zusammenführen",
+      "scanWholeBook": "Buch scannen",
+      "fullBookScanDone": "{{windows}} überlappende Fenster gescannt ({{count}} Figuren im Cast).",
+      "personaNeedsDesc": "Fügen Sie eine kurze Stimmbeschreibung oder einen Stilhinweis hinzu, bevor Sie eine Persona erzeugen.",
+      "personaGenerated": "VoiceDesign-Persona für {{name}} erzeugt und verknüpft.",
+      "generatePersonaTooltip": "VoiceDesign-Stimmprobe erzeugen und als Stimmprofil speichern"
     },
     "includeAiDisclosure": "KI-Kennzeichnung in Metadaten einbetten (ai_generated=true)"
   },

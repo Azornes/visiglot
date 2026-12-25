@@ -1,0 +1,384 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{oneshot, Mutex};
+
+use crate::audiocpp::AudioCppState;
+use crate::config::SettingsManager;
+
+const LIVE_STATE_FILENAME: &str = "mcp-live.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveMcpBridgeStatus {
+    pub running: bool,
+    pub host: String,
+    pub port: Option<u16>,
+    pub state_file: Option<String>,
+}
+
+struct BridgeRuntime {
+    port: u16,
+    token: String,
+    state_file: PathBuf,
+    shutdown_tx: oneshot::Sender<()>,
+}
+
+#[derive(Default)]
+pub struct LiveMcpBridgeManager {
+    inner: Mutex<Option<BridgeRuntime>>,
+}
+
+impl LiveMcpBridgeManager {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub async fn status(&self) -> LiveMcpBridgeStatus {
+        let guard = self.inner.lock().await;
+        match guard.as_ref() {
+            Some(rt) => LiveMcpBridgeStatus {
+                running: true,
+                host: "127.0.0.1".to_string(),
+                port: Some(rt.port),
+                state_file: Some(rt.state_file.to_string_lossy().to_string()),
+            },
+            None => LiveMcpBridgeStatus {
+                running: false,
+                host: "127.0.0.1".to_string(),
+                port: None,
+                state_file: None,
+            },
+        }
+    }
+
+    pub async fn start(
+        &self,
+        app: AppHandle,
+        settings_manager: Arc<SettingsManager>,
+        audiocpp_state: AudioCppState,
+    ) -> Result<LiveMcpBridgeStatus, String> {
+        {
+            let guard = self.inner.lock().await;
+            if let Some(rt) = guard.as_ref() {
+                return Ok(LiveMcpBridgeStatus {
+                    running: true,
+                    host: "127.0.0.1".to_string(),
+                    port: Some(rt.port),
+                    state_file: Some(rt.state_file.to_string_lossy().to_string()),
+                });
+            }
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .map_err(|e| format!("Failed binding live MCP bridge on 127.0.0.1: {e}"))?;
+        let port = listener
+            .local_addr()
+            .map_err(|e| format!("Failed reading live MCP bridge port: {e}"))?
+            .port();
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        let state_file = settings_manager.app_data_dir().join(LIVE_STATE_FILENAME);
+        let state_payload = serde_json::json!({
+            "host": "127.0.0.1",
+            "port": port,
+            "token": token,
+            "pid": std::process::id(),
+        });
+        if let Some(parent) = state_file.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed creating app data directory: {e}"))?;
+        }
+        std::fs::write(
+            &state_file,
+            serde_json::to_string_pretty(&state_payload).unwrap_or_default(),
+        )
+        .map_err(|e| format!("Failed writing mcp-live.json: {e}"))?;
+
+        let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
+        let token_srv = token.clone();
+        let sm_srv = settings_manager.clone();
+        let ac_srv = audiocpp_state.clone();
+        let app_srv = app.clone();
+
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut shutdown_rx => {
+                        break;
+                    }
+                    accepted = listener.accept() => {
+                        match accepted {
+                            Ok((stream, _)) => {
+                                let t = token_srv.clone();
+                                let sm = sm_srv.clone();
+                                let ac = ac_srv.clone();
+                                let ah = app_srv.clone();
+                                tokio::spawn(async move {
+                                    if let Err(err) = handle_connection(stream, &t, ah, sm, ac).await {
+                                        log::debug!("[McpBridge] connection closed: {err}");
+                                    }
+                                });
+                            }
+                            Err(err) => {
+                                log::warn!("[McpBridge] accept error: {err}");
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        let mut guard = self.inner.lock().await;
+        let state_file_str = state_file.to_string_lossy().to_string();
+        *guard = Some(BridgeRuntime {
+            port,
+            token,
+            state_file,
+            shutdown_tx,
+        });
+        Ok(LiveMcpBridgeStatus {
+            running: true,
+            host: "127.0.0.1".to_string(),
+            port: Some(port),
+            state_file: Some(state_file_str),
+        })
+    }
+
+    pub async fn stop(&self) -> LiveMcpBridgeStatus {
+        let mut guard = self.inner.lock().await;
+        if let Some(rt) = guard.take() {
+            let _ = rt.shutdown_tx.send(());
+            let _ = std::fs::remove_file(&rt.state_file);
+            let _ = rt.token;
+        }
+        LiveMcpBridgeStatus {
+            running: false,
+            host: "127.0.0.1".to_string(),
+            port: None,
+            state_file: None,
+        }
+    }
+}
+
+fn parse_auth_bearer(headers: &str) -> Option<&str> {
+    for line in headers.lines() {
+        if let Some((name, val)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("authorization")
+        {
+            return val.trim().strip_prefix("Bearer ").map(str::trim);
+        }
+    }
+    None
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+async fn write_json_response(stream: &mut TcpStream, status: &str, body: &serde_json::Value) -> Result<(), String> {
+    let json = serde_json::to_string(body).unwrap_or_else(|_| "{}".to_string());
+    let resp = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",
+        json.len()
+    );
+    stream
+        .write_all(resp.as_bytes())
+        .await
+        .map_err(|e| format!("write error: {e}"))
+}
+
+async fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, String, Vec<u8>), String> {
+    let mut buf = Vec::with_capacity(4096);
+    let mut tmp = [0u8; 2048];
+    let header_end = loop {
+        let n = stream.read(&mut tmp).await.map_err(|e| format!("read error: {e}"))?;
+        if n == 0 {
+            return Err("empty request".to_string());
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break pos;
+        }
+        if buf.len() > 65_536 {
+            return Err("headers too large".to_string());
+        }
+    };
+
+    let header_str = String::from_utf8_lossy(&buf[..header_end]).to_string();
+    let mut lines = header_str.lines();
+    let request_line = lines.next().unwrap_or("");
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("").to_string();
+
+    let mut content_len = 0usize;
+    for line in lines {
+        if let Some((name, val)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+            && let Ok(parsed) = val.trim().parse::<usize>()
+        {
+            content_len = parsed.min(2 * 1024 * 1024);
+        }
+    }
+
+    let mut body = buf[(header_end + 4)..].to_vec();
+    while body.len() < content_len {
+        let n = stream.read(&mut tmp).await.map_err(|e| format!("body read error: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&tmp[..n]);
+    }
+    body.truncate(content_len);
+    Ok((method, path, header_str, body))
+}
+
+async fn handle_connection(
+    mut stream: TcpStream,
+    expected_token: &str,
+    app: AppHandle,
+    settings_manager: Arc<SettingsManager>,
+    audiocpp_state: AudioCppState,
+) -> Result<(), String> {
+    let (method, path, headers, body) = read_http_request(&mut stream).await?;
+    if method == "GET" && path == "/health" {
+        return write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true })).await;
+    }
+
+    let supplied = parse_auth_bearer(&headers).unwrap_or("");
+    if !constant_time_eq(supplied, expected_token) {
+        return write_json_response(
+            &mut stream,
+            "401 Unauthorized",
+            &serde_json::json!({ "error": "Unauthorized" }),
+        )
+        .await;
+    }
+
+    match (method.as_str(), path.as_str()) {
+        ("GET", "/status") => {
+            let s = settings_manager.get();
+            let (installed, running) = audiocpp_state
+                .lock()
+                .map(|mut ac| (ac.is_installed(), ac.is_running()))
+                .unwrap_or((false, false));
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({
+                    "ok": true,
+                    "commercialSafeMode": s.ui.commercial_safe_mode,
+                    "offlineMode": s.ui.offline_mode,
+                    "audiocppInstalled": installed,
+                    "audiocppRunning": running,
+                    "ttsProvider": s.tts.active_provider,
+                }),
+            )
+            .await
+        }
+        ("GET", "/projects") => {
+            let projects = crate::audiobooks::persistence::list_library_projects(&settings_manager)
+                .unwrap_or_default();
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({ "projects": projects }),
+            )
+            .await
+        }
+        ("POST", "/audiocpp/restart") => {
+            let ac = audiocpp_state.clone();
+            let stopped = tokio::task::spawn_blocking(move || {
+                ac.lock().map(|mut g| g.stop()).unwrap_or(false)
+            })
+            .await
+            .unwrap_or(false);
+            write_json_response(
+                &mut stream,
+                "200 OK",
+                &serde_json::json!({ "ok": true, "stoppedPrevious": stopped }),
+            )
+            .await
+        }
+        ("POST", "/audiobook/regenerate") => {
+            let req: crate::audiobooks::models::AudiobookGenerateSegmentRequest =
+                match serde_json::from_slice(&body) {
+                    Ok(r) => r,
+                    Err(err) => {
+                        return write_json_response(
+                            &mut stream,
+                            "400 Bad Request",
+                            &serde_json::json!({ "error": format!("Invalid request JSON: {err}") }),
+                        )
+                        .await;
+                    }
+                };
+            match crate::audiobooks::synthesis::generate_segment_audio(
+                &app,
+                &settings_manager,
+                &audiocpp_state,
+                req,
+            )
+            .await
+            {
+                Ok(segment) => {
+                    write_json_response(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "segment": segment }),
+                    )
+                    .await
+                }
+                Err(err) => {
+                    write_json_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await
+                }
+            }
+        }
+        _ => {
+            write_json_response(
+                &mut stream,
+                "404 Not Found",
+                &serde_json::json!({ "error": "Not found" }),
+            )
+            .await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auth_bearer_and_constant_time_comparison() {
+        let headers = "GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer abc123def\r\n";
+        assert_eq!(parse_auth_bearer(headers), Some("abc123def"));
+        assert!(constant_time_eq("abc123def", "abc123def"));
+        assert!(!constant_time_eq("abc123def", "abc123deg"));
+        assert!(!constant_time_eq("abc", "abcd"));
+    }
+}

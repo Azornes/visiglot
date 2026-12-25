@@ -81,6 +81,58 @@ export function buildCharacterRosterPrompt(
   ].join('\n');
 }
 
+/**
+ * Splits a multi-chapter book into overlapping character-capped windows so
+ * Pass 1 character extraction discovers late-appearing characters and merges
+ * aliases across the entire book instead of only the first chapter.
+ */
+export function buildSlidingWindowCharacterBatches(
+  segments: readonly AudiobookSegment[],
+  maxCharsPerWindow = 10_000,
+  overlapSegments = 2,
+  maxWindows = 12
+): AudiobookSegment[][] {
+  if (segments.length === 0) return [];
+  const cap = Math.max(1_000, maxCharsPerWindow);
+  const overlap = Math.max(0, Math.min(overlapSegments, 6));
+  const windows: AudiobookSegment[][] = [];
+  let start = 0;
+
+  while (start < segments.length && windows.length < maxWindows) {
+    const batch: AudiobookSegment[] = [];
+    let totalChars = 0;
+    let i = start;
+    while (i < segments.length) {
+      const seg = segments[i];
+      const len = seg.text.length + 1;
+      if (batch.length > 0 && totalChars + len > cap) break;
+      batch.push(seg);
+      totalChars += len;
+      i += 1;
+    }
+    if (batch.length === 0) break;
+    windows.push(batch);
+    if (i >= segments.length) break;
+    start = Math.max(start + 1, i - overlap);
+  }
+  return windows;
+}
+
+/** Builds a clean short audition sentence for VoiceDesign -> Clone persona generation. */
+export function buildPersonaSampleText(characterName: string, language: string): string {
+  const norm = (language || 'en').toLowerCase();
+  if (norm.startsWith('pl')) {
+    return `Nazywam się ${characterName}. To jest próbka mojego głosu nagrana na potrzeby wielogłosowego audiobooka.`;
+  }
+  if (norm.startsWith('de')) {
+    return `Mein Name ist ${characterName}. Dies ist eine kurze Stimmprobe für die Hörbuchproduktion.`;
+  }
+  if (norm.startsWith('ar')) {
+    return `اسمي ${characterName}. هذه عينة صوتية قصيرة لإنتاج الكتاب الصوتي.`;
+  }
+  return `My name is ${characterName}. This is a clean reference sample recorded for consistent audiobook narration.`;
+}
+
 function makeRosterId(name: string): string {
   const slug = name
     .trim()

@@ -870,12 +870,22 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         <AudiobookAiModal
           isOpen={showAiModal}
           chapter={activeChapter}
+          allChapters={project.chapters}
           language={project.metadata.language || settings.translation.target_language || 'pl'}
           settings={settings}
           characterRoster={project.characterRoster ?? []}
           onUpdateCharacterRoster={(nextRoster) =>
             commitProject((prev) => ({ ...prev, characterRoster: nextRoster }))
           }
+          onSaveVoiceProfile={async (profile) => {
+            const existing = settings.tts.voice_profiles ?? [];
+            const nextProfiles = [...existing, profile];
+            const nextSettings = {
+              ...settings,
+              tts: { ...settings.tts, voice_profiles: nextProfiles },
+            };
+            await api.saveSettings(nextSettings);
+          }}
           onBatchCastRosterAllChapters={() => {
             const current = projectRef.current;
             if (!current) return 0;

@@ -295,6 +295,12 @@ pub const AUDIOCPP_EXTRA_TTS_MODELS: &[AudioCppModelSpec] = &[
         gguf_dir: "MOSS-TTS-Local-v1.5-GGUF",
         task: "tts",
     },
+    AudioCppModelSpec {
+        id: "zonos3-mini",
+        family: "zonos3",
+        gguf_dir: "ZONOS3-Mini-GGUF",
+        task: "tts",
+    },
 ];
 
 pub const AUDIOCPP_GEN_MODELS: &[AudioCppModelSpec] = &[
@@ -342,6 +348,34 @@ pub const AUDIOCPP_ENHANCE_MODELS: &[AudioCppExactFileSpec] = &[
         filename: "mossformer2-ss-16k-f16.gguf",
         task: "sep",
     },
+    AudioCppExactFileSpec {
+        id: "dbs-tiger-dnr",
+        family: "dbs",
+        gguf_dir: "DBS-GGUF",
+        filename: "dbs-tiger-dnr-f32.gguf",
+        task: "sep",
+    },
+    AudioCppExactFileSpec {
+        id: "dbs-bsrnn-dnr",
+        family: "dbs",
+        gguf_dir: "DBS-GGUF",
+        filename: "dbs-bsrnn-dnr-f32.gguf",
+        task: "sep",
+    },
+    AudioCppExactFileSpec {
+        id: "bs-roformer-ep368",
+        family: "bs_roformer",
+        gguf_dir: "BS-RoFormer-ep368-GGUF",
+        filename: "bs-roformer-ep368-q8_0.gguf",
+        task: "sep",
+    },
+    AudioCppExactFileSpec {
+        id: "mel-band-roformer",
+        family: "mel_band_roformer",
+        gguf_dir: "Mel-Band-RoFormer-GGUF",
+        filename: "mel-band-roformer-q8_0.gguf",
+        task: "sep",
+    },
 ];
 
 fn resolve_local_audiocpp_enhance_path(
@@ -374,6 +408,7 @@ pub fn resolve_audiocpp_extra_tts_id(model_ref: &str) -> Option<&'static str> {
         "moss-tts-local-v1.5"
         | "openmoss-team/moss-tts-local-transformer-v1.5"
         | "moss-tts-local" => Some("moss-tts-local-v1.5"),
+        "zonos3-mini" | "zyphra/zonos3-mini" | "zonos3" => Some("zonos3-mini"),
         _ => None,
     }
 }
@@ -384,6 +419,10 @@ fn resolve_local_audiocpp_tts_path(backend_id: &str, models_dir: &Path) -> Optio
         .chain(AUDIOCPP_GEN_MODELS.iter())
         .find(|s| s.id == backend_id)
     {
+        if spec.id == "zonos3-mini" {
+            let backbone = models_dir.join(spec.gguf_dir).join("backbone-ptq.gguf");
+            return backbone.is_file().then_some(backbone);
+        }
         return find_first_gguf(&models_dir.join(spec.gguf_dir));
     }
     match backend_id {
@@ -1458,6 +1497,11 @@ mod tests {
             ("MossFormer2-GGUF", "mossformer2-se-48k-f32.gguf", "mossformer2-se-48k", "mossformer2", "s2s"),
             ("MossFormer2-GGUF", "mossformer2-sr-48k-f16.gguf", "mossformer2-sr-48k", "mossformer2", "s2s"),
             ("MossFormer2-GGUF", "mossformer2-ss-16k-f16.gguf", "mossformer2-ss-16k", "mossformer2", "sep"),
+            ("ZONOS3-Mini-GGUF", "backbone-ptq.gguf", "zonos3-mini", "zonos3", "tts"),
+            ("DBS-GGUF", "dbs-tiger-dnr-f32.gguf", "dbs-tiger-dnr", "dbs", "sep"),
+            ("DBS-GGUF", "dbs-bsrnn-dnr-f32.gguf", "dbs-bsrnn-dnr", "dbs", "sep"),
+            ("BS-RoFormer-ep368-GGUF", "bs-roformer-ep368-q8_0.gguf", "bs-roformer-ep368", "bs_roformer", "sep"),
+            ("Mel-Band-RoFormer-GGUF", "mel-band-roformer-q8_0.gguf", "mel-band-roformer", "mel_band_roformer", "sep"),
         ];
         for (dir, file, _, _, _) in fixtures {
             let p = models.join(dir);
@@ -1480,6 +1524,11 @@ mod tests {
         assert_eq!(
             resolve_audiocpp_extra_tts_id("OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
             Some("moss-tts-local-v1.5")
+        );
+        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "zonos3-mini", &search_dirs, None));
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("Zyphra/ZONOS3-Mini"),
+            Some("zonos3-mini")
         );
         assert!(!has_local_tts_model_in_dirs_with_hf("audiocpp", "qwen3-tts-0.6b-base", &search_dirs, None));
     }

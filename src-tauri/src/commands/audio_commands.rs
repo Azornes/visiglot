@@ -283,7 +283,11 @@ pub struct MossFormerStemOutput {
     pub path: String,
 }
 
-fn transcode_file_to_mono_pcm16_wav_bytes(path: &Path, sample_rate: u32) -> Result<Vec<u8>, String> {
+fn transcode_file_to_pcm16_wav_bytes(
+    path: &Path,
+    sample_rate: u32,
+    channels: u32,
+) -> Result<Vec<u8>, String> {
     if !path.is_file() {
         return Err(format!("Audio file does not exist: {}", path.display()));
     }
@@ -292,7 +296,7 @@ fn transcode_file_to_mono_pcm16_wav_bytes(path: &Path, sample_rate: u32) -> Resu
         .arg(path)
         .args([
             "-ac",
-            "1",
+            &channels.to_string(),
             "-ar",
             &sample_rate.to_string(),
             "-c:a",
@@ -308,6 +312,10 @@ fn transcode_file_to_mono_pcm16_wav_bytes(path: &Path, sample_rate: u32) -> Resu
         return Err(format!("FFmpeg failed preparing WAV input: {}", stderr.trim()));
     }
     Ok(output.stdout)
+}
+
+fn transcode_file_to_mono_pcm16_wav_bytes(path: &Path, sample_rate: u32) -> Result<Vec<u8>, String> {
+    transcode_file_to_pcm16_wav_bytes(path, sample_rate, 1)
 }
 
 #[tauri::command]
@@ -422,6 +430,94 @@ pub(crate) async fn separate_speakers_with_mossformer2(
             });
         }
         Ok::<Vec<MossFormerStemOutput>, String>(results)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Resolves sample rate & channel count expected by `audio.cpp` M&E separation models.
+pub(crate) fn resolve_media_separator_spec(model_id: &str) -> Result<(&'static str, u32, u32), String> {
+    match model_id.trim().to_ascii_lowercase().as_str() {
+        "dbs-tiger-dnr" | "tiger" => Ok(("dbs-tiger-dnr", 44_100, 1)),
+        "dbs-bsrnn-dnr" | "bsrnn" => Ok(("dbs-bsrnn-dnr", 44_100, 1)),
+        "bs-roformer-ep368" | "bs-roformer" | "bs_roformer" => Ok(("bs-roformer-ep368", 44_100, 2)),
+        "mel-band-roformer" | "mel_band_roformer" | "mel-roformer" => {
+            Ok(("mel-band-roformer", 44_100, 2))
+        }
+        other => Err(format!(
+            "Unsupported M&E separation model '{other}'. Expected dbs-tiger-dnr, dbs-bsrnn-dnr, bs-roformer-ep368, or mel-band-roformer."
+        )),
+    }
+}
+
+/// Separates video/audio soundtrack into Music/SFX/Speech or Vocals/Accompaniment stems via `audio.cpp`.
+#[tauri::command]
+pub(crate) async fn separate_media_stems_audiocpp(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+    audio_path: String,
+    model_id: String,
+) -> Result<Vec<MossFormerStemOutput>, String> {
+    let (resolved_id, sample_rate, channels) = resolve_media_separator_spec(&model_id)?;
+    let trimmed = audio_path.trim().to_string();
+    let src_path = PathBuf::from(&trimmed);
+    let out_dir = settings_manager
+        .app_data_dir()
+        .join("separated_audio")
+        .join(format!("{}_{}", resolved_id, uuid::Uuid::new_v4().simple()));
+
+    let ac = audiocpp_state.inner().clone();
+    let settings = settings_manager.inner().clone();
+
+    tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&out_dir)
+            .map_err(|e| format!("Failed creating separated_audio directory: {e}"))?;
+        let wav_bytes = transcode_file_to_pcm16_wav_bytes(&src_path, sample_rate, channels)?;
+        let speech_cfg = settings.get().speech;
+        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let stems = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+            .separate_audio(resolved_id, &wav_bytes, backend_override, speech_cfg.gpu_device)?;
+        let mut results = Vec::with_capacity(stems.len());
+        for (idx, stem) in stems.into_iter().enumerate() {
+            let safe_name: String = stem
+                .name
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .take(32)
+                .collect();
+            let base = if safe_name.is_empty() {
+                format!("stem_{}", idx + 1)
+            } else {
+                safe_name
+            };
+            let target = out_dir.join(format!("{base}.wav"));
+            std::fs::write(&target, &stem.wav_bytes)
+                .map_err(|e| format!("Failed writing separated stem '{}': {e}", target.display()))?;
+            results.push(MossFormerStemOutput {
+                name: base,
+                path: target.to_string_lossy().to_string(),
+            });
+        }
+        Ok::<Vec<MossFormerStemOutput>, String>(results)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Gracefully stops the active `audio.cpp` worker process so the next request spawns a fresh
+/// process with clean VRAM (used for cyclic restarts during long audiobook/dubbing batches).
+#[tauri::command]
+pub(crate) async fn restart_audiocpp_server(
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+) -> Result<bool, String> {
+    let ac = audiocpp_state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let mut guard = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?;
+        Ok::<bool, String>(guard.stop())
     })
     .await
     .map_err(|e| e.to_string())?

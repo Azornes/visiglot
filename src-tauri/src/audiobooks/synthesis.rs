@@ -113,6 +113,10 @@ pub(crate) fn annotate_segment_audio(segment: &mut AudiobookSegment, path: &Path
             segment.audio_silence_ratio = metrics.silence_ratio;
             segment.audio_lufs = metrics.integrated_lufs;
             segment.audio_true_peak_db = metrics.true_peak_db;
+            segment.audio_snr_db = metrics.estimated_snr_db;
+            segment.audio_crest_db = metrics.crest_factor_db;
+            segment.audio_clipping_ratio = metrics.clipping_ratio;
+            segment.audio_hf_rolloff_ratio = metrics.hf_rolloff_ratio;
             segment.audio_quality = Some(metrics.quality);
             segment.audio_quality_issues = metrics.issues;
         }
@@ -127,6 +131,10 @@ pub(crate) fn annotate_segment_audio(segment: &mut AudiobookSegment, path: &Path
             segment.audio_silence_ratio = None;
             segment.audio_lufs = None;
             segment.audio_true_peak_db = None;
+            segment.audio_snr_db = None;
+            segment.audio_crest_db = None;
+            segment.audio_clipping_ratio = None;
+            segment.audio_hf_rolloff_ratio = None;
             segment.audio_quality = Some("warning".to_string());
             segment.audio_quality_issues = vec!["Audio analysis unavailable".to_string()];
         }

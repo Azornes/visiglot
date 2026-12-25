@@ -38,7 +38,9 @@ import type {
   HookStatus,
   InstallPluginResponse,
   KeyboardDiagnosticReport,
+  LiveMcpBridgeStatus,
   LlmTestResult,
+  LocalLlmUnloadResult,
   MarketplaceIndexResponse,
   MediaFileProbeResult,
   ModelInventoryRequest,
@@ -85,7 +87,7 @@ import type {
   WhisperVerifyResult,
 } from '../../types';
 
-export const IPC_COMMAND_COUNT = 182 as const;
+export const IPC_COMMAND_COUNT = 188 as const;
 
 export interface IpcCommandMap {
   start_interactive_snipping: { args: { lang: string; engine?: string | null; multiEngines?: string[] | null }; return: OcrResultPayload | null };
@@ -250,6 +252,12 @@ export interface IpcCommandMap {
   clear_dubbing_autosave: { args: Record<string, never>; return: void };
   enhance_audio_with_mossformer2: { args: { audioPath: string; mode: string }; return: MossFormerEnhanceResult };
   separate_speakers_with_mossformer2: { args: { audioPath: string }; return: MossFormerStemOutput[] };
+  separate_media_stems_audiocpp: { args: { audioPath: string; modelId: string }; return: MossFormerStemOutput[] };
+  restart_audiocpp_server: { args: Record<string, never>; return: boolean };
+  unload_local_llm: { args: { apiUrl: string; model: string }; return: LocalLlmUnloadResult };
+  get_live_mcp_bridge_status: { args: Record<string, never>; return: LiveMcpBridgeStatus };
+  start_live_mcp_bridge: { args: Record<string, never>; return: LiveMcpBridgeStatus };
+  stop_live_mcp_bridge: { args: Record<string, never>; return: LiveMcpBridgeStatus };
   extract_surround_center_channel: { args: { mediaPath: string; audioStreamIndex?: number | null }; return: CenterChannelExtractResult };
   export_dubbing_audacity_zip: { args: { path: string; entries: SubtitleEntry[]; title?: string | null; sampleRate?: number | null }; return: AudiobookExportResult };
   get_audio_waveform_peaks: { args: { path: string; buckets?: number | null }; return: WaveformPeaksResult };
@@ -439,6 +447,12 @@ export const IPC_COMMAND_NAMES: readonly IpcCommandName[] = [
   'clear_dubbing_autosave',
   'enhance_audio_with_mossformer2',
   'separate_speakers_with_mossformer2',
+  'separate_media_stems_audiocpp',
+  'restart_audiocpp_server',
+  'unload_local_llm',
+  'get_live_mcp_bridge_status',
+  'start_live_mcp_bridge',
+  'stop_live_mcp_bridge',
   'extract_surround_center_channel',
   'export_dubbing_audacity_zip',
   'get_audio_waveform_peaks',

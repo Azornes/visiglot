@@ -1031,6 +1031,17 @@ export const api = {
     return await invokeTyped('separate_speakers_with_mossformer2', { audioPath });
   },
 
+  async separateMediaStemsAudiocpp(
+    audioPath: string,
+    modelId: 'dbs-tiger-dnr' | 'dbs-bsrnn-dnr' | 'bs-roformer-ep368' | 'mel-band-roformer'
+  ): Promise<import('../types').MossFormerStemOutput[]> {
+    return await invokeTyped('separate_media_stems_audiocpp', { audioPath, modelId });
+  },
+
+  async restartAudiocppServer(): Promise<boolean> {
+    return await invokeTyped('restart_audiocpp_server');
+  },
+
   async extractSurroundCenterChannel(
     mediaPath: string,
     audioStreamIndex?: number | null
@@ -1133,6 +1144,25 @@ export const api = {
       apiKey: llm?.api_key || '',
       model: (llm?.chat_model || llm?.model || '').trim(),
     })) as { content: string; model: string; durationMs: number };
+  },
+
+  async unloadLocalLlm(
+    apiUrl: string,
+    model: string
+  ): Promise<import('../types').LocalLlmUnloadResult> {
+    return await invokeTyped('unload_local_llm', { apiUrl, model });
+  },
+
+  async getLiveMcpBridgeStatus(): Promise<import('../types').LiveMcpBridgeStatus> {
+    return await invokeTyped('get_live_mcp_bridge_status');
+  },
+
+  async startLiveMcpBridge(): Promise<import('../types').LiveMcpBridgeStatus> {
+    return await invokeTyped('start_live_mcp_bridge');
+  },
+
+  async stopLiveMcpBridge(): Promise<import('../types').LiveMcpBridgeStatus> {
+    return await invokeTyped('stop_live_mcp_bridge');
   },
 
   // Game Text Hooker

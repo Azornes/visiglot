@@ -3,6 +3,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import { api } from '../../api/tauri';
 import { useAudioDataUrlPreview } from '../../hooks/useTtsAudioPlayback';
 import { logger } from '../../services/logger';
+import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { soundEffects } from '../../shared-ui';
 import {
   computeDubbingProgressStats,
@@ -377,6 +378,31 @@ export function useSubtitleDubbing({
       setDubProgressPct(0);
 
       const isRemoteGemini = settings.tts.active_provider?.toLowerCase().includes('gemini');
+      if (settings.ui?.commercial_safe_mode) {
+        const licInfo = resolveActiveTtsLicenseInfo(
+          settings.tts.active_provider,
+          settings.tts.model
+        );
+        if (licInfo?.tier === 'non-commercial') {
+          setStatusMessage(
+            t('audiobooks.validation.commercialSafeBlocked', {
+              model: licInfo.modelValue,
+              license: licInfo.license,
+              defaultValue:
+                'Commercial-Safe Mode blocked synthesis with {{model}} ({{license}}). Switch to an MIT/Apache-2.0 engine or disable Commercial-Safe Mode.',
+            })
+          );
+          soundEffects.playErrorTone();
+          setIsDubbing(false);
+          return;
+        }
+      }
+      if (!isRemoteGemini && settings.llm?.api_url) {
+        await api
+          .unloadLocalLlm(settings.llm.api_url, settings.llm.chat_model || settings.llm.model || '')
+          .catch(() => {});
+      }
+      const restartEveryN = Math.max(0, Math.round(settings.tts.audiocpp_restart_every_n ?? 0));
       const concurrency = isRemoteGemini
         ? Math.max(1, Math.min(4, settings.tts.remote_generation_concurrency ?? 3))
         : 1;
@@ -578,6 +604,20 @@ export function useSubtitleDubbing({
                   refreshDubStatsSnapshot(nowMs);
                 }
                 setDubProgressPct(Math.round((doneSet.size / total) * 100));
+                if (
+                  !isRemoteGemini &&
+                  restartEveryN > 0 &&
+                  doneSet.size < total &&
+                  doneSet.size % restartEveryN === 0
+                ) {
+                  logger.info(
+                    'SubtitleDubbing',
+                    `Cyclic audio.cpp restart after ${doneSet.size} rows to free VRAM.`
+                  );
+                  await api.restartAudiocppServer().catch((err) => {
+                    logger.warn('SubtitleDubbing', 'Cyclic audio.cpp restart failed', err);
+                  });
+                }
               }
             })
           )

@@ -113,6 +113,14 @@ pub struct AudiobookSegment {
     #[serde(default)]
     pub audio_true_peak_db: Option<f32>,
     #[serde(default)]
+    pub audio_snr_db: Option<f32>,
+    #[serde(default)]
+    pub audio_crest_db: Option<f32>,
+    #[serde(default)]
+    pub audio_clipping_ratio: Option<f32>,
+    #[serde(default)]
+    pub audio_hf_rolloff_ratio: Option<f32>,
+    #[serde(default)]
     pub asr_verification_score: Option<f32>,
     #[serde(default)]
     pub asr_transcribed_text: Option<String>,

@@ -10,6 +10,7 @@ pub(crate) mod download_stream;
 pub mod dynamic_extensions;
 pub mod gemini_api;
 pub mod llm_client;
+pub mod mcp_bridge;
 pub mod ocr;
 pub mod plugins;
 pub mod portable;
@@ -891,6 +892,7 @@ pub fn run() {
             }
             app.manage(audiocpp_setup_state);
             app.manage(audiobooks::export::AudiobookExportCancel::default());
+            app.manage(Arc::new(mcp_bridge::LiveMcpBridgeManager::new()));
 
             // Initialize native audio capture & handy-keys dictation hotkey coordinator BEFORE shortcut registration
             let native_audio_manager = Arc::new(speech::audio_capture::NativeAudioManager::new());
@@ -1156,6 +1158,12 @@ pub fn run() {
             commands::clear_dubbing_autosave,
             commands::enhance_audio_with_mossformer2,
             commands::separate_speakers_with_mossformer2,
+            commands::separate_media_stems_audiocpp,
+            commands::restart_audiocpp_server,
+            commands::unload_local_llm,
+            commands::get_live_mcp_bridge_status,
+            commands::start_live_mcp_bridge,
+            commands::stop_live_mcp_bridge,
             commands::extract_surround_center_channel,
             commands::export_dubbing_audacity_zip,
             commands::get_audio_waveform_peaks,

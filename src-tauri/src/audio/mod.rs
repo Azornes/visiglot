@@ -22,6 +22,10 @@ pub(crate) struct AudioQualityMetrics {
     pub silence_ratio: Option<f32>,
     pub integrated_lufs: Option<f32>,
     pub true_peak_db: Option<f32>,
+    pub estimated_snr_db: Option<f32>,
+    pub crest_factor_db: Option<f32>,
+    pub clipping_ratio: Option<f32>,
+    pub hf_rolloff_ratio: Option<f32>,
     pub quality: String,
     pub issues: Vec<String>,
 }
