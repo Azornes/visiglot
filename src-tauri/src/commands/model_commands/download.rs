@@ -224,7 +224,9 @@ pub(super) async fn download_model_impl(
                         progress_label: "piper_windows_amd64.zip",
                         user_agent: None,
                         magic_prefix: None,
-                        expected_sha256: None,
+                        expected_sha256: Some(
+                            "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea",
+                        ),
                     },
                     &app_handle,
                 )
@@ -494,7 +496,9 @@ pub(super) async fn download_model_impl(
                     progress_label: zip_name,
                     user_agent: Some("curl/8.5.0"),
                     magic_prefix: Some((b"PK\x03\x04", "ZIP archive")),
-                    expected_sha256: None,
+                    expected_sha256: Some(
+                        "d33847064c4edf726c61b35f3b753470546be671561cdb35fba85dfd1ad170fa",
+                    ),
                 },
                 &app_handle,
             )
