@@ -258,6 +258,32 @@ const TOOLS = [
       required: ['filePath'],
     },
   },
+  {
+    name: 'get_audiobook_qa_summary',
+    description: 'Summarize audiobook readiness, average ASR score %, and flagged segments (failed, quality warnings, or ASR < 78%).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string', description: 'Path to .audiobook.json relative to root dir' },
+        minAsrScore: { type: 'number', description: 'Optional minimum ASR similarity threshold (default 0.78)' },
+      },
+      required: ['filePath'],
+    },
+  },
+  {
+    name: 'select_audiobook_take',
+    description: 'Switch the active audio take on a segment inside an .audiobook.json file by takeId or 1-based takeIndex.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string', description: 'Path to .audiobook.json relative to root dir' },
+        segmentId: { type: 'string' },
+        takeId: { type: 'string' },
+        takeIndex: { type: 'number', description: '1-based index into segment.takes' },
+      },
+      required: ['filePath', 'segmentId'],
+    },
+  },
 ];
 
 function callTool(name, args = {}) {
@@ -385,6 +411,89 @@ function callTool(name, args = {}) {
         typeof args.minShortfallPct === 'number' ? args.minShortfallPct : 20
       );
       return { filePath: args.filePath, candidateCount: candidates.length, candidates };
+    }
+    case 'get_audiobook_qa_summary': {
+      const { data } = readJsonFile(args.filePath);
+      const threshold = typeof args.minAsrScore === 'number' ? args.minAsrScore : 0.78;
+      const chapters = Array.isArray(data.chapters) ? data.chapters : [];
+      let totalSegments = 0;
+      let readyCount = 0;
+      let failedCount = 0;
+      let warningCount = 0;
+      let scoredCount = 0;
+      let scoreSum = 0;
+      const flagged = [];
+      for (const ch of chapters) {
+        for (const seg of Array.isArray(ch.segments) ? ch.segments : []) {
+          totalSegments += 1;
+          const isReady = seg.status === 'completed' && Boolean(seg.audioFile);
+          if (isReady) readyCount += 1;
+          const isFailed = seg.status === 'failed' || Boolean(seg.error);
+          if (isFailed) failedCount += 1;
+          const isWarn = seg.audioQuality === 'warning' || seg.audioQuality === 'critical';
+          if (isWarn) warningCount += 1;
+          const hasScore = typeof seg.asrVerificationScore === 'number' && Number.isFinite(seg.asrVerificationScore);
+          const isLowAsr = hasScore && seg.asrVerificationScore < threshold;
+          if (hasScore) {
+            scoredCount += 1;
+            scoreSum += seg.asrVerificationScore;
+          }
+          if (isFailed || isWarn || isLowAsr) {
+            flagged.push({
+              id: seg.id,
+              chapterId: ch.id,
+              status: seg.status,
+              audioQuality: seg.audioQuality ?? null,
+              asrVerificationScore: hasScore ? seg.asrVerificationScore : null,
+            });
+          }
+        }
+      }
+      return {
+        filePath: args.filePath,
+        chapterCount: chapters.length,
+        totalSegments,
+        readyCount,
+        missingCount: totalSegments - readyCount,
+        failedCount,
+        warningCount,
+        scoredCount,
+        avgAsrPct: scoredCount > 0 ? Math.round((scoreSum / scoredCount) * 100) : null,
+        flaggedCount: flagged.length,
+        flagged,
+      };
+    }
+    case 'select_audiobook_take': {
+      const { safe, data } = readJsonFile(args.filePath);
+      const chapters = Array.isArray(data.chapters) ? data.chapters : [];
+      let selected = null;
+      for (const ch of chapters) {
+        for (const seg of Array.isArray(ch.segments) ? ch.segments : []) {
+          if (seg.id !== args.segmentId) continue;
+          const takes = Array.isArray(seg.takes) ? seg.takes : [];
+          let target = null;
+          if (typeof args.takeId === 'string' && args.takeId.trim()) {
+            target = takes.find((t) => t.id === args.takeId.trim()) || null;
+          } else if (typeof args.takeIndex === 'number' && Number.isInteger(args.takeIndex) && args.takeIndex >= 1) {
+            target = takes[args.takeIndex - 1] || null;
+          }
+          if (!target) {
+            throw new Error(`Take not found on segment ${args.segmentId}`);
+          }
+          seg.audioFile = target.audioFile;
+          if (typeof target.audioDuration === 'number') seg.audioDuration = target.audioDuration;
+          if (target.voiceName) seg.voiceName = target.voiceName;
+          seg.status = 'completed';
+          seg.error = null;
+          selected = { segmentId: seg.id, takeId: target.id, audioFile: target.audioFile };
+        }
+      }
+      if (!selected) {
+        throw new Error(`Segment not found: ${args.segmentId}`);
+      }
+      data.updatedAt = new Date().toISOString();
+      writeJsonAtomic(safe, data);
+      return { filePath: args.filePath, ...selected };
     }
     default:
       throw new Error(`Unknown tool: ${name}`);

@@ -8,6 +8,7 @@ import {
   AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
   buildAudiobookSpeakerSettings,
   buildAudiobookTtsOptions,
+  computeAudiobookQaSummary,
   computeNextRetrySeed,
   computeRetryDelayMs,
   getAudiobookValidationIssues,
@@ -468,6 +469,14 @@ export function useAudiobookQueue({
     [activeChapter, notify, runGenerationQueue, t]
   );
 
+  const handleRegenerateFlagged = useCallback(() => {
+    const current = projectRef.current;
+    if (!current) return;
+    const { flaggedTargets } = computeAudiobookQaSummary(current);
+    if (flaggedTargets.length === 0) return;
+    void runGenerationQueue(flaggedTargets, true);
+  }, [projectRef, runGenerationQueue]);
+
   const togglePause = useCallback(() => {
     pauseRef.current = !pauseRef.current;
     setIsPaused(pauseRef.current);
@@ -492,6 +501,7 @@ export function useAudiobookQueue({
     handleGenerateAll,
     handleGenerateSingleSegment,
     handleGenerateRange,
+    handleRegenerateFlagged,
     togglePause,
     cancelGeneration,
   };

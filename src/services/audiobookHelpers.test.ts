@@ -6,6 +6,7 @@ import {
   AUDIOBOOK_ASR_MIN_SIMILARITY,
   buildAudiobookSrt,
   buildAudiobookVtt,
+  computeAudiobookQaSummary,
   computeAudiobookStats,
   computeNextRetrySeed,
   computeRetryDelayMs,
@@ -294,4 +295,24 @@ test('applyPronunciationRules and parseSegmentRangeSpec handle literal, regex, a
   assert.deepEqual(parseSegmentRangeSpec('3-5, 9, 12-15', 20), [2, 3, 4, 8, 11, 12, 13, 14]);
   assert.deepEqual(parseSegmentRangeSpec('5-3, 1, 99, abc', 6), [0, 2, 3, 4]);
   assert.deepEqual(parseSegmentRangeSpec('', 10), []);
+});
+
+test('computeAudiobookQaSummary aggregates average ASR, low scores, and flagged targets', () => {
+  const proj = sampleProject();
+  proj.chapters[0].segments[0].asrVerificationScore = 0.92;
+  proj.chapters[0].segments[1].status = 'failed';
+  proj.chapters[0].segments[1].error = 'boom';
+  proj.chapters[0].segments[2].asrVerificationScore = 0.64;
+
+  const qa = computeAudiobookQaSummary(proj);
+  assert.equal(qa.scoredCount, 2);
+  assert.equal(qa.avgAsrPct, 78);
+  assert.equal(qa.lowAsrCount, 1);
+  assert.equal(qa.qualityWarningCount, 1);
+  assert.equal(qa.failedCount, 1);
+  assert.deepEqual(
+    qa.flaggedTargets.map((t) => t.segmentId),
+    ['seg-2', 'seg-3']
+  );
+  assert.equal(filterAudiobookSegments(proj.chapters[0].segments, 'flagged', '').length, 2);
 });

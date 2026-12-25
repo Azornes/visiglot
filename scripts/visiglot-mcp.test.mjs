@@ -50,7 +50,21 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
           {
             id: 'ch-1',
             title: 'Rozdzial 1',
-            segments: [{ id: 'seg-1', text: '100 km', spokenTextOverride: null, status: 'completed' }],
+            segments: [
+              {
+                id: 'seg-1',
+                text: '100 km',
+                spokenTextOverride: null,
+                status: 'completed',
+                audioFile: 'a.mp3',
+                audioDuration: 1.5,
+                asrVerificationScore: 0.62,
+                takes: [
+                  { id: 't1', audioFile: 'a.mp3', audioDuration: 1.5, voiceName: 'V1' },
+                  { id: 't2', audioFile: 'b.mp3', audioDuration: 1.7, voiceName: 'V2' },
+                ],
+              },
+            ],
           },
         ],
       })
@@ -97,10 +111,17 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
       },
       { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'analyze_early_repair', arguments: { filePath: 'clip.stdproj' } } },
       { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'get_audiobook_dispatch_packet', arguments: { filePath: '../outside.json' } } },
+      { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'get_audiobook_qa_summary', arguments: { filePath: 'novel.audiobook.json' } } },
+      {
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: { name: 'select_audiobook_take', arguments: { filePath: 'novel.audiobook.json', segmentId: 'seg-1', takeIndex: 2 } },
+      },
     ]);
 
     assert.equal(responses.find((r) => r.id === 1).result.serverInfo.name, 'visiglot-mcp');
-    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 6);
+    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 8);
     const listed = JSON.parse(responses.find((r) => r.id === 3).result.content[0].text);
     assert.equal(listed.projects.length, 2);
 
@@ -108,9 +129,12 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
     assert.equal(bookPkt.schema, 'visiglot.audiobooks.dispatch.v1');
     assert.equal(bookPkt.items[0].id, 'seg-1');
 
+    const dispatchRes = JSON.parse(responses.find((r) => r.id === 5).result.content[0].text);
+    assert.equal(dispatchRes.appliedCount, 1);
     const updatedBook = JSON.parse(fs.readFileSync(bookPath, 'utf8'));
     assert.equal(updatedBook.chapters[0].segments[0].spokenTextOverride, 'sto kilometrów');
-    assert.equal(updatedBook.chapters[0].segments[0].status, 'pending');
+    // select_audiobook_take (id: 10) ran after dispatch and restored status to completed
+    assert.equal(updatedBook.chapters[0].segments[0].status, 'completed');
 
     const updatedStd = JSON.parse(fs.readFileSync(stdPath, 'utf8'));
     assert.equal(updatedStd.entries[0].translated_text, 'Cześć.');
@@ -121,6 +145,15 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
     assert.equal(repair.candidateCount, 1);
 
     assert.ok(responses.find((r) => r.id === 8).error.message.includes('escapes'));
+
+    const qa = JSON.parse(responses.find((r) => r.id === 9).result.content[0].text);
+    assert.equal(qa.avgAsrPct, 62);
+    assert.equal(qa.flaggedCount, 1);
+
+    const switched = JSON.parse(responses.find((r) => r.id === 10).result.content[0].text);
+    assert.equal(switched.takeId, 't2');
+    const afterTake = JSON.parse(fs.readFileSync(bookPath, 'utf8'));
+    assert.equal(afterTake.chapters[0].segments[0].audioFile, 'b.mp3');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
