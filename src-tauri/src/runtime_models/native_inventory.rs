@@ -1640,4 +1640,27 @@ mod tests {
             &canary.previous_revisions
         ));
     }
+
+    #[test]
+    fn audiocpp_catalog_entries_include_sha256_hashes() {
+        for model_id in [
+            "omnivoice",
+            "kugelaudio-0-open",
+            "moss-tts-local-v1.5",
+            "stable-audio-3-small-sfx",
+            "stable-audio-3-small-music",
+            "mossformer2-se-48k",
+            "mossformer2-sr-48k",
+            "mossformer2-ss-16k",
+        ] {
+            let spec = resolve_gguf_download_spec("audiocpp", model_id)
+                .unwrap_or_else(|| panic!("missing gguf spec for {model_id}"));
+            let sha = spec.sha256.expect("sha256 must be present");
+            assert_eq!(sha.len(), 64, "invalid sha256 length for {model_id}");
+            assert!(
+                sha.chars().all(|c| c.is_ascii_hexdigit()),
+                "non-hex sha256 for {model_id}"
+            );
+        }
+    }
 }

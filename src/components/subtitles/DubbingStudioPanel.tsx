@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n';
+import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { HelpTip, ProgressBar } from '../../shared-ui';
 import { useManagedFileDrop } from '../../hooks/useManagedFileDrop';
 import { AUDIO_SAMPLE_EXTENSIONS } from '../../utils/managedFileDrop';
@@ -284,6 +285,10 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
   onClose,
 }) => {
   const { t } = useTranslation();
+  const ttsLicenseInfo = useMemo(
+    () => resolveActiveTtsLicenseInfo(settings.tts.active_provider, settings.tts.model),
+    [settings.tts.active_provider, settings.tts.model]
+  );
 
   // Export & Mix Tuning Controls (persisted in AppSettings.subtitles)
   const resolvedDubExport = resolveDubExportDefaults(settings.subtitles);
@@ -463,6 +468,26 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
           <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] font-mono text-[var(--fg-dim)]">
             {settings.tts.active_provider || 'gemini-tts'} / {settings.tts.voice || 'Kore'}
           </span>
+          {ttsLicenseInfo &&
+            (ttsLicenseInfo.tier === 'non-commercial' || ttsLicenseInfo.tier === 'conditional') && (
+              <span
+                data-testid="dubbing-tts-license-badge"
+                title={t('audiobooks.licenseWarningTooltip', {
+                  model: ttsLicenseInfo.modelValue,
+                  license: ttsLicenseInfo.license,
+                  defaultValue: 'Model {{model}} uses license: {{license}}',
+                })}
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase shrink-0 ${
+                  ttsLicenseInfo.tier === 'non-commercial'
+                    ? 'border-[var(--c-errored)]/60 bg-[var(--c-errored)]/12 text-[var(--c-errored)]'
+                    : 'border-[var(--c-new)]/60 bg-[var(--c-new)]/12 text-[var(--c-new)]'
+                }`}
+              >
+                {ttsLicenseInfo.tier === 'non-commercial'
+                  ? 'NC'
+                  : t('audiobooks.licenseConditionalShort', { defaultValue: 'License' })}
+              </span>
+            )}
 
           <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] font-mono text-[var(--c-working)]">
             {t('subtitles.dubbingStatsBadge', {

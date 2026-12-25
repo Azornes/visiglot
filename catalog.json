@@ -2940,7 +2940,8 @@
         "license": "CC-BY-NC-4.0",
         "estimatedSizeBytes": 1350296096,
         "estimatedVramGb": 2.5,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "sha256": "0e5a721edd1b08d9067ef66f40ded609a6b14f5a8445c703f9869736cabd350a"
       },
       {
         "value": "kugelaudio-0-open",
@@ -2955,7 +2956,8 @@
         "license": "MIT",
         "estimatedSizeBytes": 9752398658,
         "estimatedVramGb": 10,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "sha256": "9cff404eeafed33ac419f855002fa5fc6f6ef719f160b6fe333095b9cfb5be52"
       },
       {
         "value": "moss-tts-local-v1.5",
@@ -2970,7 +2972,8 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 7512224256,
         "estimatedVramGb": 8,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "sha256": "d465210814e60cc09224b33bf272bde519c871dda76997a8c17aed4878d1ba9a"
       },
       {
         "value": "stable-audio-3-small-sfx",
@@ -2985,7 +2988,8 @@
         "license": "other",
         "estimatedSizeBytes": 1683576512,
         "estimatedVramGb": 3,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "sha256": "bfe435d2c5841868a7025433929ee250e51e491be369a279f341221539c71841"
       },
       {
         "value": "stable-audio-3-small-music",
@@ -3000,7 +3004,8 @@
         "license": "other",
         "estimatedSizeBytes": 1683576608,
         "estimatedVramGb": 3,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "sha256": "a6d9176e11b857409b28cf5a69f4fefd8f3e61907b3b10d867f1f4c0a7eb9418"
       },
       {
         "value": "mossformer2-se-48k",
@@ -3015,7 +3020,8 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 221204900,
         "estimatedVramGb": 1.5,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "sha256": "5bf9c8bfc1b08a0c7a655a3cbd408967f0c807ad8cab3a3365cad5b8f743246c"
       },
       {
         "value": "mossformer2-sr-48k",
@@ -3030,7 +3036,8 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 219883232,
         "estimatedVramGb": 1.5,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "sha256": "03cc96163a039b64ee048c9852731395661fd647d88ff752dc4035ff3b7ff680"
       },
       {
         "value": "mossformer2-ss-16k",
@@ -3045,7 +3052,8 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 112087204,
         "estimatedVramGb": 1.2,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "sha256": "44f36996d5d86583d13670b0d7284d069df48e432f7f2262275a6676d815feb5"
       }
     ],
     "parakeet": [

@@ -53,6 +53,42 @@ export function isCommercialSafeLicense(license: string | null | undefined): boo
   return classifyModelLicense(license) === 'commercial-safe';
 }
 
+export interface ActiveTtsLicenseInfo {
+  license: string;
+  tier: ModelLicenseTier;
+  modelValue: string;
+}
+
+export function resolveActiveTtsLicenseInfo(
+  provider: string | null | undefined,
+  model: string | null | undefined,
+  catalogItems: readonly RuntimeModelCatalogItem[] = buildCatalogFallbackItems()
+): ActiveTtsLicenseInfo | null {
+  const normProvider = (provider ?? '').trim().toLowerCase();
+  const normModel = (model ?? '').trim().toLowerCase();
+  if (!normProvider && !normModel) return null;
+
+  const exact = normModel
+    ? catalogItems.find(
+        (c) =>
+          (c.value.toLowerCase() === normModel || c.modelId.toLowerCase() === normModel) &&
+          (!normProvider || c.backend.toLowerCase() === normProvider || normProvider === 'audiocpp')
+      )
+    : undefined;
+  const match =
+    exact ??
+    (normProvider === 'audiocpp' && !normModel
+      ? catalogItems.find((c) => c.backend === 'audiocpp' && c.value === 'drama-3')
+      : catalogItems.find((c) => c.backend.toLowerCase() === normProvider && c.license));
+
+  if (!match?.license) return null;
+  return {
+    license: match.license,
+    tier: classifyModelLicense(match.license),
+    modelValue: match.value,
+  };
+}
+
 export type HardwareTier = 'gpu-high' | 'gpu-mid' | 'gpu-low' | 'cpu';
 
 export type ModelRuntimeRequirement = 'transcribe_cpp' | 'audiocpp';

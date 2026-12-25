@@ -4940,6 +4940,8 @@
     "pronunciationCase": "Wielkość",
     "addRule": "Dodaj",
     "deleteRule": "Usuń regułę",
+    "licenseWarningTooltip": "Model {{model}} korzysta z licencji: {{license}}",
+    "licenseConditionalShort": "Licencja",
     "pasteModalTitle": "Nowy audiobook z tekstu",
     "metaTitle": "Tytuł",
     "metaAuthor": "Autor",

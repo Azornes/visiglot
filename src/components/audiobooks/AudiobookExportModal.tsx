@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Download, Loader2, Music, Plus, Sparkles, Square, Trash2 } from 'lucide-react';
 import { downloadTextFile, Modal, ProgressBar, Switch } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
+import type { ActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import type {
   AudiobookExportFormat,
   AudiobookExportPrefs,
@@ -24,6 +25,7 @@ export interface AudiobookExportModalProps {
   stats: AudiobookStats;
   isExporting: boolean;
   progress: AudiobookExportProgressEvent | null;
+  ttsLicenseInfo?: ActiveTtsLicenseInfo | null;
   onClose: () => void;
   onStartExport: (options: AudiobookExportPrefs) => void;
   onSavePrefs?: (prefs: AudiobookExportPrefs) => void;
@@ -70,6 +72,7 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
   stats,
   isExporting,
   progress,
+  ttsLicenseInfo,
   onClose,
   onStartExport,
   onSavePrefs,
@@ -264,6 +267,26 @@ export const AudiobookExportModal: React.FC<AudiobookExportModalProps> = ({
               </span>
             </div>
           )}
+          {ttsLicenseInfo &&
+            (ttsLicenseInfo.tier === 'non-commercial' || ttsLicenseInfo.tier === 'conditional') && (
+              <div
+                data-testid="audiobook-export-license-warning"
+                className={`flex items-center gap-1.5 text-[11px] pt-0.5 ${
+                  ttsLicenseInfo.tier === 'non-commercial'
+                    ? 'text-[var(--c-errored)]'
+                    : 'text-[var(--c-new)]'
+                }`}
+              >
+                <AlertTriangle size={12} />
+                <span>
+                  {t('audiobooks.licenseWarningTooltip', {
+                    model: ttsLicenseInfo.modelValue,
+                    license: ttsLicenseInfo.license,
+                    defaultValue: 'Model {{model}} uses license: {{license}}',
+                  })}
+                </span>
+              </div>
+            )}
         </div>
 
         {/* Format pills */}

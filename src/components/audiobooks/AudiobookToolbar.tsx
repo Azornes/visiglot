@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ProgressBar } from '../../shared-ui';
 import { useTranslation } from '../../i18n';
+import type { ActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import type { AudiobookProject } from '../../types';
 import {
   formatAudiobookDuration,
@@ -31,6 +32,7 @@ export interface AudiobookToolbarProps {
   stats: AudiobookStats;
   ttsProviderLabel: string;
   ttsVoiceLabel: string;
+  ttsLicenseInfo?: ActiveTtsLicenseInfo | null;
   isGenerating: boolean;
   isPaused: boolean;
   queueCompleted: number;
@@ -64,6 +66,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   stats,
   ttsProviderLabel,
   ttsVoiceLabel,
+  ttsLicenseInfo,
   isGenerating,
   isPaused,
   queueCompleted,
@@ -231,6 +234,24 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
             <span className="text-[var(--fg-dim)]">·</span>
             <span className="truncate text-[var(--fg-dim)]">{ttsVoiceLabel}</span>
           </button>
+          {ttsLicenseInfo &&
+            (ttsLicenseInfo.tier === 'non-commercial' || ttsLicenseInfo.tier === 'conditional') && (
+              <span
+                data-testid="audiobook-tts-license-badge"
+                title={t('audiobooks.licenseWarningTooltip', {
+                  model: ttsLicenseInfo.modelValue,
+                  license: ttsLicenseInfo.license,
+                  defaultValue: 'Model {{model}} uses license: {{license}}',
+                })}
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase shrink-0 ${
+                  ttsLicenseInfo.tier === 'non-commercial'
+                    ? 'border-[var(--c-errored)]/60 bg-[var(--c-errored)]/12 text-[var(--c-errored)]'
+                    : 'border-[var(--c-new)]/60 bg-[var(--c-new)]/12 text-[var(--c-new)]'
+                }`}
+              >
+                {ttsLicenseInfo.tier === 'non-commercial' ? 'NC' : t('audiobooks.licenseConditionalShort', { defaultValue: 'License' })}
+              </span>
+            )}
 
           {project && !isGenerating && (
             <div className="relative">
