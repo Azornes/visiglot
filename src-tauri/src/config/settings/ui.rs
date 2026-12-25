@@ -96,6 +96,8 @@ pub struct UiSettings {
     pub last_seen_version: String,
     #[serde(default = "default_false")]
     pub commercial_safe_mode: bool,
+    #[serde(default = "default_false")]
+    pub offline_mode: bool,
 }
 
 fn default_app_language() -> String {
@@ -216,6 +218,7 @@ impl Default for UiSettings {
             onboarding_completed: true,
             last_seen_version: String::new(),
             commercial_safe_mode: false,
+            offline_mode: false,
         }
     }
 }

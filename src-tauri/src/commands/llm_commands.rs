@@ -224,6 +224,147 @@ pub async fn fetch_llm_models(
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalLlmUnloadResult {
+    pub unloaded: bool,
+    pub provider: String,
+    pub message: String,
+}
+
+fn is_loopback_http_url(raw: &str) -> bool {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    let rest = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"));
+    let Some(after_scheme) = rest else {
+        return false;
+    };
+    let host_port = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    let host = if host_port.starts_with('[') {
+        host_port
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    matches!(host, "127.0.0.1" | "localhost" | "::1")
+}
+
+fn extract_origin_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let (scheme, after) = if let Some(r) = trimmed.strip_prefix("http://") {
+        ("http://", r)
+    } else if let Some(r) = trimmed.strip_prefix("https://") {
+        ("https://", r)
+    } else {
+        return None;
+    };
+    let host_port = after.split(['/', '?', '#']).next()?;
+    if host_port.is_empty() {
+        return None;
+    }
+    Some(format!("{scheme}{host_port}"))
+}
+
+/// Best-effort VRAM release for loopback LLM servers (Ollama `keep_alive: 0` or `llama-swap` `/unload`).
+/// Refuses non-loopback hosts so cloud API keys/endpoints are never contacted.
+#[tauri::command]
+pub async fn unload_local_llm(
+    api_url: String,
+    model: String,
+) -> Result<LocalLlmUnloadResult, String> {
+    let trimmed_url = api_url.trim();
+    if trimmed_url.is_empty() || !is_loopback_http_url(trimmed_url) {
+        return Ok(LocalLlmUnloadResult {
+            unloaded: false,
+            provider: "remote".to_string(),
+            message: "Skipped unload: configured LLM endpoint is not local/loopback.".to_string(),
+        });
+    }
+    let Some(origin) = extract_origin_url(trimmed_url) else {
+        return Ok(LocalLlmUnloadResult {
+            unloaded: false,
+            provider: "unknown".to_string(),
+            message: "Skipped unload: invalid local LLM URL.".to_string(),
+        });
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let model_name = model.trim();
+    if !model_name.is_empty() {
+        let ollama_url = format!("{origin}/api/generate");
+        let payload = serde_json::json!({
+            "model": model_name,
+            "prompt": "",
+            "stream": false,
+            "keep_alive": 0
+        });
+        if let Ok(resp) = client.post(&ollama_url).json(&payload).send().await
+            && resp.status().is_success()
+        {
+            return Ok(LocalLlmUnloadResult {
+                unloaded: true,
+                provider: "ollama".to_string(),
+                message: format!("Requested Ollama unload for {model_name} (keep_alive=0)."),
+            });
+        }
+    }
+
+    let llama_swap_url = format!("{origin}/unload");
+    if let Ok(resp) = client.get(&llama_swap_url).send().await
+        && resp.status().is_success()
+    {
+        return Ok(LocalLlmUnloadResult {
+            unloaded: true,
+            provider: "llama-swap".to_string(),
+            message: "Requested llama-swap /unload to release VRAM.".to_string(),
+        });
+    }
+
+    Ok(LocalLlmUnloadResult {
+        unloaded: false,
+        provider: "local".to_string(),
+        message: "No supported unload endpoint responded (Ollama /api/generate or llama-swap /unload)."
+            .to_string(),
+    })
+}
+
+#[tauri::command]
+pub async fn get_live_mcp_bridge_status(
+    bridge: tauri::State<'_, std::sync::Arc<crate::mcp_bridge::LiveMcpBridgeManager>>,
+) -> Result<crate::mcp_bridge::LiveMcpBridgeStatus, String> {
+    Ok(bridge.status().await)
+}
+
+#[tauri::command]
+pub async fn start_live_mcp_bridge(
+    app: tauri::AppHandle,
+    bridge: tauri::State<'_, std::sync::Arc<crate::mcp_bridge::LiveMcpBridgeManager>>,
+    settings_manager: tauri::State<'_, std::sync::Arc<crate::config::SettingsManager>>,
+    audiocpp_state: tauri::State<'_, crate::audiocpp::AudioCppState>,
+) -> Result<crate::mcp_bridge::LiveMcpBridgeStatus, String> {
+    bridge
+        .start(app, settings_manager.inner().clone(), audiocpp_state.inner().clone())
+        .await
+}
+
+#[tauri::command]
+pub async fn stop_live_mcp_bridge(
+    bridge: tauri::State<'_, std::sync::Arc<crate::mcp_bridge::LiveMcpBridgeManager>>,
+) -> Result<crate::mcp_bridge::LiveMcpBridgeStatus, String> {
+    Ok(bridge.stop().await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,5 +492,18 @@ mod tests {
         .await
         .unwrap_err();
         assert!(missing_key.contains("Brak klucza API LLM dla zewnętrznego dostawcy"));
+    }
+
+    #[test]
+    fn loopback_guard_allows_only_local_llm_hosts() {
+        assert!(is_loopback_http_url("http://127.0.0.1:11434/v1"));
+        assert!(is_loopback_http_url("http://localhost:8080/v1"));
+        assert!(is_loopback_http_url("http://[::1]:1234/v1"));
+        assert!(!is_loopback_http_url("https://api.openai.com/v1"));
+        assert!(!is_loopback_http_url("http://127.0.0.1.evil.com/v1"));
+        assert_eq!(
+            extract_origin_url("http://127.0.0.1:11434/v1/chat"),
+            Some("http://127.0.0.1:11434".to_string())
+        );
     }
 }

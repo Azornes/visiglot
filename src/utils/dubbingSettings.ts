@@ -21,6 +21,17 @@ export function getActiveDubbingText(
 
 export type DubbingQualityPreset = 'fast' | 'balanced' | 'best' | 'custom';
 
+/** Recommended upper speed-up ratio before dubbed speech sounds unnatural. */
+export const DEFAULT_RECOMMENDED_MAX_SPEEDUP = 1.8;
+
+/** Returns true when a dubbing time-stretch factor exceeds the naturalness threshold. */
+export function isSpeedupAboveRecommended(
+  factor: number,
+  threshold = DEFAULT_RECOMMENDED_MAX_SPEEDUP
+): boolean {
+  return Number.isFinite(factor) && factor > threshold;
+}
+
 export const QUALITY_PRESET_SETTINGS: Record<
   Exclude<DubbingQualityPreset, 'custom'>,
   {

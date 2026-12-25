@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_TTS_SETTINGS, createDefaultAppSettings } from './settings.ts';
 import {
+  DEFAULT_RECOMMENDED_MAX_SPEEDUP,
   TTS_ENGINE_PRESETS,
   applyModelProfileToTtsSettings,
   applyQualityPresetToTtsSettings,
@@ -13,6 +14,7 @@ import {
   createModelProfileFromTts,
   getActiveDubbingText,
   hasUpToDateDubbedAudio,
+  isSpeedupAboveRecommended,
   resetActiveTtsBackendSettings,
   shouldAutoRepairDubbingEntry,
   validateDubbingGeneration,
@@ -215,4 +217,9 @@ test('getActiveDubbingText, withDubbingManifest, and buildForcedAlignRequest beh
     alignReq.language,
     settings.speech.forced_aligner_language || settings.translation.target_language || null
   );
+
+  assert.equal(DEFAULT_RECOMMENDED_MAX_SPEEDUP, 1.8);
+  assert.equal(isSpeedupAboveRecommended(1.75), false);
+  assert.equal(isSpeedupAboveRecommended(1.8), false);
+  assert.equal(isSpeedupAboveRecommended(1.85), true);
 });

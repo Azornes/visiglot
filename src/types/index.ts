@@ -630,6 +630,7 @@ export interface TtsSettings {
   audiocpp_backend?: string;
   audiocpp_max_loaded_models?: number;
   audiocpp_idle_unload_sec?: number;
+  audiocpp_restart_every_n?: number;
   prefer_audiocpp?: boolean;
   cpu_expert_layers?: number;
   auto_release_models?: boolean;
@@ -763,6 +764,7 @@ export interface UiSettings {
   onboarding_completed?: boolean;
   last_seen_version?: string;
   commercial_safe_mode?: boolean;
+  offline_mode?: boolean;
 }
 
 export interface ClipboardCapturedPayload {
@@ -1717,6 +1719,10 @@ export interface AudiobookSegment {
   audioSilenceRatio?: number | null;
   audioLufs?: number | null;
   audioTruePeakDb?: number | null;
+  audioSnrDb?: number | null;
+  audioCrestDb?: number | null;
+  audioClippingRatio?: number | null;
+  audioHfRolloffRatio?: number | null;
   asrVerificationScore?: number | null;
   asrTranscribedText?: string | null;
   status: AudiobookSegmentStatus | string;
@@ -1833,6 +1839,19 @@ export interface MossFormerEnhanceResult {
   outputPath: string;
   modelId: string;
   sampleRate: number;
+}
+
+export interface LocalLlmUnloadResult {
+  unloaded: boolean;
+  provider: string;
+  message: string;
+}
+
+export interface LiveMcpBridgeStatus {
+  running: boolean;
+  host: string;
+  port?: number | null;
+  stateFile?: string | null;
 }
 
 export interface MossFormerStemOutput {

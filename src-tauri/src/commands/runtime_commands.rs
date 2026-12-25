@@ -359,6 +359,16 @@ pub(crate) async fn install_transcribe_runtime(
     Ok(find_runtime_dll(Some(&models_dir)).is_some())
 }
 
+fn is_hf_offline_env_set() -> bool {
+    std::env::var("HF_HUB_OFFLINE")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+}
+
+pub(crate) fn is_offline_mode_active(settings_manager: &SettingsManager) -> bool {
+    settings_manager.get().ui.offline_mode || is_hf_offline_env_set()
+}
+
 #[tauri::command]
 pub(crate) async fn start_runtime_model_download(
     app_handle: tauri::AppHandle,
@@ -366,6 +376,12 @@ pub(crate) async fn start_runtime_model_download(
     settings_manager: State<'_, Arc<SettingsManager>>,
     request: ModelManagementRequest,
 ) -> Result<PythonBackendJobStart, String> {
+    if is_offline_mode_active(settings_manager.inner()) {
+        return Err(
+            "Offline mode is enabled (Settings -> General or HF_HUB_OFFLINE=1). Disable Offline Mode to download models."
+                .to_string(),
+        );
+    }
     if let Some(gguf_spec) = resolve_gguf_download_spec_with_quant(
         &request.backend,
         &request.model_path,

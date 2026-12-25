@@ -259,6 +259,35 @@ const TOOLS = [
     },
   },
   {
+    name: 'live_status',
+    description: 'Query the running Visiglot desktop Live MCP bridge (127.0.0.1 via mcp-live.json).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'live_list_projects',
+    description: 'List audiobook projects registered in the running Visiglot desktop app.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'live_restart_audiocpp',
+    description: 'Gracefully restart the active audio.cpp worker inside the running Visiglot app to free VRAM.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'live_regenerate_segment',
+    description: 'Trigger live TTS regeneration for a single audiobook segment inside the running Visiglot app.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        request: {
+          type: 'object',
+          description: 'AudiobookGenerateSegmentRequest JSON payload',
+        },
+      },
+      required: ['request'],
+    },
+  },
+  {
     name: 'get_audiobook_qa_summary',
     description: 'Summarize audiobook readiness, average ASR score %, and flagged segments (failed, quality warnings, or ASR < 78%).',
     inputSchema: {
@@ -504,7 +533,34 @@ function sendResponse(obj) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
 }
 
-function handleMessage(msg) {
+async function callLiveBridge(method, route, body) {
+  const statePath = path.join(ROOT_DIR, 'mcp-live.json');
+  if (!fs.existsSync(statePath)) {
+    throw new Error('Live MCP bridge is not running. Enable it in Settings -> General -> Live MCP bridge.');
+  }
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  const port = Number(state?.port);
+  const token = String(state?.token || '');
+  if (!port || !token) {
+    throw new Error('Invalid mcp-live.json metadata.');
+  }
+  const url = `http://127.0.0.1:${port}${route}`;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const payload = await res.json();
+  if (!res.ok) {
+    throw new Error(payload?.error || `Live bridge HTTP ${res.status}`);
+  }
+  return payload;
+}
+
+async function handleMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
   const { id, method, params } = msg;
 
@@ -529,7 +585,18 @@ function handleMessage(msg) {
         result: { tools: TOOLS },
       });
     } else if (method === 'tools/call') {
-      const result = callTool(params?.name, params?.arguments);
+      const name = params?.name;
+      const args = params?.arguments;
+      const result =
+        name === 'live_status'
+          ? await callLiveBridge('GET', '/status')
+          : name === 'live_list_projects'
+            ? await callLiveBridge('GET', '/projects')
+            : name === 'live_restart_audiocpp'
+              ? await callLiveBridge('POST', '/audiocpp/restart')
+              : name === 'live_regenerate_segment'
+                ? await callLiveBridge('POST', '/audiobook/regenerate', args?.request)
+                : callTool(name, args);
       sendResponse({
         jsonrpc: '2.0',
         id,
@@ -560,7 +627,7 @@ rl.on('line', (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
   try {
-    handleMessage(JSON.parse(trimmed));
+    void handleMessage(JSON.parse(trimmed));
   } catch (err) {
     sendResponse({
       jsonrpc: '2.0',

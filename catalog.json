@@ -2850,7 +2850,23 @@
         "license": "Fish Audio Community License (<$500k/yr)",
         "estimatedSizeBytes": 17053639872,
         "estimatedVramGb": 16,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "ru",
+          "pl",
+          "nl",
+          "tr",
+          "ar"
+        ]
       },
       {
         "value": "kokoro-82m-multilingual",
@@ -2865,7 +2881,17 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 932617696,
         "estimatedVramGb": 1.5,
-        "cudaRecommended": false
+        "cudaRecommended": false,
+        "languages": [
+          "en",
+          "es",
+          "fr",
+          "hi",
+          "it",
+          "ja",
+          "pt",
+          "zh"
+        ]
       },
       {
         "value": "qwen3-tts-0.6b-base",
@@ -2880,7 +2906,19 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 1991217728,
         "estimatedVramGb": 3,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "ru",
+          "pt",
+          "es",
+          "it"
+        ]
       },
       {
         "value": "qwen3-tts-1.7b-base",
@@ -2895,7 +2933,19 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 2695186240,
         "estimatedVramGb": 4.5,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "ru",
+          "pt",
+          "es",
+          "it"
+        ]
       },
       {
         "value": "qwen3-tts-1.7b-voicedesign",
@@ -2910,7 +2960,19 @@
         "license": "Apache-2.0",
         "estimatedSizeBytes": 2817000064,
         "estimatedVramGb": 4.5,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "ru",
+          "pt",
+          "es",
+          "it"
+        ]
       },
       {
         "value": "chatterbox",
@@ -2925,7 +2987,33 @@
         "license": "MIT",
         "estimatedSizeBytes": 2088399204,
         "estimatedVramGb": 4,
-        "cudaRecommended": true
+        "cudaRecommended": true,
+        "languages": [
+          "en",
+          "fr",
+          "de",
+          "es",
+          "it",
+          "pt",
+          "pl",
+          "nl",
+          "ru",
+          "uk",
+          "sv",
+          "da",
+          "no",
+          "fi",
+          "el",
+          "tr",
+          "ar",
+          "he",
+          "hi",
+          "ja",
+          "ko",
+          "zh",
+          "ms",
+          "sw"
+        ]
       },
       {
         "value": "omnivoice",
@@ -2941,7 +3029,22 @@
         "estimatedSizeBytes": 1350296096,
         "estimatedVramGb": 2.5,
         "cudaRecommended": true,
-        "sha256": "0e5a721edd1b08d9067ef66f40ded609a6b14f5a8445c703f9869736cabd350a"
+        "sha256": "0e5a721edd1b08d9067ef66f40ded609a6b14f5a8445c703f9869736cabd350a",
+        "languages": [
+          "en",
+          "pl",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "ru",
+          "uk",
+          "ja",
+          "zh",
+          "ko",
+          "ar"
+        ]
       },
       {
         "value": "kugelaudio-0-open",
@@ -2957,7 +3060,32 @@
         "estimatedSizeBytes": 9752398658,
         "estimatedVramGb": 10,
         "cudaRecommended": true,
-        "sha256": "9cff404eeafed33ac419f855002fa5fc6f6ef719f160b6fe333095b9cfb5be52"
+        "sha256": "9cff404eeafed33ac419f855002fa5fc6f6ef719f160b6fe333095b9cfb5be52",
+        "languages": [
+          "en",
+          "pl",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "nl",
+          "cs",
+          "sk",
+          "hu",
+          "ro",
+          "bg",
+          "hr",
+          "sl",
+          "sv",
+          "da",
+          "fi",
+          "no",
+          "el",
+          "et",
+          "lv",
+          "lt"
+        ]
       },
       {
         "value": "moss-tts-local-v1.5",
@@ -2973,7 +3101,24 @@
         "estimatedSizeBytes": 7512224256,
         "estimatedVramGb": 8,
         "cudaRecommended": true,
-        "sha256": "d465210814e60cc09224b33bf272bde519c871dda76997a8c17aed4878d1ba9a"
+        "sha256": "d465210814e60cc09224b33bf272bde519c871dda76997a8c17aed4878d1ba9a",
+        "languages": [
+          "en",
+          "pl",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "nl",
+          "ru",
+          "uk",
+          "cs",
+          "ja",
+          "zh",
+          "ko",
+          "ar"
+        ]
       },
       {
         "value": "stable-audio-3-small-sfx",
@@ -3054,6 +3199,126 @@
         "estimatedVramGb": 1.2,
         "cudaRecommended": false,
         "sha256": "44f36996d5d86583d13670b0d7284d069df48e432f7f2262275a6676d815feb5"
+      },
+      {
+        "value": "zonos3-mini",
+        "modelId": "Zyphra/ZONOS3-Mini",
+        "ggufRepo": "Zyphra/ZONOS3-Mini",
+        "ggufFile": "gguf/backbone-ptq.gguf",
+        "ggufTargetDir": "ZONOS3-Mini-GGUF",
+        "ggufCompanionFiles": [
+          {
+            "repoFilePath": "gguf/zac-keep2.gguf",
+            "localFilename": "zac-keep2.gguf",
+            "sizeBytes": 452325440,
+            "sha256": "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd"
+          },
+          {
+            "repoFilePath": "gguf/spk-encoder.gguf",
+            "localFilename": "spk-encoder.gguf",
+            "sizeBytes": 45385728,
+            "sha256": "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
+          }
+        ],
+        "languages": [
+          "en",
+          "pl",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "nl",
+          "cs",
+          "sk",
+          "hu",
+          "ro",
+          "ru",
+          "uk",
+          "sv",
+          "da",
+          "no",
+          "fi",
+          "el",
+          "tr",
+          "ar",
+          "ja",
+          "zh",
+          "ko"
+        ],
+        "label": "ZONOS3-Mini — compact 44.1 kHz cloning TTS (PTQ GGUF)",
+        "group": "audio.cpp models",
+        "description": "Commercial-safe Apache-2.0 Zyphra ZONOS3-Mini (800M MoE, 100M active, 44.1 kHz) with zero-shot speaker-embedding cloning up to 60 s via audio.cpp v0.9.9 (backbone + KEEP-2 decoder + MECT-B2 encoder). Note: audio.cpp port does not yet expose emotion steering, LACI or edit LoRA.",
+        "recommended": true,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 1160861792,
+        "estimatedVramGb": 3.5,
+        "cudaRecommended": false,
+        "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"
+      },
+      {
+        "value": "dbs-tiger-dnr",
+        "modelId": "JusperLee/DBS-TIGER-DnR",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "DBS-GGUF/dbs-tiger-dnr-f32.gguf",
+        "ggufTargetDir": "DBS-GGUF",
+        "label": "DBS-TIGER DnR — music/SFX/speech separation (F32 GGUF)",
+        "group": "audio.cpp separation",
+        "description": "Commercial-safe Apache-2.0 44.1 kHz cinematic M&E separator (4 MB) splitting soundtracks into music, sound effects, and speech stems via audio.cpp v0.9.9 (sep task).",
+        "recommended": true,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 4150052,
+        "estimatedVramGb": 1,
+        "cudaRecommended": false,
+        "sha256": "e60221fd4632394fe1fe0d2bde32bfab6e3d3e31dba18494a70c031f94478182"
+      },
+      {
+        "value": "dbs-bsrnn-dnr",
+        "modelId": "JusperLee/DBS-BSRNN-DnR",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "DBS-GGUF/dbs-bsrnn-dnr-f32.gguf",
+        "ggufTargetDir": "DBS-GGUF",
+        "label": "DBS-BSRNN DnR — music/SFX/speech separation (F32 GGUF)",
+        "group": "audio.cpp separation",
+        "description": "Commercial-safe Apache-2.0 44.1 kHz recurrent cinematic M&E separator (19 MB) splitting soundtracks into music, sound effects, and speech stems via audio.cpp v0.9.9 (sep task).",
+        "recommended": false,
+        "license": "Apache-2.0",
+        "estimatedSizeBytes": 18912928,
+        "estimatedVramGb": 1.2,
+        "cudaRecommended": false,
+        "sha256": "71fb7e90bda319abdcccd40d25e6a1d37db9dbf30d39a328e98e1028850799d4"
+      },
+      {
+        "value": "bs-roformer-ep368",
+        "modelId": "audio-cpp/audio.cpp-gguf/BS-RoFormer-ep368-GGUF",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "BS-RoFormer-ep368-GGUF/bs-roformer-ep368-q8_0.gguf",
+        "ggufTargetDir": "BS-RoFormer-ep368-GGUF",
+        "label": "BS-RoFormer ep368 — vocal/accompaniment separation (Q8_0 GGUF)",
+        "group": "audio.cpp separation",
+        "description": "Band-Split RoFormer GGUF for stereo vocal and accompaniment M&E separation via audio.cpp (sep task).",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 172533760,
+        "estimatedVramGb": 2,
+        "cudaRecommended": true,
+        "sha256": "c3d3fc0ebf20a21f6dec38df66f919c892efed680dd006de367ec462611200bc"
+      },
+      {
+        "value": "mel-band-roformer",
+        "modelId": "audio-cpp/audio.cpp-gguf/Mel-Band-RoFormer-GGUF",
+        "ggufRepo": "audio-cpp/audio.cpp-gguf",
+        "ggufFile": "Mel-Band-RoFormer-GGUF/mel-band-roformer-q8_0.gguf",
+        "ggufTargetDir": "Mel-Band-RoFormer-GGUF",
+        "label": "Mel-Band RoFormer — vocal/accompaniment separation (Q8_0 GGUF)",
+        "group": "audio.cpp separation",
+        "description": "Mel-Band RoFormer GGUF for high-precision stereo vocal and accompaniment M&E separation via audio.cpp (sep task).",
+        "recommended": false,
+        "license": "other",
+        "estimatedSizeBytes": 251748928,
+        "estimatedVramGb": 2.5,
+        "cudaRecommended": true,
+        "sha256": "2dd898ceb0e3812c18d6125dcd60174d35d3da22c94add76b029fbb21fc238fd"
       }
     ],
     "parakeet": [

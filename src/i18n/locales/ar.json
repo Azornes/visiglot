@@ -2226,7 +2226,16 @@
     "ttsGlobalPronunciationTitle": "قاموس النطق العام",
     "ttsGlobalPronunciationDesc": "يُطبّق على الدبلجة وجميع الكتب الصوتية بعد قواعد المشروع. يدعم استيراد وتصدير Visiglot JSON وW3C PLS 1.0 XML.",
     "dubbingThreeStageLabel": "تكييف الدبلجة على 3 مراحل (ترجمة ← مراجعة ← مواءمة)",
-    "dubbingThreeStageDesc": "يضيف جولة ثانية من نموذج اللغة لمراجعة دقة الترجمة وضبط طول الجمل لتناسب المدة الزمنية (~15 حرفاً/ث). يستهلك ضعف الرموز ويعود للجولة الأولى عند الخطأ."
+    "dubbingThreeStageDesc": "يضيف جولة ثانية من نموذج اللغة لمراجعة دقة الترجمة وضبط طول الجمل لتناسب المدة الزمنية (~15 حرفاً/ث). يستهلك ضعف الرموز ويعود للجولة الأولى عند الخطأ.",
+    "ttsAudiocppRestartEveryShort": "إعادة / N",
+    "ttsAudiocppRestartEveryHint": "إعادة تشغيل عامل audio.cpp كل N مقطعًا لتجنّب تسرّب VRAM (0 = معطّل، يُنصح بـ 50–100)",
+    "offlineModeLabel": "الوضع غير المتصل (حظر تنزيلات HF)",
+    "offlineModeDesc": "منع تنزيل النماذج أثناء التشغيل (يطابق HF_HUB_OFFLINE=1) للعمل المعزول بدون إنترنت",
+    "liveMcpBridgeLabel": "جسر Live MCP (127.0.0.1)",
+    "liveMcpBridgeDesc": "يسمح لـ scripts/visiglot-mcp.mjs بإعادة تشغيل audio.cpp وإعادة توليد المقاطع في التطبيق العامل",
+    "liveMcpBridgeRunningDesc": "يستمع على 127.0.0.1:{{port}} باستخدام رمز الوصول في mcp-live.json",
+    "liveMcpBridgeStart": "تشغيل الجسر",
+    "liveMcpBridgeStop": "إيقاف الجسر"
   },
   "tooltips": {
     "tesseractPath": "مسار الملف التنفيذي tesseract.exe",
@@ -3650,7 +3659,16 @@
     },
     "saveAsProfileBtn": "حفظ كملف تعريف",
     "savedAsProfileBtn": "تم الحفظ",
-    "saveAsProfileTooltip": "احفظ زوج OCR والمترجم هذا كملف تعريف لعبة"
+    "saveAsProfileTooltip": "احفظ زوج OCR والمترجم هذا كملف تعريف لعبة",
+    "polishTts": {
+      "title": "مرجع محركات TTS المحلية للغة البولندية (بيانات الكتالوج)",
+      "subtitle": "تراخيص وذاكرة VRAM وأحجام القرص من catalog.json (دون درجات Elo مصطنعة)",
+      "colModel": "النموذج",
+      "colLicense": "الترخيص",
+      "colVram": "VRAM تقديري",
+      "colSize": "القرص",
+      "colNotes": "ملاحظات"
+    }
   },
   "common": {
     "copied": "تم النسخ",
@@ -4607,7 +4625,7 @@
       "groqWhisperHint": "نسخ صوتي عبر Whisper Turbo على شرائح Groq LPU (تأخير ~200 مللي ثانية).",
       "openaiWhisperHint": "نموذج التعرف على الكلام الرسمي whisper-1 من OpenAI.",
       "customWhisperUrlLabel": "عنوان URL لخادم Whisper API",
-      "customWhisperUrlHint": "يعمل مع خوادم Faster-Whisper أو Whisper.cpp أو REST المحلية.",
+      "customWhisperUrlHint": "يعمل مع خوادم Faster-Whisper أو Whisper.cpp (>1.8.4-58; CVE-2026-17512) أو Speaches أو REST المحلية.",
       "customWhisperModelHint": "اسم النموذج المرسل في طلب HTTP (مثل whisper-large-v3 أو whisper-1).",
       "customWhisperKeyLabel": "مفتاح تفويض Bearer (اختياري)",
       "customWhisperKeyPlaceholder": "رمز Bearer أو مفتاح API...",
@@ -5071,7 +5089,8 @@
     "validation": {
       "emptyTargets": "لا توجد مقاطع تطابق نطاق التوليد المحدد.",
       "webSpeechUnsupported": "واجهة Web Speech لا تنتج ملفات صوتية. اختر محرك TTS آخر من الإعدادات.",
-      "missingGeminiKey": "مفتاح API لـ Gemini TTS مفقود. قم بإعداده من الإعدادات."
+      "missingGeminiKey": "مفتاح API لـ Gemini TTS مفقود. قم بإعداده من الإعدادات.",
+      "commercialSafeBlocked": "حظر الوضع الآمن تجارياً التوليد باستخدام {{model}} ({{license}}). اختر محرك MIT/Apache-2.0 أو عطّل الوضع."
     },
     "ai": {
       "toolbarBtn": "أدوات الذكاء الاصطناعي",
@@ -5099,7 +5118,12 @@
       "aliasesPlaceholder": "الأسماء المستعارة (مفصولة بفاصلة)",
       "styleCuePlaceholder": "النبرة/الأسلوب",
       "importRosterLabel": "استيراد قائمة الشخصيات JSON من جزء آخر",
-      "importRosterBtn": "دمج"
+      "importRosterBtn": "دمج",
+      "scanWholeBook": "فحص الكتاب",
+      "fullBookScanDone": "تم فحص {{windows}} نوافذ متداخلة ({{count}} شخصية في القائمة).",
+      "personaNeedsDesc": "أضف وصفاً قصيراً للصوت أو أسلوب الإلقاء قبل إنشاء الشخصية.",
+      "personaGenerated": "تم إنشاء وربط شخصية VoiceDesign لـ {{name}}.",
+      "generatePersonaTooltip": "توليد عينة VoiceDesign وحفظها كملف صوتي"
     },
     "includeAiDisclosure": "تضمين وسم المحتوى المولّد بالذكاء الاصطناعي (ai_generated=true)"
   },

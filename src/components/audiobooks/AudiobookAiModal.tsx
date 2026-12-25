@@ -18,7 +18,9 @@ import {
   buildAudiobookAiPrompt,
   buildAudiobookPassivePacket,
   buildCharacterRosterPrompt,
+  buildPersonaSampleText,
   buildRosterExportPacket,
+  buildSlidingWindowCharacterBatches,
   mergeCharacterRoster,
   parseAudiobookAiProposals,
   parseCharacterRosterResponse,
@@ -32,15 +34,18 @@ import type {
   AudiobookChapter,
   AudiobookCharacterEntry,
   AudiobookSegment,
+  VoiceProfile,
 } from '../../types';
 
 export interface AudiobookAiModalProps {
   isOpen: boolean;
   chapter: AudiobookChapter;
+  allChapters?: AudiobookChapter[];
   language: string;
   settings: AppSettings;
   characterRoster?: AudiobookCharacterEntry[];
   onUpdateCharacterRoster?: (nextRoster: AudiobookCharacterEntry[]) => void;
+  onSaveVoiceProfile?: (profile: VoiceProfile) => Promise<void>;
   onBatchCastRosterAllChapters?: () => number;
   onClose: () => void;
   onApplySegments: (nextSegments: AudiobookSegment[]) => void;
@@ -49,10 +54,12 @@ export interface AudiobookAiModalProps {
 export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   isOpen,
   chapter,
+  allChapters,
   language,
   settings,
   characterRoster = [],
   onUpdateCharacterRoster,
+  onSaveVoiceProfile,
   onBatchCastRosterAllChapters,
   onClose,
   onApplySegments,
@@ -64,6 +71,7 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   const [strictness, setStrictness] = useState<AudiobookOptimizeStrictness>('guarded');
   const [isRunning, setIsRunning] = useState(false);
   const [isExtractingRoster, setIsExtractingRoster] = useState(false);
+  const [generatingPersonaId, setGeneratingPersonaId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [proposals, setProposals] = useState<AudiobookAiProposalItem[]>([]);
   const [passiveJson, setPassiveJson] = useState('');
@@ -72,27 +80,135 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
 
   const voiceProfiles = settings.tts.voice_profiles ?? [];
 
-  const runRosterExtraction = async () => {
+  const runRosterExtraction = async (wholeBook = false) => {
     if (!onUpdateCharacterRoster) return;
     setError(null);
+    setCastNote(null);
     setIsExtractingRoster(true);
     try {
-      const prompt = buildCharacterRosterPrompt(chapter.segments, language, characterRoster);
-      const res = await api.evaluateLlmJudge(prompt, settings.llm);
-      const extracted = parseCharacterRosterResponse(res.content, voiceProfiles);
-      if (extracted.length === 0) {
+      const sourceSegments = wholeBook && allChapters?.length
+        ? allChapters.flatMap((c) => c.segments)
+        : chapter.segments;
+      const windows = wholeBook
+        ? buildSlidingWindowCharacterBatches(sourceSegments, 10_000, 2, 12)
+        : [sourceSegments];
+      let nextRoster = characterRoster;
+      let discovered = 0;
+
+      for (const batch of windows) {
+        const prompt = buildCharacterRosterPrompt(batch, language, nextRoster);
+        const res = await api.evaluateLlmJudge(prompt, settings.llm);
+        const extracted = parseCharacterRosterResponse(res.content, voiceProfiles);
+        if (extracted.length > 0) {
+          discovered += extracted.length;
+          nextRoster = mergeCharacterRoster(nextRoster, extracted);
+        }
+      }
+      if (discovered === 0) {
         setError(
           t('audiobooks.ai.noRosterFound', {
             defaultValue: 'No characters were extracted from this chapter.',
           })
         );
       } else {
-        onUpdateCharacterRoster(mergeCharacterRoster(characterRoster, extracted));
+        onUpdateCharacterRoster(nextRoster);
+        if (wholeBook && windows.length > 1) {
+          setCastNote(
+            t('audiobooks.ai.fullBookScanDone', {
+              windows: windows.length,
+              count: nextRoster.length,
+              defaultValue: 'Scanned {{windows}} overlapping windows ({{count}} characters in roster).',
+            })
+          );
+        }
       }
     } catch (err) {
       setError(String(err));
     } finally {
       setIsExtractingRoster(false);
+    }
+  };
+
+  const runPersonaGeneration = async (character: AudiobookCharacterEntry) => {
+    if (!onUpdateCharacterRoster || !onSaveVoiceProfile) return;
+    const styleDesc = (character.description || character.defaultStylePrompt || '').trim();
+    if (!styleDesc) {
+      setError(
+        t('audiobooks.ai.personaNeedsDesc', {
+          defaultValue: 'Add a short voice description or style cue before generating a persona.',
+        })
+      );
+      return;
+    }
+    setError(null);
+    setCastNote(null);
+    setGeneratingPersonaId(character.id);
+    try {
+      const sampleText = buildPersonaSampleText(character.name, language);
+      const tempSeg: AudiobookSegment = {
+        id: `persona-${character.id}`,
+        index: 0,
+        text: sampleText,
+        spokenTextOverride: sampleText,
+        speaker: character.name,
+        stylePrompt: styleDesc,
+        pauseAfterMs: 0,
+        audioQualityIssues: [],
+        status: 'pending',
+        takes: [],
+      };
+      const generated = await api.generateAudiobookSegmentAudio({
+        projectId: `persona-studio`,
+        chapterId: `personas`,
+        segment: tempSeg,
+        language,
+        voice: 'default',
+        model: 'qwen3-tts-1.7b-voicedesign',
+        backend: 'audiocpp',
+        cleanTextForSpeech: true,
+        normalizePolishText: language.toLowerCase().startsWith('pl'),
+        trimAudioSilence: true,
+        forceRegenerate: true,
+        speakerSettings: null,
+        ttsOptions: {
+          stylePrompt: styleDesc,
+        },
+        pronunciationRules: [],
+      });
+      if (!generated.audioFile) {
+        throw new Error('Persona generation did not return an audio file.');
+      }
+      const profileId = `persona-${character.id}-${Date.now().toString(36)}`;
+      const profile: VoiceProfile = {
+        id: profileId,
+        name: `${character.name} (Persona)`,
+        provider: 'audiocpp',
+        voice_name: 'default',
+        model: 'qwen3-tts-1.7b-voicedesign',
+        reference_audio_path: generated.audioFile,
+        reference_text: sampleText,
+        style_prompt: styleDesc,
+        is_ai_generated: true,
+        consent_holder: 'AI-generated VoiceDesign persona',
+        consent_granted_at: new Date().toISOString(),
+        consent_notes: `Generated from description: ${styleDesc}`,
+      };
+      await onSaveVoiceProfile(profile);
+      onUpdateCharacterRoster(
+        characterRoster.map((c) =>
+          c.id === character.id ? { ...c, voiceProfileId: profileId } : c
+        )
+      );
+      setCastNote(
+        t('audiobooks.ai.personaGenerated', {
+          name: character.name,
+          defaultValue: 'Generated and linked VoiceDesign persona for {{name}}.',
+        })
+      );
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setGeneratingPersonaId(null);
     }
   };
 
@@ -283,7 +399,7 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                   type="button"
                   disabled={isExtractingRoster || chapter.segments.length === 0}
                   data-testid="audiobook-roster-extract-btn"
-                  onClick={() => void runRosterExtraction()}
+                  onClick={() => void runRosterExtraction(false)}
                   className="h-6 px-2 rounded border border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)] font-medium flex items-center gap-1 disabled:opacity-45 cursor-pointer"
                 >
                   {isExtractingRoster ? (
@@ -295,6 +411,20 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                     {t('audiobooks.ai.extractRoster', { defaultValue: 'Extract characters' })}
                   </span>
                 </button>
+                {allChapters && allChapters.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={isExtractingRoster}
+                    data-testid="audiobook-roster-scan-book-btn"
+                    onClick={() => void runRosterExtraction(true)}
+                    className="h-6 px-2 rounded border border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)] font-medium flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Sparkles size={11} />
+                    <span>
+                      {t('audiobooks.ai.scanWholeBook', { defaultValue: 'Scan book' })}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -435,17 +565,36 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                       })}
                       className="sm:col-span-2 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)]"
                     />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateCharacterRoster(
-                          characterRoster.filter((item) => item.id !== ch.id)
-                        )
-                      }
-                      className="sm:col-span-1 h-6 w-6 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center justify-self-end cursor-pointer"
-                    >
-                      <Trash2 size={10} />
-                    </button>
+                    <div className="sm:col-span-1 flex items-center justify-end gap-1">
+                      {onSaveVoiceProfile && (
+                        <button
+                          type="button"
+                          disabled={generatingPersonaId !== null}
+                          onClick={() => void runPersonaGeneration(ch)}
+                          title={t('audiobooks.ai.generatePersonaTooltip', {
+                            defaultValue: 'Generate VoiceDesign persona sample and save as Voice Profile',
+                          })}
+                          className="h-6 w-6 rounded border border-[var(--accent)]/50 bg-[var(--accent)]/10 hover:bg-[var(--accent)]/20 text-[var(--accent)] flex items-center justify-center disabled:opacity-45 cursor-pointer"
+                        >
+                          {generatingPersonaId === ch.id ? (
+                            <Loader2 size={10} className="animate-spin" />
+                          ) : (
+                            <Wand2 size={10} />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateCharacterRoster(
+                            characterRoster.filter((item) => item.id !== ch.id)
+                          )
+                        }
+                        className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--c-errored)] flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

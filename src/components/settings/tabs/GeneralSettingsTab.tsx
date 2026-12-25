@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Download, HardDrive, ShieldAlert, Upload, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, CheckCircle2, Download, HardDrive, Plug, ShieldAlert, Upload, XCircle } from 'lucide-react';
 import { useTranslation } from '../../../i18n';
+import { api } from '../../../api/tauri';
 import {
   LanguageSettingsSection,
   SettingRow,
@@ -8,7 +9,7 @@ import {
   Switch,
 } from '../../../shared-ui';
 import type { SupportedLocale } from '../../../shared-ui';
-import type { AppSettings } from '../../../types';
+import type { AppSettings, LiveMcpBridgeStatus } from '../../../types';
 import { takeSelectedInputFile } from '../../../utils/download';
 
 export interface BackupFeedbackState {
@@ -52,7 +53,28 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
   const [includeHistory, setIncludeHistory] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<BackupFeedbackState | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [mcpStatus, setMcpStatus] = useState<LiveMcpBridgeStatus>({ running: false, host: '127.0.0.1' });
+  const [mcpBusy, setMcpBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void api
+      .getLiveMcpBridgeStatus()
+      .then((s) => setMcpStatus(s))
+      .catch(() => {});
+  }, []);
+
+  const handleToggleMcpBridge = async () => {
+    setMcpBusy(true);
+    try {
+      const next = mcpStatus.running
+        ? await api.stopLiveMcpBridge()
+        : await api.startLiveMcpBridge();
+      setMcpStatus(next);
+    } finally {
+      setMcpBusy(false);
+    }
+  };
 
   const handleExportClick = () => {
     if (!onExportProfile) return;
@@ -167,6 +189,48 @@ export const GeneralSettingsTab: React.FC<GeneralSettingsTabProps> = ({
               checked={uiSettings?.confirm_before_exit ?? true}
               onChange={(checked) => onUpdateUiSetting?.('confirm_before_exit', checked)}
             />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.offlineModeLabel', { defaultValue: 'Offline mode (block HF downloads)' })}
+          description={t('settings.offlineModeDesc', {
+            defaultValue: 'Prevent runtime model downloads (mirrors HF_HUB_OFFLINE=1) for air-gapped or zero-telemetry use',
+          })}
+          control={
+            <Switch
+              checked={Boolean(uiSettings?.offline_mode)}
+              onChange={(checked) => onUpdateUiSetting?.('offline_mode', checked)}
+            />
+          }
+        />
+
+        <SettingRow
+          label={t('settings.liveMcpBridgeLabel', { defaultValue: 'Live MCP bridge (127.0.0.1)' })}
+          description={
+            mcpStatus.running && mcpStatus.port
+              ? t('settings.liveMcpBridgeRunningDesc', {
+                  port: mcpStatus.port,
+                  defaultValue: 'Listening on 127.0.0.1:{{port}} with bearer token in mcp-live.json',
+                })
+              : t('settings.liveMcpBridgeDesc', {
+                  defaultValue: 'Allow scripts/visiglot-mcp.mjs to restart audio.cpp and regenerate segments in the running app',
+                })
+          }
+          control={
+            <button
+              type="button"
+              disabled={mcpBusy}
+              onClick={() => void handleToggleMcpBridge()}
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs !py-1.5 !px-3 disabled:opacity-50"
+            >
+              <Plug size={13} />
+              <span>
+                {mcpStatus.running
+                  ? t('settings.liveMcpBridgeStop', { defaultValue: 'Stop bridge' })
+                  : t('settings.liveMcpBridgeStart', { defaultValue: 'Start bridge' })}
+              </span>
+            </button>
           }
         />
 

@@ -2226,7 +2226,16 @@
     "ttsGlobalPronunciationTitle": "Global Pronunciation Dictionary",
     "ttsGlobalPronunciationDesc": "Applied to dubbing and all audiobooks after project-specific lexicon rules. Supports Visiglot JSON and W3C PLS 1.0 XML import/export.",
     "dubbingThreeStageLabel": "Three-stage dubbing adaptation (Translate → Reflect → Adapt)",
-    "dubbingThreeStageDesc": "Adds a second LLM pass that reviews translation accuracy and tightens lines to fit each subtitle slot (~15 chars/sec). Uses 2× LLM tokens; falls back to pass 1 on error."
+    "dubbingThreeStageDesc": "Adds a second LLM pass that reviews translation accuracy and tightens lines to fit each subtitle slot (~15 chars/sec). Uses 2× LLM tokens; falls back to pass 1 on error.",
+    "ttsAudiocppRestartEveryShort": "Restart / N",
+    "ttsAudiocppRestartEveryHint": "Restart audio.cpp worker every N synthesized segments to prevent VRAM leaks (0 = off, 50–100 recommended)",
+    "offlineModeLabel": "Offline mode (block HF downloads)",
+    "offlineModeDesc": "Prevent runtime model downloads (mirrors HF_HUB_OFFLINE=1) for air-gapped or zero-telemetry use",
+    "liveMcpBridgeLabel": "Live MCP bridge (127.0.0.1)",
+    "liveMcpBridgeDesc": "Allow scripts/visiglot-mcp.mjs to restart audio.cpp and regenerate segments in the running app",
+    "liveMcpBridgeRunningDesc": "Listening on 127.0.0.1:{{port}} with bearer token in mcp-live.json",
+    "liveMcpBridgeStart": "Start bridge",
+    "liveMcpBridgeStop": "Stop bridge"
   },
   "tooltips": {
     "tesseractPath": "Path to tesseract.exe",
@@ -3650,7 +3659,16 @@
     },
     "saveAsProfileBtn": "Save as Profile",
     "savedAsProfileBtn": "Saved Profile",
-    "saveAsProfileTooltip": "Save this OCR + Translator pair as a Game Profile"
+    "saveAsProfileTooltip": "Save this OCR + Translator pair as a Game Profile",
+    "polishTts": {
+      "title": "Polish Local TTS Reference (Catalog Specs)",
+      "subtitle": "Verified license, VRAM and disk estimates from catalog.json (no synthetic Elo scores)",
+      "colModel": "Model",
+      "colLicense": "License",
+      "colVram": "Est. VRAM",
+      "colSize": "Disk",
+      "colNotes": "Notes"
+    }
   },
   "common": {
     "copied": "Copied",
@@ -4607,7 +4625,7 @@
       "groqWhisperHint": "Whisper Turbo transcription on Groq LPU chips (~200 ms latency).",
       "openaiWhisperHint": "Official whisper-1 speech recognition model from OpenAI.",
       "customWhisperUrlLabel": "Whisper API Server URL",
-      "customWhisperUrlHint": "Works with local Faster-Whisper, Whisper.cpp, or REST servers.",
+      "customWhisperUrlHint": "Works with local Faster-Whisper, Whisper.cpp (>1.8.4-58; CVE-2026-17512), Speaches, or REST servers.",
       "customWhisperModelHint": "Model name sent in HTTP requests (e.g. whisper-large-v3, whisper-1).",
       "customWhisperKeyLabel": "Bearer Auth Key (optional)",
       "customWhisperKeyPlaceholder": "Bearer token or API key...",
@@ -5071,7 +5089,8 @@
     "validation": {
       "emptyTargets": "No segments match the selected generation scope.",
       "webSpeechUnsupported": "Web Speech API cannot generate exportable audiobook files. Switch to a file-producing TTS engine in Settings -> TTS.",
-      "missingGeminiKey": "Gemini TTS API key is missing. Configure it in Settings -> TTS."
+      "missingGeminiKey": "Gemini TTS API key is missing. Configure it in Settings -> TTS.",
+      "commercialSafeBlocked": "Commercial-Safe Mode blocked synthesis with {{model}} ({{license}}). Switch to an MIT/Apache-2.0 engine or disable Commercial-Safe Mode."
     },
     "ai": {
       "toolbarBtn": "AI Tools",
@@ -5099,7 +5118,12 @@
       "aliasesPlaceholder": "Aliases (comma-separated)",
       "styleCuePlaceholder": "Tone/style",
       "importRosterLabel": "Import roster JSON from another volume/series",
-      "importRosterBtn": "Merge"
+      "importRosterBtn": "Merge",
+      "scanWholeBook": "Scan book",
+      "fullBookScanDone": "Scanned {{windows}} overlapping windows ({{count}} characters in roster).",
+      "personaNeedsDesc": "Add a short voice description or style cue before generating a persona.",
+      "personaGenerated": "Generated and linked VoiceDesign persona for {{name}}.",
+      "generatePersonaTooltip": "Generate VoiceDesign persona sample and save as Voice Profile"
     },
     "includeAiDisclosure": "Embed AI-generated audio disclosure tag (ai_generated=true)"
   },

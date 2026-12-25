@@ -3,6 +3,7 @@ import { soundEffects } from '../../shared-ui';
 import { api } from '../../api/tauri';
 import { useTranslation } from '../../i18n';
 import { logger } from '../../services/logger';
+import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { createBoundedAsyncTaskQueue } from '../../services/dubbingQueue';
 import {
   AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS,
@@ -113,6 +114,35 @@ export function useAudiobookQueue({
         const b = v.backend.toLowerCase();
         return b.includes('gemini') || b.includes('openai') || b.includes('custom_http');
       });
+
+      if (settings.ui?.commercial_safe_mode) {
+        const blocked = resolvedVoices.find((v) => {
+          const info = resolveActiveTtsLicenseInfo(v.backend, v.model);
+          return info?.tier === 'non-commercial';
+        });
+        if (blocked) {
+          const info = resolveActiveTtsLicenseInfo(blocked.backend, blocked.model);
+          soundEffects.playErrorTone();
+          notify(
+            t('audiobooks.validation.commercialSafeBlocked', {
+              model: info?.modelValue || blocked.model || blocked.backend,
+              license: info?.license || 'Non-commercial',
+              defaultValue:
+                'Commercial-Safe Mode blocked synthesis with {{model}} ({{license}}). Switch to an MIT/Apache-2.0 engine or disable Commercial-Safe Mode.',
+            }),
+            'error'
+          );
+          return;
+        }
+      }
+
+      if (!allCloud && settings.llm?.api_url) {
+        await api
+          .unloadLocalLlm(settings.llm.api_url, settings.llm.chat_model || settings.llm.model || '')
+          .catch(() => {});
+      }
+
+      const restartEveryN = Math.max(0, Math.round(settings.tts.audiocpp_restart_every_n ?? 0));
       const concurrency = allCloud
         ? Math.max(1, Math.min(4, current.remoteConcurrency ?? 1))
         : 1;
@@ -351,6 +381,20 @@ export function useAudiobookQueue({
 
         counters.completed += 1;
         setQueueCompleted(counters.completed);
+        if (
+          !allCloud &&
+          restartEveryN > 0 &&
+          counters.completed < targets.length &&
+          counters.completed % restartEveryN === 0
+        ) {
+          logger.info(
+            'Audiobooks',
+            `Cyclic audio.cpp restart after ${counters.completed} segments to free VRAM.`
+          );
+          await api.restartAudiocppServer().catch((err) => {
+            logger.warn('Audiobooks', 'Cyclic audio.cpp restart failed', err);
+          });
+        }
       };
 
       await Promise.all(targets.map((target) => taskQueue.enqueue(() => processTarget(target))));

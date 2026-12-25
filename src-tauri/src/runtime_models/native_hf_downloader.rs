@@ -680,7 +680,17 @@ async fn run_gguf_file_download(
         .map_err(|e| DownloadFailure::Error(format!("Failed to create model folder: {e}")))?;
 
     let final_path = target_dir.join(&spec.local_filename);
-    if let Some(existing) = existing_non_empty_file_size(&final_path).await {
+    let primary_already_present = existing_non_empty_file_size(&final_path).await;
+    let mut missing_companions = Vec::new();
+    for companion in &spec.companion_files {
+        let comp_path = target_dir.join(&companion.local_filename);
+        if existing_non_empty_file_size(&comp_path).await.is_none() {
+            missing_companions.push(companion);
+        }
+    }
+    if let Some(existing) = primary_already_present
+        && missing_companions.is_empty()
+    {
         return Ok(PythonModelOperationResult {
             backend: backend.to_string(),
             configured_reference: configured_reference.to_string(),
@@ -763,45 +773,139 @@ async fn run_gguf_file_download(
         cancel,
         jobs_map,
     };
-    let size_bytes = match stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await {
-        Ok(n) => n,
-        Err(DownloadFailure::Cancelled) => {
-            tick_done.store(true, Ordering::Relaxed);
-            tick_handle.abort();
-            return Err(DownloadFailure::Cancelled);
-        }
-        Err(primary_err) => {
-            log::warn!(
-                "[HfDownloader] Primary HF URL failed for {} ({}); retrying via hf-mirror.com",
-                spec.local_filename,
-                match &primary_err {
-                    DownloadFailure::Error(e) => e.as_str(),
-                    DownloadFailure::Cancelled => "cancelled",
+    let mut total_size_bytes = 0u64;
+    if let Some(existing) = primary_already_present {
+        total_size_bytes = total_size_bytes.saturating_add(existing);
+    } else {
+        let primary_size = match stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await {
+            Ok(n) => n,
+            Err(DownloadFailure::Cancelled) => {
+                tick_done.store(true, Ordering::Relaxed);
+                tick_handle.abort();
+                return Err(DownloadFailure::Cancelled);
+            }
+            Err(primary_err) => {
+                log::warn!(
+                    "[HfDownloader] Primary HF URL failed for {} ({}); retrying via hf-mirror.com",
+                    spec.local_filename,
+                    match &primary_err {
+                        DownloadFailure::Error(e) => e.as_str(),
+                        DownloadFailure::Cancelled => "cancelled",
+                    }
+                );
+                match stream_http_file_with_progress(&clients, &mirror_url, &final_path, &ctx).await {
+                    Ok(n) => n,
+                    Err(_) => {
+                        tick_done.store(true, Ordering::Relaxed);
+                        tick_handle.abort();
+                        return Err(primary_err);
+                    }
                 }
-            );
-            stream_http_file_with_progress(&clients, &mirror_url, &final_path, &ctx)
-                .await
-                .map_err(|_| primary_err)?
+            }
+        };
+        if let Some(expected_sha) = spec.sha256.as_deref() {
+            let path_owned = final_path.clone();
+            let sha_owned = expected_sha.to_string();
+            let verify_res = tokio::task::spawn_blocking(move || {
+                crate::commands::model_commands::integrity::verify_file_sha256(
+                    &path_owned,
+                    Some(&sha_owned),
+                )
+            })
+            .await
+            .map_err(|e| {
+                tick_done.store(true, Ordering::Relaxed);
+                tick_handle.abort();
+                DownloadFailure::Error(format!("SHA-256 verification task failed: {e}"))
+            })?;
+            if let Err(err) = verify_res {
+                let _ = tokio::fs::remove_file(&final_path).await;
+                tick_done.store(true, Ordering::Relaxed);
+                tick_handle.abort();
+                return Err(DownloadFailure::Error(err));
+            }
         }
-    };
+        total_size_bytes = total_size_bytes.saturating_add(primary_size);
+    }
+
+    for companion in missing_companions {
+        let comp_path = target_dir.join(&companion.local_filename);
+        let comp_url = hf_resolve_url_with_revision(
+            &spec.repo_id,
+            &companion.repo_file_path,
+            spec.revision.as_deref(),
+        );
+        let comp_mirror = hf_mirror_resolve_url_with_revision(
+            &spec.repo_id,
+            &companion.repo_file_path,
+            spec.revision.as_deref(),
+        );
+        let comp_ctx = StreamDownloadContext {
+            job_id,
+            backend,
+            configured_reference,
+            repo_id: &spec.repo_id,
+            label: &companion.local_filename,
+            started_at,
+            base_offset: total_size_bytes,
+            total_bytes_override: companion.size_bytes.map(|s| total_size_bytes.saturating_add(s)),
+            cancel,
+            jobs_map,
+        };
+        let comp_size = match stream_http_file_with_progress(&clients, &comp_url, &comp_path, &comp_ctx).await {
+            Ok(n) => n,
+            Err(DownloadFailure::Cancelled) => {
+                tick_done.store(true, Ordering::Relaxed);
+                tick_handle.abort();
+                return Err(DownloadFailure::Cancelled);
+            }
+            Err(primary_err) => {
+                log::warn!(
+                    "[HfDownloader] Primary HF URL failed for companion {} ({}); retrying via hf-mirror.com",
+                    companion.local_filename,
+                    match &primary_err {
+                        DownloadFailure::Error(e) => e.as_str(),
+                        DownloadFailure::Cancelled => "cancelled",
+                    }
+                );
+                match stream_http_file_with_progress(&clients, &comp_mirror, &comp_path, &comp_ctx).await {
+                    Ok(n) => n,
+                    Err(_) => {
+                        tick_done.store(true, Ordering::Relaxed);
+                        tick_handle.abort();
+                        return Err(primary_err);
+                    }
+                }
+            }
+        };
+        if let Some(expected_sha) = companion.sha256.as_deref() {
+            let path_owned = comp_path.clone();
+            let sha_owned = expected_sha.to_string();
+            let verify_res = tokio::task::spawn_blocking(move || {
+                crate::commands::model_commands::integrity::verify_file_sha256(
+                    &path_owned,
+                    Some(&sha_owned),
+                )
+            })
+            .await
+            .map_err(|e| {
+                tick_done.store(true, Ordering::Relaxed);
+                tick_handle.abort();
+                DownloadFailure::Error(format!("SHA-256 verification task failed: {e}"))
+            })?;
+            if let Err(err) = verify_res {
+                let _ = tokio::fs::remove_file(&comp_path).await;
+                tick_done.store(true, Ordering::Relaxed);
+                tick_handle.abort();
+                return Err(DownloadFailure::Error(err));
+            }
+        }
+        total_size_bytes = total_size_bytes.saturating_add(comp_size);
+    }
+
     tick_done.store(true, Ordering::Relaxed);
     tick_handle.abort();
-    if let Some(expected_sha) = spec.sha256.as_deref() {
-        let path_owned = final_path.clone();
-        let sha_owned = expected_sha.to_string();
-        let verify_res = tokio::task::spawn_blocking(move || {
-            crate::commands::model_commands::integrity::verify_file_sha256(
-                &path_owned,
-                Some(&sha_owned),
-            )
-        })
-        .await
-        .map_err(|e| DownloadFailure::Error(format!("SHA-256 verification task failed: {e}")))?;
-        if let Err(err) = verify_res {
-            let _ = tokio::fs::remove_file(&final_path).await;
-            return Err(DownloadFailure::Error(err));
-        }
-    }
+    let size_bytes = total_size_bytes;
 
     Ok(PythonModelOperationResult {
         backend: backend.to_string(),

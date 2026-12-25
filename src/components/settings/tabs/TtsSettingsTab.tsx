@@ -1249,6 +1249,28 @@ export const TtsSettingsTab: React.FC<TtsSettingsTabProps> = ({
                     className="form-input text-xs w-full h-[34px] font-mono"
                   />
                 </label>
+                <label className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-[10px] text-[var(--fg-dim)] whitespace-nowrap truncate">
+                    {t('settings.ttsAudiocppRestartEveryShort', { defaultValue: 'Restart / N' })}
+                  </span>
+                  <input
+                    type="number"
+                    data-testid="tts-audiocpp-restart-every-input"
+                    min={0}
+                    max={500}
+                    step={10}
+                    value={formData.tts.audiocpp_restart_every_n ?? 0}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      const next = Number.isFinite(raw) ? Math.max(0, Math.min(500, Math.round(raw))) : 0;
+                      updateSetting('tts', 'audiocpp_restart_every_n', next);
+                    }}
+                    title={t('settings.ttsAudiocppRestartEveryHint', {
+                      defaultValue: 'Restart audio.cpp worker every N synthesized segments to prevent VRAM leaks (0 = off, 50–100 recommended)',
+                    })}
+                    className="form-input text-xs w-full h-[34px] font-mono"
+                  />
+                </label>
               </div>
             }
           />

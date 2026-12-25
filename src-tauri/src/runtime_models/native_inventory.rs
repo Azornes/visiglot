@@ -31,6 +31,17 @@ struct CatalogQuantEntry {
     sha256: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogGgufCompanionFile {
+    pub repo_file_path: String,
+    pub local_filename: String,
+    #[serde(default)]
+    pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub sha256: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CatalogModelEntry {
@@ -43,6 +54,8 @@ struct CatalogModelEntry {
     gguf_file: Option<String>,
     #[serde(default)]
     gguf_target_dir: Option<String>,
+    #[serde(default)]
+    gguf_companion_files: Vec<CatalogGgufCompanionFile>,
     #[serde(default)]
     revision: Option<String>,
     #[serde(default)]
@@ -85,6 +98,14 @@ struct CatalogModelEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GgufCompanionSpec {
+    pub repo_file_path: String,
+    pub local_filename: String,
+    pub size_bytes: Option<u64>,
+    pub sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GgufDownloadSpec {
     pub repo_id: String,
     pub repo_file_path: String,
@@ -92,6 +113,7 @@ pub struct GgufDownloadSpec {
     pub local_filename: String,
     pub revision: Option<String>,
     pub sha256: Option<String>,
+    pub companion_files: Vec<GgufCompanionSpec>,
 }
 
 /// Returns `true` if a locally cached HF snapshot revision matches the catalog's current
@@ -376,6 +398,22 @@ pub fn resolve_gguf_download_spec_with_quant(
         .map(str::trim)
         .filter(|s| !s.is_empty())?
         .to_string();
+    let companion_files = entry
+        .gguf_companion_files
+        .iter()
+        .filter(|c| !c.repo_file_path.trim().is_empty() && !c.local_filename.trim().is_empty())
+        .map(|c| GgufCompanionSpec {
+            repo_file_path: c.repo_file_path.trim().to_string(),
+            local_filename: c.local_filename.trim().to_string(),
+            size_bytes: c.size_bytes,
+            sha256: c
+                .sha256
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        })
+        .collect();
     Some(GgufDownloadSpec {
         repo_id: repo_id.to_string(),
         repo_file_path,
@@ -388,6 +426,7 @@ pub fn resolve_gguf_download_spec_with_quant(
             .filter(|s| !s.is_empty())
             .map(str::to_string),
         sha256,
+        companion_files,
     })
 }
 
@@ -458,6 +497,7 @@ fn find_gguf_any_quant_on_disk(
             local_filename,
             revision: None,
             sha256: None,
+            companion_files: Vec::new(),
         };
         if let Some(path) = find_gguf_spec_on_disk(&probe_spec, search_dirs, false) {
             return Some((quant_label, path));
@@ -1652,6 +1692,11 @@ mod tests {
             "mossformer2-se-48k",
             "mossformer2-sr-48k",
             "mossformer2-ss-16k",
+            "zonos3-mini",
+            "dbs-tiger-dnr",
+            "dbs-bsrnn-dnr",
+            "bs-roformer-ep368",
+            "mel-band-roformer",
         ] {
             let spec = resolve_gguf_download_spec("audiocpp", model_id)
                 .unwrap_or_else(|| panic!("missing gguf spec for {model_id}"));
@@ -1661,6 +1706,16 @@ mod tests {
                 sha.chars().all(|c| c.is_ascii_hexdigit()),
                 "non-hex sha256 for {model_id}"
             );
+            for companion in &spec.companion_files {
+                let csha = companion.sha256.as_deref().expect("companion sha256 must be present");
+                assert_eq!(csha.len(), 64, "invalid companion sha256 length for {model_id}/{}", companion.local_filename);
+                assert!(
+                    csha.chars().all(|c| c.is_ascii_hexdigit()),
+                    "non-hex companion sha256 for {model_id}/{}", companion.local_filename
+                );
+            }
         }
+        let zonos = resolve_gguf_download_spec("audiocpp", "zonos3-mini").expect("zonos3-mini spec");
+        assert_eq!(zonos.companion_files.len(), 2);
     }
 }

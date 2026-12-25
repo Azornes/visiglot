@@ -118,10 +118,11 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
         method: 'tools/call',
         params: { name: 'select_audiobook_take', arguments: { filePath: 'novel.audiobook.json', segmentId: 'seg-1', takeIndex: 2 } },
       },
+      { jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'live_status', arguments: {} } },
     ]);
 
     assert.equal(responses.find((r) => r.id === 1).result.serverInfo.name, 'visiglot-mcp');
-    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 8);
+    assert.equal(responses.find((r) => r.id === 2).result.tools.length, 12);
     const listed = JSON.parse(responses.find((r) => r.id === 3).result.content[0].text);
     assert.equal(listed.projects.length, 2);
 
@@ -154,6 +155,8 @@ test('visiglot-mcp lists projects, applies audiobook & subtitle dispatches, and 
     assert.equal(switched.takeId, 't2');
     const afterTake = JSON.parse(fs.readFileSync(bookPath, 'utf8'));
     assert.equal(afterTake.chapters[0].segments[0].audioFile, 'b.mp3');
+
+    assert.ok(responses.find((r) => r.id === 11).error.message.includes('Live MCP bridge is not running'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

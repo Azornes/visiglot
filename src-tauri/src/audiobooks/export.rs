@@ -103,6 +103,73 @@ fn ensure_silence_wav(
     Ok(Some(path))
 }
 
+const DEFAULT_EDGE_FADE_IN_MS: u32 = 25;
+const DEFAULT_EDGE_FADE_OUT_MS: u32 = 35;
+
+/// Applies short raised-cosine micro-fades at clip boundaries so concatenated
+/// audiobook segments transition without clicks or abrupt noise-floor steps.
+/// Clamps each ramp to at most 25% of the clip duration to preserve short words.
+pub(crate) fn apply_edge_micro_fades_pcm16_wav(
+    wav_path: &Path,
+    fade_in_ms: u32,
+    fade_out_ms: u32,
+) -> Result<(), String> {
+    if fade_in_ms == 0 && fade_out_ms == 0 {
+        return Ok(());
+    }
+    let reader = hound::WavReader::open(wav_path)
+        .map_err(|e| format!("Failed reading WAV for micro-fade {}: {e}", wav_path.display()))?;
+    let spec = reader.spec();
+    if spec.sample_format != hound::SampleFormat::Int || spec.bits_per_sample != 16 {
+        return Ok(());
+    }
+    let channels = spec.channels.max(1) as usize;
+    let mut samples: Vec<i16> = reader
+        .into_samples::<i16>()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("Failed decoding WAV samples {}: {e}", wav_path.display()))?;
+    let total_frames = samples.len() / channels;
+    if total_frames < 8 {
+        return Ok(());
+    }
+    let max_ramp_frames = total_frames / 4;
+    let in_frames = (((spec.sample_rate as u64) * (fade_in_ms as u64)) / 1000)
+        .min(max_ramp_frames as u64) as usize;
+    let out_frames = (((spec.sample_rate as u64) * (fade_out_ms as u64)) / 1000)
+        .min(max_ramp_frames as u64) as usize;
+
+    for i in 0..in_frames {
+        let t = (i as f32 + 0.5) / (in_frames as f32);
+        let gain = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
+        let base = i * channels;
+        for ch in 0..channels {
+            let v = (samples[base + ch] as f32) * gain;
+            samples[base + ch] = v.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        }
+    }
+    for i in 0..out_frames {
+        let t = (i as f32 + 0.5) / (out_frames as f32);
+        let gain = 0.5 + 0.5 * (std::f32::consts::PI * t).cos();
+        let frame_idx = total_frames - out_frames + i;
+        let base = frame_idx * channels;
+        for ch in 0..channels {
+            let v = (samples[base + ch] as f32) * gain;
+            samples[base + ch] = v.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        }
+    }
+
+    let mut writer = hound::WavWriter::create(wav_path, spec)
+        .map_err(|e| format!("Failed writing faded WAV {}: {e}", wav_path.display()))?;
+    for s in samples {
+        writer
+            .write_sample(s)
+            .map_err(|e| format!("Failed writing faded sample {}: {e}", wav_path.display()))?;
+    }
+    writer
+        .finalize()
+        .map_err(|e| format!("Failed finalizing faded WAV {}: {e}", wav_path.display()))
+}
+
 fn normalize_clip_to_wav(
     src: &Path,
     dst: &Path,
@@ -292,6 +359,16 @@ where
                     };
                     match normalize_clip_to_wav(src, dst, sample_rate, channels) {
                         Ok(dur_sec) => {
+                            if let Err(err) = apply_edge_micro_fades_pcm16_wav(
+                                dst,
+                                DEFAULT_EDGE_FADE_IN_MS,
+                                DEFAULT_EDGE_FADE_OUT_MS,
+                            ) {
+                                log::warn!(
+                                    "[Audiobooks][microfade:skipped] path={} error={err}",
+                                    dst.display()
+                                );
+                            }
                             let ms = (dur_sec.max(0.0) * 1000.0).round() as u64;
                             if let Ok(mut guard) = dur_ref.lock() {
                                 guard[*slot] = ms;
@@ -669,6 +746,10 @@ mod tests {
             audio_silence_ratio: None,
             audio_lufs: None,
             audio_true_peak_db: None,
+            audio_snr_db: None,
+            audio_crest_db: None,
+            audio_clipping_ratio: None,
+            audio_hf_rolloff_ratio: None,
             asr_verification_score: None,
             asr_transcribed_text: None,
             status: "completed".to_string(),
@@ -926,5 +1007,33 @@ mod tests {
         assert_eq!(res.format, "mp4");
         let probed = probe_duration(&out_mp4).unwrap();
         assert!(probed > 1.2, "Expected MP4 duration > 1.2s, got {probed}");
+    }
+
+    #[test]
+    fn micro_fades_smooth_clip_edges_without_muting_center() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav_path = dir.path().join("edge.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&wav_path, spec).unwrap();
+        for _ in 0..3200 {
+            writer.write_sample(20_000_i16).unwrap();
+        }
+        writer.finalize().unwrap();
+
+        apply_edge_micro_fades_pcm16_wav(&wav_path, 25, 35).unwrap();
+        let samples: Vec<i16> = hound::WavReader::open(&wav_path)
+            .unwrap()
+            .into_samples::<i16>()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(samples.len(), 3200);
+        assert!(samples[0].abs() < 200, "start edge should fade in near 0, got {}", samples[0]);
+        assert!(samples[3199].abs() < 200, "end edge should fade out near 0, got {}", samples[3199]);
+        assert_eq!(samples[1600], 20_000, "center sample must remain untouched");
     }
 }

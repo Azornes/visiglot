@@ -2226,7 +2226,16 @@
     "ttsGlobalPronunciationTitle": "Globalny słownik wymowy",
     "ttsGlobalPronunciationDesc": "Stosowany w dubbingu i wszystkich audiobookach po regułach projektu. Obsługuje import i eksport Visiglot JSON oraz W3C PLS 1.0 XML.",
     "dubbingThreeStageLabel": "3-etapowa adaptacja dubbingowa (Przetłumacz → Sprawdź → Dopasuj)",
-    "dubbingThreeStageDesc": "Dodaje drugi przebieg LLM weryfikujący trafność tłumaczenia i skracający kwestie pod czas slotu (~15 znaków/s). Zużywa 2× tokenów; przy błędzie wraca do przebiegu 1."
+    "dubbingThreeStageDesc": "Dodaje drugi przebieg LLM weryfikujący trafność tłumaczenia i skracający kwestie pod czas slotu (~15 znaków/s). Zużywa 2× tokenów; przy błędzie wraca do przebiegu 1.",
+    "ttsAudiocppRestartEveryShort": "Restart / N",
+    "ttsAudiocppRestartEveryHint": "Restartuj worker audio.cpp co N wygenerowanych segmentów przeciw wyciekom VRAM (0 = wył., zalecane 50–100)",
+    "offlineModeLabel": "Tryb offline (blokuj pobieranie z HF)",
+    "offlineModeDesc": "Blokuje pobieranie modeli w czasie działania (odpowiednik HF_HUB_OFFLINE=1) dla pełnej pracy offline",
+    "liveMcpBridgeLabel": "Mostek Live MCP (127.0.0.1)",
+    "liveMcpBridgeDesc": "Pozwala scripts/visiglot-mcp.mjs restartować audio.cpp i regenerować segmenty w uruchomionej aplikacji",
+    "liveMcpBridgeRunningDesc": "Nasłuchuje na 127.0.0.1:{{port}} z tokenem w mcp-live.json",
+    "liveMcpBridgeStart": "Uruchom mostek",
+    "liveMcpBridgeStop": "Zatrzymaj mostek"
   },
   "tooltips": {
     "tesseractPath": "Ścieżka do pliku tesseract.exe",
@@ -3650,7 +3659,16 @@
     },
     "saveAsProfileBtn": "Zapisz jako Profil",
     "savedAsProfileBtn": "Zapisano Profil",
-    "saveAsProfileTooltip": "Zapisz tę parę OCR + Tłumacz jako Profil Gry"
+    "saveAsProfileTooltip": "Zapisz tę parę OCR + Tłumacz jako Profil Gry",
+    "polishTts": {
+      "title": "Zestawienie lokalnych silników TTS dla j. polskiego (katalog)",
+      "subtitle": "Zweryfikowane licencje, szacowany VRAM i rozmiar z catalog.json (bez syntetycznych wyników Elo)",
+      "colModel": "Model",
+      "colLicense": "Licencja",
+      "colVram": "Szac. VRAM",
+      "colSize": "Dysk",
+      "colNotes": "Uwagi"
+    }
   },
   "common": {
     "copied": "Skopiowano",
@@ -4607,7 +4625,7 @@
       "groqWhisperHint": "Transkrypcja Whisper Turbo na układach Groq LPU (~200 ms opóźnienia).",
       "openaiWhisperHint": "Oficjalny model rozpoznawania mowy whisper-1 od OpenAI.",
       "customWhisperUrlLabel": "Adres URL serwera Whisper API",
-      "customWhisperUrlHint": "Działa z lokalnym Faster-Whisper, Whisper.cpp i serwerami REST.",
+      "customWhisperUrlHint": "Działa z lokalnym Faster-Whisper, Whisper.cpp (>1.8.4-58; CVE-2026-17512), Speaches i serwerami REST.",
       "customWhisperModelHint": "Nazwa modelu przekazywana w żądaniu HTTP (np. whisper-large-v3, whisper-1).",
       "customWhisperKeyLabel": "Klucz autoryzacyjny Bearer (opcjonalnie)",
       "customWhisperKeyPlaceholder": "Bearer token lub klucz API...",
@@ -5071,7 +5089,8 @@
     "validation": {
       "emptyTargets": "Żaden segment nie pasuje do wybranego zakresu generowania.",
       "webSpeechUnsupported": "Web Speech API nie tworzy plików audio. Zmień silnik TTS w Ustawieniach -> TTS.",
-      "missingGeminiKey": "Brak klucza API Gemini TTS. Skonfiguruj go w Ustawieniach -> TTS."
+      "missingGeminiKey": "Brak klucza API Gemini TTS. Skonfiguruj go w Ustawieniach -> TTS.",
+      "commercialSafeBlocked": "Tryb bezpieczny komercyjnie zablokował syntezę modelem {{model}} ({{license}}). Wybierz silnik MIT/Apache-2.0 lub wyłącz ten tryb."
     },
     "ai": {
       "toolbarBtn": "Narzędzia AI",
@@ -5099,7 +5118,12 @@
       "aliasesPlaceholder": "Aliasy (po przecinku)",
       "styleCuePlaceholder": "Ton/styl",
       "importRosterLabel": "Importuj obsadę JSON z innego tomu / serii",
-      "importRosterBtn": "Scal"
+      "importRosterBtn": "Scal",
+      "scanWholeBook": "Skanuj książkę",
+      "fullBookScanDone": "Przeskanowano {{windows}} nakładających się okien ({{count}} postaci w obsadzie).",
+      "personaNeedsDesc": "Dodaj krótki opis głosu lub wskazówkę stylu przed wygenerowaniem persony.",
+      "personaGenerated": "Wygenerowano i przypięto personę VoiceDesign dla {{name}}.",
+      "generatePersonaTooltip": "Wygeneruj próbkę VoiceDesign i zapisz jako profil głosu"
     },
     "includeAiDisclosure": "Osadź znacznik treści syntetycznych AI (ai_generated=true)"
   },
