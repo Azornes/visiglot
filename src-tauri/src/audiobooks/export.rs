@@ -578,6 +578,7 @@ where
         sfx_cues: &resolved_sfx,
         ass_path: ass_path.as_deref(),
         total_duration_sec: total_duration_seconds,
+        mastering_preset: Some(request.mastering_preset.as_str()),
     });
 
     let output = background_command("ffmpeg")
@@ -765,10 +766,11 @@ mod tests {
             sfx_cues: &[],
             ass_path: None,
             total_duration_sec: 12.0,
+            mastering_preset: Some("voice-clean"),
         });
         assert!(m4b_args.contains(&"ipod".to_string()));
         assert!(m4b_args.contains(&"attached_pic".to_string()));
-        assert!(m4b_args.iter().any(|a| a.starts_with("loudnorm=I=-16.0")));
+        assert!(m4b_args.iter().any(|a| a.starts_with("highpass=f=80,deesser") && a.contains("loudnorm=I=-16.0")));
 
         let sfx = [ResolvedSfxCue {
             path: PathBuf::from("boom.wav"),
@@ -792,6 +794,7 @@ mod tests {
             sfx_cues: &sfx,
             ass_path: Some(Path::new("videobook.ass")),
             total_duration_sec: 20.0,
+            mastering_preset: None,
         });
         let fc = mp4_args
             .windows(2)
@@ -864,6 +867,7 @@ mod tests {
                     volume: 0.5,
                 }],
                 include_ai_disclosure: false,
+                mastering_preset: String::new(),
             },
             |_, _, _, _, _| {},
         )
@@ -911,6 +915,7 @@ mod tests {
                 music_duck_pct: 60.0,
                 sfx_cues: Vec::new(),
                 include_ai_disclosure: false,
+                mastering_preset: "broadcast".to_string(),
             },
             |_, _, _, _, _| {},
         )

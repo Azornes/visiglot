@@ -238,6 +238,8 @@ pub struct AudiobookExportPrefs {
     pub sfx_cues: Vec<AudiobookSfxCue>,
     #[serde(default)]
     pub include_ai_disclosure: bool,
+    #[serde(default)]
+    pub mastering_preset: String,
 }
 
 fn default_export_format() -> String {
@@ -392,6 +394,8 @@ pub struct AudiobookExportRequest {
     pub sfx_cues: Vec<AudiobookSfxCue>,
     #[serde(default)]
     pub include_ai_disclosure: bool,
+    #[serde(default)]
+    pub mastering_preset: String,
 }
 
 fn default_music_volume() -> f32 {
