@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   Redo2,
+  Replace,
   RotateCcw,
   Save,
   Settings2,
@@ -49,6 +50,7 @@ export interface AudiobookToolbarProps {
   onSaveProjectFile: () => void;
   onOpenMetadata: () => void;
   onOpenAiTools: () => void;
+  onToggleFindReplace?: () => void;
   onOpenExport: () => void;
   onOpenTtsSettings: () => void;
   onGenerateMissing: () => void;
@@ -85,6 +87,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   onSaveProjectFile,
   onOpenMetadata,
   onOpenAiTools,
+  onToggleFindReplace,
   onOpenExport,
   onOpenTtsSettings,
   onGenerateMissing,
@@ -220,6 +223,17 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                 <Wand2 size={13} className="text-[var(--accent)]" />
                 <span>{t('audiobooks.ai.toolbarBtn', { defaultValue: 'AI Tools' })}</span>
               </button>
+              {onToggleFindReplace && (
+                <button
+                  type="button"
+                  onClick={onToggleFindReplace}
+                  data-testid="audiobook-find-replace-toggle"
+                  className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[var(--fg)] text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Replace size={13} />
+                  <span>{t('audiobooks.findReplaceBtn', { defaultValue: 'Find & Replace' })}</span>
+                </button>
+              )}
             </>
           )}
         </div>

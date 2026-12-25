@@ -12,6 +12,7 @@ import { useTranslation } from '../../i18n';
 import { resolveActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import { logger } from '../../services/logger';
 import {
+  applyCharacterRosterAcrossChapters,
   AUDIOBOOK_SOURCE_EXTENSIONS,
   computeAudiobookQaSummary,
   computeAudiobookStats,
@@ -20,6 +21,7 @@ import {
   mergeSegmentWithNext,
   moveArrayItem,
   reindexSegments,
+  replaceTextAcrossChapters,
   splitChapterAtSegment,
   splitSegmentAtPosition,
   suggestAudiobookExportFilename,
@@ -66,6 +68,11 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   const [showMetadataModal, setShowMetadataModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showFindReplace, setShowFindReplace] = useState(false);
+  const [globalFind, setGlobalFind] = useState('');
+  const [globalReplace, setGlobalReplace] = useState('');
+  const [globalMatchCase, setGlobalMatchCase] = useState(false);
+  const [globalWholeWord, setGlobalWholeWord] = useState(false);
   const [pendingDeleteProjectId, setPendingDeleteProjectId] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<AudiobookExportProgressEvent | null>(null);
@@ -574,6 +581,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         onSaveProjectFile={() => void handleSaveProjectFile()}
         onOpenMetadata={() => setShowMetadataModal(true)}
         onOpenAiTools={() => setShowAiModal(true)}
+        onToggleFindReplace={() => setShowFindReplace((v) => !v)}
         onOpenExport={() => setShowExportModal(true)}
         onOpenTtsSettings={() => onOpenTtsSettings?.()}
         onGenerateMissing={handleGenerateMissing}
@@ -588,6 +596,82 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
+
+      {project && showFindReplace && (
+        <div
+          data-testid="audiobook-find-replace-bar"
+          className="shrink-0 border-b border-[var(--border)] bg-[var(--control-bg)]/50 px-3 py-1.5 flex flex-wrap items-center gap-2 text-[11px]"
+        >
+          <input
+            type="text"
+            data-testid="audiobook-global-find-input"
+            value={globalFind}
+            onChange={(e) => setGlobalFind(e.target.value)}
+            placeholder={t('audiobooks.findPlaceholder', { defaultValue: 'Find across all chapters...' })}
+            className="h-7 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] w-48"
+          />
+          <input
+            type="text"
+            data-testid="audiobook-global-replace-input"
+            value={globalReplace}
+            onChange={(e) => setGlobalReplace(e.target.value)}
+            placeholder={t('audiobooks.replacePlaceholder', { defaultValue: 'Replace with...' })}
+            className="h-7 px-2 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] w-44"
+          />
+          <label className="inline-flex items-center gap-1 text-[var(--fg-dim)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={globalMatchCase}
+              onChange={(e) => setGlobalMatchCase(e.target.checked)}
+            />
+            <span>{t('audiobooks.pronunciationCase', { defaultValue: 'Case' })}</span>
+          </label>
+          <label className="inline-flex items-center gap-1 text-[var(--fg-dim)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={globalWholeWord}
+              onChange={(e) => setGlobalWholeWord(e.target.checked)}
+            />
+            <span>{t('audiobooks.wholeWordLabel', { defaultValue: 'Whole word' })}</span>
+          </label>
+          <button
+            type="button"
+            data-testid="audiobook-global-replace-btn"
+            disabled={!globalFind}
+            onClick={() => {
+              const current = projectRef.current;
+              if (!current || !globalFind) return;
+              const res = replaceTextAcrossChapters(current.chapters, {
+                find: globalFind,
+                replace: globalReplace,
+                caseSensitive: globalMatchCase,
+                wholeWord: globalWholeWord,
+              });
+              if (res.totalMatches > 0) {
+                commitWithUndo((prev) => ({ ...prev, chapters: res.chapters }));
+              }
+              notify(
+                t('audiobooks.replaceDone', {
+                  matches: res.totalMatches,
+                  segments: res.replacedSegments,
+                  defaultValue: 'Replaced {{matches}} match(es) in {{segments}} segment(s).',
+                }),
+                res.totalMatches > 0 ? 'success' : 'info'
+              );
+            }}
+            className="h-7 px-2.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] font-medium disabled:opacity-45 cursor-pointer"
+          >
+            {t('audiobooks.replaceAllBtn', { defaultValue: 'Replace all' })}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFindReplace(false)}
+            className="ms-auto h-7 px-2 rounded border border-[var(--border)] bg-[var(--panel)] text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+          >
+            {t('audiobooks.done', { defaultValue: 'Done' })}
+          </button>
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <AudiobookChaptersSidebar
@@ -792,6 +876,18 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
           onUpdateCharacterRoster={(nextRoster) =>
             commitProject((prev) => ({ ...prev, characterRoster: nextRoster }))
           }
+          onBatchCastRosterAllChapters={() => {
+            const current = projectRef.current;
+            if (!current) return 0;
+            const res = applyCharacterRosterAcrossChapters(
+              current.chapters,
+              current.characterRoster ?? []
+            );
+            if (res.updatedCount > 0) {
+              commitWithUndo((prev) => ({ ...prev, chapters: res.chapters }));
+            }
+            return res.updatedCount;
+          }}
           onClose={() => setShowAiModal(false)}
           onApplySegments={(nextSegments) =>
             updateChapter(activeChapter.id, (ch) => ({ ...ch, segments: nextSegments }))

@@ -1,5 +1,6 @@
 mod docx;
 mod epub;
+mod extra_formats;
 mod fb2;
 mod mobi;
 mod pdf;
@@ -19,6 +20,7 @@ use super::models::{
 };
 use docx::parse_docx_reader;
 use epub::parse_epub_reader;
+use extra_formats::{parse_html_document, parse_rtf_document, parse_subtitle_book_document};
 use fb2::parse_fb2_reader;
 use mobi::parse_mobi_reader;
 use pdf::extract_pdf_text;
@@ -247,9 +249,24 @@ pub(crate) fn import_audiobook_file(
             let text = extract_pdf_text(path)?;
             parse_plain_text_document(&text, fallback_title, false, "pdf")
         }
+        "html" | "htm" => {
+            let bytes = fs::read(path).map_err(|e| format!("Cannot read HTML file: {e}"))?;
+            let text = decode_text_bytes(&bytes);
+            parse_html_document(&text, fallback_title)
+        }
+        "rtf" => {
+            let bytes = fs::read(path).map_err(|e| format!("Cannot read RTF file: {e}"))?;
+            let text = decode_text_bytes(&bytes);
+            parse_rtf_document(&text, fallback_title)
+        }
+        "srt" | "vtt" => {
+            let bytes = fs::read(path).map_err(|e| format!("Cannot read subtitle file: {e}"))?;
+            let text = decode_text_bytes(&bytes);
+            parse_subtitle_book_document(&text, &ext, fallback_title)?
+        }
         other => {
             return Err(format!(
-                "Unsupported audiobook source format '.{other}'. Supported: TXT, MD, EPUB, DOCX, FB2, MOBI, PDF."
+                "Unsupported audiobook source format '.{other}'. Supported: TXT, MD, EPUB, DOCX, FB2, MOBI, PDF, HTML, RTF, SRT, VTT."
             ));
         }
     };

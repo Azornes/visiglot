@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   AudiobookChapter,
+  AudiobookCharacterEntry,
   AudiobookProject,
   AudiobookSegment,
   DubbingTtsOptions,
@@ -49,7 +50,22 @@ export interface ResolvedAudiobookVoice {
 }
 
 export const AUDIOBOOK_EXPORT_FORMATS = ['m4b', 'mp3', 'opus', 'flac', 'wav', 'mp4', 'epub', 'audacity'] as const;
-export const AUDIOBOOK_SOURCE_EXTENSIONS = ['txt', 'md', 'markdown', 'epub', 'docx', 'fb2', 'mobi', 'prc', 'pdf'] as const;
+export const AUDIOBOOK_SOURCE_EXTENSIONS = [
+  'txt',
+  'md',
+  'markdown',
+  'epub',
+  'docx',
+  'fb2',
+  'mobi',
+  'prc',
+  'html',
+  'htm',
+  'rtf',
+  'srt',
+  'vtt',
+  'pdf',
+] as const;
 export const AUDIOBOOK_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
 
 const AVG_CHARS_PER_SECOND = 14.5;
@@ -905,4 +921,90 @@ export function parseSegmentRangeSpec(spec: string, totalCount: number): number[
     }
   }
   return Array.from(selected).sort((a, b) => a - b);
+}
+
+export function replaceTextAcrossChapters(
+  chapters: readonly AudiobookChapter[],
+  params: {
+    find: string;
+    replace: string;
+    caseSensitive?: boolean;
+    wholeWord?: boolean;
+  }
+): { chapters: AudiobookChapter[]; replacedSegments: number; totalMatches: number } {
+  const needle = params.find;
+  if (!needle) {
+    return { chapters: [...chapters], replacedSegments: 0, totalMatches: 0 };
+  }
+  const escaped = escapeRegExpLiteral(needle);
+  const pattern = params.wholeWord ? `\\b${escaped}\\b` : escaped;
+  const re = new RegExp(pattern, params.caseSensitive ? 'g' : 'gi');
+  let replacedSegments = 0;
+  let totalMatches = 0;
+
+  const nextChapters = chapters.map((ch) => ({
+    ...ch,
+    segments: ch.segments.map((seg) => {
+      let segMatches = 0;
+      const updatedText = seg.text.replace(re, () => {
+        segMatches += 1;
+        return params.replace;
+      });
+      if (segMatches === 0 || updatedText === seg.text) {
+        return seg;
+      }
+      replacedSegments += 1;
+      totalMatches += segMatches;
+      return {
+        ...seg,
+        text: updatedText,
+        ...(seg.status === 'completed' ? { status: 'pending', error: null } : {}),
+      };
+    }),
+  }));
+  return { chapters: nextChapters, replacedSegments, totalMatches };
+}
+
+export function applyCharacterRosterAcrossChapters(
+  chapters: readonly AudiobookChapter[],
+  roster: readonly AudiobookCharacterEntry[]
+): { chapters: AudiobookChapter[]; updatedCount: number } {
+  if (roster.length === 0) {
+    return { chapters: [...chapters], updatedCount: 0 };
+  }
+  const lookup = new Map<string, AudiobookCharacterEntry>();
+  for (const entry of roster) {
+    const cleanName = entry.name.trim().toLowerCase();
+    if (cleanName) lookup.set(cleanName, entry);
+    for (const alias of entry.aliases ?? []) {
+      const cleanAlias = alias.trim().toLowerCase();
+      if (cleanAlias && !lookup.has(cleanAlias)) lookup.set(cleanAlias, entry);
+    }
+  }
+  let updatedCount = 0;
+  const nextChapters = chapters.map((ch) => ({
+    ...ch,
+    segments: ch.segments.map((seg) => {
+      const explicit = seg.speaker?.trim();
+      const detected = explicit || parseDialogueSpeakerPrefix(seg.text)?.speaker || '';
+      if (!detected) return seg;
+      const entry = lookup.get(detected.toLowerCase());
+      if (!entry) return seg;
+      const nextVoiceId = entry.voiceProfileId ?? seg.voiceProfileId ?? null;
+      const nextStyle = seg.stylePrompt || entry.defaultStylePrompt || null;
+      const changed =
+        seg.speaker !== entry.name ||
+        (seg.voiceProfileId ?? null) !== nextVoiceId ||
+        (seg.stylePrompt ?? null) !== nextStyle;
+      if (!changed) return seg;
+      updatedCount += 1;
+      return {
+        ...seg,
+        speaker: entry.name,
+        voiceProfileId: nextVoiceId,
+        stylePrompt: nextStyle,
+      };
+    }),
+  }));
+  return { chapters: nextChapters, updatedCount };
 }
