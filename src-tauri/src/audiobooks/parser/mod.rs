@@ -136,6 +136,7 @@ fn build_project_from_parsed(
                 audio_clipping_ratio: None,
                 audio_hf_rolloff_ratio: None,
                 asr_verification_score: None,
+                speaker_similarity: None,
                 asr_transcribed_text: None,
                 status: "pending".to_string(),
                 error: None,

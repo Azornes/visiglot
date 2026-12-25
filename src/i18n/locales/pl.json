@@ -1026,6 +1026,11 @@
     "dubbingMuxNo": "Nie",
     "dubbingMuxRolePureDub": "Czysty dubbing",
     "dubbingMuxRoleIntegrated": "Miks z #{{id}}",
+    "dubbingMuxBackgroundTitle": "Ścieżka tła M&E",
+    "dubbingMuxBackgroundHint": "Zastępuje oryginalne audio wideo podczas miksowania nowych głosów",
+    "dubbingMuxBackgroundPlaceholder": "Opcjonalny odseparowany stem muzyki i efektów (WAV/FLAC/MP3)...",
+    "dubbingMuxClearBackgroundTooltip": "Wyczyść ścieżkę tła M&E",
+    "dubbingMuxRoleBackgroundTrack": "Miks z M&E",
     "dubbingMuxTargetSelected": "Wybrana",
     "dubbingMuxTargetSelect": "Zintegruj",
     "dubbingMuxIntegrationTitle": "Integracja dubbingu i wyciszanie",
@@ -1815,6 +1820,9 @@
     "ttsStylePaceAccentDesc": "Opcjonalne cechy prozodii przekazywane do kompatybilnych mówców oraz Gemini TTS",
     "ttsAutoVerifyAsrLabel": "Automatycznie weryfikuj wygenerowane klipy przez ASR",
     "ttsAutoVerifyAsrDesc": "Automatycznie transkrybuj każdą świeżo wygenerowaną kwestię w kolejce",
+    "ttsVerifySpeakerLabel": "Automatycznie sprawdzaj barwę mówcy (WeSpeaker)",
+    "ttsVerifySpeakerDesc": "Porównuje wygenerowane klipy z głosem referencyjnym przez podobieństwo cosinusowe WeSpeaker i ponawia próbę poniżej progu",
+    "ttsVerifySpeakerThresholdTitle": "Minimalny próg podobieństwa cosinusowego (0.20 - 0.95)",
     "ttsDefaultSystemVoice": "Domyślny głos systemowy (auto)",
     "ttsLivePreviewDesc": "Odtwórz powyższy tekst próbny przy użyciu aktywnego silnika TTS i parametrów",
     "ttsLivePreviewLabel": "Odsłuch próbki głosu",
@@ -3684,7 +3692,9 @@
       "runBtn": "Uruchom test PL",
       "colMeasured": "Pomiar",
       "notInstalled": "Nie zainstalowano",
-      "error": "Błąd"
+      "error": "Błąd",
+      "verifyWhisperLabel": "Weryfikuj przez Whisper",
+      "exportJsonBtn": "Eksportuj JSON"
     }
   },
   "common": {
@@ -5148,6 +5158,7 @@
     "dspClipBadge": "PRZESTER",
     "dspMuffledTooltip": "Bardzo mało wysokich częstotliwości (>4 kHz) — możliwe przytłumione audio TTS",
     "dspMuffledBadge": "PRZYTŁUM.",
+    "speakerSimilarityTooltip": "Podobieństwo barwy WeSpeaker (cos): {{pct}}%",
     "exportCommercialSafeWarning": "Ostrzeżenie trybu komercyjnego: {{count}} segment(ów) wygenerowano modelem niekomercyjnym.",
     "exportPresetsLabel": "Preset roboczy:",
     "workspaceFull": "Pełny",

@@ -209,8 +209,40 @@ export function useAudiobookQueue({
         let succeeded = false;
         let lastError = '';
         const autoVerifyAsr = Boolean(settings.tts.verify_with_whisper);
+        const autoVerifySpeaker =
+          Boolean(settings.tts.verify_speaker_similarity) &&
+          Boolean(resolved.referenceAudioPath?.trim());
+        const speakerThreshold = Math.max(
+          0.2,
+          Math.min(0.95, settings.tts.speaker_similarity_threshold ?? 0.55)
+        );
         const autoRepairAsr = settings.tts.auto_repair_audio ?? true;
         const asrBackend = resolveAudiobookAsrBackend(settings.speech.active_provider);
+
+        const attachSpeakerSimilarity = async (
+          generated: AudiobookSegment
+        ): Promise<AudiobookSegment> => {
+          const refPath = resolved.referenceAudioPath?.trim();
+          if (!autoVerifySpeaker || !refPath || !generated.audioFile) return generated;
+          try {
+            const simRes = await api.computeSpeakerSimilarityAudiocpp(
+              refPath,
+              generated.audioFile,
+              'wespeaker-resnet34-lm'
+            );
+            return {
+              ...generated,
+              speakerSimilarity: simRes.cosineSimilarity,
+            };
+          } catch (simErr) {
+            logger.warn(
+              'Audiobooks',
+              `WeSpeaker timbre check skipped for segment ${generated.id}`,
+              simErr
+            );
+            return generated;
+          }
+        };
 
         const attachAsrMetrics = async (
           generated: AudiobookSegment
@@ -271,7 +303,10 @@ export function useAudiobookQueue({
           try {
             let bestSeg: AudiobookSegment | null = null;
             let bestScore = -1;
-            const maxSeedTries = autoVerifyAsr && autoRepairAsr ? AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS : 1;
+            const maxSeedTries =
+              (autoVerifyAsr || autoVerifySpeaker) && autoRepairAsr
+                ? AUDIOBOOK_MAX_ASR_SEED_ATTEMPTS
+                : 1;
 
             for (let seedTry = 0; seedTry < maxSeedTries && !cancelRef.current; seedTry++) {
               const attemptForce = forceRegenerate || seedTry > 0;
@@ -306,27 +341,43 @@ export function useAudiobookQueue({
               });
 
               updatedSeg = await attachAsrMetrics(updatedSeg);
-              const score =
+              updatedSeg = await attachSpeakerSimilarity(updatedSeg);
+              const asrScore =
                 typeof updatedSeg.asrVerificationScore === 'number'
                   ? updatedSeg.asrVerificationScore
+                  : null;
+              const spkScore =
+                typeof updatedSeg.speakerSimilarity === 'number'
+                  ? updatedSeg.speakerSimilarity
+                  : null;
+              const metricValues = [asrScore, spkScore].filter(
+                (v): v is number => v !== null
+              );
+              const score =
+                metricValues.length > 0
+                  ? metricValues.reduce((sum, v) => sum + v, 0) / metricValues.length
                   : -1;
               if (!bestSeg || score >= bestScore) {
                 bestSeg = updatedSeg;
                 bestScore = score;
               }
-              if (
-                !shouldRetryAudiobookAsr(
-                  updatedSeg.asrVerificationScore,
-                  seedTry,
-                  autoRepairAsr,
-                  maxSeedTries
-                )
-              ) {
+              const retryForAsr = shouldRetryAudiobookAsr(
+                updatedSeg.asrVerificationScore,
+                seedTry,
+                autoRepairAsr,
+                maxSeedTries
+              );
+              const retryForSpeaker =
+                autoRepairAsr &&
+                seedTry + 1 < maxSeedTries &&
+                spkScore !== null &&
+                spkScore < speakerThreshold;
+              if (!retryForAsr && !retryForSpeaker) {
                 break;
               }
               logger.info(
                 'Audiobooks',
-                `ASR similarity ${Math.round(score * 100)}% below threshold for segment ${seg.id}; retrying with seed ${computeNextRetrySeed(ttsOptions.seed, seedTry + 1)}`
+                `QA retry triggered for segment ${seg.id} (asr=${asrScore !== null ? Math.round(asrScore * 100) + '%' : 'n/a'}, spk=${spkScore !== null ? Math.round(spkScore * 100) + '%' : 'n/a'}); retrying with seed ${computeNextRetrySeed(ttsOptions.seed, seedTry + 1)}`
               );
             }
 

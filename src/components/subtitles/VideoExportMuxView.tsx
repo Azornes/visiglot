@@ -69,6 +69,7 @@ export interface VideoExportInitialOptions {
   maxSpeedup: number | null;
   allowTailOverlap?: boolean;
   externalDubAudioPath?: string;
+  backgroundAudioPath?: string;
 }
 
 interface VideoExportMuxViewProps {
@@ -105,6 +106,9 @@ export const VideoExportMuxView = ({
   );
   const [dubAudioPath, setDubAudioPath] = useState<string>(
     initialOptions.externalDubAudioPath ?? ''
+  );
+  const [backgroundAudioPath, setBackgroundAudioPath] = useState<string>(
+    initialOptions.backgroundAudioPath ?? ''
   );
   const [dubAudioProbe, setDubAudioProbe] = useState<MediaFileProbeResult | null>(null);
   const [isProbingDubAudio, setIsProbingDubAudio] = useState(false);
@@ -341,6 +345,16 @@ export const VideoExportMuxView = ({
     }
   };
 
+  const handlePickBackgroundAudio = async () => {
+    const picked = await open({
+      multiple: false,
+      filters: [{ name: 'Audio', extensions: [...AUDIO_DUB_EXTENSIONS] }],
+    });
+    if (typeof picked === 'string' && picked.trim()) {
+      setBackgroundAudioPath(picked.trim());
+    }
+  };
+
   const handleBrowseOutput = async () => {
     const chosen = await save({
       title: t('subtitles.dubbingExportVideoBtn'),
@@ -423,7 +437,10 @@ export const VideoExportMuxView = ({
     [audioStreams, targetOriginalAudioStreamIndex]
   );
 
-  const hasMultiChannelTargetAudio = (targetOriginalAudioStream?.channels ?? 2) > 2;
+  const hasBackgroundTrack =
+    backgroundAudioPath.trim().length > 0 && audioMixMode !== 'replace';
+  const hasMultiChannelTargetAudio =
+    !hasBackgroundTrack && (targetOriginalAudioStream?.channels ?? 2) > 2;
   const isSurroundOutputActive =
     audioMixMode !== 'replace' && hasMultiChannelTargetAudio && preserveSurroundChannels;
 
@@ -432,9 +449,18 @@ export const VideoExportMuxView = ({
       dubSourceMode === 'external' &&
       dubAudioPath.trim().length > 0 &&
       !normalizeLoudness &&
+      !hasBackgroundTrack &&
       (audioMixMode === 'replace' || audioStreams.length === 0) &&
       canStreamCopyExternalDubAudio(dubAudioPath, container),
-    [audioMixMode, audioStreams.length, container, dubAudioPath, dubSourceMode, normalizeLoudness]
+    [
+      audioMixMode,
+      audioStreams.length,
+      container,
+      dubAudioPath,
+      dubSourceMode,
+      hasBackgroundTrack,
+      normalizeLoudness,
+    ]
   );
 
   const canExport =
@@ -453,6 +479,7 @@ export const VideoExportMuxView = ({
       entries: project?.entries ?? [],
       dubSourceMode,
       dubAudioPath,
+      backgroundAudioPath,
       audioMixMode,
       originalAudioVolume,
       duckAttenuationPercent,
@@ -728,6 +755,64 @@ export const VideoExportMuxView = ({
                 )}
               </div>
             </div>
+
+            {/* Separate Background M&E Track Row */}
+            <div className="px-3 py-2 grid grid-cols-12 items-center gap-2 bg-[var(--bg-card)]/25">
+              <div className="col-span-4 flex items-center gap-2 min-w-0">
+                <Volume2 size={14} className="text-[var(--c-working)] shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-medium text-[var(--fg)] truncate">
+                    {t('subtitles.dubbingMuxBackgroundTitle', {
+                      defaultValue: 'Background M&E track',
+                    })}
+                  </div>
+                  <div className="text-[10px] text-[var(--fg-dim)] truncate">
+                    {t('subtitles.dubbingMuxBackgroundHint', {
+                      defaultValue: 'Replaces original video audio when mixing new voices',
+                    })}
+                  </div>
+                </div>
+              </div>
+              <div className="col-span-6 flex items-center gap-1.5 min-w-0">
+                <input
+                  type="text"
+                  data-testid="video-mux-background-audio-input"
+                  value={backgroundAudioPath}
+                  onChange={(e) => setBackgroundAudioPath(e.target.value)}
+                  disabled={isExporting}
+                  placeholder={t('subtitles.dubbingMuxBackgroundPlaceholder', {
+                    defaultValue: 'Optional separated music + SFX stem (WAV/FLAC/MP3)...',
+                  })}
+                  className="form-input flex-1 min-w-0 !py-1 !px-2 text-[11px] font-mono"
+                />
+                <button
+                  type="button"
+                  data-testid="video-mux-pick-background-btn"
+                  onClick={() => void handlePickBackgroundAudio()}
+                  disabled={isExporting}
+                  className="btn-secondary !py-1 !px-2 text-[10.5px] inline-flex items-center gap-1 shrink-0"
+                >
+                  <FolderOpen size={11} />
+                  <span>{t('subtitles.browse')}</span>
+                </button>
+              </div>
+              <div className="col-span-2 flex items-center justify-end gap-1.5">
+                {backgroundAudioPath.trim() && (
+                  <button
+                    type="button"
+                    data-testid="video-mux-clear-background-btn"
+                    onClick={() => setBackgroundAudioPath('')}
+                    disabled={isExporting}
+                    title={t('subtitles.dubbingMuxClearBackgroundTooltip', {
+                      defaultValue: 'Clear background M&E track',
+                    })}
+                    className="p-1 rounded hover:bg-[var(--panel-hover)] text-[var(--fg-dim)]"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -840,11 +925,15 @@ export const VideoExportMuxView = ({
                   <td className="py-1.5 px-2.5 text-center text-[10.5px] text-[var(--accent)] font-medium">
                     {audioMixMode === 'replace'
                       ? t('subtitles.dubbingMuxRolePureDub')
-                      : targetOriginalAudioStreamIndex !== null
-                        ? t('subtitles.dubbingMuxRoleIntegrated', {
-                            id: targetOriginalAudioStreamIndex,
+                      : hasBackgroundTrack
+                        ? t('subtitles.dubbingMuxRoleBackgroundTrack', {
+                            defaultValue: 'Mixed w/ M&E',
                           })
-                        : t('subtitles.dubbingMuxRolePureDub')}
+                        : targetOriginalAudioStreamIndex !== null
+                          ? t('subtitles.dubbingMuxRoleIntegrated', {
+                              id: targetOriginalAudioStreamIndex,
+                            })
+                          : t('subtitles.dubbingMuxRolePureDub')}
                   </td>
                 </tr>
 
@@ -995,8 +1084,9 @@ export const VideoExportMuxView = ({
               ))}
             </div>
 
-            {audioMixMode !== 'replace' && audioStreams.length > 0 && (
+            {audioMixMode !== 'replace' && (audioStreams.length > 0 || backgroundAudioPath.trim().length > 0) && (
               <div className="space-y-2 pt-1">
+                {!hasBackgroundTrack && audioStreams.length > 0 && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[var(--fg)]">
                     {t('subtitles.dubbingMuxTargetTrackLabel')}
@@ -1018,6 +1108,7 @@ export const VideoExportMuxView = ({
                     ))}
                   </select>
                 </div>
+                )}
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
@@ -1118,7 +1209,7 @@ export const VideoExportMuxView = ({
               </div>
             )}
 
-            {audioMixMode !== 'replace' && audioStreams.length === 0 && (
+            {audioMixMode !== 'replace' && audioStreams.length === 0 && backgroundAudioPath.trim().length === 0 && (
               <div className="text-[11px] text-[var(--fg-dim)]">
                 {t('subtitles.dubbingMuxNoOriginalAudioNotice')}
               </div>

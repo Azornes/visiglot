@@ -473,6 +473,11 @@ export function useSubtitleDubbing({
       const deferPost = Boolean(settings.tts.defer_postprocess ?? true);
       const trimSilence = Boolean(settings.tts.trim_audio_silence);
       const autoVerifyAsr = Boolean(settings.tts.verify_with_whisper);
+      const autoVerifySpeaker = Boolean(settings.tts.verify_speaker_similarity);
+      const speakerThreshold = Math.max(
+        0.2,
+        Math.min(0.95, settings.tts.speaker_similarity_threshold ?? 0.55)
+      );
       const autoRepair = settings.tts.auto_repair_audio ?? true;
 
       const applyFinalizedEntry = (updatedEntry: SubtitleEntry, rowIdx: number) => {
@@ -504,12 +509,34 @@ export function useSubtitleDubbing({
             logger.warn('SubtitleDubbing', `Auto ASR verify skipped for #${rowIdx}`, asrErr);
           }
         }
+        const refPath = (current.reference_audio_path || settings.tts.reference_audio_path || '').trim();
+        if (autoVerifySpeaker && refPath && current.audio_file) {
+          try {
+            const simRes = await api.computeSpeakerSimilarityAudiocpp(
+              refPath,
+              current.audio_file,
+              'wespeaker-resnet34-lm'
+            );
+            current = { ...current, speaker_similarity: simRes.cosineSimilarity };
+          } catch (simErr) {
+            logger.warn(
+              'SubtitleDubbing',
+              `WeSpeaker timbre check skipped for #${rowIdx}`,
+              simErr
+            );
+          }
+        }
         applyFinalizedEntry(current, rowIdx);
 
-        if (allowRepair && autoRepair && !stopRef.current && shouldAutoRepairDubbingEntry(current)) {
+        if (
+          allowRepair &&
+          autoRepair &&
+          !stopRef.current &&
+          shouldAutoRepairDubbingEntry(current, speakerThreshold)
+        ) {
           logger.warn(
             'SubtitleDubbing',
-            `Row #${rowIdx} flagged for auto-repair (quality=${current.audio_quality}, asr=${current.verification_score})`
+            `Row #${rowIdx} flagged for auto-repair (quality=${current.audio_quality}, asr=${current.verification_score}, spk=${current.speaker_similarity})`
           );
           try {
             let repaired = await repairQueue.enqueue(() =>

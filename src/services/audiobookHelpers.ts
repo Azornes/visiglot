@@ -789,7 +789,11 @@ export function computeNextRetrySeed(
 }
 
 export function isSegmentFlaggedForQa(
-  seg: Pick<AudiobookSegment, 'status' | 'error' | 'audioQuality' | 'asrVerificationScore'>
+  seg: Pick<
+    AudiobookSegment,
+    'status' | 'error' | 'audioQuality' | 'asrVerificationScore' | 'speakerSimilarity'
+  >,
+  speakerSimilarityThreshold = 0.55
 ): boolean {
   if (seg.status === 'failed' || Boolean(seg.error?.trim())) return true;
   if (seg.audioQuality === 'warning' || seg.audioQuality === 'critical') return true;
@@ -797,6 +801,13 @@ export function isSegmentFlaggedForQa(
     typeof seg.asrVerificationScore === 'number' &&
     Number.isFinite(seg.asrVerificationScore) &&
     seg.asrVerificationScore < AUDIOBOOK_ASR_MIN_SIMILARITY
+  ) {
+    return true;
+  }
+  if (
+    typeof seg.speakerSimilarity === 'number' &&
+    Number.isFinite(seg.speakerSimilarity) &&
+    seg.speakerSimilarity < speakerSimilarityThreshold
   ) {
     return true;
   }

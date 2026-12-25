@@ -556,6 +556,19 @@ async function main() {
           steps.push('PASS: Dubbing Advanced Tools modal verified (Blocks, Repair, Recast, Dispatch)');
         }
       }
+      // Verify Video Export Mux view exposes dedicated Background M&E Track slot
+      const exportTabBtn = page.locator('[data-testid="subtitles-dubbing-panel"] button').filter({ hasText: /Export|Eksport/i }).first();
+      if (await exportTabBtn.isVisible().catch(() => false)) {
+        await exportTabBtn.click();
+        const openMuxBtn = page.locator('[data-testid="dubbing-export-video-btn"]');
+        if (await openMuxBtn.isVisible().catch(() => false)) {
+          await openMuxBtn.click();
+          await page.locator('[data-testid="video-mux-background-audio-input"]').waitFor({ state: 'visible', timeout: 5000 });
+          await page.locator('[data-testid="dubbing-mux-back-btn"]').click();
+          await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'visible', timeout: 5000 });
+          steps.push('PASS: Video Export Mux dedicated Background M&E Track slot verified');
+        }
+      }
       await page.locator('[data-testid="subtitles-dubbing-toggle-btn"]').click();
       await page.locator('[data-testid="subtitles-dubbing-panel"]').waitFor({ state: 'hidden', timeout: 5000 });
       steps.push('PASS: Subtitles Translation/Dubbing independent toggles & dubbing-only column hiding verified');
@@ -572,6 +585,16 @@ async function main() {
       await page.locator('[data-testid="audiobook-paste-textarea"]').fill('# Chapter 1' + nl + nl + 'First narration paragraph.' + nl + nl + '# Chapter 2' + nl + nl + 'Second chapter text.');
       await page.locator('[data-testid="audiobook-paste-submit-btn"]').click();
       await page.locator('[data-testid="audiobook-segment-0"]').waitFor({ state: 'visible', timeout: 5000 });
+
+      // Workspace switcher (Full / Script / QA)
+      const wsSwitcher = page.locator('[data-testid="audiobook-workspace-switcher"]');
+      await wsSwitcher.waitFor({ state: 'visible', timeout: 5000 });
+      await wsSwitcher.locator('button').filter({ hasText: /^Script$/i }).click();
+      await page.waitForTimeout(150);
+      await wsSwitcher.locator('button').filter({ hasText: /^QA$/i }).click();
+      await page.waitForTimeout(150);
+      await wsSwitcher.locator('button').filter({ hasText: /^Full$/i }).click();
+      await page.waitForTimeout(150);
 
       // Range regeneration controls
       await page.locator('[data-testid="audiobook-range-input"]').waitFor({ state: 'visible', timeout: 5000 });
@@ -801,6 +824,13 @@ async function main() {
         'Benchmarks view leaked Polish lab labels in EN locale'
       );
 
+      // Polish TTS catalog benchmark card (local runner + Whisper WER toggle + JSON export)
+      await page.locator('[data-testid="polish-tts-catalog-card"]').waitFor({ state: 'visible', timeout: 8000 });
+      await page.locator('[data-testid="polish-tts-run-benchmark-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="polish-tts-verify-whisper-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="polish-tts-export-json-btn"]').waitFor({ state: 'visible', timeout: 5000 });
+      steps.push('PASS: Polish TTS catalog card controls (run, Whisper toggle, JSON export) verified');
+
       const diffBtn = page.locator('[data-testid="open-snapshot-diff-btn"]').first();
       await diffBtn.waitFor({ state: 'visible', timeout: 8000 });
       await diffBtn.click();
@@ -846,6 +876,8 @@ async function main() {
         await page.waitForTimeout(300);
       }
       await page.locator('[data-testid="settings-backup-include-profiles"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="settings-offline-mode-toggle"]').waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="settings-live-mcp-toggle-btn"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="settings-backup-include-tm"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="settings-backup-include-history"]').waitFor({ state: 'visible', timeout: 5000 });
       await page.locator('[data-testid="settings-export-profile-btn"]').waitFor({ state: 'visible', timeout: 5000 });
@@ -942,7 +974,7 @@ async function main() {
         { pattern: /^Translation/i, forbidden: 'Tłumaczenia tekstu' },
         { pattern: /^LLM|AI Models/i, forbidden: 'Modele LLM i AI' },
         { pattern: /^Speech/i, forbidden: 'Rozpoznawanie mowy (Speech-to-Text)' },
-        { pattern: /^TTS|Voice Synthesis|Text-to-Speech/i, forbidden: 'Synteza mowy (Text-to-Speech)' },
+        { pattern: /^TTS|Speech Synthesis|Voice Synthesis|Text-to-Speech/i, forbidden: 'Synteza mowy (Text-to-Speech)' },
         { pattern: /^Model Center/i, forbidden: 'Centrum Modeli' },
         { pattern: /^Plugins/i, forbidden: 'Menedżer wtyczek' },
       ];
@@ -956,6 +988,18 @@ async function main() {
             !tabBody.includes(tc.forbidden),
             'Settings tab (' + tc.pattern + ') leaked Polish text in EN locale: ' + tc.forbidden
           );
+          if (String(tc.pattern).includes('TTS')) {
+            const runtimeSubTab = page.locator('main button:visible').filter({ hasText: /Dubbing & Hardware/i }).first();
+            await runtimeSubTab.waitFor({ state: 'visible', timeout: 5000 });
+            await runtimeSubTab.click();
+            await page.waitForTimeout(200);
+            await page.locator('[data-testid="tts-speaker-similarity-threshold-input"]').waitFor({ state: 'visible', timeout: 5000 });
+            const restartInput = page.locator('[data-testid="tts-audiocpp-restart-every-input"]');
+            if (await restartInput.isVisible().catch(() => false)) {
+              await restartInput.waitFor({ state: 'visible', timeout: 5000 });
+            }
+            steps.push('PASS: Settings TTS WeSpeaker threshold & audio.cpp restart controls verified');
+          }
         }
       }
       // Check Appearance tab for localized EN color/theme preset labels (no Polish preset leaks)

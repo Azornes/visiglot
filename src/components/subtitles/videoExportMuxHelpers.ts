@@ -186,6 +186,7 @@ export interface VideoMuxBuildParams {
   entries: SubtitleEntry[];
   dubSourceMode: 'project' | 'external';
   dubAudioPath: string;
+  backgroundAudioPath?: string;
   audioMixMode: 'duck' | 'mix' | 'replace';
   originalAudioVolume: number;
   duckAttenuationPercent: number;
@@ -214,6 +215,7 @@ export function buildExportDubbedVideoRequest(
     outputPath: params.outputPath.trim(),
     entries: isExternal ? [] : params.entries,
     dubAudioPath: isExternal ? params.dubAudioPath.trim() : null,
+    backgroundAudioPath: params.backgroundAudioPath?.trim() || null,
     audioMixMode: params.audioMixMode,
     originalAudioVolume: params.originalAudioVolume,
     duckAttenuationPercent: params.audioMixMode === 'duck' ? params.duckAttenuationPercent : null,

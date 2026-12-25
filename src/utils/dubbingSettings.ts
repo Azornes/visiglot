@@ -287,10 +287,20 @@ export function buildDubbingGenerationManifest(
   };
 }
 
-export function shouldAutoRepairDubbingEntry(entry: SubtitleEntry): boolean {
+export function shouldAutoRepairDubbingEntry(
+  entry: SubtitleEntry,
+  speakerSimilarityThreshold = 0.55
+): boolean {
   if (!entry.audio_file?.trim()) return true;
   if (entry.audio_quality === 'warning' || entry.audio_quality === 'critical') return true;
   if (typeof entry.verification_score === 'number' && entry.verification_score < 0.65) return true;
+  if (
+    typeof entry.speaker_similarity === 'number' &&
+    Number.isFinite(entry.speaker_similarity) &&
+    entry.speaker_similarity < speakerSimilarityThreshold
+  ) {
+    return true;
+  }
   return false;
 }
 

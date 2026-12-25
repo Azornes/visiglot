@@ -388,6 +388,37 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         ASR {Math.round(seg.asrVerificationScore * 100)}%
                       </span>
                     )}
+                    {typeof seg.speakerSimilarity === 'number' && (
+                      <span
+                        data-testid={`audiobook-spk-badge-${fullIndex}`}
+                        className="px-1.5 py-0.5 rounded border font-medium tabular-nums"
+                        style={
+                          seg.speakerSimilarity >= 0.7
+                            ? {
+                                borderColor: 'color-mix(in srgb, var(--c-working) 45%, transparent)',
+                                backgroundColor: 'color-mix(in srgb, var(--c-working) 12%, transparent)',
+                                color: 'var(--c-working)',
+                              }
+                            : seg.speakerSimilarity >= 0.55
+                              ? {
+                                  borderColor: 'color-mix(in srgb, var(--c-new) 45%, transparent)',
+                                  backgroundColor: 'color-mix(in srgb, var(--c-new) 12%, transparent)',
+                                  color: 'var(--c-new)',
+                                }
+                              : {
+                                  borderColor: 'color-mix(in srgb, var(--c-errored) 45%, transparent)',
+                                  backgroundColor: 'color-mix(in srgb, var(--c-errored) 12%, transparent)',
+                                  color: 'var(--c-errored)',
+                                }
+                        }
+                        title={t('audiobooks.speakerSimilarityTooltip', {
+                          pct: Math.round(seg.speakerSimilarity * 100),
+                          defaultValue: 'WeSpeaker timbre cosine similarity: {{pct}}%',
+                        })}
+                      >
+                        ID {Math.round(seg.speakerSimilarity * 100)}%
+                      </span>
+                    )}
                     <span className="text-[var(--fg-dim)] tabular-nums">
                       {seg.text.length} {t('audiobooks.chars', { defaultValue: 'ch' })}
                     </span>

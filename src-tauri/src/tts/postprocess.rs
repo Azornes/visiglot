@@ -200,6 +200,7 @@ pub(crate) fn clear_audio_quality(entry: &mut SubtitleEntry) {
     entry.audio_crest_db = None;
     entry.audio_clipping_ratio = None;
     entry.audio_hf_rolloff_ratio = None;
+    entry.speaker_similarity = None;
 }
 
 pub(crate) fn clear_audio_metadata(entry: &mut SubtitleEntry) {

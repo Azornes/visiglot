@@ -115,6 +115,7 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
     ],
     dubSourceMode: 'external',
     dubAudioPath: 'D:\\dubbed.mp3',
+    backgroundAudioPath: 'D:\\stems\\music_sfx.wav',
     audioMixMode: 'duck',
     originalAudioVolume: 0.8,
     duckAttenuationPercent: 85,
@@ -135,6 +136,7 @@ test('buildExportDubbedVideoRequest omits project entries when external dub audi
   });
 
   assert.equal(externalReq.dubAudioPath, 'D:\\dubbed.mp3');
+  assert.equal(externalReq.backgroundAudioPath, 'D:\\stems\\music_sfx.wav');
   assert.equal(externalReq.entries.length, 0);
   assert.equal(externalReq.targetOriginalAudioStreamIndex, 1);
   assert.equal(externalReq.duckAttenuationPercent, 85);
