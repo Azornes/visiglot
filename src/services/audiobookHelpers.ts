@@ -4,6 +4,7 @@ import type {
   AudiobookProject,
   AudiobookSegment,
   DubbingTtsOptions,
+  PronunciationRule,
   TtsSpeakerSettings,
   VoiceProfile,
 } from '../types/index.ts';
@@ -773,4 +774,53 @@ export function shouldRetryAudiobookAsr(
   if (seedAttemptIndex + 1 >= maxAttempts) return false;
   if (typeof similarity !== 'number' || !Number.isFinite(similarity)) return false;
   return similarity < minSimilarity;
+}
+
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function applyPronunciationRules(
+  text: string,
+  rules: readonly PronunciationRule[] | undefined | null
+): string {
+  if (!text || !rules || rules.length === 0) return text;
+  let out = text;
+  for (const rule of rules) {
+    if (rule.enabled === false) continue;
+    const term = rule.term.trim();
+    if (!term) continue;
+    const flags = rule.case_sensitive ? 'g' : 'gi';
+    try {
+      const re = new RegExp(rule.is_regex ? term : escapeRegExpLiteral(term), flags);
+      out = out.replace(re, () => rule.spoken);
+    } catch {
+      // Skip invalid user regex without breaking preview/synthesis.
+    }
+  }
+  return out;
+}
+
+/** Parses 1-based segment ranges such as "3-5, 9, 12-15" into sorted unique 0-based indices. */
+export function parseSegmentRangeSpec(spec: string, totalCount: number): number[] {
+  if (!spec.trim() || totalCount <= 0) return [];
+  const selected = new Set<number>();
+  for (const token of spec.split(/[,;\s]+/)) {
+    const part = token.trim();
+    if (!part) continue;
+    const rangeMatch = /^(\d+)\s*-\s*(\d+)$/.exec(part);
+    if (rangeMatch) {
+      const a = Number(rangeMatch[1]);
+      const b = Number(rangeMatch[2]);
+      const start = Math.max(1, Math.min(a, b));
+      const end = Math.min(totalCount, Math.max(a, b));
+      for (let i = start; i <= end; i++) selected.add(i - 1);
+      continue;
+    }
+    if (/^\d+$/.test(part)) {
+      const n = Number(part);
+      if (n >= 1 && n <= totalCount) selected.add(n - 1);
+    }
+  }
+  return Array.from(selected).sort((a, b) => a - b);
 }

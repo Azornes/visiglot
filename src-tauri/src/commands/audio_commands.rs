@@ -268,6 +268,165 @@ pub(crate) fn load_dubbing_autosave(
     persistence::load_dubbing_project_from_path(&path).map(Some)
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MossFormerEnhanceResult {
+    pub output_path: String,
+    pub model_id: String,
+    pub sample_rate: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MossFormerStemOutput {
+    pub name: String,
+    pub path: String,
+}
+
+fn transcode_file_to_mono_pcm16_wav_bytes(path: &Path, sample_rate: u32) -> Result<Vec<u8>, String> {
+    if !path.is_file() {
+        return Err(format!("Audio file does not exist: {}", path.display()));
+    }
+    let output = background_command("ffmpeg")
+        .args(["-y", "-v", "error", "-i"])
+        .arg(path)
+        .args([
+            "-ac",
+            "1",
+            "-ar",
+            &sample_rate.to_string(),
+            "-c:a",
+            "pcm_s16le",
+            "-f",
+            "wav",
+            "pipe:1",
+        ])
+        .output()
+        .map_err(|e| format!("Failed invoking ffmpeg to prepare audio: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("FFmpeg failed preparing WAV input: {}", stderr.trim()));
+    }
+    Ok(output.stdout)
+}
+
+#[tauri::command]
+pub(crate) async fn enhance_audio_with_mossformer2(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+    audio_path: String,
+    mode: String,
+) -> Result<MossFormerEnhanceResult, String> {
+    let trimmed = audio_path.trim().to_string();
+    let src_path = PathBuf::from(&trimmed);
+    let mode_norm = mode.trim().to_ascii_lowercase();
+    let (model_id, sample_rate, suffix) = if mode_norm == "superres" || mode_norm == "sr" {
+        ("mossformer2-sr-48k", 48_000_u32, "sr48k")
+    } else {
+        ("mossformer2-se-48k", 48_000_u32, "se48k")
+    };
+    let out_dir = settings_manager.app_data_dir().join("enhanced_audio");
+    let stem_slug: String = src_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("sample")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(32)
+        .collect();
+    let out_path = out_dir.join(format!(
+        "{}_{}_{}.wav",
+        if stem_slug.is_empty() { "sample" } else { &stem_slug },
+        suffix,
+        uuid::Uuid::new_v4().simple()
+    ));
+
+    let ac = audiocpp_state.inner().clone();
+    let settings = settings_manager.inner().clone();
+    let out_path_clone = out_path.clone();
+
+    tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&out_dir)
+            .map_err(|e| format!("Failed creating enhanced_audio directory: {e}"))?;
+        let wav_bytes = transcode_file_to_mono_pcm16_wav_bytes(&src_path, sample_rate)?;
+        let speech_cfg = settings.get().speech;
+        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let enhanced = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+            .enhance_audio(model_id, &wav_bytes, backend_override, speech_cfg.gpu_device)?;
+        std::fs::write(&out_path_clone, &enhanced)
+            .map_err(|e| format!("Failed writing enhanced audio: {e}"))?;
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    Ok(MossFormerEnhanceResult {
+        output_path: out_path.to_string_lossy().to_string(),
+        model_id: model_id.to_string(),
+        sample_rate,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn separate_speakers_with_mossformer2(
+    settings_manager: tauri::State<'_, Arc<SettingsManager>>,
+    audiocpp_state: tauri::State<'_, AudioCppState>,
+    audio_path: String,
+) -> Result<Vec<MossFormerStemOutput>, String> {
+    let trimmed = audio_path.trim().to_string();
+    let src_path = PathBuf::from(&trimmed);
+    let out_dir = settings_manager
+        .app_data_dir()
+        .join("separated_audio")
+        .join(uuid::Uuid::new_v4().simple().to_string());
+
+    let ac = audiocpp_state.inner().clone();
+    let settings = settings_manager.inner().clone();
+
+    tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&out_dir)
+            .map_err(|e| format!("Failed creating separated_audio directory: {e}"))?;
+        let wav_bytes = transcode_file_to_mono_pcm16_wav_bytes(&src_path, 16_000)?;
+        let speech_cfg = settings.get().speech;
+        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let stems = ac
+            .lock()
+            .map_err(|_| "audio.cpp mutex poisoned".to_string())?
+            .separate_audio(
+                "mossformer2-ss-16k",
+                &wav_bytes,
+                backend_override,
+                speech_cfg.gpu_device,
+            )?;
+        let mut results = Vec::with_capacity(stems.len());
+        for (idx, stem) in stems.into_iter().enumerate() {
+            let safe_name: String = stem
+                .name
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .take(32)
+                .collect();
+            let base = if safe_name.is_empty() {
+                format!("speaker_{}", idx + 1)
+            } else {
+                safe_name
+            };
+            let target = out_dir.join(format!("{base}.wav"));
+            std::fs::write(&target, &stem.wav_bytes)
+                .map_err(|e| format!("Failed writing separated stem '{}': {e}", target.display()))?;
+            results.push(MossFormerStemOutput {
+                name: base,
+                path: target.to_string_lossy().to_string(),
+            });
+        }
+        Ok::<Vec<MossFormerStemOutput>, String>(results)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub(crate) async fn get_audio_waveform_peaks(
     settings_manager: tauri::State<'_, Arc<SettingsManager>>,

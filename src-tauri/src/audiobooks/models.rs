@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::config::settings::PronunciationRule;
 use crate::subtitles::models::{DubbingTtsOptions, TtsSpeakerSettings};
 
 pub(crate) const AUDIOBOOK_SCHEMA_VERSION: u32 = 1;
@@ -200,6 +201,8 @@ pub struct AudiobookProject {
     pub default_voice_profile_id: Option<String>,
     #[serde(default)]
     pub character_roster: Vec<AudiobookCharacterEntry>,
+    #[serde(default)]
+    pub pronunciation_rules: Vec<PronunciationRule>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export_prefs: Option<AudiobookExportPrefs>,
     #[serde(default)]
@@ -325,6 +328,8 @@ pub struct AudiobookGenerateSegmentRequest {
     pub speaker_settings: Option<TtsSpeakerSettings>,
     #[serde(default)]
     pub tts_options: Option<DubbingTtsOptions>,
+    #[serde(default)]
+    pub pronunciation_rules: Vec<PronunciationRule>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

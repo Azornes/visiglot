@@ -43,6 +43,7 @@ export interface AudiobookSegmentListProps {
   onMoveSegment: (segmentId: string, direction: -1 | 1) => void;
   onDeleteSegment: (segmentId: string) => void;
   onGenerateSegment: (segmentId: string, forceRegenerate: boolean) => void;
+  onGenerateRange?: (spec: string) => void;
   onReanalyzeSegment: (segmentId: string) => void;
   onPlaySegment: (segmentId: string, audioPath: string) => void;
   onPlayChapter?: () => void;
@@ -67,6 +68,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   onMoveSegment,
   onDeleteSegment,
   onGenerateSegment,
+  onGenerateRange,
   onReanalyzeSegment,
   onPlaySegment,
   onPlayChapter,
@@ -78,6 +80,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   const { t } = useTranslation();
   const [filter, setFilter] = useState<AudiobookSegmentFilter>('all');
   const [query, setQuery] = useState('');
+  const [rangeSpec, setRangeSpec] = useState('');
   const [expandedSpokenIds, setExpandedSpokenIds] = useState<Record<string, boolean>>({});
   const [visibleLimit, setVisibleLimit] = useState(80);
   const cursorMapRef = useRef<Record<string, number>>({});
@@ -133,7 +136,37 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onGenerateRange && (
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!rangeSpec.trim() || isGenerating) return;
+                onGenerateRange(rangeSpec.trim());
+              }}
+            >
+              <input
+                type="text"
+                data-testid="audiobook-range-input"
+                value={rangeSpec}
+                onChange={(e) => setRangeSpec(e.target.value)}
+                placeholder="3-5, 9, 12-15"
+                title={t('audiobooks.rangeRegenHint', {
+                  defaultValue: 'Regenerate specific 1-based segment ranges (e.g. 3-5, 9, 12-15)',
+                })}
+                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[108px] font-mono focus:outline-none focus:border-[var(--accent)]"
+              />
+              <button
+                type="submit"
+                data-testid="audiobook-range-btn"
+                disabled={!rangeSpec.trim() || isGenerating}
+                className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[10.5px] font-medium disabled:opacity-45 cursor-pointer"
+              >
+                {t('audiobooks.regenRange', { defaultValue: 'Regen range' })}
+              </button>
+            </form>
+          )}
           <div className="relative">
             <Search
               size={12}
@@ -528,26 +561,54 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                     </select>
                   </div>
 
-                  {/* Takes selector */}
+                  {/* A/B Takes comparison strip */}
                   {seg.takes.length > 1 && (
-                    <select
-                      value={seg.audioFile || ''}
-                      onChange={(e) => onSelectTake(seg.id, e.target.value)}
-                      className="h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] text-[10.5px] max-w-[180px]"
-                      title={t('audiobooks.selectTake', { defaultValue: 'Switch generated take' })}
+                    <div
+                      data-testid={`audiobook-takes-${fullIndex}`}
+                      className="flex flex-wrap items-center gap-1"
                     >
-                      {seg.takes.map((take, tIdx) => (
-                        <option key={take.id} value={take.audioFile}>
-                          #{tIdx + 1} · {take.voiceName || take.backend || 'take'} (
-                          {formatAudiobookDuration(take.audioDuration || 0)}
-                          {typeof take.seed === 'number' ? `, seed ${take.seed}` : ''}
-                          {typeof take.asrSimilarity === 'number'
-                            ? `, ASR ${Math.round(take.asrSimilarity * 100)}%`
-                            : ''}
-                          )
-                        </option>
-                      ))}
-                    </select>
+                      {seg.takes.map((take, tIdx) => {
+                        const isActiveTake = seg.audioFile === take.audioFile;
+                        return (
+                          <div
+                            key={take.id}
+                            className={`inline-flex items-center rounded border text-[10px] overflow-hidden ${
+                              isActiveTake
+                                ? 'border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--accent)]'
+                                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg-dim)]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onPlaySegment(seg.id, take.audioFile)}
+                              className="px-1 py-0.5 hover:bg-[var(--panel-hover)] cursor-pointer"
+                              title={t('audiobooks.previewTake', { defaultValue: 'Preview take' })}
+                            >
+                              <Play size={9} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onSelectTake(seg.id, take.audioFile)}
+                              className="px-1.5 py-0.5 hover:bg-[var(--panel-hover)] tabular-nums cursor-pointer"
+                              title={
+                                take.asrTranscript
+                                  ? `ASR: ${take.asrTranscript}`
+                                  : t('audiobooks.selectTake', {
+                                      defaultValue: 'Switch generated take',
+                                    })
+                              }
+                            >
+                              {String.fromCharCode(65 + Math.min(tIdx, 25))}·
+                              {formatAudiobookDuration(take.audioDuration || 0)}
+                              {typeof take.seed === 'number' ? ` s${take.seed}` : ''}
+                              {typeof take.asrSimilarity === 'number'
+                                ? ` ${Math.round(take.asrSimilarity * 100)}%`
+                                : ''}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
 

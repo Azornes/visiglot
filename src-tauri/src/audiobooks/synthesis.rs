@@ -15,7 +15,7 @@ use crate::config::SettingsManager;
 use crate::runtime_models::TtsSynthesisOptions;
 use crate::tts::dubbing::{clean_voice_slug, decode_tts_audio_result, reusable_cached_audio, AudioData};
 use crate::tts::prompt::{
-    build_tts_prompt, format_audiocpp_prompt, prepare_speech_text_for_language,
+    build_tts_prompt, format_audiocpp_prompt, prepare_speech_text_with_rules,
 };
 use crate::tts::{resolve_gemini_tts_config, synthesize_gemini_tts_audio, TtsManager};
 
@@ -250,11 +250,15 @@ pub(crate) async fn generate_segment_audio(
         .filter(|s| !s.is_empty())
         .unwrap_or(segment.text.as_str());
 
-    let speech_text = prepare_speech_text_for_language(
+    let mut combined_rules = request.pronunciation_rules.clone();
+    combined_rules.extend(tts_cfg.pronunciation_rules.iter().cloned());
+
+    let speech_text = prepare_speech_text_with_rules(
         effective_raw_text,
         request.clean_text_for_speech,
         request.normalize_polish_text,
         target_language.as_deref(),
+        &combined_rules,
     );
     if speech_text.trim().is_empty() {
         return Err("Segment text is empty after speech cleanup".to_string());
