@@ -61,4 +61,17 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-deps -- -D warnings
 
       - name: Run Rust library tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+        # Skip integration tests that require gitignored prebuilt plugins/*.dll;
+        # local `cargo test --manifest-path src-tauri/Cargo.toml --lib` still runs them.
+        run: |
+          $skip = @(
+            'plugins::manager::tests::load_plugins_from_disk_honors_skip_set_and_recovers_on_subsequent_scan'
+            'plugins::manager::tests::test_all_migrated_ocr_plugins'
+            'plugins::manager::tests::test_all_migrated_speech_plugins'
+            'plugins::manager::tests::test_all_migrated_translation_plugins'
+            'plugins::manager::tests::test_all_migrated_tts_plugins'
+            'plugins::manager::tests::test_auto_build_single_rs_plugin'
+            'plugins::manager::tests::test_load_and_run_native_grok_plugin'
+            'plugins::manager::tests::test_text_hooker_plugin'
+          ) | ForEach-Object { '--skip', $_ }
+          cargo test --manifest-path src-tauri/Cargo.toml --lib -- @skip
