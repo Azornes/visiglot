@@ -260,10 +260,9 @@ fn extract_origin_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim().trim_end_matches('/');
     let (scheme, after) = if let Some(r) = trimmed.strip_prefix("http://") {
         ("http://", r)
-    } else if let Some(r) = trimmed.strip_prefix("https://") {
-        ("https://", r)
     } else {
-        return None;
+        let r = trimmed.strip_prefix("https://")?;
+        ("https://", r)
     };
     let host_port = after.split(['/', '?', '#']).next()?;
     if host_port.is_empty() {

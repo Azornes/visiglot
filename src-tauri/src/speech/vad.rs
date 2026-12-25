@@ -119,7 +119,7 @@ impl SpeechScorer for EarshotVad {
             ));
         }
         let mut probs = Vec::with_capacity(frames.len() / Self::FRAME_SAMPLES);
-        for chunk in frames.chunks_exact(Self::FRAME_SAMPLES) {
+        for chunk in frames.as_chunks::<{ Self::FRAME_SAMPLES }>().0 {
             probs.push(self.score_frame(chunk)?);
         }
         Ok(probs)

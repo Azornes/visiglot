@@ -96,8 +96,8 @@ pub(super) fn read_pcm<R: Read>(r: &mut R, n_samples: usize) -> Result<Vec<f32>,
     let mut bytes = vec![0u8; n_samples * 4];
     r.read_exact(&mut bytes).map_err(|e| e.to_string())?;
     let mut pcm = Vec::with_capacity(n_samples);
-    for chunk in bytes.chunks_exact(4) {
-        pcm.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+    for chunk in bytes.as_chunks::<4>().0 {
+        pcm.push(f32::from_le_bytes(*chunk));
     }
     Ok(pcm)
 }

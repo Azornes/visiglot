@@ -466,10 +466,9 @@ pub fn parse_color(color_str: &str) -> Option<(u8, u8, u8)> {
 
     let inner = if let Some(stripped) = s.strip_prefix("rgba(") {
         stripped.strip_suffix(')')?
-    } else if let Some(stripped) = s.strip_prefix("rgb(") {
-        stripped.strip_suffix(')')?
     } else {
-        return None;
+        let stripped = s.strip_prefix("rgb(")?;
+        stripped.strip_suffix(')')?
     };
 
     let clean = inner.replace('/', " ");

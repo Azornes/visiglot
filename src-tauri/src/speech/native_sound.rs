@@ -259,10 +259,10 @@ fn scale_pcm16_wav_volume(base_wav: &[u8], volume_pct: u8) -> Vec<u8> {
     }
     let scale = volume_pct as f32 / 100.0;
     let mut out = base_wav.to_vec();
-    for sample_bytes in out[44..].chunks_exact_mut(2) {
-        let sample = i16::from_le_bytes([sample_bytes[0], sample_bytes[1]]);
+    for sample_bytes in out[44..].as_chunks_mut::<2>().0 {
+        let sample = i16::from_le_bytes(*sample_bytes);
         let scaled = ((sample as f32) * scale).round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-        sample_bytes.copy_from_slice(&scaled.to_le_bytes());
+        *sample_bytes = scaled.to_le_bytes();
     }
     out
 }
@@ -348,13 +348,17 @@ mod tests {
         assert_eq!(half.len(), full.len());
         assert_eq!(&half[..44], &full[..44]);
         let peak_full = full[44..]
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| i16::from_le_bytes(*b).unsigned_abs())
             .max()
             .unwrap();
         let peak_half = half[44..]
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| i16::from_le_bytes(*b).unsigned_abs())
             .max()
             .unwrap();
         assert!(peak_half < peak_full);

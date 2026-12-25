@@ -510,8 +510,10 @@ fn capture_windows_clipboard_snapshot_with_owner(
 
                             if fmt == CF_UNICODETEXT_ID && owned.len() >= 2 {
                                 let u16s: Vec<u16> = owned
-                                    .chunks_exact(2)
-                                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                                    .as_chunks::<2>()
+                                    .0
+                                    .iter()
+                                    .map(|c| u16::from_le_bytes(*c))
                                     .take_while(|&v| v != 0)
                                     .collect();
                                 unicode_text = Some(String::from_utf16_lossy(&u16s));
