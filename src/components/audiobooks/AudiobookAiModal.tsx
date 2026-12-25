@@ -41,6 +41,7 @@ export interface AudiobookAiModalProps {
   settings: AppSettings;
   characterRoster?: AudiobookCharacterEntry[];
   onUpdateCharacterRoster?: (nextRoster: AudiobookCharacterEntry[]) => void;
+  onBatchCastRosterAllChapters?: () => number;
   onClose: () => void;
   onApplySegments: (nextSegments: AudiobookSegment[]) => void;
 }
@@ -52,6 +53,7 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   settings,
   characterRoster = [],
   onUpdateCharacterRoster,
+  onBatchCastRosterAllChapters,
   onClose,
   onApplySegments,
 }) => {
@@ -66,6 +68,7 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
   const [proposals, setProposals] = useState<AudiobookAiProposalItem[]>([]);
   const [passiveJson, setPassiveJson] = useState('');
   const [rosterImportJson, setRosterImportJson] = useState('');
+  const [castNote, setCastNote] = useState<string | null>(null);
 
   const voiceProfiles = settings.tts.voice_profiles ?? [];
 
@@ -312,6 +315,25 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                   <Plus size={11} />
                   <span>{t('audiobooks.ai.addCharacter', { defaultValue: 'Add' })}</span>
                 </button>
+                {characterRoster.length > 0 && onBatchCastRosterAllChapters && (
+                  <button
+                    type="button"
+                    data-testid="audiobook-roster-batch-cast-btn"
+                    onClick={() => {
+                      const updated = onBatchCastRosterAllChapters();
+                      setCastNote(
+                        t('audiobooks.ai.batchCastDone', {
+                          count: updated,
+                          defaultValue: 'Assigned roster voices across book ({{count}} segments updated).',
+                        })
+                      );
+                    }}
+                    className="h-6 px-2 rounded border border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)] font-medium flex items-center gap-1 cursor-pointer"
+                  >
+                    <Users size={11} />
+                    <span>{t('audiobooks.ai.batchCastBookBtn', { defaultValue: 'Cast whole book' })}</span>
+                  </button>
+                )}
                 {characterRoster.length > 0 && (
                   <button
                     type="button"
@@ -324,6 +346,10 @@ export const AudiobookAiModal: React.FC<AudiobookAiModalProps> = ({
                 )}
               </div>
             </div>
+
+            {castNote && (
+              <div className="text-[10.5px] text-[var(--c-working)]">{castNote}</div>
+            )}
 
             {characterRoster.length > 0 && (
               <div className="max-h-40 overflow-y-auto flex flex-col gap-1.5 pe-0.5">

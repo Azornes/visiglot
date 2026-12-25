@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyCharacterRosterAcrossChapters,
   applyDetectedSpeakersAndVoices,
   applyPronunciationRules,
   AUDIOBOOK_ASR_MIN_SIMILARITY,
@@ -20,6 +21,7 @@ import {
   mergeSegmentWithNext,
   moveArrayItem,
   parseSegmentRangeSpec,
+  replaceTextAcrossChapters,
   resolveAudiobookAsrBackend,
   resolveAudiobookVoice,
   shouldRetryAudiobookAsr,
@@ -315,4 +317,37 @@ test('computeAudiobookQaSummary aggregates average ASR, low scores, and flagged 
     ['seg-2', 'seg-3']
   );
   assert.equal(filterAudiobookSegments(proj.chapters[0].segments, 'flagged', '').length, 2);
+});
+
+test('replaceTextAcrossChapters and applyCharacterRosterAcrossChapters update whole book', () => {
+  const proj = sampleProject();
+  proj.chapters[0].segments[0].text = 'Jan: Hello Jan and Janet.';
+  proj.chapters[0].segments[1].text = 'Kapitan: Aye!';
+
+  const rep = replaceTextAcrossChapters(proj.chapters, {
+    find: 'Jan',
+    replace: 'Piotr',
+    caseSensitive: true,
+    wholeWord: true,
+  });
+  assert.equal(rep.replacedSegments, 1);
+  assert.equal(rep.totalMatches, 2);
+  assert.equal(rep.chapters[0].segments[0].text, 'Piotr: Hello Piotr and Janet.');
+  assert.equal(rep.chapters[0].segments[0].status, 'pending');
+
+  const cast = applyCharacterRosterAcrossChapters(proj.chapters, [
+    {
+      id: 'c1',
+      name: 'Jan Kowalski',
+      aliases: ['Jan', 'Kapitan'],
+      voiceProfileId: 'vp-jan',
+      description: 'Hero',
+      defaultStylePrompt: 'deep calm',
+    },
+  ]);
+  assert.equal(cast.updatedCount, 2);
+  assert.equal(cast.chapters[0].segments[0].speaker, 'Jan Kowalski');
+  assert.equal(cast.chapters[0].segments[0].voiceProfileId, 'vp-jan');
+  assert.equal(cast.chapters[0].segments[1].speaker, 'Jan Kowalski');
+  assert.equal(cast.chapters[0].segments[1].stylePrompt, 'deep calm');
 });
