@@ -351,7 +351,7 @@ mod tests {
         let opt = BrowserLaunchOptions::default();
         assert_eq!(opt.browser_type, "auto");
         assert_eq!(opt.port, 9222);
-        assert_eq!(opt.as_app_window, false);
+        assert!(!opt.as_app_window);
     }
 
     #[test]
