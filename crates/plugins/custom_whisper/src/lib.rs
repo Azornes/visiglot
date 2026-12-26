@@ -12,7 +12,10 @@ mod tests {
         let mut plugin = GenericWhisperEngine::custom();
         let cfg = r#"{"custom_endpoint":"http://localhost:8000/v1/audio/transcriptions","custom_model":"whisper-large"}"#;
         assert!(plugin.init(RStr::from(cfg)).is_ok());
-        assert_eq!(plugin.config().custom_endpoint, "http://localhost:8000/v1/audio/transcriptions");
+        assert_eq!(
+            plugin.config().custom_endpoint,
+            "http://localhost:8000/v1/audio/transcriptions"
+        );
         assert_eq!(plugin.config().custom_model, "whisper-large");
     }
 }

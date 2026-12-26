@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::speech::vad::{SpeechScorer, SAMPLE_RATE};
+use crate::speech::vad::{SAMPLE_RATE, SpeechScorer};
 
 const TARGET_SECONDS: f64 = 30.0;
 pub const MAX_CHUNK_SAMPLES: usize = 40 * SAMPLE_RATE;

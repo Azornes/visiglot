@@ -210,7 +210,8 @@ pub(crate) fn inspect_wav_info(wav_bytes: &[u8]) -> Result<WavInfo, Box<dyn Erro
             break;
         }
 
-        let pad = usize::from(chunk_len % 2 == 1 && cursor.saturating_add(chunk_len) < wav_bytes.len());
+        let pad =
+            usize::from(chunk_len % 2 == 1 && cursor.saturating_add(chunk_len) < wav_bytes.len());
         cursor = cursor.saturating_add(chunk_len).saturating_add(pad);
     }
 
@@ -265,8 +266,7 @@ pub(crate) fn encode_mono_s16le_wav_from_f32(
 /// Decodes a PCM/float WAV buffer into mono float32 samples at its native sample rate.
 pub(crate) fn decode_wav_to_mono_samples(wav_bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
     let cursor = std::io::Cursor::new(wav_bytes);
-    let mut reader =
-        hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
+    let mut reader = hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
     let spec = reader.spec();
     let channels = spec.channels.max(1) as usize;
 
@@ -292,8 +292,7 @@ pub(crate) fn decode_wav_to_mono_samples(wav_bytes: &[u8]) -> Result<(Vec<f32>, 
 /// Decodes any valid PCM/float WAV buffer into mono 16-bit little-endian PCM bytes (`s16le`).
 pub(crate) fn decode_wav_to_s16le_mono(wav_bytes: &[u8]) -> Result<(Vec<u8>, u32), String> {
     let cursor = std::io::Cursor::new(wav_bytes);
-    let mut reader =
-        hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
+    let mut reader = hound::WavReader::new(cursor).map_err(|e| format!("Błąd odczytu WAV: {e}"))?;
     let spec = reader.spec();
 
     if spec.channels == 1
@@ -519,20 +518,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("big.wav");
         std::fs::write(&file, [1u8; 32]).unwrap();
-        let err = read_audio_file_data_url(
-            &file.to_string_lossy(),
-            16,
-            "audio/wav",
-            "empty",
-        )
-        .unwrap_err();
+        let err = read_audio_file_data_url(&file.to_string_lossy(), 16, "audio/wav", "empty")
+            .unwrap_err();
         assert!(err.contains("playback limit"));
     }
 
     #[test]
     fn rejects_invalid_wav_headers_and_preserves_duration() {
         assert!(decode_wav_to_s16le_mono(b"short").is_err());
-        assert!(decode_wav_to_s16le_mono(b"NOT_RIFF_DATA_00000000000000000000000000000000").is_err());
+        assert!(
+            decode_wav_to_s16le_mono(b"NOT_RIFF_DATA_00000000000000000000000000000000").is_err()
+        );
         let pcm = vec![0u8; 3200]; // 1600 samples at 16 kHz = 100 ms
         let wav = encode_pcm_s16le_wav_bytes(&pcm, 16_000).unwrap();
         assert_eq!(super::wav_duration_ms(&wav), 100);

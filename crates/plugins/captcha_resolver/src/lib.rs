@@ -239,14 +239,24 @@ impl CaptchaResolverPlugin {
         *port_guard = None;
     }
 
-    fn perform_ocr(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn perform_ocr(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         match self.do_perform_ocr(rgba_ptr, width, height) {
             Ok(json_res) => ROk(RString::from(json_res)),
             Err(e) => RResult::RErr(RBoxError::new(std::io::Error::other(e))),
         }
     }
 
-    fn do_perform_ocr(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> Result<String, String> {
+    fn do_perform_ocr(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> Result<String, String> {
         let token = match SOLVED_TOKEN.read().ok().and_then(|l| l.clone()) {
             Some(t) if !t.trim().is_empty() => t,
             _ => {
@@ -257,11 +267,18 @@ impl CaptchaResolverPlugin {
         };
 
         let encoded_service_url = "https%3A%2F%2Fvision.googleapis.com%2Fv1%2Fimages%3Aannotate";
-        let url = format!("https://cxl-services.appspot.com/proxy?url={}&token={}", encoded_service_url, urlencoding_encode(&token));
+        let url = format!(
+            "https://cxl-services.appspot.com/proxy?url={}&token={}",
+            encoded_service_url,
+            urlencoding_encode(&token)
+        );
         let client = GoogleVisionClient::new(Some(15))?;
         let headers = [
             ("Content-Type", "text/plain;charset=UTF-8"),
-            ("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"),
+            (
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            ),
             ("Origin", "https://cloud.google.com"),
             ("Referer", "https://cloud.google.com/"),
         ];
@@ -276,7 +293,10 @@ impl CaptchaResolverPlugin {
             Ok(structured) => Ok(serde_json::to_string(&structured).unwrap_or_default()),
             Err(GoogleVisionCallError::HttpStatus(status)) => {
                 if status == 502 || status == 401 || status == 403 {
-                    Err(format!("Google Free Vision odrzuciło zapytanie (HTTP {}). Token reCAPTCHA wygasł.\nRozwiąż test reCAPTCHA ponownie w oknie resolvera!", status))
+                    Err(format!(
+                        "Google Free Vision odrzuciło zapytanie (HTTP {}). Token reCAPTCHA wygasł.\nRozwiąż test reCAPTCHA ponownie w oknie resolvera!",
+                        status
+                    ))
                 } else {
                     Err(format!("Google Free Vision błąd HTTP {}", status))
                 }
@@ -322,7 +342,12 @@ impl OcrEngine for CaptchaResolverPlugin {
         ROk(())
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         if width == 0 && height == 0 {
             if let Ok(cmd_str) = std::str::from_utf8(rgba_ptr.as_slice()) {
                 return self.handle_command(cmd_str);
@@ -333,7 +358,6 @@ impl OcrEngine for CaptchaResolverPlugin {
 }
 
 export_visiglot_plugin!(name: "captcha_resolver", ocr: CaptchaResolverPlugin::new());
-
 
 #[cfg(test)]
 mod tests {
@@ -375,12 +399,22 @@ mod tests {
         assert_eq!(parsed.lines.len(), 2);
         assert_eq!(parsed.lines[0].text, "Hello");
         assert_eq!(
-            (parsed.lines[0].x, parsed.lines[0].y, parsed.lines[0].width, parsed.lines[0].height),
+            (
+                parsed.lines[0].x,
+                parsed.lines[0].y,
+                parsed.lines[0].width,
+                parsed.lines[0].height
+            ),
             (10, 20, 50, 20)
         );
         assert_eq!(parsed.lines[1].text, "World");
         assert_eq!(
-            (parsed.lines[1].x, parsed.lines[1].y, parsed.lines[1].width, parsed.lines[1].height),
+            (
+                parsed.lines[1].x,
+                parsed.lines[1].y,
+                parsed.lines[1].width,
+                parsed.lines[1].height
+            ),
             (70, 20, 60, 20)
         );
     }

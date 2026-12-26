@@ -1,4 +1,4 @@
-use super::install::{install_plugin_file, InstallPluginResponse};
+use super::install::{InstallPluginResponse, install_plugin_file};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,24 +46,22 @@ pub async fn check_plugin_updates() -> Result<Vec<PluginUpdateInfo>, String> {
             }
             if let Ok(resp) = client.get(clean_uri).send().await
                 && resp.status().is_success()
-                    && let Ok(remote_val) = resp.json::<serde_json::Value>().await
-                        && let Some(remote_ver) =
-                            remote_val.get("version").and_then(|v| v.as_str())
-                            && compare_semver(remote_ver, &ext.version)
-                                == std::cmp::Ordering::Greater
-                            {
-                                updates.push(PluginUpdateInfo {
-                                    id: ext.id.clone(),
-                                    name: ext.name.clone(),
-                                    current_version: ext.version.clone(),
-                                    new_version: remote_ver.to_string(),
-                                    manifest_uri: clean_uri.to_string(),
-                                    changelog: remote_val
-                                        .get("description")
-                                        .and_then(|v| v.as_str())
-                                        .map(ToString::to_string),
-                                });
-                            }
+                && let Ok(remote_val) = resp.json::<serde_json::Value>().await
+                && let Some(remote_ver) = remote_val.get("version").and_then(|v| v.as_str())
+                && compare_semver(remote_ver, &ext.version) == std::cmp::Ordering::Greater
+            {
+                updates.push(PluginUpdateInfo {
+                    id: ext.id.clone(),
+                    name: ext.name.clone(),
+                    current_version: ext.version.clone(),
+                    new_version: remote_ver.to_string(),
+                    manifest_uri: clean_uri.to_string(),
+                    changelog: remote_val
+                        .get("description")
+                        .and_then(|v| v.as_str())
+                        .map(ToString::to_string),
+                });
+            }
         }
     }
 
@@ -128,14 +126,15 @@ pub async fn fetch_marketplace_plugins(
 
     if let Ok(resp) = client.get(&target_url).send().await
         && resp.status().is_success()
-            && let Ok(val) = resp.json::<serde_json::Value>().await {
-                if let Some(n) = val.get("name").and_then(|v| v.as_str()) {
-                    catalog_name = n.to_string();
-                }
-                if let Some(arr) = val.get("plugins").and_then(|v| v.as_array()) {
-                    remote_plugins_raw = arr.clone();
-                }
-            }
+        && let Ok(val) = resp.json::<serde_json::Value>().await
+    {
+        if let Some(n) = val.get("name").and_then(|v| v.as_str()) {
+            catalog_name = n.to_string();
+        }
+        if let Some(arr) = val.get("plugins").and_then(|v| v.as_array()) {
+            remote_plugins_raw = arr.clone();
+        }
+    }
 
     let installed_translators = crate::translation::dynamic::get_manager().list();
     let installed_ocr = crate::ocr::dynamic::get_dynamic_ocr_engines();
@@ -232,8 +231,8 @@ pub async fn export_plugin_bundle(
         return Err("Brak identyfikatora wtyczki do wyeksportowania".to_string());
     }
 
-    let is_ocr = category.as_deref().map(|c| c == "ocr").unwrap_or(false)
-        || clean_id.contains("ocr");
+    let is_ocr =
+        category.as_deref().map(|c| c == "ocr").unwrap_or(false) || clean_id.contains("ocr");
     let subfolder = if is_ocr { "ocr" } else { "translators" };
 
     let proj_dir = crate::dynamic_extensions::project_extensions_dir(subfolder);
@@ -262,7 +261,10 @@ pub async fn export_plugin_bundle(
 
     let manifest_path = dir.join("manifest.json");
     if !manifest_path.exists() {
-        return Err(format!("Wtyczka nie zawiera pliku manifest.json w {:?}", dir));
+        return Err(format!(
+            "Wtyczka nie zawiera pliku manifest.json w {:?}",
+            dir
+        ));
     }
 
     let manifest_content = std::fs::read_to_string(&manifest_path)

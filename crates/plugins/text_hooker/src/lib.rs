@@ -9,7 +9,7 @@ use std::time::Duration;
 #[cfg(windows)]
 use windows::{
     Win32::Foundation::{HWND, INVALID_HANDLE_VALUE, LPARAM},
-    Win32::Storage::FileSystem::{ReadFile, PIPE_ACCESS_DUPLEX},
+    Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, ReadFile},
     Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_MESSAGE,
         PIPE_TYPE_MESSAGE, PIPE_WAIT,
@@ -28,35 +28,77 @@ pub fn detect_anticheat(name: &str, title: &str) -> (bool, Option<String>) {
     let lower_title = title.to_lowercase();
 
     let matches_any = |keywords: &[&str]| {
-        keywords.iter().any(|k| lower_name.contains(k) || lower_title.contains(k))
+        keywords
+            .iter()
+            .any(|k| lower_name.contains(k) || lower_title.contains(k))
     };
 
     // 1. Riot Vanguard
-    if matches_any(&["valorant", "vanguard", "vgc", "vgtray", "league of legends", "leagueclient", "riot vanguard"]) {
+    if matches_any(&[
+        "valorant",
+        "vanguard",
+        "vgc",
+        "vgtray",
+        "league of legends",
+        "leagueclient",
+        "riot vanguard",
+    ]) {
         return (true, Some("Riot Vanguard".to_string()));
     }
 
     // 2. Easy Anti-Cheat (EAC)
     if matches_any(&[
-        "easyanticheat", "eac", "apex", "r5apex", "fortnite", "deadbydaylight",
-        "rustclient", "eldenring", "elden ring", "smite", "paladins", "forhonor",
-        "the division", "division2", "squad", "hunt: showdown", "huntshowdown", "insurgency"
+        "easyanticheat",
+        "eac",
+        "apex",
+        "r5apex",
+        "fortnite",
+        "deadbydaylight",
+        "rustclient",
+        "eldenring",
+        "elden ring",
+        "smite",
+        "paladins",
+        "forhonor",
+        "the division",
+        "division2",
+        "squad",
+        "hunt: showdown",
+        "huntshowdown",
+        "insurgency",
     ]) {
         return (true, Some("Easy Anti-Cheat (EAC)".to_string()));
     }
 
     // 3. BattlEye
     if matches_any(&[
-        "battleye", "beservice", "rainbowsix", "destiny2", "pubg", "tslgame",
-        "escapefromtarkov", "tarkov", "dayz", "arma3", "ark: survival", "conan exiles"
+        "battleye",
+        "beservice",
+        "rainbowsix",
+        "destiny2",
+        "pubg",
+        "tslgame",
+        "escapefromtarkov",
+        "tarkov",
+        "dayz",
+        "arma3",
+        "ark: survival",
+        "conan exiles",
     ]) {
         return (true, Some("BattlEye".to_string()));
     }
 
     // 4. HoYoverse Protection (Genshin, Star Rail, ZZZ)
     if matches_any(&[
-        "genshinimpact", "genshin", "starrail", "honkaistarrail", "zenlesszonezero",
-        "zzz", "honkai3rd", "mhyprot", "hoyoverse"
+        "genshinimpact",
+        "genshin",
+        "starrail",
+        "honkaistarrail",
+        "zenlesszonezero",
+        "zzz",
+        "honkai3rd",
+        "mhyprot",
+        "hoyoverse",
     ]) {
         return (true, Some("HoYoProtect / Anti-Cheat".to_string()));
     }
@@ -67,20 +109,45 @@ pub fn detect_anticheat(name: &str, title: &str) -> (bool, Option<String>) {
     }
 
     // 6. Valve Anti-Cheat (VAC)
-    if matches_any(&["cs2", "csgo", "counter-strike", "dota2", "tf2", "team fortress"]) {
+    if matches_any(&[
+        "cs2",
+        "csgo",
+        "counter-strike",
+        "dota2",
+        "tf2",
+        "team fortress",
+    ]) {
         return (true, Some("Valve Anti-Cheat (VAC)".to_string()));
     }
 
     // 7. nProtect GameGuard / Xigncode / ACE / Denuvo Anti-Cheat / EAAC
     if matches_any(&[
-        "helldivers2", "helldivers", "gameguard", "nprotect", "xigncode",
-        "anticheatexpert", "denuvo anti-cheat", "eaanticheat", "ea anti-cheat", "fc24", "fc25"
+        "helldivers2",
+        "helldivers",
+        "gameguard",
+        "nprotect",
+        "xigncode",
+        "anticheatexpert",
+        "denuvo anti-cheat",
+        "eaanticheat",
+        "ea anti-cheat",
+        "fc24",
+        "fc25",
     ]) {
-        return (true, Some("Kernel Anti-Cheat (GameGuard/EAAC/ACE)".to_string()));
+        return (
+            true,
+            Some("Kernel Anti-Cheat (GameGuard/EAAC/ACE)".to_string()),
+        );
     }
 
     // 8. Blizzard Warden / Defense Matrix
-    if matches_any(&["overwatch", "diablo", "world of warcraft", "wow.exe", "battle.net"]) {
+    if matches_any(&[
+        "overwatch",
+        "diablo",
+        "world of warcraft",
+        "wow.exe",
+        "battle.net",
+    ]) {
         return (true, Some("Blizzard Warden / Defense Matrix".to_string()));
     }
 
@@ -142,18 +209,15 @@ impl TextHookPlugin {
 
                     // Oczekiwanie na podłączenie klienta (gry lub Textractora)
                     let connected = ConnectNamedPipe(handle, None);
-                    if connected.is_ok() || connected.unwrap_err().code().0 == 0x80070217u32 as i32 {
+                    if connected.is_ok() || connected.unwrap_err().code().0 == 0x80070217u32 as i32
+                    {
                         // Klient podłączony - odczytujemy pakiety tekstu
                         let mut buffer = [0u8; 8192];
                         let mut bytes_read = 0u32;
 
                         while running.load(Ordering::SeqCst) {
-                            let read_res = ReadFile(
-                                handle,
-                                Some(&mut buffer),
-                                Some(&mut bytes_read),
-                                None,
-                            );
+                            let read_res =
+                                ReadFile(handle, Some(&mut buffer), Some(&mut bytes_read), None);
 
                             if read_res.is_err() || bytes_read == 0 {
                                 break;
@@ -218,8 +282,14 @@ impl TextHookEngine for TextHookPlugin {
                         return BOOL(1);
                     }
 
-                    let title = String::from_utf16_lossy(&title_buf[..read_len as usize]).trim().to_string();
-                    if title.is_empty() || title == "Program Manager" || title == "Default IME" || title == "MSCTFIME UI" {
+                    let title = String::from_utf16_lossy(&title_buf[..read_len as usize])
+                        .trim()
+                        .to_string();
+                    if title.is_empty()
+                        || title == "Program Manager"
+                        || title == "Default IME"
+                        || title == "MSCTFIME UI"
+                    {
                         return BOOL(1);
                     }
 
@@ -234,12 +304,18 @@ impl TextHookEngine for TextHookPlugin {
 
                     if seen.insert(pid) {
                         let mut name = String::new();
-                        if let Ok(process_handle) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) {
+                        if let Ok(process_handle) =
+                            OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid)
+                        {
                             let mut name_buf = [0u16; 512];
-                            let name_len = GetModuleFileNameExW(Some(process_handle), None, &mut name_buf);
+                            let name_len =
+                                GetModuleFileNameExW(Some(process_handle), None, &mut name_buf);
                             if name_len > 0 {
-                                let full_path = String::from_utf16_lossy(&name_buf[..name_len as usize]);
-                                if let Some(file_name) = std::path::Path::new(&full_path).file_name() {
+                                let full_path =
+                                    String::from_utf16_lossy(&name_buf[..name_len as usize]);
+                                if let Some(file_name) =
+                                    std::path::Path::new(&full_path).file_name()
+                                {
                                     name = file_name.to_string_lossy().to_string();
                                 }
                             }
@@ -250,7 +326,8 @@ impl TextHookEngine for TextHookPlugin {
                             name = format!("Process_{}", pid);
                         }
 
-                        let (is_anticheat_protected, anticheat_name) = detect_anticheat(&name, &title);
+                        let (is_anticheat_protected, anticheat_name) =
+                            detect_anticheat(&name, &title);
 
                         list.push(HookProcessInfo {
                             pid,
@@ -267,11 +344,16 @@ impl TextHookEngine for TextHookPlugin {
 
             let mut state: (Vec<HookProcessInfo>, HashSet<u32>) = (list, seen_pids);
             unsafe {
-                let _ = EnumWindows(Some(enum_window_callback), LPARAM(&mut state as *mut _ as isize));
+                let _ = EnumWindows(
+                    Some(enum_window_callback),
+                    LPARAM(&mut state as *mut _ as isize),
+                );
             }
 
             // Sortuj procesy alfabetycznie po tytule okna
-            state.0.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+            state
+                .0
+                .sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
 
             let json = serde_json::to_string(&state.0).unwrap_or_else(|_| "[]".to_string());
             ROk(RString::from(json))

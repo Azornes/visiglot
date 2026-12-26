@@ -100,9 +100,8 @@ pub fn has_visual_barrier_between(img: &RgbaImage, upper: &Rect, lower: &Rect) -
             let px = *img.get_pixel(x, y);
 
             // Ignore spellcheck red squiggly lines (high R, low G and B)
-            let is_spellcheck_red = px[0] > 140
-                && px[0] > px[1].saturating_add(45)
-                && px[0] > px[2].saturating_add(45);
+            let is_spellcheck_red =
+                px[0] > 140 && px[0] > px[1].saturating_add(45) && px[0] > px[2].saturating_add(45);
             if is_spellcheck_red {
                 continue;
             }
@@ -263,14 +262,15 @@ pub fn should_merge_lines(
 
     // 4. Background color homogeneity (if detected)
     if let (Some(bg1), Some(bg2)) = (upper.bg_color.as_deref(), lower.bg_color.as_deref())
-        && let (Some(c1), Some(c2)) = (parse_hex_rgb(bg1), parse_hex_rgb(bg2)) {
-            let dr = c1[0] as f32 - c2[0] as f32;
-            let dg = c1[1] as f32 - c2[1] as f32;
-            let db = c1[2] as f32 - c2[2] as f32;
-            if (dr * dr + dg * dg + db * db) > 1600.0 {
-                return false;
-            }
+        && let (Some(c1), Some(c2)) = (parse_hex_rgb(bg1), parse_hex_rgb(bg2))
+    {
+        let dr = c1[0] as f32 - c2[0] as f32;
+        let dg = c1[1] as f32 - c2[1] as f32;
+        let db = c1[2] as f32 - c2[2] as f32;
+        if (dr * dr + dg * dg + db * db) > 1600.0 {
+            return false;
         }
+    }
 
     // 5. Visual Barrier Test: ray-cast vertical rays across gap to check for dividers/card borders
     let upper_rect = Rect {

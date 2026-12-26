@@ -1,20 +1,20 @@
-use crate::config::SettingsManager;
-use crate::ocr::tool_detection::{
-    find_capture2text_in_dir, find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool,
-};
-use crate::download_stream::ResilientDownloadClients;
 use super::downloader::{
-    download_and_extract_archive, download_cactus_dll,
-    download_file_with_progress, download_with_mirrors_ua, emit_progress, ppocrv6_asset_urls,
-    promote_nested_files_by_extension, run_installer_elevated_and_wait, validate_file_magic,
-    ArchiveDownloadSpec, DownloadMeta, DEFAULT_BROWSER_USER_AGENT,
+    ArchiveDownloadSpec, DEFAULT_BROWSER_USER_AGENT, DownloadMeta, download_and_extract_archive,
+    download_cactus_dll, download_file_with_progress, download_with_mirrors_ua, emit_progress,
+    ppocrv6_asset_urls, promote_nested_files_by_extension, run_installer_elevated_and_wait,
+    validate_file_magic,
 };
 use super::integrity::verify_file_sha256;
 use super::status::check_model_status_impl;
 use super::types::{
-    parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair,
-    resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier, sync_ocr_exe_path_in_settings,
-    CactusModelSpec, ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
+    CactusModelSpec, MIRAGE_CACTUS_SPEC, ModelStatus, WHISTLE_CACTUS_SPEC, parse_piper_voice_id,
+    resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair, resolve_piper_voice,
+    resolve_pocket_tier, resolve_ppocr_tier, sync_ocr_exe_path_in_settings,
+};
+use crate::config::SettingsManager;
+use crate::download_stream::ResilientDownloadClients;
+use crate::ocr::tool_detection::{
+    ExternalOcrTool, find_capture2text_in_dir, find_external_ocr_exe, to_clean_abs_path,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -80,13 +80,8 @@ async fn download_cactus_model(
     settings_manager: &Arc<SettingsManager>,
 ) -> Result<(String, ModelStatus), String> {
     let (configured_model_path, configured_dll_path) = configured_paths;
-    let (model_path, dll_path) = resolve_cactus_paths(
-        dir,
-        configured_model_path,
-        configured_dll_path,
-        spec,
-        false,
-    );
+    let (model_path, dll_path) =
+        resolve_cactus_paths(dir, configured_model_path, configured_dll_path, spec, false);
 
     download_file_with_progress(
         client,
@@ -148,7 +143,10 @@ pub(crate) async fn ensure_transcribe_runtime_assets(
         promote_nested_files_by_extension(&runtime_dir, "dll");
     }
 
-    for spec in [crate::speech::SILERO_VAD_SPEC, crate::speech::VOXLINGUA_LANGID_SPEC] {
+    for spec in [
+        crate::speech::SILERO_VAD_SPEC,
+        crate::speech::VOXLINGUA_LANGID_SPEC,
+    ] {
         let target = abs_dir.join(spec.filename);
         if target.is_file() {
             continue;
@@ -202,15 +200,30 @@ pub(super) async fn download_model_impl(
             let target_onnx = dir.join(format!("{}.onnx", voice));
 
             // 1. Download json configuration first
-            download_file_with_progress(client, &json_url, &target_json, &engine, &voice, &app_handle).await?;
+            download_file_with_progress(
+                client,
+                &json_url,
+                &target_json,
+                &engine,
+                &voice,
+                &app_handle,
+            )
+            .await?;
 
             // 2. Download onnx weights
-            download_file_with_progress(client, &onnx_url, &target_onnx, &engine, &voice, &app_handle).await?;
+            download_file_with_progress(
+                client,
+                &onnx_url,
+                &target_onnx,
+                &engine,
+                &voice,
+                &app_handle,
+            )
+            .await?;
 
             // 3. Ensure Piper Windows executable is present
             if ocr_translator_sdk::find_piper_exe(&dir, None).is_none() {
-                let piper_zip_url =
-                    "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
+                let piper_zip_url = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
                 let target_zip = dir.join("piper_windows_amd64.zip");
 
                 if let Err(e) = download_and_extract_archive(
@@ -235,7 +248,10 @@ pub(super) async fn download_model_impl(
                     if target_zip.exists() {
                         let _ = std::fs::remove_file(&target_zip);
                     }
-                    log::warn!("Failed to setup piper_windows_amd64.zip automatically: {}", e);
+                    log::warn!(
+                        "Failed to setup piper_windows_amd64.zip automatically: {}",
+                        e
+                    );
                 } else {
                     // If files extracted to models/piper/piper/*, move them up or verify
                     flatten_extracted_subdir(&dir, &dir.join("piper"), false);
@@ -251,22 +267,48 @@ pub(super) async fn download_model_impl(
             let tokenizer_path = dir.join("tokenizer.model");
             let voice_path = dir.join("embeddings").join("alba.safetensors");
 
-            let weights_url =
-                "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tts_b6369a24.safetensors";
-            let tokenizer_url =
-                "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tokenizer.model";
-            let voice_url =
-                "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/embeddings/alba.safetensors";
+            let weights_url = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tts_b6369a24.safetensors";
+            let tokenizer_url = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tokenizer.model";
+            let voice_url = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/embeddings/alba.safetensors";
 
-            download_file_with_progress(client, tokenizer_url, &tokenizer_path, &engine, &tier, &app_handle).await?;
-            download_file_with_progress(client, voice_url, &voice_path, &engine, &tier, &app_handle).await?;
-            download_file_with_progress(client, weights_url, &target_path, &engine, &tier, &app_handle).await?;
+            download_file_with_progress(
+                client,
+                tokenizer_url,
+                &tokenizer_path,
+                &engine,
+                &tier,
+                &app_handle,
+            )
+            .await?;
+            download_file_with_progress(
+                client,
+                voice_url,
+                &voice_path,
+                &engine,
+                &tier,
+                &app_handle,
+            )
+            .await?;
+            download_file_with_progress(
+                client,
+                weights_url,
+                &target_path,
+                &engine,
+                &tier,
+                &app_handle,
+            )
+            .await?;
             let status = check_model_status_impl(engine.clone(), tier.clone(), settings_manager)?;
             (tier, status)
         }
         "rapid_ocr" | "rapidocr" => {
-            download_ppocr_assets(client, &dir, &engine, "small", "ppocrv6-small", &app_handle).await?;
-            let status = check_model_status_impl(engine.clone(), "ppocrv6-small".to_string(), settings_manager)?;
+            download_ppocr_assets(client, &dir, &engine, "small", "ppocrv6-small", &app_handle)
+                .await?;
+            let status = check_model_status_impl(
+                engine.clone(),
+                "ppocrv6-small".to_string(),
+                settings_manager,
+            )?;
             ("ppocrv6-small".to_string(), status)
         }
         "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
@@ -282,13 +324,15 @@ pub(super) async fn download_model_impl(
             for (src, dst) in [(&target_det, &alias_det), (&target_rec, &alias_rec)] {
                 if src.exists()
                     && (!dst.exists()
-                        || dst.metadata().ok().map(|m| m.len()) != src.metadata().ok().map(|m| m.len()))
+                        || dst.metadata().ok().map(|m| m.len())
+                            != src.metadata().ok().map(|m| m.len()))
                 {
                     let _ = std::fs::copy(src, dst);
                 }
             }
 
-            let status = check_model_status_impl(engine.clone(), tier.to_string(), settings_manager)?;
+            let status =
+                check_model_status_impl(engine.clone(), tier.to_string(), settings_manager)?;
             (tier.to_string(), status)
         }
         "pp_doclayout" | "doclayout" => {
@@ -301,8 +345,20 @@ pub(super) async fn download_model_impl(
             };
             let url = "https://huggingface.co/stefanj0/PP-DocLayout-S-ONNX/resolve/main/pp_doclayout_s.onnx";
 
-            download_file_with_progress(client, url, &target_path, &engine, "pp_doclayout_s", &app_handle).await?;
-            let status = check_model_status_impl(engine.clone(), "pp_doclayout_s".to_string(), settings_manager)?;
+            download_file_with_progress(
+                client,
+                url,
+                &target_path,
+                &engine,
+                "pp_doclayout_s",
+                &app_handle,
+            )
+            .await?;
+            let status = check_model_status_impl(
+                engine.clone(),
+                "pp_doclayout_s".to_string(),
+                settings_manager,
+            )?;
             ("pp_doclayout_s".to_string(), status)
         }
         "mirage" | "mirage_ocr" => {
@@ -338,14 +394,32 @@ pub(super) async fn download_model_impl(
             let _ = std::fs::create_dir_all(&onnx_dir);
 
             let mirrors = [
-                format!("https://huggingface.co/onnx-community/opus-mt-{}/resolve/main", pair),
-                format!("https://huggingface.co/Xenova/opus-mt-{}/resolve/main", pair),
+                format!(
+                    "https://huggingface.co/onnx-community/opus-mt-{}/resolve/main",
+                    pair
+                ),
+                format!(
+                    "https://huggingface.co/Xenova/opus-mt-{}/resolve/main",
+                    pair
+                ),
             ];
 
-            let cfg_urls: Vec<String> = mirrors.iter().map(|b| format!("{}/config.json", b)).collect();
-            let tok_urls: Vec<String> = mirrors.iter().map(|b| format!("{}/tokenizer.json", b)).collect();
-            let enc_urls: Vec<String> = mirrors.iter().map(|b| format!("{}/onnx/encoder_model_quantized.onnx", b)).collect();
-            let dec_urls: Vec<String> = mirrors.iter().map(|b| format!("{}/onnx/decoder_model_merged_quantized.onnx", b)).collect();
+            let cfg_urls: Vec<String> = mirrors
+                .iter()
+                .map(|b| format!("{}/config.json", b))
+                .collect();
+            let tok_urls: Vec<String> = mirrors
+                .iter()
+                .map(|b| format!("{}/tokenizer.json", b))
+                .collect();
+            let enc_urls: Vec<String> = mirrors
+                .iter()
+                .map(|b| format!("{}/onnx/encoder_model_quantized.onnx", b))
+                .collect();
+            let dec_urls: Vec<String> = mirrors
+                .iter()
+                .map(|b| format!("{}/onnx/decoder_model_merged_quantized.onnx", b))
+                .collect();
 
             let cfg_refs: Vec<&str> = cfg_urls.iter().map(|s| s.as_str()).collect();
             let tok_refs: Vec<&str> = tok_urls.iter().map(|s| s.as_str()).collect();
@@ -354,10 +428,46 @@ pub(super) async fn download_model_impl(
 
             let tok_target = pair_dir.join("tokenizer.json");
 
-            download_with_mirrors_ua(client, &cfg_refs, &pair_dir.join("config.json"), &engine, &pair, &app_handle, DEFAULT_BROWSER_USER_AGENT).await?;
-            download_with_mirrors_ua(client, &tok_refs, &tok_target, &engine, &pair, &app_handle, DEFAULT_BROWSER_USER_AGENT).await?;
-            download_with_mirrors_ua(client, &enc_refs, &onnx_dir.join("encoder_model_quantized.onnx"), &engine, &pair, &app_handle, DEFAULT_BROWSER_USER_AGENT).await?;
-            download_with_mirrors_ua(client, &dec_refs, &onnx_dir.join("decoder_model_merged_quantized.onnx"), &engine, &pair, &app_handle, DEFAULT_BROWSER_USER_AGENT).await?;
+            download_with_mirrors_ua(
+                client,
+                &cfg_refs,
+                &pair_dir.join("config.json"),
+                &engine,
+                &pair,
+                &app_handle,
+                DEFAULT_BROWSER_USER_AGENT,
+            )
+            .await?;
+            download_with_mirrors_ua(
+                client,
+                &tok_refs,
+                &tok_target,
+                &engine,
+                &pair,
+                &app_handle,
+                DEFAULT_BROWSER_USER_AGENT,
+            )
+            .await?;
+            download_with_mirrors_ua(
+                client,
+                &enc_refs,
+                &onnx_dir.join("encoder_model_quantized.onnx"),
+                &engine,
+                &pair,
+                &app_handle,
+                DEFAULT_BROWSER_USER_AGENT,
+            )
+            .await?;
+            download_with_mirrors_ua(
+                client,
+                &dec_refs,
+                &onnx_dir.join("decoder_model_merged_quantized.onnx"),
+                &engine,
+                &pair,
+                &app_handle,
+                DEFAULT_BROWSER_USER_AGENT,
+            )
+            .await?;
 
             // Automatyczna naprawa błędu serializacji Transformers.js ("precompiled_charsmap": null)
             if let Ok(tok_str) = std::fs::read_to_string(&tok_target) {
@@ -376,14 +486,26 @@ pub(super) async fn download_model_impl(
             let setup_url = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe";
             let installer_path = abs_dir.join(setup_name);
 
-            download_file_with_progress(client, setup_url, &installer_path, &engine, "tesseract", &app_handle)
-                .await?;
-            if let Err(e) = validate_file_magic(&installer_path, b"MZ", "Windows executable (.exe)") {
+            download_file_with_progress(
+                client,
+                setup_url,
+                &installer_path,
+                &engine,
+                "tesseract",
+                &app_handle,
+            )
+            .await?;
+            if let Err(e) = validate_file_magic(&installer_path, b"MZ", "Windows executable (.exe)")
+            {
                 let _ = std::fs::remove_file(&installer_path);
                 return Err(e);
             }
 
-            let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: "tesseract" };
+            let meta = DownloadMeta {
+                app_handle: &app_handle,
+                engine: &engine,
+                model_id: "tesseract",
+            };
             emit_progress(
                 &meta,
                 "Installing Tesseract OCR (UAC prompt may appear)...",
@@ -454,20 +576,16 @@ pub(super) async fn download_model_impl(
             }
 
             sync_ocr_exe_path_in_settings(settings_manager, "tesseract_ocr", &exe_path);
-            let mut status = check_model_status_impl(engine.clone(), "tesseract".to_string(), settings_manager)?;
-            status.resolved_binary_path = Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
+            let mut status =
+                check_model_status_impl(engine.clone(), "tesseract".to_string(), settings_manager)?;
+            status.resolved_binary_path =
+                Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
             ("tesseract".to_string(), status)
         }
         "transcribe" | "transcribe_cpp" => {
             let abs_dir = to_clean_abs_path(&dir);
-            ensure_transcribe_runtime_assets(
-                client,
-                &abs_dir,
-                &engine,
-                "__runtime__",
-                &app_handle,
-            )
-            .await?;
+            ensure_transcribe_runtime_assets(client, &abs_dir, &engine, "__runtime__", &app_handle)
+                .await?;
 
             let status = check_model_status_impl(
                 engine.clone(),
@@ -513,18 +631,28 @@ pub(super) async fn download_model_impl(
                 flatten_extracted_subdir(&abs_dir, nested_dir, true);
             }
 
-            let exe_path = find_capture2text_in_dir(&abs_dir)
-                .ok_or_else(|| "Capture2Text_CLI.exe was not found in the downloaded archive".to_string())?;
+            let exe_path = find_capture2text_in_dir(&abs_dir).ok_or_else(|| {
+                "Capture2Text_CLI.exe was not found in the downloaded archive".to_string()
+            })?;
 
             sync_ocr_exe_path_in_settings(settings_manager, "capture2text_ocr", &exe_path);
-            let mut status = check_model_status_impl(engine.clone(), "capture2text".to_string(), settings_manager)?;
-            status.resolved_binary_path = Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
+            let mut status = check_model_status_impl(
+                engine.clone(),
+                "capture2text".to_string(),
+                settings_manager,
+            )?;
+            status.resolved_binary_path =
+                Some(to_clean_abs_path(&exe_path).to_string_lossy().to_string());
             ("capture2text".to_string(), status)
         }
         _ => return Err(format!("Unsupported engine for download: {}", engine)),
     };
 
-    let meta = DownloadMeta { app_handle: &app_handle, engine: &engine, model_id: &resolved_id };
+    let meta = DownloadMeta {
+        app_handle: &app_handle,
+        engine: &engine,
+        model_id: &resolved_id,
+    };
     emit_progress(
         &meta,
         "",
@@ -554,7 +682,10 @@ mod tests {
         flatten_extracted_subdir(dir.path(), &sub, true);
 
         assert!(dir.path().join("tool.exe").is_file());
-        assert_eq!(std::fs::read(dir.path().join("existing.txt")).unwrap(), b"keep");
+        assert_eq!(
+            std::fs::read(dir.path().join("existing.txt")).unwrap(),
+            b"keep"
+        );
         assert!(sub.exists());
     }
 }

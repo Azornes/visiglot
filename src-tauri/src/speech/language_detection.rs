@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, TryLockError};
 
-use crate::speech::transcribe_ffi::{find_langid_model, find_runtime_dll, LangIdHandle};
-use crate::speech::vad::{VadFrame, VoiceActivityDetector, SAMPLE_RATE};
+use crate::speech::transcribe_ffi::{LangIdHandle, find_langid_model, find_runtime_dll};
+use crate::speech::vad::{SAMPLE_RATE, VadFrame, VoiceActivityDetector};
 
 const MIN_SPEECH_SAMPLES: usize = SAMPLE_RATE / 2; // 0.5 s
 const MAX_SPEECH_SAMPLES: usize = SAMPLE_RATE * 5; // 5.0 s of active speech
@@ -170,7 +170,10 @@ mod tests {
     #[test]
     fn speech_head_collects_only_voiced_frames_up_to_limit() {
         let pcm = [0.0, 0.0, 0.5, 0.6, 0.0, 0.0, 0.7, 0.8, 0.9, 1.0];
-        assert_eq!(speech_head(&mut PositiveVad, &pcm, 3).unwrap(), vec![0.5, 0.6, 0.7]);
+        assert_eq!(
+            speech_head(&mut PositiveVad, &pcm, 3).unwrap(),
+            vec![0.5, 0.6, 0.7]
+        );
         assert_eq!(
             speech_head(&mut PositiveVad, &pcm, 100).unwrap(),
             vec![0.5, 0.6, 0.7, 0.8, 0.9, 1.0]

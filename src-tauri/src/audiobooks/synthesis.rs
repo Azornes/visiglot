@@ -7,17 +7,19 @@ use tauri::Emitter;
 use uuid::Uuid;
 
 use crate::audio::{
-    analysis::analyze_audio_quality, convert_pcm_at_sample_rate, probe_duration,
-    trim_leading_trailing_silence, PcmFormat,
+    PcmFormat, analysis::analyze_audio_quality, convert_pcm_at_sample_rate, probe_duration,
+    trim_leading_trailing_silence,
 };
 use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::runtime_models::TtsSynthesisOptions;
-use crate::tts::dubbing::{clean_voice_slug, decode_tts_audio_result, reusable_cached_audio, AudioData};
+use crate::tts::dubbing::{
+    AudioData, clean_voice_slug, decode_tts_audio_result, reusable_cached_audio,
+};
 use crate::tts::prompt::{
     build_tts_prompt, format_audiocpp_prompt, prepare_speech_text_with_rules,
 };
-use crate::tts::{resolve_gemini_tts_config, synthesize_gemini_tts_audio, TtsManager};
+use crate::tts::{TtsManager, resolve_gemini_tts_config, synthesize_gemini_tts_audio};
 
 use super::models::{
     AudiobookAudioTake, AudiobookGenerateSegmentRequest, AudiobookGenerationPhaseEvent,
@@ -90,7 +92,13 @@ fn cache_key(
             .as_bytes(),
     );
     hasher.update(b"\x1f");
-    hasher.update(segment.style_prompt.as_deref().unwrap_or_default().as_bytes());
+    hasher.update(
+        segment
+            .style_prompt
+            .as_deref()
+            .unwrap_or_default()
+            .as_bytes(),
+    );
     if let Some(opts) = options
         && let Ok(json) = serde_json::to_vec(opts)
     {
@@ -302,7 +310,14 @@ pub(crate) async fn generate_segment_audio(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| request.segment.voice_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            request
+                .segment
+                .voice_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or_else(|| {
             if tts_cfg.voice.trim().is_empty() {
                 "Kore"
@@ -375,7 +390,12 @@ pub(crate) async fn generate_segment_audio(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| opts.style_prompt.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            opts.style_prompt
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .or_else(|| {
             request
                 .speaker_settings
@@ -391,7 +411,12 @@ pub(crate) async fn generate_segment_audio(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| opts.reference_audio_path.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            opts.reference_audio_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned);
 
     let effective_ref_text = segment
@@ -399,7 +424,12 @@ pub(crate) async fn generate_segment_audio(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| opts.prompt_text.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            opts.prompt_text
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned);
 
     let prompt = if backend == "gemini-tts" {
@@ -524,8 +554,8 @@ pub(crate) async fn generate_segment_audio(
         extra_references: opts.extra_references.clone(),
     };
 
-    let tts_manager =
-        TtsManager::new(settings_manager.clone()).with_runtime_states(Some(audiocpp_backend.clone()));
+    let tts_manager = TtsManager::new(settings_manager.clone())
+        .with_runtime_states(Some(audiocpp_backend.clone()));
 
     let result = if backend == "gemini-tts"
         && request
@@ -638,10 +668,7 @@ pub(crate) async fn generate_segment_audio(
     if request.trim_audio_silence
         && let Err(err) = trim_leading_trailing_silence(&output_path)
     {
-        log::warn!(
-            "[Audiobooks][trim:skipped] seg={} error={err}",
-            segment.id
-        );
+        log::warn!("[Audiobooks][trim:skipped] seg={} error={err}", segment.id);
     }
 
     segment.voice_name = Some(voice.clone());
@@ -688,7 +715,10 @@ mod tests {
     #[test]
     fn splits_long_paragraphs_on_sentence_boundaries() {
         let short = "Krótkie zdanie.";
-        assert_eq!(split_long_synthesis_text(short, 500), vec![short.to_string()]);
+        assert_eq!(
+            split_long_synthesis_text(short, 500),
+            vec![short.to_string()]
+        );
 
         let s1 = "Pierwsze długie zdanie narratora w rozdziale otwierającym książkę.";
         let s2 = "Drugie długie zdanie z wyraźną kropką na końcu fragmentu.";

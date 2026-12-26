@@ -67,7 +67,9 @@ impl BaiduOcrPlugin {
         if let Some(token) = json.access_token {
             Ok(token)
         } else {
-            Err(json.error_description.unwrap_or_else(|| "Błąd uwierzytelniania Baidu".to_string()))
+            Err(json
+                .error_description
+                .unwrap_or_else(|| "Błąd uwierzytelniania Baidu".to_string()))
         }
     }
 }
@@ -77,10 +79,20 @@ impl OcrEngine for BaiduOcrPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         let token = match self.fetch_token() {
             Ok(t) => t,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e,
+                )));
+            }
         };
 
         let b64 = match rgba_to_png_base64(rgba_ptr.as_slice(), width, height) {
@@ -104,12 +116,22 @@ impl OcrEngine for BaiduOcrPlugin {
         }
         let res = match self.client.post(&url).form(&params).send() {
             Ok(r) => r,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e.to_string(),
+                )));
+            }
         };
 
         let resp: BaiduOcrResponse = match res.json() {
             Ok(j) => j,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e.to_string(),
+                )));
+            }
         };
 
         if let Some(err) = resp.error_msg {
@@ -120,7 +142,11 @@ impl OcrEngine for BaiduOcrPlugin {
         }
 
         if let Some(words) = resp.words_result {
-            let full = words.into_iter().map(|w| w.words).collect::<Vec<_>>().join("\n");
+            let full = words
+                .into_iter()
+                .map(|w| w.words)
+                .collect::<Vec<_>>()
+                .join("\n");
             return ROk(RString::from(full));
         }
 

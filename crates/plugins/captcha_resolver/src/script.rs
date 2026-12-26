@@ -7,7 +7,10 @@ pub fn resolve_url(mode: Option<&str>) -> String {
         Some("local") => {
             let local_path = std::path::PathBuf::from("GoogleFreeVision/1.html");
             if local_path.exists() {
-                format!("file:///{}", local_path.to_string_lossy().replace('\\', "/"))
+                format!(
+                    "file:///{}",
+                    local_path.to_string_lossy().replace('\\', "/")
+                )
             } else {
                 "https://www.gstatic.com/cloud-site-ux/vision/vision.min.html".to_string()
             }

@@ -177,16 +177,29 @@ pub fn extract_video_subtitles(
             } else {
                 "srt"
             }
-        } else if let Ok(tracks) = crate::subtitles::FfmpegExtractor::list_subtitle_tracks(&video_path) {
+        } else if let Ok(tracks) =
+            crate::subtitles::FfmpegExtractor::list_subtitle_tracks(&video_path)
+        {
             tracks
                 .iter()
                 .find(|t| t.track_index == track_index)
-                .map(|t| if t.codec_name.contains("ass") { "ass" } else { "srt" })
+                .map(|t| {
+                    if t.codec_name.contains("ass") {
+                        "ass"
+                    } else {
+                        "srt"
+                    }
+                })
                 .unwrap_or("srt")
         } else {
             "srt"
         };
-        let file_name = format!("extracted_sub_{}_{}.{}", track_index, uuid::Uuid::new_v4(), ext);
+        let file_name = format!(
+            "extracted_sub_{}_{}.{}",
+            track_index,
+            uuid::Uuid::new_v4(),
+            ext
+        );
         temp_dir.join(file_name).to_string_lossy().to_string()
     };
 

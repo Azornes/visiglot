@@ -1,5 +1,5 @@
 use ort::environment::Environment;
-use ort::session::{builder::GraphOptimizationLevel, Session};
+use ort::session::{Session, builder::GraphOptimizationLevel};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -46,9 +46,7 @@ pub fn commit_ort_session_with_dml_fallback(
                 }
             },
             Err(err) => {
-                eprintln!(
-                    "[{log_tag}] DirectML GPU EP init failed ({err:?}), falling back to CPU"
-                );
+                eprintln!("[{log_tag}] DirectML GPU EP init failed ({err:?}), falling back to CPU");
             }
         }
         return make_builder(opt_level)?

@@ -7,7 +7,8 @@ pub fn normalize_canonical_code(lang: &str) -> &'static str {
         "auto" | "" | "wykryj" | "automatyczny" | "auto detect" => "auto",
         "polish" | "polski" | "pl" | "pl-pl" | "pol" => "pl",
         "english" | "angielski" | "en" | "en-us" | "en-gb" | "eng" => "en",
-        "chinese" | "chiński" | "zh" | "zh-cn" | "zh-hans" | "zh-hant" | "chi_sim" | "chi_tra" | "mandarin" => "zh",
+        "chinese" | "chiński" | "zh" | "zh-cn" | "zh-hans" | "zh-hant" | "chi_sim" | "chi_tra"
+        | "mandarin" => "zh",
         "japanese" | "japoński" | "ja" | "ja-jp" | "jpn" => "ja",
         "korean" | "koreański" | "ko" | "ko-kr" | "kor" => "ko",
         "german" | "niemiecki" | "de" | "de-de" | "deu" | "ger" => "de",

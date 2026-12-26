@@ -8,7 +8,11 @@ async fn test_windows_ocr_engine() {
     if provider.is_available() {
         let result = provider.recognize(img_bytes, "en-US").await;
         println!("Windows OCR result: {:?}", result);
-        assert!(result.is_ok(), "Windows OCR recognition should succeed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Windows OCR recognition should succeed: {:?}",
+            result.err()
+        );
 
         let text = result.unwrap();
         assert!(!text.is_empty(), "Windows OCR result should not be empty");
@@ -56,13 +60,25 @@ async fn test_one_ocr_engine() {
     if provider.is_available() {
         let result = provider.recognize_structured(img_bytes, "auto").await;
         println!("OneOCR structured result: {:?}", result);
-        assert!(result.is_ok(), "OneOCR recognition should succeed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "OneOCR recognition should succeed: {:?}",
+            result.err()
+        );
 
         let structured = result.unwrap();
-        assert!(!structured.text.is_empty(), "OneOCR result should not be empty");
-        assert!(!structured.lines.is_empty(), "OneOCR should return line bounding boxes");
         assert!(
-            structured.text.contains("OCR") || structured.text.contains("Windows") || structured.text.contains("windows"),
+            !structured.text.is_empty(),
+            "OneOCR result should not be empty"
+        );
+        assert!(
+            !structured.lines.is_empty(),
+            "OneOCR should return line bounding boxes"
+        );
+        assert!(
+            structured.text.contains("OCR")
+                || structured.text.contains("Windows")
+                || structured.text.contains("windows"),
             "OneOCR should recognize code text: {}",
             structured.text
         );
@@ -79,11 +95,21 @@ async fn test_pp_doclayout_engine() {
     if provider.is_available() {
         let result = provider.recognize_structured(img_bytes, "auto").await;
         println!("PP-DocLayout structured result: {:?}", result);
-        assert!(result.is_ok(), "PP-DocLayout recognition should succeed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "PP-DocLayout recognition should succeed: {:?}",
+            result.err()
+        );
 
         let structured = result.unwrap();
-        assert!(!structured.lines.is_empty(), "PP-DocLayout should detect layout lines in test_code.png");
-        assert!(!structured.text.is_empty(), "PP-DocLayout should return layout text");
+        assert!(
+            !structured.lines.is_empty(),
+            "PP-DocLayout should detect layout lines in test_code.png"
+        );
+        assert!(
+            !structured.text.is_empty(),
+            "PP-DocLayout should return layout text"
+        );
     } else {
         println!("PP-DocLayout is not installed or available, skipping test");
     }

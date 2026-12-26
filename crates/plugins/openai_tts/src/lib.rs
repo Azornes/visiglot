@@ -21,11 +21,15 @@ mod tests {
     #[test]
     fn test_openai_tts_empty_text_and_missing_key_errors() {
         let plugin = GenericHttpTtsEngine::openai();
-        assert!(plugin
-            .synthesize(RStr::from("   "), RStr::from("en"), RStr::from("alloy"))
-            .is_err());
-        assert!(plugin
-            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("alloy"))
-            .is_err());
+        assert!(
+            plugin
+                .synthesize(RStr::from("   "), RStr::from("en"), RStr::from("alloy"))
+                .is_err()
+        );
+        assert!(
+            plugin
+                .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("alloy"))
+                .is_err()
+        );
     }
 }

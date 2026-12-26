@@ -16,17 +16,17 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::config::SettingsManager;
+use crate::speech::SpeechManager;
 use crate::speech::audio_capture::NativeAudioManager;
 use crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm;
-use crate::speech::chunking::{chunk_audio, join_transcripts, MAX_CHUNK_SAMPLES};
+use crate::speech::chunking::{MAX_CHUNK_SAMPLES, chunk_audio, join_transcripts};
 use crate::speech::recordings_history::{
     RecordSpeechEntryRequest, SpeechRecordingEntry, SpeechRecordingsManager,
 };
 use crate::speech::transcribe_ffi::{find_runtime_dll, find_silero_vad_model};
 use crate::speech::transcribe_worker::{
-    get_transcribe_supervisor, make_vad_scorer_factory, ChunkTranscribeRequest,
+    ChunkTranscribeRequest, get_transcribe_supervisor, make_vad_scorer_factory,
 };
-use crate::speech::SpeechManager;
 
 const DICTATION_POLL: Duration = Duration::from_millis(200);
 const MAX_CHUNK_ATTEMPTS: usize = 3;
@@ -125,7 +125,8 @@ impl SpeechJobQueue {
         {
             let (lock, cv) = &*self.state;
             let mut st = lock.lock().unwrap();
-            st.cancels.insert(task.job_id.clone(), Arc::clone(&task.cancel));
+            st.cancels
+                .insert(task.job_id.clone(), Arc::clone(&task.cancel));
             st.jobs.insert(task.job_id.clone(), job.clone());
             match task.kind {
                 SpeechJobKind::Retranscribe => st.retranscribe_queue.push_back(task),
@@ -277,7 +278,12 @@ fn worker_loop(app: AppHandle, state: Arc<(Mutex<QueueState>, Condvar)>) {
             continue;
         }
 
-        update_status(&app, &state, &task.job_id, SpeechJobStatus::Running { percent: 0 });
+        update_status(
+            &app,
+            &state,
+            &task.job_id,
+            SpeechJobStatus::Running { percent: 0 },
+        );
         let outcome = execute_job(&app, &state, &task);
         match outcome {
             Ok(Some(text)) => {
@@ -292,7 +298,12 @@ fn worker_loop(app: AppHandle, state: Arc<(Mutex<QueueState>, Condvar)>) {
                 update_status(&app, &state, &task.job_id, SpeechJobStatus::Cancelled);
             }
             Err(error) => {
-                update_status(&app, &state, &task.job_id, SpeechJobStatus::Failed { error });
+                update_status(
+                    &app,
+                    &state,
+                    &task.job_id,
+                    SpeechJobStatus::Failed { error },
+                );
             }
         }
         let (lock, _) = &*state;
@@ -380,12 +391,7 @@ fn execute_job(
         let chunks = if !skip_chunking && pcm.len() > MAX_CHUNK_SAMPLES {
             chunk_audio(
                 pcm,
-                make_vad_scorer_factory(
-                    Some(dll_path.clone()),
-                    silero_path.clone(),
-                    0.3,
-                    0.5,
-                ),
+                make_vad_scorer_factory(Some(dll_path.clone()), silero_path.clone(), 0.3, 0.5),
             )
         } else {
             vec![pcm]

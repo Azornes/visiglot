@@ -1,4 +1,4 @@
-use crate::{apply_no_window_flag, unique_temp_file_path, TempFileGuard};
+use crate::{TempFileGuard, apply_no_window_flag, unique_temp_file_path};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -59,9 +59,16 @@ pub fn resolve_piper_voice_files(models_dir: &Path, voice: &str) -> (PathBuf, Pa
 /// Outcome of attempting Piper CLI synthesis from configured/standard directories.
 pub enum PiperCliSynthesisOutcome {
     Synthesized(Vec<u8>),
-    MissingVoiceModel { models_dir: PathBuf },
-    MissingPiperExe { models_dir: PathBuf },
-    Failed { models_dir: PathBuf, error: std::io::Error },
+    MissingVoiceModel {
+        models_dir: PathBuf,
+    },
+    MissingPiperExe {
+        models_dir: PathBuf,
+    },
+    Failed {
+        models_dir: PathBuf,
+        error: std::io::Error,
+    },
 }
 
 /// Resolves the Piper voice files and executable and runs CLI synthesis when available.
@@ -273,15 +280,15 @@ pub fn execute_openai_tts(
         http_req = http_req.header("Authorization", format!("Bearer {}", key));
     }
 
-    let response = http_req
-        .json(&payload)
-        .send()
-        .map_err(|e| {
-            std::io::Error::new(
-                std::io::ErrorKind::ConnectionRefused,
-                format!("Błąd połączenia z {} ({}): {}", req.provider_label, req.endpoint, e),
-            )
-        })?;
+    let response = http_req.json(&payload).send().map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            format!(
+                "Błąd połączenia z {} ({}): {}",
+                req.provider_label, req.endpoint, e
+            ),
+        )
+    })?;
 
     let status = response.status();
     if !status.is_success() {
@@ -295,7 +302,10 @@ pub fn execute_openai_tts(
     let bytes = response.bytes().map_err(|e| {
         std::io::Error::new(
             std::io::ErrorKind::BrokenPipe,
-            format!("Błąd odczytu strumienia audio z {}: {}", req.provider_label, e),
+            format!(
+                "Błąd odczytu strumienia audio z {}: {}",
+                req.provider_label, e
+            ),
         )
     })?;
 
@@ -309,9 +319,9 @@ pub fn execute_openai_tts(
 }
 
 #[cfg(feature = "tts_client")]
-use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
-#[cfg(feature = "tts_client")]
 use crate::TtsEngine;
+#[cfg(feature = "tts_client")]
+use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 #[cfg(feature = "tts_client")]
 use std::time::Duration;
 
@@ -573,14 +583,29 @@ mod tests {
         let mut openai_engine = GenericHttpTtsEngine::openai();
         assert_eq!(openai_engine.kind(), HttpTtsProviderKind::OpenAi);
         // Empty text error
-        let empty_err = openai_engine.synthesize(RStr::from("   "), RStr::from("en"), RStr::from("alloy"));
+        let empty_err =
+            openai_engine.synthesize(RStr::from("   "), RStr::from("en"), RStr::from("alloy"));
         assert!(empty_err.is_err());
-        assert!(empty_err.unwrap_err().to_string().contains("Tekst do syntezy jest pusty"));
+        assert!(
+            empty_err
+                .unwrap_err()
+                .to_string()
+                .contains("Tekst do syntezy jest pusty")
+        );
 
         // Missing API key error
-        let no_key_err = openai_engine.synthesize(RStr::from("Hello world"), RStr::from("en"), RStr::from("alloy"));
+        let no_key_err = openai_engine.synthesize(
+            RStr::from("Hello world"),
+            RStr::from("en"),
+            RStr::from("alloy"),
+        );
         assert!(no_key_err.is_err());
-        assert!(no_key_err.unwrap_err().to_string().contains("Brak klucza API dla OpenAI TTS w konfiguracji"));
+        assert!(
+            no_key_err
+                .unwrap_err()
+                .to_string()
+                .contains("Brak klucza API dla OpenAI TTS w konfiguracji")
+        );
 
         let cfg = r#"{"openai_api_key":"sk-tts-test","openai_model":"tts-1-hd","openai_voice":"echo","speed":1.2}"#;
         assert!(openai_engine.init(RStr::from(cfg)).is_ok());
@@ -593,13 +618,22 @@ mod tests {
         assert_eq!(custom_engine.kind(), HttpTtsProviderKind::Custom);
         let custom_cfg = r#"{"custom_endpoint":"http://localhost:9000/v1/audio/speech","custom_model":"my-kokoro"}"#;
         assert!(custom_engine.init(RStr::from(custom_cfg)).is_ok());
-        assert_eq!(custom_engine.config().custom_endpoint, "http://localhost:9000/v1/audio/speech");
+        assert_eq!(
+            custom_engine.config().custom_endpoint,
+            "http://localhost:9000/v1/audio/speech"
+        );
         assert_eq!(custom_engine.config().custom_model, "my-kokoro");
 
-        let custom_defaults =
-            resolve_http_tts_params(HttpTtsProviderKind::Custom, &HttpTtsEngineConfig::default(), "")
-                .unwrap();
-        assert_eq!(custom_defaults.endpoint, "http://localhost:8880/v1/audio/speech");
+        let custom_defaults = resolve_http_tts_params(
+            HttpTtsProviderKind::Custom,
+            &HttpTtsEngineConfig::default(),
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            custom_defaults.endpoint,
+            "http://localhost:8880/v1/audio/speech"
+        );
         assert_eq!(custom_defaults.model, "kokoro");
         assert_eq!(custom_defaults.voice, "alloy");
     }

@@ -8,12 +8,12 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::commands::model_commands::integrity::sha256_bytes;
 use crate::project::persistence::{
-    redact_secret_fields, validate_dubbing_project, PROJECT_ASSET_SETTING_KEYS,
+    PROJECT_ASSET_SETTING_KEYS, redact_secret_fields, validate_dubbing_project,
 };
 use crate::runtime_utils::unix_timestamp;
 use crate::subtitles::models::{
-    normalize_subtitle_ids, DubbingPackageFile, DubbingPackageImport, DubbingProjectDocument,
-    DubbingProjectPackage,
+    DubbingPackageFile, DubbingPackageImport, DubbingProjectDocument, DubbingProjectPackage,
+    normalize_subtitle_ids,
 };
 
 const PROJECT_PACKAGE_SCHEMA_VERSION: u32 = 1;
@@ -241,11 +241,7 @@ pub(crate) fn export_dubbing_package_to_path(
     let mut total_bytes: u64 = 0;
 
     for (item_index, entry) in document.project.entries.iter().enumerate() {
-        if let Some(audio_path) = entry
-            .audio_file
-            .as_deref()
-            .filter(|p| !p.trim().is_empty())
-        {
+        if let Some(audio_path) = entry.audio_file.as_deref().filter(|p| !p.trim().is_empty()) {
             push_package_file(
                 &mut embedded_files,
                 &mut total_bytes,
@@ -615,15 +611,13 @@ fn update_project_package_reference(
             return Err(format!(
                 "Unsupported project package reference: {}",
                 file.kind
-            ))
+            ));
         }
     }
     Ok(())
 }
 
-pub(crate) fn import_dubbing_package_from_path(
-    path: &str,
-) -> Result<DubbingPackageImport, String> {
+pub(crate) fn import_dubbing_package_from_path(path: &str) -> Result<DubbingPackageImport, String> {
     let package_path = Path::new(path);
     let (mut package, mut payloads) = package_payloads_from_file(package_path)?;
     if package.schema_version != PROJECT_PACKAGE_SCHEMA_VERSION {
@@ -829,7 +823,8 @@ mod tests {
         let imported = import_dubbing_package_from_path(&pack_path.to_string_lossy()).unwrap();
         assert_eq!(imported.document.project.entries.len(), 1);
         assert!(imported.document.settings.get("apiKey").is_none());
-        let extracted_take = &imported.document.audio_take_history.unwrap()["subtitle-1"][0].audio_file;
+        let extracted_take =
+            &imported.document.audio_take_history.unwrap()["subtitle-1"][0].audio_file;
         assert!(Path::new(extracted_take).is_file());
         assert_eq!(std::fs::read(extracted_take).unwrap(), b"FAKE_TAKE");
         assert!(!imported.extracted_files.is_empty());

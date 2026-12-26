@@ -5,22 +5,20 @@ use regex::Regex;
 
 use super::super::models::AudiobookMetadata;
 use super::xml_zip::extract_html_paragraphs_and_heading;
-use super::{parse_plain_text_document, ParsedAudiobookDocument, RawChapter};
+use super::{ParsedAudiobookDocument, RawChapter, parse_plain_text_document};
 use crate::subtitles::{srt_parser::SrtParser, vtt_parser::VttParser};
 
 static RE_HTML_TITLE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?is)<title\b[^>]*>(.*?)</title>").expect("valid html title regex")
 });
-static RE_HTML_SECTION_SPLIT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<h[12]\b").expect("valid html section split regex")
-});
+static RE_HTML_SECTION_SPLIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<h[12]\b").expect("valid html section split regex"));
 static RE_RTF_SKIP_GROUP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?is)\{\\(?:fonttbl|colortbl|stylesheet|info|pict|object|themedata|datastore|listtable|listoverridetable)\b[^{}]*(?:\{[^{}]*\}[^{}]*)*\}")
         .expect("valid rtf skip regex")
 });
-static RE_SUB_TAGS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?s)\{[^}]*\}|<[^>]+>").expect("valid subtitle tag regex")
-});
+static RE_SUB_TAGS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)\{[^}]*\}|<[^>]+>").expect("valid subtitle tag regex"));
 
 pub(super) fn parse_html_document(raw_html: &str, fallback_title: &str) -> ParsedAudiobookDocument {
     let mut title = fallback_title.trim().to_string();
@@ -159,7 +157,11 @@ fn rtf_to_plain_text(raw: &str) -> String {
                                     if let Some(ch) = char::from_u32(ucode) {
                                         out.push(ch);
                                         // Skip single fallback character after \uN.
-                                        if i < bytes.len() && bytes[i] != b'\\' && bytes[i] != b'{' && bytes[i] != b'}' {
+                                        if i < bytes.len()
+                                            && bytes[i] != b'\\'
+                                            && bytes[i] != b'{'
+                                            && bytes[i] != b'}'
+                                        {
                                             i += 1;
                                         }
                                     }
@@ -216,7 +218,12 @@ pub(super) fn parse_subtitle_book_document(
         if trimmed.is_empty() {
             continue;
         }
-        if let Some(speaker) = entry.speaker.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(speaker) = entry
+            .speaker
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             paragraphs.push(format!("{speaker}: {trimmed}"));
         } else {
             paragraphs.push(trimmed.to_string());
@@ -277,7 +284,10 @@ mod tests {
         let srt = "1\n00:00:01,000 --> 00:00:03,000\n<i>Hello</i> world!\n\n2\n00:00:04,000 --> 00:00:06,000\n{\\an8}Second line.\n";
         let doc = parse_subtitle_book_document(srt, "srt", "Episode 1").unwrap();
         assert_eq!(doc.source_format, "srt");
-        assert_eq!(doc.chapters[0].paragraphs, vec!["Hello world!", "Second line."]);
+        assert_eq!(
+            doc.chapters[0].paragraphs,
+            vec!["Hello world!", "Second line."]
+        );
 
         let vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFirst cue.\n";
         let vdoc = parse_subtitle_book_document(vtt, "vtt", "Clip").unwrap();

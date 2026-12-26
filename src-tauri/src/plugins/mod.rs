@@ -2,7 +2,7 @@ pub mod auto_build;
 pub mod manager;
 
 pub use auto_build::{auto_compile_plugins, is_cargo_available};
-pub use manager::{get_native_plugin_manager, NativePluginInfo, NativePluginManager};
+pub use manager::{NativePluginInfo, NativePluginManager, get_native_plugin_manager};
 
 use abi_stable::std_types::{RBoxError, RResult, RStr, RString};
 

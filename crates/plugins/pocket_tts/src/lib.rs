@@ -77,7 +77,12 @@ static POCKET_RUNTIME_SLOT: CachedEngineSlot<(PathBuf, PathBuf), CachedPocketRun
 struct PocketTtsConfig {
     #[serde(default = "default_tier", alias = "tier")]
     model_tier: String,
-    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "models_dir",
+        alias = "models_path",
+        alias = "model_dir"
+    )]
     pocket_models_dir: String,
     #[serde(default)]
     voice: String,
@@ -160,13 +165,13 @@ impl PocketTtsPlugin {
                 return Some(direct);
             }
 
-            let safe_name = trimmed
-                .strip_suffix(".safetensors")
-                .unwrap_or(trimmed);
+            let safe_name = trimmed.strip_suffix(".safetensors").unwrap_or(trimmed);
             let named_candidates = [
-                dir.join("embeddings").join(format!("{}.safetensors", safe_name)),
+                dir.join("embeddings")
+                    .join(format!("{}.safetensors", safe_name)),
                 dir.join(format!("{}.safetensors", safe_name)),
-                dir.join("voices").join(format!("{}.safetensors", safe_name)),
+                dir.join("voices")
+                    .join(format!("{}.safetensors", safe_name)),
                 dir.join(format!("{}.wav", trimmed)),
                 dir.join("voices").join(format!("{}.wav", trimmed)),
             ];
@@ -366,9 +371,13 @@ mod tests {
     #[test]
     fn test_missing_model_returns_rust_guide_without_python() {
         let mut plugin = PocketTtsPlugin::new();
-        plugin.config.pocket_models_dir =
-            std::env::temp_dir().join("visiglot_nonexistent_pocket_test").to_string_lossy().to_string();
-        let resp = plugin.synthesize_native("Hello world", "alba").expect("returns Ok guide");
+        plugin.config.pocket_models_dir = std::env::temp_dir()
+            .join("visiglot_nonexistent_pocket_test")
+            .to_string_lossy()
+            .to_string();
+        let resp = plugin
+            .synthesize_native("Hello world", "alba")
+            .expect("returns Ok guide");
         assert!(resp.audio_base64.is_empty());
         let msg = resp.message.expect("diagnostic message present");
         assert!(!msg.contains("pip install"));

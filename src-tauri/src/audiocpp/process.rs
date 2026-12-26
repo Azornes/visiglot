@@ -42,16 +42,17 @@ pub fn find_audiocpp_binary_with_app_data(app_data_dir: Option<&Path>) -> Result
     }
 
     if let Ok(current_exe) = std::env::current_exe()
-        && let Some(parent) = current_exe.parent() {
-            let candidate = parent.join("bin/audio-cpp/audiocpp_server.exe");
-            if candidate.is_file() {
-                return Ok(candidate);
-            }
-            let candidate2 = parent.join("audiocpp_server.exe");
-            if candidate2.is_file() {
-                return Ok(candidate2);
-            }
+        && let Some(parent) = current_exe.parent()
+    {
+        let candidate = parent.join("bin/audio-cpp/audiocpp_server.exe");
+        if candidate.is_file() {
+            return Ok(candidate);
         }
+        let candidate2 = parent.join("audiocpp_server.exe");
+        if candidate2.is_file() {
+            return Ok(candidate2);
+        }
+    }
 
     Err(
         "audiocpp_server executable not found. Run scripts\\setup-audiocpp.bat or click Setup in Model Center."
@@ -206,7 +207,12 @@ fn resolve_hf_snapshot_in_cache(
         return None;
     }
 
-    if let Some(rev) = entry.revision.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(rev) = entry
+        .revision
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let preferred = snapshots_root.join(rev);
         if preferred.is_dir()
             && crate::runtime_models::native_inventory::snapshot_has_files(&preferred)
@@ -549,7 +555,10 @@ fn resolve_audiocpp_tts_path_with_hf(
                 "dots-studio/dots.tts-soar",
                 "dots-studio/dots.tts-base",
             ] {
-                if !candidates.iter().any(|r| r.eq_ignore_ascii_case(default_repo)) {
+                if !candidates
+                    .iter()
+                    .any(|r| r.eq_ignore_ascii_case(default_repo))
+                {
                     candidates.push(default_repo);
                 }
             }
@@ -581,7 +590,9 @@ fn resolve_audiocpp_tts_path_with_hf(
                     if let Some(gguf) = find_first_gguf(&snap) {
                         return Some(gguf);
                     }
-                    if snap.join("model_audio_cpp.safetensors.index.json").is_file()
+                    if snap
+                        .join("model_audio_cpp.safetensors.index.json")
+                        .is_file()
                         && snap.join("codec.safetensors").is_file()
                     {
                         return Some(snap);
@@ -646,8 +657,13 @@ pub fn has_local_tts_model_in_dirs_with_hf(
         "audiocpp" | "drama-3" | "fish_drama3" | "fishaudio/drama-3"
     ) {
         if let Some(extra_id) = resolve_audiocpp_extra_tts_id(model_ref) {
-            return resolve_audiocpp_tts_path_with_hf(extra_id, model_ref, search_dirs, hf_hub_root)
-                .is_some();
+            return resolve_audiocpp_tts_path_with_hf(
+                extra_id,
+                model_ref,
+                search_dirs,
+                hf_hub_root,
+            )
+            .is_some();
         }
         return true;
     }
@@ -701,9 +717,11 @@ fn resolve_qwen_model_path_with_hf(
     search_dirs: &[PathBuf],
     hf_hub_root: Option<&Path>,
 ) -> Option<PathBuf> {
-    if let Some(found) = find_first_existing_subdir(search_dirs, subdir)
-        .or_else(|| search_dirs.iter().find_map(|d| find_first_gguf(&d.join(gguf_subdir))))
-    {
+    if let Some(found) = find_first_existing_subdir(search_dirs, subdir).or_else(|| {
+        search_dirs
+            .iter()
+            .find_map(|d| find_first_gguf(&d.join(gguf_subdir)))
+    }) {
         return Some(found);
     }
     if let Some(snap) = resolve_hf_snapshot_in_cache(hf_repo, search_dirs, hf_hub_root) {
@@ -743,7 +761,12 @@ pub fn list_whisper_cpp_bin_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<Strin
         if !models_dir.is_dir() {
             continue;
         }
-        for entry in fs::read_dir(models_dir).ok().into_iter().flatten().flatten() {
+        for entry in fs::read_dir(models_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
             let path = entry.path();
             if !path.is_file() {
                 continue;
@@ -933,8 +956,14 @@ impl AudioCppSetupProcess {
             .stdout(Stdio::from(log_file))
             .stderr(Stdio::from(error_file));
         if let Some(app_data) = &self.app_data_dir {
-            command.env("AUDIOCPP_TARGET_DIR", app_data.join("bin").join("audio-cpp"));
-            command.env("AUDIOCPP_TEMP_DIR", std::env::temp_dir().join("visiglot-audiocpp-tmp"));
+            command.env(
+                "AUDIOCPP_TARGET_DIR",
+                app_data.join("bin").join("audio-cpp"),
+            );
+            command.env(
+                "AUDIOCPP_TEMP_DIR",
+                std::env::temp_dir().join("visiglot-audiocpp-tmp"),
+            );
         }
         if let Some(backend_arg) = selected_backend {
             command.arg(backend_arg);
@@ -999,7 +1028,12 @@ pub fn inspect_drama3_gguf_models_in_dirs(search_dirs: &[PathBuf]) -> Vec<AudioC
         if !drama_dir.is_dir() {
             continue;
         }
-        for entry in fs::read_dir(&drama_dir).ok().into_iter().flatten().flatten() {
+        for entry in fs::read_dir(&drama_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
             let path = entry.path();
             if path.extension().and_then(|ext| ext.to_str()) == Some("gguf") && path.is_file() {
                 let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -1227,7 +1261,10 @@ pub fn build_server_config_for_search_dirs_with_hf_and_limits(
         model_entries.push(drama_entry);
     }
 
-    for spec in AUDIOCPP_EXTRA_TTS_MODELS.iter().chain(AUDIOCPP_GEN_MODELS.iter()) {
+    for spec in AUDIOCPP_EXTRA_TTS_MODELS
+        .iter()
+        .chain(AUDIOCPP_GEN_MODELS.iter())
+    {
         if let Some(model_path) = search_dirs
             .iter()
             .find_map(|models_dir| resolve_local_audiocpp_tts_path(spec.id, models_dir))
@@ -1298,17 +1335,22 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         max_loaded_models,
         idle_unload_ms,
     } = opts;
-    if let Some(vox_path) = resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
-        && vox_path.is_dir() && vox_path.join("audiovae.pth").is_file() {
-            super::pth_converter::ensure_audiovae_safetensors(&vox_path)
-                .map_err(|e| format!("Failed preparing VoxCPM2 AudioVAE safetensors: {e}"))?;
-        }
+    if let Some(vox_path) =
+        resolve_audiocpp_tts_path_with_hf("voxcpm", "", search_dirs, hf_hub_root)
+        && vox_path.is_dir()
+        && vox_path.join("audiovae.pth").is_file()
+    {
+        super::pth_converter::ensure_audiovae_safetensors(&vox_path)
+            .map_err(|e| format!("Failed preparing VoxCPM2 AudioVAE safetensors: {e}"))?;
+    }
     if let Some(dots_path) =
         resolve_audiocpp_tts_path_with_hf("dots-tts", "", search_dirs, hf_hub_root)
-        && dots_path.is_dir() && dots_path.join("latent_stats.pt").is_file() {
-            super::pth_converter::ensure_dots_latent_stats_safetensors(&dots_path)
-                .map_err(|e| format!("Failed preparing dots.tts latent_stats safetensors: {e}"))?;
-        }
+        && dots_path.is_dir()
+        && dots_path.join("latent_stats.pt").is_file()
+    {
+        super::pth_converter::ensure_dots_latent_stats_safetensors(&dots_path)
+            .map_err(|e| format!("Failed preparing dots.tts latent_stats safetensors: {e}"))?;
+    }
 
     let temp_dir = std::env::temp_dir();
     let config_path = temp_dir.join(format!("audiocpp-server-{port}.json"));
@@ -1358,9 +1400,10 @@ pub fn spawn_audiocpp_server_with_dirs_and_hf(
         .arg("--load-progress")
         .arg("1");
     if backend != "cpu"
-        && let Some(dev) = device_id.filter(|d| *d >= 0) {
-            command.arg("--device").arg(dev.to_string());
-        }
+        && let Some(dev) = device_id.filter(|d| *d >= 0)
+    {
+        command.arg("--device").arg(dev.to_string());
+    }
     let mut child = command
         .current_dir(bin_dir)
         .stdin(Stdio::null())
@@ -1407,10 +1450,11 @@ pub async fn wait_for_server_healthy(port: u16, timeout: Duration) -> Result<(),
 
     while start.elapsed() < timeout {
         if let Ok(resp) = client.get(&health_url).send().await
-            && resp.status().is_success() {
-                log::info!("audio.cpp server is healthy on port {port}");
-                return Ok(());
-            }
+            && resp.status().is_success()
+        {
+            log::info!("audio.cpp server is healthy on port {port}");
+            return Ok(());
+        }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 
@@ -1439,7 +1483,10 @@ mod tests {
             None,
         );
         let models = config["models"].as_array().expect("models should be array");
-        let drama = models.iter().find(|m| m["id"] == "drama-3").expect("drama-3");
+        let drama = models
+            .iter()
+            .find(|m| m["id"] == "drama-3")
+            .expect("drama-3");
         assert_eq!(drama["options"]["cpu_expert_layers"], 24);
     }
 
@@ -1448,21 +1495,56 @@ mod tests {
         let temp = tempfile::tempdir().expect("temp project");
         let models_dir = temp.path();
         let search_dirs = vec![models_dir.to_path_buf()];
-        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "drama-3", &search_dirs, None));
-        assert!(!has_local_tts_model_in_dirs_with_hf("dots-tts", "dots-studio/dots.tts-mf", &search_dirs, None));
-        assert!(!has_local_tts_model_in_dirs_with_hf("fish-speech", "fishaudio/s2-pro", &search_dirs, None));
-        assert!(!has_local_tts_model_in_dirs_with_hf("voxcpm", "openbmb/VoxCPM2", &search_dirs, None));
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "audiocpp",
+            "drama-3",
+            &search_dirs,
+            None
+        ));
+        assert!(!has_local_tts_model_in_dirs_with_hf(
+            "dots-tts",
+            "dots-studio/dots.tts-mf",
+            &search_dirs,
+            None
+        ));
+        assert!(!has_local_tts_model_in_dirs_with_hf(
+            "fish-speech",
+            "fishaudio/s2-pro",
+            &search_dirs,
+            None
+        ));
+        assert!(!has_local_tts_model_in_dirs_with_hf(
+            "voxcpm",
+            "openbmb/VoxCPM2",
+            &search_dirs,
+            None
+        ));
 
         let gguf = models_dir.join("custom-dots.gguf");
         fs::write(&gguf, b"GGUF").expect("write gguf marker");
-        assert!(has_local_tts_model_in_dirs_with_hf("dots-tts", &gguf.to_string_lossy(), &search_dirs, None));
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "dots-tts",
+            &gguf.to_string_lossy(),
+            &search_dirs,
+            None
+        ));
 
         fs::create_dir_all(models_dir.join("VoxCPM2")).expect("create VoxCPM2 dir");
-        assert!(has_local_tts_model_in_dirs_with_hf("voxcpm", "openbmb/VoxCPM2", &search_dirs, None));
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "voxcpm",
+            "openbmb/VoxCPM2",
+            &search_dirs,
+            None
+        ));
         let fish_gguf_dir = models_dir.join("Fish-Audio-S2-Pro-GGUF");
         fs::create_dir_all(&fish_gguf_dir).expect("create fish gguf dir");
         fs::write(fish_gguf_dir.join("s2-pro-q8_0.gguf"), b"GGUF").expect("write fish gguf");
-        assert!(has_local_tts_model_in_dirs_with_hf("fish-speech", "fishaudio/s2-pro", &search_dirs, None));
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "fish-speech",
+            "fishaudio/s2-pro",
+            &search_dirs,
+            None
+        ));
 
         let drama_dir = models_dir.join("Drama-3-GGUF");
         fs::create_dir_all(&drama_dir).expect("create drama dir");
@@ -1470,7 +1552,10 @@ mod tests {
         fs::write(drama_dir.join("drama-3-q8_0.gguf"), b"GGUF").expect("write q8");
         assert_eq!(
             list_drama3_gguf_models_in_dirs(&search_dirs),
-            vec!["drama-3-q4_k_m.gguf".to_string(), "drama-3-q8_0.gguf".to_string()]
+            vec![
+                "drama-3-q4_k_m.gguf".to_string(),
+                "drama-3-q8_0.gguf".to_string()
+            ]
         );
 
         let custom_config = build_server_config_for_search_dirs_with_hf(
@@ -1488,7 +1573,12 @@ mod tests {
             .iter()
             .find(|m| m["id"] == "drama-3")
             .expect("drama-3 entry");
-        assert!(drama_entry["path"].as_str().unwrap().ends_with("drama-3-q8_0.gguf"));
+        assert!(
+            drama_entry["path"]
+                .as_str()
+                .unwrap()
+                .ends_with("drama-3-q8_0.gguf")
+        );
     }
 
     #[test]
@@ -1497,21 +1587,55 @@ mod tests {
         let models = temp.path();
         let search_dirs = vec![models.to_path_buf()];
 
-        assert!(has_local_asr_model_in_dirs_with_hf("qwen3-asr", &search_dirs, None));
-        assert!(!has_local_asr_model_in_dirs_with_hf("whisper", &search_dirs, None));
-        assert!(!has_local_asr_model_in_dirs_with_hf("crisperwhisper", &search_dirs, None));
+        assert!(has_local_asr_model_in_dirs_with_hf(
+            "qwen3-asr",
+            &search_dirs,
+            None
+        ));
+        assert!(!has_local_asr_model_in_dirs_with_hf(
+            "whisper",
+            &search_dirs,
+            None
+        ));
+        assert!(!has_local_asr_model_in_dirs_with_hf(
+            "crisperwhisper",
+            &search_dirs,
+            None
+        ));
 
         fs::write(models.join("ggml-base.bin"), b"ggml").expect("write incompatible whisper ggml");
-        assert!(!has_local_asr_model_in_dirs_with_hf("whisper", &search_dirs, None));
+        assert!(!has_local_asr_model_in_dirs_with_hf(
+            "whisper",
+            &search_dirs,
+            None
+        ));
 
         fs::create_dir_all(models.join("CrisperWhisper")).expect("create crisper dir");
-        assert!(has_local_asr_model_in_dirs_with_hf("crisperwhisper", &search_dirs, None));
+        assert!(has_local_asr_model_in_dirs_with_hf(
+            "crisperwhisper",
+            &search_dirs,
+            None
+        ));
 
-        let config = build_server_config_for_search_dirs_with_hf(59999, "cuda", &search_dirs, None, None, None);
+        let config = build_server_config_for_search_dirs_with_hf(
+            59999,
+            "cuda",
+            &search_dirs,
+            None,
+            None,
+            None,
+        );
         let registered = config["models"].as_array().expect("models array");
         assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
-        assert!(has_local_asr_model_in_dirs_with_hf("qwen3-forced-aligner", &search_dirs, None));
-        assert_eq!(list_whisper_cpp_bin_models_in_dirs(&search_dirs), vec!["ggml-base.bin".to_string()]);
+        assert!(has_local_asr_model_in_dirs_with_hf(
+            "qwen3-forced-aligner",
+            &search_dirs,
+            None
+        ));
+        assert_eq!(
+            list_whisper_cpp_bin_models_in_dirs(&search_dirs),
+            vec!["ggml-base.bin".to_string()]
+        );
     }
 
     #[test]
@@ -1521,27 +1645,153 @@ mod tests {
         let search_dirs = vec![models.to_path_buf()];
 
         let fixtures = [
-            ("Kokoro-82M-GGUF", "kokoro-82m-multilingual-q8_0.gguf", "kokoro-82m-multilingual", "kokoro_tts", "tts"),
-            ("Qwen3-TTS-12Hz-1.7B-Base-GGUF", "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf", "qwen3-tts-1.7b-base", "qwen3_tts", "tts"),
-            ("Chatterbox-GGUF", "chatterbox-q8_0.gguf", "chatterbox", "chatterbox", "tts"),
-            ("OmniVoice-GGUF", "omnivoice-q8_0.gguf", "omnivoice", "omnivoice", "tts"),
-            ("KugelAudio-0-Open-GGUF", "kugelaudio-0-open-q8_0.gguf", "kugelaudio-0-open", "kugelaudio", "tts"),
-            ("MOSS-TTS-Local-v1.5-GGUF", "moss-tts-local-v1.5-q8_0.gguf", "moss-tts-local-v1.5", "moss_tts_local", "tts"),
-            ("Stable-Audio-3-Small-SFX-GGUF", "stable-audio-3-small-sfx-q8_0.gguf", "stable-audio-3-small-sfx", "stable_audio", "gen"),
-            ("MOSS-Transcribe-Diarize-GGUF", "moss-transcribe-diarize-q8_0.gguf", "moss-transcribe-diarize", "moss_transcribe_diarize", "asr"),
-            ("MossFormer2-GGUF", "mossformer2-se-48k-f32.gguf", "mossformer2-se-48k", "mossformer2", "s2s"),
-            ("MossFormer2-GGUF", "mossformer2-sr-48k-f16.gguf", "mossformer2-sr-48k", "mossformer2", "s2s"),
-            ("MossFormer2-GGUF", "mossformer2-ss-16k-f16.gguf", "mossformer2-ss-16k", "mossformer2", "sep"),
-            ("ZONOS3-Mini-GGUF", "backbone-ptq.gguf", "zonos3-mini", "zonos3", "tts"),
-            ("DBS-GGUF", "dbs-tiger-dnr-f32.gguf", "dbs-tiger-dnr", "dbs", "sep"),
-            ("DBS-GGUF", "dbs-bsrnn-dnr-f32.gguf", "dbs-bsrnn-dnr", "dbs", "sep"),
-            ("BS-RoFormer-ep368-GGUF", "bs-roformer-ep368-q8_0.gguf", "bs-roformer-ep368", "bs_roformer", "sep"),
-            ("Mel-Band-RoFormer-GGUF", "mel-band-roformer-q8_0.gguf", "mel-band-roformer", "mel_band_roformer", "sep"),
-            ("DialogueSidon2-GGUF", "dialogue-sidon2-q8_0.gguf", "dialogue-sidon2", "dialogue_sidon2", "sep"),
-            ("Overtone-GGUF", "overtone-base-f16.gguf", "overtone-base", "overtone", "s2s"),
-            ("Overtone-GGUF", "overtone-small-f16.gguf", "overtone-small", "overtone", "s2s"),
-            ("WeSpeaker-ResNet34-LM-GGUF", "wespeaker-resnet34-lm-f32.gguf", "wespeaker-resnet34-lm", "wespeaker", "spk"),
-            ("ReDimNet2-Plus-LMFT-GGUF", "redimnet2-plus-lmft-f32.gguf", "redimnet2-plus-lmft", "redimnet", "spk"),
+            (
+                "Kokoro-82M-GGUF",
+                "kokoro-82m-multilingual-q8_0.gguf",
+                "kokoro-82m-multilingual",
+                "kokoro_tts",
+                "tts",
+            ),
+            (
+                "Qwen3-TTS-12Hz-1.7B-Base-GGUF",
+                "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf",
+                "qwen3-tts-1.7b-base",
+                "qwen3_tts",
+                "tts",
+            ),
+            (
+                "Chatterbox-GGUF",
+                "chatterbox-q8_0.gguf",
+                "chatterbox",
+                "chatterbox",
+                "tts",
+            ),
+            (
+                "OmniVoice-GGUF",
+                "omnivoice-q8_0.gguf",
+                "omnivoice",
+                "omnivoice",
+                "tts",
+            ),
+            (
+                "KugelAudio-0-Open-GGUF",
+                "kugelaudio-0-open-q8_0.gguf",
+                "kugelaudio-0-open",
+                "kugelaudio",
+                "tts",
+            ),
+            (
+                "MOSS-TTS-Local-v1.5-GGUF",
+                "moss-tts-local-v1.5-q8_0.gguf",
+                "moss-tts-local-v1.5",
+                "moss_tts_local",
+                "tts",
+            ),
+            (
+                "Stable-Audio-3-Small-SFX-GGUF",
+                "stable-audio-3-small-sfx-q8_0.gguf",
+                "stable-audio-3-small-sfx",
+                "stable_audio",
+                "gen",
+            ),
+            (
+                "MOSS-Transcribe-Diarize-GGUF",
+                "moss-transcribe-diarize-q8_0.gguf",
+                "moss-transcribe-diarize",
+                "moss_transcribe_diarize",
+                "asr",
+            ),
+            (
+                "MossFormer2-GGUF",
+                "mossformer2-se-48k-f32.gguf",
+                "mossformer2-se-48k",
+                "mossformer2",
+                "s2s",
+            ),
+            (
+                "MossFormer2-GGUF",
+                "mossformer2-sr-48k-f16.gguf",
+                "mossformer2-sr-48k",
+                "mossformer2",
+                "s2s",
+            ),
+            (
+                "MossFormer2-GGUF",
+                "mossformer2-ss-16k-f16.gguf",
+                "mossformer2-ss-16k",
+                "mossformer2",
+                "sep",
+            ),
+            (
+                "ZONOS3-Mini-GGUF",
+                "backbone-ptq.gguf",
+                "zonos3-mini",
+                "zonos3",
+                "tts",
+            ),
+            (
+                "DBS-GGUF",
+                "dbs-tiger-dnr-f32.gguf",
+                "dbs-tiger-dnr",
+                "dbs",
+                "sep",
+            ),
+            (
+                "DBS-GGUF",
+                "dbs-bsrnn-dnr-f32.gguf",
+                "dbs-bsrnn-dnr",
+                "dbs",
+                "sep",
+            ),
+            (
+                "BS-RoFormer-ep368-GGUF",
+                "bs-roformer-ep368-q8_0.gguf",
+                "bs-roformer-ep368",
+                "bs_roformer",
+                "sep",
+            ),
+            (
+                "Mel-Band-RoFormer-GGUF",
+                "mel-band-roformer-q8_0.gguf",
+                "mel-band-roformer",
+                "mel_band_roformer",
+                "sep",
+            ),
+            (
+                "DialogueSidon2-GGUF",
+                "dialogue-sidon2-q8_0.gguf",
+                "dialogue-sidon2",
+                "dialogue_sidon2",
+                "sep",
+            ),
+            (
+                "Overtone-GGUF",
+                "overtone-base-f16.gguf",
+                "overtone-base",
+                "overtone",
+                "s2s",
+            ),
+            (
+                "Overtone-GGUF",
+                "overtone-small-f16.gguf",
+                "overtone-small",
+                "overtone",
+                "s2s",
+            ),
+            (
+                "WeSpeaker-ResNet34-LM-GGUF",
+                "wespeaker-resnet34-lm-f32.gguf",
+                "wespeaker-resnet34-lm",
+                "wespeaker",
+                "spk",
+            ),
+            (
+                "ReDimNet2-Plus-LMFT-GGUF",
+                "redimnet2-plus-lmft-f32.gguf",
+                "redimnet2-plus-lmft",
+                "redimnet",
+                "spk",
+            ),
         ];
         for (dir, file, _, _, _) in fixtures {
             let p = models.join(dir);
@@ -1549,28 +1799,69 @@ mod tests {
             fs::write(p.join(file), b"GGUF").unwrap();
         }
 
-        let cfg = build_server_config_for_search_dirs_with_hf(59999, "cuda", &search_dirs, None, None, None);
+        let cfg = build_server_config_for_search_dirs_with_hf(
+            59999,
+            "cuda",
+            &search_dirs,
+            None,
+            None,
+            None,
+        );
         let registered = cfg["models"].as_array().unwrap();
         for (_, _, id, family, task) in fixtures {
-            let entry = registered.iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("missing {id}"));
+            let entry = registered
+                .iter()
+                .find(|m| m["id"] == id)
+                .unwrap_or_else(|| panic!("missing {id}"));
             assert_eq!(entry["family"], family);
             assert_eq!(entry["task"], task);
         }
-        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "kokoro-82m-multilingual", &search_dirs, None));
-        assert_eq!(resolve_audiocpp_extra_tts_id("hexgrad/Kokoro-82M"), Some("kokoro-82m-multilingual"));
-        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "kugelaudio-0-open", &search_dirs, None));
-        assert_eq!(resolve_audiocpp_extra_tts_id("kugelaudio/kugelaudio-0-open"), Some("kugelaudio-0-open"));
-        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "moss-tts-local-v1.5", &search_dirs, None));
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "audiocpp",
+            "kokoro-82m-multilingual",
+            &search_dirs,
+            None
+        ));
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("hexgrad/Kokoro-82M"),
+            Some("kokoro-82m-multilingual")
+        );
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "audiocpp",
+            "kugelaudio-0-open",
+            &search_dirs,
+            None
+        ));
+        assert_eq!(
+            resolve_audiocpp_extra_tts_id("kugelaudio/kugelaudio-0-open"),
+            Some("kugelaudio-0-open")
+        );
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "audiocpp",
+            "moss-tts-local-v1.5",
+            &search_dirs,
+            None
+        ));
         assert_eq!(
             resolve_audiocpp_extra_tts_id("OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5"),
             Some("moss-tts-local-v1.5")
         );
-        assert!(has_local_tts_model_in_dirs_with_hf("audiocpp", "zonos3-mini", &search_dirs, None));
+        assert!(has_local_tts_model_in_dirs_with_hf(
+            "audiocpp",
+            "zonos3-mini",
+            &search_dirs,
+            None
+        ));
         assert_eq!(
             resolve_audiocpp_extra_tts_id("Zyphra/ZONOS3-Mini"),
             Some("zonos3-mini")
         );
-        assert!(!has_local_tts_model_in_dirs_with_hf("audiocpp", "qwen3-tts-0.6b-base", &search_dirs, None));
+        assert!(!has_local_tts_model_in_dirs_with_hf(
+            "audiocpp",
+            "qwen3-tts-0.6b-base",
+            &search_dirs,
+            None
+        ));
     }
 
     #[test]
@@ -1596,7 +1887,10 @@ mod tests {
             vec!["drama-3-q2.gguf".to_string()]
         );
         let asr = inspect_audiocpp_asr_models_in_dirs_with_hf(&dirs, None);
-        let qwen = asr.iter().find(|e| e.model_id == "qwen3-asr").expect("qwen3-asr");
+        let qwen = asr
+            .iter()
+            .find(|e| e.model_id == "qwen3-asr")
+            .expect("qwen3-asr");
         assert!(qwen.local_ready);
     }
 
@@ -1615,8 +1909,7 @@ mod tests {
         fs::create_dir_all(&vox_snap).expect("create vox snapshot");
         fs::write(vox_snap.join("model.safetensors"), b"weights").expect("write model");
         fs::write(vox_snap.join("audiovae.pth"), b"pth").expect("write vae");
-        fs::create_dir_all(hf_hub.join("models--openbmb--VoxCPM2").join("refs"))
-            .expect("vox refs");
+        fs::create_dir_all(hf_hub.join("models--openbmb--VoxCPM2").join("refs")).expect("vox refs");
         fs::write(
             hf_hub
                 .join("models--openbmb--VoxCPM2")
@@ -1682,10 +1975,12 @@ mod tests {
             .iter()
             .find(|m| m["id"] == "voxcpm")
             .expect("voxcpm registered in config");
-        assert!(vox_entry["path"]
-            .as_str()
-            .unwrap()
-            .contains("models--openbmb--VoxCPM2"));
+        assert!(
+            vox_entry["path"]
+                .as_str()
+                .unwrap()
+                .contains("models--openbmb--VoxCPM2")
+        );
         assert!(registered.iter().any(|m| m["id"] == "crisperwhisper"));
     }
 

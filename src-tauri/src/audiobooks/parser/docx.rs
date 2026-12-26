@@ -1,8 +1,8 @@
+use super::xml_zip::*;
+use super::{ParsedAudiobookDocument, RawChapter, detect_heading, normalize_inline_ws};
+use crate::audiobooks::models::AudiobookMetadata;
 use std::io::{Read, Seek};
 use zip::ZipArchive;
-use crate::audiobooks::models::AudiobookMetadata;
-use super::{detect_heading, normalize_inline_ws, ParsedAudiobookDocument, RawChapter};
-use super::xml_zip::*;
 
 pub(super) fn parse_docx_reader<R: Read + Seek>(
     reader: R,
@@ -114,4 +114,3 @@ pub(super) fn parse_docx_reader<R: Read + Seek>(
 
     Ok(metadata.into_parsed(chapters, None, "docx".to_string()))
 }
-

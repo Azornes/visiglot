@@ -1,8 +1,8 @@
 use super::heuristics::{is_action_or_vote_bar, is_user_metadata_header};
 use super::sampling::{
-    color_dist_rgb, measure_block_typography_from_image, parse_hex_color, rgb_luminance,
-    sample_box_background_color, sample_box_text_color, trimmed_mean_rgb, BoxLuminanceContext,
-    ImageBoxRegion,
+    BoxLuminanceContext, ImageBoxRegion, color_dist_rgb, measure_block_typography_from_image,
+    parse_hex_color, rgb_luminance, sample_box_background_color, sample_box_text_color,
+    trimmed_mean_rgb,
 };
 use crate::ocr::trait_def::{ColorSpan, DetectedLine};
 use image::GenericImageView;
@@ -42,15 +42,14 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
         // on approximately the same horizontal row (|y - hy| <= 28), it is text inside the avatar icon!
         let is_avatar_icon_noise = (l.width <= 55 && l.height <= 50)
             && handle_or_header_positions.iter().any(|&(hx, hy)| {
-                (hx - (l.x + l.width as i32)) >= -10
-                    && (hx - l.x) <= 125
-                    && (l.y - hy).abs() <= 28
+                (hx - (l.x + l.width as i32)) >= -10 && (hx - l.x) <= 125 && (l.y - hy).abs() <= 28
             })
             && (t.len() <= 12
                 || t.ends_with("...")
                 || t == "napi..."
                 || t == "Ip"
-                || t.chars().all(|c| !c.is_alphanumeric() || c.is_ascii_punctuation()));
+                || t.chars()
+                    .all(|c| !c.is_alphanumeric() || c.is_ascii_punctuation()));
         if is_avatar_icon_noise {
             return false;
         }
@@ -58,7 +57,13 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
         let char_count = t.chars().count();
         if char_count == 1 {
             let ch = t.chars().next().unwrap();
-            if (ch == 'o' || ch == 'O' || ch == '0' || ch == '@' || ch == 'C' || ch == '•' || ch == '·')
+            if (ch == 'o'
+                || ch == 'O'
+                || ch == '0'
+                || ch == '@'
+                || ch == 'C'
+                || ch == '•'
+                || ch == '·')
                 && l.width >= 16
                 && l.height >= 16
                 && (l.width as f32 / l.height as f32) >= 0.70
@@ -143,8 +148,7 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             lw,
             lh,
         };
-        let (bg_r, bg_g, bg_b) =
-            sample_box_background_color(&img, line_region, (bg_r, bg_g, bg_b));
+        let (bg_r, bg_g, bg_b) = sample_box_background_color(&img, line_region, (bg_r, bg_g, bg_b));
 
         let bg_lum = rgb_luminance((bg_r, bg_g, bg_b));
         let is_dark_bg = bg_lum < 128.0;
@@ -261,11 +265,13 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
                 };
 
                 if let Some(last_span) = color_spans.last_mut()
-                    && last_span.color == *col && last_span.is_accent == is_accent {
-                        last_span.text.push(' ');
-                        last_span.text.push_str(&w.text);
-                        continue;
-                    }
+                    && last_span.color == *col
+                    && last_span.is_accent == is_accent
+                {
+                    last_span.text.push(' ');
+                    last_span.text.push_str(&w.text);
+                    continue;
+                }
                 color_spans.push(ColorSpan {
                     text: w.text.clone(),
                     color: col.clone(),
@@ -360,9 +366,10 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
             for b in lines.iter_mut() {
                 if b.font_size.unwrap_or(0) <= 17
                     && let Some(fs) = b.font_size
-                        && (fs as i32 - median_font as i32).abs() <= 2 {
-                            b.font_size = Some(median_font);
-                        }
+                    && (fs as i32 - median_font as i32).abs() <= 2
+                {
+                    b.font_size = Some(median_font);
+                }
             }
         }
 
@@ -423,7 +430,8 @@ pub fn enrich_lines_with_style(image_bytes: &[u8], lines: &mut Vec<DetectedLine>
                     let mut sum_g = 0u64;
                     let mut sum_b = 0u64;
                     for &idx in &cluster {
-                        let (r, g, b) = parse_hex_color(lines[idx].text_color.as_ref().unwrap()).unwrap();
+                        let (r, g, b) =
+                            parse_hex_color(lines[idx].text_color.as_ref().unwrap()).unwrap();
                         sum_r += r as u64;
                         sum_g += g as u64;
                         sum_b += b as u64;

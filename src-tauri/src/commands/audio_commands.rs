@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde::Serialize;
 use tauri::Emitter;
@@ -131,7 +131,11 @@ pub(crate) fn split_dub_batch_audio_source(
     }
     let out_dir = generated_audio_dir(settings_manager.inner())?;
     split_audio_by_silence(&out_dir, &audio_path, min_silence_duration.unwrap_or(1.0))
-        .map(|segs| segs.into_iter().map(|(p, _)| p.to_string_lossy().to_string()).collect())
+        .map(|segs| {
+            segs.into_iter()
+                .map(|(p, _)| p.to_string_lossy().to_string())
+                .collect()
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -151,7 +155,11 @@ pub(crate) fn split_dub_batch_audio_by_timestamps(
         .map(|s| (s.start_time, s.end_time))
         .collect();
     split_audio_segments_ranges(&out_dir, &audio_path, &ranges)
-        .map(|segs| segs.into_iter().map(|(p, _)| p.to_string_lossy().to_string()).collect())
+        .map(|segs| {
+            segs.into_iter()
+                .map(|(p, _)| p.to_string_lossy().to_string())
+                .collect()
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -189,9 +197,11 @@ pub(crate) async fn fit_dub_row_audio_to_slot(
     max_speedup: Option<f32>,
 ) -> Result<SubtitleEntry, String> {
     let fallback_dir = generated_audio_dir(settings_manager.inner())?;
-    tokio::task::spawn_blocking(move || fit_row_audio_to_slot_blocking(entry, max_speedup, &fallback_dir))
-        .await
-        .map_err(|error| format!("Row audio fit worker failed: {error}"))?
+    tokio::task::spawn_blocking(move || {
+        fit_row_audio_to_slot_blocking(entry, max_speedup, &fallback_dir)
+    })
+    .await
+    .map_err(|error| format!("Row audio fit worker failed: {error}"))?
 }
 
 #[tauri::command]
@@ -241,11 +251,18 @@ pub(crate) fn import_dubbing_package(path: String) -> Result<DubbingPackageImpor
 #[tauri::command]
 pub(crate) fn read_dubbing_audio_data_url(path: String) -> Result<String, String> {
     const MAX_PREVIEW_BYTES: u64 = 100 * 1024 * 1024;
-    audio::read_audio_file_data_url(&path, MAX_PREVIEW_BYTES, "audio/mpeg", "Audio path is empty")
+    audio::read_audio_file_data_url(
+        &path,
+        MAX_PREVIEW_BYTES,
+        "audio/mpeg",
+        "Audio path is empty",
+    )
 }
 
 fn dubbing_autosave_path(settings_manager: &SettingsManager) -> PathBuf {
-    settings_manager.app_data_dir().join("dubbing_autosave.stdproj")
+    settings_manager
+        .app_data_dir()
+        .join("dubbing_autosave.stdproj")
 }
 
 #[tauri::command]
@@ -309,12 +326,18 @@ fn transcode_file_to_pcm16_wav_bytes(
         .map_err(|e| format!("Failed invoking ffmpeg to prepare audio: {e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("FFmpeg failed preparing WAV input: {}", stderr.trim()));
+        return Err(format!(
+            "FFmpeg failed preparing WAV input: {}",
+            stderr.trim()
+        ));
     }
     Ok(output.stdout)
 }
 
-fn transcode_file_to_mono_pcm16_wav_bytes(path: &Path, sample_rate: u32) -> Result<Vec<u8>, String> {
+fn transcode_file_to_mono_pcm16_wav_bytes(
+    path: &Path,
+    sample_rate: u32,
+) -> Result<Vec<u8>, String> {
     transcode_file_to_pcm16_wav_bytes(path, sample_rate, 1)
 }
 
@@ -344,7 +367,11 @@ pub(crate) async fn enhance_audio_with_mossformer2(
         .collect();
     let out_path = out_dir.join(format!(
         "{}_{}_{}.wav",
-        if stem_slug.is_empty() { "sample" } else { &stem_slug },
+        if stem_slug.is_empty() {
+            "sample"
+        } else {
+            &stem_slug
+        },
         suffix,
         uuid::Uuid::new_v4().simple()
     ));
@@ -358,11 +385,20 @@ pub(crate) async fn enhance_audio_with_mossformer2(
             .map_err(|e| format!("Failed creating enhanced_audio directory: {e}"))?;
         let wav_bytes = transcode_file_to_mono_pcm16_wav_bytes(&src_path, sample_rate)?;
         let speech_cfg = settings.get().speech;
-        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let backend_override = if speech_cfg.use_gpu {
+            None
+        } else {
+            Some("cpu")
+        };
         let enhanced = ac
             .lock()
             .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-            .enhance_audio(model_id, &wav_bytes, backend_override, speech_cfg.gpu_device)?;
+            .enhance_audio(
+                model_id,
+                &wav_bytes,
+                backend_override,
+                speech_cfg.gpu_device,
+            )?;
         std::fs::write(&out_path_clone, &enhanced)
             .map_err(|e| format!("Failed writing enhanced audio: {e}"))?;
         Ok::<(), String>(())
@@ -398,7 +434,11 @@ pub(crate) async fn separate_speakers_with_mossformer2(
             .map_err(|e| format!("Failed creating separated_audio directory: {e}"))?;
         let wav_bytes = transcode_file_to_mono_pcm16_wav_bytes(&src_path, 16_000)?;
         let speech_cfg = settings.get().speech;
-        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let backend_override = if speech_cfg.use_gpu {
+            None
+        } else {
+            Some("cpu")
+        };
         let stems = ac
             .lock()
             .map_err(|_| "audio.cpp mutex poisoned".to_string())?
@@ -422,8 +462,9 @@ pub(crate) async fn separate_speakers_with_mossformer2(
                 safe_name
             };
             let target = out_dir.join(format!("{base}.wav"));
-            std::fs::write(&target, &stem.wav_bytes)
-                .map_err(|e| format!("Failed writing separated stem '{}': {e}", target.display()))?;
+            std::fs::write(&target, &stem.wav_bytes).map_err(|e| {
+                format!("Failed writing separated stem '{}': {e}", target.display())
+            })?;
             results.push(MossFormerStemOutput {
                 name: base,
                 path: target.to_string_lossy().to_string(),
@@ -436,7 +477,9 @@ pub(crate) async fn separate_speakers_with_mossformer2(
 }
 
 /// Resolves sample rate & channel count expected by `audio.cpp` M&E separation models.
-pub(crate) fn resolve_media_separator_spec(model_id: &str) -> Result<(&'static str, u32, u32), String> {
+pub(crate) fn resolve_media_separator_spec(
+    model_id: &str,
+) -> Result<(&'static str, u32, u32), String> {
     match model_id.trim().to_ascii_lowercase().as_str() {
         "dbs-tiger-dnr" | "tiger" => Ok(("dbs-tiger-dnr", 44_100, 1)),
         "dbs-bsrnn-dnr" | "bsrnn" => Ok(("dbs-bsrnn-dnr", 44_100, 1)),
@@ -472,9 +515,25 @@ fn split_pcm16_wav_into_chunks(
         let len = (SEP_CHUNK_DURATION_SEC).min((duration - start).max(1.0));
         let out_wav = work_dir.join(format!("chunk_{idx:04}.wav"));
         let status = background_command("ffmpeg")
-            .args(["-y", "-v", "error", "-ss", &format!("{start:.3}"), "-t", &format!("{len:.3}"), "-i"])
+            .args([
+                "-y",
+                "-v",
+                "error",
+                "-ss",
+                &format!("{start:.3}"),
+                "-t",
+                &format!("{len:.3}"),
+                "-i",
+            ])
             .arg(src_path)
-            .args(["-ac", &channels.to_string(), "-ar", &sample_rate.to_string(), "-c:a", "pcm_s16le"])
+            .args([
+                "-ac",
+                &channels.to_string(),
+                "-ar",
+                &sample_rate.to_string(),
+                "-c:a",
+                "pcm_s16le",
+            ])
             .arg(&out_wav)
             .status()
             .map_err(|e| format!("FFmpeg chunk split error: {e}"))?;
@@ -521,9 +580,18 @@ fn concat_stem_wavs_with_crossfade(
         ));
         prev = next_lbl;
     }
-    cmd.args(["-filter_complex", &filter, "-map", "[out]", "-c:a", "pcm_s16le"])
-        .arg(output);
-    let out = cmd.output().map_err(|e| format!("FFmpeg stem stitch error: {e}"))?;
+    cmd.args([
+        "-filter_complex",
+        &filter,
+        "-map",
+        "[out]",
+        "-c:a",
+        "pcm_s16le",
+    ])
+    .arg(output);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("FFmpeg stem stitch error: {e}"))?;
     if !out.status.success() {
         return Err(format!(
             "FFmpeg failed stitching separated stems: {}",
@@ -553,7 +621,11 @@ pub(crate) fn run_separate_media_stems_blocking(
         .map_err(|e| format!("Failed creating separated_audio directory: {e}"))?;
 
     let speech_cfg = settings_manager.get().speech;
-    let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+    let backend_override = if speech_cfg.use_gpu {
+        None
+    } else {
+        Some("cpu")
+    };
     let work_dir = tempfile::tempdir().map_err(|e| format!("Temp dir error: {e}"))?;
     let (chunk_paths, is_chunked) =
         split_pcm16_wav_into_chunks(&src_path, sample_rate, channels, work_dir.path())?;
@@ -563,7 +635,12 @@ pub(crate) fn run_separate_media_stems_blocking(
         let stems = audiocpp_state
             .lock()
             .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-            .separate_audio(resolved_id, &wav_bytes, backend_override, speech_cfg.gpu_device)?;
+            .separate_audio(
+                resolved_id,
+                &wav_bytes,
+                backend_override,
+                speech_cfg.gpu_device,
+            )?;
         let mut results = Vec::with_capacity(stems.len());
         for (idx, stem) in stems.into_iter().enumerate() {
             let safe_name: String = stem
@@ -578,8 +655,9 @@ pub(crate) fn run_separate_media_stems_blocking(
                 safe_name
             };
             let target = out_dir.join(format!("{base}.wav"));
-            std::fs::write(&target, &stem.wav_bytes)
-                .map_err(|e| format!("Failed writing separated stem '{}': {e}", target.display()))?;
+            std::fs::write(&target, &stem.wav_bytes).map_err(|e| {
+                format!("Failed writing separated stem '{}': {e}", target.display())
+            })?;
             results.push(MossFormerStemOutput {
                 name: base,
                 path: target.to_string_lossy().to_string(),
@@ -595,7 +673,12 @@ pub(crate) fn run_separate_media_stems_blocking(
         let stems = audiocpp_state
             .lock()
             .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-            .separate_audio(resolved_id, &wav_bytes, backend_override, speech_cfg.gpu_device)?;
+            .separate_audio(
+                resolved_id,
+                &wav_bytes,
+                backend_override,
+                speech_cfg.gpu_device,
+            )?;
         for (s_idx, stem) in stems.into_iter().enumerate() {
             let safe_name: String = stem
                 .name
@@ -652,7 +735,13 @@ pub(crate) async fn enhance_audio_with_overtone(
     variant: Option<String>,
 ) -> Result<MossFormerEnhanceResult, String> {
     let src_path = PathBuf::from(audio_path.trim());
-    let model_id = match variant.as_deref().unwrap_or("base").trim().to_ascii_lowercase().as_str() {
+    let model_id = match variant
+        .as_deref()
+        .unwrap_or("base")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "small" | "overtone-small" => "overtone-small",
         _ => "overtone-base",
     };
@@ -669,11 +758,20 @@ pub(crate) async fn enhance_audio_with_overtone(
         std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
         let wav_bytes = transcode_file_to_pcm16_wav_bytes(&src_path, 48_000, 2)?;
         let speech_cfg = settings.get().speech;
-        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let backend_override = if speech_cfg.use_gpu {
+            None
+        } else {
+            Some("cpu")
+        };
         let enhanced = ac
             .lock()
             .map_err(|_| "audio.cpp mutex poisoned".to_string())?
-            .enhance_audio(model_id, &wav_bytes, backend_override, speech_cfg.gpu_device)?;
+            .enhance_audio(
+                model_id,
+                &wav_bytes,
+                backend_override,
+                speech_cfg.gpu_device,
+            )?;
         std::fs::write(&out_path_clone, &enhanced).map_err(|e| e.to_string())?;
         Ok::<(), String>(())
     })
@@ -721,10 +819,17 @@ pub(crate) async fn get_audiocpp_version(
         let version = output.ok().and_then(|o| {
             let text = String::from_utf8_lossy(&o.stdout);
             text.split_whitespace()
-                .find(|tok| tok.trim_start_matches('v').chars().next().is_some_and(|c| c.is_ascii_digit()))
+                .find(|tok| {
+                    tok.trim_start_matches('v')
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_digit())
+                })
                 .map(|tok| tok.trim_start_matches('v').to_string())
         });
-        let outdated = version.as_deref().is_some_and(|v| v != RECOMMENDED_AUDIOCPP_VERSION);
+        let outdated = version
+            .as_deref()
+            .is_some_and(|v| v != RECOMMENDED_AUDIOCPP_VERSION);
         Ok(AudioCppVersionInfo {
             installed: true,
             binary_path: Some(bin.to_string_lossy().to_string()),
@@ -757,7 +862,7 @@ pub(crate) async fn get_audio_spectrum_frames(
     let target_bins = bins.unwrap_or(32).clamp(16, 64);
     let p_clone = path.clone();
     tokio::task::spawn_blocking(move || {
-        use rustfft::{num_complex::Complex, FftPlanner};
+        use rustfft::{FftPlanner, num_complex::Complex};
         let src = PathBuf::from(p_clone.trim());
         let bytes = std::fs::read(&src).map_err(|e| format!("Failed reading audio: {e}"))?;
         let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -894,12 +999,26 @@ pub(crate) async fn compute_speaker_similarity_audiocpp(
         let ref_wav = transcode_file_to_mono_pcm16_wav_bytes(&ref_path, 16_000)?;
         let cand_wav = transcode_file_to_mono_pcm16_wav_bytes(&cand_path, 16_000)?;
         let speech_cfg = settings.get().speech;
-        let backend_override = if speech_cfg.use_gpu { None } else { Some("cpu") };
+        let backend_override = if speech_cfg.use_gpu {
+            None
+        } else {
+            Some("cpu")
+        };
         let mut guard = ac
             .lock()
             .map_err(|_| "audio.cpp mutex poisoned".to_string())?;
-        let emb_a = guard.speaker_embedding(resolved_model, &ref_wav, backend_override, speech_cfg.gpu_device)?;
-        let emb_b = guard.speaker_embedding(resolved_model, &cand_wav, backend_override, speech_cfg.gpu_device)?;
+        let emb_a = guard.speaker_embedding(
+            resolved_model,
+            &ref_wav,
+            backend_override,
+            speech_cfg.gpu_device,
+        )?;
+        let emb_b = guard.speaker_embedding(
+            resolved_model,
+            &cand_wav,
+            backend_override,
+            speech_cfg.gpu_device,
+        )?;
         let cos = cosine_similarity_f32(&emb_a, &emb_b)?;
         let pct = (cos.clamp(0.0, 1.0) * 100.0).round() as u32;
         Ok(SpeakerSimilarityResult {
@@ -967,12 +1086,13 @@ pub(crate) async fn extract_surround_center_channel(
                         && s.codec_type.eq_ignore_ascii_case("audio")
                         && s.channels.unwrap_or(0) >= 3
                 })
-                .ok_or_else(|| "Selected audio stream does not have a surround center (FC) channel".to_string())?
+                .ok_or_else(|| {
+                    "Selected audio stream does not have a surround center (FC) channel".to_string()
+                })?
         } else {
-            audio_streams
-                .first()
-                .copied()
-                .ok_or_else(|| "No surround (3+ channel) audio stream found in media file".to_string())?
+            audio_streams.first().copied().ok_or_else(|| {
+                "No surround (3+ channel) audio stream found in media file".to_string()
+            })?
         };
         let channels = chosen.channels.unwrap_or(6);
         let layout = chosen
@@ -1014,7 +1134,10 @@ pub(crate) async fn extract_surround_center_channel(
             .map_err(|e| format!("Failed invoking ffmpeg for center-channel extraction: {e}"))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("FFmpeg center-channel extraction failed: {}", stderr.trim()));
+            return Err(format!(
+                "FFmpeg center-channel extraction failed: {}",
+                stderr.trim()
+            ));
         }
         Ok(CenterChannelExtractResult {
             output_path: out_path.to_string_lossy().to_string(),
@@ -1063,7 +1186,8 @@ pub(crate) async fn export_dubbing_audacity_zip(
                 .max(0.0)
                 .round() as u64;
             let duration_ms = audio::wav_duration_ms(&wav_bytes).max(
-                ((export_time_to_seconds(&entry.end_time) - export_time_to_seconds(&entry.start_time))
+                ((export_time_to_seconds(&entry.end_time)
+                    - export_time_to_seconds(&entry.start_time))
                     * 1000.0)
                     .max(0.0)
                     .round() as u64,
@@ -1145,7 +1269,8 @@ pub(crate) fn clear_dubbing_autosave(
 ) -> Result<(), String> {
     let path = dubbing_autosave_path(settings_manager.inner());
     if path.is_file() {
-        std::fs::remove_file(&path).map_err(|e| format!("Failed clearing dubbing autosave: {e}"))?;
+        std::fs::remove_file(&path)
+            .map_err(|e| format!("Failed clearing dubbing autosave: {e}"))?;
     }
     let bak = path.with_extension("stdproj.bak");
     if bak.is_file() {
@@ -1435,7 +1560,10 @@ fn run_ffmpeg_export_command(
     })?;
     if !output.status.success() {
         let raw_stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("{failure_prefix}: {}", format_compact_ffmpeg_stderr(&raw_stderr)));
+        return Err(format!(
+            "{failure_prefix}: {}",
+            format_compact_ffmpeg_stderr(&raw_stderr)
+        ));
     }
     Ok(())
 }
@@ -1568,9 +1696,7 @@ fn run_ffmpeg_with_optional_pcm_pipe_and_progress(
         }
     });
 
-    let status = child
-        .wait()
-        .map_err(|e| format!("{failure_prefix}: {e}"))?;
+    let status = child.wait().map_err(|e| format!("{failure_prefix}: {e}"))?;
 
     if !status.success() {
         return Err(format!(
@@ -1615,7 +1741,9 @@ fn prepare_parallel_dub_export(
     let effective_total_duration = if config.allow_tail_overlap && extra_min_duration.is_none() {
         raw_clips.iter().fold(total_duration, |acc, clip| {
             let speed = match max_speedup {
-                Some(cap) if cap >= 1.0 => (clip.audio_duration / clip.slot_duration.max(0.05)).max(1.0).min(cap),
+                Some(cap) if cap >= 1.0 => (clip.audio_duration / clip.slot_duration.max(0.05))
+                    .max(1.0)
+                    .min(cap),
                 _ => (clip.audio_duration / clip.slot_duration.max(0.05)).max(1.0),
             };
             let fitted_len = clip.audio_duration / speed.max(1.0);
@@ -1628,7 +1756,11 @@ fn prepare_parallel_dub_export(
     let lufs_by_path: std::collections::HashMap<PathBuf, f32> = entries
         .iter()
         .filter_map(|e| {
-            let p = e.audio_file.as_deref().map(str::trim).filter(|s| !s.is_empty())?;
+            let p = e
+                .audio_file
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())?;
             let lufs = e.audio_lufs.filter(|v| v.is_finite())?;
             Some((PathBuf::from(p), lufs))
         })
@@ -2079,7 +2211,11 @@ pub(crate) fn append_video_mux_stream_args_with_options(
 ) -> Result<(), String> {
     let output_path = Path::new(&request.output_path);
     let is_mp4 = is_mp4_family_output(output_path);
-    let dub_map_arg = if stream_copy_dub_audio { "1:a:0" } else { "[out]" };
+    let dub_map_arg = if stream_copy_dub_audio {
+        "1:a:0"
+    } else {
+        "[out]"
+    };
 
     let dub_lang = request
         .dub_track_language
@@ -2114,7 +2250,9 @@ pub(crate) fn append_video_mux_stream_args_with_options(
                 .arg(dub_aac_bitrate);
         }
         if let Some(lang) = dub_lang {
-            command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
+            command
+                .arg("-metadata:s:a:0")
+                .arg(format!("language={lang}"));
         }
         if let Some(title) = dub_title {
             command.arg("-metadata:s:a:0").arg(format!("title={title}"));
@@ -2188,7 +2326,9 @@ pub(crate) fn append_video_mux_stream_args_with_options(
             .arg(dub_aac_bitrate);
     }
     if let Some(lang) = dub_lang {
-        command.arg("-metadata:s:a:0").arg(format!("language={lang}"));
+        command
+            .arg("-metadata:s:a:0")
+            .arg(format!("language={lang}"));
     }
     if let Some(title) = dub_title {
         command.arg("-metadata:s:a:0").arg(format!("title={title}"));
@@ -2300,10 +2440,12 @@ fn export_video_blocking(
 
     if let Some(dub_audio_path) = external_dub_audio {
         let video_dur = audio::probe_duration(video_path).ok().filter(|d| *d > 0.05);
-        let dub_dur = audio::probe_duration(&dub_audio_path).ok().filter(|d| *d > 0.05);
-        let total_duration = video_dur.or(dub_dur).ok_or_else(|| {
-            "Cannot export video without a valid duration".to_string()
-        })?;
+        let dub_dur = audio::probe_duration(&dub_audio_path)
+            .ok()
+            .filter(|d| *d > 0.05);
+        let total_duration = video_dur
+            .or(dub_dur)
+            .ok_or_else(|| "Cannot export video without a valid duration".to_string())?;
 
         let target_lufs = if request.filter.normalize_loudness {
             Some(validate_export_target_lufs(request.filter.target_lufs)?)
@@ -2437,7 +2579,8 @@ fn export_video_blocking(
         use_external_background,
     );
 
-    let (_filter_temp, filter_path) = write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
+    let (_filter_temp, filter_path) =
+        write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
 
     let mut command = background_command("ffmpeg");
     command
@@ -2588,10 +2731,7 @@ fn audio_export_clips_overlap(clips: &[AudioExportClip]) -> bool {
     false
 }
 
-fn audio_clip_prepare_filters(
-    clip: &AudioExportClip,
-    options: AudioExportFilterOptions,
-) -> String {
+fn audio_clip_prepare_filters(clip: &AudioExportClip, options: AudioExportFilterOptions) -> String {
     let raw_speed = if clip.audio_duration > clip.slot_duration {
         clip.audio_duration / clip.slot_duration
     } else {
@@ -2780,7 +2920,10 @@ mod tests {
             .get_args()
             .map(|a| a.to_string_lossy().to_string())
             .collect();
-        assert_eq!(mp3_args, vec!["-c:a", "libmp3lame", "-b:a", "192k", "out.mp3"]);
+        assert_eq!(
+            mp3_args,
+            vec!["-c:a", "libmp3lame", "-b:a", "192k", "out.mp3"]
+        );
     }
 
     #[test]
@@ -2924,26 +3067,17 @@ mod tests {
     #[test]
     fn video_mux_filter_with_options_targets_stream_and_duck_strength() {
         let base = "[1:a:0]asetpts=PTS-STARTPTS[out]";
-        let targeted = build_video_mux_filter_with_options(
-            base,
-            true,
-            "duck",
-            0.75,
-            Some(2),
-            Some(90.0),
-        );
+        let targeted =
+            build_video_mux_filter_with_options(base, true, "duck", 0.75, Some(2), Some(90.0));
         assert!(targeted.contains("[0:2]volume=0.750"));
-        assert!(targeted.contains("sidechaincompress=threshold=0.0090:ratio=18.10:attack=5:release=300"));
+        assert!(
+            targeted
+                .contains("sidechaincompress=threshold=0.0090:ratio=18.10:attack=5:release=300")
+        );
         assert!(targeted.contains("alimiter=limit=0.89:attack=5:release=50:level=disabled"));
 
-        let zero_duck = build_video_mux_filter_with_options(
-            base,
-            true,
-            "duck",
-            0.6,
-            Some(1),
-            Some(0.0),
-        );
+        let zero_duck =
+            build_video_mux_filter_with_options(base, true, "duck", 0.6, Some(1), Some(0.0));
         assert!(zero_duck.contains("[0:1]volume=0.600"));
         assert!(!zero_duck.contains("sidechaincompress="));
 
@@ -2960,7 +3094,9 @@ mod tests {
             Some(&spec_51),
         );
         assert!(surround_duck.contains("channel_layouts=5.1(side)[orig]"));
-        assert!(surround_duck.contains("pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0[dub_sc]"));
+        assert!(
+            surround_duck.contains("pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0[dub_sc]")
+        );
         assert!(surround_duck.contains("pan=5.1(side)|FC=c0[dub_mix]"));
         assert!(surround_duck.contains("alimiter=limit=0.89:attack=5:release=50:level=disabled"));
 
@@ -2979,14 +3115,7 @@ mod tests {
         assert!(bg_duck.contains("sidechaincompress="));
 
         let bg_replace = build_video_mux_filter_with_background(
-            base,
-            false,
-            "replace",
-            0.85,
-            None,
-            None,
-            None,
-            true,
+            base, false, "replace", 0.85, None, None, None, true,
         );
         assert!(!bg_replace.contains("[2:a:0]"));
         assert!(bg_replace.ends_with(";[dub]anull[out]"));
@@ -3099,10 +3228,22 @@ mod tests {
         let err = append_video_mux_stream_args(&mut mp4_cmd, &mp4_req, Some(&probe)).unwrap_err();
         assert!(err.contains("cannot be muxed into MP4"));
 
-        assert!(can_stream_copy_dub_audio(Path::new("dub.mp3"), Path::new("out.mkv")));
-        assert!(can_stream_copy_dub_audio(Path::new("dub.flac"), Path::new("out.mkv")));
-        assert!(!can_stream_copy_dub_audio(Path::new("dub.flac"), Path::new("out.mp4")));
-        assert!(can_stream_copy_dub_audio(Path::new("dub.m4a"), Path::new("out.mp4")));
+        assert!(can_stream_copy_dub_audio(
+            Path::new("dub.mp3"),
+            Path::new("out.mkv")
+        ));
+        assert!(can_stream_copy_dub_audio(
+            Path::new("dub.flac"),
+            Path::new("out.mkv")
+        ));
+        assert!(!can_stream_copy_dub_audio(
+            Path::new("dub.flac"),
+            Path::new("out.mp4")
+        ));
+        assert!(can_stream_copy_dub_audio(
+            Path::new("dub.m4a"),
+            Path::new("out.mp4")
+        ));
 
         let mut direct_cmd = background_command("ffmpeg");
         append_video_mux_stream_args_with_options(&mut direct_cmd, &mkv_req, Some(&probe), true)
@@ -3244,7 +3385,8 @@ mod tests {
         );
 
         let dir = tempfile::tempdir().unwrap();
-        let dir_err = read_dubbing_audio_data_url(dir.path().to_string_lossy().to_string()).unwrap_err();
+        let dir_err =
+            read_dubbing_audio_data_url(dir.path().to_string_lossy().to_string()).unwrap_err();
         assert!(dir_err.contains("Path is not a file"));
 
         let cases = [
@@ -3260,7 +3402,8 @@ mod tests {
         for (name, expected_mime) in cases {
             let file_path = dir.path().join(name);
             std::fs::write(&file_path, b"AB").unwrap();
-            let data_url = read_dubbing_audio_data_url(file_path.to_string_lossy().to_string()).unwrap();
+            let data_url =
+                read_dubbing_audio_data_url(file_path.to_string_lossy().to_string()).unwrap();
             assert_eq!(data_url, format!("data:{expected_mime};base64,QUI="));
         }
     }
@@ -3370,7 +3513,11 @@ amovie=filename=two.wav,aresample=48000,aformat=sample_rates=48000:channel_layou
         assert_eq!(out_sr, 48_000);
         assert_eq!(decoded.len(), 48_000 * 1500 / 1000);
 
-        if background_command("ffmpeg").arg("-version").output().is_ok() {
+        if background_command("ffmpeg")
+            .arg("-version")
+            .output()
+            .is_ok()
+        {
             let out_mp3 = dir.path().join("out.mp3");
             export_audio_blocking(
                 None,
@@ -3382,7 +3529,10 @@ amovie=filename=two.wav,aresample=48000,aformat=sample_rates=48000:channel_layou
             )
             .unwrap();
             let mp3_meta = std::fs::metadata(&out_mp3).unwrap();
-            assert!(mp3_meta.len() > 5_000, "Expected non-empty piped MP3 output");
+            assert!(
+                mp3_meta.len() > 5_000,
+                "Expected non-empty piped MP3 output"
+            );
         }
     }
 

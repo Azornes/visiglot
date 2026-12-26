@@ -7,17 +7,21 @@ use regex::Regex;
 use crate::audiobooks::models::AudiobookMetadata;
 
 use super::xml_zip::extract_html_paragraphs_and_heading;
-use super::{parse_plain_text_document, ParsedAudiobookDocument, RawChapter};
+use super::{ParsedAudiobookDocument, RawChapter, parse_plain_text_document};
 
 static RE_MBP_PAGEBREAK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<mbp:pagebreak\s*/?>").expect("valid mbp pagebreak regex"));
 
 fn read_u16_be(bytes: &[u8], off: usize) -> Option<u16> {
-    Some(u16::from_be_bytes(bytes.get(off..off + 2)?.try_into().ok()?))
+    Some(u16::from_be_bytes(
+        bytes.get(off..off + 2)?.try_into().ok()?,
+    ))
 }
 
 fn read_u32_be(bytes: &[u8], off: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(bytes.get(off..off + 4)?.try_into().ok()?))
+    Some(u32::from_be_bytes(
+        bytes.get(off..off + 4)?.try_into().ok()?,
+    ))
 }
 
 fn palmdoc_decompress(src: &[u8]) -> Vec<u8> {
@@ -125,7 +129,8 @@ fn parse_exth_metadata(
     };
     let mut cursor = exth_off + 12;
     for _ in 0..record_count.min(256) {
-        let (Some(rec_type), Some(rec_len)) = (read_u32_be(rec0, cursor), read_u32_be(rec0, cursor + 4))
+        let (Some(rec_type), Some(rec_len)) =
+            (read_u32_be(rec0, cursor), read_u32_be(rec0, cursor + 4))
         else {
             break;
         };
@@ -161,7 +166,8 @@ pub(super) fn parse_mobi_bytes(
     }
 
     let num_records = read_u16_be(bytes, 76)
-        .ok_or_else(|| "Invalid MOBI record table count.".to_string())? as usize;
+        .ok_or_else(|| "Invalid MOBI record table count.".to_string())?
+        as usize;
     if num_records < 2 {
         return Err("MOBI file contains no text records.".to_string());
     }
@@ -170,7 +176,8 @@ pub(super) fn parse_mobi_bytes(
     for idx in 0..num_records {
         let entry_off = 78 + idx * 8;
         let rec_off = read_u32_be(bytes, entry_off)
-            .ok_or_else(|| "Truncated MOBI record offset table.".to_string())? as usize;
+            .ok_or_else(|| "Truncated MOBI record offset table.".to_string())?
+            as usize;
         offsets.push(rec_off);
     }
 
@@ -220,7 +227,9 @@ pub(super) fn parse_mobi_bytes(
             let ns = name_off as usize;
             let ne = ns.saturating_add(name_len as usize);
             if ne <= rec0.len() && name_len > 0 {
-                let decoded_title = decode_mobi_bytes(&rec0[ns..ne], encoding_id).trim().to_string();
+                let decoded_title = decode_mobi_bytes(&rec0[ns..ne], encoding_id)
+                    .trim()
+                    .to_string();
                 if !decoded_title.is_empty() {
                     metadata.title = decoded_title;
                 }

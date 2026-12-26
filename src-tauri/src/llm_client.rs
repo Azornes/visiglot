@@ -2,9 +2,9 @@ use serde::de::DeserializeOwned;
 use std::time::Duration;
 
 pub use ocr_translator_sdk::protocols::{
-    build_chat_completion_payload_with_options, build_openai_endpoint,
-    extract_chat_completion_content, format_bearer_header, normalize_model_name,
-    normalize_openai_base_url, DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MODEL,
+    DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MODEL, build_chat_completion_payload_with_options,
+    build_openai_endpoint, extract_chat_completion_content, format_bearer_header,
+    normalize_model_name, normalize_openai_base_url,
 };
 
 #[derive(Debug)]
@@ -89,10 +89,7 @@ pub fn build_http_client(timeout: Duration) -> Result<reqwest::Client, OpenAiHtt
 }
 
 /// Attaches a `Bearer` authorization header to a request when `api_key` is non-empty.
-pub fn apply_bearer_auth(
-    req: reqwest::RequestBuilder,
-    api_key: &str,
-) -> reqwest::RequestBuilder {
+pub fn apply_bearer_auth(req: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
     if let Some(auth_val) = format_bearer_header(api_key) {
         req.header("Authorization", auth_val)
     } else {
@@ -199,13 +196,8 @@ pub async fn request_chat_completion(
         req.temperature,
         req.max_tokens,
     );
-    let body = post_openai_chat_completions(
-        req.api_url,
-        req.api_key.trim(),
-        req.timeout,
-        &payload,
-    )
-    .await?;
+    let body = post_openai_chat_completions(req.api_url, req.api_key.trim(), req.timeout, &payload)
+        .await?;
     let content = extract_chat_completion_content(&body).map(str::to_string);
     Ok(OpenAiChatCompletionResponse {
         model,
@@ -252,7 +244,10 @@ mod tests {
     fn formats_bearer_header_and_detects_local_urls() {
         assert_eq!(format_bearer_header(""), None);
         assert_eq!(format_bearer_header("   "), None);
-        assert_eq!(format_bearer_header("sk-123"), Some("Bearer sk-123".to_string()));
+        assert_eq!(
+            format_bearer_header("sk-123"),
+            Some("Bearer sk-123".to_string())
+        );
         assert_eq!(
             format_bearer_header("bearer my-token"),
             Some("bearer my-token".to_string())
@@ -284,7 +279,10 @@ mod tests {
             }]
         });
         assert_eq!(extract_chat_completion_content(&body), Some("Działa"));
-        assert_eq!(extract_chat_completion_content(&serde_json::json!({})), None);
+        assert_eq!(
+            extract_chat_completion_content(&serde_json::json!({})),
+            None
+        );
     }
 
     #[test]
@@ -337,13 +335,8 @@ mod tests {
         assert_eq!(payload_user["messages"][0]["role"], "user");
         assert_eq!(payload_user["max_tokens"], 450);
 
-        let (custom_model, payload_with_sys) = build_chat_completion_payload(
-            " gpt-4o ",
-            Some("  system rule "),
-            "raw",
-            0.1,
-            256,
-        );
+        let (custom_model, payload_with_sys) =
+            build_chat_completion_payload(" gpt-4o ", Some("  system rule "), "raw", 0.1, 256);
         assert_eq!(custom_model, "gpt-4o");
         assert_eq!(payload_with_sys["messages"].as_array().unwrap().len(), 2);
         assert_eq!(payload_with_sys["messages"][0]["role"], "system");

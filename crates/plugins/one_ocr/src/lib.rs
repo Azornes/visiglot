@@ -198,7 +198,10 @@ mod win_impl {
     unsafe impl Send for OneOcrEngine {}
 
     impl OneOcrEngine {
-        pub(super) fn load(artifact: &OneOcrPackageArtifact, max_lines: i64) -> Result<Self, String> {
+        pub(super) fn load(
+            artifact: &OneOcrPackageArtifact,
+            max_lines: i64,
+        ) -> Result<Self, String> {
             let model_str = artifact
                 .model_path
                 .to_str()
@@ -221,7 +224,11 @@ mod win_impl {
                     let cache_dir = stage_dll_bundle(
                         &tag,
                         src_dir,
-                        &["oneocr.dll", "onnxruntime.dll", "Microsoft.ML.OnnxRuntime.dll"],
+                        &[
+                            "oneocr.dll",
+                            "onnxruntime.dll",
+                            "Microsoft.ML.OnnxRuntime.dll",
+                        ],
                     )?;
                     let staged_wide = path_to_wide_null(&cache_dir.join("oneocr.dll"));
                     hmodule = unsafe {
@@ -415,14 +422,14 @@ mod win_impl {
                         continue;
                     }
                     let mut w_ptr: *const c_char = std::ptr::null();
-                    let w_text =
-                        if unsafe { (self.vtbl.get_word_content)(word_handle, &mut w_ptr) } == 0
-                            && !w_ptr.is_null()
-                        {
-                            unsafe { CStr::from_ptr(w_ptr).to_string_lossy().into_owned() }
-                        } else {
-                            String::new()
-                        };
+                    let w_text = if unsafe { (self.vtbl.get_word_content)(word_handle, &mut w_ptr) }
+                        == 0
+                        && !w_ptr.is_null()
+                    {
+                        unsafe { CStr::from_ptr(w_ptr).to_string_lossy().into_owned() }
+                    } else {
+                        String::new()
+                    };
 
                     let mut w_box_ptr: *const RawBoundingBox = std::ptr::null();
                     if unsafe { (self.vtbl.get_word_bbox)(word_handle, &mut w_box_ptr) } == 0
@@ -450,28 +457,27 @@ mod win_impl {
                 }
 
                 let mut bbox_ptr: *const RawBoundingBox = std::ptr::null();
-                let (lx, ly, lw, lh) = if unsafe {
-                    (self.vtbl.get_line_bbox)(line_handle, &mut bbox_ptr)
-                } == 0
-                    && !bbox_ptr.is_null()
-                {
-                    let b = unsafe { *bbox_ptr };
-                    quad_points_to_rect(&[
-                        [b.x1, b.y1],
-                        [b.x2, b.y2],
-                        [b.x3, b.y3],
-                        [b.x4, b.y4],
-                    ])
-                } else if min_x < i32::MAX {
-                    (
-                        min_x,
-                        min_y,
-                        (max_x - min_x).max(1) as u32,
-                        (max_y - min_y).max(1) as u32,
-                    )
-                } else {
-                    (0, 0, width.max(1), 20)
-                };
+                let (lx, ly, lw, lh) =
+                    if unsafe { (self.vtbl.get_line_bbox)(line_handle, &mut bbox_ptr) } == 0
+                        && !bbox_ptr.is_null()
+                    {
+                        let b = unsafe { *bbox_ptr };
+                        quad_points_to_rect(&[
+                            [b.x1, b.y1],
+                            [b.x2, b.y2],
+                            [b.x3, b.y3],
+                            [b.x4, b.y4],
+                        ])
+                    } else if min_x < i32::MAX {
+                        (
+                            min_x,
+                            min_y,
+                            (max_x - min_x).max(1) as u32,
+                            (max_y - min_y).max(1) as u32,
+                        )
+                    } else {
+                        (0, 0, width.max(1), 20)
+                    };
 
                 if !text.is_empty() {
                     full_parts.push(text.clone());
@@ -648,7 +654,11 @@ mod tests {
 
         let blank_rgba = vec![255u8; 160 * 64 * 4];
         let res = plugin.recognize(RSlice::from_slice(&blank_rgba), 160, 64);
-        assert!(res.is_ok(), "OneOCR blank image should succeed: {:?}", res.err());
+        assert!(
+            res.is_ok(),
+            "OneOCR blank image should succeed: {:?}",
+            res.err()
+        );
     }
 
     #[cfg(windows)]

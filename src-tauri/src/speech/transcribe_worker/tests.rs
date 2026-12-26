@@ -105,12 +105,14 @@ fn supervisor_returns_clear_error_when_runtime_dll_missing() {
     let missing_dir = PathBuf::from("__nonexistent_transcribe_runtime__");
     let model_path = PathBuf::from("__nonexistent_model__.gguf");
     assert!(sup.list_devices(Some(&missing_dir), false).is_err());
-    assert!(sup
-        .preload_model(Some(&missing_dir), &model_path, "auto", None)
-        .is_err());
-    assert!(sup
-        .model_capabilities_with_device(Some(&missing_dir), &model_path, "auto", None)
-        .is_none());
+    assert!(
+        sup.preload_model(Some(&missing_dir), &model_path, "auto", None)
+            .is_err()
+    );
+    assert!(
+        sup.model_capabilities_with_device(Some(&missing_dir), &model_path, "auto", None)
+            .is_none()
+    );
 }
 
 #[test]

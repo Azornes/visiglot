@@ -1,6 +1,5 @@
 use super::loader::{
-    load_single_extension, project_extensions_dir, save_extension_manifest,
-    LoadedDynamicExtension,
+    LoadedDynamicExtension, load_single_extension, project_extensions_dir, save_extension_manifest,
 };
 use super::manifest::DynamicExtensionInfo;
 use std::collections::HashMap;
@@ -35,22 +34,24 @@ impl DynamicExtensionStore {
 
         // 1. Załaduj wtyczki z katalogu projektu / instalacji bundla
         if let Some(proj_dir) = project_extensions_dir(self.category)
-            && let Ok(entries) = fs::read_dir(&proj_dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir()
-                        && let Ok(provider) = load_single_extension(&path) {
-                            log::info!(
-                                "[DynamicExtensionStore:{}] Załadowano wtyczkę z projektu '{}' v{} ({})",
-                                self.category,
-                                provider.manifest.name,
-                                provider.manifest.version,
-                                provider.manifest.id
-                            );
-                            loaded.insert(provider.manifest.id.to_lowercase(), provider);
-                        }
+            && let Ok(entries) = fs::read_dir(&proj_dir)
+        {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir()
+                    && let Ok(provider) = load_single_extension(&path)
+                {
+                    log::info!(
+                        "[DynamicExtensionStore:{}] Załadowano wtyczkę z projektu '{}' v{} ({})",
+                        self.category,
+                        provider.manifest.name,
+                        provider.manifest.version,
+                        provider.manifest.id
+                    );
+                    loaded.insert(provider.manifest.id.to_lowercase(), provider);
                 }
             }
+        }
 
         // 2. Załaduj wtyczki z katalogu użytkownika (AppData)
         if !self.extensions_dir.exists() {
@@ -120,12 +121,13 @@ impl DynamicExtensionStore {
             Err(_) => return Vec::new(),
         };
 
-        let mut list: Vec<DynamicExtensionInfo> = lock
-            .values()
-            .map(|p| p.to_info())
-            .collect();
+        let mut list: Vec<DynamicExtensionInfo> = lock.values().map(|p| p.to_info()).collect();
 
-        list.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.name.cmp(&b.name)));
+        list.sort_by(|a, b| {
+            b.priority
+                .cmp(&a.priority)
+                .then_with(|| a.name.cmp(&b.name))
+        });
         list
     }
 
@@ -181,10 +183,15 @@ mod tests {
 
         // Bundled extensions (e.g., bing) should be discovered from project
         assert!(store.get("bing").is_some());
-        assert_eq!(store.get("mock_custom").unwrap().manifest.name, "Mock Custom");
+        assert_eq!(
+            store.get("mock_custom").unwrap().manifest.name,
+            "Mock Custom"
+        );
 
         // Test toggle
-        let toggled = store.toggle_enabled("mock_custom", false).expect("should toggle");
+        let toggled = store
+            .toggle_enabled("mock_custom", false)
+            .expect("should toggle");
         assert!(!toggled);
         assert!(!store.get("mock_custom").unwrap().manifest.enabled);
 

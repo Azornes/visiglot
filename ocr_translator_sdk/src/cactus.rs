@@ -137,7 +137,8 @@ pub fn find_cactus_weights(
 }
 
 #[cfg(feature = "cactus_ffi")]
-pub type CactusLoadFn = unsafe extern "C" fn(data: *const std::ffi::c_char, size: u64) -> std::ffi::c_int;
+pub type CactusLoadFn =
+    unsafe extern "C" fn(data: *const std::ffi::c_char, size: u64) -> std::ffi::c_int;
 #[cfg(feature = "cactus_ffi")]
 pub type CactusModelsFn = unsafe extern "C" fn() -> std::ffi::c_int;
 #[cfg(feature = "cactus_ffi")]
@@ -179,12 +180,17 @@ impl CactusLoadedLibrary {
             let fn_load: CactusLoadFn = *lib
                 .get(b"cactus_load\0")
                 .map_err(|e| format!("Brak symbolu cactus_load w {}: {}", dll_path.display(), e))?;
-            let fn_models: CactusModelsFn = *lib
-                .get(b"cactus_models\0")
-                .map_err(|e| format!("Brak symbolu cactus_models w {}: {}", dll_path.display(), e))?;
-            let fn_last_error: CactusLastErrorFn = *lib
-                .get(b"cactus_last_error\0")
-                .map_err(|e| format!("Brak symbolu cactus_last_error w {}: {}", dll_path.display(), e))?;
+            let fn_models: CactusModelsFn = *lib.get(b"cactus_models\0").map_err(|e| {
+                format!("Brak symbolu cactus_models w {}: {}", dll_path.display(), e)
+            })?;
+            let fn_last_error: CactusLastErrorFn =
+                *lib.get(b"cactus_last_error\0").map_err(|e| {
+                    format!(
+                        "Brak symbolu cactus_last_error w {}: {}",
+                        dll_path.display(),
+                        e
+                    )
+                })?;
             let fn_set_threads: Option<CactusSetThreadsFn> =
                 lib.get(b"cactus_set_threads\0").ok().map(|s| *s);
 
@@ -208,7 +214,10 @@ impl CactusLoadedLibrary {
                 } else {
                     format!("Kod błędu {}", load_res)
                 };
-                return Err(format!("Nie udało się załadować wag {}: {}", weights_label, err_msg));
+                return Err(format!(
+                    "Nie udało się załadować wag {}: {}",
+                    weights_label, err_msg
+                ));
             }
 
             let models_mask = fn_models();
@@ -290,14 +299,18 @@ impl<F: Copy> CactusEngineSlot<F> {
             Err(poisoned) => poisoned.into_inner(),
         };
 
-        let dll_path = spec
-            .dll_path
-            .as_ref()
-            .ok_or_else(|| (std::io::ErrorKind::NotFound, spec.missing_dll_msg.to_string()))?;
-        let weights_path = spec
-            .weights_path
-            .as_ref()
-            .ok_or_else(|| (std::io::ErrorKind::NotFound, spec.missing_weights_msg.to_string()))?;
+        let dll_path = spec.dll_path.as_ref().ok_or_else(|| {
+            (
+                std::io::ErrorKind::NotFound,
+                spec.missing_dll_msg.to_string(),
+            )
+        })?;
+        let weights_path = spec.weights_path.as_ref().ok_or_else(|| {
+            (
+                std::io::ErrorKind::NotFound,
+                spec.missing_weights_msg.to_string(),
+            )
+        })?;
 
         let needs_load = lock
             .as_ref()
@@ -315,7 +328,10 @@ impl<F: Copy> CactusEngineSlot<F> {
             .map_err(|msg| (std::io::ErrorKind::NotFound, msg))?;
 
             if spec.require_nonzero_mask && cactus.models_mask == 0 {
-                return Err((std::io::ErrorKind::NotFound, spec.invalid_mask_msg.to_string()));
+                return Err((
+                    std::io::ErrorKind::NotFound,
+                    spec.invalid_mask_msg.to_string(),
+                ));
             }
 
             let func: F = unsafe {

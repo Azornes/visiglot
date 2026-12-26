@@ -12,7 +12,7 @@ use handy_keys::{Hotkey, HotkeyManager, HotkeyState};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::config::{settings::SpeechSettings, AppSettings};
+use crate::config::{AppSettings, settings::SpeechSettings};
 use crate::speech::audio_capture::NativeAudioManager;
 
 const DEBOUNCE: Duration = Duration::from_millis(30);
@@ -62,8 +62,14 @@ enum CoordinatorCmd {
 
 #[derive(Debug, Clone, Copy)]
 enum PendingPress {
-    Start { started_at: Instant, force_llm: bool },
-    Toggle { received_at: Instant, force_llm: bool },
+    Start {
+        started_at: Instant,
+        force_llm: bool,
+    },
+    Toggle {
+        received_at: Instant,
+        force_llm: bool,
+    },
 }
 
 struct HotkeyRuntimeState {
@@ -123,7 +129,13 @@ pub fn shortcut_to_handy_keys(raw: &str) -> String {
         .join("+")
 }
 
-fn emit_action(app: &AppHandle, action: &str, mode: &str, source: &str, force_llm_post_process: bool) {
+fn emit_action(
+    app: &AppHandle,
+    action: &str,
+    mode: &str,
+    source: &str,
+    force_llm_post_process: bool,
+) {
     let _ = app.emit(
         "dictation-hotkey-action",
         DictationHotkeyActionEvent {
@@ -212,7 +224,11 @@ impl DictationHotkeyManager {
     pub fn set_processing_busy(&self, busy: bool) {
         let was_busy = self.processing_busy.swap(busy, Ordering::AcqRel);
         if !busy && was_busy && self.available.load(Ordering::Acquire) {
-            let _ = self.tx.lock().unwrap().send(CoordinatorCmd::ProcessingFinished);
+            let _ = self
+                .tx
+                .lock()
+                .unwrap()
+                .send(CoordinatorCmd::ProcessingFinished);
         }
     }
 
@@ -258,10 +274,14 @@ impl DictationHotkeyManager {
             self.registered.store(false, Ordering::Release);
         }
 
-        let _ = self.tx.lock().unwrap().send(CoordinatorCmd::RegisterHotkeys {
-            primary,
-            post_process,
-        });
+        let _ = self
+            .tx
+            .lock()
+            .unwrap()
+            .send(CoordinatorCmd::RegisterHotkeys {
+                primary,
+                post_process,
+            });
         DictationHotkeySyncResult {
             primary_ok,
             post_process_ok,
@@ -289,9 +309,10 @@ impl DictationHotkeyManager {
         if is_busy && !is_recording_now(app) {
             if pressed {
                 if let Some(prev) = state.last_press_time
-                    && now.duration_since(prev) < DEBOUNCE {
-                        return;
-                    }
+                    && now.duration_since(prev) < DEBOUNCE
+                {
+                    return;
+                }
                 state.last_press_time = Some(now);
                 match mode {
                     "toggle" | "vad" => {
@@ -322,9 +343,10 @@ impl DictationHotkeyManager {
             "vad" => {
                 if pressed {
                     if let Some(prev) = state.last_press_time
-                        && now.duration_since(prev) < DEBOUNCE {
-                            return;
-                        }
+                        && now.duration_since(prev) < DEBOUNCE
+                    {
+                        return;
+                    }
                     state.last_press_time = Some(now);
                     state.active_force_llm = force_llm;
                     emit_action(app, "toggle_vad", "vad", "handy_keys", force_llm);
@@ -333,9 +355,10 @@ impl DictationHotkeyManager {
             "toggle" => {
                 if pressed {
                     if let Some(prev) = state.last_press_time
-                        && now.duration_since(prev) < DEBOUNCE {
-                            return;
-                        }
+                        && now.duration_since(prev) < DEBOUNCE
+                    {
+                        return;
+                    }
                     state.last_press_time = Some(now);
                     let emit_force_llm = if is_recording_now(app) {
                         state.active_force_llm
@@ -353,9 +376,10 @@ impl DictationHotkeyManager {
                         return;
                     }
                     if let Some(prev) = state.last_press_time
-                        && now.duration_since(prev) < DEBOUNCE {
-                            return;
-                        }
+                        && now.duration_since(prev) < DEBOUNCE
+                    {
+                        return;
+                    }
                     state.last_press_time = Some(now);
 
                     if state.locked_session || is_recording_now(app) {
@@ -383,9 +407,10 @@ impl DictationHotkeyManager {
                         return;
                     }
                     if let Some(prev) = state.last_press_time
-                        && now.duration_since(prev) < DEBOUNCE {
-                            return;
-                        }
+                        && now.duration_since(prev) < DEBOUNCE
+                    {
+                        return;
+                    }
                     state.last_press_time = Some(now);
                     state.press_started_at = Some(now);
                     state.active_force_llm = force_llm;
@@ -400,7 +425,11 @@ impl DictationHotkeyManager {
         }
     }
 
-    fn flush_pending_press(app: &AppHandle, state: &mut HotkeyRuntimeState, processing_busy: &AtomicBool) {
+    fn flush_pending_press(
+        app: &AppHandle,
+        state: &mut HotkeyRuntimeState,
+        processing_busy: &AtomicBool,
+    ) {
         if processing_busy.load(Ordering::Acquire) {
             return;
         }
@@ -410,7 +439,10 @@ impl DictationHotkeyManager {
         let now = Instant::now();
         let max_age = Duration::from_secs(15);
         match pending {
-            PendingPress::Toggle { received_at, force_llm } => {
+            PendingPress::Toggle {
+                received_at,
+                force_llm,
+            } => {
                 if now.duration_since(received_at) <= max_age {
                     state.active_force_llm = force_llm;
                     let action = if state.trigger_mode == "vad" {
@@ -418,15 +450,30 @@ impl DictationHotkeyManager {
                     } else {
                         "toggle"
                     };
-                    emit_action(app, action, &state.trigger_mode, "handy_keys_pending", force_llm);
+                    emit_action(
+                        app,
+                        action,
+                        &state.trigger_mode,
+                        "handy_keys_pending",
+                        force_llm,
+                    );
                 }
             }
-            PendingPress::Start { started_at, force_llm } => {
+            PendingPress::Start {
+                started_at,
+                force_llm,
+            } => {
                 if now.duration_since(started_at) <= max_age && !is_recording_now(app) {
                     state.press_started_at = Some(started_at);
                     state.locked_session = false;
                     state.active_force_llm = force_llm;
-                    emit_action(app, "start", &state.trigger_mode, "handy_keys_pending", force_llm);
+                    emit_action(
+                        app,
+                        "start",
+                        &state.trigger_mode,
+                        "handy_keys_pending",
+                        force_llm,
+                    );
                 }
             }
         }
@@ -532,20 +579,30 @@ impl DictationHotkeyManager {
                     }
                     registered_flag.store(false, Ordering::Release);
 
-                    let register_one = |hk_str: &str, label: &str| -> Option<handy_keys::HotkeyId> {
+                    let register_one = |hk_str: &str,
+                                        label: &str|
+                     -> Option<handy_keys::HotkeyId> {
                         match hk_str.parse::<Hotkey>() {
                             Ok(hk) => match manager.register(hk) {
                                 Ok(id) => {
-                                    log::debug!("[DictationHotkey] Registered handy-keys {label}: {hk_str}");
+                                    log::debug!(
+                                        "[DictationHotkey] Registered handy-keys {label}: {hk_str}"
+                                    );
                                     Some(id)
                                 }
                                 Err(e) => {
-                                    log::warn!("[DictationHotkey] Register {label} '{}' failed: {e}", hk_str);
+                                    log::warn!(
+                                        "[DictationHotkey] Register {label} '{}' failed: {e}",
+                                        hk_str
+                                    );
                                     None
                                 }
                             },
                             Err(e) => {
-                                log::warn!("[DictationHotkey] Parse {label} '{}' failed: {e}", hk_str);
+                                log::warn!(
+                                    "[DictationHotkey] Parse {label} '{}' failed: {e}",
+                                    hk_str
+                                );
                                 None
                             }
                         }
@@ -602,7 +659,9 @@ pub struct KeyboardDiagnosticReport {
 
 /// Counts low-level keyboard events during `duration_secs` (clamped 3..=15) without
 /// ever recording, logging, or returning which keys were pressed.
-pub fn run_keyboard_diagnostic_blocking(duration_secs: u32) -> Result<KeyboardDiagnosticReport, String> {
+pub fn run_keyboard_diagnostic_blocking(
+    duration_secs: u32,
+) -> Result<KeyboardDiagnosticReport, String> {
     let listener = handy_keys::KeyboardListener::new()
         .map_err(|e| format!("KeyboardListener unavailable: {e}"))?;
     let duration = Duration::from_secs(duration_secs.clamp(3, 15) as u64);
@@ -691,10 +750,16 @@ mod tests {
     #[test]
     fn converts_visiglot_shortcuts_for_handy_keys() {
         assert_eq!(shortcut_to_handy_keys("Control+Alt+D"), "ctrl+alt+d");
-        assert_eq!(shortcut_to_handy_keys("Super+Shift+Space"), "super+shift+space");
+        assert_eq!(
+            shortcut_to_handy_keys("Super+Shift+Space"),
+            "super+shift+space"
+        );
         assert_eq!(shortcut_to_handy_keys("Alt+Q"), "alt+q");
         assert_eq!(handy_keys_to_canonical("ctrl+alt+d"), "Control+Alt+D");
-        assert_eq!(handy_keys_to_canonical("super+shift+space"), "Super+Shift+Space");
+        assert_eq!(
+            handy_keys_to_canonical("super+shift+space"),
+            "Super+Shift+Space"
+        );
         assert!("ctrl+alt+d".parse::<Hotkey>().is_ok());
         assert!("super+shift+space".parse::<Hotkey>().is_ok());
     }

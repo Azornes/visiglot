@@ -66,8 +66,7 @@ pub(crate) fn replace_file_atomically(
     if dst.exists() {
         let _ = std::fs::remove_file(dst);
     }
-    std::fs::rename(src, dst)
-        .map_err(|e| format!("Failed finalizing {}: {e}", dst.display()))
+    std::fs::rename(src, dst).map_err(|e| format!("Failed finalizing {}: {e}", dst.display()))
 }
 
 /// Async counterpart to `replace_file_atomically` for streaming downloads.
@@ -160,10 +159,8 @@ mod tests {
 
     #[test]
     fn atomic_write_bytes_creates_and_overwrites_target_file() {
-        let dir = std::env::temp_dir().join(format!(
-            "visiglot_atomic_write_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("visiglot_atomic_write_{}", uuid::Uuid::new_v4()));
         let target = dir.join("sample.json");
 
         super::atomic_write_bytes(&target, br#"{"v":1}"#).unwrap();
@@ -177,17 +174,17 @@ mod tests {
 
     #[tokio::test]
     async fn replace_file_atomically_async_overwrites_existing_file() {
-        let dir = std::env::temp_dir().join(format!(
-            "visiglot_atomic_async_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("visiglot_atomic_async_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let src = dir.join("incoming.part");
         let dst = dir.join("final.dat");
         std::fs::write(&dst, b"old").unwrap();
         std::fs::write(&src, b"new").unwrap();
 
-        super::replace_file_atomically_async(&src, &dst).await.unwrap();
+        super::replace_file_atomically_async(&src, &dst)
+            .await
+            .unwrap();
         assert!(!src.exists());
         assert_eq!(std::fs::read(&dst).unwrap(), b"new");
 
@@ -196,10 +193,7 @@ mod tests {
 
     #[test]
     fn dir_size_bytes_bounded_respects_depth_limits() {
-        let dir = std::env::temp_dir().join(format!(
-            "visiglot_dir_size_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir = std::env::temp_dir().join(format!("visiglot_dir_size_{}", uuid::Uuid::new_v4()));
         let nested = dir.join("a").join("b");
         std::fs::create_dir_all(&nested).unwrap();
         std::fs::write(dir.join("root.bin"), b"123").unwrap();
@@ -210,7 +204,10 @@ mod tests {
         assert_eq!(super::dir_size_bytes_bounded(&dir, Some(1)), 3);
         assert_eq!(super::dir_size_bytes_bounded(&dir, Some(2)), 8);
         assert_eq!(super::dir_size_bytes_bounded(&dir, None), 15);
-        assert_eq!(super::dir_size_bytes_bounded(&dir.join("root.bin"), Some(0)), 3);
+        assert_eq!(
+            super::dir_size_bytes_bounded(&dir.join("root.bin"), Some(0)),
+            3
+        );
 
         let _ = std::fs::remove_dir_all(dir);
     }

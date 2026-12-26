@@ -80,19 +80,29 @@ mod tests {
     #[test]
     fn test_compare_semver_ordering() {
         assert_eq!(compare_semver("1.0.0", "1.0.0"), std::cmp::Ordering::Equal);
-        assert_eq!(compare_semver("1.1.0", "1.0.0"), std::cmp::Ordering::Greater);
+        assert_eq!(
+            compare_semver("1.1.0", "1.0.0"),
+            std::cmp::Ordering::Greater
+        );
         assert_eq!(compare_semver("1.0.0", "1.1.0"), std::cmp::Ordering::Less);
-        assert_eq!(compare_semver("2.0.0", "1.9.9"), std::cmp::Ordering::Greater);
-        assert_eq!(compare_semver("1.0.1", "1.0.0"), std::cmp::Ordering::Greater);
+        assert_eq!(
+            compare_semver("2.0.0", "1.9.9"),
+            std::cmp::Ordering::Greater
+        );
+        assert_eq!(
+            compare_semver("1.0.1", "1.0.0"),
+            std::cmp::Ordering::Greater
+        );
     }
 
     #[tokio::test]
     async fn test_export_plugin_bundle_nonexistent() {
         let res = export_plugin_bundle("nonexistent_plugin_xyz123".to_string(), None).await;
         assert!(res.is_err());
-        assert!(res
-            .unwrap_err()
-            .contains("Nie znaleziono katalogu dynamicznej wtyczki"));
+        assert!(
+            res.unwrap_err()
+                .contains("Nie znaleziono katalogu dynamicznej wtyczki")
+        );
     }
 
     #[tokio::test]
@@ -107,7 +117,8 @@ mod tests {
         assert!(empty_id_res.is_err());
         assert!(empty_id_res.unwrap_err().contains("nie może być pusty"));
 
-        let bad_ext = install_plugin_file("plugin.txt".to_string(), Some(b"hello".to_vec()), None).await;
+        let bad_ext =
+            install_plugin_file("plugin.txt".to_string(), Some(b"hello".to_vec()), None).await;
         assert!(bad_ext.is_err());
         assert!(bad_ext.unwrap_err().contains(".dll, .js lub .json"));
 
@@ -122,7 +133,11 @@ mod tests {
         )
         .await;
         assert!(missing_json_id.is_err());
-        assert!(missing_json_id.unwrap_err().contains("brak wymaganego identyfikatora"));
+        assert!(
+            missing_json_id
+                .unwrap_err()
+                .contains("brak wymaganego identyfikatora")
+        );
 
         let bad_url = install_plugin_from_url("ftp://example.com/plugin.js".to_string()).await;
         assert!(bad_url.is_err());
@@ -134,7 +149,10 @@ mod tests {
         assert_eq!(sanitize_plugin_id("  My-Custom_OCR 1! "), "mycustom_ocr1");
         assert_eq!(sanitize_plugin_id("---"), "");
 
-        assert!(detect_ocr_script_heuristic("my_ocr.js", b"export default {}"));
+        assert!(detect_ocr_script_heuristic(
+            "my_ocr.js",
+            b"export default {}"
+        ));
         assert!(detect_ocr_script_heuristic(
             "vision.js",
             b"export default { async recognize(img) {} }"
@@ -170,7 +188,8 @@ mod tests {
         .unwrap();
         assert_eq!(read_fallback, b"from_upload");
 
-        let read_err = read_uploaded_or_local_bytes(None, None, "err: ", "Brak danych").unwrap_err();
+        let read_err =
+            read_uploaded_or_local_bytes(None, None, "err: ", "Brak danych").unwrap_err();
         assert_eq!(read_err, "Brak danych");
     }
 

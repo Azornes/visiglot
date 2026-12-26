@@ -5,7 +5,7 @@ use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Indexing, Resampler};
 
 use crate::speech::transcribe_ffi::SileroVadLease;
-use crate::speech::vad::{EarshotVad, SpeechScorer, SAMPLE_RATE};
+use crate::speech::vad::{EarshotVad, SAMPLE_RATE, SpeechScorer};
 
 const RESAMPLER_CHUNK_FRAMES: usize = 1024;
 

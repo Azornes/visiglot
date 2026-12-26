@@ -5,15 +5,15 @@ pub mod runtime;
 pub mod store;
 
 pub use loader::{
-    default_extensions_dir, load_single_extension, project_extensions_dir,
-    save_extension_manifest, LoadedDynamicExtension,
+    LoadedDynamicExtension, default_extensions_dir, load_single_extension, project_extensions_dir,
+    save_extension_manifest,
 };
 pub use manager::DynamicExtensionManager;
 pub use manifest::{DynamicExtensionInfo, DynamicExtensionManifest};
 pub use runtime::{
-    call_exported_entrypoint, evaluate_module_or_script, execute_js_plugin_call,
-    execute_quickjs_task, extract_text_or_fields, inject_plugin_config, js_error,
-    resolve_possible_promise, setup_common_js_globals, JsPluginCallSpec, DEFAULT_USER_AGENT,
+    DEFAULT_USER_AGENT, JsPluginCallSpec, call_exported_entrypoint, evaluate_module_or_script,
+    execute_js_plugin_call, execute_quickjs_task, extract_text_or_fields, inject_plugin_config,
+    js_error, resolve_possible_promise, setup_common_js_globals,
 };
 pub use store::DynamicExtensionStore;
 
@@ -35,15 +35,22 @@ mod tests {
             "supportedLanguages": ["pl", "en"]
         }"#;
 
-        let manifest: DynamicExtensionManifest = serde_json::from_str(json).expect("valid manifest");
+        let manifest: DynamicExtensionManifest =
+            serde_json::from_str(json).expect("valid manifest");
         assert_eq!(manifest.id, "test_ext");
         assert_eq!(manifest.name, "Test Extension");
         assert_eq!(manifest.version, "1.2.3");
         assert!(manifest.enabled);
         assert_eq!(manifest.priority, 50);
-        assert_eq!(manifest.supported_languages, Some(vec!["pl".to_string(), "en".to_string()]));
+        assert_eq!(
+            manifest.supported_languages,
+            Some(vec!["pl".to_string(), "en".to_string()])
+        );
 
-        let info = DynamicExtensionInfo::from_manifest(&manifest, &std::path::PathBuf::from("/path/to/ext"));
+        let info = DynamicExtensionInfo::from_manifest(
+            &manifest,
+            &std::path::PathBuf::from("/path/to/ext"),
+        );
         assert_eq!(info.id, "test_ext");
         assert_eq!(info.path, "/path/to/ext");
     }
@@ -67,7 +74,9 @@ mod tests {
             let md5: String = ctx.eval("globalThis.md5('hello')").unwrap();
             assert_eq!(md5, "5d41402abc4b2a76b9719d911017c592");
 
-            let parsed_host: String = ctx.eval("new URL('https://example.com/api/test?q=1').host").unwrap();
+            let parsed_host: String = ctx
+                .eval("new URL('https://example.com/api/test?q=1').host")
+                .unwrap();
             assert_eq!(parsed_host, "example.com");
         });
     }
@@ -134,29 +143,23 @@ mod tests {
             assert_eq!(text, "Echo: World");
 
             // 2. Test object with method returning object
-            let script_obj = "export default { translate(t) { return { translatedText: 'Result: ' + t }; } };";
+            let script_obj =
+                "export default { translate(t) { return { translatedText: 'Result: ' + t }; } };";
             let val = evaluate_module_or_script(&ctx, script_obj, "translate").unwrap();
             let called = call_exported_entrypoint(&ctx, val, &["translate"], ("Foo",)).unwrap();
-            let text = extract_text_or_fields(
-                &ctx,
-                called,
-                &["translatedText", "text"],
-                None,
-                "Error",
-            ).unwrap();
+            let text =
+                extract_text_or_fields(&ctx, called, &["translatedText", "text"], None, "Error")
+                    .unwrap();
             assert_eq!(text, "Result: Foo");
 
             // 3. Test object with method returning lines structure (JSON)
-            let script_structured = "export default { recognize(b) { return { lines: [{ text: 'Bar' }] }; } };";
+            let script_structured =
+                "export default { recognize(b) { return { lines: [{ text: 'Bar' }] }; } };";
             let val = evaluate_module_or_script(&ctx, script_structured, "recognize").unwrap();
-            let called = call_exported_entrypoint(&ctx, val, &["recognize", "ocr"], ("img_bytes",)).unwrap();
-            let json_text = extract_text_or_fields(
-                &ctx,
-                called,
-                &["text"],
-                Some("lines"),
-                "Error",
-            ).unwrap();
+            let called =
+                call_exported_entrypoint(&ctx, val, &["recognize", "ocr"], ("img_bytes",)).unwrap();
+            let json_text =
+                extract_text_or_fields(&ctx, called, &["text"], Some("lines"), "Error").unwrap();
             assert!(json_text.contains(r#"lines"#));
             assert!(json_text.contains(r#"Bar"#));
         });

@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use libloading::Library;
 use serde::{Deserialize, Serialize};
 
-use crate::speech::vad::{SpeechScorer, VadFrame, VoiceActivityDetector, SAMPLE_RATE};
+use crate::speech::vad::{SAMPLE_RATE, SpeechScorer, VadFrame, VoiceActivityDetector};
 
 pub const TRANSCRIBE_OK: u32 = 0;
 pub const TRANSCRIBE_TASK_TRANSCRIBE: u32 = 0;
@@ -336,15 +336,24 @@ struct Symbols {
     device_info_init: Option<unsafe extern "C" fn(*mut transcribe_device_info)>,
     device_get_info: Option<unsafe extern "C" fn(*mut c_void, *mut transcribe_device_info) -> u32>,
     model_load_params_init: unsafe extern "C" fn(*mut transcribe_model_load_params),
-    model_load_file: unsafe extern "C" fn(*const c_char, *const transcribe_model_load_params, *mut *mut c_void) -> u32,
+    model_load_file: unsafe extern "C" fn(
+        *const c_char,
+        *const transcribe_model_load_params,
+        *mut *mut c_void,
+    ) -> u32,
     model_free: unsafe extern "C" fn(*mut c_void),
     model_roles: unsafe extern "C" fn(*const c_void) -> u32,
     model_supports: unsafe extern "C" fn(*const c_void, u32) -> bool,
     model_backend: unsafe extern "C" fn(*const c_void) -> *const c_char,
     capabilities_init: unsafe extern "C" fn(*mut transcribe_capabilities),
-    model_get_capabilities: unsafe extern "C" fn(*const c_void, *mut transcribe_capabilities) -> u32,
+    model_get_capabilities:
+        unsafe extern "C" fn(*const c_void, *mut transcribe_capabilities) -> u32,
     session_params_init: unsafe extern "C" fn(*mut transcribe_session_params),
-    session_init: unsafe extern "C" fn(*mut c_void, *const transcribe_session_params, *mut *mut c_void) -> u32,
+    session_init: unsafe extern "C" fn(
+        *mut c_void,
+        *const transcribe_session_params,
+        *mut *mut c_void,
+    ) -> u32,
     session_free: unsafe extern "C" fn(*mut c_void),
     run_params_init: unsafe extern "C" fn(*mut transcribe_run_params),
     run: unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_run_params) -> u32,
@@ -353,8 +362,13 @@ struct Symbols {
     stream_params_init: unsafe extern "C" fn(*mut transcribe_stream_params),
     stream_update_init: unsafe extern "C" fn(*mut transcribe_stream_update),
     stream_text_init: unsafe extern "C" fn(*mut transcribe_stream_text),
-    stream_begin: unsafe extern "C" fn(*mut c_void, *const transcribe_run_params, *const transcribe_stream_params) -> u32,
-    stream_feed: unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut transcribe_stream_update) -> u32,
+    stream_begin: unsafe extern "C" fn(
+        *mut c_void,
+        *const transcribe_run_params,
+        *const transcribe_stream_params,
+    ) -> u32,
+    stream_feed:
+        unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut transcribe_stream_update) -> u32,
     stream_finalize: unsafe extern "C" fn(*mut c_void, *mut transcribe_stream_update) -> u32,
     stream_reset: unsafe extern "C" fn(*mut c_void),
     stream_get_text: unsafe extern "C" fn(*const c_void, *mut transcribe_stream_text) -> u32,
@@ -362,7 +376,11 @@ struct Symbols {
     vad_session_params_init: unsafe extern "C" fn(*mut transcribe_vad_session_params),
     vad_result_init: unsafe extern "C" fn(*mut transcribe_vad_result),
     vad_get_info: unsafe extern "C" fn(*const c_void, *mut transcribe_vad_info) -> u32,
-    vad_session_init: unsafe extern "C" fn(*mut c_void, *const transcribe_vad_session_params, *mut *mut c_void) -> u32,
+    vad_session_init: unsafe extern "C" fn(
+        *mut c_void,
+        *const transcribe_vad_session_params,
+        *mut *mut c_void,
+    ) -> u32,
     vad_session_free: unsafe extern "C" fn(*mut c_void),
     vad_stream_feed: unsafe extern "C" fn(*mut c_void, *const f32, c_int) -> u32,
     vad_stream_reset: unsafe extern "C" fn(*mut c_void),
@@ -373,33 +391,75 @@ struct Symbols {
     langid_params_init: Option<unsafe extern "C" fn(*mut transcribe_langid_params)>,
     langid_result_init: Option<unsafe extern "C" fn(*mut transcribe_langid_result)>,
     langid_candidate_init: Option<unsafe extern "C" fn(*mut transcribe_langid_candidate)>,
-    langid_get_info: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_info) -> u32>,
-    langid_session_init: Option<unsafe extern "C" fn(*mut c_void, *const transcribe_langid_session_params, *mut *mut c_void) -> u32>,
+    langid_get_info:
+        Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_info) -> u32>,
+    langid_session_init: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const transcribe_langid_session_params,
+            *mut *mut c_void,
+        ) -> u32,
+    >,
     langid_session_free: Option<unsafe extern "C" fn(*mut c_void)>,
-    langid_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_langid_params) -> u32>,
-    langid_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32>,
-    langid_get_candidate: Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32>,
+    langid_run: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const f32,
+            c_int,
+            *const transcribe_langid_params,
+        ) -> u32,
+    >,
+    langid_get_result:
+        Option<unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32>,
+    langid_get_candidate:
+        Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32>,
     diarize_info_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_info)>,
-    diarize_session_params_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_session_params)>,
+    diarize_session_params_init:
+        Option<unsafe extern "C" fn(*mut transcribe_diarize_session_params)>,
     diarize_params_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_params)>,
     diarize_result_init: Option<unsafe extern "C" fn(*mut transcribe_diarize_result)>,
     speaker_segment_init: Option<unsafe extern "C" fn(*mut transcribe_speaker_segment)>,
-    diarize_get_info: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_info) -> u32>,
-    diarize_session_init: Option<unsafe extern "C" fn(*mut c_void, *const transcribe_diarize_session_params, *mut *mut c_void) -> u32>,
+    diarize_get_info:
+        Option<unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_info) -> u32>,
+    diarize_session_init: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const transcribe_diarize_session_params,
+            *mut *mut c_void,
+        ) -> u32,
+    >,
     diarize_session_free: Option<unsafe extern "C" fn(*mut c_void)>,
-    diarize_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_diarize_params) -> u32>,
-    diarize_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_result) -> u32>,
+    diarize_run: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const f32,
+            c_int,
+            *const transcribe_diarize_params,
+        ) -> u32,
+    >,
+    diarize_get_result:
+        Option<unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_result) -> u32>,
     diarize_n_segments: Option<unsafe extern "C" fn(*const c_void) -> c_int>,
-    diarize_get_segment: Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_speaker_segment) -> u32>,
+    diarize_get_segment:
+        Option<unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_speaker_segment) -> u32>,
     turn_info_init: Option<unsafe extern "C" fn(*mut transcribe_turn_info)>,
     turn_session_params_init: Option<unsafe extern "C" fn(*mut transcribe_turn_session_params)>,
     turn_params_init: Option<unsafe extern "C" fn(*mut transcribe_turn_params)>,
     turn_result_init: Option<unsafe extern "C" fn(*mut transcribe_turn_result)>,
     turn_get_info: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_turn_info) -> u32>,
-    turn_session_init: Option<unsafe extern "C" fn(*mut c_void, *const transcribe_turn_session_params, *mut *mut c_void) -> u32>,
+    turn_session_init: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const transcribe_turn_session_params,
+            *mut *mut c_void,
+        ) -> u32,
+    >,
     turn_session_free: Option<unsafe extern "C" fn(*mut c_void)>,
-    turn_run: Option<unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_turn_params) -> u32>,
-    turn_get_result: Option<unsafe extern "C" fn(*const c_void, *mut transcribe_turn_result) -> u32>,
+    turn_run: Option<
+        unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_turn_params) -> u32,
+    >,
+    turn_get_result:
+        Option<unsafe extern "C" fn(*const c_void, *mut transcribe_turn_result) -> u32>,
 }
 
 unsafe impl Send for Symbols {}
@@ -436,7 +496,10 @@ pub fn find_runtime_dll(explicit_dir: Option<&Path>) -> Option<PathBuf> {
     candidates.push(PathBuf::from("../models/transcribe/runtime").join(dll));
     candidates.push(PathBuf::from("models/transcribe").join(dll));
     if let Some(local_data) = dirs::data_local_dir() {
-        let base = local_data.join("visiglot").join("models").join("transcribe");
+        let base = local_data
+            .join("visiglot")
+            .join("models")
+            .join("transcribe");
         candidates.push(base.join("runtime").join(dll));
         candidates.push(base.join(dll));
     }
@@ -480,10 +543,10 @@ pub fn is_windows_x64_emulated_on_arm64() -> bool {
     {
         static DETECTED: OnceLock<bool> = OnceLock::new();
         *DETECTED.get_or_init(|| unsafe {
-            use windows::core::{s, w, BOOL};
             use windows::Win32::Foundation::HANDLE;
             use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
             use windows::Win32::System::Threading::GetCurrentProcess;
+            use windows::core::{BOOL, s, w};
 
             type IsWow64Process2Fn = unsafe extern "system" fn(HANDLE, *mut u16, *mut u16) -> BOOL;
             const IMAGE_FILE_MACHINE_ARM64: u16 = 0xaa64;
@@ -511,8 +574,8 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
     let runtime_res = LOADED_RUNTIME.get_or_init(|| unsafe {
         #[cfg(windows)]
         if let Some(parent) = dll_path.parent() {
-            use windows::core::HSTRING;
             use windows::Win32::System::LibraryLoader::SetDllDirectoryW;
+            use windows::core::HSTRING;
             let h = HSTRING::from(parent.as_os_str());
             let _ = SetDllDirectoryW(&h);
         }
@@ -522,93 +585,366 @@ fn load_symbols(dll_path: &Path, cpu_only: bool) -> Result<Arc<Symbols>, String>
 
         macro_rules! sym {
             ($name:literal, $ty:ty) => {{
-                let s: libloading::Symbol<$ty> = lib
-                    .get($name)
-                    .map_err(|e| format!("Brak symbolu {}: {e}", std::str::from_utf8($name).unwrap_or("?")))?;
+                let s: libloading::Symbol<$ty> = lib.get($name).map_err(|e| {
+                    format!(
+                        "Brak symbolu {}: {e}",
+                        std::str::from_utf8($name).unwrap_or("?")
+                    )
+                })?;
                 *s
             }};
         }
 
         macro_rules! opt_sym {
-            ($name:literal, $ty:ty) => {{
-                lib.get::<$ty>($name).ok().map(|s| *s)
-            }};
+            ($name:literal, $ty:ty) => {{ lib.get::<$ty>($name).ok().map(|s| *s) }};
         }
 
         Ok(Arc::new(Symbols {
-            version: opt_sym!(b"transcribe_version\0", unsafe extern "C" fn() -> *const c_char),
-            status_string: sym!(b"transcribe_status_string\0", unsafe extern "C" fn(c_int) -> *const c_char),
-            backend_init_params_init: sym!(b"transcribe_backend_init_params_init\0", unsafe extern "C" fn(*mut transcribe_backend_init_params)),
-            init_backends_ex: sym!(b"transcribe_init_backends_ex\0", unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32),
-            device_count: opt_sym!(b"transcribe_device_count\0", unsafe extern "C" fn() -> c_int),
-            device_get: opt_sym!(b"transcribe_device_get\0", unsafe extern "C" fn(c_int) -> *mut c_void),
-            device_info_init: opt_sym!(b"transcribe_device_info_init\0", unsafe extern "C" fn(*mut transcribe_device_info)),
-            device_get_info: opt_sym!(b"transcribe_device_get_info\0", unsafe extern "C" fn(*mut c_void, *mut transcribe_device_info) -> u32),
-            model_load_params_init: sym!(b"transcribe_model_load_params_init\0", unsafe extern "C" fn(*mut transcribe_model_load_params)),
-            model_load_file: sym!(b"transcribe_model_load_file\0", unsafe extern "C" fn(*const c_char, *const transcribe_model_load_params, *mut *mut c_void) -> u32),
-            model_free: sym!(b"transcribe_model_free\0", unsafe extern "C" fn(*mut c_void)),
-            model_roles: sym!(b"transcribe_model_roles\0", unsafe extern "C" fn(*const c_void) -> u32),
-            model_supports: sym!(b"transcribe_model_supports\0", unsafe extern "C" fn(*const c_void, u32) -> bool),
-            model_backend: sym!(b"transcribe_model_backend\0", unsafe extern "C" fn(*const c_void) -> *const c_char),
-            capabilities_init: sym!(b"transcribe_capabilities_init\0", unsafe extern "C" fn(*mut transcribe_capabilities)),
-            model_get_capabilities: sym!(b"transcribe_model_get_capabilities\0", unsafe extern "C" fn(*const c_void, *mut transcribe_capabilities) -> u32),
-            session_params_init: sym!(b"transcribe_session_params_init\0", unsafe extern "C" fn(*mut transcribe_session_params)),
-            session_init: sym!(b"transcribe_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_session_params, *mut *mut c_void) -> u32),
-            session_free: sym!(b"transcribe_session_free\0", unsafe extern "C" fn(*mut c_void)),
-            run_params_init: sym!(b"transcribe_run_params_init\0", unsafe extern "C" fn(*mut transcribe_run_params)),
-            run: sym!(b"transcribe_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_run_params) -> u32),
-            full_text: sym!(b"transcribe_full_text\0", unsafe extern "C" fn(*const c_void) -> *const c_char),
-            detected_language: sym!(b"transcribe_detected_language\0", unsafe extern "C" fn(*const c_void) -> *const c_char),
-            stream_params_init: sym!(b"transcribe_stream_params_init\0", unsafe extern "C" fn(*mut transcribe_stream_params)),
-            stream_update_init: sym!(b"transcribe_stream_update_init\0", unsafe extern "C" fn(*mut transcribe_stream_update)),
-            stream_text_init: sym!(b"transcribe_stream_text_init\0", unsafe extern "C" fn(*mut transcribe_stream_text)),
-            stream_begin: sym!(b"transcribe_stream_begin\0", unsafe extern "C" fn(*mut c_void, *const transcribe_run_params, *const transcribe_stream_params) -> u32),
-            stream_feed: sym!(b"transcribe_stream_feed\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut transcribe_stream_update) -> u32),
-            stream_finalize: sym!(b"transcribe_stream_finalize\0", unsafe extern "C" fn(*mut c_void, *mut transcribe_stream_update) -> u32),
-            stream_reset: sym!(b"transcribe_stream_reset\0", unsafe extern "C" fn(*mut c_void)),
-            stream_get_text: sym!(b"transcribe_stream_get_text\0", unsafe extern "C" fn(*const c_void, *mut transcribe_stream_text) -> u32),
-            vad_info_init: sym!(b"transcribe_vad_info_init\0", unsafe extern "C" fn(*mut transcribe_vad_info)),
-            vad_session_params_init: sym!(b"transcribe_vad_session_params_init\0", unsafe extern "C" fn(*mut transcribe_vad_session_params)),
-            vad_result_init: sym!(b"transcribe_vad_result_init\0", unsafe extern "C" fn(*mut transcribe_vad_result)),
-            vad_get_info: sym!(b"transcribe_vad_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_vad_info) -> u32),
-            vad_session_init: sym!(b"transcribe_vad_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_vad_session_params, *mut *mut c_void) -> u32),
-            vad_session_free: sym!(b"transcribe_vad_session_free\0", unsafe extern "C" fn(*mut c_void)),
-            vad_stream_feed: sym!(b"transcribe_vad_stream_feed\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int) -> u32),
-            vad_stream_reset: sym!(b"transcribe_vad_stream_reset\0", unsafe extern "C" fn(*mut c_void)),
-            vad_get_result: sym!(b"transcribe_vad_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_vad_result) -> u32),
-            vad_probs: sym!(b"transcribe_vad_probs\0", unsafe extern "C" fn(*const c_void) -> *const f32),
-            langid_info_init: opt_sym!(b"transcribe_langid_info_init\0", unsafe extern "C" fn(*mut transcribe_langid_info)),
-            langid_session_params_init: opt_sym!(b"transcribe_langid_session_params_init\0", unsafe extern "C" fn(*mut transcribe_langid_session_params)),
-            langid_params_init: opt_sym!(b"transcribe_langid_params_init\0", unsafe extern "C" fn(*mut transcribe_langid_params)),
-            langid_result_init: opt_sym!(b"transcribe_langid_result_init\0", unsafe extern "C" fn(*mut transcribe_langid_result)),
-            langid_candidate_init: opt_sym!(b"transcribe_langid_candidate_init\0", unsafe extern "C" fn(*mut transcribe_langid_candidate)),
-            langid_get_info: opt_sym!(b"transcribe_langid_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_langid_info) -> u32),
-            langid_session_init: opt_sym!(b"transcribe_langid_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_langid_session_params, *mut *mut c_void) -> u32),
-            langid_session_free: opt_sym!(b"transcribe_langid_session_free\0", unsafe extern "C" fn(*mut c_void)),
-            langid_run: opt_sym!(b"transcribe_langid_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_langid_params) -> u32),
-            langid_get_result: opt_sym!(b"transcribe_langid_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32),
-            langid_get_candidate: opt_sym!(b"transcribe_langid_get_candidate\0", unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32),
-            diarize_info_init: opt_sym!(b"transcribe_diarize_info_init\0", unsafe extern "C" fn(*mut transcribe_diarize_info)),
-            diarize_session_params_init: opt_sym!(b"transcribe_diarize_session_params_init\0", unsafe extern "C" fn(*mut transcribe_diarize_session_params)),
-            diarize_params_init: opt_sym!(b"transcribe_diarize_params_init\0", unsafe extern "C" fn(*mut transcribe_diarize_params)),
-            diarize_result_init: opt_sym!(b"transcribe_diarize_result_init\0", unsafe extern "C" fn(*mut transcribe_diarize_result)),
-            speaker_segment_init: opt_sym!(b"transcribe_speaker_segment_init\0", unsafe extern "C" fn(*mut transcribe_speaker_segment)),
-            diarize_get_info: opt_sym!(b"transcribe_diarize_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_info) -> u32),
-            diarize_session_init: opt_sym!(b"transcribe_diarize_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_diarize_session_params, *mut *mut c_void) -> u32),
-            diarize_session_free: opt_sym!(b"transcribe_diarize_session_free\0", unsafe extern "C" fn(*mut c_void)),
-            diarize_run: opt_sym!(b"transcribe_diarize_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_diarize_params) -> u32),
-            diarize_get_result: opt_sym!(b"transcribe_diarize_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_result) -> u32),
-            diarize_n_segments: opt_sym!(b"transcribe_diarize_n_segments\0", unsafe extern "C" fn(*const c_void) -> c_int),
-            diarize_get_segment: opt_sym!(b"transcribe_diarize_get_segment\0", unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_speaker_segment) -> u32),
-            turn_info_init: opt_sym!(b"transcribe_turn_info_init\0", unsafe extern "C" fn(*mut transcribe_turn_info)),
-            turn_session_params_init: opt_sym!(b"transcribe_turn_session_params_init\0", unsafe extern "C" fn(*mut transcribe_turn_session_params)),
-            turn_params_init: opt_sym!(b"transcribe_turn_params_init\0", unsafe extern "C" fn(*mut transcribe_turn_params)),
-            turn_result_init: opt_sym!(b"transcribe_turn_result_init\0", unsafe extern "C" fn(*mut transcribe_turn_result)),
-            turn_get_info: opt_sym!(b"transcribe_turn_get_info\0", unsafe extern "C" fn(*const c_void, *mut transcribe_turn_info) -> u32),
-            turn_session_init: opt_sym!(b"transcribe_turn_session_init\0", unsafe extern "C" fn(*mut c_void, *const transcribe_turn_session_params, *mut *mut c_void) -> u32),
-            turn_session_free: opt_sym!(b"transcribe_turn_session_free\0", unsafe extern "C" fn(*mut c_void)),
-            turn_run: opt_sym!(b"transcribe_turn_run\0", unsafe extern "C" fn(*mut c_void, *const f32, c_int, *const transcribe_turn_params) -> u32),
-            turn_get_result: opt_sym!(b"transcribe_turn_get_result\0", unsafe extern "C" fn(*const c_void, *mut transcribe_turn_result) -> u32),
+            version: opt_sym!(
+                b"transcribe_version\0",
+                unsafe extern "C" fn() -> *const c_char
+            ),
+            status_string: sym!(
+                b"transcribe_status_string\0",
+                unsafe extern "C" fn(c_int) -> *const c_char
+            ),
+            backend_init_params_init: sym!(
+                b"transcribe_backend_init_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_backend_init_params)
+            ),
+            init_backends_ex: sym!(
+                b"transcribe_init_backends_ex\0",
+                unsafe extern "C" fn(*const transcribe_backend_init_params) -> u32
+            ),
+            device_count: opt_sym!(
+                b"transcribe_device_count\0",
+                unsafe extern "C" fn() -> c_int
+            ),
+            device_get: opt_sym!(
+                b"transcribe_device_get\0",
+                unsafe extern "C" fn(c_int) -> *mut c_void
+            ),
+            device_info_init: opt_sym!(
+                b"transcribe_device_info_init\0",
+                unsafe extern "C" fn(*mut transcribe_device_info)
+            ),
+            device_get_info: opt_sym!(
+                b"transcribe_device_get_info\0",
+                unsafe extern "C" fn(*mut c_void, *mut transcribe_device_info) -> u32
+            ),
+            model_load_params_init: sym!(
+                b"transcribe_model_load_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_model_load_params)
+            ),
+            model_load_file: sym!(
+                b"transcribe_model_load_file\0",
+                unsafe extern "C" fn(
+                    *const c_char,
+                    *const transcribe_model_load_params,
+                    *mut *mut c_void,
+                ) -> u32
+            ),
+            model_free: sym!(
+                b"transcribe_model_free\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            model_roles: sym!(
+                b"transcribe_model_roles\0",
+                unsafe extern "C" fn(*const c_void) -> u32
+            ),
+            model_supports: sym!(
+                b"transcribe_model_supports\0",
+                unsafe extern "C" fn(*const c_void, u32) -> bool
+            ),
+            model_backend: sym!(
+                b"transcribe_model_backend\0",
+                unsafe extern "C" fn(*const c_void) -> *const c_char
+            ),
+            capabilities_init: sym!(
+                b"transcribe_capabilities_init\0",
+                unsafe extern "C" fn(*mut transcribe_capabilities)
+            ),
+            model_get_capabilities: sym!(
+                b"transcribe_model_get_capabilities\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_capabilities) -> u32
+            ),
+            session_params_init: sym!(
+                b"transcribe_session_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_session_params)
+            ),
+            session_init: sym!(
+                b"transcribe_session_init\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const transcribe_session_params,
+                    *mut *mut c_void,
+                ) -> u32
+            ),
+            session_free: sym!(
+                b"transcribe_session_free\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            run_params_init: sym!(
+                b"transcribe_run_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_run_params)
+            ),
+            run: sym!(
+                b"transcribe_run\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const f32,
+                    c_int,
+                    *const transcribe_run_params,
+                ) -> u32
+            ),
+            full_text: sym!(
+                b"transcribe_full_text\0",
+                unsafe extern "C" fn(*const c_void) -> *const c_char
+            ),
+            detected_language: sym!(
+                b"transcribe_detected_language\0",
+                unsafe extern "C" fn(*const c_void) -> *const c_char
+            ),
+            stream_params_init: sym!(
+                b"transcribe_stream_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_stream_params)
+            ),
+            stream_update_init: sym!(
+                b"transcribe_stream_update_init\0",
+                unsafe extern "C" fn(*mut transcribe_stream_update)
+            ),
+            stream_text_init: sym!(
+                b"transcribe_stream_text_init\0",
+                unsafe extern "C" fn(*mut transcribe_stream_text)
+            ),
+            stream_begin: sym!(
+                b"transcribe_stream_begin\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const transcribe_run_params,
+                    *const transcribe_stream_params,
+                ) -> u32
+            ),
+            stream_feed: sym!(
+                b"transcribe_stream_feed\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const f32,
+                    c_int,
+                    *mut transcribe_stream_update,
+                ) -> u32
+            ),
+            stream_finalize: sym!(
+                b"transcribe_stream_finalize\0",
+                unsafe extern "C" fn(*mut c_void, *mut transcribe_stream_update) -> u32
+            ),
+            stream_reset: sym!(
+                b"transcribe_stream_reset\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            stream_get_text: sym!(
+                b"transcribe_stream_get_text\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_stream_text) -> u32
+            ),
+            vad_info_init: sym!(
+                b"transcribe_vad_info_init\0",
+                unsafe extern "C" fn(*mut transcribe_vad_info)
+            ),
+            vad_session_params_init: sym!(
+                b"transcribe_vad_session_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_vad_session_params)
+            ),
+            vad_result_init: sym!(
+                b"transcribe_vad_result_init\0",
+                unsafe extern "C" fn(*mut transcribe_vad_result)
+            ),
+            vad_get_info: sym!(
+                b"transcribe_vad_get_info\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_vad_info) -> u32
+            ),
+            vad_session_init: sym!(
+                b"transcribe_vad_session_init\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const transcribe_vad_session_params,
+                    *mut *mut c_void,
+                ) -> u32
+            ),
+            vad_session_free: sym!(
+                b"transcribe_vad_session_free\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            vad_stream_feed: sym!(
+                b"transcribe_vad_stream_feed\0",
+                unsafe extern "C" fn(*mut c_void, *const f32, c_int) -> u32
+            ),
+            vad_stream_reset: sym!(
+                b"transcribe_vad_stream_reset\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            vad_get_result: sym!(
+                b"transcribe_vad_get_result\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_vad_result) -> u32
+            ),
+            vad_probs: sym!(
+                b"transcribe_vad_probs\0",
+                unsafe extern "C" fn(*const c_void) -> *const f32
+            ),
+            langid_info_init: opt_sym!(
+                b"transcribe_langid_info_init\0",
+                unsafe extern "C" fn(*mut transcribe_langid_info)
+            ),
+            langid_session_params_init: opt_sym!(
+                b"transcribe_langid_session_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_langid_session_params)
+            ),
+            langid_params_init: opt_sym!(
+                b"transcribe_langid_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_langid_params)
+            ),
+            langid_result_init: opt_sym!(
+                b"transcribe_langid_result_init\0",
+                unsafe extern "C" fn(*mut transcribe_langid_result)
+            ),
+            langid_candidate_init: opt_sym!(
+                b"transcribe_langid_candidate_init\0",
+                unsafe extern "C" fn(*mut transcribe_langid_candidate)
+            ),
+            langid_get_info: opt_sym!(
+                b"transcribe_langid_get_info\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_langid_info) -> u32
+            ),
+            langid_session_init: opt_sym!(
+                b"transcribe_langid_session_init\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const transcribe_langid_session_params,
+                    *mut *mut c_void,
+                ) -> u32
+            ),
+            langid_session_free: opt_sym!(
+                b"transcribe_langid_session_free\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            langid_run: opt_sym!(
+                b"transcribe_langid_run\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const f32,
+                    c_int,
+                    *const transcribe_langid_params,
+                ) -> u32
+            ),
+            langid_get_result: opt_sym!(
+                b"transcribe_langid_get_result\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_langid_result) -> u32
+            ),
+            langid_get_candidate: opt_sym!(
+                b"transcribe_langid_get_candidate\0",
+                unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_langid_candidate) -> u32
+            ),
+            diarize_info_init: opt_sym!(
+                b"transcribe_diarize_info_init\0",
+                unsafe extern "C" fn(*mut transcribe_diarize_info)
+            ),
+            diarize_session_params_init: opt_sym!(
+                b"transcribe_diarize_session_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_diarize_session_params)
+            ),
+            diarize_params_init: opt_sym!(
+                b"transcribe_diarize_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_diarize_params)
+            ),
+            diarize_result_init: opt_sym!(
+                b"transcribe_diarize_result_init\0",
+                unsafe extern "C" fn(*mut transcribe_diarize_result)
+            ),
+            speaker_segment_init: opt_sym!(
+                b"transcribe_speaker_segment_init\0",
+                unsafe extern "C" fn(*mut transcribe_speaker_segment)
+            ),
+            diarize_get_info: opt_sym!(
+                b"transcribe_diarize_get_info\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_info) -> u32
+            ),
+            diarize_session_init: opt_sym!(
+                b"transcribe_diarize_session_init\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const transcribe_diarize_session_params,
+                    *mut *mut c_void,
+                ) -> u32
+            ),
+            diarize_session_free: opt_sym!(
+                b"transcribe_diarize_session_free\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            diarize_run: opt_sym!(
+                b"transcribe_diarize_run\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const f32,
+                    c_int,
+                    *const transcribe_diarize_params,
+                ) -> u32
+            ),
+            diarize_get_result: opt_sym!(
+                b"transcribe_diarize_get_result\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_diarize_result) -> u32
+            ),
+            diarize_n_segments: opt_sym!(
+                b"transcribe_diarize_n_segments\0",
+                unsafe extern "C" fn(*const c_void) -> c_int
+            ),
+            diarize_get_segment: opt_sym!(
+                b"transcribe_diarize_get_segment\0",
+                unsafe extern "C" fn(*const c_void, c_int, *mut transcribe_speaker_segment) -> u32
+            ),
+            turn_info_init: opt_sym!(
+                b"transcribe_turn_info_init\0",
+                unsafe extern "C" fn(*mut transcribe_turn_info)
+            ),
+            turn_session_params_init: opt_sym!(
+                b"transcribe_turn_session_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_turn_session_params)
+            ),
+            turn_params_init: opt_sym!(
+                b"transcribe_turn_params_init\0",
+                unsafe extern "C" fn(*mut transcribe_turn_params)
+            ),
+            turn_result_init: opt_sym!(
+                b"transcribe_turn_result_init\0",
+                unsafe extern "C" fn(*mut transcribe_turn_result)
+            ),
+            turn_get_info: opt_sym!(
+                b"transcribe_turn_get_info\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_turn_info) -> u32
+            ),
+            turn_session_init: opt_sym!(
+                b"transcribe_turn_session_init\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const transcribe_turn_session_params,
+                    *mut *mut c_void,
+                ) -> u32
+            ),
+            turn_session_free: opt_sym!(
+                b"transcribe_turn_session_free\0",
+                unsafe extern "C" fn(*mut c_void)
+            ),
+            turn_run: opt_sym!(
+                b"transcribe_turn_run\0",
+                unsafe extern "C" fn(
+                    *mut c_void,
+                    *const f32,
+                    c_int,
+                    *const transcribe_turn_params,
+                ) -> u32
+            ),
+            turn_get_result: opt_sym!(
+                b"transcribe_turn_get_result\0",
+                unsafe extern "C" fn(*const c_void, *mut transcribe_turn_result) -> u32
+            ),
             _lib: lib,
         }))
     });
@@ -656,7 +992,9 @@ unsafe fn status_to_str(syms: &Symbols, status: u32) -> String {
     if ptr.is_null() {
         format!("status({status})")
     } else {
-        unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+        unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned()
     }
 }
 
@@ -664,7 +1002,9 @@ unsafe fn cstr_to_string(ptr: *const c_char) -> String {
     if ptr.is_null() {
         String::new()
     } else {
-        unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+        unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned()
     }
 }
 
@@ -733,7 +1073,11 @@ pub fn list_transcribe_devices(
                     name: cstr_to_string(info.name),
                     description: cstr_to_string(info.description),
                     kind: cstr_to_string(info.kind),
-                    device_id: if dev_id.is_empty() { None } else { Some(dev_id) },
+                    device_id: if dev_id.is_empty() {
+                        None
+                    } else {
+                        Some(dev_id)
+                    },
                     device_uuid: dev_uuid,
                     memory_total_mb: info.memory_total / (1024 * 1024),
                     device_type: info.device_type,
@@ -884,19 +1228,27 @@ impl TranscribeHandle {
         if trimmed.is_empty() || trimmed == "auto" {
             return None;
         }
-        let short = trimmed.split(['-', '_']).next().unwrap_or(&trimmed).to_string();
+        let short = trimmed
+            .split(['-', '_'])
+            .next()
+            .unwrap_or(&trimmed)
+            .to_string();
         if self.meta.languages.is_empty() {
             return Some(short);
         }
-        if let Some(exact) = self.meta.languages.iter().find(|l| l.eq_ignore_ascii_case(&trimmed)) {
-            return Some(exact.clone());
-        }
-        if let Some(by_prefix) = self
+        if let Some(exact) = self
             .meta
             .languages
             .iter()
-            .find(|l| l.split(['-', '_']).next().is_some_and(|p| p.eq_ignore_ascii_case(&short)))
+            .find(|l| l.eq_ignore_ascii_case(&trimmed))
         {
+            return Some(exact.clone());
+        }
+        if let Some(by_prefix) = self.meta.languages.iter().find(|l| {
+            l.split(['-', '_'])
+                .next()
+                .is_some_and(|p| p.eq_ignore_ascii_case(&short))
+        }) {
             return Some(by_prefix.clone());
         }
         None
@@ -931,9 +1283,7 @@ impl TranscribeHandle {
                 TRANSCRIBE_TASK_TRANSCRIBE
             };
             params.target_language = if use_translate {
-                target_en
-                    .as_ref()
-                    .map_or(std::ptr::null(), |s| s.as_ptr())
+                target_en.as_ref().map_or(std::ptr::null(), |s| s.as_ptr())
             } else {
                 std::ptr::null()
             };
@@ -965,29 +1315,30 @@ impl TranscribeHandle {
             return Ok((String::new(), None));
         }
 
-        self.with_run_params(lang, vocabulary, prompt, translate_to_english, |params| unsafe {
-            let st = (self.syms.run)(
-                self.session,
-                pcm.as_ptr(),
-                pcm.len() as c_int,
-                params,
-            );
-            if st != TRANSCRIBE_OK {
-                return Err(format!(
-                    "transcribe_run błąd: {}",
-                    status_to_str(&self.syms, st)
-                ));
-            }
+        self.with_run_params(
+            lang,
+            vocabulary,
+            prompt,
+            translate_to_english,
+            |params| unsafe {
+                let st = (self.syms.run)(self.session, pcm.as_ptr(), pcm.len() as c_int, params);
+                if st != TRANSCRIBE_OK {
+                    return Err(format!(
+                        "transcribe_run błąd: {}",
+                        status_to_str(&self.syms, st)
+                    ));
+                }
 
-            let text = cstr_to_string((self.syms.full_text)(self.session));
-            let detected = cstr_to_string((self.syms.detected_language)(self.session));
-            let detected_opt = if detected.is_empty() || detected == "auto" {
-                None
-            } else {
-                Some(detected)
-            };
-            Ok((text, detected_opt))
-        })
+                let text = cstr_to_string((self.syms.full_text)(self.session));
+                let detected = cstr_to_string((self.syms.detected_language)(self.session));
+                let detected_opt = if detected.is_empty() || detected == "auto" {
+                    None
+                } else {
+                    Some(detected)
+                };
+                Ok((text, detected_opt))
+            },
+        )
     }
 
     pub fn stream_begin(
@@ -1024,7 +1375,12 @@ impl TranscribeHandle {
         unsafe {
             let mut update = std::mem::zeroed::<transcribe_stream_update>();
             (self.syms.stream_update_init)(&mut update);
-            let st = (self.syms.stream_feed)(self.session, pcm.as_ptr(), pcm.len() as c_int, &mut update);
+            let st = (self.syms.stream_feed)(
+                self.session,
+                pcm.as_ptr(),
+                pcm.len() as c_int,
+                &mut update,
+            );
             if st != TRANSCRIBE_OK {
                 return Err(format!(
                     "transcribe_stream_feed błąd: {}",
@@ -1138,7 +1494,10 @@ impl SileroVad {
             let mut info = std::mem::zeroed::<transcribe_vad_info>();
             (syms.vad_info_init)(&mut info);
             let st = (syms.vad_get_info)(model, &mut info);
-            if st != TRANSCRIBE_OK || info.sample_rate != SAMPLE_RATE as i32 || info.frame_samples <= 0 {
+            if st != TRANSCRIBE_OK
+                || info.sample_rate != SAMPLE_RATE as i32
+                || info.frame_samples <= 0
+            {
                 (syms.model_free)(model);
                 return Err("Nieobsługiwana konfiguracja Silero VAD".to_string());
             }
@@ -1323,7 +1682,8 @@ impl SpeechScorer for SileroVad {
             ));
         }
         unsafe {
-            let st = (self.syms.vad_stream_feed)(self.session, frames.as_ptr(), frames.len() as c_int);
+            let st =
+                (self.syms.vad_stream_feed)(self.session, frames.as_ptr(), frames.len() as c_int);
             if st != TRANSCRIBE_OK {
                 return Err(format!(
                     "transcribe_vad_stream_feed błąd: {}",
@@ -1432,7 +1792,11 @@ impl LangIdHandle {
         }
     }
 
-    pub fn identify(&self, pcm: &[f32], allowed: &[String]) -> Result<Option<(String, f32)>, String> {
+    pub fn identify(
+        &self,
+        pcm: &[f32],
+        allowed: &[String],
+    ) -> Result<Option<(String, f32)>, String> {
         let (
             Some(params_init),
             Some(result_init),
@@ -1456,7 +1820,11 @@ impl LangIdHandle {
             .iter()
             .filter_map(|s| {
                 let t = s.trim();
-                if t.is_empty() { None } else { CString::new(t).ok() }
+                if t.is_empty() {
+                    None
+                } else {
+                    CString::new(t).ok()
+                }
             })
             .collect();
         let ptr_allowed: Vec<*const c_char> = c_allowed.iter().map(|s| s.as_ptr()).collect();
@@ -1546,7 +1914,9 @@ impl DiarizeHandle {
             syms.diarize_session_params_init,
             syms.diarize_session_init,
         ) else {
-            return Err("Zainstalowana biblioteka transcribe.dll nie obsługuje roli DIARIZE".to_string());
+            return Err(
+                "Zainstalowana biblioteka transcribe.dll nie obsługuje roli DIARIZE".to_string(),
+            );
         };
         let c_model = CString::new(model_path.to_string_lossy().as_ref())
             .map_err(|e| format!("Nieprawidłowa ścieżka modelu diaryzacji: {e}"))?;
@@ -1682,7 +2052,9 @@ impl TurnHandle {
             syms.turn_session_params_init,
             syms.turn_session_init,
         ) else {
-            return Err("Zainstalowana biblioteka transcribe.dll nie obsługuje roli TURN".to_string());
+            return Err(
+                "Zainstalowana biblioteka transcribe.dll nie obsługuje roli TURN".to_string(),
+            );
         };
         let c_model = CString::new(model_path.to_string_lossy().as_ref())
             .map_err(|e| format!("Nieprawidłowa ścieżka modelu turn-detection: {e}"))?;
@@ -1736,7 +2108,11 @@ impl TurnHandle {
         }
     }
 
-    pub fn score(&self, pcm: &[f32], threshold: Option<f64>) -> Result<TurnDetectionResult, String> {
+    pub fn score(
+        &self,
+        pcm: &[f32],
+        threshold: Option<f64>,
+    ) -> Result<TurnDetectionResult, String> {
         let (Some(params_init), Some(result_init), Some(run_fn), Some(get_result)) = (
             self.syms.turn_params_init,
             self.syms.turn_result_init,
@@ -1777,7 +2153,9 @@ impl TurnHandle {
                 ));
             }
 
-            let effective_threshold = threshold.map(|t| t.clamp(0.0, 1.0)).unwrap_or(self.default_threshold);
+            let effective_threshold = threshold
+                .map(|t| t.clamp(0.0, 1.0))
+                .unwrap_or(self.default_threshold);
             Ok(TurnDetectionResult {
                 probability: res.p,
                 ended: res.ended,
@@ -1806,7 +2184,11 @@ fn prepare_run_inputs(
             .iter()
             .filter_map(|w| {
                 let t = w.trim();
-                if t.is_empty() { None } else { CString::new(t).ok() }
+                if t.is_empty() {
+                    None
+                } else {
+                    CString::new(t).ok()
+                }
             })
             .collect()
     } else {
@@ -1836,12 +2218,24 @@ mod tests {
 
     #[test]
     fn prepare_run_inputs_filters_and_gates_vocabulary_and_prompt() {
-        let vocab = vec!["  Visiglot ".to_string(), "".to_string(), "   ".to_string(), "Tauri".to_string()];
+        let vocab = vec![
+            "  Visiglot ".to_string(),
+            "".to_string(),
+            "   ".to_string(),
+            "Tauri".to_string(),
+        ];
         let enabled = prepare_run_inputs(Some("pl"), true, &vocab, true, "  hello context  ");
         assert_eq!(enabled.c_lang.as_ref().unwrap().to_str().unwrap(), "pl");
-        let vocab_strs: Vec<&str> = enabled.c_vocab.iter().map(|s| s.to_str().unwrap()).collect();
+        let vocab_strs: Vec<&str> = enabled
+            .c_vocab
+            .iter()
+            .map(|s| s.to_str().unwrap())
+            .collect();
         assert_eq!(vocab_strs, vec!["Visiglot", "Tauri"]);
-        assert_eq!(enabled.c_prompt.as_ref().unwrap().to_str().unwrap(), "hello context");
+        assert_eq!(
+            enabled.c_prompt.as_ref().unwrap().to_str().unwrap(),
+            "hello context"
+        );
 
         let gated_off = prepare_run_inputs(None, false, &vocab, false, "  hello context  ");
         assert!(gated_off.c_lang.is_none());

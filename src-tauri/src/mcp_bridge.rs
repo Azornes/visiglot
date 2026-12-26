@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, oneshot, Mutex};
+use tokio::sync::{Mutex, broadcast, oneshot};
 
 use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
@@ -197,7 +197,11 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-async fn write_json_response(stream: &mut TcpStream, status: &str, body: &serde_json::Value) -> Result<(), String> {
+async fn write_json_response(
+    stream: &mut TcpStream,
+    status: &str,
+    body: &serde_json::Value,
+) -> Result<(), String> {
     let json = serde_json::to_string(body).unwrap_or_else(|_| "{}".to_string());
     let resp = format!(
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",
@@ -209,11 +213,16 @@ async fn write_json_response(stream: &mut TcpStream, status: &str, body: &serde_
         .map_err(|e| format!("write error: {e}"))
 }
 
-async fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, String, Vec<u8>), String> {
+async fn read_http_request(
+    stream: &mut TcpStream,
+) -> Result<(String, String, String, Vec<u8>), String> {
     let mut buf = Vec::with_capacity(4096);
     let mut tmp = [0u8; 2048];
     let header_end = loop {
-        let n = stream.read(&mut tmp).await.map_err(|e| format!("read error: {e}"))?;
+        let n = stream
+            .read(&mut tmp)
+            .await
+            .map_err(|e| format!("read error: {e}"))?;
         if n == 0 {
             return Err("empty request".to_string());
         }
@@ -245,7 +254,10 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, St
 
     let mut body = buf[(header_end + 4)..].to_vec();
     while body.len() < content_len {
-        let n = stream.read(&mut tmp).await.map_err(|e| format!("body read error: {e}"))?;
+        let n = stream
+            .read(&mut tmp)
+            .await
+            .map_err(|e| format!("body read error: {e}"))?;
         if n == 0 {
             break;
         }
@@ -265,7 +277,8 @@ async fn handle_connection(
 ) -> Result<(), String> {
     let (method, path, headers, body) = read_http_request(&mut stream).await?;
     if method == "GET" && path == "/health" {
-        return write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true })).await;
+        return write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true }))
+            .await;
     }
 
     let supplied = parse_auth_bearer(&headers).unwrap_or("");
@@ -326,7 +339,10 @@ async fn handle_connection(
         ("GET", "/events") => {
             let mut rx = events_tx.subscribe();
             let hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\ndata: {\"event\":\"connected\"}\n\n";
-            stream.write_all(hdr.as_bytes()).await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(hdr.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
             while let Ok(msg) = rx.recv().await {
                 let frame = format!("data: {msg}\n\n");
                 if stream.write_all(frame.as_bytes()).await.is_err() {
@@ -353,23 +369,42 @@ async fn handle_connection(
                     .await;
                 }
             };
-            let _ = events_tx.send(serde_json::json!({ "event": "separate_start", "modelId": req.model_id }).to_string());
+            let _ = events_tx.send(
+                serde_json::json!({ "event": "separate_start", "modelId": req.model_id })
+                    .to_string(),
+            );
             let sm = settings_manager.clone();
             let ac = audiocpp_state.clone();
             let res = tokio::task::spawn_blocking(move || {
                 crate::commands::audio_commands::run_separate_media_stems_blocking(
-                    &sm, &ac, &req.audio_path, &req.model_id,
+                    &sm,
+                    &ac,
+                    &req.audio_path,
+                    &req.model_id,
                 )
             })
             .await
             .map_err(|e| e.to_string())?;
             match res {
                 Ok(stems) => {
-                    let _ = events_tx.send(serde_json::json!({ "event": "separate_done", "count": stems.len() }).to_string());
-                    write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "stems": stems })).await
+                    let _ = events_tx.send(
+                        serde_json::json!({ "event": "separate_done", "count": stems.len() })
+                            .to_string(),
+                    );
+                    write_json_response(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "stems": stems }),
+                    )
+                    .await
                 }
                 Err(err) => {
-                    write_json_response(&mut stream, "500 Internal Server Error", &serde_json::json!({ "ok": false, "error": err })).await
+                    write_json_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await
                 }
             }
         }
@@ -403,8 +438,15 @@ async fn handle_connection(
                         ready += 1;
                     }
                     let low_asr = seg.asr_verification_score.is_some_and(|s| s < min_asr);
-                    let bad_q = seg.audio_quality.as_deref().is_some_and(|q| q == "critical" || q == "warning");
-                    if seg.status == "failed" || low_asr || bad_q || !seg.audio_quality_issues.is_empty() {
+                    let bad_q = seg
+                        .audio_quality
+                        .as_deref()
+                        .is_some_and(|q| q == "critical" || q == "warning");
+                    if seg.status == "failed"
+                        || low_asr
+                        || bad_q
+                        || !seg.audio_quality_issues.is_empty()
+                    {
                         flagged.push(serde_json::json!({
                             "chapterId": ch.id,
                             "segmentId": seg.id,
@@ -437,7 +479,9 @@ async fn handle_connection(
                         .await;
                     }
                 };
-            let _ = events_tx.send(serde_json::json!({ "event": "export_start", "format": req.format }).to_string());
+            let _ = events_tx.send(
+                serde_json::json!({ "event": "export_start", "format": req.format }).to_string(),
+            );
             let cancel = crate::audiobooks::export::AudiobookExportCancel::default();
             let res = tokio::task::spawn_blocking(move || {
                 crate::audiobooks::export::export_audiobook_core(&cancel, req, |_, _, _, _, _| {})
@@ -447,10 +491,20 @@ async fn handle_connection(
             match res {
                 Ok(out) => {
                     let _ = events_tx.send(serde_json::json!({ "event": "export_done", "outputPath": out.output_path }).to_string());
-                    write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "result": out })).await
+                    write_json_response(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "result": out }),
+                    )
+                    .await
                 }
                 Err(err) => {
-                    write_json_response(&mut stream, "500 Internal Server Error", &serde_json::json!({ "ok": false, "error": err })).await
+                    write_json_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await
                 }
             }
         }
@@ -472,7 +526,10 @@ async fn handle_connection(
                     .await;
                 }
             };
-            let _ = events_tx.send(serde_json::json!({ "event": "dub_row_start", "index": req.entry.index }).to_string());
+            let _ = events_tx.send(
+                serde_json::json!({ "event": "dub_row_start", "index": req.entry.index })
+                    .to_string(),
+            );
             match crate::tts::dubbing::generate_dubbing_for_entry(
                 &app,
                 &settings_manager,
@@ -483,11 +540,24 @@ async fn handle_connection(
             .await
             {
                 Ok(updated) => {
-                    let _ = events_tx.send(serde_json::json!({ "event": "dub_row_done", "index": updated.index }).to_string());
-                    write_json_response(&mut stream, "200 OK", &serde_json::json!({ "ok": true, "entry": updated })).await
+                    let _ = events_tx.send(
+                        serde_json::json!({ "event": "dub_row_done", "index": updated.index })
+                            .to_string(),
+                    );
+                    write_json_response(
+                        &mut stream,
+                        "200 OK",
+                        &serde_json::json!({ "ok": true, "entry": updated }),
+                    )
+                    .await
                 }
                 Err(err) => {
-                    write_json_response(&mut stream, "500 Internal Server Error", &serde_json::json!({ "ok": false, "error": err })).await
+                    write_json_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &serde_json::json!({ "ok": false, "error": err }),
+                    )
+                    .await
                 }
             }
         }
@@ -547,7 +617,8 @@ mod tests {
 
     #[test]
     fn auth_bearer_and_constant_time_comparison() {
-        let headers = "GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer abc123def\r\n";
+        let headers =
+            "GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer abc123def\r\n";
         assert_eq!(parse_auth_bearer(headers), Some("abc123def"));
         assert!(constant_time_eq("abc123def", "abc123def"));
         assert!(!constant_time_eq("abc123def", "abc123deg"));

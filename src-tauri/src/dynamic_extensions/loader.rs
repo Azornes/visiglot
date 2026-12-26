@@ -45,17 +45,18 @@ fn resolve_project_extensions_path(subfolder: Option<&str>) -> Option<PathBuf> {
         return Some(parent_ext);
     }
     if let Ok(exe_path) = std::env::current_exe()
-        && let Some(parent) = exe_path.parent() {
-            let next_to_exe = join_optional_subfolder(parent.join("extensions"), subfolder);
-            if next_to_exe.is_dir() {
-                return Some(next_to_exe);
-            }
-            let resources_ext =
-                join_optional_subfolder(parent.join("resources").join("extensions"), subfolder);
-            if resources_ext.is_dir() {
-                return Some(resources_ext);
-            }
+        && let Some(parent) = exe_path.parent()
+    {
+        let next_to_exe = join_optional_subfolder(parent.join("extensions"), subfolder);
+        if next_to_exe.is_dir() {
+            return Some(next_to_exe);
         }
+        let resources_ext =
+            join_optional_subfolder(parent.join("resources").join("extensions"), subfolder);
+        if resources_ext.is_dir() {
+            return Some(resources_ext);
+        }
+    }
     None
 }
 
@@ -68,8 +69,7 @@ pub fn project_extensions_dir(subfolder: &str) -> Option<PathBuf> {
 }
 
 pub fn resolve_extensions_root_dir() -> PathBuf {
-    resolve_project_extensions_path(None)
-        .unwrap_or_else(|| resolve_default_extensions_path(None))
+    resolve_project_extensions_path(None).unwrap_or_else(|| resolve_default_extensions_path(None))
 }
 
 pub const PRIMARY_PLUGIN_SCRIPT_FILE: &str = "provider.js";
@@ -78,7 +78,10 @@ pub const FALLBACK_PLUGIN_SCRIPT_FILE: &str = "index.js";
 /// Resolves the script entrypoint path inside a dynamic extension directory.
 /// When `explicit_entrypoint` is provided and non-empty, only that relative path is checked;
 /// otherwise `provider.js` takes priority over the legacy `index.js` fallback.
-pub fn resolve_plugin_script_path(dir: &Path, explicit_entrypoint: Option<&str>) -> Option<PathBuf> {
+pub fn resolve_plugin_script_path(
+    dir: &Path,
+    explicit_entrypoint: Option<&str>,
+) -> Option<PathBuf> {
     if let Some(entrypoint) = explicit_entrypoint.map(str::trim).filter(|s| !s.is_empty()) {
         let candidate = dir.join(entrypoint);
         return candidate.exists().then_some(candidate);
@@ -124,7 +127,10 @@ pub fn load_single_extension(dir: &Path) -> Result<LoadedDynamicExtension, Strin
     })
 }
 
-pub fn save_extension_manifest(dir: &Path, manifest: &DynamicExtensionManifest) -> Result<(), String> {
+pub fn save_extension_manifest(
+    dir: &Path,
+    manifest: &DynamicExtensionManifest,
+) -> Result<(), String> {
     let manifest_path = dir.join("manifest.json");
     let json = serde_json::to_string_pretty(manifest)
         .map_err(|e| format!("Błąd serializacji manifestu: {e}"))?;

@@ -42,7 +42,12 @@ impl OcrEngine for TesseractOcrPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         let exe = self.exe_path();
         if !exe.is_file() {
             return RResult::RErr(sdk_io_err(

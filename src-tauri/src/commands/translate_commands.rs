@@ -1,9 +1,9 @@
 use crate::config::SettingsManager;
-use crate::translation::dynamic::{
-    get_dynamic_translators as list_dyn, reload_dynamic_translators as reload_dyn,
-    toggle_dynamic_translator as toggle_dyn, DynamicExtensionInfo,
-};
 use crate::translation::TranslationManager;
+use crate::translation::dynamic::{
+    DynamicExtensionInfo, get_dynamic_translators as list_dyn,
+    reload_dynamic_translators as reload_dyn, toggle_dynamic_translator as toggle_dyn,
+};
 use std::sync::Arc;
 use tauri::State;
 
@@ -21,8 +21,15 @@ pub async fn translate_text(
         settings.active_provider = prov;
     }
 
-    TranslationManager::translate_for_app(&app_settings, &settings, &text, &from_lang, &to_lang, None)
-        .await
+    TranslationManager::translate_for_app(
+        &app_settings,
+        &settings,
+        &text,
+        &from_lang,
+        &to_lang,
+        None,
+    )
+    .await
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -104,11 +111,15 @@ pub fn hide_quick_popup(app_handle: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-static LAST_GAME_HUD_PAYLOAD: std::sync::RwLock<Option<serde_json::Value>> = std::sync::RwLock::new(None);
+static LAST_GAME_HUD_PAYLOAD: std::sync::RwLock<Option<serde_json::Value>> =
+    std::sync::RwLock::new(None);
 
 #[tauri::command]
 pub fn get_game_hud_state() -> Option<serde_json::Value> {
-    LAST_GAME_HUD_PAYLOAD.read().ok().and_then(|guard| guard.clone())
+    LAST_GAME_HUD_PAYLOAD
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())
 }
 
 #[tauri::command]
@@ -243,7 +254,10 @@ pub fn resize_game_hud(
 }
 
 #[tauri::command]
-pub fn set_game_hud_click_through(app_handle: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+pub fn set_game_hud_click_through(
+    app_handle: tauri::AppHandle,
+    enabled: bool,
+) -> Result<bool, String> {
     use tauri::Manager;
     if let Some(hud) = app_handle.get_webview_window("game-hud") {
         hud.set_ignore_cursor_events(enabled)
@@ -275,4 +289,3 @@ mod tests {
         assert_eq!(parsed.duration_ms, 12);
     }
 }
-

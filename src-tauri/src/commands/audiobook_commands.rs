@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::audiobooks::{
-    export::{export_audiobook_sync, AudiobookExportCancel},
+    export::{AudiobookExportCancel, export_audiobook_sync},
     models::{
         AudiobookCacheCleanupResult, AudiobookExportRequest, AudiobookExportResult,
         AudiobookGenerateAssetRequest, AudiobookGenerateAssetResult,
@@ -132,7 +132,8 @@ pub(crate) async fn import_audiobook_source(
     };
 
     if let Some((bytes, ext)) = cover_opt
-        && let Ok(saved_path) = save_cover_bytes(settings_manager.inner(), &project.id, &bytes, &ext)
+        && let Ok(saved_path) =
+            save_cover_bytes(settings_manager.inner(), &project.id, &bytes, &ext)
     {
         project.metadata.cover_path = Some(saved_path);
     }
@@ -217,7 +218,11 @@ pub(crate) async fn generate_audiobook_audio_asset(
     let out_dir = audiobooks_audio_dir(settings_manager.inner(), &request.project_id)?;
     let out_path = out_dir.join(format!(
         "{}_{}.wav",
-        if model_id.ends_with("music") { "bgm" } else { "sfx" },
+        if model_id.ends_with("music") {
+            "bgm"
+        } else {
+            "sfx"
+        },
         uuid::Uuid::new_v4().simple()
     ));
 

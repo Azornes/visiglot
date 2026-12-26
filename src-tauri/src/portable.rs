@@ -56,7 +56,10 @@ fn resolve_portable_dir_in(exe_dir: &Path) -> Option<PathBuf> {
     unsafe {
         std::env::set_var("HF_HOME", &hf_home);
     }
-    log::info!("[Portable] Active portable data dir: {}", data_dir.display());
+    log::info!(
+        "[Portable] Active portable data dir: {}",
+        data_dir.display()
+    );
     Some(data_dir)
 }
 
@@ -102,6 +105,8 @@ mod tests {
 
         let data = resolve_portable_dir_in(dir.path()).expect("upgraded portable data dir");
         assert_eq!(data, dir.path().join("Data"));
-        assert!(is_valid_portable_marker(&dir.path().join(PORTABLE_MARKER_FILE)));
+        assert!(is_valid_portable_marker(
+            &dir.path().join(PORTABLE_MARKER_FILE)
+        ));
     }
 }

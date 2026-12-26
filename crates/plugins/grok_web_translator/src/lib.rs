@@ -44,12 +44,21 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
+    fn translate(
+        &self,
+        text: RStr<'_>,
+        from: RStr<'_>,
+        to: RStr<'_>,
+    ) -> RResult<RString, RBoxError> {
         let rt = shared_tokio_runtime();
         let btype = self.config.grok_browser_type.clone();
         let cpath = self.config.grok_chrome_path.clone();
         let pdir = self.config.grok_profile_dir.clone();
-        let port = if self.config.grok_port == 0 { 9222 } else { self.config.grok_port };
+        let port = if self.config.grok_port == 0 {
+            9222
+        } else {
+            self.config.grok_port
+        };
         let target_url = if self.config.grok_web_url.trim().is_empty() {
             "https://grok.com".to_string()
         } else {
@@ -62,9 +71,18 @@ impl TranslatorEngine for GrokWebTranslatorPlugin {
             match action {
                 "launch" => {
                     let result = rt.block_on(async {
-                        CdpBrowserManager::ensure_browser_running(&btype, &cpath, &pdir, port, &target_url).await?;
-                        let _ = CdpBrowserManager::get_or_create_grok_tab_ws(port, &target_url).await;
-                        let status = CdpBrowserManager::check_status(port, &pdir, &target_url).await;
+                        CdpBrowserManager::ensure_browser_running(
+                            &btype,
+                            &cpath,
+                            &pdir,
+                            port,
+                            &target_url,
+                        )
+                        .await?;
+                        let _ =
+                            CdpBrowserManager::get_or_create_grok_tab_ws(port, &target_url).await;
+                        let status =
+                            CdpBrowserManager::check_status(port, &pdir, &target_url).await;
                         Ok::<GrokWebStatus, String>(status)
                     });
                     return match result {

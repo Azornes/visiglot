@@ -33,7 +33,10 @@ impl SrtParser {
             let (index, time_line, text_start) = if lines[0].contains("-->") {
                 (entries.len() + 1, lines[0], 1)
             } else if lines.len() >= 2 && lines[1].contains("-->") {
-                let idx = lines[0].trim().parse::<usize>().unwrap_or(entries.len() + 1);
+                let idx = lines[0]
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap_or(entries.len() + 1);
                 (idx, lines[1], 2)
             } else {
                 continue;
@@ -52,12 +55,7 @@ impl SrtParser {
             let text = lines[text_start..].join("\n").trim().to_string();
 
             entries.push(SubtitleEntry::new(
-                index,
-                start_time,
-                end_time,
-                start_ms,
-                end_ms,
-                text,
+                index, start_time, end_time, start_ms, end_ms, text,
             ));
         }
 
@@ -125,7 +123,8 @@ mod tests {
         );
         entry.translated_text = "Linia".to_string();
         entry.is_translated = true;
-        let out_path = std::env::temp_dir().join(format!("visiglot_srt_norm_{}.srt", uuid::Uuid::new_v4()));
+        let out_path =
+            std::env::temp_dir().join(format!("visiglot_srt_norm_{}.srt", uuid::Uuid::new_v4()));
         SrtParser::write_srt(&out_path, &[entry], true).expect("Should write SRT");
         let written = fs::read_to_string(&out_path).unwrap();
         let _ = fs::remove_file(&out_path);

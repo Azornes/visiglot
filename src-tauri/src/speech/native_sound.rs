@@ -83,34 +83,119 @@ fn render_tone_sequence_wav(notes: &[ToneSpec]) -> Vec<u8> {
 fn cue_notes(kind: &str, theme: &str) -> &'static [ToneSpec] {
     match (kind, theme) {
         ("start", "soft") => &[
-            ToneSpec { freq_start: 392.0, freq_end: 392.0, duration_ms: 90, delay_ms: 0, amplitude: 0.22, triangle: false },
-            ToneSpec { freq_start: 523.25, freq_end: 523.25, duration_ms: 130, delay_ms: 70, amplitude: 0.24, triangle: false },
+            ToneSpec {
+                freq_start: 392.0,
+                freq_end: 392.0,
+                duration_ms: 90,
+                delay_ms: 0,
+                amplitude: 0.22,
+                triangle: false,
+            },
+            ToneSpec {
+                freq_start: 523.25,
+                freq_end: 523.25,
+                duration_ms: 130,
+                delay_ms: 70,
+                amplitude: 0.24,
+                triangle: false,
+            },
         ],
         ("start", "mechanical") => &[
-            ToneSpec { freq_start: 1400.0, freq_end: 700.0, duration_ms: 30, delay_ms: 0, amplitude: 0.28, triangle: true },
-            ToneSpec { freq_start: 980.0, freq_end: 1220.0, duration_ms: 45, delay_ms: 35, amplitude: 0.24, triangle: true },
+            ToneSpec {
+                freq_start: 1400.0,
+                freq_end: 700.0,
+                duration_ms: 30,
+                delay_ms: 0,
+                amplitude: 0.28,
+                triangle: true,
+            },
+            ToneSpec {
+                freq_start: 980.0,
+                freq_end: 1220.0,
+                duration_ms: 45,
+                delay_ms: 35,
+                amplitude: 0.24,
+                triangle: true,
+            },
         ],
-        ("start", _) => &[
-            ToneSpec { freq_start: 440.0, freq_end: 587.33, duration_ms: 95, delay_ms: 0, amplitude: 0.24, triangle: false },
-        ],
+        ("start", _) => &[ToneSpec {
+            freq_start: 440.0,
+            freq_end: 587.33,
+            duration_ms: 95,
+            delay_ms: 0,
+            amplitude: 0.24,
+            triangle: false,
+        }],
         ("stop", "soft") => &[
-            ToneSpec { freq_start: 440.0, freq_end: 440.0, duration_ms: 80, delay_ms: 0, amplitude: 0.20, triangle: false },
-            ToneSpec { freq_start: 329.63, freq_end: 329.63, duration_ms: 120, delay_ms: 65, amplitude: 0.18, triangle: false },
+            ToneSpec {
+                freq_start: 440.0,
+                freq_end: 440.0,
+                duration_ms: 80,
+                delay_ms: 0,
+                amplitude: 0.20,
+                triangle: false,
+            },
+            ToneSpec {
+                freq_start: 329.63,
+                freq_end: 329.63,
+                duration_ms: 120,
+                delay_ms: 65,
+                amplitude: 0.18,
+                triangle: false,
+            },
         ],
         ("stop", "mechanical") => &[
-            ToneSpec { freq_start: 950.0, freq_end: 480.0, duration_ms: 40, delay_ms: 0, amplitude: 0.24, triangle: true },
-            ToneSpec { freq_start: 620.0, freq_end: 360.0, duration_ms: 50, delay_ms: 40, amplitude: 0.20, triangle: true },
+            ToneSpec {
+                freq_start: 950.0,
+                freq_end: 480.0,
+                duration_ms: 40,
+                delay_ms: 0,
+                amplitude: 0.24,
+                triangle: true,
+            },
+            ToneSpec {
+                freq_start: 620.0,
+                freq_end: 360.0,
+                duration_ms: 50,
+                delay_ms: 40,
+                amplitude: 0.20,
+                triangle: true,
+            },
         ],
-        ("stop", _) => &[
-            ToneSpec { freq_start: 523.25, freq_end: 392.0, duration_ms: 105, delay_ms: 0, amplitude: 0.22, triangle: false },
-        ],
+        ("stop", _) => &[ToneSpec {
+            freq_start: 523.25,
+            freq_end: 392.0,
+            duration_ms: 105,
+            delay_ms: 0,
+            amplitude: 0.22,
+            triangle: false,
+        }],
         ("success", _) => &[
-            ToneSpec { freq_start: 523.25, freq_end: 523.25, duration_ms: 80, delay_ms: 0, amplitude: 0.20, triangle: false },
-            ToneSpec { freq_start: 659.25, freq_end: 659.25, duration_ms: 140, delay_ms: 70, amplitude: 0.22, triangle: false },
+            ToneSpec {
+                freq_start: 523.25,
+                freq_end: 523.25,
+                duration_ms: 80,
+                delay_ms: 0,
+                amplitude: 0.20,
+                triangle: false,
+            },
+            ToneSpec {
+                freq_start: 659.25,
+                freq_end: 659.25,
+                duration_ms: 140,
+                delay_ms: 70,
+                amplitude: 0.22,
+                triangle: false,
+            },
         ],
-        _ => &[
-            ToneSpec { freq_start: 280.0, freq_end: 190.0, duration_ms: 140, delay_ms: 0, amplitude: 0.24, triangle: true },
-        ],
+        _ => &[ToneSpec {
+            freq_start: 280.0,
+            freq_end: 190.0,
+            duration_ms: 140,
+            delay_ms: 0,
+            amplitude: 0.24,
+            triangle: true,
+        }],
     }
 }
 
@@ -261,7 +346,9 @@ fn scale_pcm16_wav_volume(base_wav: &[u8], volume_pct: u8) -> Vec<u8> {
     let mut out = base_wav.to_vec();
     for sample_bytes in out[44..].as_chunks_mut::<2>().0 {
         let sample = i16::from_le_bytes(*sample_bytes);
-        let scaled = ((sample as f32) * scale).round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        let scaled = ((sample as f32) * scale)
+            .round()
+            .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
         *sample_bytes = scaled.to_le_bytes();
     }
     out
@@ -294,7 +381,8 @@ fn static_cue_wav_with_volume(kind: &str, theme: &str, volume_pct: u8) -> &'stat
     if let Some(buf) = guard.get(&(norm_kind, norm_theme, volume_pct)) {
         return buf;
     }
-    let leaked: &'static [u8] = Box::leak(scale_pcm16_wav_volume(base, volume_pct).into_boxed_slice());
+    let leaked: &'static [u8] =
+        Box::leak(scale_pcm16_wav_volume(base, volume_pct).into_boxed_slice());
     guard.insert((norm_kind, norm_theme, volume_pct), leaked);
     leaked
 }

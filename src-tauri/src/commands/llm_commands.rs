@@ -1,6 +1,6 @@
 use crate::llm_client::{
-    get_openai_json, request_chat_completion, validate_openai_endpoint, OpenAiChatRequest,
-    OpenAiEndpointError, OpenAiHttpError,
+    OpenAiChatRequest, OpenAiEndpointError, OpenAiHttpError, get_openai_json,
+    request_chat_completion, validate_openai_endpoint,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -198,10 +198,7 @@ pub async fn evaluate_llm_judge(
 }
 
 #[tauri::command]
-pub async fn fetch_llm_models(
-    api_url: String,
-    api_key: String,
-) -> Result<ModelListResult, String> {
+pub async fn fetch_llm_models(api_url: String, api_key: String) -> Result<ModelListResult, String> {
     let data: OpenAiModelsResponse =
         match get_openai_json(&api_url, "/models", &api_key, Duration::from_secs(10)).await {
             Ok(d) => d,
@@ -320,8 +317,9 @@ pub async fn unload_local_llm(
     Ok(LocalLlmUnloadResult {
         unloaded: false,
         provider: "local".to_string(),
-        message: "No supported unload endpoint responded (Ollama /api/generate or llama-swap /unload)."
-            .to_string(),
+        message:
+            "No supported unload endpoint responded (Ollama /api/generate or llama-swap /unload)."
+                .to_string(),
     })
 }
 
@@ -340,7 +338,11 @@ pub async fn start_live_mcp_bridge(
     audiocpp_state: tauri::State<'_, crate::audiocpp::AudioCppState>,
 ) -> Result<crate::mcp_bridge::LiveMcpBridgeStatus, String> {
     bridge
-        .start(app, settings_manager.inner().clone(), audiocpp_state.inner().clone())
+        .start(
+            app,
+            settings_manager.inner().clone(),
+            audiocpp_state.inner().clone(),
+        )
         .await
 }
 

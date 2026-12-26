@@ -1,9 +1,9 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use rapidocr_core::{
+    RapidOcr,
     config::PipelineConfig,
     model::{PPOCRV6_MEDIUM, PPOCRV6_SMALL, PPOCRV6_TINY},
-    RapidOcr,
 };
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -11,7 +11,12 @@ use std::path::{Path, PathBuf};
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
 struct PpOcrConfig {
-    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "models_dir",
+        alias = "models_path",
+        alias = "model_dir"
+    )]
     pp_ocrv6_models_dir: String,
     #[serde(default = "default_tier", alias = "pp_ocrv6_tier", alias = "tier")]
     model_tier: String, // "small", "tiny", "medium"
@@ -57,7 +62,6 @@ impl PpOcrV6Plugin {
             },
         }
     }
-
 
     fn resolve_files_in_dir(
         dir: &Path,
@@ -178,7 +182,10 @@ impl PpOcrV6Plugin {
         // min_side_len = 3 pozwala wykrywać małe czcionki UI (9-14px), nie odrzucając ich
         cfg.min_side_len = 3;
 
-        let err_prefix = format!("Błąd inicjalizacji sesji ONNX Runtime PP-OCRv6 ({})", key.tier);
+        let err_prefix = format!(
+            "Błąd inicjalizacji sesji ONNX Runtime PP-OCRv6 ({})",
+            key.tier
+        );
         init_rapidocr_with_cpu_fallback(cfg, use_gpu, "PP-OCRv6", &err_prefix)
     }
 
@@ -194,7 +201,12 @@ impl OcrEngine for PpOcrV6Plugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         if rgba_ptr.is_empty() || width == 0 || height == 0 {
             let empty_res = OcrStructuredResult::default();
             let json_str = serde_json::to_string(&empty_res).unwrap_or_default();
@@ -254,7 +266,8 @@ mod tests {
 
     #[test]
     fn test_missing_models_returns_descriptive_error() {
-        let tmp_dir = std::env::temp_dir().join(format!("visiglot_ppocr_missing_{}", std::process::id()));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_ppocr_missing_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp_dir);
 
         let mut plugin = PpOcrV6Plugin::new();
@@ -273,7 +286,10 @@ mod tests {
             RResult::RErr(err) => {
                 let msg = err.to_string();
                 assert!(msg.contains("PP-OCRv6 TINY"), "unexpected error: {msg}");
-                assert!(msg.contains("PP-OCRv6_det_tiny.onnx"), "unexpected error: {msg}");
+                assert!(
+                    msg.contains("PP-OCRv6_det_tiny.onnx"),
+                    "unexpected error: {msg}"
+                );
             }
             RResult::ROk(ok) => panic!("expected RErr for missing models, got ROk({})", ok),
         }
@@ -281,7 +297,8 @@ mod tests {
 
     #[test]
     fn test_resolve_model_paths_supports_both_naming_conventions() {
-        let tmp_dir = std::env::temp_dir().join(format!("visiglot_ppocr_names_{}", std::process::id()));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_ppocr_names_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp_dir);
         std::fs::write(tmp_dir.join("PP-OCRv6_det_small.onnx"), b"det").unwrap();
         std::fs::write(tmp_dir.join("ppocrv6_small_rec.onnx"), b"rec").unwrap();
@@ -295,7 +312,9 @@ mod tests {
         .to_string();
         plugin.init(RStr::from(cfg.as_str())).unwrap();
 
-        let (_, key) = plugin.resolve_model_paths().expect("both naming conventions should resolve");
+        let (_, key) = plugin
+            .resolve_model_paths()
+            .expect("both naming conventions should resolve");
         assert!(key.det_path.ends_with("PP-OCRv6_det_small.onnx"));
         assert!(key.rec_path.ends_with("ppocrv6_small_rec.onnx"));
         assert!(key.dict_path.ends_with("ppocrv6_dict.txt"));
@@ -328,17 +347,23 @@ mod tests {
                 continue;
             }
 
-            let res = plugin.recognize(RSlice::from_slice(&raw_bytes), w, h).unwrap();
-        let parsed: OcrStructuredResult = serde_json::from_str(res.as_str()).unwrap();
-        assert!(!parsed.lines.is_empty(), "Fixture tier {} should have detected lines", tier);
-        assert!(
-            parsed.text.to_lowercase().contains("ocr")
-                || parsed.text.contains("0CR")
-                || parsed.text.to_lowercase().contains("windows"),
-            "unexpected text for tier {}: {:?}",
-            tier,
-            parsed.text
-        );
+            let res = plugin
+                .recognize(RSlice::from_slice(&raw_bytes), w, h)
+                .unwrap();
+            let parsed: OcrStructuredResult = serde_json::from_str(res.as_str()).unwrap();
+            assert!(
+                !parsed.lines.is_empty(),
+                "Fixture tier {} should have detected lines",
+                tier
+            );
+            assert!(
+                parsed.text.to_lowercase().contains("ocr")
+                    || parsed.text.contains("0CR")
+                    || parsed.text.to_lowercase().contains("windows"),
+                "unexpected text for tier {}: {:?}",
+                tier,
+                parsed.text
+            );
         }
     }
 

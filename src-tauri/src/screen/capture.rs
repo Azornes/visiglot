@@ -14,9 +14,9 @@ pub struct ScreenBounds {
 pub(super) mod win_capture {
     use super::*;
     use windows::Win32::Graphics::Gdi::{
-        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-        GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-        HBITMAP, HDC, HGDIOBJ, SRCCOPY,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, HBITMAP, HDC, HGDIOBJ, ReleaseDC,
+        SRCCOPY, SelectObject,
     };
 
     pub(in super::super) fn make_top_down_bgra_bitmap_info(width: i32, height: i32) -> BITMAPINFO {
@@ -104,7 +104,9 @@ pub(super) mod win_capture {
         }
     }
 
-    pub fn capture_screen_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
+    pub fn capture_screen_raw(
+        bounds: &ScreenBounds,
+    ) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
         let width = bounds.width;
         let height = bounds.height;
 
@@ -225,20 +227,24 @@ mod tests {
 
     #[test]
     fn capture_region_raw_rejects_non_positive_bounds() {
-        assert!(capture_region_raw(&ScreenBounds {
-            x: 0,
-            y: 0,
-            width: 0,
-            height: 10,
-        })
-        .is_err());
-        assert!(capture_region_raw(&ScreenBounds {
-            x: 0,
-            y: 0,
-            width: 10,
-            height: -5,
-        })
-        .is_err());
+        assert!(
+            capture_region_raw(&ScreenBounds {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 10,
+            })
+            .is_err()
+        );
+        assert!(
+            capture_region_raw(&ScreenBounds {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: -5,
+            })
+            .is_err()
+        );
     }
 
     #[cfg(windows)]

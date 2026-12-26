@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::json;
 
 use crate::audio::decode_wav_to_s16le_mono;
@@ -131,7 +131,12 @@ pub(crate) async fn synthesize_gemini_tts_audio(
     let payload = build_gemini_tts_payload(text, voice, language_code, temperature);
     let path = format!("v1beta/models/{clean_model}:generateContent");
     let data = GeminiApiClient::new(clean_url, clean_key)
-        .post_json(&path, &payload, Duration::from_secs(120), "Gemini TTS API error")
+        .post_json(
+            &path,
+            &payload,
+            Duration::from_secs(120),
+            "Gemini TTS API error",
+        )
         .await
         .map_err(|e| e.to_string())?;
     let audio_b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]

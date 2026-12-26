@@ -1,6 +1,8 @@
 use super::common::{normalize_subtitle_newlines, parse_subtitle_file_with};
 use super::models::SubtitleEntry;
-use crate::time_utils::{format_export_time, format_hms_ms, hms_ms_to_total_ms, parse_validated_hms_ms};
+use crate::time_utils::{
+    format_export_time, format_hms_ms, hms_ms_to_total_ms, parse_validated_hms_ms,
+};
 use regex::Regex;
 use std::fs;
 use std::path::Path;
@@ -51,14 +53,8 @@ impl VttParser {
                 continue;
             }
 
-            let mut entry = SubtitleEntry::new(
-                entries.len() + 1,
-                start,
-                end,
-                start_ms,
-                end_ms,
-                text,
-            );
+            let mut entry =
+                SubtitleEntry::new(entries.len() + 1, start, end, start_ms, end_ms, text);
             entry.speaker = speaker;
             entries.push(entry);
         }
@@ -78,7 +74,12 @@ impl VttParser {
         let mut out = String::from("WEBVTT\n\n");
         for (idx, entry) in entries.iter().enumerate() {
             let text = entry.display_text(use_translated).trim();
-            let cue_text = match entry.speaker.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let cue_text = match entry
+                .speaker
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 Some(speaker) => format!("<v {speaker}>{text}"),
                 None => text.to_string(),
             };

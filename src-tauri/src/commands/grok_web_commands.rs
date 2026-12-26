@@ -1,10 +1,10 @@
 use crate::config::{SettingsManager, TranslationSettings};
 use crate::plugins::get_native_plugin_manager;
-use crate::translation::trait_def::TranslationProvider;
 use crate::translation::NativePluginTranslator;
+use crate::translation::trait_def::TranslationProvider;
 use ocr_translator_sdk::{
-    detect_legacy_grok_profile, resolve_browser_profile_dir, resolve_grok_profile_dir,
-    GrokWebStatus,
+    GrokWebStatus, detect_legacy_grok_profile, resolve_browser_profile_dir,
+    resolve_grok_profile_dir,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,9 +36,7 @@ pub async fn auto_detect_grok_profile() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub async fn copy_grok_profile_from_source(
-    source_path: Option<String>,
-) -> Result<String, String> {
+pub async fn copy_grok_profile_from_source(source_path: Option<String>) -> Result<String, String> {
     let src = if let Some(sp) = source_path.filter(|s| !s.trim().is_empty()) {
         PathBuf::from(sp)
     } else if let Some(detected) = detect_legacy_grok_profile() {
@@ -53,8 +51,7 @@ pub async fn copy_grok_profile_from_source(
 
     let dst = resolve_browser_profile_dir("grok");
     tokio::task::spawn_blocking(move || {
-        copy_dir_recursive(&src, &dst)
-            .map_err(|e| format!("Błąd kopiowania profilu: {}", e))?;
+        copy_dir_recursive(&src, &dst).map_err(|e| format!("Błąd kopiowania profilu: {}", e))?;
         Ok::<String, String>(dst.to_string_lossy().to_string())
     })
     .await
@@ -79,7 +76,10 @@ fn build_missing_plugin_status(translation: &TranslationSettings) -> GrokWebStat
         browser_path: String::new(),
         profile_dir: fallback_dir,
         port,
-        error: Some("Wtyczka 'grok_web_translator.dll' nie jest zainstalowana w folderze plugins/".to_string()),
+        error: Some(
+            "Wtyczka 'grok_web_translator.dll' nie jest zainstalowana w folderze plugins/"
+                .to_string(),
+        ),
     }
 }
 
@@ -144,7 +144,13 @@ mod tests {
         assert!(!status.is_logged_in);
         assert_eq!(status.port, 9222);
         assert_eq!(status.profile_dir, "C:\\profiles\\custom_grok");
-        assert!(status.error.as_deref().unwrap_or_default().contains("grok_web_translator.dll"));
+        assert!(
+            status
+                .error
+                .as_deref()
+                .unwrap_or_default()
+                .contains("grok_web_translator.dll")
+        );
 
         ts.grok_port = 9333;
         let custom_port_status = build_missing_plugin_status(&ts);

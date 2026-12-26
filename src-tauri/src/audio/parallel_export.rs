@@ -228,11 +228,7 @@ fn apply_smooth_peak_limiter(samples: &mut [f32], ceiling: f32, sample_rate: u32
         .iter()
         .map(|&s| {
             let a = s.abs();
-            if a > ceiling {
-                ceiling / a
-            } else {
-                1.0
-            }
+            if a > ceiling { ceiling / a } else { 1.0 }
         })
         .collect();
 
@@ -259,16 +255,11 @@ fn apply_smooth_peak_limiter(samples: &mut [f32], ceiling: f32, sample_rate: u32
     }
 }
 
-fn normalize_clip_loudness(
-    samples: &mut [f32],
-    measured_lufs: Option<f32>,
-    target_lufs: f32,
-) {
+fn normalize_clip_loudness(samples: &mut [f32], measured_lufs: Option<f32>, target_lufs: f32) {
     // Prefer measuring the actual post-trim/post-stretch speech loudness so stale metadata
     // from untrimmed clips never over-drives gain.
-    let current_lufs = estimate_active_lufs_approx(samples).or_else(|| {
-        measured_lufs.filter(|v| v.is_finite() && *v > -60.0 && *v < 0.0)
-    });
+    let current_lufs = estimate_active_lufs_approx(samples)
+        .or_else(|| measured_lufs.filter(|v| v.is_finite() && *v > -60.0 && *v < 0.0));
     let Some(current) = current_lufs else {
         return;
     };
@@ -282,11 +273,7 @@ fn normalize_clip_loudness(
     apply_smooth_peak_limiter(samples, 0.891, EXPORT_SAMPLE_RATE);
 }
 
-fn trim_edge_silence_with_padding(
-    samples: &[f32],
-    pad_samples: usize,
-    threshold: f32,
-) -> &[f32] {
+fn trim_edge_silence_with_padding(samples: &[f32], pad_samples: usize, threshold: f32) -> &[f32] {
     let Some(first_active) = samples.iter().position(|&s| s.abs() > threshold) else {
         return &[];
     };
@@ -317,13 +304,13 @@ fn apply_edge_fades(samples: &mut [f32], fade_ms: u32) {
     }
 }
 
-fn decode_clip_to_48k_mono(path: &Path, resampler_cache: &mut ResamplerCache) -> Result<Vec<f32>, String> {
+fn decode_clip_to_48k_mono(
+    path: &Path,
+    resampler_cache: &mut ResamplerCache,
+) -> Result<Vec<f32>, String> {
     let bytes = std::fs::read(path)
         .map_err(|e| format!("Failed reading audio clip '{}': {e}", path.display()))?;
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("mp3");
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
 
     if let Ok(pcm) = crate::speech::audio_decode::decode_audio_owned_bytes_to_mono_pcm_cached(
         bytes,
@@ -396,7 +383,9 @@ fn process_single_clip(
         samples = time_stretch_wsola_mono(&samples, speed, EXPORT_SAMPLE_RATE);
     }
 
-    let slot_samples = (clip.slot_duration * EXPORT_SAMPLE_RATE as f32).round().max(1.0) as usize;
+    let slot_samples = (clip.slot_duration * EXPORT_SAMPLE_RATE as f32)
+        .round()
+        .max(1.0) as usize;
     let remaining_in_timeline = total_samples - start_sample;
     let keep_len = if options.allow_tail_overlap {
         samples.len().min(remaining_in_timeline)
@@ -657,12 +646,9 @@ impl PreparedDubMix {
 
         let mut global_gain = 1.0_f32;
         let peak_ceiling = if let Some(target_lufs) = options.target_lufs {
-            if let Some(measured_global) = measure_global_active_lufs_parallel(
-                total_samples,
-                &prepared,
-                &chunk_clips,
-                workers,
-            ) {
+            if let Some(measured_global) =
+                measure_global_active_lufs_parallel(total_samples, &prepared, &chunk_clips, workers)
+            {
                 let gain_db = (target_lufs - measured_global).clamp(-18.0, 18.0);
                 global_gain = 10.0_f32.powf(gain_db / 20.0);
             }
@@ -728,8 +714,9 @@ impl PreparedDubMix {
                 ));
             } else if active_chunks.len() > 1 {
                 let next_active = AtomicUsize::new(0);
-                let out_slots: Vec<Mutex<Option<Vec<u8>>>> =
-                    (0..(wave_end - wave_start)).map(|_| Mutex::new(None)).collect();
+                let out_slots: Vec<Mutex<Option<Vec<u8>>>> = (0..(wave_end - wave_start))
+                    .map(|_| Mutex::new(None))
+                    .collect();
                 let wave_workers = self.workers.min(active_chunks.len()).max(1);
 
                 std::thread::scope(|scope| {
@@ -776,8 +763,9 @@ impl PreparedDubMix {
                 cursor += chunk_len;
 
                 if let Some(cb) = on_progress {
-                    let pct =
-                        (start_pct as usize + ((cursor * span) / self.total_samples).min(span)) as u8;
+                    let pct = (start_pct as usize
+                        + ((cursor * span) / self.total_samples).min(span))
+                        as u8;
                     if pct > last_pct || cursor >= self.total_samples {
                         last_pct = pct;
                         cb(phase, cursor, self.total_samples, pct);
@@ -802,8 +790,12 @@ impl PreparedDubMix {
         let data_bytes = data_bytes_u64 as u32;
         let riff_size = 36 + data_bytes;
 
-        let file = std::fs::File::create(output_wav_path)
-            .map_err(|e| format!("Failed creating export WAV '{}': {e}", output_wav_path.display()))?;
+        let file = std::fs::File::create(output_wav_path).map_err(|e| {
+            format!(
+                "Failed creating export WAV '{}': {e}",
+                output_wav_path.display()
+            )
+        })?;
         let mut writer = BufWriter::with_capacity(1024 * 1024, file);
 
         let mut header = [0u8; 44];
@@ -826,9 +818,12 @@ impl PreparedDubMix {
             .map_err(|e| format!("Failed writing WAV header: {e}"))?;
         self.stream_s16le_to_io(&mut writer, "mixing", 68, 99, on_progress)
             .map_err(|e| format!("Failed writing mixed WAV PCM: {e}"))?;
-        writer
-            .flush()
-            .map_err(|e| format!("Failed finalizing mixed WAV '{}': {e}", output_wav_path.display()))
+        writer.flush().map_err(|e| {
+            format!(
+                "Failed finalizing mixed WAV '{}': {e}",
+                output_wav_path.display()
+            )
+        })
     }
 }
 
@@ -950,14 +945,20 @@ mod tests {
         let c2 = dir.path().join("quiet_24k_2.wav");
         std::fs::write(
             &c1,
-            crate::audio::encode_mono_s16le_wav_from_f32(&make_tone(tts_sr, 300.0, 1.5, 0.04), tts_sr)
-                .unwrap(),
+            crate::audio::encode_mono_s16le_wav_from_f32(
+                &make_tone(tts_sr, 300.0, 1.5, 0.04),
+                tts_sr,
+            )
+            .unwrap(),
         )
         .unwrap();
         std::fs::write(
             &c2,
-            crate::audio::encode_mono_s16le_wav_from_f32(&make_tone(tts_sr, 500.0, 1.2, 0.04), tts_sr)
-                .unwrap(),
+            crate::audio::encode_mono_s16le_wav_from_f32(
+                &make_tone(tts_sr, 500.0, 1.2, 0.04),
+                tts_sr,
+            )
+            .unwrap(),
         )
         .unwrap();
 
@@ -1009,7 +1010,10 @@ mod tests {
         let mid_peak = decoded[mid_start..mid_end]
             .iter()
             .fold(0.0_f32, |m, s| m.max(s.abs()));
-        assert!(mid_peak < 1e-4, "Expected silence in middle chunk, got {mid_peak}");
+        assert!(
+            mid_peak < 1e-4,
+            "Expected silence in middle chunk, got {mid_peak}"
+        );
 
         // External linear gain must remain well-behaved despite long silent gaps
         let gain = super::compute_external_audio_linear_gain(&out_wav, -16.0);
@@ -1071,7 +1075,10 @@ mod tests {
         let tail_peak = decoded[tail_start..tail_end]
             .iter()
             .fold(0.0_f32, |m, s| m.max(s.abs()));
-        assert!(tail_peak > 0.05, "Expected preserved tail audio, got {tail_peak}");
+        assert!(
+            tail_peak > 0.05,
+            "Expected preserved tail audio, got {tail_peak}"
+        );
     }
 
     #[test]
@@ -1094,9 +1101,12 @@ mod tests {
         // unlike tanh waveshaping which flattens peaks relative to RMS)
         let settled = &samples[((sr / 8) as usize)..((sr / 3) as usize)];
         let settled_peak = settled.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
-        let settled_rms =
-            (settled.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / settled.len() as f64)
-                .sqrt() as f32;
+        let settled_rms = (settled
+            .iter()
+            .map(|&s| (s as f64) * (s as f64))
+            .sum::<f64>()
+            / settled.len() as f64)
+            .sqrt() as f32;
         let crest = settled_peak / settled_rms.max(1e-6);
         assert!(
             (crest - std::f32::consts::SQRT_2).abs() < 0.08,

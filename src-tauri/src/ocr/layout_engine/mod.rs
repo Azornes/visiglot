@@ -74,8 +74,14 @@ pub fn finalize_layout_and_inpainting(img: &RgbaImage, blocks: &mut [DetectedLin
             BlockKind::Header => (220.0, 60.0),
             BlockKind::TableCell => (20.0, 20.0),
         };
-        let safe =
-            compute_safe_bounds(img, idx, &tight_bounds, Some(bg), max_expand_x, max_expand_y);
+        let safe = compute_safe_bounds(
+            img,
+            idx,
+            &tight_bounds,
+            Some(bg),
+            max_expand_x,
+            max_expand_y,
+        );
 
         let overflow = match kind {
             BlockKind::Paragraph => OverflowAxis::VerticalOnly,

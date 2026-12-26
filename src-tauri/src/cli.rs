@@ -22,10 +22,10 @@ use crate::portable;
 use crate::runtime_models::native_inventory::{
     list_transcribe_cpp_catalog_entries, resolve_gguf_download_spec,
 };
+use crate::speech::SpeechManager;
 use crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm;
 use crate::speech::transcribe_ffi::find_silero_vad_model;
-use crate::speech::transcribe_worker::{get_transcribe_supervisor, BatchTranscribeRequest};
-use crate::speech::SpeechManager;
+use crate::speech::transcribe_worker::{BatchTranscribeRequest, get_transcribe_supervisor};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteCliCommand {
@@ -143,7 +143,7 @@ pub fn is_headless_request(raw: &[String]) -> bool {
 
 #[cfg(windows)]
 fn attach_parent_console_if_needed() {
-    use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
     unsafe {
         let _ = AttachConsole(ATTACH_PARENT_PROCESS);
     }
@@ -226,7 +226,9 @@ fn run_list_models(settings_manager: &SettingsManager, json: bool) -> i32 {
                         return Some(p.to_string_lossy().to_string());
                     }
                     let direct = d.join(&spec.local_filename);
-                    direct.is_file().then(|| direct.to_string_lossy().to_string())
+                    direct
+                        .is_file()
+                        .then(|| direct.to_string_lossy().to_string())
                 })
             });
             CliModelInfo {
@@ -249,7 +251,11 @@ fn run_list_models(settings_manager: &SettingsManager, json: bool) -> i32 {
         }
     } else {
         for item in &items {
-            let status = if item.installed { "installed" } else { "missing" };
+            let status = if item.installed {
+                "installed"
+            } else {
+                "missing"
+            };
             println!("{:<20} {:<34} [{}]", item.backend, item.id, status);
         }
     }
@@ -287,10 +293,7 @@ fn run_list_devices(settings_manager: &SettingsManager, json: bool) -> i32 {
     }
 }
 
-fn run_transcribe_file(
-    args: &CliArgs,
-    settings_manager: &Arc<SettingsManager>,
-) -> i32 {
+fn run_transcribe_file(args: &CliArgs, settings_manager: &Arc<SettingsManager>) -> i32 {
     let Some(audio_path) = args.transcribe_file.as_ref() else {
         return 1;
     };
@@ -333,15 +336,17 @@ fn run_transcribe_file(
         return 1;
     };
 
-    let (runtime_dir, model_path) =
-        match SpeechManager::resolve_runtime_gguf_for_asr(settings_manager, asr_backend, &model_ref)
-        {
-            Ok(found) => found,
-            Err(e) => {
-                eprintln!("{e}");
-                return 1;
-            }
-        };
+    let (runtime_dir, model_path) = match SpeechManager::resolve_runtime_gguf_for_asr(
+        settings_manager,
+        asr_backend,
+        &model_ref,
+    ) {
+        Ok(found) => found,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
 
     let silero_path = if speech.vad_backend.eq_ignore_ascii_case("earshot") {
         None
@@ -492,7 +497,11 @@ mod tests {
 
     #[test]
     fn repeat_defaults_to_one_and_clamps_zero() {
-        let raw = vec!["visiglot".to_string(), "--repeat".to_string(), "0".to_string()];
+        let raw = vec![
+            "visiglot".to_string(),
+            "--repeat".to_string(),
+            "0".to_string(),
+        ];
         assert_eq!(CliArgs::parse(&raw).repeat, 1);
         assert!(!CliArgs::parse(&raw).is_headless());
     }
@@ -512,10 +521,14 @@ mod tests {
             Some(RemoteCliCommand::ToggleTranscription)
         );
 
-        let pp: Vec<String> = ["visiglot", "--toggle-transcription", "--toggle-post-process"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let pp: Vec<String> = [
+            "visiglot",
+            "--toggle-transcription",
+            "--toggle-post-process",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
         assert_eq!(
             parse_remote_control_command(&pp),
             Some(RemoteCliCommand::TogglePostProcess)

@@ -1,16 +1,21 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use rapidocr_core::{
-    config::PipelineConfig,
-    model::{model_set_by_name, ModelCache, ModelDownloadMode},
     RapidOcr,
+    config::PipelineConfig,
+    model::{ModelCache, ModelDownloadMode, model_set_by_name},
 };
 use serde::Deserialize;
 use std::path::PathBuf;
 
 #[derive(Default, Deserialize, Clone)]
 struct RapidOcrConfig {
-    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "models_dir",
+        alias = "models_path",
+        alias = "model_dir"
+    )]
     rapid_ocr_models_dir: String,
     #[serde(default)]
     model_set: String,
@@ -84,7 +89,13 @@ impl RapidOcrPlugin {
                 PipelineConfig::without_cls(),
                 ModelDownloadMode::Missing,
             )
-            .map_err(|e| format!("Błąd pobierania/weryfikacji modeli RapidOCR w {}: {}", models_dir.display(), e))?;
+            .map_err(|e| {
+                format!(
+                    "Błąd pobierania/weryfikacji modeli RapidOCR w {}: {}",
+                    models_dir.display(),
+                    e
+                )
+            })?;
 
         let use_gpu = is_directml_device(&self.config.device);
         let inf = build_rapidocr_inference_options(use_gpu);
@@ -108,7 +119,12 @@ impl OcrEngine for RapidOcrPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         if rgba_ptr.is_empty() || width == 0 || height == 0 {
             return ROk(RString::from(""));
         }
@@ -175,7 +191,10 @@ mod tests {
     fn test_rapid_ocr_build_engine() {
         let plugin = RapidOcrPlugin::new();
         let engine_res = plugin.build_engine();
-        println!("Engine build result: {:?}", engine_res.as_ref().map(|_| "OK").map_err(|e| e));
+        println!(
+            "Engine build result: {:?}",
+            engine_res.as_ref().map(|_| "OK").map_err(|e| e)
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use ocr_translator_sdk::{
+    GrokWebStatus,
     cdp::{self, BrowserLaunchOptions},
-    detect_browser_path, resolve_grok_profile_dir, GrokWebStatus,
+    detect_browser_path, resolve_grok_profile_dir,
 };
 use serde_json::Value;
 use std::path::PathBuf;
@@ -57,7 +58,10 @@ impl CdpBrowserManager {
 
         let effective_profile = resolve_grok_profile_dir(custom_profile, true);
         let profile_str = effective_profile.to_string_lossy().to_string();
-        log::info!("[CDP Grok] Uruchamianie przeglądarki z profilem: {}", profile_str);
+        log::info!(
+            "[CDP Grok] Uruchamianie przeglądarki z profilem: {}",
+            profile_str
+        );
 
         let opts = BrowserLaunchOptions {
             target_url,
@@ -108,7 +112,10 @@ impl CdpBrowserManager {
                 browser_path,
                 profile_dir,
                 port,
-                error: Some(format!("Port debugowania {} nie jest otwarty (przeglądarka nie działa)", port)),
+                error: Some(format!(
+                    "Port debugowania {} nie jest otwarty (przeglądarka nie działa)",
+                    port
+                )),
             };
         }
 
@@ -152,9 +159,19 @@ impl CdpBrowserManager {
 
         match Self::evaluate_js(&ws_url, &check_script).await {
             Ok(val) => {
-                let has_input = val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false);
-                let is_login = val.get("isLoginBtn").and_then(|v| v.as_bool()).unwrap_or(false);
-                let url = val.get("url").and_then(|v| v.as_str()).unwrap_or(target_url).to_string();
+                let has_input = val
+                    .get("hasInput")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let is_login = val
+                    .get("isLoginBtn")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let url = val
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(target_url)
+                    .to_string();
 
                 let is_logged_in = has_input && !is_login;
 
@@ -197,7 +214,8 @@ impl CdpBrowserManager {
         timeout_secs: u64,
     ) -> Result<String, String> {
         // 1. Upewnij się, że przeglądarka działa
-        Self::ensure_browser_running(browser_type, custom_path, custom_profile, port, target_url).await?;
+        Self::ensure_browser_running(browser_type, custom_path, custom_profile, port, target_url)
+            .await?;
 
         // 2. Połącz się z kartą
         let ws_url = Self::get_or_create_grok_tab_ws(port, target_url).await?;
@@ -216,7 +234,10 @@ impl CdpBrowserManager {
         let mut has_input = false;
         while init_wait_start.elapsed() < Duration::from_secs(15) {
             if let Ok(init_val) = Self::evaluate_js(&ws_url, &init_check_script).await
-                && init_val.get("hasInput").and_then(|v| v.as_bool()).unwrap_or(false)
+                && init_val
+                    .get("hasInput")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
             {
                 has_input = true;
                 break;
@@ -319,12 +340,25 @@ impl CdpBrowserManager {
         );
 
         let send_res = Self::evaluate_js(&ws_url, &send_script).await?;
-        if !send_res.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
-            let err_msg = send_res.get("error").and_then(|v| v.as_str()).unwrap_or("Błąd wysyłania");
-            return Err(format!("Nie udało się wysłać promptu do Groka: {}", err_msg));
+        if !send_res
+            .get("ok")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            let err_msg = send_res
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Błąd wysyłania");
+            return Err(format!(
+                "Nie udało się wysłać promptu do Groka: {}",
+                err_msg
+            ));
         }
 
-        log::info!("[CDP Grok] Prompt wysłany, oczekiwanie na odpowiedź (max {}s)...", timeout_secs);
+        log::info!(
+            "[CDP Grok] Prompt wysłany, oczekiwanie na odpowiedź (max {}s)...",
+            timeout_secs
+        );
 
         // 5. Oczekiwanie na rozpoczęcie i zakończenie generowania
         tokio::time::sleep(Duration::from_millis(1500)).await;
@@ -412,8 +446,7 @@ impl CdpBrowserManager {
                 }};
             }})({}, {})
             "#,
-            prior_json,
-            escaped_prompt
+            prior_json, escaped_prompt
         );
 
         let start_time = Instant::now();
@@ -429,7 +462,9 @@ impl CdpBrowserManager {
                 if !previous_text.is_empty() {
                     return Ok(Self::clean_markdown_fences(&previous_text));
                 }
-                return Err("Przekroczono limit czasu oczekiwania na odpowiedź od Groka".to_string());
+                return Err(
+                    "Przekroczono limit czasu oczekiwania na odpowiedź od Groka".to_string()
+                );
             }
 
             let res = match Self::evaluate_js(&ws_url, &extract_script).await {
@@ -440,8 +475,16 @@ impl CdpBrowserManager {
                 }
             };
 
-            let generating = res.get("generating").and_then(|v| v.as_bool()).unwrap_or(false);
-            let current_text = res.get("text").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let generating = res
+                .get("generating")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let current_text = res
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
 
             if !current_text.is_empty() {
                 if current_text != previous_text {
@@ -449,7 +492,10 @@ impl CdpBrowserManager {
                     last_change_time = Instant::now();
                 } else if !generating && last_change_time.elapsed() >= Duration::from_millis(2000) {
                     // Generowanie zakończone, tekst jest stabilny od co najmniej 2 sekund
-                    log::info!("[CDP Grok] Zakończono generowanie odpowiedzi (długość: {} znaków)", current_text.len());
+                    log::info!(
+                        "[CDP Grok] Zakończono generowanie odpowiedzi (długość: {} znaków)",
+                        current_text.len()
+                    );
                     return Ok(Self::clean_markdown_fences(&current_text));
                 }
             }
@@ -500,7 +546,10 @@ mod tests {
     #[test]
     fn test_clean_markdown_fences() {
         let input = "```markdown\n1. Linia pierwsza\n2. Linia druga\n```";
-        assert_eq!(CdpBrowserManager::clean_markdown_fences(input), "1. Linia pierwsza\n2. Linia druga");
+        assert_eq!(
+            CdpBrowserManager::clean_markdown_fences(input),
+            "1. Linia pierwsza\n2. Linia druga"
+        );
 
         let plain = "1. Zwykły tekst";
         assert_eq!(CdpBrowserManager::clean_markdown_fences(plain), plain);

@@ -60,7 +60,10 @@ pub fn find_exe_in_path(exe_name: &str) -> Option<PathBuf> {
 
 /// Resolves explicit `oneocr.dll` / `oneocr.onemodel` configuration paths, inferring the sibling file
 /// from the same directory when only one path is explicitly configured.
-pub fn resolve_one_ocr_explicit_paths(dll_cfg: &str, model_cfg: &str) -> Option<(PathBuf, PathBuf)> {
+pub fn resolve_one_ocr_explicit_paths(
+    dll_cfg: &str,
+    model_cfg: &str,
+) -> Option<(PathBuf, PathBuf)> {
     let cfg_dll = dll_cfg.trim();
     let cfg_model = model_cfg.trim();
     if cfg_dll.is_empty() && cfg_model.is_empty() {
@@ -246,10 +249,7 @@ fn find_one_ocr_windows_apps_packages() -> Vec<(String, PathBuf)> {
     if let Ok(entries) = std::fs::read_dir(base) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if ONE_OCR_PACKAGE_PREFIXES
-                .iter()
-                .any(|p| name.starts_with(p))
-                && entry.path().is_dir()
+            if ONE_OCR_PACKAGE_PREFIXES.iter().any(|p| name.starts_with(p)) && entry.path().is_dir()
             {
                 results.push((name, entry.path()));
             }
@@ -267,7 +267,8 @@ pub fn detect_one_ocr_artifact(
     custom_models_dir: &str,
     local_data_dir: Option<&Path>,
 ) -> Option<OneOcrPackageArtifact> {
-    if let Some((dll_path, model_path)) = resolve_one_ocr_explicit_paths(explicit_dll, explicit_model)
+    if let Some((dll_path, model_path)) =
+        resolve_one_ocr_explicit_paths(explicit_dll, explicit_model)
     {
         return Some(OneOcrPackageArtifact {
             package_id: "custom_paths".to_string(),
@@ -412,9 +413,20 @@ pub fn find_tesseract_in_candidates(
     ]);
 
     if let Some(local_data) = local_data_dir {
-        candidates.push(local_data.join("Programs").join("Tesseract-OCR").join("tesseract.exe"));
+        candidates.push(
+            local_data
+                .join("Programs")
+                .join("Tesseract-OCR")
+                .join("tesseract.exe"),
+        );
         candidates.push(local_data.join("Tesseract-OCR").join("tesseract.exe"));
-        candidates.push(local_data.join("visiglot").join("models").join("tesseract").join("tesseract.exe"));
+        candidates.push(
+            local_data
+                .join("visiglot")
+                .join("models")
+                .join("tesseract")
+                .join("tesseract.exe"),
+        );
     }
 
     for c in &candidates {
@@ -454,7 +466,9 @@ pub fn find_capture2text_in_dir(dir: &Path) -> Option<PathBuf> {
     if nested.is_file() {
         return Some(nested);
     }
-    if dir.is_dir() && let Ok(entries) = std::fs::read_dir(dir) {
+    if dir.is_dir()
+        && let Ok(entries) = std::fs::read_dir(dir)
+    {
         for entry in entries.flatten() {
             let sub = entry.path();
             if sub.is_dir() {
@@ -587,7 +601,12 @@ pub fn plugin_model_candidate_dirs(
     }
 
     if let Some(local_data) = local_data_dir {
-        candidates.push(local_data.join("visiglot").join("models").join(spec.model_subdir));
+        candidates.push(
+            local_data
+                .join("visiglot")
+                .join("models")
+                .join(spec.model_subdir),
+        );
     }
 
     candidates
@@ -629,7 +648,10 @@ where
     if spec.fallback_to_local_data
         && let Some(local_data) = local_data_dir
     {
-        return local_data.join("visiglot").join("models").join(spec.model_subdir);
+        return local_data
+            .join("visiglot")
+            .join("models")
+            .join(spec.model_subdir);
     }
 
     PathBuf::from("models").join(spec.model_subdir)
@@ -669,7 +691,8 @@ mod tests {
         std::fs::write(&dll, b"MZ").unwrap();
         std::fs::write(&model, b"MODEL").unwrap();
 
-        let (found_dll, found_model) = find_one_ocr_in_dir(&root).expect("should find in SnippingTool");
+        let (found_dll, found_model) =
+            find_one_ocr_in_dir(&root).expect("should find in SnippingTool");
         assert_eq!(found_dll, dll);
         assert_eq!(found_model, model);
 
@@ -718,7 +741,8 @@ mod tests {
         let found_c2t = detect_capture2text_exe(None, &[&c2t_root], None).unwrap();
         assert_eq!(found_c2t, to_clean_abs_path(&c2t_exe));
 
-        let explicit_tess = detect_tesseract_exe(Some(&tess_exe.to_string_lossy()), &[], None).unwrap();
+        let explicit_tess =
+            detect_tesseract_exe(Some(&tess_exe.to_string_lossy()), &[], None).unwrap();
         assert_eq!(explicit_tess, to_clean_abs_path(&tess_exe));
 
         let _ = std::fs::remove_dir_all(&root);
@@ -737,20 +761,38 @@ mod tests {
 
         let tiny = ppocrv6_asset_names("tiny");
         assert_eq!(tiny.tier, "tiny");
-        assert_eq!(tiny.det_candidates, ["PP-OCRv6_det_tiny.onnx", "ppocrv6_tiny_det.onnx"]);
-        assert_eq!(tiny.rec_candidates, ["PP-OCRv6_rec_tiny.onnx", "ppocrv6_tiny_rec.onnx"]);
+        assert_eq!(
+            tiny.det_candidates,
+            ["PP-OCRv6_det_tiny.onnx", "ppocrv6_tiny_det.onnx"]
+        );
+        assert_eq!(
+            tiny.rec_candidates,
+            ["PP-OCRv6_rec_tiny.onnx", "ppocrv6_tiny_rec.onnx"]
+        );
         assert_eq!(tiny.dict_file, "ppocrv6_tiny_dict.txt");
 
         let medium = ppocrv6_asset_names("base");
         assert_eq!(medium.tier, "medium");
-        assert_eq!(medium.det_candidates, ["PP-OCRv6_det_medium.onnx", "ppocrv6_medium_det.onnx"]);
-        assert_eq!(medium.rec_candidates, ["PP-OCRv6_rec_medium.onnx", "ppocrv6_medium_rec.onnx"]);
+        assert_eq!(
+            medium.det_candidates,
+            ["PP-OCRv6_det_medium.onnx", "ppocrv6_medium_det.onnx"]
+        );
+        assert_eq!(
+            medium.rec_candidates,
+            ["PP-OCRv6_rec_medium.onnx", "ppocrv6_medium_rec.onnx"]
+        );
         assert_eq!(medium.dict_file, "ppocrv6_dict.txt");
 
         let small = ppocrv6_asset_names("");
         assert_eq!(small.tier, "small");
-        assert_eq!(small.det_candidates, ["PP-OCRv6_det_small.onnx", "ppocrv6_small_det.onnx"]);
-        assert_eq!(small.rec_candidates, ["PP-OCRv6_rec_small.onnx", "ppocrv6_small_rec.onnx"]);
+        assert_eq!(
+            small.det_candidates,
+            ["PP-OCRv6_det_small.onnx", "ppocrv6_small_det.onnx"]
+        );
+        assert_eq!(
+            small.rec_candidates,
+            ["PP-OCRv6_rec_small.onnx", "ppocrv6_small_rec.onnx"]
+        );
         assert_eq!(small.dict_file, "ppocrv6_dict.txt");
     }
 

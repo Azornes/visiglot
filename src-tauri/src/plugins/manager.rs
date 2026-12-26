@@ -3,7 +3,10 @@ use crate::plugins::auto_build::{
     should_skip_auto_build,
 };
 use abi_stable::std_types::ROption;
-use ocr_translator_sdk::{OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TextHookEngineBox, TranslatorEngineBox, TtsEngineBox};
+use ocr_translator_sdk::{
+    OcrEngineBox, PluginModule_Ref, SpeechEngineBox, TextHookEngineBox, TranslatorEngineBox,
+    TtsEngineBox,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -62,12 +65,13 @@ impl NativePluginManager {
 
         // 3. Folder obok pliku wykonywalnego .exe
         if let Ok(exe_path) = std::env::current_exe()
-            && let Some(parent) = exe_path.parent() {
-                let p = parent.join("plugins");
-                if !dirs.contains(&p) {
-                    dirs.push(p);
-                }
+            && let Some(parent) = exe_path.parent()
+        {
+            let p = parent.join("plugins");
+            if !dirs.contains(&p) {
+                dirs.push(p);
             }
+        }
 
         // 4. Folder w AppData użytkownika (%LOCALAPPDATA%/visiglot/plugins)
         if let Some(local_data) = dirs::data_local_dir() {
@@ -121,12 +125,16 @@ impl NativePluginManager {
                     local_data.join("visiglot").join("plugins_cache"),
                 ));
             }
-            let legacy_src = local_data.join("ocr-subtitle-translator").join("plugins_src");
+            let legacy_src = local_data
+                .join("ocr-subtitle-translator")
+                .join("plugins_src");
             if legacy_src.exists() {
                 roots.push((
                     legacy_src,
                     local_data.join("ocr-subtitle-translator").join("plugins"),
-                    local_data.join("ocr-subtitle-translator").join("plugins_cache"),
+                    local_data
+                        .join("ocr-subtitle-translator")
+                        .join("plugins_cache"),
                 ));
             }
         }
@@ -173,15 +181,25 @@ impl NativePluginManager {
             "d3dcompiler_",
             "concrt",
         ];
-        NON_PLUGIN_PREFIXES.iter().any(|prefix| lower.starts_with(prefix))
+        NON_PLUGIN_PREFIXES
+            .iter()
+            .any(|prefix| lower.starts_with(prefix))
     }
 
     fn try_load_dll_into_map(path: &Path, loaded: &mut HashMap<String, LoadedPlugin>) -> bool {
-        let file_name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let file_name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         if Self::is_known_non_plugin_dll(&file_name) {
             return false;
         }
-        let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let id = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         if loaded.contains_key(&id) {
             return false;
         }
@@ -203,14 +221,25 @@ impl NativePluginManager {
                 {
                     log::warn!(
                         "Pominięto duplikat wtyczki natywnej '{}' [{}] z pliku {} (wtyczka jest już załadowana jako [{}] z {})",
-                        name, id, path.display(), existing_id, existing_plugin.info.path
+                        name,
+                        id,
+                        path.display(),
+                        existing_id,
+                        existing_plugin.info.path
                     );
                     return false;
                 }
 
                 log::debug!(
                     "Załadowano wtyczkę natywną [{}]: {} (OCR: {}, Tłumacz: {}, Głos/STT: {}, Hook: {}, TTS: {}) z {}",
-                    id, name, has_ocr, has_translator, has_speech, has_text_hook, has_tts, path.display()
+                    id,
+                    name,
+                    has_ocr,
+                    has_translator,
+                    has_speech,
+                    has_text_hook,
+                    has_tts,
+                    path.display()
                 );
 
                 let info = NativePluginInfo {
@@ -248,8 +277,7 @@ impl NativePluginManager {
     fn load_plugins_from_disk(&self, skip_dll_names: &HashSet<String>) -> Vec<NativePluginInfo> {
         let started = std::time::Instant::now();
         let search_dirs = Self::get_plugin_directories();
-        let existing_snapshot: HashMap<String, LoadedPlugin> =
-            self.plugins.read().unwrap().clone();
+        let existing_snapshot: HashMap<String, LoadedPlugin> = self.plugins.read().unwrap().clone();
         let previous_count = existing_snapshot.len();
         let mut loaded = existing_snapshot;
 
@@ -465,19 +493,32 @@ mod tests {
 
         // Sprawdź, czy grok_translator_plugin.dll został wykryty w folderze plugins/
         let grok = plugins.iter().find(|p| p.id.contains("grok_translator"));
-        assert!(grok.is_some(), "Grok translator plugin .dll should be detected in plugins/ folder");
+        assert!(
+            grok.is_some(),
+            "Grok translator plugin .dll should be detected in plugins/ folder"
+        );
         let grok_info = grok.unwrap();
         assert!(grok_info.has_translator);
         assert!(!grok_info.has_ocr);
 
         // Utwórz silnik tłumacza i przetestuj wywołanie FFI
-        let mut translator = mgr.create_translator(&grok_info.id).expect("Should create translator instance");
+        let mut translator = mgr
+            .create_translator(&grok_info.id)
+            .expect("Should create translator instance");
         let init_res = translator.init(RStr::from(r#"{"prompt_prefix": "TEST"}"#));
         assert!(matches!(init_res, ROk(())));
 
-        let trans_res = translator.translate(RStr::from("Hello world"), RStr::from("en"), RStr::from("pl"));
+        let trans_res = translator.translate(
+            RStr::from("Hello world"),
+            RStr::from("en"),
+            RStr::from("pl"),
+        );
         let translated_text = trans_res.expect("Translation should succeed");
-        assert!(translated_text.as_str().contains("[TEST] [Grok AI (en -> pl)]: Hello world"));
+        assert!(
+            translated_text
+                .as_str()
+                .contains("[TEST] [Grok AI (en -> pl)]: Hello world")
+        );
     }
 
     #[test]
@@ -486,14 +527,26 @@ mod tests {
         let plugins = mgr.reload();
 
         let echo = plugins.iter().find(|p| p.id.contains("echo_translator"));
-        assert!(echo.is_some(), "Single file plugin echo_translator should be auto-compiled and loaded");
+        assert!(
+            echo.is_some(),
+            "Single file plugin echo_translator should be auto-compiled and loaded"
+        );
         let echo_info = echo.unwrap();
 
-        let mut translator = mgr.create_translator(&echo_info.id).expect("Should create echo translator");
+        let mut translator = mgr
+            .create_translator(&echo_info.id)
+            .expect("Should create echo translator");
         let _ = translator.init(RStr::from("{}"));
-        let res = translator.translate(RStr::from("Auto-Build Rocks"), RStr::from("en"), RStr::from("pl"));
+        let res = translator.translate(
+            RStr::from("Auto-Build Rocks"),
+            RStr::from("en"),
+            RStr::from("pl"),
+        );
         let text = res.expect("Echo translation should succeed");
-        assert!(text.as_str().contains("[Echo (en -> pl)]: Auto-Build Rocks"));
+        assert!(
+            text.as_str()
+                .contains("[Echo (en -> pl)]: Auto-Build Rocks")
+        );
     }
 
     #[test]
@@ -510,11 +563,21 @@ mod tests {
 
         for id in expected_translators {
             let found = plugins.iter().find(|p| p.id == id);
-            assert!(found.is_some(), "Wtyczka tłumacza '{}' powinna być załadowana w plugins/", id);
+            assert!(
+                found.is_some(),
+                "Wtyczka tłumacza '{}' powinna być załadowana w plugins/",
+                id
+            );
             let info = found.unwrap();
-            assert!(info.has_translator, "Wtyczka '{}' musi zgłaszać wsparcie tłumacza", id);
+            assert!(
+                info.has_translator,
+                "Wtyczka '{}' musi zgłaszać wsparcie tłumacza",
+                id
+            );
 
-            let mut trans = mgr.create_translator(id).expect("Utworzenie instancji tłumacza");
+            let mut trans = mgr
+                .create_translator(id)
+                .expect("Utworzenie instancji tłumacza");
             let init_res = trans.init(RStr::from("{}"));
             assert!(matches!(init_res, ROk(())));
         }
@@ -539,7 +602,11 @@ mod tests {
 
         for id in expected_ocr {
             let found = plugins.iter().find(|p| p.id == id);
-            assert!(found.is_some(), "Wtyczka OCR '{}' powinna być załadowana w plugins/", id);
+            assert!(
+                found.is_some(),
+                "Wtyczka OCR '{}' powinna być załadowana w plugins/",
+                id
+            );
             let info = found.unwrap();
             assert!(info.has_ocr, "Wtyczka '{}' musi zgłaszać wsparcie OCR", id);
 
@@ -554,17 +621,21 @@ mod tests {
         let mgr = get_native_plugin_manager();
         let plugins = mgr.reload();
 
-        let expected_speech = [
-            "groq_whisper",
-            "openai_whisper",
-            "custom_whisper",
-        ];
+        let expected_speech = ["groq_whisper", "openai_whisper", "custom_whisper"];
 
         for id in expected_speech {
             let found = plugins.iter().find(|p| p.id == id);
-            assert!(found.is_some(), "Wtyczka Speech-to-Text '{}' powinna być załadowana w plugins/", id);
+            assert!(
+                found.is_some(),
+                "Wtyczka Speech-to-Text '{}' powinna być załadowana w plugins/",
+                id
+            );
             let info = found.unwrap();
-            assert!(info.has_speech, "Wtyczka '{}' musi zgłaszać wsparcie mowy / STT", id);
+            assert!(
+                info.has_speech,
+                "Wtyczka '{}' musi zgłaszać wsparcie mowy / STT",
+                id
+            );
 
             let mut speech = mgr.create_speech(id).expect("Utworzenie instancji speech");
             let init_res = speech.init(RStr::from("{}"));
@@ -577,18 +648,21 @@ mod tests {
         let mgr = get_native_plugin_manager();
         let plugins = mgr.reload();
 
-        let expected_tts = [
-            "piper_tts",
-            "pocket_tts",
-            "openai_tts",
-            "custom_http_tts",
-        ];
+        let expected_tts = ["piper_tts", "pocket_tts", "openai_tts", "custom_http_tts"];
 
         for id in expected_tts {
             let found = plugins.iter().find(|p| p.id == id);
-            assert!(found.is_some(), "Wtyczka TTS '{}' powinna być załadowana w plugins/", id);
+            assert!(
+                found.is_some(),
+                "Wtyczka TTS '{}' powinna być załadowana w plugins/",
+                id
+            );
             let info = found.unwrap();
-            assert!(info.has_tts, "Wtyczka '{}' musi zgłaszać wsparcie syntezy mowy / TTS", id);
+            assert!(
+                info.has_tts,
+                "Wtyczka '{}' musi zgłaszać wsparcie syntezy mowy / TTS",
+                id
+            );
 
             let mut tts = mgr.create_tts(id).expect("Utworzenie instancji TTS");
             let init_res = tts.init(RStr::from("{}"));
@@ -602,16 +676,27 @@ mod tests {
         let plugins = mgr.reload();
 
         let hooker = plugins.iter().find(|p| p.id.contains("text_hooker"));
-        assert!(hooker.is_some(), "Wtyczka text_hooker powinna być załadowana w plugins/");
+        assert!(
+            hooker.is_some(),
+            "Wtyczka text_hooker powinna być załadowana w plugins/"
+        );
         let info = hooker.unwrap();
-        assert!(info.has_text_hook, "Wtyczka text_hooker musi zgłaszać wsparcie text_hook");
+        assert!(
+            info.has_text_hook,
+            "Wtyczka text_hooker musi zgłaszać wsparcie text_hook"
+        );
 
-        let mut hook = mgr.create_text_hook(&info.id).expect("Utworzenie instancji text_hook");
+        let mut hook = mgr
+            .create_text_hook(&info.id)
+            .expect("Utworzenie instancji text_hook");
         let init_res = hook.init(RStr::from("{}"));
         assert!(matches!(init_res, ROk(())));
 
         let procs = hook.list_processes();
-        assert!(matches!(procs, abi_stable::std_types::RResult::ROk(_)), "Pobranie listy procesów powinno się powieść");
+        assert!(
+            matches!(procs, abi_stable::std_types::RResult::ROk(_)),
+            "Pobranie listy procesów powinno się powieść"
+        );
     }
 
     #[test]
@@ -693,7 +778,12 @@ mod tests {
             );
         }
 
-        for plugin_dll in ["pocket_tts.dll", "one_ocr.dll", "pp_ocrv6.dll", "rapid_ocr.dll"] {
+        for plugin_dll in [
+            "pocket_tts.dll",
+            "one_ocr.dll",
+            "pp_ocrv6.dll",
+            "rapid_ocr.dll",
+        ] {
             assert!(
                 !NativePluginManager::is_known_non_plugin_dll(plugin_dll),
                 "{} must NOT be skipped as a non-plugin DLL",
@@ -702,4 +792,3 @@ mod tests {
         }
     }
 }
-

@@ -54,7 +54,13 @@ mod tests {
     #[test]
     fn test_whisper_adapter() {
         assert_eq!(ocr_translator_sdk::whisper::to_whisper_lang("auto"), None);
-        assert_eq!(ocr_translator_sdk::whisper::to_whisper_lang("pl"), Some("pl"));
-        assert_eq!(ocr_translator_sdk::whisper::to_whisper_lang("Polish"), Some("pl"));
+        assert_eq!(
+            ocr_translator_sdk::whisper::to_whisper_lang("pl"),
+            Some("pl")
+        );
+        assert_eq!(
+            ocr_translator_sdk::whisper::to_whisper_lang("Polish"),
+            Some("pl")
+        );
     }
 }

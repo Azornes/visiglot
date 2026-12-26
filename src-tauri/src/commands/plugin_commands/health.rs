@@ -1,6 +1,6 @@
 use crate::config::SettingsManager;
 use crate::ocr::OcrEngineManager;
-use crate::plugins::{get_native_plugin_manager, NativePluginInfo};
+use crate::plugins::{NativePluginInfo, get_native_plugin_manager};
 use crate::translation::TranslationManager;
 use crate::tts::TtsManager;
 use serde::{Deserialize, Serialize};
@@ -69,7 +69,10 @@ fn test_text_hook_plugin_health(clean_id: &str, start: Instant) -> PluginTestRes
                         "Wtyczka Text Hooker ({}) jest załadowana i gotowa",
                         clean_id
                     ),
-                    details: Some(format!("Wykryto {} procesów możliwych do podłączenia", proc_count)),
+                    details: Some(format!(
+                        "Wykryto {} procesów możliwych do podłączenia",
+                        proc_count
+                    )),
                 }
             }
             Err(err) => {
@@ -87,7 +90,10 @@ fn test_text_hook_plugin_health(clean_id: &str, start: Instant) -> PluginTestRes
             PluginTestResult {
                 ok: false,
                 duration_ms,
-                message: format!("Nie udało się utworzyć instancji Text Hookera: {}", clean_id),
+                message: format!(
+                    "Nie udało się utworzyć instancji Text Hookera: {}",
+                    clean_id
+                ),
                 details: None,
             }
         }
@@ -161,8 +167,11 @@ pub async fn test_plugin_health(
             }
             let app_settings = settings_state.get();
             let ocr_settings = OcrEngineManager::effective_ocr_settings(&app_settings);
-            let provider_opt =
-                OcrEngineManager::build_provider_for_app(Some(&app_settings), norm_id, &ocr_settings);
+            let provider_opt = OcrEngineManager::build_provider_for_app(
+                Some(&app_settings),
+                norm_id,
+                &ocr_settings,
+            );
 
             let (prov_name, provider) = match provider_opt {
                 Some(p) => p,
@@ -210,7 +219,10 @@ pub async fn test_plugin_health(
         }
         "tts" => {
             let manager = TtsManager::new(settings_state.inner().clone());
-            match manager.synthesize("Test", "pl", Some(norm_id), None, None).await {
+            match manager
+                .synthesize("Test", "pl", Some(norm_id), None, None)
+                .await
+            {
                 Ok(audio) => {
                     let duration_ms = start.elapsed().as_millis() as u64;
                     if audio.audio_base64.trim().is_empty() && audio.format != "web_speech" {
@@ -259,7 +271,13 @@ pub async fn test_plugin_health(
             let clean_lower = clean_id.to_ascii_lowercase();
             if matches!(
                 clean_lower.as_str(),
-                "chrome_speech" | "chromespeech" | "chromewebspeech" | "web_speech" | "webspeech" | "edge" | "edgespeech"
+                "chrome_speech"
+                    | "chromespeech"
+                    | "chromewebspeech"
+                    | "web_speech"
+                    | "webspeech"
+                    | "edge"
+                    | "edgespeech"
             ) {
                 let duration_ms = start.elapsed().as_millis() as u64;
                 Ok(PluginTestResult {

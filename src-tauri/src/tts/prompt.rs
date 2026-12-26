@@ -317,28 +317,78 @@ fn polish_ordinal_words(n: u32, feminine: bool, genitive: bool) -> String {
     let (units, tens) = if genitive {
         (
             [
-                "", "pierwszego", "drugiego", "trzeciego", "czwartego", "piątego", "szóstego",
-                "siódmego", "ósmego", "dziewiątego", "dziesiątego", "jedenastego", "dwunastego",
-                "trzynastego", "czternastego", "piętnastego", "szesnastego", "siedemnastego",
-                "osiemnastego", "dziewiętnastego",
+                "",
+                "pierwszego",
+                "drugiego",
+                "trzeciego",
+                "czwartego",
+                "piątego",
+                "szóstego",
+                "siódmego",
+                "ósmego",
+                "dziewiątego",
+                "dziesiątego",
+                "jedenastego",
+                "dwunastego",
+                "trzynastego",
+                "czternastego",
+                "piętnastego",
+                "szesnastego",
+                "siedemnastego",
+                "osiemnastego",
+                "dziewiętnastego",
             ],
             ["", "", "dwudziestego", "trzydziestego"],
         )
     } else if feminine {
         (
             [
-                "", "pierwsza", "druga", "trzecia", "czwarta", "piąta", "szósta", "siódma", "ósma",
-                "dziewiąta", "dziesiąta", "jedenasta", "dwunasta", "trzynasta", "czternasta",
-                "piętnasta", "szesnasta", "siedemnasta", "osiemnasta", "dziewiętnasta",
+                "",
+                "pierwsza",
+                "druga",
+                "trzecia",
+                "czwarta",
+                "piąta",
+                "szósta",
+                "siódma",
+                "ósma",
+                "dziewiąta",
+                "dziesiąta",
+                "jedenasta",
+                "dwunasta",
+                "trzynasta",
+                "czternasta",
+                "piętnasta",
+                "szesnasta",
+                "siedemnasta",
+                "osiemnasta",
+                "dziewiętnasta",
             ],
             ["", "", "dwudziesta", "trzydziesta"],
         )
     } else {
         (
             [
-                "", "pierwszy", "drugi", "trzeci", "czwarty", "piąty", "szósty", "siódmy", "ósmy",
-                "dziewiąty", "dziesiąty", "jedenasty", "dwunasty", "trzynasty", "czternasty",
-                "piętnasty", "szesnasty", "siedemnasty", "osiemnasty", "dziewiętnasty",
+                "",
+                "pierwszy",
+                "drugi",
+                "trzeci",
+                "czwarty",
+                "piąty",
+                "szósty",
+                "siódmy",
+                "ósmy",
+                "dziewiąty",
+                "dziesiąty",
+                "jedenasty",
+                "dwunasty",
+                "trzynasty",
+                "czternasty",
+                "piętnasty",
+                "szesnasty",
+                "siedemnasty",
+                "osiemnasty",
+                "dziewiętnasty",
             ],
             ["", "", "dwudziesty", "trzydziesty"],
         )
@@ -362,17 +412,50 @@ fn integer_to_polish_words(n: u32) -> String {
         return "zero".to_string();
     }
     const UNITS: [&str; 20] = [
-        "", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem", "dziewięć",
-        "dziesięć", "jedenaście", "dwanaście", "trzynaście", "czternaście", "piętnaście",
-        "szesnaście", "siedemnaście", "osiemnaście", "dziewiętnaście",
+        "",
+        "jeden",
+        "dwa",
+        "trzy",
+        "cztery",
+        "pięć",
+        "sześć",
+        "siedem",
+        "osiem",
+        "dziewięć",
+        "dziesięć",
+        "jedenaście",
+        "dwanaście",
+        "trzynaście",
+        "czternaście",
+        "piętnaście",
+        "szesnaście",
+        "siedemnaście",
+        "osiemnaście",
+        "dziewiętnaście",
     ];
     const TENS: [&str; 10] = [
-        "", "", "dwadzieścia", "trzydzieści", "czterdzieści", "pięćdziesiąt",
-        "sześćdziesiąt", "siedemdziesiąt", "osiemdziesiąt", "dziewięćdziesiąt",
+        "",
+        "",
+        "dwadzieścia",
+        "trzydzieści",
+        "czterdzieści",
+        "pięćdziesiąt",
+        "sześćdziesiąt",
+        "siedemdziesiąt",
+        "osiemdziesiąt",
+        "dziewięćdziesiąt",
     ];
     const HUNDREDS: [&str; 10] = [
-        "", "sto", "dwieście", "trzysta", "czterysta", "pięćset", "sześćset", "siedemset",
-        "osiemset", "dziewięćset",
+        "",
+        "sto",
+        "dwieście",
+        "trzysta",
+        "czterysta",
+        "pięćset",
+        "sześćset",
+        "siedemset",
+        "osiemset",
+        "dziewięćset",
     ];
 
     fn under_thousand(val: u32) -> Vec<&'static str> {
@@ -564,10 +647,16 @@ mod tests {
         assert!(pl.contains("na przykład"));
         assert!(pl.contains("dwadzieścia pięć procent"));
 
-        let en = prepare_speech_text_for_language("In 2026 at 14:30 it was 25%.", true, true, Some("en"));
+        let en = prepare_speech_text_for_language(
+            "In 2026 at 14:30 it was 25%.",
+            true,
+            true,
+            Some("en"),
+        );
         assert_eq!(en, "In 2026 at 14:30 it was 25.");
 
-        let de = prepare_speech_text_for_language("Um 14:30 waren es 25%.", true, true, Some("German"));
+        let de =
+            prepare_speech_text_for_language("Um 14:30 waren es 25%.", true, true, Some("German"));
         assert_eq!(de, "Um 14:30 waren es 25.");
 
         let unspecified = prepare_speech_text_for_language("25%", true, true, None);

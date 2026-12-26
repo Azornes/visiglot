@@ -49,7 +49,13 @@ impl OcrProvider for DynamicOcrProvider {
         &'a self,
         image_bytes: &'a [u8],
         lang: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<crate::ocr::trait_def::OcrStructuredResult, String>> + Send + 'a>> {
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<crate::ocr::trait_def::OcrStructuredResult, String>>
+                + Send
+                + 'a,
+        >,
+    > {
         Box::pin(async move {
             let raw = get_manager()
                 .recognize_with_config(&self.id, image_bytes, lang, self.plugin_config.clone())

@@ -102,7 +102,10 @@ const DICTATION_NOTICE_AUTO_HIDE_MS: u64 = 3800;
 
 fn dictation_overlay_dimensions(phase: &str) -> (f64, f64) {
     if phase.eq_ignore_ascii_case("streaming") {
-        (DICTATION_OVERLAY_STREAM_WIDTH, DICTATION_OVERLAY_STREAM_HEIGHT)
+        (
+            DICTATION_OVERLAY_STREAM_WIDTH,
+            DICTATION_OVERLAY_STREAM_HEIGHT,
+        )
     } else {
         (DICTATION_OVERLAY_WIDTH, DICTATION_OVERLAY_HEIGHT)
     }
@@ -110,8 +113,8 @@ fn dictation_overlay_dimensions(phase: &str) -> (f64, f64) {
 
 #[cfg(target_os = "windows")]
 fn windows_text_scale_factor() -> f64 {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
     use windows::core::w;
-    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 
     let mut value: u32 = 100;
     let mut size: u32 = std::mem::size_of::<u32>() as u32;
@@ -163,7 +166,10 @@ pub fn classify_dictation_notice_code(raw: &str) -> &'static str {
         "paste_blocked_elevated"
     } else if lower.contains("cyfrową ciszę") || lower.contains("digital silence") {
         "microphone_silent"
-    } else if lower.contains("uprawnie") || lower.contains("permission") || lower.contains("not-allowed") {
+    } else if lower.contains("uprawnie")
+        || lower.contains("permission")
+        || lower.contains("not-allowed")
+    {
         "mic_permission_denied"
     } else if lower.contains("brak dostępnego mikrofonu")
         || lower.contains("no microphone")
@@ -180,7 +186,10 @@ pub fn classify_dictation_notice_code(raw: &str) -> &'static str {
         "no_model_selected"
     } else if lower.contains("wklej") || lower.contains("schowk") || lower.contains("paste") {
         "paste_failed"
-    } else if lower.contains("nagrywani") || lower.contains("microphone") || lower.contains("audio-capture") {
+    } else if lower.contains("nagrywani")
+        || lower.contains("microphone")
+        || lower.contains("audio-capture")
+    {
         "recording_failed"
     } else {
         "transcription_failed"
@@ -237,8 +246,7 @@ fn harden_webview2_window(
             if disable_context_menus {
                 let _ = settings.SetAreDefaultContextMenusEnabled(false);
             }
-            if disable_accelerators
-                && let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>()
+            if disable_accelerators && let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>()
             {
                 let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
             }
@@ -317,7 +325,7 @@ pub fn show_dictation_overlay_window_with_notice(
     #[cfg(target_os = "windows")]
     {
         use windows::Win32::UI::WindowsAndMessaging::{
-            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+            HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos,
         };
         let overlay_clone = overlay.clone();
         let _ = app.run_on_main_thread(move || {
@@ -346,10 +354,7 @@ pub fn show_dictation_overlay_window_with_notice(
     }
 }
 
-pub fn resize_dictation_overlay_for_streaming(
-    app: &tauri::AppHandle,
-    position_pref: &str,
-) {
+pub fn resize_dictation_overlay_for_streaming(app: &tauri::AppHandle, position_pref: &str) {
     if position_pref.eq_ignore_ascii_case("none") {
         return;
     }
@@ -426,7 +431,9 @@ pub fn show_dictation_notice(
     std::thread::Builder::new()
         .name("dictation-notice-hide".into())
         .spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(DICTATION_NOTICE_AUTO_HIDE_MS));
+            std::thread::sleep(std::time::Duration::from_millis(
+                DICTATION_NOTICE_AUTO_HIDE_MS,
+            ));
             if DICTATION_OVERLAY_GEN.load(std::sync::atomic::Ordering::SeqCst) == my_gen {
                 hide_dictation_overlay_window(&app_clone);
             }
@@ -469,9 +476,10 @@ pub fn cleanup_before_exit(app: &tauri::AppHandle) {
     speech::transcribe_worker::get_transcribe_supervisor().unload();
 
     if let Some(ac_state) = app.try_state::<audiocpp::AudioCppState>()
-        && let Ok(mut ac) = ac_state.lock() {
-            ac.stop();
-        }
+        && let Ok(mut ac) = ac_state.lock()
+    {
+        ac.stop();
+    }
 
     let mgr = plugins::get_native_plugin_manager();
     if let Some(engine) = mgr.create_speech("chrome_speech") {
@@ -610,7 +618,10 @@ fn default_log_level() -> log::LevelFilter {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let raw_args: Vec<String> = std::env::args().collect();
-    if raw_args.iter().any(|a| a == speech::transcribe_worker::WORKER_FLAG) {
+    if raw_args
+        .iter()
+        .any(|a| a == speech::transcribe_worker::WORKER_FLAG)
+    {
         std::process::exit(speech::transcribe_worker::run_worker_stdio_loop());
     }
 
@@ -1234,9 +1245,16 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
     // Register screen capture hotkey (e.g. "Control+Alt+Q")
     if let Ok(shortcut) = settings.ui.global_hotkey.parse::<Shortcut>() {
         if let Err(e) = global_shortcut.register(shortcut) {
-            log::warn!("[Shortcut] Failed to register global shortcut '{}': {}", settings.ui.global_hotkey, e);
+            log::warn!(
+                "[Shortcut] Failed to register global shortcut '{}': {}",
+                settings.ui.global_hotkey,
+                e
+            );
         } else {
-            log::debug!("[Shortcut] Registered global shortcut: {}", settings.ui.global_hotkey);
+            log::debug!(
+                "[Shortcut] Registered global shortcut: {}",
+                settings.ui.global_hotkey
+            );
         }
     } else if let Ok(fallback) = "Control+Alt+Q".parse::<Shortcut>() {
         let _ = global_shortcut.register(fallback);
@@ -1245,9 +1263,16 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
     // Register selection translate hotkey (e.g. "Control+Alt+T")
     if let Ok(sel_shortcut) = settings.ui.selection_hotkey.parse::<Shortcut>() {
         if let Err(e) = global_shortcut.register(sel_shortcut) {
-            log::warn!("[Shortcut] Failed to register selection shortcut '{}': {}", settings.ui.selection_hotkey, e);
+            log::warn!(
+                "[Shortcut] Failed to register selection shortcut '{}': {}",
+                settings.ui.selection_hotkey,
+                e
+            );
         } else {
-            log::debug!("[Shortcut] Registered selection translate shortcut: {}", settings.ui.selection_hotkey);
+            log::debug!(
+                "[Shortcut] Registered selection translate shortcut: {}",
+                settings.ui.selection_hotkey
+            );
         }
     } else if let Ok(fallback) = "Control+Alt+T".parse::<Shortcut>() {
         let _ = global_shortcut.register(fallback);
@@ -1256,9 +1281,16 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
     // Register selection translate & replace hotkey (e.g. "Control+Alt+R")
     if let Ok(rep_shortcut) = settings.ui.replace_hotkey.parse::<Shortcut>() {
         if let Err(e) = global_shortcut.register(rep_shortcut) {
-            log::warn!("[Shortcut] Failed to register replace shortcut '{}': {}", settings.ui.replace_hotkey, e);
+            log::warn!(
+                "[Shortcut] Failed to register replace shortcut '{}': {}",
+                settings.ui.replace_hotkey,
+                e
+            );
         } else {
-            log::debug!("[Shortcut] Registered selection replace shortcut: {}", settings.ui.replace_hotkey);
+            log::debug!(
+                "[Shortcut] Registered selection replace shortcut: {}",
+                settings.ui.replace_hotkey
+            );
         }
     } else if let Ok(fallback) = "Control+Alt+R".parse::<Shortcut>() {
         let _ = global_shortcut.register(fallback);
@@ -1274,9 +1306,16 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
     if !hk_sync.primary_ok {
         if let Ok(dict_shortcut) = settings.ui.dictation_hotkey.parse::<Shortcut>() {
             if let Err(e) = global_shortcut.register(dict_shortcut) {
-                log::warn!("[Shortcut] Failed to register fallback dictation shortcut '{}': {}", settings.ui.dictation_hotkey, e);
+                log::warn!(
+                    "[Shortcut] Failed to register fallback dictation shortcut '{}': {}",
+                    settings.ui.dictation_hotkey,
+                    e
+                );
             } else {
-                log::debug!("[Shortcut] Registered fallback dictation shortcut: {}", settings.ui.dictation_hotkey);
+                log::debug!(
+                    "[Shortcut] Registered fallback dictation shortcut: {}",
+                    settings.ui.dictation_hotkey
+                );
             }
         } else if let Ok(fallback) = "Control+Alt+D".parse::<Shortcut>() {
             let _ = global_shortcut.register(fallback);
@@ -1286,7 +1325,10 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
     if !hk_sync.post_process_ok
         && !settings.ui.dictation_post_process_hotkey.trim().is_empty()
         && settings.ui.dictation_post_process_hotkey.trim() != settings.ui.dictation_hotkey.trim()
-        && let Ok(pp_shortcut) = settings.ui.dictation_post_process_hotkey.parse::<Shortcut>()
+        && let Ok(pp_shortcut) = settings
+            .ui
+            .dictation_post_process_hotkey
+            .parse::<Shortcut>()
     {
         if let Err(e) = global_shortcut.register(pp_shortcut) {
             log::warn!(
@@ -1304,13 +1346,21 @@ pub fn update_global_shortcuts(app: &tauri::AppHandle, settings: &config::AppSet
 
     // Optional global hotkey to re-paste the last speech transcript into the active window
     if !settings.ui.repaste_last_hotkey.trim().is_empty()
-        && let Ok(repaste_sc) = settings.ui.repaste_last_hotkey.parse::<Shortcut>() {
-            if let Err(e) = global_shortcut.register(repaste_sc) {
-                log::warn!("[Shortcut] Failed to register repaste shortcut '{}': {}", settings.ui.repaste_last_hotkey, e);
-            } else {
-                log::debug!("[Shortcut] Registered repaste last transcript shortcut: {}", settings.ui.repaste_last_hotkey);
-            }
+        && let Ok(repaste_sc) = settings.ui.repaste_last_hotkey.parse::<Shortcut>()
+    {
+        if let Err(e) = global_shortcut.register(repaste_sc) {
+            log::warn!(
+                "[Shortcut] Failed to register repaste shortcut '{}': {}",
+                settings.ui.repaste_last_hotkey,
+                e
+            );
+        } else {
+            log::debug!(
+                "[Shortcut] Registered repaste last transcript shortcut: {}",
+                settings.ui.repaste_last_hotkey
+            );
         }
+    }
 }
 
 #[cfg(test)]
@@ -1387,7 +1437,10 @@ mod shortcut_tests {
         );
         assert_eq!(
             dictation_overlay_dimensions("streaming"),
-            (DICTATION_OVERLAY_STREAM_WIDTH, DICTATION_OVERLAY_STREAM_HEIGHT)
+            (
+                DICTATION_OVERLAY_STREAM_WIDTH,
+                DICTATION_OVERLAY_STREAM_HEIGHT
+            )
         );
         let scale = windows_text_scale_factor();
         assert!((1.0..=2.25).contains(&scale));

@@ -40,7 +40,13 @@ impl TranslationProvider for DynamicTranslatorProvider {
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
             get_manager()
-                .translate_with_config(&self.id, text, from_lang, to_lang, self.plugin_config.clone())
+                .translate_with_config(
+                    &self.id,
+                    text,
+                    from_lang,
+                    to_lang,
+                    self.plugin_config.clone(),
+                )
                 .await
         })
     }

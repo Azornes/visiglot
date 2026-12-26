@@ -1,12 +1,12 @@
 //! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
+use super::ClipboardWatcher;
+#[cfg(windows)]
+use super::input_sim::wait_for_modifiers_release;
 use super::input_sim::{
     get_cursor_pos, simulate_auto_submit_key, simulate_ctrl_c, simulate_direct_text,
     simulate_paste_chord,
 };
-#[cfg(windows)]
-use super::input_sim::wait_for_modifiers_release;
-use super::ClipboardWatcher;
 use crate::config::SettingsManager;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
@@ -35,8 +35,8 @@ unsafe fn process_integrity_level(
 ) -> windows::core::Result<u32> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{
-        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel,
-        TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL,
+        TOKEN_QUERY, TokenIntegrityLevel,
     };
     use windows::Win32::System::Threading::OpenProcessToken;
 
@@ -129,19 +129,19 @@ pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
         tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
 
         #[cfg(windows)]
-        let current_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+        let current_seq =
+            unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
         #[cfg(windows)]
         let changed = current_seq != initial_seq;
         #[cfg(not(windows))]
         let changed = true;
 
-        if changed
-            && let Ok(t) = app_handle.clipboard().read_text() {
-                let trimmed = t.trim();
-                if !trimmed.is_empty() {
-                    return Some(trimmed.to_string());
-                }
+        if changed && let Ok(t) = app_handle.clipboard().read_text() {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
             }
+        }
     }
 
     None
@@ -164,14 +164,8 @@ pub async fn paste_text_to_focused_window_with_restore(
     text: &str,
     restore_clipboard: bool,
 ) -> Result<(), String> {
-    paste_text_to_focused_window_with_options(
-        app_handle,
-        text,
-        restore_clipboard,
-        "ctrl_v",
-        false,
-    )
-    .await
+    paste_text_to_focused_window_with_options(app_handle, text, restore_clipboard, "ctrl_v", false)
+        .await
 }
 
 #[derive(Debug, Clone)]
@@ -204,7 +198,9 @@ impl Default for PasteOptions<'static> {
 async fn run_external_paste_script(script: &str, text: &str) -> Result<(), String> {
     let trimmed = script.trim();
     if trimmed.is_empty() {
-        return Err("Nie skonfigurowano ścieżki skryptu wklejania (external_paste_script).".to_string());
+        return Err(
+            "Nie skonfigurowano ścieżki skryptu wklejania (external_paste_script).".to_string(),
+        );
     }
     let script_path = std::path::Path::new(trimmed);
     if !script_path.is_file() {
@@ -543,7 +539,7 @@ fn capture_windows_clipboard_snapshot_with_owner(
 unsafe fn set_clipboard_hglobal_bytes(format: u32, bytes: &[u8]) -> bool {
     use windows::Win32::Foundation::{GlobalFree, HANDLE};
     use windows::Win32::System::DataExchange::SetClipboardData;
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 
     if bytes.is_empty() {
         return false;
@@ -586,7 +582,9 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
 
         for entry in &mut snapshot.entries {
             if let Some(ptr) = entry.bitmap_ptr.take() {
-                if SetClipboardData(entry.format, Some(HANDLE(ptr as *mut std::ffi::c_void))).is_err() {
+                if SetClipboardData(entry.format, Some(HANDLE(ptr as *mut std::ffi::c_void)))
+                    .is_err()
+                {
                     entry.bitmap_ptr = Some(ptr);
                 }
             } else if let Some(bytes) = &entry.bytes {
@@ -650,10 +648,7 @@ impl DelayedTxState {
 }
 
 #[cfg(any(test, target_os = "windows"))]
-fn evaluate_delayed_paste(
-    state: &DelayedTxState,
-    now: std::time::Instant,
-) -> DelayedWaitDecision {
+fn evaluate_delayed_paste(state: &DelayedTxState, now: std::time::Instant) -> DelayedWaitDecision {
     if state.ownership_lost || state.cancelled {
         return DelayedWaitDecision::Finish;
     }
@@ -678,17 +673,17 @@ fn evaluate_delayed_paste(
 mod delayed_paste {
     use super::super::input_sim::simulate_auto_submit_key_blocking;
     use super::{
+        DelayedTxState, DelayedWaitDecision, SavedClipboardSnapshot,
         capture_windows_clipboard_snapshot_with_owner, evaluate_delayed_paste,
         get_clipboard_sequence_number, restore_windows_clipboard_snapshot,
-        set_clipboard_hglobal_bytes, DelayedTxState, DelayedWaitDecision, SavedClipboardSnapshot,
+        set_clipboard_hglobal_bytes,
     };
     use crate::clipboard_watcher::ClipboardWatcher;
-    use std::sync::{mpsc, Arc, Mutex, Once};
+    use std::sync::{Arc, Mutex, Once, mpsc};
     use std::time::{Duration, Instant};
     use tauri::{AppHandle, Manager};
-    use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{
-        SetLastError, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+        ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, SetLastError, WPARAM,
     };
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW,
@@ -697,11 +692,12 @@ mod delayed_paste {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Ole::CF_UNICODETEXT;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-        GetWindowLongPtrW, KillTimer, PostQuitMessage, RegisterClassW, SetTimer, SetWindowLongPtrW,
-        GWLP_USERDATA, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD,
-        WM_RENDERALLFORMATS, WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
+        GetMessageW, GetWindowLongPtrW, HWND_MESSAGE, KillTimer, MSG, PostQuitMessage,
+        RegisterClassW, SetTimer, SetWindowLongPtrW, WINDOW_EX_STYLE, WINDOW_STYLE,
+        WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS, WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
     };
+    use windows::core::{PCWSTR, w};
 
     const CLASS_NAME: PCWSTR = w!("VisiglotDelayedPasteWindow");
     const TIMER_ID: usize = 1;
@@ -840,9 +836,10 @@ mod delayed_paste {
                 }
                 WM_DESTROYCLIPBOARD => {
                     if !ptr.is_null()
-                        && let Ok(mut st) = (&*ptr).state.lock() {
-                            st.ownership_lost = true;
-                        }
+                        && let Ok(mut st) = (&*ptr).state.lock()
+                    {
+                        st.ownership_lost = true;
+                    }
                     LRESULT(0)
                 }
                 WM_TIMER => {
@@ -885,9 +882,9 @@ mod delayed_paste {
                                 && slot
                                     .as_ref()
                                     .is_some_and(|p| std::ptr::eq(Arc::as_ptr(p), shared))
-                                {
-                                    *slot = None;
-                                }
+                            {
+                                *slot = None;
+                            }
                             PostQuitMessage(0);
                         }
                     }
@@ -931,9 +928,10 @@ mod delayed_paste {
                 }
                 SetLastError(ERROR_SUCCESS);
                 if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, None)
-                    && e.code().is_err() {
-                        return Err(format!("SetClipboardData(NULL) failed: {e}"));
-                    }
+                    && e.code().is_err()
+                {
+                    return Err(format!("SetClipboardData(NULL) failed: {e}"));
+                }
                 Ok(())
             })();
             let closed = CloseClipboard();
@@ -1072,7 +1070,9 @@ pub async fn trigger_selection_replace(app_handle: &AppHandle) {
     let text = match capture_selected_text(app_handle).await {
         Some(t) => t,
         None => {
-            log::warn!("[SelectionReplace] No text selection detected or Ctrl+C didn't update clipboard.");
+            log::warn!(
+                "[SelectionReplace] No text selection detected or Ctrl+C didn't update clipboard."
+            );
             return;
         }
     };
@@ -1135,11 +1135,26 @@ mod tests {
     fn uipi_integrity_blocks_only_higher_target_or_denied() {
         const MEDIUM: u32 = 0x2000;
         const HIGH: u32 = 0x3000;
-        assert!(integrity_blocks_input(ForegroundIntegrity::Level(HIGH), Some(MEDIUM)));
-        assert!(!integrity_blocks_input(ForegroundIntegrity::Level(MEDIUM), Some(MEDIUM)));
-        assert!(!integrity_blocks_input(ForegroundIntegrity::Level(HIGH), Some(HIGH)));
-        assert!(integrity_blocks_input(ForegroundIntegrity::Denied, Some(MEDIUM)));
-        assert!(!integrity_blocks_input(ForegroundIntegrity::Unknown, Some(MEDIUM)));
+        assert!(integrity_blocks_input(
+            ForegroundIntegrity::Level(HIGH),
+            Some(MEDIUM)
+        ));
+        assert!(!integrity_blocks_input(
+            ForegroundIntegrity::Level(MEDIUM),
+            Some(MEDIUM)
+        ));
+        assert!(!integrity_blocks_input(
+            ForegroundIntegrity::Level(HIGH),
+            Some(HIGH)
+        ));
+        assert!(integrity_blocks_input(
+            ForegroundIntegrity::Denied,
+            Some(MEDIUM)
+        ));
+        assert!(!integrity_blocks_input(
+            ForegroundIntegrity::Unknown,
+            Some(MEDIUM)
+        ));
     }
 
     #[test]
@@ -1182,7 +1197,10 @@ mod tests {
             DelayedWaitDecision::KeepWaiting
         );
         assert_eq!(
-            evaluate_delayed_paste(&st2, base + Duration::from_millis(50) + DELAYED_QUIET_PERIOD),
+            evaluate_delayed_paste(
+                &st2,
+                base + Duration::from_millis(50) + DELAYED_QUIET_PERIOD
+            ),
             DelayedWaitDecision::Finish
         );
 

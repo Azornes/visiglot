@@ -1,7 +1,7 @@
-use super::sampling::{parse_hex_color, sample_box_background_color, ImageBoxRegion};
+use super::sampling::{ImageBoxRegion, parse_hex_color, sample_box_background_color};
 use super::*;
-use crate::ocr::trait_def::{DetectedLine, OcrProvider};
 use crate::ocr::NativePluginOcr;
+use crate::ocr::trait_def::{DetectedLine, OcrProvider};
 use std::path::PathBuf;
 
 fn get_debug_image_path(filename: &str) -> Option<PathBuf> {
@@ -42,25 +42,50 @@ async fn test_full_pipeline_on_reddit_feed_image() {
         }
     };
 
-    println!("\n=== REDDIT FEED RESULT (TOTAL BLOCKS: {}) ===", structured.lines.len());
+    println!(
+        "\n=== REDDIT FEED RESULT (TOTAL BLOCKS: {}) ===",
+        structured.lines.len()
+    );
     for (i, l) in structured.lines.iter().enumerate() {
         println!(
             "[FEED BLOCK {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
             i,
-            l.x, l.y, l.width, l.height,
-            l.font_size, l.is_bold, l.bg_color, l.text_color,
-            if l.text.chars().count() > 60 { format!("{}...", l.text.chars().take(57).collect::<String>()) } else { l.text.clone() }
+            l.x,
+            l.y,
+            l.width,
+            l.height,
+            l.font_size,
+            l.is_bold,
+            l.bg_color,
+            l.text_color,
+            if l.text.chars().count() > 60 {
+                format!("{}...", l.text.chars().take(57).collect::<String>())
+            } else {
+                l.text.clone()
+            }
         );
     }
 
     // Verify Help/question badge has cyan background
-    let badge = structured.lines.iter().find(|l| l.text.contains("Help") || l.text.contains("question"));
+    let badge = structured
+        .lines
+        .iter()
+        .find(|l| l.text.contains("Help") || l.text.contains("question"));
     if let Some(b) = badge {
-        println!("Found badge: text='{}', bg={:?}, text_col={:?}", b.text, b.bg_color, b.text_color);
+        println!(
+            "Found badge: text='{}', bg={:?}, text_col={:?}",
+            b.text, b.bg_color, b.text_color
+        );
         assert!(b.bg_color.is_some(), "Badge must have background color");
         let (r, g, b_col) = parse_hex_color(b.bg_color.as_ref().unwrap()).unwrap();
         // Cyan/teal has high green & blue (> 80), much higher than dark page (< 30)
-        assert!(g > 70 && b_col > 70, "Badge background must be cyan/teal, got ({}, {}, {})", r, g, b_col);
+        assert!(
+            g > 70 && b_col > 70,
+            "Badge background must be cyan/teal, got ({}, {}, {})",
+            r,
+            g,
+            b_col
+        );
     }
 }
 
@@ -87,14 +112,27 @@ async fn test_full_pipeline_on_reddit_comments_image() {
         }
     };
 
-    println!("\n=== FULL PIPELINE RESULT (TOTAL BLOCKS: {}) ===", structured.lines.len());
+    println!(
+        "\n=== FULL PIPELINE RESULT (TOTAL BLOCKS: {}) ===",
+        structured.lines.len()
+    );
     for (i, l) in structured.lines.iter().enumerate() {
         println!(
             "[BLOCK {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
             i,
-            l.x, l.y, l.width, l.height,
-            l.font_size, l.is_bold, l.bg_color, l.text_color,
-            if l.text.chars().count() > 60 { format!("{}...", l.text.chars().take(57).collect::<String>()) } else { l.text.clone() }
+            l.x,
+            l.y,
+            l.width,
+            l.height,
+            l.font_size,
+            l.is_bold,
+            l.bg_color,
+            l.text_color,
+            if l.text.chars().count() > 60 {
+                format!("{}...", l.text.chars().take(57).collect::<String>())
+            } else {
+                l.text.clone()
+            }
         );
     }
 }
@@ -207,9 +245,19 @@ fn test_diagnose_reddit_comments_image() {
         println!(
             "[LINE {}] text='{}' | x={}, y={}, w={}, h={} | fs={:?}, bold={:?}, bg={:?}, col={:?}",
             i,
-            if l.text.chars().count() > 40 { format!("{}...", l.text.chars().take(37).collect::<String>()) } else { l.text.clone() },
-            l.x, l.y, l.width, l.height,
-            l.font_size, l.is_bold, l.bg_color, l.text_color
+            if l.text.chars().count() > 40 {
+                format!("{}...", l.text.chars().take(37).collect::<String>())
+            } else {
+                l.text.clone()
+            },
+            l.x,
+            l.y,
+            l.width,
+            l.height,
+            l.font_size,
+            l.is_bold,
+            l.bg_color,
+            l.text_color
         );
     }
 }
@@ -251,7 +299,11 @@ fn test_badge_background_sampling() {
         },
         outer_bg,
     );
-    assert_eq!(bg, (45, 130, 137), "Must detect cyan pill container background, NOT black page background!");
+    assert_eq!(
+        bg,
+        (45, 130, 137),
+        "Must detect cyan pill container background, NOT black page background!"
+    );
 }
 
 #[test]
@@ -297,49 +349,200 @@ fn test_full_pipeline_on_torrent_site_image() {
         enrich_lines_with_style(&bytes, &mut lines);
 
         // 1. Verify that Key: Value lines are NOT merged together
-        let prod = lines.iter().find(|l| l.text.contains("Produkda")).expect("Produkcja should exist");
-        assert_eq!(prod.text, "Produkda: Wielka Brytania", "Produkcja must NOT merge with Gatunek");
+        let prod = lines
+            .iter()
+            .find(|l| l.text.contains("Produkda"))
+            .expect("Produkcja should exist");
+        assert_eq!(
+            prod.text, "Produkda: Wielka Brytania",
+            "Produkcja must NOT merge with Gatunek"
+        );
 
-        let gatunek = lines.iter().find(|l| l.text.contains("Gatunek")).expect("Gatunek should exist");
-        assert_eq!(gatunek.text, "Gatunek: Komedia kryminalna", "Gatunek must NOT merge with Premiera");
+        let gatunek = lines
+            .iter()
+            .find(|l| l.text.contains("Gatunek"))
+            .expect("Gatunek should exist");
+        assert_eq!(
+            gatunek.text, "Gatunek: Komedia kryminalna",
+            "Gatunek must NOT merge with Premiera"
+        );
 
-        let liczba_s = lines.iter().find(|l| l.text.contains("Liczba serii")).expect("Liczba serii should exist");
-        assert_eq!(liczba_s.text, "Liczba serii 8", "Liczba serii must remain isolated");
+        let liczba_s = lines
+            .iter()
+            .find(|l| l.text.contains("Liczba serii"))
+            .expect("Liczba serii should exist");
+        assert_eq!(
+            liczba_s.text, "Liczba serii 8",
+            "Liczba serii must remain isolated"
+        );
 
         // 2. Verify that the synopsis paragraph is merged into 1 cohesive block
-        let synopsis = lines.iter().find(|l| l.text.contains("inspektor Richard Poole")).expect("Synopsis must exist");
-        assert!(synopsis.text.contains("malowniczym miejscu"), "All synopsis lines must form 1 cohesive block");
-        assert!(!synopsis.text.contains("Liczba odcinków"), "Synopsis must NOT contain table metadata");
-        assert!(!synopsis.text.contains("Zobacz cały opis"), "Synopsis must NOT absorb footer button");
+        let synopsis = lines
+            .iter()
+            .find(|l| l.text.contains("inspektor Richard Poole"))
+            .expect("Synopsis must exist");
+        assert!(
+            synopsis.text.contains("malowniczym miejscu"),
+            "All synopsis lines must form 1 cohesive block"
+        );
+        assert!(
+            !synopsis.text.contains("Liczba odcinków"),
+            "Synopsis must NOT contain table metadata"
+        );
+        assert!(
+            !synopsis.text.contains("Zobacz cały opis"),
+            "Synopsis must NOT absorb footer button"
+        );
 
         // 3. Verify that Przeglądaj button background is metallic/grey, NOT white (#ffffff)
-        let button = lines.iter().find(|l| l.text.contains("Przeg ląd aj")).expect("Button must exist");
+        let button = lines
+            .iter()
+            .find(|l| l.text.contains("Przeg ląd aj"))
+            .expect("Button must exist");
         let btn_bg = button.bg_color.as_deref().unwrap_or("");
-        assert_ne!(btn_bg, "#ffffff", "Silver button must NOT sample pure white text as background!");
+        assert_ne!(
+            btn_bg, "#ffffff",
+            "Silver button must NOT sample pure white text as background!"
+        );
 
-        println!("Torrent test passed! Remaining blocks count: {}", lines.len());
+        println!(
+            "Torrent test passed! Remaining blocks count: {}",
+            lines.len()
+        );
     }
 }
 
 #[test]
 fn test_full_pipeline_on_github_repo_image() {
     let mut lines = vec![
-        DetectedLine { text: "<> Code".to_string(), x: 12, y: 10, width: 45, height: 11, ..Default::default() },
-        DetectedLine { text: "Issues 91".to_string(), x: 80, y: 10, width: 50, height: 11, ..Default::default() },
-        DetectedLine { text: "Pull requests 101".to_string(), x: 155, y: 10, width: 85, height: 11, ..Default::default() },
-        DetectedLine { text: "Actions".to_string(), x: 265, y: 10, width: 40, height: 11, ..Default::default() },
-        DetectedLine { text: "Projects".to_string(), x: 330, y: 10, width: 42, height: 11, ..Default::default() },
-        DetectedLine { text: "Security and quality".to_string(), x: 395, y: 10, width: 100, height: 11, ..Default::default() },
-        DetectedLine { text: "Insights".to_string(), x: 520, y: 10, width: 45, height: 11, ..Default::default() },
-        DetectedLine { text: "Handy".to_string(), x: 168, y: 49, width: 40, height: 14, ..Default::default() },
-        DetectedLine { text: "Public".to_string(), x: 215, y: 50, width: 35, height: 12, ..Default::default() },
-        DetectedLine { text: ".cargo".to_string(), x: 175, y: 177, width: 35, height: 10, ..Default::default() },
-        DetectedLine { text: "remove sccache dep".to_string(), x: 407, y: 177, width: 110, height: 10, ..Default::default() },
-        DetectedLine { text: "last year".to_string(), x: 725, y: 177, width: 45, height: 10, ..Default::default() },
-        DetectedLine { text: ".github".to_string(), x: 175, y: 203, width: 40, height: 10, ..Default::default() },
-        DetectedLine { text: "docs/troubleshooting/ubuntu-26-04-gnome-w...".to_string(), x: 175, y: 287, width: 180, height: 10, ..Default::default() },
-        DetectedLine { text: "src-tauri".to_string(), x: 175, y: 450, width: 50, height: 10, ..Default::default() },
-        DetectedLine { text: "About".to_string(), x: 799, y: 98, width: 35, height: 12, ..Default::default() },
+        DetectedLine {
+            text: "<> Code".to_string(),
+            x: 12,
+            y: 10,
+            width: 45,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Issues 91".to_string(),
+            x: 80,
+            y: 10,
+            width: 50,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Pull requests 101".to_string(),
+            x: 155,
+            y: 10,
+            width: 85,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Actions".to_string(),
+            x: 265,
+            y: 10,
+            width: 40,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Projects".to_string(),
+            x: 330,
+            y: 10,
+            width: 42,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Security and quality".to_string(),
+            x: 395,
+            y: 10,
+            width: 100,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Insights".to_string(),
+            x: 520,
+            y: 10,
+            width: 45,
+            height: 11,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Handy".to_string(),
+            x: 168,
+            y: 49,
+            width: 40,
+            height: 14,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Public".to_string(),
+            x: 215,
+            y: 50,
+            width: 35,
+            height: 12,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: ".cargo".to_string(),
+            x: 175,
+            y: 177,
+            width: 35,
+            height: 10,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "remove sccache dep".to_string(),
+            x: 407,
+            y: 177,
+            width: 110,
+            height: 10,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "last year".to_string(),
+            x: 725,
+            y: 177,
+            width: 45,
+            height: 10,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: ".github".to_string(),
+            x: 175,
+            y: 203,
+            width: 40,
+            height: 10,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "docs/troubleshooting/ubuntu-26-04-gnome-w...".to_string(),
+            x: 175,
+            y: 287,
+            width: 180,
+            height: 10,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "src-tauri".to_string(),
+            x: 175,
+            y: 450,
+            width: 50,
+            height: 10,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "About".to_string(),
+            x: 799,
+            y: 98,
+            width: 35,
+            height: 12,
+            ..Default::default()
+        },
     ];
 
     let Some(path) = get_debug_image_path("github_repo.png") else {
@@ -349,21 +552,53 @@ fn test_full_pipeline_on_github_repo_image() {
         enrich_lines_with_style(&bytes, &mut lines);
 
         // 1. Verify that all horizontal navbar items are harmonized to the same body font size (<= 15px)
-        let insights = lines.iter().find(|l| l.text == "Insights").expect("Insights must exist");
-        let pull_req = lines.iter().find(|l| l.text.contains("Pull requests")).expect("Pull requests must exist");
-        assert_eq!(insights.font_size, pull_req.font_size, "Navbar items must have identical font sizes");
-        assert_eq!(insights.is_bold, Some(false), "Navbar items must not be bold headers");
+        let insights = lines
+            .iter()
+            .find(|l| l.text == "Insights")
+            .expect("Insights must exist");
+        let pull_req = lines
+            .iter()
+            .find(|l| l.text.contains("Pull requests"))
+            .expect("Pull requests must exist");
+        assert_eq!(
+            insights.font_size, pull_req.font_size,
+            "Navbar items must have identical font sizes"
+        );
+        assert_eq!(
+            insights.is_bold,
+            Some(false),
+            "Navbar items must not be bold headers"
+        );
 
         // 2. Verify that Handy is a single-line title (line_count == 1)
-        let handy = lines.iter().find(|l| l.text == "Handy").expect("Handy must exist");
-        assert_eq!(handy.line_count, Some(1), "Handy must be recognized as line_count = 1");
+        let handy = lines
+            .iter()
+            .find(|l| l.text == "Handy")
+            .expect("Handy must exist");
+        assert_eq!(
+            handy.line_count,
+            Some(1),
+            "Handy must be recognized as line_count = 1"
+        );
 
         // 3. Verify that table filenames and commits do NOT merge together
-        let cargo_l = lines.iter().find(|l| l.text == ".cargo").expect(".cargo must exist");
-        assert_eq!(cargo_l.text, ".cargo", ".cargo must NOT merge with adjacent row or commit");
+        let cargo_l = lines
+            .iter()
+            .find(|l| l.text == ".cargo")
+            .expect(".cargo must exist");
+        assert_eq!(
+            cargo_l.text, ".cargo",
+            ".cargo must NOT merge with adjacent row or commit"
+        );
 
-        let docs_l = lines.iter().find(|l| l.text.contains("docs/")).expect("docs must exist");
-        assert_eq!(docs_l.text, "docs/troubleshooting/ubuntu-26-04-gnome-w...", "File paths must remain standalone");
+        let docs_l = lines
+            .iter()
+            .find(|l| l.text.contains("docs/"))
+            .expect("docs must exist");
+        assert_eq!(
+            docs_l.text, "docs/troubleshooting/ubuntu-26-04-gnome-w...",
+            "File paths must remain standalone"
+        );
 
         println!("GitHub repo test passed!");
     }
@@ -372,12 +607,54 @@ fn test_full_pipeline_on_github_repo_image() {
 #[test]
 fn test_full_pipeline_on_github_issues_image() {
     let mut lines = vec![
-        DetectedLine { text: "Views".to_string(), x: 28, y: 435, width: 40, height: 12, ..Default::default() },
-        DetectedLine { text: "Projects".to_string(), x: 28, y: 455, width: 55, height: 12, ..Default::default() },
-        DetectedLine { text: "Milestones".to_string(), x: 28, y: 475, width: 65, height: 12, ..Default::default() },
-        DetectedLine { text: "Labels".to_string(), x: 28, y: 495, width: 45, height: 12, ..Default::default() },
-        DetectedLine { text: "New issue".to_string(), x: 915, y: 165, width: 75, height: 28, ..Default::default() },
-        DetectedLine { text: "Preparing the game failed (???)".to_string(), x: 218, y: 480, width: 220, height: 14, ..Default::default() },
+        DetectedLine {
+            text: "Views".to_string(),
+            x: 28,
+            y: 435,
+            width: 40,
+            height: 12,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Projects".to_string(),
+            x: 28,
+            y: 455,
+            width: 55,
+            height: 12,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Milestones".to_string(),
+            x: 28,
+            y: 475,
+            width: 65,
+            height: 12,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Labels".to_string(),
+            x: 28,
+            y: 495,
+            width: 45,
+            height: 12,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "New issue".to_string(),
+            x: 915,
+            y: 165,
+            width: 75,
+            height: 28,
+            ..Default::default()
+        },
+        DetectedLine {
+            text: "Preparing the game failed (???)".to_string(),
+            x: 218,
+            y: 480,
+            width: 220,
+            height: 14,
+            ..Default::default()
+        },
     ];
 
     let Some(path) = get_debug_image_path("github_issues.png") else {
@@ -387,10 +664,17 @@ fn test_full_pipeline_on_github_issues_image() {
         enrich_lines_with_style(&bytes, &mut lines);
 
         // 1. Verify that sidebar items remain discrete
-        assert_eq!(lines.iter().filter(|l| l.x == 28).count(), 4, "Sidebar items must stay separate");
+        assert_eq!(
+            lines.iter().filter(|l| l.x == 28).count(),
+            4,
+            "Sidebar items must stay separate"
+        );
 
         // 2. Verify that New issue button is detected with single line_count
-        let new_issue = lines.iter().find(|l| l.text == "New issue").expect("New issue must exist");
+        let new_issue = lines
+            .iter()
+            .find(|l| l.text == "New issue")
+            .expect("New issue must exist");
         assert_eq!(new_issue.line_count, Some(1));
 
         println!("GitHub issues test passed!");
@@ -409,8 +693,20 @@ async fn test_diagnose_reddit_sidebar_image() {
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[REDDIT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 60 {
+                        l.text.chars().take(55).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -429,8 +725,20 @@ async fn test_diagnose_wikipedia_image() {
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[WIKI {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 60 {
+                        l.text.chars().take(55).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -449,8 +757,20 @@ async fn test_diagnose_sharex_image() {
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[SHAREX {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 60 {
+                        l.text.chars().take(55).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -465,12 +785,27 @@ async fn test_diagnose_google_search_image() {
     if let Ok(bytes) = std::fs::read(path) {
         let win_ocr = NativePluginOcr::new("windows_ocr", "{}");
         if let Ok(res) = win_ocr.recognize_structured(&bytes, "en").await {
-            println!("\n=== GOOGLE SEARCH RESULT ({} blocks) ===", res.lines.len());
+            println!(
+                "\n=== GOOGLE SEARCH RESULT ({} blocks) ===",
+                res.lines.len()
+            );
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[SERP {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 60 {
+                        l.text.chars().take(55).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -489,8 +824,21 @@ async fn test_diagnose_github_repo_image() {
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[GH {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.line_count,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 60 {
+                        l.text.chars().take(55).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -509,8 +857,21 @@ async fn test_diagnose_torrent_image() {
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[TORRENT {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 60 { l.text.chars().take(55).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.line_count,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 60 {
+                        l.text.chars().take(55).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -529,8 +890,21 @@ async fn test_diagnose_code_editor_image() {
             for (i, l) in res.lines.iter().enumerate() {
                 println!(
                     "[CODE {:2}] x={:3}, y={:3}, w={:3}, h={:3} | fs={:?}, bold={:?}, cnt={:?}, bg={:?}, col={:?} | '{}'",
-                    i, l.x, l.y, l.width, l.height, l.font_size, l.is_bold, l.line_count, l.bg_color, l.text_color,
-                    if l.text.chars().count() > 65 { l.text.chars().take(60).collect::<String>() } else { l.text.clone() }
+                    i,
+                    l.x,
+                    l.y,
+                    l.width,
+                    l.height,
+                    l.font_size,
+                    l.is_bold,
+                    l.line_count,
+                    l.bg_color,
+                    l.text_color,
+                    if l.text.chars().count() > 65 {
+                        l.text.chars().take(60).collect::<String>()
+                    } else {
+                        l.text.clone()
+                    }
                 );
             }
         }
@@ -539,7 +913,10 @@ async fn test_diagnose_code_editor_image() {
 
 #[test]
 fn test_extract_ocr_text_plain_and_json() {
-    assert_eq!(extract_ocr_text("Plain recognized text"), "Plain recognized text");
+    assert_eq!(
+        extract_ocr_text("Plain recognized text"),
+        "Plain recognized text"
+    );
 
     let json = r#"{"text":"Extracted from structured JSON","lines":[]}"#;
     assert_eq!(extract_ocr_text(json), "Extracted from structured JSON");
@@ -548,11 +925,11 @@ fn test_extract_ocr_text_plain_and_json() {
 #[test]
 fn test_parse_and_enrich_structured_result_plain_and_json() {
     let dummy_png = [
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
-        0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
-        0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
-        0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
     ];
 
     // 1. Plain text input
@@ -582,7 +959,10 @@ fn test_parse_hex_color_and_analyze_image_colors() {
     img.put_pixel(0, 0, image::Rgba([255, 255, 255, 255]));
     let mut png_bytes = Vec::new();
     image::DynamicImage::ImageRgba8(img)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
         .unwrap();
 
     let profile = analyze_image_colors(&png_bytes).expect("color profile");

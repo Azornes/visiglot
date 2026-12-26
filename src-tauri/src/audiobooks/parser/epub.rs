@@ -1,11 +1,11 @@
+use super::xml_zip::*;
+use super::{ParsedAudiobookDocument, RawChapter};
+use crate::audiobooks::models::AudiobookMetadata;
+use regex::Regex;
 use std::collections::HashMap;
 use std::io::{Read, Seek};
 use std::path::Path;
-use regex::Regex;
 use zip::ZipArchive;
-use crate::audiobooks::models::AudiobookMetadata;
-use super::{ParsedAudiobookDocument, RawChapter};
-use super::xml_zip::*;
 
 pub(super) fn parse_epub_reader<R: Read + Seek>(
     reader: R,
@@ -74,7 +74,9 @@ pub(super) fn parse_epub_reader<R: Read + Seek>(
         let tag = caps[1].to_ascii_lowercase();
         let attrs = parse_attrs(&caps[2]);
         if tag.ends_with("meta")
-            && attrs.get("name").is_some_and(|n| n.eq_ignore_ascii_case("cover"))
+            && attrs
+                .get("name")
+                .is_some_and(|n| n.eq_ignore_ascii_case("cover"))
             && let Some(content) = attrs.get("content")
         {
             meta_cover_id = Some(content.clone());
@@ -210,4 +212,3 @@ pub(super) fn parse_epub_reader<R: Read + Seek>(
 
     Ok(metadata.into_parsed(chapters, cover_bytes, "epub".to_string()))
 }
-

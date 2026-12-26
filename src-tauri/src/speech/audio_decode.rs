@@ -16,7 +16,7 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia_opus::OpusDecoder;
 
 use crate::speech::transcribe_worker::{
-    decode_wav_to_mono_at_rate_with_cache, resample_mono_to_rate_with_cache, ResamplerCache,
+    ResamplerCache, decode_wav_to_mono_at_rate_with_cache, resample_mono_to_rate_with_cache,
 };
 
 fn codecs() -> &'static CodecRegistry {
@@ -41,7 +41,10 @@ pub fn decode_audio_owned_bytes_to_mono_pcm_cached(
         return Err("Dane audio są puste".to_string());
     }
 
-    let fmt = format_hint.trim().trim_start_matches('.').to_ascii_lowercase();
+    let fmt = format_hint
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
     if (fmt == "wav" || audio_bytes.starts_with(b"RIFF"))
         && let Ok(pcm) =
             decode_wav_to_mono_at_rate_with_cache(&audio_bytes, target_sample_rate, cache)

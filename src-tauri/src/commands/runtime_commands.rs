@@ -1,8 +1,8 @@
 use crate::audiocpp::process::{
-    collect_models_search_dirs, has_local_asr_model_in_dirs_with_hf,
-    inspect_audiocpp_asr_models_in_dirs_with_hf, inspect_drama3_gguf_models_in_dirs,
-    list_drama3_gguf_models_in_dirs, list_whisper_cpp_bin_models_in_dirs,
-    resolve_writable_models_dir, AudioCppAsrEntry, AudioCppGgufEntry,
+    AudioCppAsrEntry, AudioCppGgufEntry, collect_models_search_dirs,
+    has_local_asr_model_in_dirs_with_hf, inspect_audiocpp_asr_models_in_dirs_with_hf,
+    inspect_drama3_gguf_models_in_dirs, list_drama3_gguf_models_in_dirs,
+    list_whisper_cpp_bin_models_in_dirs, resolve_writable_models_dir,
 };
 use crate::audiocpp::{AudioCppSetupState, AudioCppState};
 use crate::commands::model_commands::types::resolve_engine_models_dir;
@@ -14,13 +14,13 @@ use crate::runtime_models::native_inventory::{
 };
 use crate::runtime_models::{
     self, ModelInventoryRequest, ModelLoadRequest, ModelManagementRequest, NativeHfDownloadState,
-    PythonBackendJobStart, PythonBackendJobStatus, PythonBackendRuntimeStatus,
-    PythonBackendStatus, PythonModelCacheSummary, PythonModelCatalogItem,
-    PythonModelInventoryItem, PythonModelOperationResult, PythonSetupStatus,
+    PythonBackendJobStart, PythonBackendJobStatus, PythonBackendRuntimeStatus, PythonBackendStatus,
+    PythonModelCacheSummary, PythonModelCatalogItem, PythonModelInventoryItem,
+    PythonModelOperationResult, PythonSetupStatus,
 };
 use crate::runtime_utils::{background_command, command_succeeds};
 use crate::speech::{
-    transcribe_ffi::find_runtime_dll, transcribe_worker::get_transcribe_supervisor, SpeechManager,
+    SpeechManager, transcribe_ffi::find_runtime_dll, transcribe_worker::get_transcribe_supervisor,
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -116,7 +116,10 @@ fn collect_asr_search_dirs_with_paths(
     if let Some(local_data) = dirs::data_local_dir() {
         push_unique(
             &mut search_dirs,
-            local_data.join("visiglot").join("models").join("transcribe"),
+            local_data
+                .join("visiglot")
+                .join("models")
+                .join("transcribe"),
         );
     }
     for base in base_dirs {
@@ -211,9 +214,10 @@ fn runtime_capabilities(
             (s.is_installed(), s.is_running())
         })
         .unwrap_or((false, false));
-    let transcribe_installed =
-        find_runtime_dll(SpeechManager::resolve_transcribe_runtime_dir(settings_manager).as_deref())
-            .is_some();
+    let transcribe_installed = find_runtime_dll(
+        SpeechManager::resolve_transcribe_runtime_dir(settings_manager).as_deref(),
+    )
+    .is_some();
     let cuda_available = !query_cuda_gpus().is_empty();
     (
         audiocpp_installed,
@@ -360,9 +364,12 @@ pub(crate) async fn install_transcribe_runtime(
 }
 
 fn is_hf_offline_env_set() -> bool {
-    std::env::var("HF_HUB_OFFLINE")
-        .ok()
-        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+    std::env::var("HF_HUB_OFFLINE").ok().is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
 }
 
 pub(crate) fn is_offline_mode_active(settings_manager: &SettingsManager) -> bool {
@@ -415,11 +422,7 @@ pub(crate) async fn start_runtime_model_download(
     }
     if resolve_hf_repo_id(&request.backend, &request.model_path).is_some() {
         let resolved = resolve_settings_paths(settings_manager.inner());
-        return hf_downloader.start_download(
-            request,
-            resolved.app_data_dir,
-            resolved.hf_cache_dir,
-        );
+        return hf_downloader.start_download(request, resolved.app_data_dir, resolved.hf_cache_dir);
     }
     Err(format!(
         "Model '{}' for backend '{}' is not configured with a downloadable GGUF or Hugging Face repository.",
@@ -475,9 +478,11 @@ pub(crate) async fn unload_runtime_model(
     }
     if (target.is_empty() || !is_transcribe_target)
         && let Ok(mut server) = audiocpp_state.inner().lock()
-            && server.is_running() && server.stop() {
-                unloaded += 1;
-            }
+        && server.is_running()
+        && server.stop()
+    {
+        unloaded += 1;
+    }
     Ok(unloaded)
 }
 
@@ -653,7 +658,9 @@ pub(crate) async fn download_drama3_gguf(
         .map_err(|e| format!("Could not create Drama 3 folder: {e}"))?;
 
     let final_path = target_dir.join(&file_name);
-    if let Some(size_bytes) = crate::download_stream::existing_non_empty_file_size(&final_path).await {
+    if let Some(size_bytes) =
+        crate::download_stream::existing_non_empty_file_size(&final_path).await
+    {
         let entry = AudioCppGgufEntry {
             file_name: file_name.clone(),
             path: final_path.to_string_lossy().to_string(),

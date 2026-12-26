@@ -21,7 +21,9 @@ pub fn save_settings(
     crate::update_global_shortcuts(&app, &settings);
     crate::autostart::apply_autostart(settings.ui.autostart_enabled, settings.ui.start_minimized);
     crate::tray::sync_from_settings(&app, &settings);
-    if let Some(audio_mgr) = app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>() {
+    if let Some(audio_mgr) =
+        app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>()
+    {
         audio_mgr.sync_from_settings(&app, &settings.speech);
     }
     if let Some(ac_state) = app.try_state::<crate::audiocpp::AudioCppState>()
@@ -147,34 +149,38 @@ pub(crate) fn import_setting_file_impl(
     }
 
     let dest_dir = resolve_managed_import_dir(settings_manager, category, engine_id)?;
-    std::fs::create_dir_all(&dest_dir)
-        .map_err(|e| format!("Failed to create target directory '{}': {e}", dest_dir.display()))?;
+    std::fs::create_dir_all(&dest_dir).map_err(|e| {
+        format!(
+            "Failed to create target directory '{}': {e}",
+            dest_dir.display()
+        )
+    })?;
 
     let clean_src = crate::ocr::tool_detection::to_clean_abs_path(&src);
     let clean_dest_dir = crate::ocr::tool_detection::to_clean_abs_path(&dest_dir);
 
     let is_voices_category = category.trim().eq_ignore_ascii_case("voices");
     let converted_wav_bytes: Option<Vec<u8>> = if is_voices_category {
-        let raw_bytes = std::fs::read(&src).map_err(|e| {
-            format!("Failed to read source voice file '{}': {e}", src.display())
-        })?;
+        let raw_bytes = std::fs::read(&src)
+            .map_err(|e| format!("Failed to read source voice file '{}': {e}", src.display()))?;
         let ext_lower = src
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        let is_wav = (raw_bytes.len() >= 12
-            && &raw_bytes[0..4] == b"RIFF"
-            && &raw_bytes[8..12] == b"WAVE")
-            || (ext_lower == "wav" && raw_bytes.starts_with(b"RIFF"));
+        let is_wav =
+            (raw_bytes.len() >= 12 && &raw_bytes[0..4] == b"RIFF" && &raw_bytes[8..12] == b"WAVE")
+                || (ext_lower == "wav" && raw_bytes.starts_with(b"RIFF"));
         if is_wav {
             None
         } else {
-            let ext = if ext_lower.is_empty() { "mp3" } else { ext_lower.as_str() };
+            let ext = if ext_lower.is_empty() {
+                "mp3"
+            } else {
+                ext_lower.as_str()
+            };
             let pcm = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(
-                &raw_bytes,
-                ext,
-                44_100,
+                &raw_bytes, ext, 44_100,
             )
             .map_err(|e| format!("Failed to decode voice file '{}': {e}", src.display()))?;
             let wav = crate::audio::encode_mono_s16le_wav_from_f32(&pcm, 44_100)?;
@@ -256,7 +262,8 @@ pub(crate) fn import_setting_file_impl(
                 break;
             }
         }
-        dest_path = resolved.ok_or_else(|| "Could not allocate unique target file name".to_string())?;
+        dest_path =
+            resolved.ok_or_else(|| "Could not allocate unique target file name".to_string())?;
     }
 
     if !dest_path.exists() {
@@ -305,10 +312,7 @@ pub fn import_setting_file(
 /// the repository's `src/data/measuredTranslatorRaw.json` and `src/data/measuredOcrRaw.json`
 /// files whenever running in a development / repository checkout.
 fn sync_measured_benchmarks_to_repo_files(settings: &AppSettings) {
-    let Some(cfg) = settings
-        .plugin_configs
-        .get("visiglot_measured_benchmarks")
-    else {
+    let Some(cfg) = settings.plugin_configs.get("visiglot_measured_benchmarks") else {
         return;
     };
 
@@ -352,10 +356,11 @@ fn merge_and_write_benchmark_map(
     incoming_map: &serde_json::Map<String, serde_json::Value>,
     sub_items_key: &str,
 ) {
-    let mut current_map: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(file_path)
-        .ok()
-        .and_then(|content| serde_json::from_str(&content).ok())
-        .unwrap_or_default();
+    let mut current_map: serde_json::Map<String, serde_json::Value> =
+        std::fs::read_to_string(file_path)
+            .ok()
+            .and_then(|content| serde_json::from_str(&content).ok())
+            .unwrap_or_default();
 
     let mut changed = false;
 
@@ -373,7 +378,11 @@ fn merge_and_write_benchmark_map(
             .and_then(|v| v.as_str())
             == Some("user_pc_live");
 
-        match current_map.get(engine_id).and_then(|v| v.as_object()).cloned() {
+        match current_map
+            .get(engine_id)
+            .and_then(|v| v.as_object())
+            .cloned()
+        {
             None => {
                 current_map.insert(engine_id.clone(), incoming_val.clone());
                 changed = true;
@@ -439,10 +448,9 @@ fn merge_and_write_benchmark_map(
         }
     }
 
-    if changed
-        && let Ok(pretty) = serde_json::to_string_pretty(&current_map) {
-            let _ = std::fs::write(file_path, format!("{pretty}\n"));
-        }
+    if changed && let Ok(pretty) = serde_json::to_string_pretty(&current_map) {
+        let _ = std::fs::write(file_path, format!("{pretty}\n"));
+    }
 }
 
 #[tauri::command]
@@ -496,16 +504,20 @@ pub fn apply_native_window_theme_hwnd(
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        use windows::core::BOOL;
         use windows::Win32::Foundation::{COLORREF, HWND};
         use windows::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+            DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
         };
+        use windows::core::BOOL;
 
         let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
 
-        let default_fallback = if is_dark == Some(false) { (248, 247, 242) } else { (44, 44, 42) };
+        let default_fallback = if is_dark == Some(false) {
+            (248, 247, 242)
+        } else {
+            (44, 44, 42)
+        };
         let (r, g, b) = parse_color(bg_color).unwrap_or(default_fallback);
         let bg_colorref = COLORREF(((b as u32) << 16) | ((g as u32) << 8) | (r as u32));
 
@@ -541,7 +553,9 @@ pub fn apply_native_window_theme_hwnd(
             } else {
                 (31, 30, 27) // dark heading
             };
-            let text_colorref = COLORREF(((text_rgb.2 as u32) << 16) | ((text_rgb.1 as u32) << 8) | (text_rgb.0 as u32));
+            let text_colorref = COLORREF(
+                ((text_rgb.2 as u32) << 16) | ((text_rgb.1 as u32) << 8) | (text_rgb.0 as u32),
+            );
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_TEXT_COLOR,
@@ -593,27 +607,57 @@ pub struct SystemFontFamily {
 
 fn get_fallback_system_font_families() -> Vec<SystemFontFamily> {
     let default_styles = vec![
-        SystemFontStyle { name: "Regular".into(), weight: 400, style: "normal".into() },
-        SystemFontStyle { name: "Italic".into(), weight: 400, style: "italic".into() },
-        SystemFontStyle { name: "Bold".into(), weight: 700, style: "normal".into() },
-        SystemFontStyle { name: "Bold Italic".into(), weight: 700, style: "italic".into() },
+        SystemFontStyle {
+            name: "Regular".into(),
+            weight: 400,
+            style: "normal".into(),
+        },
+        SystemFontStyle {
+            name: "Italic".into(),
+            weight: 400,
+            style: "italic".into(),
+        },
+        SystemFontStyle {
+            name: "Bold".into(),
+            weight: 700,
+            style: "normal".into(),
+        },
+        SystemFontStyle {
+            name: "Bold Italic".into(),
+            weight: 700,
+            style: "italic".into(),
+        },
     ];
     let names = [
-        "Arial", "Calibri", "Cambria", "Consolas", "Courier New",
-        "Georgia", "Impact", "Inter", "Roboto", "Segoe UI",
-        "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana",
+        "Arial",
+        "Calibri",
+        "Cambria",
+        "Consolas",
+        "Courier New",
+        "Georgia",
+        "Impact",
+        "Inter",
+        "Roboto",
+        "Segoe UI",
+        "Tahoma",
+        "Times New Roman",
+        "Trebuchet MS",
+        "Verdana",
     ];
-    names.iter().map(|&n| SystemFontFamily {
-        name: n.to_string(),
-        styles: default_styles.clone(),
-    }).collect()
+    names
+        .iter()
+        .map(|&n| SystemFontFamily {
+            name: n.to_string(),
+            styles: default_styles.clone(),
+        })
+        .collect()
 }
 
 #[cfg(windows)]
 unsafe fn read_dwrite_localized_name(
     names: &windows::Win32::Graphics::DirectWrite::IDWriteLocalizedStrings,
 ) -> Option<String> {
-    use windows::core::{w, BOOL};
+    use windows::core::{BOOL, w};
 
     let mut index = 0u32;
     let mut exists = BOOL(0);
@@ -680,71 +724,78 @@ pub fn get_system_font_families() -> Vec<SystemFontFamily> {
     {
         use std::collections::{BTreeMap, HashSet};
         use windows::Win32::Graphics::DirectWrite::{
-            DWriteCreateFactory, IDWriteFactory, DWRITE_FACTORY_TYPE_SHARED,
-            IDWriteFontCollection,
+            DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection,
         };
 
-        let factory_res: Result<IDWriteFactory, _> = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) };
+        let factory_res: Result<IDWriteFactory, _> =
+            unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) };
         if let Ok(factory) = factory_res {
             let mut collection: Option<IDWriteFontCollection> = None;
             if unsafe { factory.GetSystemFontCollection(&mut collection, false) }.is_ok()
-                && let Some(collection) = collection {
-                    let count = unsafe { collection.GetFontFamilyCount() };
-                    let mut family_map: BTreeMap<String, Vec<SystemFontStyle>> = BTreeMap::new();
+                && let Some(collection) = collection
+            {
+                let count = unsafe { collection.GetFontFamilyCount() };
+                let mut family_map: BTreeMap<String, Vec<SystemFontStyle>> = BTreeMap::new();
 
-                    for i in 0..count {
-                        let Ok(family) = (unsafe { collection.GetFontFamily(i) }) else { continue };
-                        let Ok(names) = (unsafe { family.GetFamilyNames() }) else { continue };
-                        let Some(family_name) = (unsafe { read_dwrite_localized_name(&names) }) else {
-                            continue;
+                for i in 0..count {
+                    let Ok(family) = (unsafe { collection.GetFontFamily(i) }) else {
+                        continue;
+                    };
+                    let Ok(names) = (unsafe { family.GetFamilyNames() }) else {
+                        continue;
+                    };
+                    let Some(family_name) = (unsafe { read_dwrite_localized_name(&names) }) else {
+                        continue;
+                    };
+
+                    if family_name.starts_with('@') {
+                        continue;
+                    }
+
+                    let font_count = unsafe { family.GetFontCount() };
+                    let mut seen_names = HashSet::new();
+
+                    // 1. Pass: genuine non-simulated fonts; 2. Pass: fallback if all faces were simulated
+                    let mut styles = unsafe {
+                        collect_family_styles(&family, font_count, true, &mut seen_names)
+                    };
+                    if styles.is_empty() {
+                        styles = unsafe {
+                            collect_family_styles(&family, font_count, false, &mut seen_names)
                         };
+                    }
 
-                        if family_name.starts_with('@') {
-                            continue;
-                        }
-
-                        let font_count = unsafe { family.GetFontCount() };
-                        let mut seen_names = HashSet::new();
-
-                        // 1. Pass: genuine non-simulated fonts; 2. Pass: fallback if all faces were simulated
-                        let mut styles = unsafe {
-                            collect_family_styles(&family, font_count, true, &mut seen_names)
-                        };
-                        if styles.is_empty() {
-                            styles = unsafe {
-                                collect_family_styles(&family, font_count, false, &mut seen_names)
-                            };
-                        }
-
-                        if styles.is_empty() {
-                            styles.push(SystemFontStyle {
-                                name: "Regular".to_string(),
-                                weight: 400,
-                                style: "normal".to_string(),
-                            });
-                        }
-
-                        // Sort styles: Regular first, then by weight and style
-                        styles.sort_by(|a, b| {
-                            let a_reg = a.name.eq_ignore_ascii_case("regular") || a.name.eq_ignore_ascii_case("normal");
-                            let b_reg = b.name.eq_ignore_ascii_case("regular") || b.name.eq_ignore_ascii_case("normal");
-                            match (a_reg, b_reg) {
-                                (true, false) => std::cmp::Ordering::Less,
-                                (false, true) => std::cmp::Ordering::Greater,
-                                _ => a.weight.cmp(&b.weight).then_with(|| a.style.cmp(&b.style)),
-                            }
+                    if styles.is_empty() {
+                        styles.push(SystemFontStyle {
+                            name: "Regular".to_string(),
+                            weight: 400,
+                            style: "normal".to_string(),
                         });
-
-                        family_map.insert(family_name, styles);
                     }
 
-                    if !family_map.is_empty() {
-                        return family_map
-                            .into_iter()
-                            .map(|(name, styles)| SystemFontFamily { name, styles })
-                            .collect();
-                    }
+                    // Sort styles: Regular first, then by weight and style
+                    styles.sort_by(|a, b| {
+                        let a_reg = a.name.eq_ignore_ascii_case("regular")
+                            || a.name.eq_ignore_ascii_case("normal");
+                        let b_reg = b.name.eq_ignore_ascii_case("regular")
+                            || b.name.eq_ignore_ascii_case("normal");
+                        match (a_reg, b_reg) {
+                            (true, false) => std::cmp::Ordering::Less,
+                            (false, true) => std::cmp::Ordering::Greater,
+                            _ => a.weight.cmp(&b.weight).then_with(|| a.style.cmp(&b.style)),
+                        }
+                    });
+
+                    family_map.insert(family_name, styles);
                 }
+
+                if !family_map.is_empty() {
+                    return family_map
+                        .into_iter()
+                        .map(|(name, styles)| SystemFontFamily { name, styles })
+                        .collect();
+                }
+            }
         }
 
         get_fallback_system_font_families()
@@ -773,23 +824,41 @@ mod tests {
     #[test]
     fn test_get_system_font_families() {
         let families = get_system_font_families();
-        assert!(!families.is_empty(), "Should return at least one font family");
-        
+        assert!(
+            !families.is_empty(),
+            "Should return at least one font family"
+        );
+
         let bell_mt = families.iter().find(|f| f.name == "Bell MT");
         if let Some(bell) = bell_mt {
             let style_names: Vec<&str> = bell.styles.iter().map(|s| s.name.as_str()).collect();
             println!("Bell MT styles: {:?}", style_names);
-            assert!(style_names.contains(&"Regular"), "Bell MT should have Regular style");
-            assert!(style_names.contains(&"Italic"), "Bell MT should have Italic style");
-            assert!(style_names.contains(&"Bold"), "Bell MT should have Bold style");
+            assert!(
+                style_names.contains(&"Regular"),
+                "Bell MT should have Regular style"
+            );
+            assert!(
+                style_names.contains(&"Italic"),
+                "Bell MT should have Italic style"
+            );
+            assert!(
+                style_names.contains(&"Bold"),
+                "Bell MT should have Bold style"
+            );
         }
 
         let arial = families.iter().find(|f| f.name == "Arial");
         if let Some(ar) = arial {
             let style_names: Vec<&str> = ar.styles.iter().map(|s| s.name.as_str()).collect();
             println!("Arial styles: {:?}", style_names);
-            assert!(style_names.contains(&"Regular"), "Arial should have Regular style");
-            assert!(style_names.contains(&"Bold"), "Arial should have Bold style");
+            assert!(
+                style_names.contains(&"Regular"),
+                "Arial should have Regular style"
+            );
+            assert!(
+                style_names.contains(&"Bold"),
+                "Arial should have Bold style"
+            );
         }
     }
 
@@ -807,39 +876,26 @@ mod tests {
         std::fs::write(&wav1, b"RIFF_HERO_1").expect("write wav1");
 
         let exts = vec!["wav".to_string(), "mp3".to_string()];
-        let copied_1 = import_setting_file_impl(
-            &wav1.to_string_lossy(),
-            "voices",
-            None,
-            Some(&exts),
-            &sm,
-        )
-        .expect("import wav1");
+        let copied_1 =
+            import_setting_file_impl(&wav1.to_string_lossy(), "voices", None, Some(&exts), &sm)
+                .expect("import wav1");
         assert_eq!(
             std::path::Path::new(&copied_1).parent(),
             Some(crate::ocr::tool_detection::to_clean_abs_path(&app_data.join("voices")).as_path())
         );
-        assert_eq!(std::fs::read(&copied_1).expect("read copied_1"), b"RIFF_HERO_1");
+        assert_eq!(
+            std::fs::read(&copied_1).expect("read copied_1"),
+            b"RIFF_HERO_1"
+        );
 
         // Re-importing the exact same file from source or from inside voices/ returns existing path
-        let copied_dup = import_setting_file_impl(
-            &wav1.to_string_lossy(),
-            "voices",
-            None,
-            Some(&exts),
-            &sm,
-        )
-        .expect("dedup identical wav1");
+        let copied_dup =
+            import_setting_file_impl(&wav1.to_string_lossy(), "voices", None, Some(&exts), &sm)
+                .expect("dedup identical wav1");
         assert_eq!(copied_dup, copied_1);
 
-        let copied_in_place = import_setting_file_impl(
-            &copied_1,
-            "voices",
-            None,
-            Some(&exts),
-            &sm,
-        )
-        .expect("in-place reuse");
+        let copied_in_place = import_setting_file_impl(&copied_1, "voices", None, Some(&exts), &sm)
+            .expect("in-place reuse");
         assert_eq!(copied_in_place, copied_1);
 
         // Different bytes with the same filename allocates hero_2.wav without overwriting
@@ -848,30 +904,26 @@ mod tests {
         let wav2 = other_dir.join("hero.wav");
         std::fs::write(&wav2, b"RIFF_HERO_DIFFERENT").expect("write wav2");
 
-        let copied_2 = import_setting_file_impl(
-            &wav2.to_string_lossy(),
-            "voices",
-            None,
-            Some(&exts),
-            &sm,
-        )
-        .expect("import wav2 collision");
+        let copied_2 =
+            import_setting_file_impl(&wav2.to_string_lossy(), "voices", None, Some(&exts), &sm)
+                .expect("import wav2 collision");
         assert_ne!(copied_2, copied_1);
         assert!(copied_2.ends_with("hero_2.wav"));
-        assert_eq!(std::fs::read(&copied_1).expect("read original"), b"RIFF_HERO_1");
-        assert_eq!(std::fs::read(&copied_2).expect("read hero_2"), b"RIFF_HERO_DIFFERENT");
+        assert_eq!(
+            std::fs::read(&copied_1).expect("read original"),
+            b"RIFF_HERO_1"
+        );
+        assert_eq!(
+            std::fs::read(&copied_2).expect("read hero_2"),
+            b"RIFF_HERO_DIFFERENT"
+        );
 
         // Disallowed extension fails cleanly
         let bad_txt = source_dir.join("notes.txt");
         std::fs::write(&bad_txt, b"hello").expect("write bad_txt");
-        let err = import_setting_file_impl(
-            &bad_txt.to_string_lossy(),
-            "voices",
-            None,
-            Some(&exts),
-            &sm,
-        )
-        .unwrap_err();
+        let err =
+            import_setting_file_impl(&bad_txt.to_string_lossy(), "voices", None, Some(&exts), &sm)
+                .unwrap_err();
         assert!(err.contains("Unsupported file extension"));
 
         // Model category respects global_models_dir when configured

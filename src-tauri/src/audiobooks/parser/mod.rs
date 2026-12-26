@@ -6,25 +6,25 @@ mod mobi;
 mod pdf;
 mod xml_zip;
 
-use std::fs::{self, File};
-use std::path::Path;
-use std::sync::LazyLock;
-use chrono::Utc;
-use encoding_rs::{WINDOWS_1250, WINDOWS_1252};
-use regex::Regex;
-use uuid::Uuid;
 use super::models::{
-    AudiobookChapter, AudiobookImportOptions, AudiobookMetadata, AudiobookProject,
-    AudiobookSegment, AUDIOBOOK_SCHEMA_VERSION, DEFAULT_CHAPTER_PAUSE_MS,
-    DEFAULT_MAX_SEGMENT_CHARS, DEFAULT_SEGMENT_PAUSE_MS,
+    AUDIOBOOK_SCHEMA_VERSION, AudiobookChapter, AudiobookImportOptions, AudiobookMetadata,
+    AudiobookProject, AudiobookSegment, DEFAULT_CHAPTER_PAUSE_MS, DEFAULT_MAX_SEGMENT_CHARS,
+    DEFAULT_SEGMENT_PAUSE_MS,
 };
+use chrono::Utc;
 use docx::parse_docx_reader;
+use encoding_rs::{WINDOWS_1250, WINDOWS_1252};
 use epub::parse_epub_reader;
 use extra_formats::{parse_html_document, parse_rtf_document, parse_subtitle_book_document};
 use fb2::parse_fb2_reader;
 use mobi::parse_mobi_reader;
 use pdf::extract_pdf_text;
 pub(crate) use pdf::render_pdf_pages_for_ocr;
+use regex::Regex;
+use std::fs::{self, File};
+use std::path::Path;
+use std::sync::LazyLock;
+use uuid::Uuid;
 use xml_zip::RE_MULTI_WS;
 
 const MIN_SEGMENT_CHARS: usize = 120;
@@ -83,7 +83,12 @@ fn build_project_from_parsed(
     let chapter_pause = options.chapter_pause_ms.unwrap_or(DEFAULT_CHAPTER_PAUSE_MS);
 
     let mut metadata = parsed.metadata;
-    if let Some(t) = options.title_override.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(t) = options
+        .title_override
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         metadata.title = t.to_string();
     }
     if metadata.title.trim().is_empty() {
@@ -94,10 +99,20 @@ fn build_project_from_parsed(
             .unwrap_or("Untitled Audiobook")
             .to_string();
     }
-    if let Some(a) = options.author_override.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(a) = options
+        .author_override
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         metadata.author = a.to_string();
     }
-    if let Some(l) = options.language_override.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(l) = options
+        .language_override
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         metadata.language = l.to_string();
     }
 
@@ -359,9 +374,7 @@ pub(crate) fn parse_plain_text_document(
         buf.clear();
     };
 
-    let flush_chapter = |title: &mut String,
-                         paras: &mut Vec<String>,
-                         out: &mut Vec<RawChapter>| {
+    let flush_chapter = |title: &mut String, paras: &mut Vec<String>, out: &mut Vec<RawChapter>| {
         if paras.is_empty() {
             title.clear();
             return;
@@ -438,7 +451,9 @@ impl AudiobookMetadata {
 
 pub(super) fn detect_heading(trimmed: &str, is_markdown: bool) -> Option<String> {
     if is_markdown && let Some(caps) = RE_MD_HEADING.captures(trimmed) {
-        let title = strip_inline_markdown(caps.get(1)?.as_str()).trim().to_string();
+        let title = strip_inline_markdown(caps.get(1)?.as_str())
+            .trim()
+            .to_string();
         if !title.is_empty() && title.chars().count() <= 140 {
             return Some(title);
         }
@@ -601,7 +616,10 @@ fn split_into_sentences(text: &str) -> Vec<String> {
         if is_end {
             let mut j = i;
             while j + 1 < chars.len()
-                && matches!(chars[j + 1], '.' | '!' | '?' | '…' | '"' | '”' | '»' | ')' | ']')
+                && matches!(
+                    chars[j + 1],
+                    '.' | '!' | '?' | '…' | '"' | '”' | '»' | ')' | ']'
+                )
             {
                 j += 1;
             }
@@ -650,7 +668,13 @@ fn split_overlong_sentence(sentence: &str, max_chars: usize) -> Vec<String> {
         let split_at = window
             .rfind([';', ':', ',', '—', '–'])
             .filter(|idx| *idx > slice_end / 3)
-            .map(|idx| idx + window[idx..].chars().next().map(char::len_utf8).unwrap_or(1))
+            .map(|idx| {
+                idx + window[idx..]
+                    .chars()
+                    .next()
+                    .map(char::len_utf8)
+                    .unwrap_or(1)
+            })
             .or_else(|| window.rfind(char::is_whitespace).filter(|idx| *idx > 0))
             .unwrap_or(slice_end);
 
@@ -667,11 +691,10 @@ fn split_overlong_sentence(sentence: &str, max_chars: usize) -> Vec<String> {
     out
 }
 
-
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::pdf::extract_pdf_text_pure_rust;
+    use super::*;
     use std::io::Write;
     use zip::write::SimpleFileOptions;
 
@@ -740,7 +763,12 @@ mod tests {
         assert_eq!(parsed.metadata.author, "Jan Kowalski");
         assert_eq!(parsed.chapters.len(), 1);
         assert_eq!(parsed.chapters[0].title, "Wprowadzenie");
-        assert!(parsed.chapters[0].paragraphs.iter().any(|p| p == "Hello & world!"));
+        assert!(
+            parsed.chapters[0]
+                .paragraphs
+                .iter()
+                .any(|p| p == "Hello & world!")
+        );
     }
 
     #[test]
@@ -770,12 +798,15 @@ mod tests {
         assert_eq!(parsed.metadata.author, "Anna Nowak");
         assert_eq!(parsed.chapters.len(), 1);
         assert_eq!(parsed.chapters[0].title, "First Chapter");
-        assert_eq!(parsed.chapters[0].paragraphs[0], "Body text with \"quotes\".");
+        assert_eq!(
+            parsed.chapters[0].paragraphs[0],
+            "Body text with \"quotes\"."
+        );
     }
 
     #[test]
     fn extracts_pdf_text_pure_rust_from_plain_and_flate_streams() {
-        use flate2::{write::ZlibEncoder, Compression};
+        use flate2::{Compression, write::ZlibEncoder};
 
         let plain_content = b"BT (Chapter 1) Tj 0 -16 Td [(Hello) -250 (world!)] TJ ET";
         let flate_content = b"BT <FEFF014100F30064017A> Tj ( (ok)) Tj ET";
@@ -800,7 +831,7 @@ mod tests {
 
     #[test]
     fn extracts_polish_diacritics_via_tounicode_cmap_bfchar_and_bfrange() {
-        use flate2::{write::ZlibEncoder, Compression};
+        use flate2::{Compression, write::ZlibEncoder};
 
         let cmap_stream = b"/CIDInit /ProcSet findresource begin\n\
             1 beginbfchar\n<0001> <0141>\nendbfchar\n\

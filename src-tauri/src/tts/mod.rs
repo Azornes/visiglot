@@ -1,18 +1,18 @@
 use crate::audio::{encode_pcm_s16le_wav_bytes, inspect_wav_info};
-use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::audiocpp::AudioCppState;
+use crate::audiocpp::client::AudioCppSpeechOptions;
 use crate::commands::runtime_commands::resolve_audiocpp_runtime_env;
 use crate::config::{AppSettings, SettingsManager};
 use crate::plugins::{get_native_plugin_manager, run_native_plugin_task};
 use crate::runtime_models::{FishReferenceInput, TtsSynthesisOptions};
 use crate::speech::transcribe_worker::get_transcribe_supervisor;
 use abi_stable::std_types::RStr;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 pub use ocr_translator_sdk::tts::TtsAudioResponse;
 use ocr_translator_sdk::{
-    build_openai_tts_payload, resolve_http_tts_params, run_piper_cli_synthesis,
-    HttpTtsEngineConfig, HttpTtsProviderKind, PiperCliSynthesisOutcome,
+    HttpTtsEngineConfig, HttpTtsProviderKind, PiperCliSynthesisOutcome, build_openai_tts_payload,
+    resolve_http_tts_params, run_piper_cli_synthesis,
 };
 use serde_json::json;
 use std::path::Path;
@@ -180,7 +180,10 @@ impl TtsManager {
                 format: "web_speech".to_string(),
                 sample_rate: 24000,
                 channels: 1,
-                message: Some("Web Speech API jest odtwarzane bezpośrednio przez silnik mowy przeglądarki".to_string()),
+                message: Some(
+                    "Web Speech API jest odtwarzane bezpośrednio przez silnik mowy przeglądarki"
+                        .to_string(),
+                ),
             });
         }
 
@@ -228,8 +231,8 @@ impl TtsManager {
                 let http_cfg = Self::build_http_tts_config(&app_settings, speed);
                 let params =
                     resolve_http_tts_params(kind, &http_cfg, voice).map_err(|e| e.to_string())?;
-                let endpoint_label = (kind == HttpTtsProviderKind::Custom)
-                    .then_some(params.endpoint.as_str());
+                let endpoint_label =
+                    (kind == HttpTtsProviderKind::Custom).then_some(params.endpoint.as_str());
 
                 self.synthesize_via_http(HttpTtsSynthesisRequest {
                     endpoint: &params.endpoint,
@@ -267,9 +270,13 @@ impl TtsManager {
             "openai" | "openai_tts" => "openai_tts".to_string(),
             "custom" | "custom_http" | "custom_http_tts" => "custom_http_tts".to_string(),
             "dots-tts" | "dots_tts" | "dots.tts" | "dots" => "dots-tts".to_string(),
-            "fish-speech" | "fish_speech" | "fish-speech-s2-pro" | "fish" => "fish-speech".to_string(),
+            "fish-speech" | "fish_speech" | "fish-speech-s2-pro" | "fish" => {
+                "fish-speech".to_string()
+            }
             "voxcpm" | "voxcpm2" => "voxcpm".to_string(),
-            "audiocpp" | "audio.cpp" | "drama-3" | "drama3" | "fish_drama3" => "audiocpp".to_string(),
+            "audiocpp" | "audio.cpp" | "drama-3" | "drama3" | "fish_drama3" => {
+                "audiocpp".to_string()
+            }
             "gemini-tts" | "gemini_tts" | "gemini-api" | "gemini" => "gemini-tts".to_string(),
             _ => stripped.to_string(),
         }
@@ -287,20 +294,33 @@ impl TtsManager {
         let tts_cfg = &app_settings.tts;
         let mut opts = extra_options.unwrap_or_default();
 
-        if opts.reference_audio_path.as_deref().is_none_or(|s| s.trim().is_empty())
+        if opts
+            .reference_audio_path
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
             && !tts_cfg.reference_audio_path.trim().is_empty()
         {
             opts.reference_audio_path = Some(tts_cfg.reference_audio_path.trim().to_string());
         }
-        if opts.prompt_audio_path.as_deref().is_none_or(|s| s.trim().is_empty()) {
+        if opts
+            .prompt_audio_path
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+        {
             opts.prompt_audio_path = opts.reference_audio_path.clone();
         }
-        if opts.prompt_text.as_deref().is_none_or(|s| s.trim().is_empty())
+        if opts
+            .prompt_text
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
             && !tts_cfg.reference_text.trim().is_empty()
         {
             opts.prompt_text = Some(tts_cfg.reference_text.trim().to_string());
         }
-        if opts.style_prompt.as_deref().is_none_or(|s| s.trim().is_empty())
+        if opts
+            .style_prompt
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
             && !tts_cfg.style_prompt.trim().is_empty()
         {
             opts.style_prompt = Some(tts_cfg.style_prompt.trim().to_string());
@@ -335,7 +355,10 @@ impl TtsManager {
         if opts.torch_compile.is_none() && tts_cfg.use_torch_compile {
             opts.torch_compile = Some(true);
         }
-        if opts.language_code.as_deref().is_none_or(|s| s.trim().is_empty())
+        if opts
+            .language_code
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
             && !tts_cfg.gemini_language_code.trim().is_empty()
         {
             opts.language_code = Some(tts_cfg.gemini_language_code.trim().to_string());
@@ -493,12 +516,14 @@ impl TtsManager {
                 env.hf_hub_root.as_deref(),
             )
         {
-            if let Some(diagnostic) = crate::audiocpp::process::diagnose_unready_audiocpp_hf_snapshot(
-                backend_name,
-                &model_ref,
-                &env.search_dirs,
-                env.hf_hub_root.as_deref(),
-            ) {
+            if let Some(diagnostic) =
+                crate::audiocpp::process::diagnose_unready_audiocpp_hf_snapshot(
+                    backend_name,
+                    &model_ref,
+                    &env.search_dirs,
+                    env.hf_hub_root.as_deref(),
+                )
+            {
                 return Err(diagnostic);
             }
             return Err(format!(
@@ -507,12 +532,19 @@ impl TtsManager {
         }
 
         if backend_name == "fish-speech"
-            && opts.extra_references.as_ref().is_some_and(|r| !r.is_empty())
+            && opts
+                .extra_references
+                .as_ref()
+                .is_some_and(|r| !r.is_empty())
         {
-            log::debug!("audio.cpp uses primary reference audio; additional references are ignored locally.");
+            log::debug!(
+                "audio.cpp uses primary reference audio; additional references are ignored locally."
+            );
         }
         if backend_name == "voxcpm" && opts.denoise == Some(true) {
-            log::debug!("audio.cpp VoxCPM 2 ignores Python denoise toggle and synthesizes natively.");
+            log::debug!(
+                "audio.cpp VoxCPM 2 ignores Python denoise toggle and synthesizes natively."
+            );
         }
 
         let model_id = if let Some(extra_id) = extra_audiocpp_id {
@@ -534,9 +566,12 @@ impl TtsManager {
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
         if let Some(ref p) = voice_ref_arg
-            && !Path::new(p).is_file() {
-                return Err(format!("Configured reference audio file does not exist: {p}"));
-            }
+            && !Path::new(p).is_file()
+        {
+            return Err(format!(
+                "Configured reference audio file does not exist: {p}"
+            ));
+        }
         let ref_text_arg = opts
             .prompt_text
             .as_deref()
@@ -550,9 +585,9 @@ impl TtsManager {
             .filter(|s| matches!(*s, "cuda" | "vulkan" | "cpu"))
             .unwrap_or(if use_gpu { "cuda" } else { "cpu" })
             .to_string();
-        let drama_override =
-            (model_id == "drama-3" && model_ref.to_ascii_lowercase().ends_with(".gguf"))
-                .then(|| model_ref.clone());
+        let drama_override = (model_id == "drama-3"
+            && model_ref.to_ascii_lowercase().ends_with(".gguf"))
+        .then(|| model_ref.clone());
 
         let audiocpp_clone = audiocpp.clone();
         let text_owned = text.to_string();
@@ -638,9 +673,9 @@ impl TtsManager {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         if let Some(ref_path) = primary_ref {
-            let bytes = tokio::fs::read(ref_path)
-                .await
-                .map_err(|e| format!("Failed reading Fish Speech reference audio '{ref_path}': {e}"))?;
+            let bytes = tokio::fs::read(ref_path).await.map_err(|e| {
+                format!("Failed reading Fish Speech reference audio '{ref_path}': {e}")
+            })?;
             references.push(json!({
                 "audio": STANDARD.encode(&bytes),
                 "text": opts.prompt_text.as_deref().unwrap_or("")
@@ -652,9 +687,9 @@ impl TtsManager {
                 if p.is_empty() {
                     continue;
                 }
-                let bytes = tokio::fs::read(p)
-                    .await
-                    .map_err(|e| format!("Failed reading Fish Speech extra reference audio '{p}': {e}"))?;
+                let bytes = tokio::fs::read(p).await.map_err(|e| {
+                    format!("Failed reading Fish Speech extra reference audio '{p}': {e}")
+                })?;
                 references.push(json!({
                     "audio": STANDARD.encode(&bytes),
                     "text": item.prompt_text
@@ -672,10 +707,20 @@ impl TtsManager {
             "temperature": opts.temperature.unwrap_or(0.8),
             "references": references,
         });
-        if let Some(ref_id) = opts.reference_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(ref_id) = opts
+            .reference_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             payload["reference_id"] = json!(ref_id);
         }
-        if let Some(latency) = opts.latency.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(latency) = opts
+            .latency
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             payload["latency"] = json!(latency);
         }
         if let Some(seed) = opts.seed {
@@ -818,9 +863,9 @@ impl TtsManager {
         if try_piper_cli_first
             && let Some(cli_res) =
                 try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir).await
-            {
-                return Ok(cli_res);
-            }
+        {
+            return Ok(cli_res);
+        }
 
         let config_json = serde_json::json!({
             "voice": voice_owned,
@@ -861,9 +906,9 @@ impl TtsManager {
                     && let Some(cli_res) =
                         try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir)
                             .await
-                    {
-                        return Ok(cli_res);
-                    }
+                {
+                    return Ok(cli_res);
+                }
                 Ok(resp)
             }
             Err(err) => {
@@ -874,12 +919,14 @@ impl TtsManager {
                     ));
                 }
                 if let Some(cli_res) =
-                    try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir)
-                        .await
+                    try_piper_cli_fallback(&plugin_key, &text_owned, &voice_owned, &piper_dir).await
                 {
                     return Ok(cli_res);
                 }
-                Err(format!("Błąd syntezy mowy wtyczki '{}': {}", plugin_key, err))
+                Err(format!(
+                    "Błąd syntezy mowy wtyczki '{}': {}",
+                    plugin_key, err
+                ))
             }
         }
     }
@@ -954,7 +1001,10 @@ fn ensure_audiocpp_wav_reference(path: &str) -> Result<String, String> {
     }
 
     let metadata = std::fs::metadata(src_path).ok();
-    let len = metadata.as_ref().map(|m| m.len()).unwrap_or(raw_bytes.len() as u64);
+    let len = metadata
+        .as_ref()
+        .map(|m| m.len())
+        .unwrap_or(raw_bytes.len() as u64);
     let mtime_nanos = metadata
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -982,8 +1032,12 @@ fn ensure_audiocpp_wav_reference(path: &str) -> Result<String, String> {
 
     std::fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("Failed to create reference WAV cache dir: {e}"))?;
-    std::fs::write(&cached_wav, &wav_bytes)
-        .map_err(|e| format!("Failed to write cached reference WAV '{}': {e}", cached_wav.display()))?;
+    std::fs::write(&cached_wav, &wav_bytes).map_err(|e| {
+        format!(
+            "Failed to write cached reference WAV '{}': {e}",
+            cached_wav.display()
+        )
+    })?;
 
     Ok(cached_wav.to_string_lossy().to_string())
 }
@@ -996,13 +1050,15 @@ mod audiocpp_ref_tests {
     fn test_ensure_audiocpp_wav_reference_keeps_wav_and_converts_mp3_if_present() {
         let dir = tempfile::tempdir().unwrap();
         let wav_path = dir.path().join("sample.wav");
-        let wav_bytes = crate::audio::encode_mono_s16le_wav_from_f32(&[0.0, 0.1, -0.1], 44_100).unwrap();
+        let wav_bytes =
+            crate::audio::encode_mono_s16le_wav_from_f32(&[0.0, 0.1, -0.1], 44_100).unwrap();
         std::fs::write(&wav_path, &wav_bytes).unwrap();
 
         let resolved = ensure_audiocpp_wav_reference(&wav_path.to_string_lossy()).unwrap();
         assert_eq!(resolved, wav_path.to_string_lossy());
 
-        if let Some(mp3_path) = std::env::var_os("VISIGLOT_TEST_REF_MP3").map(std::path::PathBuf::from)
+        if let Some(mp3_path) =
+            std::env::var_os("VISIGLOT_TEST_REF_MP3").map(std::path::PathBuf::from)
             && mp3_path.is_file()
         {
             let converted = ensure_audiocpp_wav_reference(&mp3_path.to_string_lossy()).unwrap();
