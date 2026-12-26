@@ -65,11 +65,7 @@ pub fn rgba_to_rgb_white_bg_bytes(
     let (pixel_count, expected_bytes) = validate_rgba_buffer(slice, width, height)?;
 
     let mut rgb_vec = Vec::with_capacity(pixel_count * 3);
-    for chunk in slice[..expected_bytes].chunks_exact(4) {
-        let r = chunk[0];
-        let g = chunk[1];
-        let b = chunk[2];
-        let a = chunk[3];
+    for &[r, g, b, a] in slice[..expected_bytes].as_chunks::<4>().0 {
         if a == 255 {
             rgb_vec.push(r);
             rgb_vec.push(g);
@@ -97,11 +93,7 @@ pub fn rgba_to_bgra(
     let (_pixel_count, expected_bytes) = validate_rgba_buffer(rgba, width, height)?;
 
     let mut bgra = Vec::with_capacity(expected_bytes);
-    for chunk in rgba[..expected_bytes].chunks_exact(4) {
-        let r = chunk[0];
-        let g = chunk[1];
-        let b = chunk[2];
-        let a = chunk[3];
+    for &[r, g, b, a] in rgba[..expected_bytes].as_chunks::<4>().0 {
         if !composite_white || a == 255 {
             bgra.push(b);
             bgra.push(g);

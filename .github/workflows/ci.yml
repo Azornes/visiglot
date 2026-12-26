@@ -126,9 +126,43 @@ jobs:
           ) | ForEach-Object { '--skip', $_ }
           cargo test --manifest-path src-tauri/Cargo.toml --lib -- @skip
 
+  plugins:
+    name: SDK & plugins (check, clippy, tests)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v0-rust-plugins
+          workspaces: .
+          cache-on-failure: true
+
+      - name: Clippy ocr_translator_sdk (--all-features)
+        run: cargo clippy -p ocr_translator_sdk --all-features --all-targets --no-deps -- -D warnings
+
+      - name: Test ocr_translator_sdk (--all-features)
+        run: cargo test -p ocr_translator_sdk --all-features --lib
+
+      - name: Check all 27 native plugin crates
+        run: cargo check --workspace --exclude visiglot --exclude ocr_translator_sdk
+
   ci-gate:
     name: CI gate
-    needs: [changes, frontend, rust]
+    needs: [changes, frontend, rust, plugins]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -138,8 +172,9 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           RUST_RESULT: ${{ needs.rust.result }}
+          PLUGINS_RESULT: ${{ needs.plugins.result }}
         run: |
-          echo "changes=$CHANGES_RESULT frontend=$FRONTEND_RESULT rust=$RUST_RESULT"
+          echo "changes=$CHANGES_RESULT frontend=$FRONTEND_RESULT rust=$RUST_RESULT plugins=$PLUGINS_RESULT"
           if [[ "$CHANGES_RESULT" != "success" ]]; then
             echo "::error::Change detection job did not succeed ($CHANGES_RESULT)."
             exit 1
@@ -150,5 +185,9 @@ jobs:
           fi
           if [[ "$RUST_RESULT" != "success" && "$RUST_RESULT" != "skipped" ]]; then
             echo "::error::Rust backend job did not succeed ($RUST_RESULT)."
+            exit 1
+          fi
+          if [[ "$PLUGINS_RESULT" != "success" && "$PLUGINS_RESULT" != "skipped" ]]; then
+            echo "::error::SDK & plugins job did not succeed ($PLUGINS_RESULT)."
             exit 1
           fi
