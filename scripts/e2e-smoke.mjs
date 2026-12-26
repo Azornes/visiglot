@@ -99,7 +99,18 @@ process.on('SIGTERM', () => {
   process.exit(143);
 });
 
+function bumpPatchVersion(version) {
+  const parts = String(version || '0.0.0').split('.').map((n) => Number.parseInt(n, 10));
+  const major = Number.isFinite(parts[0]) ? parts[0] : 0;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 0;
+  const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
+  return `${major}.${minor}.${patch + 1}`;
+}
+
 async function main() {
+  const appVersion = JSON.parse(fs.readFileSync(path.resolve('src-tauri/tauri.conf.json'), 'utf8')).version;
+  const sharedUiVersion = JSON.parse(fs.readFileSync(path.resolve('src/shared-ui/package.json'), 'utf8')).version;
+  const sharedUiUpdateVersion = bumpPatchVersion(sharedUiVersion);
   console.log(`🚀 Visiglot E2E Smoke Test against ${BASE_URL} (session: ${SESSION})`);
 
   try {
@@ -1026,12 +1037,15 @@ async function main() {
         }
       }
       // Check About tab: CMR-style live resource version checker (up-to-date, update available, single refresh, EN localization)
-      let mockSharedUiVersion = '1.10.2';
+      const currentAppVersion = ${JSON.stringify(appVersion)};
+      const currentSharedUiVersion = ${JSON.stringify(sharedUiVersion)};
+      const nextSharedUiVersion = ${JSON.stringify(sharedUiUpdateVersion)};
+      let mockSharedUiVersion = nextSharedUiVersion;
       await page.route('https://raw.githubusercontent.com/Azornes/visiglot/master/src-tauri/tauri.conf.json', async (route) => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ version: '3.1.0' }),
+          body: JSON.stringify({ version: currentAppVersion }),
         });
       });
       await page.route('https://raw.githubusercontent.com/Azornes/shared-ui/main/package.json', async (route) => {
@@ -1048,8 +1062,8 @@ async function main() {
         await page.locator('[data-testid="about-resource-version-status"][data-status="update_available"]').first().waitFor({ state: 'visible', timeout: 8000 });
         const aboutBody = await page.locator('main').innerText();
         assert(
-          aboutBody.includes('(latest: v3.1.0)') && aboutBody.includes('(update: v1.10.2)'),
-          'About tab should show current Visiglot v3.1.0 and available shared-ui v1.10.2 update, got: ' + aboutBody.slice(0, 300)
+          aboutBody.includes('(latest: v' + currentAppVersion + ')') && aboutBody.includes('(update: v' + nextSharedUiVersion + ')'),
+          'About tab should show current Visiglot v' + currentAppVersion + ' and available shared-ui v' + nextSharedUiVersion + ' update, got: ' + aboutBody.slice(0, 300)
         );
         assert(
           !aboutBody.includes('Zasoby i linki') && !aboutBody.includes('Sprawdź aktualizacje'),
@@ -1062,7 +1076,7 @@ async function main() {
         );
 
         // Single-resource refresh recovers shared-ui to up-to-date
-        mockSharedUiVersion = '1.10.1';
+        mockSharedUiVersion = currentSharedUiVersion;
         const singleRefreshBtns = page.locator('[data-testid="about-check-single-btn"]');
         assert((await singleRefreshBtns.count()) === 2, 'Expected 2 per-resource version check buttons');
         await singleRefreshBtns.nth(1).click();
