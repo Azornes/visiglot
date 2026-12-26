@@ -326,7 +326,7 @@ pub fn show_dictation_overlay_window_with_notice(
                     let win_hwnd = windows::Win32::Foundation::HWND(hwnd.0);
                     let _ = SetWindowPos(
                         win_hwnd,
-                        HWND_TOPMOST,
+                        Some(HWND_TOPMOST),
                         0,
                         0,
                         0,

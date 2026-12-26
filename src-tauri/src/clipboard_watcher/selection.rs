@@ -480,7 +480,7 @@ fn capture_windows_clipboard_snapshot_with_owner(
     const MAX_FORMAT_BYTES: usize = 64 * 1024 * 1024;
 
     unsafe {
-        if OpenClipboard(owner).is_err() {
+        if OpenClipboard(Some(owner)).is_err() {
             return None;
         }
 
@@ -555,13 +555,13 @@ unsafe fn set_clipboard_hglobal_bytes(format: u32, bytes: &[u8]) -> bool {
         };
         let dst = GlobalLock(hmem);
         if dst.is_null() {
-            let _ = GlobalFree(hmem);
+            let _ = GlobalFree(Some(hmem));
             return false;
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst as *mut u8, bytes.len());
         let _ = GlobalUnlock(hmem);
-        if SetClipboardData(format, HANDLE(hmem.0)).is_err() {
-            let _ = GlobalFree(hmem);
+        if SetClipboardData(format, Some(HANDLE(hmem.0))).is_err() {
+            let _ = GlobalFree(Some(hmem));
             return false;
         }
         true
@@ -576,7 +576,7 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
     };
 
     unsafe {
-        if OpenClipboard(windows::Win32::Foundation::HWND::default()).is_err() {
+        if OpenClipboard(None).is_err() {
             return Err("OpenClipboard failed".to_string());
         }
         if EmptyClipboard().is_err() {
@@ -586,7 +586,7 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
 
         for entry in &mut snapshot.entries {
             if let Some(ptr) = entry.bitmap_ptr.take() {
-                if SetClipboardData(entry.format, HANDLE(ptr as *mut std::ffi::c_void)).is_err() {
+                if SetClipboardData(entry.format, Some(HANDLE(ptr as *mut std::ffi::c_void))).is_err() {
                     entry.bitmap_ptr = Some(ptr);
                 }
             } else if let Some(bytes) = &entry.bytes {
@@ -688,7 +688,7 @@ mod delayed_paste {
     use tauri::{AppHandle, Manager};
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{
-        SetLastError, ERROR_SUCCESS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+        SetLastError, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
     };
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW,
@@ -829,7 +829,7 @@ mod delayed_paste {
                 WM_RENDERALLFORMATS => {
                     if !ptr.is_null() {
                         let shared = &*ptr;
-                        if OpenClipboard(hwnd).is_ok() {
+                        if OpenClipboard(Some(hwnd)).is_ok() {
                             if GetClipboardOwner().is_ok_and(|o| o == hwnd) {
                                 render_text(shared);
                             }
@@ -915,7 +915,7 @@ mod delayed_paste {
 
     unsafe fn publish(hwnd: HWND) -> Result<u32, String> {
         unsafe {
-            OpenClipboard(hwnd).map_err(|e| format!("OpenClipboard failed: {e}"))?;
+            OpenClipboard(Some(hwnd)).map_err(|e| format!("OpenClipboard failed: {e}"))?;
             let res = (|| -> Result<(), String> {
                 EmptyClipboard().map_err(|e| format!("EmptyClipboard failed: {e}"))?;
                 for (name, val) in [
@@ -930,7 +930,7 @@ mod delayed_paste {
                     }
                 }
                 SetLastError(ERROR_SUCCESS);
-                if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE::default())
+                if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, None)
                     && e.code().is_err() {
                         return Err(format!("SetClipboardData(NULL) failed: {e}"));
                     }
@@ -983,9 +983,9 @@ mod delayed_paste {
                     0,
                     0,
                     0,
-                    HWND_MESSAGE,
-                    windows::Win32::UI::WindowsAndMessaging::HMENU::default(),
-                    hinst,
+                    Some(HWND_MESSAGE),
+                    None,
+                    Some(hinst),
                     None,
                 ) else {
                     let _ = ready_tx.send(Err("CreateWindowExW failed".to_string()));
@@ -1008,14 +1008,14 @@ mod delayed_paste {
                         if let Ok(mut slot) = PENDING.lock() {
                             *slot = Some(Arc::clone(&shared_worker));
                         }
-                        let _ = SetTimer(hwnd, TIMER_ID, TIMER_INTERVAL_MS, None);
+                        let _ = SetTimer(Some(hwnd), TIMER_ID, TIMER_INTERVAL_MS, None);
                         let _ = ready_tx.send(Ok(()));
 
                         let mut msg = MSG::default();
-                        while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
+                        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                             let _ = DispatchMessageW(&msg);
                         }
-                        let _ = KillTimer(hwnd, TIMER_ID);
+                        let _ = KillTimer(Some(hwnd), TIMER_ID);
                     }
                     Err(e) => {
                         settle_shared(&shared_worker);

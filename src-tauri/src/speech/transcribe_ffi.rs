@@ -480,8 +480,8 @@ pub fn is_windows_x64_emulated_on_arm64() -> bool {
     {
         static DETECTED: OnceLock<bool> = OnceLock::new();
         *DETECTED.get_or_init(|| unsafe {
-            use windows::core::{s, w};
-            use windows::Win32::Foundation::{BOOL, HANDLE};
+            use windows::core::{s, w, BOOL};
+            use windows::Win32::Foundation::HANDLE;
             use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
             use windows::Win32::System::Threading::GetCurrentProcess;
 

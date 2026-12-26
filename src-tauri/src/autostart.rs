@@ -43,7 +43,7 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
             let status = RegCreateKeyExW(
                 HKEY_CURRENT_USER,
                 PCWSTR(subkey_w.as_ptr()),
-                0,
+                Some(0),
                 None,
                 REG_OPTION_NON_VOLATILE,
                 KEY_SET_VALUE,
@@ -59,7 +59,7 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
                 let set_res = RegSetValueExW(
                     hkey,
                     PCWSTR(value_name_w.as_ptr()),
-                    0,
+                    Some(0),
                     REG_SZ,
                     Some(bytes),
                 );
@@ -77,7 +77,7 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
             let open_res = RegOpenKeyExW(
                 HKEY_CURRENT_USER,
                 PCWSTR(subkey_w.as_ptr()),
-                0,
+                Some(0),
                 KEY_SET_VALUE,
                 &mut hkey,
             );

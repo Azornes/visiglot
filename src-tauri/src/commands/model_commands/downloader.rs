@@ -482,11 +482,11 @@ pub(super) async fn run_installer_elevated_and_wait(
         match try_exec("open", &exe, &params) {
             Ok(code) => Ok(code),
             Err(err)
-                if err.code() == HRESULT::from_win32(ERROR_ELEVATION_REQUIRED.0)
-                    || err.code() == HRESULT::from_win32(5) =>
+                if err.code() == ERROR_ELEVATION_REQUIRED.to_hresult()
+                    || err.code() == HRESULT::from_components(1, 7, 5) =>
             {
                 try_exec("runas", &exe, &params).map_err(|e| {
-                    if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
+                    if e.code() == ERROR_CANCELLED.to_hresult() {
                         format!(
                             "Instalacja została anulowana przez użytkownika (UAC). Pobrany instalator znajduje się w: {}",
                             exe.display()
@@ -496,7 +496,7 @@ pub(super) async fn run_installer_elevated_and_wait(
                     }
                 })
             }
-            Err(err) if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Err(format!(
+            Err(err) if err.code() == ERROR_CANCELLED.to_hresult() => Err(format!(
                 "Instalacja została anulowana przez użytkownika (UAC). Pobrany instalator znajduje się w: {}",
                 exe.display()
             )),

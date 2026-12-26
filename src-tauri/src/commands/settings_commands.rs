@@ -496,7 +496,8 @@ pub fn apply_native_window_theme_hwnd(
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        use windows::Win32::Foundation::{BOOL, COLORREF, HWND};
+        use windows::core::BOOL;
+        use windows::Win32::Foundation::{COLORREF, HWND};
         use windows::Win32::Graphics::Dwm::{
             DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
             DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -612,8 +613,7 @@ fn get_fallback_system_font_families() -> Vec<SystemFontFamily> {
 unsafe fn read_dwrite_localized_name(
     names: &windows::Win32::Graphics::DirectWrite::IDWriteLocalizedStrings,
 ) -> Option<String> {
-    use windows::core::w;
-    use windows::Win32::Foundation::BOOL;
+    use windows::core::{w, BOOL};
 
     let mut index = 0u32;
     let mut exists = BOOL(0);
