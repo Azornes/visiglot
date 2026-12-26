@@ -18,13 +18,15 @@ jobs:
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check Rust/backend changes
         id: filter
@@ -55,14 +57,16 @@ jobs:
   frontend:
     name: Frontend (test, lint, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository with submodules
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -84,19 +88,21 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository with submodules
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
 
       - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           cache-on-failure: true
@@ -119,3 +125,30 @@ jobs:
             'plugins::manager::tests::test_text_hooker_plugin'
           ) | ForEach-Object { '--skip', $_ }
           cargo test --manifest-path src-tauri/Cargo.toml --lib -- @skip
+
+  ci-gate:
+    name: CI gate
+    needs: [changes, frontend, rust]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify required CI jobs succeeded
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          RUST_RESULT: ${{ needs.rust.result }}
+        run: |
+          echo "changes=$CHANGES_RESULT frontend=$FRONTEND_RESULT rust=$RUST_RESULT"
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "::error::Change detection job did not succeed ($CHANGES_RESULT)."
+            exit 1
+          fi
+          if [[ "$FRONTEND_RESULT" != "success" ]]; then
+            echo "::error::Frontend job did not succeed ($FRONTEND_RESULT)."
+            exit 1
+          fi
+          if [[ "$RUST_RESULT" != "success" && "$RUST_RESULT" != "skipped" ]]; then
+            echo "::error::Rust backend job did not succeed ($RUST_RESULT)."
+            exit 1
+          fi

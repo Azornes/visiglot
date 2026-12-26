@@ -109,7 +109,8 @@ npm run test:e2e
 
 ## Contributing & Security
 
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
+- Ideas and questions belong in [GitHub Discussions](https://github.com/Azornes/visiglot/discussions); bugs go to [Issues](https://github.com/Azornes/visiglot/issues).
 - Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## License

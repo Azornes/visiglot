@@ -1,0 +1,23 @@
+# Maintainer review requests for files that govern merges, CI, releases,
+# security boundaries, dependencies, and native/plugin execution.
+
+/.github/                              @Azornes
+/GOVERNANCE.md                         @Azornes
+/REVIEW.md                             @Azornes
+/SECURITY.md                           @Azornes
+/AGENTS.md                             @Azornes
+/Cargo.toml                            @Azornes
+/Cargo.lock                            @Azornes
+/package.json                          @Azornes
+/package-lock.json                     @Azornes
+/catalog.json                          @Azornes
+/scripts/                              @Azornes
+/ocr_translator_sdk/                   @Azornes
+/crates/plugins/                       @Azornes
+/extensions/                           @Azornes
+/src-tauri/Cargo.toml                  @Azornes
+/src-tauri/tauri.conf.json             @Azornes
+/src-tauri/src/plugins/                @Azornes
+/src-tauri/src/dynamic_extensions/     @Azornes
+/src-tauri/src/mcp_bridge.rs           @Azornes
+/src/shared-ui                         @Azornes
