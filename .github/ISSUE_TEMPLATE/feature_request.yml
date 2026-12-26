@@ -1,8 +1,17 @@
-name: Feature request
-description: Suggest an improvement or new capability for Visiglot.
+name: Agreed feature proposal
+description: Track an approved or concrete feature specification (start open-ended ideas in Discussions first).
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Tip:** For early ideas or open-ended suggestions, please start in [GitHub Discussions](https://github.com/Azornes/visiglot/discussions) first so scope can be discussed before implementation.
+  - type: input
+    id: discussion
+    attributes:
+      label: Related Discussion (if any)
+      placeholder: "Link to the GitHub Discussion where this was discussed"
   - type: textarea
     id: problem
     attributes:
