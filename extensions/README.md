@@ -1,16 +1,16 @@
-# Dynamiczne wtyczki QuickJS
+# Dynamic QuickJS Plugins
 
-System rozszerzeń oparty na QuickJS (`rquickjs`). Pozwala dodawać i modyfikować serwisy tłumaczeń oraz OCR bez rekompilacji aplikacji desktopowej.
+Extension system powered by QuickJS (`rquickjs`). It lets you add and modify translation and OCR providers without recompiling the desktop application.
 
-## Katalogi wtyczek
+## Plugin Directories
 
-Wtyczki dzielą się na dwa typy:
-1. Tłumacze: `extensions/translators/`
-2. Rozpoznawanie tekstu (OCR): `extensions/ocr/`
+Plugins are grouped into two types:
+1. Translators: `extensions/translators/`
+2. Optical Character Recognition (OCR): `extensions/ocr/`
 
-Aplikacja ładuje je z dwóch lokalizacji:
-- Katalog projektu: `extensions/translators/` oraz `extensions/ocr/`
-- Dane użytkownika (AppData):
+The application loads them from two locations:
+- Project directory: `extensions/translators/` and `extensions/ocr/`
+- User data directory (AppData):
   - `%LOCALAPPDATA%\visiglot\extensions\translators\`
   - `%LOCALAPPDATA%\visiglot\extensions\ocr\`
 
@@ -35,51 +35,51 @@ extensions/
         └── provider.js
 ```
 
-## Struktura wtyczki
+## Plugin Structure
 
-Każda wtyczka składa się z dwóch plików w dedykowanym folderze:
+Each plugin consists of two files inside its own directory:
 
 ### 1. `manifest.json`
-Metadane wtyczki (wszystkie informacje o silniku, plakietkach i konfiguracji):
+Plugin metadata (engine details, badges, and configuration schema):
 ```json
 {
-  "id": "moj_serwis",
-  "name": "Mój nowy serwis",
+  "id": "my_service",
+  "name": "My New Service",
   "version": "1.0.0",
-  "description": "Opis działania wtyczki",
-  "author": "Twoje Imię / Społeczność",
+  "description": "What this plugin does",
+  "author": "Your Name / Community",
   "enabled": true,
   "priority": 100,
-  "specialization": "Własna Specjalizacja (np. Tłumaczenia Techniczne)",
+  "specialization": "Custom Specialization (e.g. Technical Translation)",
   "highlights": [
-    "Zaleta 1 — np. wysoka dokładność",
-    "Zaleta 2 — np. brak opłat i limitów"
+    "Highlight 1 — e.g. high accuracy",
+    "Highlight 2 — e.g. free tier with no key required"
   ],
-  "proTip": "Praktyczna wskazówka wyświetlana w oknie szczegółów wtyczki.",
-  "bestFor": ["Gry RPG", "Dokumentacja techniczna"],
-  "weaknesses": ["Wymaga połączenia internetowego"],
+  "proTip": "Practical tip displayed in the plugin details modal.",
+  "bestFor": ["RPG games", "Technical documentation"],
+  "weaknesses": ["Requires an internet connection"],
   "supportedLanguages": ["en", "pl", "de", "ja"],
   "configSchema": [
     {
       "id": "api_key",
-      "label": "Klucz API",
+      "label": "API Key",
       "type": "secret",
-      "placeholder": "Wpisz klucz API...",
-      "hint": "Klucz z panelu serwisu"
+      "placeholder": "Enter API key...",
+      "hint": "API key from the provider dashboard"
     }
   ]
 }
 ```
-Aplikacja automatycznie generuje z tych danych karty w interfejsie użytkownika, systemie benchmarków oraz ustawieniach wtyczek bez konieczności modyfikacji kodu aplikacji.
+The application automatically generates UI cards, benchmark entries, and plugin settings fields from this metadata with no app code changes required.
 
 ### 2. `provider.js`
-Kod JavaScript wykonywany wewnątrz silnika QuickJS.
+JavaScript code executed inside the QuickJS runtime.
 
-Dla tłumaczy (`extensions/translators/`):
+For translators (`extensions/translators/`):
 ```javascript
 export default {
     async translate(text, fromLang, toLang, context) {
-        const res = await context.fetch("https://api.serwis.pl/translate", {
+        const res = await context.fetch("https://api.example.com/translate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ q: text, from: fromLang, to: toLang })
@@ -90,11 +90,11 @@ export default {
 };
 ```
 
-Dla OCR (`extensions/ocr/`):
+For OCR (`extensions/ocr/`):
 ```javascript
 export default {
     async recognize(imageBase64, lang, context) {
-        const res = await context.fetch("https://api.ocr-serwis.pl/parse", {
+        const res = await context.fetch("https://api.ocr-example.com/parse", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ image: imageBase64, language: lang })
@@ -105,20 +105,20 @@ export default {
 };
 ```
 
-## Obiekty i funkcje w `context`
+## `context` Objects and Helpers
 
-* `context.fetch(url, options)`: asynchroniczne żądanie HTTP przez klienta `reqwest` w Rust:
+* `context.fetch(url, options)`: asynchronous HTTP request performed via the Rust `reqwest` client:
   * `method`: `"GET"`, `"POST"`, `"PUT"`
-  * `headers`: słownik nagłówków (np. `{ "Content-Type": "application/json" }`)
-  * `body`: treść żądania
-  * `timeout`: czas oczekiwania w sekundach
-  * Zwraca obiekt z polami `status`, `ok`, `url`, `body` oraz metodami `text()` i `json()`.
-* `context.userAgent`: domyślny nagłówek User-Agent przeglądarki Chrome.
-* `console.log(...)`, `console.warn(...)`, `console.error(...)`: logowanie do konsoli Rusta.
-* Funkcje pomocnicze: `rot13(str)`, `atob(str)`, `btoa(str)`, `URL`, `encodeURIComponent`, `decodeURIComponent`.
+  * `headers`: header dictionary (e.g. `{ "Content-Type": "application/json" }`)
+  * `body`: request body
+  * `timeout`: request timeout in seconds
+  * Returns an object with `status`, `ok`, `url`, `body`, plus `text()` and `json()` methods.
+* `context.userAgent`: default Chrome `User-Agent` header.
+* `console.log(...)`, `console.warn(...)`, `console.error(...)`: logging forwarded to the Rust console.
+* Built-in helpers: `rot13(str)`, `atob(str)`, `btoa(str)`, `URL`, `encodeURIComponent`, `decodeURIComponent`.
 
-## Edycja i przeładowywanie
+## Editing and Reloading
 
-1. Zmodyfikuj kod w `provider.js`.
-2. Kliknij "Przeładuj wtyczki" w ustawieniach aplikacji.
-3. Nowa logika działa od razu, bez konieczności ponownego budowania aplikacji (`cargo build`).
+1. Edit `provider.js`.
+2. Click "Reload Plugins" in the application settings.
+3. The updated logic takes effect immediately without rebuilding the app (`cargo build`).
