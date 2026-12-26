@@ -1,3 +1,15 @@
+function stripHtmlTags(str) {
+    let out = "";
+    let inTag = false;
+    for (let i = 0; i < str.length; i += 1) {
+        const ch = str[i];
+        if (ch === "<") inTag = true;
+        else if (ch === ">" && inTag) inTag = false;
+        else if (!inTag) out += ch;
+    }
+    return out;
+}
+
 export default {
     async translate(text, fromLang, toLang, context) {
         if (!text || !text.trim()) {
@@ -42,7 +54,7 @@ export default {
         let match;
         const results = [];
         while ((match = transRegex.exec(html)) !== null) {
-            const clean = match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const clean = stripHtmlTags(match[1]).replace(/\s+/g, " ").trim();
             if (clean && !results.includes(clean)) {
                 results.push(clean);
             }
@@ -56,7 +68,7 @@ export default {
         const defRegex = /<div class="def ddef_d db">([\s\S]*?)<\/div>/;
         const defMatch = defRegex.exec(html);
         if (defMatch) {
-            return defMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            return stripHtmlTags(defMatch[1]).replace(/\s+/g, " ").trim();
         }
 
         throw new Error("Cambridge Dictionary nie posiada hasła dla tego słowa");

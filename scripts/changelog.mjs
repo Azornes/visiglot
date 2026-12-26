@@ -86,19 +86,22 @@ export function parseFragment(content, fileName = 'fragment.md') {
   const entries = [];
   let current = null;
 
+  const isSingleLineComment = (value) =>
+    value.startsWith('<!--') && value.endsWith('-->') && !value.slice(4, -3).includes('-->');
+
   for (const rawLine of bodyLines) {
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
     if (trimmed.startsWith('- ')) {
       if (current) entries.push(current);
       const item = trimmed.slice(2).trim();
-      if (!item || /^<!--.*-->$/.test(item)) {
+      if (!item || isSingleLineComment(item)) {
         errors.push(`${fileName}: bullet entry is empty or placeholder text`);
         current = null;
       } else {
         current = item;
       }
-    } else if (/^<!--.*-->$/.test(trimmed)) {
+    } else if (isSingleLineComment(trimmed)) {
       continue;
     } else if (current) {
       current = `${current} ${trimmed}`;

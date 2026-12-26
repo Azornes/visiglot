@@ -1253,7 +1253,7 @@ export const EngineIcon: React.FC<EngineIconProps> = ({
   if (norm === 'lingva' || norm.includes('lingva ') || norm.includes('lingva_')) {
     return <LingvaIcon size={size} className={className} />;
   }
-  if (norm.includes('translatecom') || norm.includes('translate.com')) {
+  if (norm.includes('translatecom') || /(?:^|[\s_:/-])translate\.com(?:$|[\s_:/-])/.test(norm)) {
     return <TranslateComIcon size={size} className={className} />;
   }
 

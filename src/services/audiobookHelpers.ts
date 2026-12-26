@@ -532,14 +532,22 @@ export function getAudiobookValidationIssues(
       continue;
     }
     if (provider.includes('gemini')) {
-      const url = (
+      const rawUrl = (
         settings.tts.gemini_api_url || 'https://generativelanguage.googleapis.com'
-      ).toLowerCase();
+      ).trim();
       const hasKey = Boolean(
         (settings.tts.gemini_api_key || '').trim() || (settings.llm?.api_key || '').trim()
       );
+      let isGoogleApiHost = false;
+      try {
+        const { hostname } = new URL(rawUrl.includes('://') ? rawUrl : `https://${rawUrl}`);
+        const host = hostname.toLowerCase();
+        isGoogleApiHost = host === 'googleapis.com' || host.endsWith('.googleapis.com');
+      } catch {
+        isGoogleApiHost = false;
+      }
       if (
-        url.includes('googleapis.com') &&
+        isGoogleApiHost &&
         !hasKey &&
         !issues.some((i) => i.code === 'missing_gemini_key')
       ) {

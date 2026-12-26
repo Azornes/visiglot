@@ -1,13 +1,31 @@
+const HTML_ENTITIES = {
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&quot;": "\"",
+    "&#39;": "'",
+    "&apos;": "'",
+    "&nbsp;": " ",
+    "&ndash;": "-",
+    "&mdash;": "—"
+};
+
 function decodeHtmlEntities(str) {
-    return str
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, "\"")
-        .replace(/&#39;|&apos;/g, "'")
-        .replace(/&nbsp;/g, " ")
-        .replace(/&ndash;/g, "-")
-        .replace(/&mdash;/g, "—");
+    return str.replace(/&(?:amp|lt|gt|quot|#39|apos|nbsp|ndash|mdash);/gi, (entity) => {
+        return HTML_ENTITIES[entity.toLowerCase()] ?? entity;
+    });
+}
+
+function stripHtmlTags(str) {
+    let out = "";
+    let inTag = false;
+    for (let i = 0; i < str.length; i += 1) {
+        const ch = str[i];
+        if (ch === "<") inTag = true;
+        else if (ch === ">" && inTag) inTag = false;
+        else if (!inTag) out += ch;
+    }
+    return out;
 }
 
 export default {
@@ -58,7 +76,7 @@ export default {
         // Linguee używa pojedynczych lub podwójnych cudzysłowów w class='tag_trans' / class='dictLink'
         const transRegex = /<span[^>]*class=['"][^'"]*tag_trans[^'"]*['"][^>]*>[\s\S]*?<a[^>]*class=['"][^'"]*dictLink[^'"]*['"][^>]*>([\s\S]*?)<\/a>/g;
         while ((match = transRegex.exec(html)) !== null) {
-            const cleanText = decodeHtmlEntities(match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
+            const cleanText = decodeHtmlEntities(stripHtmlTags(match[1]).replace(/\s+/g, " ").trim());
             if (cleanText && cleanText.length > 1 && !results.includes(cleanText)) {
                 results.push(cleanText);
             }
@@ -67,7 +85,7 @@ export default {
         if (results.length === 0) {
             const featuredRegex = /<a[^>]*class=['"][^'"]*dictLink\s+featured[^'"]*['"][^>]*>([\s\S]*?)<\/a>/g;
             while ((match = featuredRegex.exec(html)) !== null) {
-                const cleanText = decodeHtmlEntities(match[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
+                const cleanText = decodeHtmlEntities(stripHtmlTags(match[1]).replace(/\s+/g, " ").trim());
                 if (cleanText && cleanText.length > 1 && !results.includes(cleanText)) {
                     results.push(cleanText);
                 }

@@ -20,16 +20,24 @@ const KEY_TM = 'translation_memory_entries';
 
 export const MAX_PERSISTENT_HISTORY_ITEMS = 5000;
 
+let fallbackIdCounter = 0;
+
 /**
- * Generates collision-free IDs using Web Crypto UUID with a safe fallback.
+ * Generates collision-free IDs using Web Crypto UUID with CSPRNG and monotonic fallbacks.
  */
 export function generateStableId(prefix = ''): string {
-  const uuid =
-    typeof globalThis !== 'undefined' &&
-    globalThis.crypto &&
-    typeof globalThis.crypto.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const webCrypto = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  let uuid: string;
+  if (webCrypto && typeof webCrypto.randomUUID === 'function') {
+    uuid = webCrypto.randomUUID();
+  } else if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    webCrypto.getRandomValues(bytes);
+    uuid = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  } else {
+    fallbackIdCounter += 1;
+    uuid = `${Date.now().toString(36)}-${fallbackIdCounter.toString(36)}`;
+  }
   return prefix ? `${prefix}-${uuid}` : uuid;
 }
 
