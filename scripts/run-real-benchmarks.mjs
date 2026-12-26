@@ -21,27 +21,71 @@ globalThis.md5 = function (str) {
   return crypto.createHash('md5').update(String(str), 'utf8').digest('hex');
 };
 
+const HTML_ENTITY_MAP = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&#x2f;': '/',
+};
+
 globalThis.decodeHtml = function (html) {
   if (!html || typeof html !== 'string') return '';
-  return html
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&#x2F;/gi, '/')
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)));
+  return html.replace(/&(?:amp|lt|gt|quot|#39|apos|#x2f|#(\d+));/gi, (entity, dec) => {
+    if (dec !== undefined) return String.fromCharCode(Number(dec));
+    return HTML_ENTITY_MAP[entity.toLowerCase()] ?? entity;
+  });
 };
+
+function findClosingTagEnd(lowerHtml, startIdx, tagName) {
+  const closePrefix = `</${tagName}`;
+  let searchFrom = startIdx;
+  while (searchFrom < lowerHtml.length) {
+    const idx = lowerHtml.indexOf(closePrefix, searchFrom);
+    if (idx === -1) return lowerHtml.length;
+    let cursor = idx + closePrefix.length;
+    while (cursor < lowerHtml.length && /\s/.test(lowerHtml[cursor])) cursor += 1;
+    if (lowerHtml[cursor] === '>') return cursor + 1;
+    searchFrom = cursor;
+  }
+  return lowerHtml.length;
+}
+
+function isTagStart(lowerHtml, idx, tagName) {
+  if (!lowerHtml.startsWith(`<${tagName}`, idx)) return false;
+  const next = lowerHtml[idx + 1 + tagName.length];
+  return next === undefined || next === '>' || next === '/' || /\s/.test(next);
+}
 
 globalThis.stripTags = function (html) {
   if (!html || typeof html !== 'string') return '';
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const lower = html.toLowerCase();
+  let out = '';
+  let i = 0;
+  while (i < html.length) {
+    if (html[i] === '<') {
+      if (isTagStart(lower, i, 'script')) {
+        const openEnd = html.indexOf('>', i + 7);
+        i = openEnd === -1 ? html.length : findClosingTagEnd(lower, openEnd + 1, 'script');
+        continue;
+      }
+      if (isTagStart(lower, i, 'style')) {
+        const openEnd = html.indexOf('>', i + 6);
+        i = openEnd === -1 ? html.length : findClosingTagEnd(lower, openEnd + 1, 'style');
+        continue;
+      }
+      const close = html.indexOf('>', i + 1);
+      if (close === -1) break;
+      out += ' ';
+      i = close + 1;
+      continue;
+    }
+    out += html[i];
+    i += 1;
+  }
+  return out.replace(/\s+/g, ' ').trim();
 };
 
 globalThis.parseJsonSafe = function (str, fallback = null) {

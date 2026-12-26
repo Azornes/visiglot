@@ -107,7 +107,14 @@ export function parseTmxToTranslationMemory(
     while ((tuvMatch = tuvRegex.exec(tuBody)) !== null) {
       const lang = unescapeXml(tuvMatch[1]).trim() || 'auto';
       // Strip any inline TMX formatting tags (<bpt>, <ept>, <ph>, <hi>) keeping inner text
-      const rawSeg = tuvMatch[2].replace(/<[^>]+>/g, '');
+      let rawSeg = '';
+      let inTag = false;
+      for (let i = 0; i < tuvMatch[2].length; i += 1) {
+        const ch = tuvMatch[2][i];
+        if (ch === '<') inTag = true;
+        else if (ch === '>' && inTag) inTag = false;
+        else if (!inTag) rawSeg += ch;
+      }
       const text = unescapeXml(rawSeg).trim();
       if (text) {
         tuvs.push({ lang: lang.toLowerCase() === 'und' ? 'auto' : lang, text });

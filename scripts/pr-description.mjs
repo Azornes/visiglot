@@ -36,7 +36,18 @@ const LOCAL_PATH_RES = [
 ];
 
 export function stripHtmlComments(text) {
-  return String(text ?? '').replace(/<!--[\s\S]*?-->/g, '');
+  let result = String(text ?? '');
+  while (true) {
+    const start = result.indexOf('<!--');
+    if (start === -1) break;
+    const end = result.indexOf('-->', start + 4);
+    if (end === -1) {
+      result = result.slice(0, start);
+      break;
+    }
+    result = result.slice(0, start) + result.slice(end + 3);
+  }
+  return result;
 }
 
 export function isBotUser(user) {

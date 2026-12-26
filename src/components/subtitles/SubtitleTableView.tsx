@@ -291,7 +291,7 @@ const SubtitleTableRow = memo(
                 className="form-input w-full py-0.5 px-1.5 text-xs content-font"
               />
             ) : (
-              <span>{entry.original_text.replace('\n', ' ')}</span>
+              <span>{entry.original_text.replace(/\r?\n/g, ' ')}</span>
             )}
           </div>
         )}
@@ -334,7 +334,7 @@ const SubtitleTableRow = memo(
                     : 'text-[var(--fg-dim)] opacity-50 italic'
               }
             >
-              {displayText.isEmpty ? noTranslationLabel : displayText.text.replace('\n', ' ')}
+              {displayText.isEmpty ? noTranslationLabel : displayText.text.replace(/\r?\n/g, ' ')}
             </span>
           )}
         </div>
