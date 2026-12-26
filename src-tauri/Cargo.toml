@@ -38,7 +38,7 @@ encoding_rs = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "bmp", "jpeg"] }
 base64 = "0.22"
 log = "0.4"
-dirs = "6"
+dirs = "7"
 rquickjs = { version = "0.15", features = ["futures"] }
 abi_stable = "0.11.3"
 ocr_translator_sdk = { path = "../ocr_translator_sdk" }

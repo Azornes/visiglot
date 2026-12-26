@@ -883,7 +883,7 @@ name = "capture2text_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "image",
  "ocr_translator_sdk",
  "serde",
@@ -1001,7 +1001,7 @@ name = "chrome_speech"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "log",
  "ocr_translator_sdk",
  "serde",
@@ -1319,7 +1319,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1606,7 +1606,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4757,7 +4757,7 @@ version = "0.1.0"
 dependencies = [
  "abi_stable",
  "base64 0.22.1",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "futures-util",
  "image",
  "libloading 0.9.1",
@@ -4782,7 +4782,7 @@ name = "one_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "ocr_translator_sdk",
  "serde",
  "serde_json",
@@ -4892,7 +4892,7 @@ name = "opus_mt_translator"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "ocr_translator_sdk",
  "ort",
  "serde",
@@ -4941,7 +4941,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.101.0",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -5215,7 +5215,7 @@ name = "piper_tts"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "ocr_translator_sdk",
  "serde",
  "serde_json",
@@ -5295,7 +5295,7 @@ name = "pocket_tts"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "ocr_translator_sdk",
  "pocket-tts",
  "serde",
@@ -5352,7 +5352,7 @@ name = "pp_doclayout"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "image",
  "ocr_translator_sdk",
  "ort",
@@ -5365,7 +5365,7 @@ name = "pp_ocrv6"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "image",
  "ocr_translator_sdk",
  "rapidocr-core",
@@ -5735,7 +5735,7 @@ name = "rapid_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "ocr_translator_sdk",
  "rapidocr-core",
  "serde",
@@ -6276,7 +6276,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.101.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8508,7 +8508,7 @@ dependencies = [
  "abi_stable",
  "base64 0.22.1",
  "chrono",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "earshot",
  "encoding_rs",
  "ferrous-opencc",
@@ -9917,7 +9917,7 @@ dependencies = [
  "memchr",
  "nix 0.32.0",
  "typed-path 0.13.0",
- "windows-sys 0.101.0",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
 ]
