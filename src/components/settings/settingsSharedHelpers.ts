@@ -190,7 +190,7 @@ export interface ModelCenterStatusSummaryInput {
   modelDownloaded: boolean;
   isLoading: boolean;
   readyOverride?: { title: string; description: string } | null;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export interface ModelCenterStatusSummaryResult {
@@ -259,7 +259,7 @@ export interface ModelCenterActiveCardInput {
   icon: ReactNode;
   renderActions: (ctx: { isReady: boolean; isLoading: boolean }) => ReactNode;
   children?: ReactNode;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 /**

@@ -1,5 +1,14 @@
+use ort::environment::Environment;
 use ort::session::{builder::GraphOptimizationLevel, Session};
 use std::path::Path;
+use std::sync::OnceLock;
+
+fn shared_ort_environment() -> Result<&'static Environment, String> {
+    static ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
+    ENV.get_or_init(|| ort::init().build().map_err(|e| e.to_string()))
+        .as_ref()
+        .map_err(Clone::clone)
+}
 
 /// Builds and commits an ONNX Runtime [`Session`] with the requested optimization level and
 /// optional intra-op thread count, automatically falling back to CPU when `use_gpu` (DirectML)
@@ -11,8 +20,9 @@ pub fn commit_ort_session_with_dml_fallback(
     use_gpu: bool,
     log_tag: &str,
 ) -> Result<Session, String> {
+    let env = shared_ort_environment()?;
     let make_builder = |level: GraphOptimizationLevel| {
-        let mut builder = Session::builder().map_err(|e| e.to_string())?;
+        let mut builder = Session::builder(env).map_err(|e| e.to_string())?;
         builder = builder
             .with_optimization_level(level)
             .map_err(|e| e.to_string())?;

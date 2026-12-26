@@ -43,7 +43,7 @@ export interface UseSubtitleTranslationParams {
   isQueueProcessingRef: MutableRefObject<boolean>;
   onGoBack?: () => void;
   onNavigateSubView?: (subView: 'table' | 'manual-input' | 'video-extract' | 'video-export') => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export function useSubtitleTranslation({

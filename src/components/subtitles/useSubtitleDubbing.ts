@@ -55,7 +55,7 @@ interface UseSubtitleDubbingParams {
   setProject: React.Dispatch<React.SetStateAction<SubtitleProject | null>>;
   setStatusMessage: React.Dispatch<React.SetStateAction<string>>;
   onJumpToRow: (index: number) => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export function useSubtitleDubbing({

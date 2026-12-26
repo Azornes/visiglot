@@ -40,7 +40,7 @@ export interface EngineTestRunnerDeps {
   ) => Promise<string>;
   playSuccess: () => void;
   playError: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 /**
@@ -321,7 +321,7 @@ export interface WebSpeechTtsTestDeps {
     }
   ) => boolean;
   playError?: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export function runWebSpeechTtsTest(params: {
@@ -376,7 +376,7 @@ export interface SynthesizedTtsTestDeps {
     speed?: number
   ) => Promise<TtsAudioResult>;
   playError?: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export type SynthesizedTtsTestResult =
@@ -494,7 +494,7 @@ export function buildSttStopFeedback(params: {
   quoteSuccessMessage?: boolean;
   playSuccess?: () => void;
   playError?: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }): TestFeedbackState {
   const {
     res,

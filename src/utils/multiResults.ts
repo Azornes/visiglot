@@ -15,7 +15,10 @@ export interface MultiResultGridItem {
 
 export function mapMultiOcrToGridItems(
   results: MultiOcrResult[],
-  t: (key: string, defaultValue?: any) => string,
+  t: {
+    (key: string): string;
+    (key: string, defaultValue: string): string;
+  },
   mainText: string
 ): MultiResultGridItem[] {
   return results.map((res) => {

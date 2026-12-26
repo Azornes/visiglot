@@ -28,7 +28,7 @@ export async function checkEdgePackWithFeedback(params: {
   lang: string;
   quality: 'dictation' | 'command';
   deps: EdgeSpeechPackDeps;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }): Promise<CheckEdgePackResult> {
   const { lang, quality, deps, t } = params;
   try {
@@ -61,7 +61,7 @@ export async function installEdgePackWithFeedback(params: {
   lang: string;
   quality: 'dictation' | 'command';
   deps: EdgeSpeechPackDeps;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
   errorKey?: string;
 }): Promise<InstallEdgePackResult> {
   const { lang, quality, deps, t, errorKey = 'settings.edgeModelInstallError' } = params;
@@ -85,7 +85,7 @@ export interface UseEdgeSpeechPackOptions {
   quality: 'dictation' | 'command';
   autoCheck?: boolean;
   deps: EdgeSpeechPackDeps;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 /**

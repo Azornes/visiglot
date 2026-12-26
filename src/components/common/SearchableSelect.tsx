@@ -90,7 +90,7 @@ const ENGINE_DESCRIPTION_KEY_MAP: Record<string, string> = {
 
 function localizeBadgeText(
   raw: string | undefined,
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string }
 ): string | undefined {
   if (!raw) return raw;
   const key = ENGINE_BADGE_KEY_MAP[raw];
@@ -99,7 +99,7 @@ function localizeBadgeText(
 
 function localizeLabelText(
   raw: string,
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string }
 ): string {
   const key = ENGINE_LABEL_KEY_MAP[raw];
   return key ? t(key) : raw;
@@ -107,7 +107,7 @@ function localizeLabelText(
 
 function localizeDescriptionText(
   raw: string | undefined,
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string }
 ): string | undefined {
   if (!raw) return raw;
   const key = ENGINE_DESCRIPTION_KEY_MAP[raw];
@@ -116,7 +116,7 @@ function localizeDescriptionText(
 
 function localizeOption(
   opt: SearchableSelectOption,
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string }
 ): SearchableSelectOption {
   const nextLabel = localizeLabelText(opt.label, t);
   const nextDescription = localizeDescriptionText(opt.description, t);
