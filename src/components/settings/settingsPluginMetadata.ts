@@ -75,7 +75,7 @@ export function getPluginMethods(
   category: 'ocr' | 'translator' | 'speech' | 'tts',
   id: string,
   dynamicExt?: DynamicExtensionInfo,
-  t?: (key: string, opts?: Record<string, unknown>) => string
+  t?: { (key: string): string; (key: string, opts: Record<string, unknown>): string }
 ): string {
   const tr = (key: string, fallback: string) =>
     t ? String(t(key, { defaultValue: fallback })) : fallback;
@@ -266,7 +266,7 @@ export interface BuildAllUnifiedPluginItemsParams {
   onToggleOcr: (id: string, currentEnabled: boolean) => void;
   renderEngineIcon: (id: string, name: string, category: PluginCategory) => React.ReactNode;
   renderMethodIcon: (type: string) => React.ReactNode;
-  t: (key: string, params?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, params: Record<string, unknown>): string };
 }
 
 interface BuiltinEngineDef {

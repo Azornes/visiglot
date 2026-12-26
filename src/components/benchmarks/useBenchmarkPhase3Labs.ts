@@ -121,7 +121,7 @@ export type BlindPairSnapshot = BlindAbPairChoice;
 
 export interface UseBenchmarkPhase3LabsParams {
   settings: AppSettings;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
   syncEmpiricalStoreToSettings: () => void;
   setCatalogRevision: React.Dispatch<React.SetStateAction<number>>;

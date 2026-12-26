@@ -37,7 +37,7 @@ export interface UseSettingsAudioTtsOptions {
   setFormData: Dispatch<SetStateAction<AppSettings>>;
   onUpdateSettings: (updated: AppSettings) => void;
   normalizedSpeechProvider: string;
-  t: (key: string, params?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, params: Record<string, unknown>): string };
 }
 
 export function useSettingsAudioTts({

@@ -29,7 +29,7 @@ export interface TranslatorEngineInfo {
 }
 
 const t = (key: string, params?: Record<string, string | number>): string =>
-  i18n.t(key, params) as string;
+  String(params ? i18n.t(key, params) : i18n.t(key));
 
 const LANG_FLAGS: Record<string, string> = {
   pl: '🇵🇱',

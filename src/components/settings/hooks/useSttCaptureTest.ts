@@ -22,7 +22,7 @@ export interface UseSttCaptureTestOptions {
   playError?: () => void;
   formatBrowserFinalMessage?: (text: string) => string;
   onFeedback: (feedback: TestFeedbackState | null) => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export interface StartSttCaptureParams {

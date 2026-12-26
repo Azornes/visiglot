@@ -26,7 +26,7 @@ export interface UseOcrVoiceCaptureParams {
   setIsLoading: Dispatch<SetStateAction<boolean>>;
   setStatusMessage: (msg: string) => void;
   runTranslation: (text: string) => Promise<void>;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, opts: Record<string, unknown>): string };
 }
 
 export function useOcrVoiceCapture({

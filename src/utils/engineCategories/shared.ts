@@ -5,7 +5,7 @@ import { stripPluginPrefixes, normalizePluginId } from '../pluginSchemas.ts';
 import i18n from '../../i18n/index.ts';
 
 export const engineT = (key: string, opts?: Record<string, unknown>): string =>
-  String(i18n.t(key, opts));
+  String(opts ? i18n.t(key, opts) : i18n.t(key));
 
 export const cleanPluginName = (name: string): string =>
   name.replace(/\s*\(\.(dll|rs)\)\s*/gi, '').trim();

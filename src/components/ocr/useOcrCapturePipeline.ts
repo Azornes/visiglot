@@ -83,7 +83,7 @@ export interface UseOcrCapturePipelineParams {
   onAddHistory: (item: OcrItemHistory) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info', details?: unknown) => void;
   onToggleVoiceRecording: () => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, options: Record<string, unknown>): string };
 }
 
 export function useOcrCapturePipeline({

@@ -72,7 +72,7 @@ export interface UseBenchmarkRunnerOptions {
   setResourceDelta: Dispatch<SetStateAction<ProcessResourceDelta | null>>;
   syncEmpiricalStoreToSettings: () => void;
   onShowToast?: (msg: string, type?: ToastKind) => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, options: Record<string, unknown>): string };
 }
 
 const isFatalOcrError = (msg: string): boolean => {

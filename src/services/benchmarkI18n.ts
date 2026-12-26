@@ -5,5 +5,5 @@ import i18n from '../i18n/index.ts';
  * Safe to invoke from both React runtime and Node unit tests.
  */
 export function bt(key: string, params?: Record<string, string | number>): string {
-  return i18n.t(key, params) as string;
+  return String(params ? i18n.t(key, params) : i18n.t(key));
 }

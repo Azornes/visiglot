@@ -15,7 +15,10 @@ import {
   type TestFeedbackState,
 } from '../engineTestHelpers';
 
-type TranslateFn = (key: string, opts?: Record<string, unknown>) => string;
+type TranslateFn = {
+  (key: string): string;
+  (key: string, opts: Record<string, unknown>): string;
+};
 
 export interface SharedBusyFeedbackControl {
   isBusy?: boolean;

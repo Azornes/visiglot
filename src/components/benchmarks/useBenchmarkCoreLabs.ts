@@ -92,7 +92,7 @@ export interface CustomShotOcrResult {
 
 export interface UseBenchmarkCoreLabsParams {
   settings: AppSettings;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, options: Record<string, unknown>): string };
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
   syncEmpiricalStoreToSettings: () => void;
   setCatalogRevision: Dispatch<SetStateAction<number>>;

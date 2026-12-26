@@ -202,7 +202,7 @@ export function computeHighCpsExtensionEndMs(
  */
 export function describeSubtitleQaIssue(
   issue: SubtitleQaIssue,
-  t: (key: string, opts?: Record<string, string | number>) => string
+  t: { (key: string): string; (key: string, opts: Record<string, string | number>): string }
 ): string {
   switch (issue.kind) {
     case 'batch_artifact':

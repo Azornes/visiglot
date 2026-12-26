@@ -46,7 +46,7 @@ export interface UseSettingsPluginCatalogOptions {
   handleToggleOcrEngine: (id: string, currentEnabled: boolean) => void;
   handleReloadPlugins: () => void;
   handleReloadOcr: () => void;
-  t: (key: string, params?: Record<string, unknown>) => string;
+  t: { (key: string): string; (key: string, params: Record<string, unknown>): string };
 }
 
 export function getSettingsMethodIcon(type: string) {

@@ -8,14 +8,13 @@ pub use crate::ocr_detection::is_directml_device;
 
 /// Builds `InferenceOptions` configured for DirectML when `use_gpu` is true, or default CPU otherwise.
 pub fn build_rapidocr_inference_options(use_gpu: bool) -> InferenceOptions {
-    InferenceOptions {
-        execution_provider: if use_gpu {
-            ExecutionProvider::DirectMl
-        } else {
-            ExecutionProvider::Cpu
-        },
-        ..Default::default()
-    }
+    let mut opts = InferenceOptions::default();
+    opts.execution_provider = if use_gpu {
+        ExecutionProvider::DirectMl
+    } else {
+        ExecutionProvider::Cpu
+    };
+    opts
 }
 
 /// Initializes a `RapidOcr` session, falling back automatically to CPU if DirectML GPU setup fails.
