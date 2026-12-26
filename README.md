@@ -1,6 +1,6 @@
-<h1 align="center">Visiglot – Screen OCR, Live Translation, Subtitles &amp; Audiobooks</h1>
+<h1 align="center">Visiglot</h1>
 
-<p align="center"><i>Desktop application for screen OCR, live translation, subtitle and dubbing workflows, and multi-voice audiobook production. Built with <strong>Tauri 2 (Rust)</strong> and <strong>React 19 (TypeScript, Vite 8, TailwindCSS v4)</strong>.</i></p>
+<p align="center"><i>Windows desktop app for screen OCR, live translation, subtitles and dubbing, and multi-voice audiobooks. Built with <strong>Tauri 2 (Rust)</strong> and <strong>React 19 (TypeScript)</strong>.</i></p>
 
 <p align="center">
   <a href="https://github.com/Azornes/visiglot/releases"><img alt="Visiglot" src="https://img.shields.io/badge/Visiglot-1a1a1a?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtOS41MjQgLTExLjkwNSkgc2NhbGUoMS4xOTA0NzYpIj4KICAgIDxwYXRoIGZpbGw9IiNEOTc3M0EiIGQ9Ik04IDUxYzItMTMgNy0yMCAxNS0yNGwtMi02Yy0xLTQgMS03IDYtOXMxMC0yIDEyIDJsMyA4aDE2bDMtOGMyLTQgNy00IDEyLTJzNyA1IDYgOWwtMiA2YzggNCAxMyAxMSAxNSAyNEw4MCA1N0gyMCIvPgogICAgPHBhdGggZmlsbD0iIzdENDAyNiIgZD0iTTggNTFsMTIgNiA2MCAwIDEyLTZjMiAxNi0yIDMxLTIyIDMzLTEzIDItMjcgMi00MC0xbC0xNCA4Yy0zIDItNCAwLTMtNGwzLTExYy04LTYtOS0xNS04LTI1Ii8%2BCiAgICA8cmVjdCB3aWR0aD0iNjMiIGhlaWdodD0iNDAiIHg9IjE4LjUiIHk9IjM0IiBmaWxsPSIjRThFNURGIiByeD0iMjAiLz4KICAgIDxwYXRoIGZpbGw9IiMyNTI1MjQiIGQ9Ik0zNyA0Mi41YTcuMyAxMS40IDYgMTAwIDIzIDcuMyAxMS40IDYgMTAwLTIzbTIgNGEyLjUgMy40IDE0IDExLS4xIDBNNjMgNDIuNWE3LjMgMTEuNCA2IDEwMCAyMyA3LjMgMTEuNCA2IDEwMC0yM20xLjYgNGEyLjUgMy40IDE0IDExLS4xIDAiLz4KICA8L2c%2BCjwvc3ZnPgo%3D"><img alt="Version v3.1.0" src="https://img.shields.io/badge/v3.1.0-0D2A4A?style=for-the-badge"></a>
@@ -36,14 +36,14 @@
 - **Subtitle & Dubbing Studio**: Virtualized editor for `.ass`, `.ssa`, and `.srt` files, token-budgeted LLM chunking, dual-subtitle merging, video subtitle extraction, waveform timeline, M&E stem separation (`DBS` / `RoFormer` / `DialogueSidon2`), quality review, and FFmpeg video muxing.
 - **Multi-Voice Audiobooks & Local Audio (`audio.cpp`)**: Import EPUB, PDF (with OCR fallback), DOCX, FB2, MOBI, HTML, RTF, SRT, and VTT. Character casting, pronunciation lexicon (PLS/JSON), DSP QA checks, and export to M4B, EPUB3 read-along SMIL, Audacity ZIP, or video book MP4. Optional local GGUF inference via `audio.cpp` (VoxCPM2, ZONOS3-Mini, KugelAudio, MOSS-TTS, Drama 3, Qwen3-TTS, Overtone, WeSpeaker/ReDimNet2+).
 - **Speech Recognition (STT)**: Groq Whisper, OpenAI Whisper, custom Whisper endpoints, Chrome Speech, Whistle STT, and local VAD/recording history with FTS5 search.
-- **Benchmarks & Inspector**: Empirical OCR/translator leaderboards, snapshot diffs, Markdown reports, latency/cost insights, and an overlay rendering inspector.
-- **Extensibility**: 27 native C-ABI plugin crates (`crates/plugins/`, `abi_stable` + `ocr_translator_sdk`) plus sandboxed QuickJS JavaScript extensions (`extensions/`) loaded without recompiling.
-- **Localization & Theming**: 4 UI languages (`en`, `pl`, `de`, with full RTL `ar` support) and 30+ dark/light theme presets with adjustable contrast and font scaling.
+- **Benchmarks & Inspector**: OCR and translator benchmarks, snapshot diffs, Markdown reports, latency and cost breakdowns, and an overlay rendering inspector.
+- **Extensibility**: 27 native C-ABI plugin crates (`crates/plugins/`, `abi_stable` + `ocr_translator_sdk`) and sandboxed QuickJS JavaScript extensions (`extensions/`). Both load dynamically; JS extensions need no compilation.
+- **Localization & Theming**: 4 UI languages (`en`, `pl`, `de`, and RTL `ar`) and 30 dark/light theme presets with adjustable contrast and font scaling.
 - **MCP Integration**: Standalone stdio MCP server (`scripts/visiglot-mcp.mjs`) and optional localhost-only live MCP bridge for external AI clients. See [docs/MCP_SERVER.md](docs/MCP_SERVER.md).
 
 ## Prerequisites
 
-- **Windows** (primary desktop target; uses Win32 GDI, DirectWrite, WebView2, and Windows Media OCR APIs)
+- **Windows** (required; uses Win32 GDI, DirectWrite, WebView2, and Windows Media OCR APIs)
 - **Node.js 22+** and `npm`
 - **Rust stable toolchain** (1.90+, edition 2024)
 - **Visual Studio C++ Build Tools (MSVC)** with the Windows SDK
@@ -98,7 +98,7 @@ npm run test:e2e
 
 ## Project Layout
 
-- `src/` — React 19 frontend (OCR, Subtitles/Dubbing, Audiobooks, Chat, History, Benchmarks, Settings)
+- `src/` — React 19 frontend (TypeScript, Vite 8, TailwindCSS v4): OCR, Subtitles/Dubbing, Audiobooks, Chat, History, Benchmarks, Settings
 - `src/shared-ui/` — Reusable presentational UI submodule ([`Azornes/shared-ui`](https://github.com/Azornes/shared-ui))
 - `src-tauri/` — Tauri 2 Rust backend, audio/DSP pipeline, `audio.cpp` integration, QuickJS host, and IPC commands
 - `ocr_translator_sdk/` — Shared C-ABI plugin SDK crate (`abi_stable`)
