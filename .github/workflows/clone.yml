@@ -18,8 +18,7 @@ on:
     - cron: "0 0 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: badge-updates-${{ github.repository }}
@@ -35,6 +34,8 @@ jobs:
   update-clone-badge:
     name: Update Clone Statistics Gist
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Check out repository

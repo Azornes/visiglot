@@ -1,0 +1,99 @@
+# Advisory browser E2E smoke test (Chromium via playwright-cli against production `vite preview`).
+# Kept outside `CI gate` initially so CI runtime stays fast while flake-freedom is verified.
+name: E2E Smoke
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/e2e-smoke.mjs"
+      - ".github/workflows/e2e.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/e2e-smoke.mjs"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Playwright E2E smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Install playwright-cli and Chromium
+        run: |
+          set -euo pipefail
+          npm install -g @playwright/cli@0.1.27
+          PW_CLI="$(npm root -g)/@playwright/cli/node_modules/playwright/cli.js"
+          if [[ -f "$PW_CLI" ]]; then
+            node "$PW_CLI" install --with-deps chromium
+          else
+            playwright-cli install-browser chromium
+          fi
+
+      - name: Run E2E smoke test against preview server
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SCREENSHOT_PATH: ${{ runner.temp }}/e2e-final.png
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 3000 --strictPort > "${RUNNER_TEMP}/preview.log" 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000 >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:3000 >/dev/null
+
+          npm run test:e2e
+
+      - name: Upload preview log and screenshot on completion
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-smoke-artifacts
+          path: |
+            ${{ runner.temp }}/e2e-final.png
+            ${{ runner.temp }}/preview.log
+          if-no-files-found: ignore
+          retention-days: 7
