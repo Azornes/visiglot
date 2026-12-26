@@ -1,0 +1,81 @@
+# Automatic PR area labels based on changed file paths.
+"area: frontend":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/**"
+          - "index.html"
+          - "vite.config.ts"
+          - "tsconfig.json"
+          - "package.json"
+          - "package-lock.json"
+
+"area: ocr":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/components/ocr/**"
+          - "src/layoutSolver*"
+          - "src-tauri/src/ocr/**"
+          - "src-tauri/src/screen/**"
+
+"area: subtitles":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/components/subtitles/**"
+          - "src/services/subtitle*"
+          - "src/services/dubbing*"
+          - "src-tauri/src/subtitles/**"
+
+"area: audiobooks":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/components/audiobooks/**"
+          - "src/services/audiobook*"
+          - "src-tauri/src/audiobooks/**"
+          - "src-tauri/src/audiocpp/**"
+
+"area: benchmarks":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/components/benchmarks/**"
+          - "src/services/benchmark*"
+
+"area: i18n":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/i18n/**"
+          - "scripts/check-i18n.mjs"
+
+"area: rust":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src-tauri/**"
+          - "Cargo.toml"
+          - "Cargo.lock"
+
+"area: plugins":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/plugins/**"
+          - "ocr_translator_sdk/**"
+          - "extensions/**"
+          - "src-tauri/src/plugins/**"
+          - "src-tauri/src/dynamic_extensions/**"
+
+"area: shared-ui":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/shared-ui"
+          - "src/shared-ui/**"
+
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+          - "scripts/**"
+
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "*.md"
+          - "docs/**"
+          - "changes/**"
