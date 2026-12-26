@@ -1,0 +1,8 @@
+{
+  "name": "visiglot-e2e-tooling",
+  "private": true,
+  "description": "Hash-pinned playwright-cli tooling for .github/workflows/e2e.yml",
+  "devDependencies": {
+    "@playwright/cli": "0.1.27"
+  }
+}

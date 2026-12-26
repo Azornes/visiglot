@@ -13,6 +13,10 @@
   <img alt="React 19" src="https://img.shields.io/badge/React-19-2564ae?style=for-the-badge&amp;logo=react&amp;logoColor=61DAFB&amp;labelColor=1a1a1a">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-0D2A4A?style=for-the-badge&amp;labelColor=1a1a1a"></a>
   <br>
+  <a href="https://github.com/Azornes/visiglot/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Azornes/visiglot/ci.yml?branch=master&amp;label=CI&amp;style=for-the-badge&amp;labelColor=1a1a1a"></a>
+  <a href="https://github.com/Azornes/visiglot/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/Azornes/visiglot/codeql.yml?branch=master&amp;label=CodeQL&amp;style=for-the-badge&amp;labelColor=1a1a1a"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Azornes/visiglot"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Azornes/visiglot/badge?style=for-the-badge"></a>
+  <br>
   <a href="https://github.com/sponsors/Azornes"><img alt="Sponsor" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=magenta&amp;labelColor=1a1a1a"><img alt="GitHub" src="https://img.shields.io/badge/--1a1a1a?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
   <a href="https://ko-fi.com/azornes"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&amp;logo=ko-fi&amp;logoColor=white"></a>
 </p>
