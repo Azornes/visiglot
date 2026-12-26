@@ -738,7 +738,10 @@ fn find_pth_zip_prefix<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<(S
         let entry = archive
             .by_index(i)
             .map_err(|e| format!("Failed reading PyTorch zip entry: {e}"))?;
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|e| format!("Failed reading PyTorch zip entry name: {e}"))?
+            .into_owned();
         if name == "data.pkl" {
             return Ok((String::new(), name));
         }

@@ -542,7 +542,7 @@ mod tests {
         assert!(out_epub.is_file());
         let mut archive = zip::ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
         let first = archive.by_index(0).unwrap();
-        assert_eq!(first.name(), "mimetype");
+        assert_eq!(first.name().unwrap().as_ref(), "mimetype");
         assert_eq!(first.compression(), CompressionMethod::Stored);
         drop(first);
 

@@ -280,11 +280,19 @@ export const VideoExportMuxView = ({
     }
   }, []);
 
-  useEffect(() => {
+  const [prevOriginVideoFile, setPrevOriginVideoFile] = useState(project?.origin_video_file);
+  if (prevOriginVideoFile !== project?.origin_video_file) {
+    setPrevOriginVideoFile(project?.origin_video_file);
     setDubTrackLanguage(mapTargetLangToIso639_2(project?.target_language));
-    if (project?.origin_video_file) {
-      void loadVideoFile(project.origin_video_file);
-    }
+  }
+
+  useEffect(() => {
+    const originVideo = project?.origin_video_file;
+    if (!originVideo) return;
+    const timer = window.setTimeout(() => {
+      void loadVideoFile(originVideo);
+    }, 0);
+    return () => window.clearTimeout(timer);
     // Load project origin video on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.origin_video_file]);

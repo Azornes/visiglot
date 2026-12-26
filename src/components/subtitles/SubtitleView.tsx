@@ -212,7 +212,7 @@ export const SubtitleView = memo(({
   const [extractVideoPath, setExtractVideoPath] = useState<string | null>(null);
   const activeVideoPathRef = useRef<string | null>(null);
   const [showVideoExport, setShowVideoExport] = useState(false);
-  const videoExportInitialOptsRef = useRef<{
+  const [videoExportInitialOpts, setVideoExportInitialOpts] = useState<{
     audioMixMode: 'duck' | 'mix' | 'replace';
     originalAudioVolume: number;
     smartPlacement: boolean;
@@ -222,7 +222,7 @@ export const SubtitleView = memo(({
     clipFadeMs: number;
     maxSpeedup: number | null;
     allowTailOverlap?: boolean;
-  }>(resolveDubExportDefaults(settings.subtitles));
+  }>(() => resolveDubExportDefaults(settings.subtitles));
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [deleteEntriesConfirm, setDeleteEntriesConfirm] = useState<number[] | null>(null);
 
@@ -278,8 +278,8 @@ export const SubtitleView = memo(({
   }, [subtitlesSubView, showVideoExtract]);
 
   const openVideoExport = useCallback(
-    (opts: typeof videoExportInitialOptsRef.current) => {
-      videoExportInitialOptsRef.current = opts;
+    (opts: typeof videoExportInitialOpts) => {
+      setVideoExportInitialOpts(opts);
       setShowVideoExport(true);
       onNavigateSubView?.('video-export');
     },
@@ -1522,7 +1522,7 @@ export const SubtitleView = memo(({
             settings={settings}
             onUpdateSettings={onUpdateSettings}
             dubbedCount={dubbedCount}
-            initialOptions={videoExportInitialOptsRef.current}
+            initialOptions={videoExportInitialOpts}
             isExporting={dubbing.isExporting === 'video'}
             exportProgress={dubbing.exportProgress}
             onStartExport={dubbing.handleExportDubbedVideo}
