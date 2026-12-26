@@ -97,7 +97,7 @@ const WhatsNewModal = lazyWithRetry(
 const VISIGLOT_APP_VERSION =
   typeof __VISIGLOT_APP_VERSION__ === 'string' && __VISIGLOT_APP_VERSION__.length > 0
     ? __VISIGLOT_APP_VERSION__
-    : '3.1.0';
+    : '3.1.1';
 
 const loadOcrView = () =>
   import('./components/ocr/OcrView').then((m) => ({ default: m.OcrView }));
