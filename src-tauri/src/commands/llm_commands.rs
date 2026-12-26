@@ -232,43 +232,30 @@ pub struct LocalLlmUnloadResult {
     pub message: String,
 }
 
+fn parse_loopback_url(raw: &str) -> Option<reqwest::Url> {
+    let url = reqwest::Url::parse(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let host = url.host_str()?;
+    if !matches!(host, "127.0.0.1" | "localhost" | "[::1]") {
+        return None;
+    }
+    Some(url)
+}
+
 fn is_loopback_http_url(raw: &str) -> bool {
-    let trimmed = raw.trim().to_ascii_lowercase();
-    let rest = trimmed
-        .strip_prefix("http://")
-        .or_else(|| trimmed.strip_prefix("https://"));
-    let Some(after_scheme) = rest else {
-        return false;
-    };
-    let host_port = after_scheme
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
-    let host = if host_port.starts_with('[') {
-        host_port
-            .split(']')
-            .next()
-            .unwrap_or("")
-            .trim_start_matches('[')
-    } else {
-        host_port.split(':').next().unwrap_or("")
-    };
-    matches!(host, "127.0.0.1" | "localhost" | "::1")
+    parse_loopback_url(raw).is_some()
 }
 
 fn extract_origin_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim().trim_end_matches('/');
-    let (scheme, after) = if let Some(r) = trimmed.strip_prefix("http://") {
-        ("http://", r)
-    } else {
-        let r = trimmed.strip_prefix("https://")?;
-        ("https://", r)
-    };
-    let host_port = after.split(['/', '?', '#']).next()?;
-    if host_port.is_empty() {
-        return None;
-    }
-    Some(format!("{scheme}{host_port}"))
+    let url = parse_loopback_url(raw)?;
+    let host = url.host_str()?;
+    let port_suffix = url.port().map(|p| format!(":{p}")).unwrap_or_default();
+    Some(format!("{}://{}{}", url.scheme(), host, port_suffix))
 }
 
 /// Best-effort VRAM release for loopback LLM servers (Ollama `keep_alive: 0` or `llama-swap` `/unload`).
@@ -496,13 +483,20 @@ mod tests {
     #[test]
     fn loopback_guard_allows_only_local_llm_hosts() {
         assert!(is_loopback_http_url("http://127.0.0.1:11434/v1"));
+        assert!(is_loopback_http_url("HTTP://127.0.0.1:11434/v1"));
         assert!(is_loopback_http_url("http://localhost:8080/v1"));
         assert!(is_loopback_http_url("http://[::1]:1234/v1"));
         assert!(!is_loopback_http_url("https://api.openai.com/v1"));
         assert!(!is_loopback_http_url("http://127.0.0.1.evil.com/v1"));
+        assert!(!is_loopback_http_url("http://[::1]evil.com/v1"));
+        assert!(!is_loopback_http_url("http://localhost@evil.com/v1"));
         assert_eq!(
             extract_origin_url("http://127.0.0.1:11434/v1/chat"),
             Some("http://127.0.0.1:11434".to_string())
+        );
+        assert_eq!(
+            extract_origin_url("HTTP://[::1]:1234/v1/chat"),
+            Some("http://[::1]:1234".to_string())
         );
     }
 }

@@ -53,12 +53,16 @@ impl BaiduOcrPlugin {
             return Err("Brak skonfigurowanego klucza API Baidu lub Secret Key".to_string());
         }
 
-        let url = format!(
-            "https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials&client_id={}&client_secret={}",
-            key, secret
-        );
-
-        let res = self.client.get(&url).send().map_err(|e| e.to_string())?;
+        let res = self
+            .client
+            .post("https://aip.baidubce.com/oauth/2.0/token")
+            .form(&[
+                ("grant_type", "client_credentials"),
+                ("client_id", key),
+                ("client_secret", secret),
+            ])
+            .send()
+            .map_err(|e| e.without_url().to_string())?;
         let json: BaiduTokenResponse = res.json().map_err(|e| e.to_string())?;
         if let Some(token) = json.access_token {
             Ok(token)

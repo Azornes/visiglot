@@ -411,7 +411,7 @@ mod tests {
                 )
                 .unwrap();
 
-            while ctx.execute_pending_job() {}
+            ctx.drain_jobs().unwrap();
 
             let err: Option<String> = ctx.globals().get("__testErr").unwrap();
             assert!(err.is_none(), "JS provider test failed: {:?}", err);
