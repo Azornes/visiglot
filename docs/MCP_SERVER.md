@@ -1,18 +1,18 @@
 # Visiglot MCP Server (`scripts/visiglot-mcp.mjs`)
 
-Lekki, bez-zależnościowy serwer Model Context Protocol (JSON-RPC 2.0 przez `stdio`) operujący na plikach projektów Visiglot (`*.audiobook.json`, `*.stdproj`).
+Lightweight, zero-dependency Model Context Protocol server (JSON-RPC 2.0 over `stdio`) operating on Visiglot project files (`*.audiobook.json`, `*.stdproj`).
 
-## Uruchomienie ręczne
+## Manual Usage
 
 ```bash
 npm run mcp
-# lub ze wskazaniem konkretnego katalogu projektów:
-node scripts/visiglot-mcp.mjs --dir "C:/Sciezka/Do/Projektow"
+# or specify a custom projects directory:
+node scripts/visiglot-mcp.mjs --dir "C:/Path/To/Projects"
 ```
 
-Bez `--dir` oraz zmiennej `VISIGLOT_DATA_DIR` serwer automatycznie szuka katalogu danych aplikacji Visiglot (`%APPDATA%/com.visiglot.app`, `%APPDATA%/visiglot`, `~/.local/share/...` lub `~/Library/Application Support/...`), a jeśli żaden nie istnieje — używa bieżącego katalogu roboczego.
+Without `--dir` or the `VISIGLOT_DATA_DIR` environment variable, the server automatically looks for the Visiglot application data directory (`%APPDATA%/com.visiglot.app`, `%APPDATA%/visiglot`, `~/.local/share/...`, or `~/Library/Application Support/...`), falling back to the current working directory if none exists.
 
-## Konfiguracja klienta MCP (Claude Desktop / Cursor / Antigravity)
+## MCP Client Configuration (Claude Desktop / Cursor / Antigravity)
 
 ```json
 {
@@ -28,11 +28,11 @@ Bez `--dir` oraz zmiennej `VISIGLOT_DATA_DIR` serwer automatycznie szuka katalog
 }
 ```
 
-## Dostępne narzędzia
+## Available Tools
 
-- `list_projects` — listuje pliki `*.audiobook.json` i `*.stdproj` w `ROOT_DIR`.
-- `get_audiobook_dispatch_packet` — buduje pakiet `visiglot.audiobooks.dispatch.v1`.
-- `apply_audiobook_dispatch` — atomowo zapisuje zmiany `spokenTextOverride` / `text`.
-- `get_subtitle_dispatch_packet` — buduje pakiet `visiglot.subtitles.dispatch.v1`.
-- `apply_subtitle_dispatch` — atomowo zapisuje `translatedText` oraz tagi mówców (`diarizedTranscript`).
-- `analyze_early_repair` — wykrywa wielonapisowe bloki mowy kończące się wyraźnie przed czasem.
+- `list_projects` — lists `*.audiobook.json` and `*.stdproj` files in `ROOT_DIR`.
+- `get_audiobook_dispatch_packet` — builds a `visiglot.audiobooks.dispatch.v1` packet.
+- `apply_audiobook_dispatch` — atomically saves changes to `spokenTextOverride` / `text`.
+- `get_subtitle_dispatch_packet` — builds a `visiglot.subtitles.dispatch.v1` packet.
+- `apply_subtitle_dispatch` — atomically saves `translatedText` and speaker tags (`diarizedTranscript`).
+- `analyze_early_repair` — detects multi-subtitle speech blocks ending noticeably ahead of schedule.
