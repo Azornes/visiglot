@@ -8,15 +8,11 @@
   <a href="https://visitorbadge.io/status?path=https%3A%2F%2Fgithub.com%2FAzornes%2Fvisiglot"><img alt="Visitors" src="https://api.visitorbadge.io/api/combined?path=https%3A%2F%2Fgithub.com%2FAzornes%2Fvisiglot&amp;countColor=%2303ae5f&amp;style=for-the-badge&amp;labelStyle=none&amp;labelColor=1a1a1a"></a>
   <img alt="Rust 1.90+" src="https://img.shields.io/badge/Rust-1.90+-2564ae?style=for-the-badge&amp;logo=rust&amp;logoColor=white&amp;labelColor=1a1a1a">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-1a1a1a?style=for-the-badge&amp;logo=typescript&amp;logoColor=3178C6&amp;labelColor=1a1a1a">
-</p>
-
-<p align="center">
+  <br>
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-0D2A4A?style=for-the-badge&amp;logo=tauri&amp;logoColor=24C8D8&amp;labelColor=1a1a1a">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-2564ae?style=for-the-badge&amp;logo=react&amp;logoColor=61DAFB&amp;labelColor=1a1a1a">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-0D2A4A?style=for-the-badge&amp;labelColor=1a1a1a"></a>
-</p>
-
-<p align="center">
+  <br>
   <a href="https://github.com/sponsors/Azornes"><img alt="Sponsor" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=magenta&amp;labelColor=1a1a1a"><img alt="GitHub" src="https://img.shields.io/badge/--1a1a1a?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
   <a href="https://ko-fi.com/azornes"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&amp;logo=ko-fi&amp;logoColor=white"></a>
 </p>
