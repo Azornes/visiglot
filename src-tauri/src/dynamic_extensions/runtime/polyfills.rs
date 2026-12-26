@@ -575,7 +575,7 @@ mod tests {
                 )
                 .unwrap();
 
-            while ctx.execute_pending_job() {}
+            ctx.drain_jobs().unwrap();
 
             let err: Option<String> = ctx.globals().get("__polyErr").unwrap();
             assert!(err.is_none(), "Polyfills test failed: {:?}", err);

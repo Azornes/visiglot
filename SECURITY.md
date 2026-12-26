@@ -4,10 +4,12 @@
 
 Please do **not** open a public GitHub issue for security vulnerabilities.
 
-Instead, report issues privately via GitHub Security Advisories (**Security → Advisories → Report a vulnerability** on this repository) with:
+Instead, report issues privately via [GitHub Security Advisories](https://github.com/Azornes/visiglot/security/advisories/new) (**Security → Advisories → Report a vulnerability** on this repository) with:
 - A concise description of the vulnerability and affected component/file
 - Reproduction steps or proof of concept
 - Any suggested mitigation
+
+We aim to acknowledge new security reports within 7 days and coordinate a fix before public disclosure. See also [GOVERNANCE.md](GOVERNANCE.md) for how security-sensitive changes are reviewed.
 
 ## Security Model Notes
 
