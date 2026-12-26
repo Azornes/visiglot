@@ -853,7 +853,7 @@ export const SubtitleTableView = memo(({
   const effectiveIndices = useMemo(() => {
     if (selectedIndices.length > 0) return selectedIndices;
     return contextMenu?.index ? [contextMenu.index] : [];
-  }, [selectedIndices, contextMenu?.index]);
+  }, [selectedIndices, contextMenu]);
 
   const { canShiftUp, canShiftDown } = useMemo(() => {
     if (!contextMenu || contextMenu.target !== 'row' || effectiveIndices.length === 0) {
@@ -905,11 +905,13 @@ export const SubtitleTableView = memo(({
     [showOriginalColumn, showDubbingColumns, manualDubColumns, hasAnyDubData]
   );
 
-  useEffect(() => {
+  const [prevShowOriginalCol, setPrevShowOriginalCol] = useState(showOriginalCol);
+  if (prevShowOriginalCol !== showOriginalCol) {
+    setPrevShowOriginalCol(showOriginalCol);
     if (!showOriginalCol && editingCell?.field === 'original') {
       setEditingCell(null);
     }
-  }, [showOriginalCol, editingCell]);
+  }
 
   return (
     <div

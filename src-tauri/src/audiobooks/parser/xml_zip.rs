@@ -87,10 +87,12 @@ pub(super) fn find_zip_entry_case_insensitive<R: Read + Seek>(
 ) -> Option<String> {
     let target_norm = target.replace('\\', "/").trim_start_matches('/').to_lowercase();
     for i in 0..archive.len() {
-        if let Ok(file) = archive.by_index(i) {
-            let name = file.name().replace('\\', "/");
+        if let Ok(file) = archive.by_index(i)
+            && let Ok(raw_name) = file.name()
+        {
+            let name = raw_name.replace('\\', "/");
             if name.to_lowercase() == target_norm {
-                return Some(file.name().to_string());
+                return Some(raw_name.into_owned());
             }
         }
     }

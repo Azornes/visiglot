@@ -267,16 +267,19 @@ export const BatchImageOcrModal: React.FC<BatchImageOcrModalProps> = React.memo(
   useEffect(() => {
     if (!isOpen || !initialFiles || initialFiles.length === 0) return;
     if (lastConsumedFilesRef.current === initialFiles) return;
-    lastConsumedFilesRef.current = initialFiles;
 
-    if (!initialFiles.some((f) => f.type.startsWith('image/'))) {
-      onConsumeInitialFiles?.();
-      return;
-    }
-
-    void handleAddFiles(initialFiles).finally(() => {
-      onConsumeInitialFiles?.();
-    });
+    const timer = window.setTimeout(() => {
+      if (lastConsumedFilesRef.current === initialFiles) return;
+      lastConsumedFilesRef.current = initialFiles;
+      if (!initialFiles.some((f) => f.type.startsWith('image/'))) {
+        onConsumeInitialFiles?.();
+        return;
+      }
+      void handleAddFiles(initialFiles).finally(() => {
+        onConsumeInitialFiles?.();
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [isOpen, initialFiles, handleAddFiles, onConsumeInitialFiles]);
 
   const handleStartBatch = async () => {

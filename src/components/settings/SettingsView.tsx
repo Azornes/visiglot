@@ -381,7 +381,7 @@ export const SettingsView = memo(({
       setFormData((prev) => ({ ...prev, ui: nextUi }));
       onUpdateSettings({ ...formData, ui: nextUi });
     },
-    [formData, onUpdateSettings]
+    [formData, onUpdateSettings, setFormData]
   );
 
   const updateSetting = useCallback(
@@ -392,7 +392,7 @@ export const SettingsView = memo(({
     ) => {
       setFormData((prev) => setSettingField(prev, section, key, value));
     },
-    []
+    [setFormData]
   );
 
   const updateSection = useCallback(
@@ -434,7 +434,7 @@ export const SettingsView = memo(({
         };
       });
     },
-    []
+    [setFormData]
   );
 
   const normalizedSpeechProvider = (() => {
@@ -557,7 +557,7 @@ export const SettingsView = memo(({
         setIsCapturingHandyHotkey(null);
       }
     },
-    [t]
+    [t, setFormData]
   );
 
   const handleApplySettingsPatch = useCallback(
@@ -582,7 +582,7 @@ export const SettingsView = memo(({
       setFormData(updated);
       onUpdateSettings(updated);
     },
-    [formData, onUpdateSettings]
+    [formData, onUpdateSettings, setFormData]
   );
 
   const handleCloseWhatsNew = useCallback(() => {
@@ -709,7 +709,7 @@ export const SettingsView = memo(({
         return next;
       });
     },
-    [formData.disabled_plugins, onUpdateSettings]
+    [formData.disabled_plugins, onUpdateSettings, setFormData]
   );
 
   const nativeTranslatorPlugins = useMemo(
@@ -1379,7 +1379,7 @@ export const SettingsView = memo(({
         };
       }
     },
-    [formData, onImportHistoryItems, onUpdateSettings, t]
+    [formData, onImportHistoryItems, onUpdateSettings, t, setFormData]
   );
 
   useEffect(() => {
