@@ -4,10 +4,9 @@ version = "3.1.0"
 description = "Visiglot - Screen OCR, Live Translation & Subtitle Processing Desktop Application"
 authors = ["Azornes"]
 license = "MIT"
-homepage = "https://github.com/Azornes/visiglot"
 repository = "https://github.com/Azornes/visiglot"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.97"
 
 [lib]
 name = "app_lib"

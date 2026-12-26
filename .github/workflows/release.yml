@@ -49,6 +49,9 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Visiglot v__VERSION__
-          releaseBody: Automated Windows release build.
+          releaseBody: |
+            Automated Windows release build for Visiglot v__VERSION__.
+
+            > **Note on Windows SmartScreen:** Release binaries are currently unsigned (no Authenticode code-signing certificate yet), so Windows Defender SmartScreen may display an "Unknown publisher" warning. You can inspect the source code, verify the build in GitHub Actions, or build locally from source with `npm run tauri build`.
           releaseDraft: true
           prerelease: false

@@ -10,7 +10,7 @@ Thank you for your interest in contributing.
    cd visiglot
    npm install
    ```
-2. Install Rust stable (1.90+) with MSVC Build Tools on Windows and Node.js 22+.
+2. Install Rust stable (1.97+) with MSVC Build Tools on Windows and Node.js 22+.
 3. Run the app with `npm run tauri dev`.
 
 ## Conventions
