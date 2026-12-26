@@ -18,7 +18,7 @@ futures-util = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["full"], optional = true }
 tokio-tungstenite = { version = "0.24", optional = true }
 rapidocr-core = { version = "0.2.2", default-features = false, features = ["directml"], optional = true }
-libloading = { version = "0.7", optional = true }
+libloading = { version = "0.9", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 ort = { version = "=2.0.0-rc.12", features = ["directml"], optional = true }
 
