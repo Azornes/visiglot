@@ -1,10 +1,10 @@
+use super::{decode_text_bytes, normalize_inline_ws};
+use regex::Regex;
 use std::collections::HashMap;
 use std::io::{Read, Seek};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
-use regex::Regex;
 use zip::ZipArchive;
-use super::{decode_text_bytes, normalize_inline_ws};
 
 pub(super) const MAX_ZIP_ENTRY_BYTES: u64 = 25 * 1024 * 1024;
 
@@ -12,8 +12,10 @@ pub(super) static RE_COMMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("valid comment regex"));
 
 pub(super) static RE_DROP_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<(script|style|head|rt|rp|svg|math)[^>]*>.*?</(script|style|head|rt|rp|svg|math)>")
-        .expect("valid drop block regex")
+    Regex::new(
+        r"(?is)<(script|style|head|rt|rp|svg|math)[^>]*>.*?</(script|style|head|rt|rp|svg|math)>",
+    )
+    .expect("valid drop block regex")
 });
 
 pub(super) static RE_HTML_TAG: LazyLock<Regex> =
@@ -22,25 +24,30 @@ pub(super) static RE_HTML_TAG: LazyLock<Regex> =
 pub(super) static RE_MULTI_WS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t\r\f\v]+").expect("valid ws regex"));
 
-pub(super) static RE_ATTR_DQ: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"([a-zA-Z_:][\w:.-]*)\s*=\s*"([^"]*)""#).expect("valid attr dq regex"));
+pub(super) static RE_ATTR_DQ: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"([a-zA-Z_:][\w:.-]*)\s*=\s*"([^"]*)""#).expect("valid attr dq regex")
+});
 
-pub(super) static RE_ATTR_SQ: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"([a-zA-Z_:][\w:.-]*)\s*=\s*'([^']*)'").expect("valid attr sq regex"));
+pub(super) static RE_ATTR_SQ: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"([a-zA-Z_:][\w:.-]*)\s*=\s*'([^']*)'").expect("valid attr sq regex")
+});
 
 pub(super) static RE_HTML_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<a\b([^>]*)>(.*?)</a>").expect("valid html link regex"));
 
 pub(super) static RE_HTML_BLOCK_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<(h[1-6]|p|div|li|blockquote|pre)[^>]*>(.*?)</(h[1-6]|p|div|li|blockquote|pre)>")
-        .expect("valid html block regex")
+    Regex::new(
+        r"(?is)<(h[1-6]|p|div|li|blockquote|pre)[^>]*>(.*?)</(h[1-6]|p|div|li|blockquote|pre)>",
+    )
+    .expect("valid html block regex")
 });
 
 pub(super) static RE_DOCX_PARA: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<w:p(?:\s[^>]*)?>(.*?)</w:p>").expect("valid docx p regex"));
 
-pub(super) static RE_DOCX_STYLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?is)<w:pStyle\b[^>]*w:val="([^"]+)""#).expect("valid docx style regex"));
+pub(super) static RE_DOCX_STYLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<w:pStyle\b[^>]*w:val="([^"]+)""#).expect("valid docx style regex")
+});
 
 pub(super) static RE_DOCX_TEXT_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?is)<w:t(?:\s[^>]*)?>(.*?)</w:t>|<w:tab\s*/>|<w:br(?:\s[^>]*)?/>")
@@ -85,7 +92,10 @@ pub(super) fn find_zip_entry_case_insensitive<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     target: &str,
 ) -> Option<String> {
-    let target_norm = target.replace('\\', "/").trim_start_matches('/').to_lowercase();
+    let target_norm = target
+        .replace('\\', "/")
+        .trim_start_matches('/')
+        .to_lowercase();
     for i in 0..archive.len() {
         if let Ok(file) = archive.by_index(i)
             && let Ok(raw_name) = file.name()
@@ -146,7 +156,9 @@ pub(super) fn resolve_zip_relative_path(base_file: &str, href: &str) -> String {
     if decoded.starts_with('/') {
         return decoded.trim_start_matches('/').to_string();
     }
-    let base_dir = Path::new(base_file).parent().unwrap_or_else(|| Path::new(""));
+    let base_dir = Path::new(base_file)
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
     let mut normalized = PathBuf::new();
     for comp in base_dir.join(decoded).components() {
         match comp {
@@ -257,4 +269,3 @@ pub(super) fn extract_html_paragraphs_and_heading(html: &str) -> (Option<String>
 
     (heading, paragraphs)
 }
-

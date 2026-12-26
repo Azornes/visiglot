@@ -5,13 +5,13 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use sha2::{Digest, Sha256};
 
 use crate::{
     audio::{
-        convert_pcm_at_sample_rate, decode_wav_to_s16le_mono, quantize_f32_to_s16le_bytes,
-        trim_leading_trailing_silence, write_pcm_s16le_wav, PcmFormat,
+        PcmFormat, convert_pcm_at_sample_rate, decode_wav_to_s16le_mono,
+        quantize_f32_to_s16le_bytes, trim_leading_trailing_silence, write_pcm_s16le_wav,
     },
     audiocpp::AudioCppState,
     config::{AppSettings, SettingsManager},
@@ -19,9 +19,10 @@ use crate::{
         DubbingRequestSettings, DubbingTtsOptions, SubtitleEntry, TtsGenerationPhaseEvent,
     },
     tts::{
+        TtsManager, TtsSynthesisOptions,
         postprocess::{
-            annotate_audio, annotate_audio_timing_with_duration, clear_audio_metadata,
-            AudioAnnotationPolicy,
+            AudioAnnotationPolicy, annotate_audio, annotate_audio_timing_with_duration,
+            clear_audio_metadata,
         },
         prompt::{
             build_tts_prompt, combine_texts_with_silence_options, entry_dub_text,
@@ -29,7 +30,7 @@ use crate::{
         },
         resolve_gemini_tts_config,
         segments::{split_audio_by_silence, split_audio_by_text_weights},
-        synthesize_gemini_tts_audio, TtsManager, TtsSynthesisOptions,
+        synthesize_gemini_tts_audio,
     },
 };
 
@@ -91,13 +92,20 @@ fn audio_cache_key(
             .as_bytes(),
     );
     hasher.update(b"\x1f");
-    hasher.update(entry.reference_text.as_deref().unwrap_or_default().as_bytes());
+    hasher.update(
+        entry
+            .reference_text
+            .as_deref()
+            .unwrap_or_default()
+            .as_bytes(),
+    );
     hasher.update(b"\x1f");
     hasher.update(entry.style_prompt.as_deref().unwrap_or_default().as_bytes());
     if let Some(opts) = options
-        && let Ok(json) = serde_json::to_vec(opts) {
-            hasher.update(&json);
-        }
+        && let Ok(json) = serde_json::to_vec(opts)
+    {
+        hasher.update(&json);
+    }
     let hex: String = hasher
         .finalize()
         .iter()
@@ -257,7 +265,12 @@ pub(crate) async fn generate_dubbing_for_entry(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| opts.style_prompt.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            opts.style_prompt
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .or_else(|| {
             settings
                 .speaker_settings
@@ -273,7 +286,12 @@ pub(crate) async fn generate_dubbing_for_entry(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| opts.reference_audio_path.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            opts.reference_audio_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned);
 
     let effective_ref_text = entry
@@ -281,7 +299,12 @@ pub(crate) async fn generate_dubbing_for_entry(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .or_else(|| opts.prompt_text.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            opts.prompt_text
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned);
 
     let prompt = if backend == "gemini-tts" {
@@ -400,8 +423,8 @@ pub(crate) async fn generate_dubbing_for_entry(
         extra_references: opts.extra_references.clone(),
     };
 
-    let tts_manager =
-        TtsManager::new(settings_manager.clone()).with_runtime_states(Some(audiocpp_backend.clone()));
+    let tts_manager = TtsManager::new(settings_manager.clone())
+        .with_runtime_states(Some(audiocpp_backend.clone()));
 
     let result = if backend == "gemini-tts"
         && settings
@@ -471,8 +494,10 @@ pub(crate) async fn generate_dubbing_for_entry(
 
     if settings.defer_postprocess {
         let sequence = PENDING_AUDIO_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let pending_path =
-            out_dir.join(format!("pending_{sequence}_{}__{final_stem}.wav", entry.index));
+        let pending_path = out_dir.join(format!(
+            "pending_{sequence}_{}__{final_stem}.wav",
+            entry.index
+        ));
         write_pcm_s16le_wav(&audio.bytes, audio.sample_rate, &pending_path)
             .map_err(|e| e.to_string())?;
         entry.audio_file = Some(pending_path.to_string_lossy().to_string());
@@ -494,12 +519,13 @@ pub(crate) async fn generate_dubbing_for_entry(
     convert_pcm_at_sample_rate(audio.bytes, audio.sample_rate, &output_path, PcmFormat::Mp3)
         .map_err(|e| e.to_string())?;
     if settings.trim_audio_silence
-        && let Err(err) = trim_leading_trailing_silence(&output_path) {
-            log::warn!(
-                "[POSTPROCESS][subtitle {}][trim:skipped] error={err}",
-                entry.index + 1
-            );
-        }
+        && let Err(err) = trim_leading_trailing_silence(&output_path)
+    {
+        log::warn!(
+            "[POSTPROCESS][subtitle {}][trim:skipped] error={err}",
+            entry.index + 1
+        );
+    }
     annotate_audio(
         &mut entry,
         &output_path,
@@ -669,7 +695,9 @@ pub(crate) async fn generate_dubbing_batch(
     Ok(updated)
 }
 
-pub(crate) fn decode_tts_audio_result(res: crate::tts::TtsAudioResponse) -> Result<AudioData, String> {
+pub(crate) fn decode_tts_audio_result(
+    res: crate::tts::TtsAudioResponse,
+) -> Result<AudioData, String> {
     let raw = general_purpose::STANDARD
         .decode(&res.audio_base64)
         .map_err(|e| format!("Failed to decode synthesized audio base64: {e}"))?;
@@ -685,7 +713,9 @@ pub(crate) fn decode_tts_audio_result(res: crate::tts::TtsAudioResponse) -> Resu
 }
 
 fn decode_compressed_audio_to_pcm(bytes: &[u8], ext: &str) -> Result<AudioData, Box<dyn Error>> {
-    if let Ok(samples) = crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(bytes, ext, 24_000) {
+    if let Ok(samples) =
+        crate::speech::audio_decode::decode_audio_bytes_to_mono_pcm(bytes, ext, 24_000)
+    {
         return Ok(AudioData {
             bytes: quantize_f32_to_s16le_bytes(&samples),
             sample_rate: 24_000,

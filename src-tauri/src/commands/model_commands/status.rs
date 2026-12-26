@@ -1,10 +1,10 @@
-use crate::config::SettingsManager;
-use crate::ocr::tool_detection::{find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool};
 use super::types::{
+    CactusModelSpec, MIRAGE_CACTUS_SPEC, ModelFileInfo, ModelStatus, WHISTLE_CACTUS_SPEC,
     calculate_tool_size, check_file_info, resolve_cactus_paths, resolve_engine_models_dir,
     resolve_opus_pair, resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier,
-    CactusModelSpec, ModelFileInfo, ModelStatus, MIRAGE_CACTUS_SPEC, WHISTLE_CACTUS_SPEC,
 };
+use crate::config::SettingsManager;
+use crate::ocr::tool_detection::{ExternalOcrTool, find_external_ocr_exe, to_clean_abs_path};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,13 +41,8 @@ fn check_cactus_model_status(
     configured_dll_path: &str,
     spec: &CactusModelSpec,
 ) -> ModelStatus {
-    let (model_path, dll_path) = resolve_cactus_paths(
-        dir,
-        configured_model_path,
-        configured_dll_path,
-        spec,
-        true,
-    );
+    let (model_path, dll_path) =
+        resolve_cactus_paths(dir, configured_model_path, configured_dll_path, spec, true);
     let f_model = check_file_info(&model_path);
     let f_dll = check_file_info(&dll_path);
     let dll_exists = f_dll.exists;
@@ -143,7 +138,12 @@ pub(crate) fn check_model_status_impl(
                 files: vec![f1, f2],
                 total_size_bytes: total_size,
                 has_binary: binary.is_some(),
-                binary_name: binary.map(|b| b.file_name().unwrap_or_default().to_string_lossy().to_string()),
+                binary_name: binary.map(|b| {
+                    b.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string()
+                }),
                 resolved_binary_path: None,
             })
         }
@@ -152,7 +152,11 @@ pub(crate) fn check_model_status_impl(
             let f_weights = check_file_info(&dir.join("tts_b6369a24.safetensors"));
             let f_tok_model = check_file_info(&dir.join("tokenizer.model"));
             let f_tok_json = check_file_info(&dir.join("tokenizer.json"));
-            let f_tok = if f_tok_json.exists { f_tok_json } else { f_tok_model };
+            let f_tok = if f_tok_json.exists {
+                f_tok_json
+            } else {
+                f_tok_model
+            };
             let f_voice = check_file_info(&dir.join("embeddings").join("alba.safetensors"));
             let installed = f_weights.exists && f_tok.exists && f_voice.exists;
             let total_size = f_weights.size_bytes.unwrap_or(0)
@@ -181,7 +185,14 @@ pub(crate) fn check_model_status_impl(
             } else {
                 model_id
             };
-            Ok(build_ppocr_status(engine, resolved_id, &dir, f_det, f_rec, f_dict))
+            Ok(build_ppocr_status(
+                engine,
+                resolved_id,
+                &dir,
+                f_det,
+                f_rec,
+                f_dict,
+            ))
         }
         "pp_ocrv6" | "ppocrv6" | "pp_ocr" => {
             let raw_tier = resolve_ppocr_tier(&model_id, settings_manager);
@@ -214,7 +225,14 @@ pub(crate) fn check_model_status_impl(
             };
             let f_dict = check_file_info(&dict_p);
 
-            Ok(build_ppocr_status(engine, assets.tier.to_string(), &dir, f_det, f_rec, f_dict))
+            Ok(build_ppocr_status(
+                engine,
+                assets.tier.to_string(),
+                &dir,
+                f_det,
+                f_rec,
+                f_dict,
+            ))
         }
         "pp_doclayout" | "doclayout" => {
             let s = settings_manager.get();
@@ -283,8 +301,13 @@ pub(crate) fn check_model_status_impl(
             }
 
             if pair_dir.is_dir() {
-                let f_enc = check_file_info(&pair_dir.join("onnx").join("encoder_model_quantized.onnx"));
-                let f_dec = check_file_info(&pair_dir.join("onnx").join("decoder_model_merged_quantized.onnx"));
+                let f_enc =
+                    check_file_info(&pair_dir.join("onnx").join("encoder_model_quantized.onnx"));
+                let f_dec = check_file_info(
+                    &pair_dir
+                        .join("onnx")
+                        .join("decoder_model_merged_quantized.onnx"),
+                );
                 let f_tok = check_file_info(&pair_dir.join("tokenizer.json"));
                 let f_cfg = check_file_info(&pair_dir.join("config.json"));
                 let total_size = f_enc.size_bytes.unwrap_or(0)
@@ -350,7 +373,8 @@ pub(crate) fn check_model_status_impl(
                 model_id.trim().to_string()
             };
             let f_vad = check_file_info(&dir.join(crate::speech::SILERO_VAD_SPEC.filename));
-            let f_langid = check_file_info(&dir.join(crate::speech::VOXLINGUA_LANGID_SPEC.filename));
+            let f_langid =
+                check_file_info(&dir.join(crate::speech::VOXLINGUA_LANGID_SPEC.filename));
             let dll_path = crate::speech::transcribe_ffi::find_runtime_dll(Some(&dir));
             let f_dll = dll_path
                 .as_deref()

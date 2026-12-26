@@ -161,9 +161,18 @@ mod tests {
 
     #[test]
     fn test_normalize_engine_error() {
-        assert_eq!(normalize_engine_error("my_engine", "connection failed"), "[my_engine] connection failed");
-        assert_eq!(normalize_engine_error("my_engine", "[my_engine] connection failed"), "[my_engine] connection failed");
-        assert_eq!(normalize_engine_error("my_engine", "  [other] timed out  "), "[other] timed out");
+        assert_eq!(
+            normalize_engine_error("my_engine", "connection failed"),
+            "[my_engine] connection failed"
+        );
+        assert_eq!(
+            normalize_engine_error("my_engine", "[my_engine] connection failed"),
+            "[my_engine] connection failed"
+        );
+        assert_eq!(
+            normalize_engine_error("my_engine", "  [other] timed out  "),
+            "[other] timed out"
+        );
     }
 
     #[test]

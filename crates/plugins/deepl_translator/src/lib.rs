@@ -1,7 +1,7 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
 use reqwest::blocking::Client;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
+use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
@@ -29,7 +29,12 @@ impl TranslatorEngine for DeepLTranslator {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
+    fn translate(
+        &self,
+        text: RStr<'_>,
+        from: RStr<'_>,
+        to: RStr<'_>,
+    ) -> RResult<RString, RBoxError> {
         let key = self.config.deepl_api_key.trim();
         if key.is_empty() {
             return RResult::RErr(RBoxError::new(std::io::Error::new(
@@ -46,9 +51,20 @@ impl TranslatorEngine for DeepLTranslator {
 
         let payload = build_deepl_payload(text.as_str(), from.as_str(), to.as_str());
 
-        let res = match self.client.post(base_url).headers(headers).json(&payload).send() {
+        let res = match self
+            .client
+            .post(base_url)
+            .headers(headers)
+            .json(&payload)
+            .send()
+        {
             Ok(r) => r,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e.to_string(),
+                )));
+            }
         };
 
         if !res.status().is_success() {
@@ -61,12 +77,20 @@ impl TranslatorEngine for DeepLTranslator {
 
         let resp: DeepLResponse = match res.json() {
             Ok(j) => j,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e.to_string(),
+                )));
+            }
         };
 
         match parse_deepl_response(&resp, text.as_str()) {
             Ok(trans) => ROk(RString::from(trans)),
-            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, err))),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                err,
+            ))),
         }
     }
 }

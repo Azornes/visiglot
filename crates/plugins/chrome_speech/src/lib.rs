@@ -100,17 +100,17 @@ impl ChromeSpeechCore {
             .await
             .map_err(|e| format!("Nie można otworzyć portu TCP: {}", e))?;
 
-        let port = listener
-            .local_addr()
-            .map_err(|e| e.to_string())?
-            .port();
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
 
         {
             let mut port_guard = self.server_port.lock().unwrap();
             *port_guard = Some(port);
         }
 
-        log::info!("[ChromeSpeech] Mostek HTTP nasłuchuje na 127.0.0.1:{}", port);
+        log::info!(
+            "[ChromeSpeech] Mostek HTTP nasłuchuje na 127.0.0.1:{}",
+            port
+        );
 
         loop {
             let (mut socket, _) = match listener.accept().await {
@@ -159,7 +159,8 @@ impl ChromeSpeechCore {
                         }
                     };
 
-                    let body = serde_json::to_string(&cmd).unwrap_or_else(|_| "{\"action\":\"idle\"}".to_string());
+                    let body = serde_json::to_string(&cmd)
+                        .unwrap_or_else(|_| "{\"action\":\"idle\"}".to_string());
                     let response = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         body.len(),
@@ -187,7 +188,8 @@ impl ChromeSpeechCore {
                     let response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
                     let _ = socket.write_all(response.as_bytes()).await;
                 } else {
-                    let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    let response =
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                     let _ = socket.write_all(response.as_bytes()).await;
                 }
             });
@@ -199,14 +201,17 @@ impl ChromeSpeechCore {
             let port_guard = self.server_port.lock().unwrap();
             match *port_guard {
                 Some(p) => p,
-                None => return Err("Mostek HTTP dla Chrome nie został jeszcze zainicjalizowany".to_string()),
+                None => {
+                    return Err(
+                        "Mostek HTTP dla Chrome nie został jeszcze zainicjalizowany".to_string()
+                    );
+                }
             }
         };
 
-        let chrome_exe = self
-            .chrome_path
-            .as_ref()
-            .ok_or_else(|| "Nie odnaleziono przeglądarki Google Chrome na tym komputerze".to_string())?;
+        let chrome_exe = self.chrome_path.as_ref().ok_or_else(|| {
+            "Nie odnaleziono przeglądarki Google Chrome na tym komputerze".to_string()
+        })?;
 
         let mut child_guard = self.child_process.lock().unwrap();
         let needs_spawn = match child_guard.as_mut() {
@@ -256,7 +261,10 @@ impl ChromeSpeechCore {
 
             match cmd.spawn() {
                 Ok(c) => {
-                    log::info!("[ChromeSpeech] Uruchomiono proces Google Chrome w tle (PID: {})", c.id());
+                    log::info!(
+                        "[ChromeSpeech] Uruchomiono proces Google Chrome w tle (PID: {})",
+                        c.id()
+                    );
                     *child_guard = Some(c);
                 }
                 Err(e) => {
@@ -316,7 +324,10 @@ impl ChromeSpeechCore {
         let mut child_guard = self.child_process.lock().unwrap();
         if let Some(mut child) = child_guard.take() {
             let pid = child.id();
-            log::info!("[ChromeSpeech] Zamykanie dedykowanego procesu Chrome (PID: {})", pid);
+            log::info!(
+                "[ChromeSpeech] Zamykanie dedykowanego procesu Chrome (PID: {})",
+                pid
+            );
 
             #[cfg(target_os = "windows")]
             {
@@ -371,7 +382,10 @@ impl SpeechEngine for ChromeSpeechPlugin {
                 "start" => {
                     let target_lang = String::from_utf8_lossy(audio_bytes.as_slice());
                     if let Err(e) = service.start_listening(&target_lang) {
-                        return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e)));
+                        return RResult::RErr(RBoxError::new(std::io::Error::new(
+                            std::io::ErrorKind::Other,
+                            e,
+                        )));
                     }
                     return ROk(RString::from("ok"));
                 }
@@ -387,7 +401,11 @@ impl SpeechEngine for ChromeSpeechPlugin {
                     return ROk(RString::from(""));
                 }
                 "is_available" => {
-                    return ROk(RString::from(if service.is_available() { "true" } else { "false" }));
+                    return ROk(RString::from(if service.is_available() {
+                        "true"
+                    } else {
+                        "false"
+                    }));
                 }
                 "terminate" => {
                     service.terminate();
@@ -423,7 +441,8 @@ mod tests {
 
     #[test]
     fn detects_custom_chrome_binary_path() {
-        let tmp = std::env::temp_dir().join(format!("chrome_speech_test_{}.exe", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("chrome_speech_test_{}.exe", std::process::id()));
         std::fs::write(&tmp, b"stub").unwrap();
         assert_eq!(
             detect_browser_path("chrome", &tmp.to_string_lossy()),

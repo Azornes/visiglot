@@ -48,7 +48,9 @@ impl TextHookerService {
 
     pub fn list_processes(&self) -> Result<Vec<HookProcessInfo>, String> {
         let mgr = get_native_plugin_manager();
-        let plugin_id = mgr.find_first_text_hook().unwrap_or_else(|| "text_hooker".to_string());
+        let plugin_id = mgr
+            .find_first_text_hook()
+            .unwrap_or_else(|| "text_hooker".to_string());
 
         if let Some(engine) = mgr.create_text_hook(&plugin_id) {
             let res = engine
@@ -193,9 +195,7 @@ pub async fn attach_text_hook(
 }
 
 #[tauri::command]
-pub async fn detach_text_hook(
-    service: State<'_, Arc<TextHookerService>>,
-) -> Result<(), String> {
+pub async fn detach_text_hook(service: State<'_, Arc<TextHookerService>>) -> Result<(), String> {
     service.detach()
 }
 

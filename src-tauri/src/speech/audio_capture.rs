@@ -7,26 +7,26 @@
 use std::f32::consts::PI;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
 use handy_recorder::{AudioChunk, Channels, EndReason, ErrorKind, Recorder, RecorderConfig, Sink};
-use rustfft::{num_complex::Complex, Fft, FftPlanner};
+use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
 use crate::config::settings::SpeechSettings;
-use crate::speech::chunking::{join_transcripts, Chunker};
+use crate::speech::chunking::{Chunker, join_transcripts};
 use crate::speech::transcribe_ffi::{find_runtime_dll, find_silero_vad_model};
 use crate::speech::transcribe_worker::{
-    encode_16khz_mono_wav, get_transcribe_supervisor, make_vad_scorer_factory, open_vad_scorer,
-    ChunkTranscribeRequest, StreamBeginRequest, TranscribeSupervisor,
+    ChunkTranscribeRequest, StreamBeginRequest, TranscribeSupervisor, encode_16khz_mono_wav,
+    get_transcribe_supervisor, make_vad_scorer_factory, open_vad_scorer,
 };
 use crate::speech::vad::{
-    frames_for_duration_ms, SmoothedVad, VadFrame, VoiceActivityDetector, SAMPLE_RATE,
-    VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS, VAD_PREFILL_MS,
-    VAD_STREAMING_HANGOVER_MS,
+    SAMPLE_RATE, SmoothedVad, VAD_CONTINUOUS_SILENCE_MS, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS,
+    VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS, VadFrame, VoiceActivityDetector,
+    frames_for_duration_ms,
 };
 
 const SILERO_VAD_DEFAULT_THRESHOLD: f32 = 0.30;
@@ -133,10 +133,10 @@ struct MuteState {
 fn win_set_system_mute(mute: bool) -> Option<bool> {
     use windows::Win32::{
         Media::Audio::{
-            eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator,
-            MMDeviceEnumerator,
+            Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia,
+            eRender,
         },
-        System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
+        System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
     };
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -376,7 +376,9 @@ fn evaluate_turn_pause_decision(
     }
     match turn_state {
         TURN_STATE_ENDED => TurnPauseDecision::Flush,
-        TURN_STATE_CONTINUE if deferrals < TURN_MAX_DEFERRALS => TurnPauseDecision::ContinueSpeaking,
+        TURN_STATE_CONTINUE if deferrals < TURN_MAX_DEFERRALS => {
+            TurnPauseDecision::ContinueSpeaking
+        }
         TURN_STATE_CONTINUE => TurnPauseDecision::Flush,
         TURN_STATE_RUNNING => TurnPauseDecision::Wait,
         _ => TurnPauseDecision::Wait,
@@ -389,7 +391,8 @@ fn try_load_turn_detector(
     use tauri::Manager;
     let sm = app_handle.try_state::<Arc<crate::config::SettingsManager>>()?;
     let (runtime_dir, model_path) =
-        crate::speech::SpeechManager::resolve_runtime_gguf_for_role(&sm, "turn-detection", None).ok()?;
+        crate::speech::SpeechManager::resolve_runtime_gguf_for_role(&sm, "turn-detection", None)
+            .ok()?;
     let dll_path = find_runtime_dll(runtime_dir.as_deref())?;
     match crate::speech::transcribe_ffi::TurnHandle::load(&dll_path, &model_path, true) {
         Ok(handle) => {
@@ -401,7 +404,9 @@ fn try_load_turn_detector(
             Some(Arc::new(Mutex::new(handle)))
         }
         Err(err) => {
-            log::debug!("[NativeAudio] Turn-detection unavailable ({err}); using VAD-only endpointing");
+            log::debug!(
+                "[NativeAudio] Turn-detection unavailable ({err}); using VAD-only endpointing"
+            );
             None
         }
     }
@@ -553,9 +558,8 @@ impl Sink for CaptureSink {
                                 && self.utterance_buf.len() >= (SAMPLE_RATE * 320 / 1000)
                                 && self.utterance_buf.len() < SAMPLE_RATE * 55
                             {
-                                let pause_started = *self
-                                    .turn_pause_started
-                                    .get_or_insert_with(Instant::now);
+                                let pause_started =
+                                    *self.turn_pause_started.get_or_insert_with(Instant::now);
                                 let state_code = self.turn_state.load(Ordering::Acquire);
                                 if state_code == TURN_STATE_IDLE {
                                     self.turn_state.store(TURN_STATE_RUNNING, Ordering::Release);
@@ -590,8 +594,10 @@ impl Sink for CaptureSink {
                                             flushed_with_turn = true;
                                         }
                                         TurnPauseDecision::ContinueSpeaking => {
-                                            self.turn_deferrals = self.turn_deferrals.saturating_add(1);
-                                            self.turn_state.store(TURN_STATE_IDLE, Ordering::Release);
+                                            self.turn_deferrals =
+                                                self.turn_deferrals.saturating_add(1);
+                                            self.turn_state
+                                                .store(TURN_STATE_IDLE, Ordering::Release);
                                             self.utterance_buf.extend_from_slice(valid);
                                         }
                                         TurnPauseDecision::Wait => {
@@ -747,7 +753,9 @@ impl NativeAudioManager {
 
     pub fn sync_from_settings(&self, app_handle: &tauri::AppHandle, speech: &SpeechSettings) {
         *self.app_handle.lock().unwrap() = Some(app_handle.clone());
-        let prev_always_on = self.always_on.swap(speech.always_on_microphone, Ordering::AcqRel);
+        let prev_always_on = self
+            .always_on
+            .swap(speech.always_on_microphone, Ordering::AcqRel);
         self.lazy_stream_close
             .store(speech.lazy_stream_close, Ordering::Release);
 
@@ -850,15 +858,15 @@ impl NativeAudioManager {
                 }
                 if let Some(mgr) = app.try_state::<Arc<NativeAudioManager>>()
                     && close_gen.load(Ordering::SeqCst) == target_gen
-                        && !mgr.always_on.load(Ordering::Acquire)
-                        && mgr.active.lock().unwrap().is_none()
-                    {
-                        log::debug!(
-                            "[NativeAudio] Closing idle microphone stream after {:?}",
-                            STREAM_IDLE_TIMEOUT
-                        );
-                        mgr.close_idle_stream();
-                    }
+                    && !mgr.always_on.load(Ordering::Acquire)
+                    && mgr.active.lock().unwrap().is_none()
+                {
+                    log::debug!(
+                        "[NativeAudio] Closing idle microphone stream after {:?}",
+                        STREAM_IDLE_TIMEOUT
+                    );
+                    mgr.close_idle_stream();
+                }
             });
     }
 
@@ -873,7 +881,11 @@ impl NativeAudioManager {
                 is_default: d.is_default,
             })
             .collect();
-        out.sort_by(|a, b| b.is_default.cmp(&a.is_default).then_with(|| a.name.cmp(&b.name)));
+        out.sort_by(|a, b| {
+            b.is_default
+                .cmp(&a.is_default)
+                .then_with(|| a.name.cmp(&b.name))
+        });
         Ok(out)
     }
 
@@ -887,24 +899,25 @@ impl NativeAudioManager {
         }
 
         if let Some((cached_pref, cached_id)) = self.cached_device.lock().unwrap().as_ref()
-            && cached_pref == trimmed {
-                return DeviceResolution {
-                    id: Some(cached_id.clone()),
-                    from_cache: true,
-                };
-            }
+            && cached_pref == trimmed
+        {
+            return DeviceResolution {
+                id: Some(cached_id.clone()),
+                from_cache: true,
+            };
+        }
 
         if let Ok(devices) = handy_recorder::list_input_devices()
             && let Some(d) = devices
                 .iter()
                 .find(|d| d.id == trimmed || d.name.eq_ignore_ascii_case(trimmed))
-            {
-                *self.cached_device.lock().unwrap() = Some((trimmed.to_string(), d.id.clone()));
-                return DeviceResolution {
-                    id: Some(d.id.clone()),
-                    from_cache: false,
-                };
-            }
+        {
+            *self.cached_device.lock().unwrap() = Some((trimmed.to_string(), d.id.clone()));
+            return DeviceResolution {
+                id: Some(d.id.clone()),
+                from_cache: false,
+            };
+        }
 
         DeviceResolution {
             id: None,
@@ -1141,7 +1154,9 @@ impl NativeAudioManager {
                             };
                             if !overlay_expanded && !full.trim().is_empty() {
                                 overlay_expanded = true;
-                                if let Some(sm) = app_clone.try_state::<Arc<crate::config::SettingsManager>>() {
+                                if let Some(sm) =
+                                    app_clone.try_state::<Arc<crate::config::SettingsManager>>()
+                                {
                                     let speech = sm.get().speech;
                                     if speech.dictation_overlay_enabled {
                                         crate::resize_dictation_overlay_for_streaming(
@@ -1165,16 +1180,18 @@ impl NativeAudioManager {
                 if !batch.is_empty() {
                     let _ = supervisor.stream_feed(&batch);
                 }
-                let final_res = supervisor.stream_finalize().map(|(text, _lang, vocab_used)| {
-                    if text.trim().is_empty() {
-                        None
-                    } else {
-                        Some(LiveFinalizeResult {
-                            text,
-                            vocabulary_prompted: vocab_used,
-                        })
-                    }
-                });
+                let final_res = supervisor
+                    .stream_finalize()
+                    .map(|(text, _lang, vocab_used)| {
+                        if text.trim().is_empty() {
+                            None
+                        } else {
+                            Some(LiveFinalizeResult {
+                                text,
+                                vocabulary_prompted: vocab_used,
+                            })
+                        }
+                    });
                 let _ = res_tx.send(final_res);
             });
 
@@ -1228,60 +1245,64 @@ impl NativeAudioManager {
                 let mut resolved_lang: Option<String> = None;
                 let mut overlay_expanded = false;
 
-                let mut process_chunk = |chunk: Vec<f32>, emit_stream: bool| -> Result<(), String> {
-                    let eff_lang = resolved_lang.get_or_insert_with(|| {
-                        supervisor.resolve_effective_language(
-                            explicit_dir.as_deref(),
-                            silero_path.as_deref(),
-                            Some(&caps),
-                            &chunk,
-                            &lang_owned,
-                            &preferred_languages,
-                        )
-                    });
-                    let res =
-                        supervisor.transcribe_chunk_with_device_and_mark(ChunkTranscribeRequest {
-                            dll_path: &dll_path,
-                            model_path: &model_path,
-                            pcm: &chunk,
-                            lang: eff_lang,
-                            force_cpu,
-                            device_index,
-                            vocabulary: &custom_words,
-                            prompt: &prompt,
-                            translate_to_english,
-                            mark,
-                        })?;
-                    any_vocab_prompted |= res.vocabulary_prompted;
-                    if !res.text.trim().is_empty() {
-                        parts.push(res.text);
-                        if emit_stream {
-                            let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
-                            let committed = join_transcripts(&refs);
-                            if !overlay_expanded && !committed.trim().is_empty() {
-                                overlay_expanded = true;
-                                if let Some(sm) = app_clone.try_state::<Arc<crate::config::SettingsManager>>() {
-                                    let speech = sm.get().speech;
-                                    if speech.dictation_overlay_enabled {
-                                        crate::resize_dictation_overlay_for_streaming(
-                                            &app_clone,
-                                            &speech.dictation_overlay_position,
-                                        );
+                let mut process_chunk =
+                    |chunk: Vec<f32>, emit_stream: bool| -> Result<(), String> {
+                        let eff_lang = resolved_lang.get_or_insert_with(|| {
+                            supervisor.resolve_effective_language(
+                                explicit_dir.as_deref(),
+                                silero_path.as_deref(),
+                                Some(&caps),
+                                &chunk,
+                                &lang_owned,
+                                &preferred_languages,
+                            )
+                        });
+                        let res = supervisor.transcribe_chunk_with_device_and_mark(
+                            ChunkTranscribeRequest {
+                                dll_path: &dll_path,
+                                model_path: &model_path,
+                                pcm: &chunk,
+                                lang: eff_lang,
+                                force_cpu,
+                                device_index,
+                                vocabulary: &custom_words,
+                                prompt: &prompt,
+                                translate_to_english,
+                                mark,
+                            },
+                        )?;
+                        any_vocab_prompted |= res.vocabulary_prompted;
+                        if !res.text.trim().is_empty() {
+                            parts.push(res.text);
+                            if emit_stream {
+                                let refs: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
+                                let committed = join_transcripts(&refs);
+                                if !overlay_expanded && !committed.trim().is_empty() {
+                                    overlay_expanded = true;
+                                    if let Some(sm) =
+                                        app_clone.try_state::<Arc<crate::config::SettingsManager>>()
+                                    {
+                                        let speech = sm.get().speech;
+                                        if speech.dictation_overlay_enabled {
+                                            crate::resize_dictation_overlay_for_streaming(
+                                                &app_clone,
+                                                &speech.dictation_overlay_position,
+                                            );
+                                        }
                                     }
                                 }
+                                let _ = app_clone.emit(
+                                    "native-stt-stream-text",
+                                    NativeStreamTextEvent {
+                                        committed: committed.clone(),
+                                        tentative: String::new(),
+                                        text: committed,
+                                    },
+                                );
                             }
-                            let _ = app_clone.emit(
-                                "native-stt-stream-text",
-                                NativeStreamTextEvent {
-                                    committed: committed.clone(),
-                                    tentative: String::new(),
-                                    text: committed,
-                                },
-                            );
                         }
-                    }
-                    Ok(())
-                };
+                        Ok(())
+                    };
 
                 while let Ok(frame) = rx.recv() {
                     if supervisor.is_cancelled_since(mark) {
@@ -1392,7 +1413,12 @@ impl NativeAudioManager {
             let mut guard = self.open_mic.lock().unwrap();
             match guard.take() {
                 Some(mic)
-                    if mic.is_reusable(&device_pref, mic_channel, take_headset, frames_per_chunk) =>
+                    if mic.is_reusable(
+                        &device_pref,
+                        mic_channel,
+                        take_headset,
+                        frames_per_chunk,
+                    ) =>
                 {
                     Some(mic)
                 }
@@ -1448,7 +1474,8 @@ impl NativeAudioManager {
                 match fresh {
                     Ok(fresh_mic) => {
                         let (retry_tx, _retry_rx) = mpsc::sync_channel::<()>(1);
-                        let retry_vad = build_smoothed_vad(settings, hangover_ms, continuous_mode).0;
+                        let retry_vad =
+                            build_smoothed_vad(settings, hangover_ms, continuous_mode).0;
                         let retry_sink = CaptureSink::new(CaptureSinkConfig {
                             vad: Some(retry_vad),
                             vad_enabled,
@@ -1513,7 +1540,8 @@ impl NativeAudioManager {
             let rec_flag = Arc::clone(&self.recording_flag);
             let cont_flag = Arc::clone(&self.continuous_flag);
             let mute_state = Arc::clone(&self.mute_state);
-            let want_mute = matches!(kind, CaptureSessionKind::Dictation) && settings.mute_while_recording;
+            let want_mute =
+                matches!(kind, CaptureSessionKind::Dictation) && settings.mute_while_recording;
             let _ = std::thread::Builder::new()
                 .name("native-mic-readiness".into())
                 .spawn(move || {
@@ -1749,10 +1777,7 @@ mod tests {
 
     #[test]
     fn extra_recording_buffer_waits_and_aborts_on_cancel() {
-        assert_eq!(
-            wait_for_extra_recording_buffer(0, || true),
-            Duration::ZERO
-        );
+        assert_eq!(wait_for_extra_recording_buffer(0, || true), Duration::ZERO);
 
         let waited = wait_for_extra_recording_buffer(35, || true);
         assert!(waited >= Duration::from_millis(30));

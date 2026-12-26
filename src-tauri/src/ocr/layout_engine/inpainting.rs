@@ -89,7 +89,11 @@ fn smooth_inpainted_region(patch: &mut RgbaImage, mask: &[bool], w: u32, h: u32)
                         b += p[2] as u32;
                     }
                 }
-                patch.put_pixel(x, y, Rgba([(r / 9) as u8, (g / 9) as u8, (b / 9) as u8, 255]));
+                patch.put_pixel(
+                    x,
+                    y,
+                    Rgba([(r / 9) as u8, (g / 9) as u8, (b / 9) as u8, 255]),
+                );
             }
         }
     }
@@ -112,8 +116,12 @@ pub fn inpaint_stroke_patch_clean(
 
     // 1. Scale margin dynamically with glyph height (3px for normal UI text, up to 12px for giant 3D/shadowed display titles)
     let pad = (tight.h * 0.12).clamp(3.0, 12.0);
-    let x0 = (tight.x - pad).clamp(0.0, (img_w.saturating_sub(1)) as f32).round() as u32;
-    let y0 = (tight.y - pad).clamp(0.0, (img_h.saturating_sub(1)) as f32).round() as u32;
+    let x0 = (tight.x - pad)
+        .clamp(0.0, (img_w.saturating_sub(1)) as f32)
+        .round() as u32;
+    let y0 = (tight.y - pad)
+        .clamp(0.0, (img_h.saturating_sub(1)) as f32)
+        .round() as u32;
     let x1 = (tight.x + tight.w + pad).clamp(0.0, img_w as f32).round() as u32;
     let y1 = (tight.y + tight.h + pad).clamp(0.0, img_h as f32).round() as u32;
 

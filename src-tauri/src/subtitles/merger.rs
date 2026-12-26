@@ -33,16 +33,10 @@ impl DualSubMerger {
                     orig_text
                 } else if secondary_on_top {
                     // Secondary (original) on top, Main (translated) on bottom
-                    format!(
-                        "{}{}{}{}",
-                        orig_text, open_style, trans_text, close_style
-                    )
+                    format!("{}{}{}{}", orig_text, open_style, trans_text, close_style)
                 } else {
                     // Main (translated) on top, Secondary (original) on bottom
-                    format!(
-                        "{}{}{}{}",
-                        trans_text, open_style, orig_text, close_style
-                    )
+                    format!("{}{}{}{}", trans_text, open_style, orig_text, close_style)
                 };
 
                 let mut new_entry = entry.clone();
@@ -88,7 +82,14 @@ mod tests {
 
     #[test]
     fn test_dual_sub_merger() {
-        let mut entry = SubtitleEntry::new(1, "00:00:01".into(), "00:00:03".into(), 1000, 3000, "Original".into());
+        let mut entry = SubtitleEntry::new(
+            1,
+            "00:00:01".into(),
+            "00:00:03".into(),
+            1000,
+            3000,
+            "Original".into(),
+        );
         entry.translated_text = "Przetłumaczone".into();
         entry.is_translated = true;
 

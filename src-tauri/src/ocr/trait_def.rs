@@ -132,9 +132,21 @@ mod tests {
 
     #[test]
     fn block_kind_serializes_snake_case() {
-        assert_eq!(serde_json::to_string(&BlockKind::Paragraph).unwrap(), "\"paragraph\"");
-        assert_eq!(serde_json::to_string(&BlockKind::Header).unwrap(), "\"header\"");
-        assert_eq!(serde_json::to_string(&BlockKind::SingleLineWidget).unwrap(), "\"single_line_widget\"");
-        assert_eq!(serde_json::to_string(&BlockKind::TableCell).unwrap(), "\"table_cell\"");
+        assert_eq!(
+            serde_json::to_string(&BlockKind::Paragraph).unwrap(),
+            "\"paragraph\""
+        );
+        assert_eq!(
+            serde_json::to_string(&BlockKind::Header).unwrap(),
+            "\"header\""
+        );
+        assert_eq!(
+            serde_json::to_string(&BlockKind::SingleLineWidget).unwrap(),
+            "\"single_line_widget\""
+        );
+        assert_eq!(
+            serde_json::to_string(&BlockKind::TableCell).unwrap(),
+            "\"table_cell\""
+        );
     }
 }

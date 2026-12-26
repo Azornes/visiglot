@@ -1,8 +1,8 @@
 use super::integrity::resolve_part_path;
 use super::types::ModelDownloadProgress;
 use crate::download_stream::{
-    download_url_resilient, DownloadAttemptError, ResilientDownloadClients,
-    ResilientDownloadOptions,
+    DownloadAttemptError, ResilientDownloadClients, ResilientDownloadOptions,
+    download_url_resilient,
 };
 use std::path::Path;
 use std::time::Duration;
@@ -38,8 +38,7 @@ pub(super) fn emit_progress(
     );
 }
 
-pub(super) const DEFAULT_BROWSER_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
+pub(super) const DEFAULT_BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
 const MAX_DOWNLOAD_RETRIES: usize = 2;
 const DOWNLOAD_RETRY_DELAY_MS: u64 = 500;
 
@@ -127,7 +126,11 @@ pub(super) async fn download_with_mirrors_ua(
     app_handle: &AppHandle,
     user_agent: &str,
 ) -> Result<u64, String> {
-    let meta = DownloadMeta { app_handle, engine, model_id };
+    let meta = DownloadMeta {
+        app_handle,
+        engine,
+        model_id,
+    };
     let file_name = target_path
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
@@ -166,7 +169,15 @@ pub(super) async fn download_with_mirrors_ua(
                     };
                     (pct, "downloading")
                 };
-                emit_progress(&meta, &file_name, evt.downloaded_bytes, total, percent, status, None);
+                emit_progress(
+                    &meta,
+                    &file_name,
+                    evt.downloaded_bytes,
+                    total,
+                    percent,
+                    status,
+                    None,
+                );
             })
             .await
             {
@@ -211,7 +222,15 @@ pub(super) async fn download_with_mirrors_ua(
     } else {
         errors.join(" | ")
     };
-    emit_progress(&meta, &file_name, 0, 0, 0.0, "error", Some(final_err.clone()));
+    emit_progress(
+        &meta,
+        &file_name,
+        0,
+        0,
+        0.0,
+        "error",
+        Some(final_err.clone()),
+    );
     Err(final_err)
 }
 
@@ -278,7 +297,8 @@ pub(super) async fn download_and_extract_archive(
 
     if let Some(expected_sha) = spec.expected_sha256 {
         emit_progress(&meta, spec.progress_label, 0, 0, 99.5, "verifying", None);
-        if let Err(e) = super::integrity::verify_file_sha256(spec.archive_path, Some(expected_sha)) {
+        if let Err(e) = super::integrity::verify_file_sha256(spec.archive_path, Some(expected_sha))
+        {
             let _ = std::fs::remove_file(spec.archive_path);
             return Err(e);
         }
@@ -380,7 +400,12 @@ pub(super) async fn download_cactus_dll(
 fn extract_zip_native(zip_path: &Path, destination_dir: &Path) -> Result<(), String> {
     // 1. Try Windows built-in tar.exe (fastest, standard on Win10/11)
     let tar_status = std::process::Command::new("tar.exe")
-        .args(["-xf", zip_path.to_str().unwrap(), "-C", destination_dir.to_str().unwrap()])
+        .args([
+            "-xf",
+            zip_path.to_str().unwrap(),
+            "-C",
+            destination_dir.to_str().unwrap(),
+        ])
         .output();
 
     if let Ok(out) = tar_status
@@ -417,8 +442,13 @@ pub(super) fn validate_file_magic(
     err_label: &str,
 ) -> Result<(), String> {
     use std::io::Read;
-    let mut file = std::fs::File::open(path)
-        .map_err(|e| format!("Nie można odczytać pobranego pliku {}: {}", path.display(), e))?;
+    let mut file = std::fs::File::open(path).map_err(|e| {
+        format!(
+            "Nie można odczytać pobranego pliku {}: {}",
+            path.display(),
+            e
+        )
+    })?;
     let mut buf = vec![0u8; expected_prefix.len()];
     let n = file
         .read(&mut buf)
@@ -512,7 +542,10 @@ pub(super) async fn run_installer_elevated_and_wait(
     _exe_path: &Path,
     _params: &str,
 ) -> Result<u32, String> {
-    Err("Automatyczna instalacja instalatora .exe jest obsługiwana tylko w systemie Windows.".to_string())
+    Err(
+        "Automatyczna instalacja instalatora .exe jest obsługiwana tylko w systemie Windows."
+            .to_string(),
+    )
 }
 
 #[cfg(test)]
@@ -533,6 +566,9 @@ mod tests {
 
         assert!(dir.path().join("transcribe.dll").is_file());
         assert!(!dir.path().join("readme.txt").exists());
-        assert_eq!(std::fs::read(dir.path().join("existing.dll")).unwrap(), b"keep");
+        assert_eq!(
+            std::fs::read(dir.path().join("existing.dll")).unwrap(),
+            b"keep"
+        );
     }
 }

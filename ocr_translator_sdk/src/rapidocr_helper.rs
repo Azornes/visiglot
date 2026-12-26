@@ -1,7 +1,7 @@
 use crate::{build_ocr_structured_json_from_quads, rgba_to_rgb_image};
 use rapidocr_core::{
-    config::{ExecutionProvider, InferenceOptions, RapidOcrConfig},
     RapidOcr,
+    config::{ExecutionProvider, InferenceOptions, RapidOcrConfig},
 };
 
 pub use crate::ocr_detection::is_directml_device;
@@ -27,7 +27,10 @@ pub fn init_rapidocr_with_cpu_fallback(
     match RapidOcr::from_config(cfg.clone()) {
         Ok(engine) => Ok(engine),
         Err(e) if use_gpu => {
-            eprintln!("[{log_tag}] DirectML GPU init failed ({:?}), falling back to CPU", e);
+            eprintln!(
+                "[{log_tag}] DirectML GPU init failed ({:?}), falling back to CPU",
+                e
+            );
             let cfg_cpu = cfg.with_inference_options(build_rapidocr_inference_options(false));
             RapidOcr::from_config(cfg_cpu)
                 .map_err(|e2| format!("{error_prefix} [CPU fallback]: {e2:#}"))

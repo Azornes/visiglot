@@ -42,7 +42,11 @@ pub struct DynamicExtensionManifest {
     pub execution_type: Option<String>,
     #[serde(default, alias = "category_label", alias = "categoryLabel")]
     pub category_label: Option<String>,
-    #[serde(default, alias = "recommended_use_cases", alias = "recommendedUseCases")]
+    #[serde(
+        default,
+        alias = "recommended_use_cases",
+        alias = "recommendedUseCases"
+    )]
     pub recommended_use_cases: Option<Vec<String>>,
 }
 
@@ -89,7 +93,11 @@ pub struct DynamicExtensionInfo {
     pub execution_type: Option<String>,
     #[serde(default)]
     pub category_label: Option<String>,
-    #[serde(default, alias = "recommended_use_cases", alias = "recommendedUseCases")]
+    #[serde(
+        default,
+        alias = "recommended_use_cases",
+        alias = "recommendedUseCases"
+    )]
     pub recommended_use_cases: Option<Vec<String>>,
     pub path: String,
 }

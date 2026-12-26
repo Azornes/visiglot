@@ -125,9 +125,7 @@ macro_rules! define_dynamic_extension_manager {
         impl $mgr {
             pub fn init_with_dir(dir: ::std::path::PathBuf) -> Result<Self, String> {
                 let inner = $crate::dynamic_extensions::DynamicExtensionManager::init_with_dir(
-                    $cat,
-                    dir,
-                    $timeout,
+                    $cat, dir, $timeout,
                 )?;
                 Ok(Self { inner })
             }
@@ -163,7 +161,8 @@ mod tests {
 
     #[test]
     fn test_dynamic_extension_manager_lifecycle() {
-        let temp_dir = std::env::temp_dir().join(format!("visiglot_mgr_test_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("visiglot_mgr_test_{}", uuid::Uuid::new_v4()));
         let plugin_dir = temp_dir.join("mock_plugin");
         let _ = std::fs::create_dir_all(&plugin_dir);
 
@@ -186,7 +185,9 @@ mod tests {
         assert!(mgr.get_provider("mock_plugin").is_some());
         assert_eq!(mgr.get_enabled_providers().len(), 1);
 
-        let toggled = mgr.toggle_enabled("mock_plugin", false).expect("Toggle should succeed");
+        let toggled = mgr
+            .toggle_enabled("mock_plugin", false)
+            .expect("Toggle should succeed");
         assert!(!toggled);
         assert_eq!(mgr.get_enabled_providers().len(), 0);
 

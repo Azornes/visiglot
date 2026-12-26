@@ -9,12 +9,12 @@ use serde::Deserialize;
 use std::future::Future;
 
 use crate::download_stream::{
-    download_url_resilient, existing_non_empty_file_size, ResilientDownloadClients,
-    ResilientDownloadOptions,
+    ResilientDownloadClients, ResilientDownloadOptions, download_url_resilient,
+    existing_non_empty_file_size,
 };
 
 use super::native_inventory::{
-    clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id, GgufDownloadSpec,
+    GgufDownloadSpec, clean_path_string, default_writable_hf_hub_cache_root, resolve_hf_repo_id,
 };
 use super::protocol_types::{
     ModelManagementRequest, PythonBackendJobStart, PythonBackendJobStatus,
@@ -85,30 +85,35 @@ impl NativeHfDownloadManager {
         app_data_dir: PathBuf,
         hf_cache_dir: Option<PathBuf>,
     ) -> Result<PythonBackendJobStart, String> {
-        let repo_id = resolve_hf_repo_id(&request.backend, &request.model_path).ok_or_else(|| {
-            format!(
-                "Model '{}' for backend '{}' is not a valid Hugging Face repository.",
-                request.model_path, request.backend
-            )
-        })?;
+        let repo_id =
+            resolve_hf_repo_id(&request.backend, &request.model_path).ok_or_else(|| {
+                format!(
+                    "Model '{}' for backend '{}' is not a valid Hugging Face repository.",
+                    request.model_path, request.backend
+                )
+            })?;
         let hub_root = default_writable_hf_hub_cache_root(hf_cache_dir.as_deref(), &app_data_dir);
         let repo_display = repo_id.clone();
         let backend_clone = request.backend.clone();
         let ref_clone = request.model_path.clone();
 
-        self.spawn_download_task(request, repo_id.clone(), move |job_id, cancel, jobs_map| async move {
-            run_hf_snapshot_download(
-                &job_id,
-                &backend_clone,
-                &ref_clone,
-                &repo_id,
-                &hub_root,
-                &cancel,
-                &jobs_map,
-            )
-            .await
-            .map(|res| (repo_display, res))
-        })
+        self.spawn_download_task(
+            request,
+            repo_id.clone(),
+            move |job_id, cancel, jobs_map| async move {
+                run_hf_snapshot_download(
+                    &job_id,
+                    &backend_clone,
+                    &ref_clone,
+                    &repo_id,
+                    &hub_root,
+                    &cancel,
+                    &jobs_map,
+                )
+                .await
+                .map(|res| (repo_display, res))
+            },
+        )
     }
 
     pub fn start_gguf_download(
@@ -122,19 +127,23 @@ impl NativeHfDownloadManager {
         let backend_clone = request.backend.clone();
         let ref_clone = request.model_path.clone();
 
-        self.spawn_download_task(request, repo_display, move |job_id, cancel, jobs_map| async move {
-            run_gguf_file_download(
-                &job_id,
-                &backend_clone,
-                &ref_clone,
-                &spec,
-                &models_root,
-                &cancel,
-                &jobs_map,
-            )
-            .await
-            .map(|res| (repo_display_task, res))
-        })
+        self.spawn_download_task(
+            request,
+            repo_display,
+            move |job_id, cancel, jobs_map| async move {
+                run_gguf_file_download(
+                    &job_id,
+                    &backend_clone,
+                    &ref_clone,
+                    &spec,
+                    &models_root,
+                    &cancel,
+                    &jobs_map,
+                )
+                .await
+                .map(|res| (repo_display_task, res))
+            },
+        )
     }
 
     fn spawn_download_task<F, Fut>(
@@ -204,46 +213,47 @@ impl NativeHfDownloadManager {
             let outcome = task_fn(job_id_clone.clone(), cancel_clone, jobs_map.clone()).await;
 
             if let Ok(mut guard) = jobs_map.lock()
-                && let Some(record) = guard.get_mut(&job_id_clone) {
-                    match outcome {
-                        Ok((resolved_repo, op_result)) => {
-                            let final_bytes = op_result.size_bytes.unwrap_or(0);
-                            record.status.status = "completed".to_string();
-                            record.status.progress = 1.0;
-                            record.status.error = None;
-                            record.status.progress_payload = Some(PythonModelDownloadProgress {
-                                backend: backend_clone,
-                                configured_reference: ref_clone,
-                                repo_id: Some(resolved_repo),
-                                status: "completed".to_string(),
-                                downloaded_bytes: final_bytes,
-                                total_bytes: Some(final_bytes),
-                                progress: Some(1.0),
-                                speed_bytes_per_second: None,
-                                eta_seconds: Some(0.0),
-                                current_file: None,
-                                error: None,
-                            });
-                            record.status.result = serde_json::to_value(op_result).ok();
+                && let Some(record) = guard.get_mut(&job_id_clone)
+            {
+                match outcome {
+                    Ok((resolved_repo, op_result)) => {
+                        let final_bytes = op_result.size_bytes.unwrap_or(0);
+                        record.status.status = "completed".to_string();
+                        record.status.progress = 1.0;
+                        record.status.error = None;
+                        record.status.progress_payload = Some(PythonModelDownloadProgress {
+                            backend: backend_clone,
+                            configured_reference: ref_clone,
+                            repo_id: Some(resolved_repo),
+                            status: "completed".to_string(),
+                            downloaded_bytes: final_bytes,
+                            total_bytes: Some(final_bytes),
+                            progress: Some(1.0),
+                            speed_bytes_per_second: None,
+                            eta_seconds: Some(0.0),
+                            current_file: None,
+                            error: None,
+                        });
+                        record.status.result = serde_json::to_value(op_result).ok();
+                    }
+                    Err(DownloadFailure::Cancelled) => {
+                        record.status.status = "cancelled".to_string();
+                        record.status.error = Some("Download cancelled".to_string());
+                        if let Some(payload) = record.status.progress_payload.as_mut() {
+                            payload.status = "cancelled".to_string();
+                            payload.error = Some("Download cancelled".to_string());
                         }
-                        Err(DownloadFailure::Cancelled) => {
-                            record.status.status = "cancelled".to_string();
-                            record.status.error = Some("Download cancelled".to_string());
-                            if let Some(payload) = record.status.progress_payload.as_mut() {
-                                payload.status = "cancelled".to_string();
-                                payload.error = Some("Download cancelled".to_string());
-                            }
-                        }
-                        Err(DownloadFailure::Error(err)) => {
-                            record.status.status = "failed".to_string();
-                            record.status.error = Some(err.clone());
-                            if let Some(payload) = record.status.progress_payload.as_mut() {
-                                payload.status = "failed".to_string();
-                                payload.error = Some(err);
-                            }
+                    }
+                    Err(DownloadFailure::Error(err)) => {
+                        record.status.status = "failed".to_string();
+                        record.status.error = Some(err.clone());
+                        if let Some(payload) = record.status.progress_payload.as_mut() {
+                            payload.status = "failed".to_string();
+                            payload.error = Some(err);
                         }
                     }
                 }
+            }
         });
 
         Ok(PythonBackendJobStart {
@@ -274,7 +284,10 @@ impl NativeHfDownloadManager {
             return Ok(false);
         };
         record.cancel.store(true, Ordering::Relaxed);
-        if matches!(record.status.status.as_str(), "queued" | "running" | "downloading") {
+        if matches!(
+            record.status.status.as_str(),
+            "queued" | "running" | "downloading"
+        ) {
             record.status.status = "cancelled".to_string();
             if let Some(payload) = record.status.progress_payload.as_mut() {
                 payload.status = "cancelled".to_string();
@@ -324,10 +337,9 @@ pub(crate) fn parse_next_link_header(link_header: &str) -> Option<String> {
                 is_next = true;
             }
         }
-        if is_next
-            && let Some(url) = url_part {
-                return Some(url.to_string());
-            }
+        if is_next && let Some(url) = url_part {
+            return Some(url.to_string());
+        }
     }
     None
 }
@@ -367,36 +379,37 @@ fn update_job_progress(
         .map(|t| (bounded as f64 / t as f64).clamp(0.0, 1.0));
 
     if let Ok(mut guard) = jobs_map.lock()
-        && let Some(record) = guard.get_mut(job_id) {
-            let speed = record
-                .rate_meter
-                .sample(bounded, now)
-                .unwrap_or(bounded as f64 / elapsed);
-            let eta = total_bytes.and_then(|t| {
-                if speed > 0.0 {
-                    Some(((t.saturating_sub(bounded)) as f64 / speed).max(0.0))
-                } else {
-                    None
-                }
-            });
-            record.status.status = "running".to_string();
-            if let Some(p) = progress {
-                record.status.progress = p as f32;
+        && let Some(record) = guard.get_mut(job_id)
+    {
+        let speed = record
+            .rate_meter
+            .sample(bounded, now)
+            .unwrap_or(bounded as f64 / elapsed);
+        let eta = total_bytes.and_then(|t| {
+            if speed > 0.0 {
+                Some(((t.saturating_sub(bounded)) as f64 / speed).max(0.0))
+            } else {
+                None
             }
-            record.status.progress_payload = Some(PythonModelDownloadProgress {
-                backend: backend.to_string(),
-                configured_reference: configured_reference.to_string(),
-                repo_id: Some(repo_id.to_string()),
-                status: "downloading".to_string(),
-                downloaded_bytes: bounded,
-                total_bytes,
-                progress,
-                speed_bytes_per_second: (speed > 0.0).then_some(speed),
-                eta_seconds: eta,
-                current_file: current_file.map(ToOwned::to_owned),
-                error: None,
-            });
+        });
+        record.status.status = "running".to_string();
+        if let Some(p) = progress {
+            record.status.progress = p as f32;
         }
+        record.status.progress_payload = Some(PythonModelDownloadProgress {
+            backend: backend.to_string(),
+            configured_reference: configured_reference.to_string(),
+            repo_id: Some(repo_id.to_string()),
+            status: "downloading".to_string(),
+            downloaded_bytes: bounded,
+            total_bytes,
+            progress,
+            speed_bytes_per_second: (speed > 0.0).then_some(speed),
+            eta_seconds: eta,
+            current_file: current_file.map(ToOwned::to_owned),
+            error: None,
+        });
+    }
 }
 
 pub(crate) fn format_hf_http_error(repo_id: &str, status: reqwest::StatusCode) -> String {
@@ -450,10 +463,12 @@ pub fn cleanup_stale_partial_files(dir: &Path, max_age: Duration) -> usize {
             removed += cleanup_stale_partial_files(&path, max_age);
             continue;
         }
-        let is_partial = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "part" | "partial" | "extracting"));
+        let is_partial = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            matches!(
+                e.to_ascii_lowercase().as_str(),
+                "part" | "partial" | "extracting"
+            )
+        });
         if !is_partial {
             continue;
         }
@@ -504,7 +519,9 @@ where
             err.map_error(
                 || DownloadFailure::Cancelled,
                 |status| DownloadFailure::Error(format_hf_http_error(req.repo_id, status)),
-                |message| DownloadFailure::Error(format!("Download failed for {}: {message}", req.label)),
+                |message| {
+                    DownloadFailure::Error(format!("Download failed for {}: {message}", req.label))
+                },
             )
         })
 }
@@ -519,11 +536,10 @@ async fn fetch_repo_revision_and_files(
     }
 
     let meta_url = format!("https://huggingface.co/api/models/{repo_id}");
-    let meta_resp = client
-        .get(&meta_url)
-        .send()
-        .await
-        .map_err(|e| DownloadFailure::Error(format!("Failed to query Hugging Face API: {e}")))?;
+    let meta_resp =
+        client.get(&meta_url).send().await.map_err(|e| {
+            DownloadFailure::Error(format!("Failed to query Hugging Face API: {e}"))
+        })?;
 
     if !meta_resp.status().is_success() {
         return Err(DownloadFailure::Error(format_hf_http_error(
@@ -631,25 +647,21 @@ async fn stream_http_file_with_progress(
         cancel: Some(ctx.cancel),
         progress_interval: Some(Duration::from_millis(120)),
     };
-    stream_hf_file_resilient(
-        clients,
-        &req,
-        |evt| {
-            update_job_progress(
-                ctx.jobs_map,
-                JobProgressUpdate {
-                    job_id: ctx.job_id,
-                    backend: ctx.backend,
-                    configured_reference: ctx.configured_reference,
-                    repo_id: ctx.repo_id,
-                    downloaded_bytes: ctx.base_offset.saturating_add(evt.downloaded_bytes),
-                    total_bytes: known_total_override.or(evt.total_bytes),
-                    started_at: ctx.started_at,
-                    current_file: Some(ctx.label),
-                },
-            );
-        },
-    )
+    stream_hf_file_resilient(clients, &req, |evt| {
+        update_job_progress(
+            ctx.jobs_map,
+            JobProgressUpdate {
+                job_id: ctx.job_id,
+                backend: ctx.backend,
+                configured_reference: ctx.configured_reference,
+                repo_id: ctx.repo_id,
+                downloaded_bytes: ctx.base_offset.saturating_add(evt.downloaded_bytes),
+                total_bytes: known_total_override.or(evt.total_bytes),
+                started_at: ctx.started_at,
+                current_file: Some(ctx.label),
+            },
+        );
+    })
     .await
 }
 
@@ -662,7 +674,8 @@ async fn run_gguf_file_download(
     cancel: &AtomicBool,
     jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
 ) -> Result<PythonModelOperationResult, DownloadFailure> {
-    let clients = ResilientDownloadClients::huggingface(HF_USER_AGENT).map_err(DownloadFailure::Error)?;
+    let clients =
+        ResilientDownloadClients::huggingface(HF_USER_AGENT).map_err(DownloadFailure::Error)?;
     let started_at = Instant::now();
 
     let target_dir = if spec.target_dir_name.eq_ignore_ascii_case("transcribe")
@@ -777,7 +790,9 @@ async fn run_gguf_file_download(
     if let Some(existing) = primary_already_present {
         total_size_bytes = total_size_bytes.saturating_add(existing);
     } else {
-        let primary_size = match stream_http_file_with_progress(&clients, &url, &final_path, &ctx).await {
+        let primary_size = match stream_http_file_with_progress(&clients, &url, &final_path, &ctx)
+            .await
+        {
             Ok(n) => n,
             Err(DownloadFailure::Cancelled) => {
                 tick_done.store(true, Ordering::Relaxed);
@@ -793,7 +808,8 @@ async fn run_gguf_file_download(
                         DownloadFailure::Cancelled => "cancelled",
                     }
                 );
-                match stream_http_file_with_progress(&clients, &mirror_url, &final_path, &ctx).await {
+                match stream_http_file_with_progress(&clients, &mirror_url, &final_path, &ctx).await
+                {
                     Ok(n) => n,
                     Err(_) => {
                         tick_done.store(true, Ordering::Relaxed);
@@ -848,11 +864,17 @@ async fn run_gguf_file_download(
             label: &companion.local_filename,
             started_at,
             base_offset: total_size_bytes,
-            total_bytes_override: companion.size_bytes.map(|s| total_size_bytes.saturating_add(s)),
+            total_bytes_override: companion
+                .size_bytes
+                .map(|s| total_size_bytes.saturating_add(s)),
             cancel,
             jobs_map,
         };
-        let comp_size = match stream_http_file_with_progress(&clients, &comp_url, &comp_path, &comp_ctx).await {
+        let comp_size = match stream_http_file_with_progress(
+            &clients, &comp_url, &comp_path, &comp_ctx,
+        )
+        .await
+        {
             Ok(n) => n,
             Err(DownloadFailure::Cancelled) => {
                 tick_done.store(true, Ordering::Relaxed);
@@ -868,7 +890,9 @@ async fn run_gguf_file_download(
                         DownloadFailure::Cancelled => "cancelled",
                     }
                 );
-                match stream_http_file_with_progress(&clients, &comp_mirror, &comp_path, &comp_ctx).await {
+                match stream_http_file_with_progress(&clients, &comp_mirror, &comp_path, &comp_ctx)
+                    .await
+                {
                     Ok(n) => n,
                     Err(_) => {
                         tick_done.store(true, Ordering::Relaxed);
@@ -929,7 +953,8 @@ async fn run_hf_snapshot_download(
     cancel: &AtomicBool,
     jobs_map: &Arc<Mutex<HashMap<String, NativeHfJobRecord>>>,
 ) -> Result<PythonModelOperationResult, DownloadFailure> {
-    let clients = ResilientDownloadClients::huggingface(HF_USER_AGENT).map_err(DownloadFailure::Error)?;
+    let clients =
+        ResilientDownloadClients::huggingface(HF_USER_AGENT).map_err(DownloadFailure::Error)?;
     let started_at = Instant::now();
 
     update_job_progress(
@@ -946,7 +971,8 @@ async fn run_hf_snapshot_download(
         },
     );
 
-    let (revision, files) = fetch_repo_revision_and_files(clients.primary(), repo_id, cancel).await?;
+    let (revision, files) =
+        fetch_repo_revision_and_files(clients.primary(), repo_id, cancel).await?;
     let total_sum: u64 = files.iter().map(|f| f.size_bytes).sum();
     let total_bytes = (total_sum > 0).then_some(total_sum);
 
@@ -974,7 +1000,10 @@ async fn run_hf_snapshot_download(
         let final_path = snapshot_dir.join(&safe_rel);
         if let Some(parent) = final_path.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(|e| {
-                DownloadFailure::Error(format!("Failed to create directory for {}: {e}", file.rel_path))
+                DownloadFailure::Error(format!(
+                    "Failed to create directory for {}: {e}",
+                    file.rel_path
+                ))
             })?;
         }
 
@@ -1069,7 +1098,10 @@ mod tests {
             parse_next_link_header(header).as_deref(),
             Some("https://huggingface.co/api/models/a/b/tree/main?cursor=abc")
         );
-        assert_eq!(parse_next_link_header(r#"<https://example.com>; rel="prev""#), None);
+        assert_eq!(
+            parse_next_link_header(r#"<https://example.com>; rel="prev""#),
+            None
+        );
     }
 
     #[test]
@@ -1092,7 +1124,8 @@ mod tests {
         let err_404 = format_hf_http_error("owner/repo", reqwest::StatusCode::NOT_FOUND);
         assert!(err_404.contains("404") && err_404.contains("owner/repo"));
 
-        let err_500 = format_hf_http_error("owner/repo", reqwest::StatusCode::INTERNAL_SERVER_ERROR);
+        let err_500 =
+            format_hf_http_error("owner/repo", reqwest::StatusCode::INTERNAL_SERVER_ERROR);
         assert!(err_500.contains("500") && err_500.contains("owner/repo"));
     }
 
@@ -1140,10 +1173,7 @@ mod tests {
         let payload = b"hello-gguf-stream-payload-1234567890";
         let addr = spawn_mock_http_server(payload.len(), payload, None).await;
 
-        let dir = std::env::temp_dir().join(format!(
-            "visiglot_stream_ok_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir = std::env::temp_dir().join(format!("visiglot_stream_ok_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let final_path = dir.join("model.bin");
 
@@ -1199,10 +1229,8 @@ mod tests {
 
     #[tokio::test]
     async fn cancels_stream_and_removes_part_file() {
-        let dir = std::env::temp_dir().join(format!(
-            "visiglot_stream_cancel_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("visiglot_stream_cancel_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let final_path = dir.join("cancelled.bin");
 
@@ -1227,7 +1255,10 @@ mod tests {
         )
         .await;
 
-        assert!(matches!(res, Err(crate::download_stream::DownloadAttemptError::Cancelled)));
+        assert!(matches!(
+            res,
+            Err(crate::download_stream::DownloadAttemptError::Cancelled)
+        ));
         assert!(!final_path.exists());
         assert!(!dir.join("cancelled.bin.part").exists());
 

@@ -26,7 +26,8 @@ pub(crate) fn normalize_wav_to_16khz_mono_pcm16(raw_bytes: Vec<u8>) -> Vec<u8> {
         return raw_bytes;
     }
 
-    match decode_wav_to_mono_at_rate(&raw_bytes, 16_000).and_then(|pcm| encode_16khz_mono_wav(&pcm)) {
+    match decode_wav_to_mono_at_rate(&raw_bytes, 16_000).and_then(|pcm| encode_16khz_mono_wav(&pcm))
+    {
         Ok(normalized) => normalized,
         Err(err) => {
             log::warn!("Could not resample WAV to 16 kHz mono for audio.cpp: {err}");
@@ -158,7 +159,12 @@ fn format_transcription_with_speakers(resp: TranscriptionResponse) -> String {
             if text.is_empty() {
                 return None;
             }
-            if let Some(sp) = seg.speaker.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(sp) = seg
+                .speaker
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 Some(format!("[{sp}] {text}"))
             } else {
                 Some(text.to_string())
@@ -198,7 +204,7 @@ pub struct NamedAudioOutput {
 }
 
 pub(crate) fn build_audio_task_payload(model_id: &str, wav_bytes: &[u8]) -> serde_json::Value {
-    use base64::{engine::general_purpose, Engine as _};
+    use base64::{Engine as _, engine::general_purpose};
     json!({
         "model": model_id,
         "request": {
@@ -225,7 +231,7 @@ pub(crate) fn decode_single_audio_task_response(
             .trim()
             .strip_prefix("data:audio/wav;base64,")
             .unwrap_or(b64.trim());
-        use base64::{engine::general_purpose, Engine as _};
+        use base64::{Engine as _, engine::general_purpose};
         return general_purpose::STANDARD
             .decode(clean)
             .map_err(|e| format!("Invalid base64 audio from audio.cpp {op_label}: {e}"));
@@ -237,7 +243,7 @@ pub(crate) fn decode_named_audio_outputs_response(
     bytes: &[u8],
     op_label: &str,
 ) -> Result<Vec<NamedAudioOutput>, String> {
-    use base64::{engine::general_purpose, Engine as _};
+    use base64::{Engine as _, engine::general_purpose};
     let parsed: serde_json::Value = serde_json::from_slice(bytes)
         .map_err(|e| format!("Invalid JSON response from audio.cpp {op_label}: {e}"))?;
     let arr = parsed
@@ -424,7 +430,10 @@ impl AudioCppClient {
         let mut options = serde_json::Map::new();
         options.insert("duration_seconds".to_string(), json!(dur));
         if let Some(steps) = num_inference_steps {
-            options.insert("num_inference_steps".to_string(), json!(steps.clamp(1, 100)));
+            options.insert(
+                "num_inference_steps".to_string(),
+                json!(steps.clamp(1, 100)),
+            );
         }
         if let Some(cfg) = guidance_scale {
             options.insert("guidance_scale".to_string(), json!(cfg.clamp(0.1, 20.0)));
@@ -470,11 +479,7 @@ impl AudioCppClient {
         decode_single_audio_task_response(&content_type, &bytes, "generation")
     }
 
-    pub async fn enhance_audio(
-        &self,
-        model_id: &str,
-        wav_bytes: &[u8],
-    ) -> Result<Vec<u8>, String> {
+    pub async fn enhance_audio(&self, model_id: &str, wav_bytes: &[u8]) -> Result<Vec<u8>, String> {
         let url = format!("{}/v1/tasks/run", self.base_url());
         let payload = build_audio_task_payload(model_id, wav_bytes);
         let resp = self
@@ -590,7 +595,9 @@ impl AudioCppClient {
         if !resp.status().is_success() {
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
-            return Err(format!("audio.cpp speaker encoder returned HTTP {status}: {text}"));
+            return Err(format!(
+                "audio.cpp speaker encoder returned HTTP {status}: {text}"
+            ));
         }
         let body = resp
             .bytes()
@@ -601,7 +608,7 @@ impl AudioCppClient {
 }
 
 pub(crate) fn decode_speaker_embedding_response(bytes: &[u8]) -> Result<Vec<f32>, String> {
-    use base64::{engine::general_purpose, Engine as _};
+    use base64::{Engine as _, engine::general_purpose};
     let parsed: serde_json::Value = serde_json::from_slice(bytes)
         .map_err(|e| format!("Invalid JSON response from audio.cpp speaker encoder: {e}"))?;
     let artifacts = parsed
@@ -617,7 +624,10 @@ pub(crate) fn decode_speaker_embedding_response(bytes: &[u8]) -> Result<Vec<f32>
         .decode(payload_b64.trim())
         .map_err(|e| format!("Invalid base64 speaker embedding payload: {e}"))?;
     if raw.is_empty() || !raw.len().is_multiple_of(4) {
-        return Err(format!("Invalid speaker embedding byte length: {}", raw.len()));
+        return Err(format!(
+            "Invalid speaker embedding byte length: {}",
+            raw.len()
+        ));
     }
     Ok(raw
         .as_chunks::<4>()
@@ -629,7 +639,7 @@ pub(crate) fn decode_speaker_embedding_response(bytes: &[u8]) -> Result<Vec<f32>
 
 #[cfg(test)]
 mod tests {
-    use super::{build_speech_payload, AudioCppSpeechOptions};
+    use super::{AudioCppSpeechOptions, build_speech_payload};
 
     #[test]
     fn builds_drama3_payload_with_voice_ref_transcript_and_sampling_options() {
@@ -879,10 +889,9 @@ mod tests {
             "[SPEAKER_00] Hello\n[SPEAKER_01] Hi there"
         );
 
-        let plain: super::TranscriptionResponse = serde_json::from_str(
-            r#"{"text":"No speakers","segments":[{"text":"No speakers"}]}"#,
-        )
-        .unwrap();
+        let plain: super::TranscriptionResponse =
+            serde_json::from_str(r#"{"text":"No speakers","segments":[{"text":"No speakers"}]}"#)
+                .unwrap();
         assert_eq!(
             super::format_transcription_with_speakers(plain),
             "No speakers"
@@ -891,14 +900,17 @@ mod tests {
 
     #[tokio::test]
     async fn generate_audio_posts_gen_task_and_decodes_json_or_wav() {
-        let (port, rx, handle) = spawn_mock_audio_server(
-            "200 OK",
-            r#"{"audio_base64":"UklGRg=="}"#,
-        )
-        .await;
+        let (port, rx, handle) =
+            spawn_mock_audio_server("200 OK", r#"{"audio_base64":"UklGRg=="}"#).await;
         let client = super::AudioCppClient::new(port);
         let bytes = client
-            .generate_audio("stable-audio-3-small-sfx", "door creaking", 4.0, Some(8), Some(1.0))
+            .generate_audio(
+                "stable-audio-3-small-sfx",
+                "door creaking",
+                4.0,
+                Some(8),
+                Some(1.0),
+            )
             .await
             .expect("generate audio ok");
         let req = rx.await.expect("captured request");
@@ -955,17 +967,15 @@ mod tests {
 
     #[tokio::test]
     async fn extract_speaker_embedding_decodes_f32_artifact() {
-        use base64::{engine::general_purpose, Engine as _};
+        use base64::{Engine as _, engine::general_purpose};
         let mut raw = Vec::new();
         for v in [0.6_f32, 0.8_f32] {
             raw.extend_from_slice(&v.to_le_bytes());
         }
         let b64 = general_purpose::STANDARD.encode(&raw);
         let body: &'static str = Box::leak(
-            format!(
-                r#"{{"artifacts":[{{"kind":"speaker_embedding","payload":"{b64}"}}]}}"#
-            )
-            .into_boxed_str(),
+            format!(r#"{{"artifacts":[{{"kind":"speaker_embedding","payload":"{b64}"}}]}}"#)
+                .into_boxed_str(),
         );
         let (port, rx, handle) = spawn_mock_audio_server("200 OK", body).await;
         let client = super::AudioCppClient::new(port);

@@ -637,7 +637,8 @@ mod tests {
             "close_style": "",
             "style_name": "Default"
         });
-        let mut entry: SubtitleEntry = serde_json::from_value(legacy).expect("legacy deserialization");
+        let mut entry: SubtitleEntry =
+            serde_json::from_value(legacy).expect("legacy deserialization");
         assert!(entry.id.is_empty());
         assert!(entry.audio_quality_issues.is_empty());
         assert!(entry.audio_file.is_none());
@@ -650,9 +651,30 @@ mod tests {
     #[test]
     fn normalize_subtitle_ids_deduplicates_collisions() {
         let mut entries = vec![
-            SubtitleEntry::new(0, "00:00:01,000".into(), "00:00:02,000".into(), 1000, 2000, "A".into()),
-            SubtitleEntry::new(1, "00:00:02,000".into(), "00:00:03,000".into(), 2000, 3000, "B".into()),
-            SubtitleEntry::new(2, "00:00:03,000".into(), "00:00:04,000".into(), 3000, 4000, "C".into()),
+            SubtitleEntry::new(
+                0,
+                "00:00:01,000".into(),
+                "00:00:02,000".into(),
+                1000,
+                2000,
+                "A".into(),
+            ),
+            SubtitleEntry::new(
+                1,
+                "00:00:02,000".into(),
+                "00:00:03,000".into(),
+                2000,
+                3000,
+                "B".into(),
+            ),
+            SubtitleEntry::new(
+                2,
+                "00:00:03,000".into(),
+                "00:00:04,000".into(),
+                3000,
+                4000,
+                "C".into(),
+            ),
         ];
         entries[0].id = "subtitle-2".into();
         entries[1].id = "subtitle-2".into();

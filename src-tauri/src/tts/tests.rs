@@ -91,7 +91,13 @@ async fn test_http_tts_validation_and_loopback_synthesis() {
     sm.save(cfg).unwrap();
 
     let res = manager
-        .synthesize("Test TTS", "en", Some("custom_http"), Some("echo"), Some(8.0))
+        .synthesize(
+            "Test TTS",
+            "en",
+            Some("custom_http"),
+            Some("echo"),
+            Some(8.0),
+        )
         .await
         .unwrap();
     let (req, body) = srv.await.unwrap();
@@ -113,10 +119,7 @@ async fn test_http_tts_validation_and_loopback_synthesis() {
 #[test]
 fn canonical_tts_provider_maps_runtime_and_gemini_aliases() {
     assert_eq!(TtsManager::canonical_tts_provider("drama-3"), "audiocpp");
-    assert_eq!(
-        TtsManager::canonical_tts_provider("audio.cpp"),
-        "audiocpp"
-    );
+    assert_eq!(TtsManager::canonical_tts_provider("audio.cpp"), "audiocpp");
     assert_eq!(
         TtsManager::canonical_tts_provider("fish-speech-s2-pro"),
         "fish-speech"
@@ -140,27 +143,24 @@ fn build_gemini_tts_payload_includes_optional_language_and_temperature() {
         payload["generationConfig"]["speechConfig"]["languageCode"],
         "pl-PL"
     );
-    let temp = payload["generationConfig"]["temperature"]
-        .as_f64()
-        .unwrap();
+    let temp = payload["generationConfig"]["temperature"].as_f64().unwrap();
     assert!((temp - 0.6).abs() < 1e-4);
 
     let minimal = super::build_gemini_tts_payload("Hi", "Puck", Some(" "), Some(f32::NAN));
-    assert!(minimal["generationConfig"]["speechConfig"]
-        .get("languageCode")
-        .is_none());
+    assert!(
+        minimal["generationConfig"]["speechConfig"]
+            .get("languageCode")
+            .is_none()
+    );
     assert!(minimal["generationConfig"].get("temperature").is_none());
 }
 
 #[test]
 fn try_synthesize_with_piper_cli_returns_none_when_model_missing() {
-    let tmp_dir = std::env::temp_dir().join(format!(
-        "visiglot_piper_cli_miss_{}",
-        uuid::Uuid::new_v4()
-    ));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_piper_cli_miss_{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&tmp_dir).unwrap();
-    let res =
-        try_synthesize_with_piper_cli("Hello", "missing_voice", &tmp_dir.to_string_lossy());
+    let res = try_synthesize_with_piper_cli("Hello", "missing_voice", &tmp_dir.to_string_lossy());
     assert!(res.is_none());
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
@@ -189,10 +189,8 @@ async fn test_gemini_tts_resolves_llm_key_fallback_model_prefix_and_voice() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    let temp_dir = std::env::temp_dir().join(format!(
-        "visiglot_tts_gemini_test_{}",
-        uuid::Uuid::new_v4()
-    ));
+    let temp_dir =
+        std::env::temp_dir().join(format!("visiglot_tts_gemini_test_{}", uuid::Uuid::new_v4()));
     let sm = Arc::new(SettingsManager::new(temp_dir.clone()));
     let manager = TtsManager::new(sm.clone());
 
@@ -239,9 +237,10 @@ async fn test_gemini_tts_resolves_llm_key_fallback_model_prefix_and_voice() {
         .unwrap();
     let (req, body) = srv.await.unwrap();
     assert!(req.starts_with("POST /v1beta/models/gemini-2.5-pro-tts:generateContent "));
-    assert!(req
-        .to_lowercase()
-        .contains("authorization: bearer llm-gem-key"));
+    assert!(
+        req.to_lowercase()
+            .contains("authorization: bearer llm-gem-key")
+    );
     let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(
         sent["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
@@ -286,8 +285,7 @@ fn resolve_gemini_tts_config_handles_overrides_empty_strings_and_fallbacks() {
     assert_eq!(no_llm_fallback.voice, "Charon");
 
     settings.tts.gemini_voice = "  ".to_string();
-    let default_voice =
-        resolve_gemini_tts_config(&settings, None, None, None, Some(""), false);
+    let default_voice = resolve_gemini_tts_config(&settings, None, None, None, Some(""), false);
     assert_eq!(default_voice.api_key, "");
     assert_eq!(default_voice.voice, "Kore");
 }

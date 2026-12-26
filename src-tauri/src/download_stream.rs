@@ -3,7 +3,7 @@ use crate::commands::model_commands::integrity::{
     verify_and_commit_part,
 };
 use futures_util::StreamExt;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
+use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -252,11 +252,19 @@ async fn open_part_file(part_path: &Path, append: bool) -> Result<tokio::fs::Fil
             .append(true)
             .open(part_path)
             .await
-            .map_err(|e| format!("Błąd otwierania pliku tymczasowego {}: {e}", part_path.display()))
+            .map_err(|e| {
+                format!(
+                    "Błąd otwierania pliku tymczasowego {}: {e}",
+                    part_path.display()
+                )
+            })
     } else {
-        tokio::fs::File::create(part_path)
-            .await
-            .map_err(|e| format!("Błąd tworzenia pliku tymczasowego {}: {e}", part_path.display()))
+        tokio::fs::File::create(part_path).await.map_err(|e| {
+            format!(
+                "Błąd tworzenia pliku tymczasowego {}: {e}",
+                part_path.display()
+            )
+        })
     }
 }
 
@@ -434,11 +442,13 @@ async fn send_download_get(
         req = req.header("Range", format!("bytes={}-", range_start));
     }
 
-    req.send().await.map_err(|e| DownloadAttemptError::Retryable {
-        message: format!("Błąd żądania HTTP dla {}: {}", url, format_error_chain(&e)),
-        retry_after_secs: None,
-        http_status: None,
-    })
+    req.send()
+        .await
+        .map_err(|e| DownloadAttemptError::Retryable {
+            message: format!("Błąd żądania HTTP dla {}: {}", url, format_error_chain(&e)),
+            retry_after_secs: None,
+            http_status: None,
+        })
 }
 
 async fn probe_remote_total_size(
@@ -769,7 +779,9 @@ mod tests {
         std::fs::write(&part_path, b"abc").unwrap();
 
         let addr = spawn_bytes_server(4, b"defg").await;
-        let resp = reqwest::get(format!("http://{addr}/model.onnx")).await.unwrap();
+        let resp = reqwest::get(format!("http://{addr}/model.onnx"))
+            .await
+            .unwrap();
 
         let opts = StreamToPartOptions {
             label: "model.onnx",
@@ -797,7 +809,9 @@ mod tests {
         let part_path = dir.join("partial.bin.part");
 
         let addr = spawn_bytes_server(20, b"only-ten!!").await;
-        let resp = reqwest::get(format!("http://{addr}/partial.bin")).await.unwrap();
+        let resp = reqwest::get(format!("http://{addr}/partial.bin"))
+            .await
+            .unwrap();
 
         let opts = StreamToPartOptions {
             label: "partial.bin",
@@ -824,7 +838,8 @@ mod tests {
 
     #[tokio::test]
     async fn commit_part_file_async_overwrites_existing_target() {
-        let dir = std::env::temp_dir().join(format!("visiglot_commit_part_{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("visiglot_commit_part_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let part_path = dir.join("model.bin.part");
         let final_path = dir.join("model.bin");
@@ -832,7 +847,9 @@ mod tests {
         std::fs::write(&final_path, b"old-bytes").unwrap();
         std::fs::write(&part_path, b"new-bytes").unwrap();
 
-        verify_and_commit_part_async(&part_path, &final_path, None).await.unwrap();
+        verify_and_commit_part_async(&part_path, &final_path, None)
+            .await
+            .unwrap();
         assert!(!part_path.exists());
         assert_eq!(std::fs::read(&final_path).unwrap(), b"new-bytes");
 
@@ -951,16 +968,28 @@ mod tests {
         };
 
         let ok_path = dir.join("ok.gguf");
-        let bytes = download_url_resilient(&clients, &format!("http://{addr}/ok.gguf"), &ok_path, &opts, |_| {})
-            .await
-            .unwrap();
+        let bytes = download_url_resilient(
+            &clients,
+            &format!("http://{addr}/ok.gguf"),
+            &ok_path,
+            &opts,
+            |_| {},
+        )
+        .await
+        .unwrap();
         assert_eq!(bytes, 8);
         assert_eq!(std::fs::read(&ok_path).unwrap(), b"ggufdata");
 
         let err_path = dir.join("err.gguf");
-        let err = download_url_resilient(&clients, &format!("http://{addr}/missing.gguf"), &err_path, &opts, |_| {})
-            .await
-            .unwrap_err();
+        let err = download_url_resilient(
+            &clients,
+            &format!("http://{addr}/missing.gguf"),
+            &err_path,
+            &opts,
+            |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(
             err,
             DownloadAttemptError::FatalForUrl {
@@ -972,24 +1001,42 @@ mod tests {
 
         let resume_path = dir.join("resume.bin");
         std::fs::write(resolve_part_path(&resume_path), b"abc").unwrap();
-        let resumed = download_url_resilient(&clients, &format!("http://{addr}/resume.bin"), &resume_path, &opts, |_| {})
-            .await
-            .unwrap();
+        let resumed = download_url_resilient(
+            &clients,
+            &format!("http://{addr}/resume.bin"),
+            &resume_path,
+            &opts,
+            |_| {},
+        )
+        .await
+        .unwrap();
         assert_eq!(resumed, 7);
         assert_eq!(std::fs::read(&resume_path).unwrap(), b"abcdefg");
 
         let complete_416 = dir.join("416.bin");
         std::fs::write(resolve_part_path(&complete_416), b"12345678").unwrap();
-        let len_416 = download_url_resilient(&clients, &format!("http://{addr}/416.bin"), &complete_416, &opts, |_| {})
-            .await
-            .unwrap();
+        let len_416 = download_url_resilient(
+            &clients,
+            &format!("http://{addr}/416.bin"),
+            &complete_416,
+            &opts,
+            |_| {},
+        )
+        .await
+        .unwrap();
         assert_eq!(len_416, 8);
         assert_eq!(std::fs::read(&complete_416).unwrap(), b"12345678");
 
         let flaky_path = dir.join("flaky.bin");
-        let flaky_bytes = download_url_resilient(&clients, &format!("http://{addr}/flaky.bin"), &flaky_path, &opts, |_| {})
-            .await
-            .unwrap();
+        let flaky_bytes = download_url_resilient(
+            &clients,
+            &format!("http://{addr}/flaky.bin"),
+            &flaky_path,
+            &opts,
+            |_| {},
+        )
+        .await
+        .unwrap();
         assert_eq!(flaky_bytes, 8);
         assert_eq!(std::fs::read(&flaky_path).unwrap(), b"12345678");
 
@@ -1039,12 +1086,20 @@ mod tests {
         let mut meter = RateMeter::new(0);
         assert!(meter.sample(0, t0).is_none());
         // First non-zero sample anchors the window; span < 1s returns None
-        assert!(meter.sample(1000, t0 + Duration::from_millis(500)).is_none());
+        assert!(
+            meter
+                .sample(1000, t0 + Duration::from_millis(500))
+                .is_none()
+        );
         // (2000 - 1000) / (2.0 - 0.5) = 666.67 B/s
-        let r1 = meter.sample(2000, t0 + Duration::from_secs(2)).expect("rate");
+        let r1 = meter
+            .sample(2000, t0 + Duration::from_secs(2))
+            .expect("rate");
         assert!((r1 - (1000.0 / 1.5)).abs() < 1.0, "got {r1}");
         // No new bytes by t+6s decays gracefully over the trailing 5s window
-        let r2 = meter.sample(2000, t0 + Duration::from_secs(6)).expect("decayed");
+        let r2 = meter
+            .sample(2000, t0 + Duration::from_secs(6))
+            .expect("decayed");
         assert!(r2 < r1, "expected decay: r2={r2} >= r1={r1}");
     }
 }

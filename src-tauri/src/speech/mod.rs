@@ -24,14 +24,14 @@ use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::commands::runtime_commands::{
     collect_transcribe_model_search_dirs, resolve_audiocpp_runtime_env, stop_audiocpp_if_running,
 };
-use crate::config::settings::SpeechSettings;
 use crate::config::SettingsManager;
+use crate::config::settings::SpeechSettings;
 use crate::runtime_models::{AsrBackend, WhisperVerifyRequest, WhisperVerifyResult};
 use native_plugin::NativePluginSpeech;
-use post_process::{post_process_text, run_llm_speech_post_process, PostProcessOptions};
+use post_process::{PostProcessOptions, post_process_text, run_llm_speech_post_process};
 use trait_def::SpeechProvider;
 use transcribe_ffi::find_silero_vad_model;
-use transcribe_worker::{get_transcribe_supervisor, BatchTranscribeRequest};
+use transcribe_worker::{BatchTranscribeRequest, get_transcribe_supervisor};
 
 pub struct SpeechManager {
     settings: Arc<SettingsManager>,
@@ -128,12 +128,18 @@ impl SpeechManager {
     }
 
     pub fn runtime_asr_backend(provider_name: &str) -> Option<AsrBackend> {
-        let lower = provider_name.trim().strip_prefix("plugin:").unwrap_or(provider_name.trim()).to_ascii_lowercase();
+        let lower = provider_name
+            .trim()
+            .strip_prefix("plugin:")
+            .unwrap_or(provider_name.trim())
+            .to_ascii_lowercase();
         match lower.as_str() {
             "whisper" | "faster-whisper" | "faster_whisper" => Some(AsrBackend::Whisper),
             "qwen3-asr" | "qwen3_asr" | "qwen3" => Some(AsrBackend::Qwen3Asr),
             "crisperwhisper" => Some(AsrBackend::CrisperWhisper),
-            "cohere-transcribe" | "cohere_transcribe" | "cohere" => Some(AsrBackend::CohereTranscribe),
+            "cohere-transcribe" | "cohere_transcribe" | "cohere" => {
+                Some(AsrBackend::CohereTranscribe)
+            }
             "parakeet" | "parakeet-ultra" | "parakeet-tdt-0.6b-v3" => Some(AsrBackend::Parakeet),
             "canary" | "canary-1b-v2" => Some(AsrBackend::Canary),
             "nemotron-asr" | "nemotron_asr" | "nemotron" | "nemotron-3.5-asr-streaming-0.6b" => {
@@ -315,7 +321,10 @@ impl SpeechManager {
     }
 
     pub fn get_provider(&self, provider_name: &str) -> Result<Box<dyn SpeechProvider>, String> {
-        let stripped = provider_name.trim().strip_prefix("plugin:").unwrap_or(provider_name.trim());
+        let stripped = provider_name
+            .trim()
+            .strip_prefix("plugin:")
+            .unwrap_or(provider_name.trim());
         let plugin_id = match stripped {
             "GroqWhisper" | "groq_whisper" => "groq_whisper",
             "OpenAIWhisper" | "openai_whisper" => "openai_whisper",
@@ -353,26 +362,27 @@ impl SpeechManager {
             .map(|s| s.to_string())
             .unwrap_or_else(|| speech_settings.active_provider.clone());
 
-        let (raw_text, model_languages, translated_to_en) =
-            if let Some(asr_backend) = Self::runtime_asr_backend(&provider_name) {
-                let text = self
-                    .transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
-                    .await?;
-                let (langs, translated) = if asr_backend.is_transcribe_cpp() {
-                    let sup = get_transcribe_supervisor();
-                    (
-                        sup.loaded_model_languages(),
-                        speech_settings.translate_to_english && sup.loaded_model_supports_translate(),
-                    )
-                } else {
-                    (Vec::new(), false)
-                };
-                (text, langs, translated)
+        let (raw_text, model_languages, translated_to_en) = if let Some(asr_backend) =
+            Self::runtime_asr_backend(&provider_name)
+        {
+            let text = self
+                .transcribe_via_runtime_asr(audio_bytes, lang, asr_backend, &speech_settings)
+                .await?;
+            let (langs, translated) = if asr_backend.is_transcribe_cpp() {
+                let sup = get_transcribe_supervisor();
+                (
+                    sup.loaded_model_languages(),
+                    speech_settings.translate_to_english && sup.loaded_model_supports_translate(),
+                )
             } else {
-                let provider = self.get_provider(&provider_name)?;
-                let raw = provider.transcribe(audio_bytes, format, lang).await?;
-                (unwrap_json_transcript_if_needed(&raw), Vec::new(), false)
+                (Vec::new(), false)
             };
+            (text, langs, translated)
+        } else {
+            let provider = self.get_provider(&provider_name)?;
+            let raw = provider.transcribe(audio_bytes, format, lang).await?;
+            (unwrap_json_transcript_if_needed(&raw), Vec::new(), false)
+        };
 
         let post_lang = if translated_to_en { "en" } else { lang };
         Ok(Self::finalize_transcript_with_options(
@@ -442,8 +452,12 @@ impl SpeechManager {
         }
         let run_llm = force_llm_post_process.unwrap_or(speech.llm_post_process_enabled);
         let processed = if run_llm && !cleaned.is_empty() {
-            run_llm_speech_post_process(&all_settings.llm, &cleaned, &speech.llm_post_process_prompt)
-                .await
+            run_llm_speech_post_process(
+                &all_settings.llm,
+                &cleaned,
+                &speech.llm_post_process_prompt,
+            )
+            .await
         } else {
             cleaned
         };
@@ -484,9 +498,29 @@ impl SpeechManager {
         match asr_backend {
             AsrBackend::Whisper => {
                 if norm.contains("turbo") || norm.contains("large") {
-                    fallback_refs.extend(["large-v3-turbo", "large-v3", "large-v2", "small", "base", "medium", "tiny"]);
+                    fallback_refs.extend([
+                        "large-v3-turbo",
+                        "large-v3",
+                        "large-v2",
+                        "small",
+                        "base",
+                        "medium",
+                        "tiny",
+                    ]);
                 } else {
-                    fallback_refs.extend(["base", "small", "medium", "large-v3-turbo", "large-v3", "large-v2", "tiny", "base.en", "small.en", "medium.en", "tiny.en"]);
+                    fallback_refs.extend([
+                        "base",
+                        "small",
+                        "medium",
+                        "large-v3-turbo",
+                        "large-v3",
+                        "large-v2",
+                        "tiny",
+                        "base.en",
+                        "small.en",
+                        "medium.en",
+                        "tiny.en",
+                    ]);
                 }
             }
             AsrBackend::CohereTranscribe => fallback_refs.extend([
@@ -497,33 +531,41 @@ impl SpeechManager {
             ]),
             AsrBackend::Parakeet => {
                 if norm.contains("unified") {
-                    fallback_refs.extend(["parakeet-unified-en-0.6b", "parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
+                    fallback_refs.extend([
+                        "parakeet-unified-en-0.6b",
+                        "parakeet-ultra",
+                        "parakeet-tdt-0.6b-v3",
+                    ]);
                 } else if norm.contains("tdt_ctc") || norm.contains("110m") {
-                    fallback_refs.extend(["parakeet-tdt_ctc-110m", "parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
+                    fallback_refs.extend([
+                        "parakeet-tdt_ctc-110m",
+                        "parakeet-tdt-0.6b-v3",
+                        "parakeet-ultra",
+                    ]);
                 } else if norm.contains("v2") {
-                    fallback_refs.extend(["parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
+                    fallback_refs.extend([
+                        "parakeet-tdt-0.6b-v2",
+                        "parakeet-tdt-0.6b-v3",
+                        "parakeet-ultra",
+                    ]);
                 } else if norm.contains("tdt") || norm.contains("0.6b") {
                     fallback_refs.extend(["parakeet-tdt-0.6b-v3", "parakeet-ultra"]);
                 } else {
                     fallback_refs.extend(["parakeet-ultra", "parakeet-tdt-0.6b-v3"]);
                 }
             }
-            AsrBackend::Canary => fallback_refs.extend([
-                "canary-1b-v2",
-                "canary-qwen-2.5b",
-                "canary-180m-flash",
-            ]),
+            AsrBackend::Canary => {
+                fallback_refs.extend(["canary-1b-v2", "canary-qwen-2.5b", "canary-180m-flash"])
+            }
             AsrBackend::NemotronAsr => fallback_refs.push("nemotron-3.5-asr-streaming-0.6b"),
-            AsrBackend::Voxtral => fallback_refs.extend([
-                "Voxtral-Mini-4B-Realtime-2602",
-                "Voxtral-Mini-3B-2507",
-            ]),
+            AsrBackend::Voxtral => {
+                fallback_refs.extend(["Voxtral-Mini-4B-Realtime-2602", "Voxtral-Mini-3B-2507"])
+            }
             AsrBackend::SenseVoice => fallback_refs.push("SenseVoiceSmall"),
             AsrBackend::GigaAm => fallback_refs.extend(["gigaam-v3-e2e-ctc", "gigaam-v3-e2e-rnnt"]),
-            AsrBackend::GraniteSpeech => fallback_refs.extend([
-                "granite-speech-5.0-470m-turboctc",
-                "granite-speech-4.1-2b",
-            ]),
+            AsrBackend::GraniteSpeech => {
+                fallback_refs.extend(["granite-speech-5.0-470m-turboctc", "granite-speech-4.1-2b"])
+            }
             AsrBackend::Moonshine => fallback_refs.extend([
                 "moonshine-base",
                 "moonshine-tiny",
@@ -531,10 +573,9 @@ impl SpeechManager {
                 "moonshine-streaming-medium",
                 "moonshine-streaming-tiny",
             ]),
-            AsrBackend::FunAsrNano => fallback_refs.extend([
-                "Fun-ASR-MLT-Nano-2512",
-                "Fun-ASR-Nano-2512",
-            ]),
+            AsrBackend::FunAsrNano => {
+                fallback_refs.extend(["Fun-ASR-MLT-Nano-2512", "Fun-ASR-Nano-2512"])
+            }
             AsrBackend::MedAsr => fallback_refs.push("medasr"),
             AsrBackend::Qwen3Asr
             | AsrBackend::CrisperWhisper
@@ -589,10 +630,15 @@ impl SpeechManager {
     ) -> Result<(Option<PathBuf>, PathBuf), String> {
         let runtime_dir = Self::resolve_transcribe_runtime_dir(settings_manager);
         let fallback_refs: &[&str] = match backend {
-            "diarize" => &["Nemotron-3-Diarization", "diar_streaming_sortformer_4spk-v2.1"],
+            "diarize" => &[
+                "Nemotron-3-Diarization",
+                "diar_streaming_sortformer_4spk-v2.1",
+            ],
             "turn-detection" => &["smart-turn-v3.2", "sava"],
             other => {
-                return Err(format!("Nieobsługiwana rola runtime transcribe.cpp: {other}"));
+                return Err(format!(
+                    "Nieobsługiwana rola runtime transcribe.cpp: {other}"
+                ));
             }
         };
 
@@ -704,10 +750,12 @@ impl SpeechManager {
         }
 
         // Native transcribe.cpp execution (Whisper GGUF, or Qwen3-ASR GGUF fallback)
-        if request.use_gpu && request.auto_release_models
-            && let Some(ac) = audiocpp_backend {
-                stop_audiocpp_if_running(ac);
-            }
+        if request.use_gpu
+            && request.auto_release_models
+            && let Some(ac) = audiocpp_backend
+        {
+            stop_audiocpp_if_running(ac);
+        }
 
         let (runtime_dir, model_path) = match Self::resolve_runtime_gguf_for_asr(
             settings_manager,
@@ -741,7 +789,10 @@ impl SpeechManager {
         let pcm = audio_decode::decode_audio_bytes_to_mono_pcm(&audio_bytes, &ext, 16_000)?;
 
         let supervisor = Arc::clone(get_transcribe_supervisor());
-        let lang = request.language.clone().unwrap_or_else(|| "auto".to_string());
+        let lang = request
+            .language
+            .clone()
+            .unwrap_or_else(|| "auto".to_string());
         let device = if request.use_gpu { "auto" } else { "cpu" }.to_string();
         let device_index = request.gpu_device.and_then(|i| usize::try_from(i).ok());
         let custom_words = speech.custom_words.clone();
@@ -870,19 +921,17 @@ impl SpeechManager {
             .to_ascii_lowercase();
 
         let (canonical_provider, is_ready) = match stripped.as_str() {
-            "groq_whisper" | "groqwhisper" => (
-                "groq_whisper",
-                !speech.groq_api_key.trim().is_empty(),
-            ),
+            "groq_whisper" | "groqwhisper" => {
+                ("groq_whisper", !speech.groq_api_key.trim().is_empty())
+            }
             "openai_whisper" | "openaiwhisper" => (
                 "openai_whisper",
                 !speech.openai_api_key.trim().is_empty()
                     || !app_settings.llm.api_key.trim().is_empty(),
             ),
-            "custom_whisper" | "customwhisper" => (
-                "custom_whisper",
-                !speech.custom_endpoint.trim().is_empty(),
-            ),
+            "custom_whisper" | "customwhisper" => {
+                ("custom_whisper", !speech.custom_endpoint.trim().is_empty())
+            }
             "whistle_speech" | "whistle_stt" | "whistle" => {
                 let model_installed = crate::commands::model_commands::check_model_status_impl(
                     "whistle_stt".to_string(),
@@ -892,8 +941,12 @@ impl SpeechManager {
                 .is_ok_and(|s| s.installed);
                 let has_explicit_path = !speech.whistle_model_path.trim().is_empty()
                     || !speech.whistle_models_dir.trim().is_empty();
-                let plugin_loaded = crate::plugins::get_native_plugin_manager().has_speech("whistle_stt");
-                ("whistle_stt", plugin_loaded && (model_installed || has_explicit_path))
+                let plugin_loaded =
+                    crate::plugins::get_native_plugin_manager().has_speech("whistle_stt");
+                (
+                    "whistle_stt",
+                    plugin_loaded && (model_installed || has_explicit_path),
+                )
             }
             _ => return Ok(None),
         };
@@ -912,7 +965,8 @@ impl SpeechManager {
             .to_ascii_lowercase();
 
         let (audio_bytes, format_str): (Vec<u8>, &str) = if canonical_provider == "whistle_stt" {
-            let pcm_f32 = audio_decode::decode_audio_bytes_to_mono_pcm(&raw_bytes, &raw_ext, 16_000)?;
+            let pcm_f32 =
+                audio_decode::decode_audio_bytes_to_mono_pcm(&raw_bytes, &raw_ext, 16_000)?;
             let wav = transcribe_worker::encode_16khz_mono_wav(&pcm_f32)?;
             (wav, "wav")
         } else {
@@ -1190,10 +1244,12 @@ mod tests {
         cfg.speech.llm_post_process_enabled = false;
         sm.save(cfg.clone()).expect("save settings");
 
-        let plain = SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", false).await;
+        let plain =
+            SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", false).await;
         assert_eq!(plain, "Visiglot works");
 
-        let prompted = SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", true).await;
+        let prompted =
+            SpeechManager::finalize_transcript(&sm, "uhm visi glot works", "en", true).await;
         assert_eq!(prompted, "visi glot works");
 
         cfg.speech.llm_post_process_enabled = true;
@@ -1248,7 +1304,13 @@ mod tests {
     #[test]
     fn unwrap_json_transcript_extracts_text_payload() {
         let json_payload = r#"{"text":"Dziękuję bardzo.","language":"pl","words":[{"word":"Dziękuję","start":14.96,"end":15.12,"probability":0.934}]}"#;
-        assert_eq!(unwrap_json_transcript_if_needed(json_payload), "Dziękuję bardzo.");
-        assert_eq!(unwrap_json_transcript_if_needed("  Plain transcript  "), "Plain transcript");
+        assert_eq!(
+            unwrap_json_transcript_if_needed(json_payload),
+            "Dziękuję bardzo."
+        );
+        assert_eq!(
+            unwrap_json_transcript_if_needed("  Plain transcript  "),
+            "Plain transcript"
+        );
     }
 }

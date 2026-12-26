@@ -85,18 +85,24 @@ mod tests {
         let eng_pl = SubtitlePrompts::get_prompt("english_polish", "pl");
         assert!(eng_pl.contains("Just translate the following sentences into Polish."));
         assert!(eng_pl.contains("matching the original line with exact numbering."));
-        assert!(eng_pl.contains("1. Hello world\n2. How are you?\nTranslated:\n1. Witaj świecie\n2. Jak się masz?"));
+        assert!(eng_pl.contains(
+            "1. Hello world\n2. How are you?\nTranslated:\n1. Witaj świecie\n2. Jak się masz?"
+        ));
 
         let cult = SubtitlePrompts::get_prompt("chinese_cultivation", "pl");
         assert!(cult.contains("Just translate the following Mandarin sentences into Polish."));
         assert!(cult.contains("Donghua / Xianxia"));
 
         let general_pl = SubtitlePrompts::get_prompt("general", "pl");
-        assert!(general_pl.contains("Translate the following numbered subtitle lines into Polish."));
+        assert!(
+            general_pl.contains("Translate the following numbered subtitle lines into Polish.")
+        );
         assert!(general_pl.contains("Preserve line numbers (e.g. 1., 2., 3.)"));
 
         let general_ja = SubtitlePrompts::get_prompt("unknown", "ja");
-        assert!(general_ja.contains("Translate the following numbered subtitle lines into Japanese."));
+        assert!(
+            general_ja.contains("Translate the following numbered subtitle lines into Japanese.")
+        );
     }
 
     #[test]

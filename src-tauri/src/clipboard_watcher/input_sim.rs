@@ -22,7 +22,7 @@ fn send_key_event(
     flags: windows::Win32::UI::Input::KeyboardAndMouse::KEYBD_EVENT_FLAGS,
 ) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, SendInput,
     };
     let input = [INPUT {
         r#type: INPUT_KEYBOARD,
@@ -82,9 +82,7 @@ pub async fn wait_for_modifiers_release() {
 
 #[cfg(windows)]
 pub async fn simulate_ctrl_c() {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
-    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL};
     let vk_c = VIRTUAL_KEY(0x43); // 'C' key
 
     // 1. Explicitly release modifier keys (especially Alt) before sending Ctrl+C
@@ -158,14 +156,16 @@ pub async fn simulate_paste_chord(method: &str) -> Result<(), String> {
     if all_ok {
         Ok(())
     } else {
-        Err(format!("SendInput nie wstawił pełnego skrótu wklejania ({method})"))
+        Err(format!(
+            "SendInput nie wstawił pełnego skrótu wklejania ({method})"
+        ))
     }
 }
 
 #[cfg(windows)]
 pub async fn simulate_direct_text(text: &str) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput,
         VK_RETURN,
     };
 

@@ -34,7 +34,11 @@ fn resolve_updater_endpoint() -> String {
         .unwrap_or_else(|| DEFAULT_UPDATER_ENDPOINT.to_string())
 }
 
-fn build_updater(app: &AppHandle, endpoint: &str, pubkey: &str) -> Result<tauri_plugin_updater::Updater, String> {
+fn build_updater(
+    app: &AppHandle,
+    endpoint: &str,
+    pubkey: &str,
+) -> Result<tauri_plugin_updater::Updater, String> {
     let parsed_url: reqwest::Url = endpoint
         .parse()
         .map_err(|e| format!("Nieprawidłowy adres endpointu aktualizacji '{endpoint}': {e}"))?;
@@ -62,7 +66,11 @@ pub async fn check_app_update(app_handle: AppHandle) -> Result<AppUpdateInfo, St
     };
 
     let updater = build_updater(&app_handle, &endpoint, &pubkey)?;
-    match updater.check().await.map_err(|e| format!("Nie udało się sprawdzić aktualizacji: {e}"))? {
+    match updater
+        .check()
+        .await
+        .map_err(|e| format!("Nie udało się sprawdzić aktualizacji: {e}"))?
+    {
         Some(update) => Ok(AppUpdateInfo {
             status: "available".to_string(),
             current_version,
@@ -89,7 +97,10 @@ pub async fn check_app_update(app_handle: AppHandle) -> Result<AppUpdateInfo, St
 pub async fn install_app_update(app_handle: AppHandle) -> Result<bool, String> {
     let endpoint = resolve_updater_endpoint();
     let Some(pubkey) = resolve_updater_pubkey() else {
-        return Err("Auto-updater nie ma skonfigurowanego klucza publicznego (VISIGLOT_UPDATER_PUBKEY).".to_string());
+        return Err(
+            "Auto-updater nie ma skonfigurowanego klucza publicznego (VISIGLOT_UPDATER_PUBKEY)."
+                .to_string(),
+        );
     };
 
     let updater = build_updater(&app_handle, &endpoint, &pubkey)?;

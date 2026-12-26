@@ -2,12 +2,12 @@ pub(crate) mod download;
 pub(crate) mod downloader;
 pub mod integrity;
 mod status;
-pub mod types;
 #[cfg(test)]
 mod tests;
+pub mod types;
 
 use crate::config::SettingsManager;
-use crate::ocr::tool_detection::{find_external_ocr_exe, to_clean_abs_path, ExternalOcrTool};
+use crate::ocr::tool_detection::{ExternalOcrTool, find_external_ocr_exe, to_clean_abs_path};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -16,12 +16,11 @@ pub use integrity::{
     compute_resume_offset, parse_content_range_total, resolve_part_path, sha256_file,
     verify_and_commit_part, verify_file_sha256,
 };
-pub use types::{
-    canonical_engine_name, check_file_info, has_ppocrv6_det_in_config, parse_piper_voice_id,
-    resolve_engine_models_dir, resolve_opus_pair, ModelDownloadProgress, ModelFileInfo,
-    ModelStatus,
-};
 pub(crate) use status::check_model_status_impl;
+pub use types::{
+    ModelDownloadProgress, ModelFileInfo, ModelStatus, canonical_engine_name, check_file_info,
+    has_ppocrv6_det_in_config, parse_piper_voice_id, resolve_engine_models_dir, resolve_opus_pair,
+};
 
 #[tauri::command]
 pub async fn check_model_status(

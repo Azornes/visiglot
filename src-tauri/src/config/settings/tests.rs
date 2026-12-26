@@ -24,8 +24,8 @@ fn test_app_settings_deserialization_with_missing_llm() {
     json_val.as_object_mut().unwrap().remove("llm");
     let json_str = serde_json::to_string(&json_val).unwrap();
 
-    let parsed: AppSettings = serde_json::from_str(&json_str)
-        .expect("Should deserialize legacy json with default llm");
+    let parsed: AppSettings =
+        serde_json::from_str(&json_str).expect("Should deserialize legacy json with default llm");
     assert_eq!(parsed.llm.api_url, "https://api.openai.com/v1");
     assert_eq!(
         parsed.translation.openai_api_url,
@@ -58,8 +58,8 @@ fn test_app_settings_deserialization_with_missing_tts() {
     json_val.as_object_mut().unwrap().remove("tts");
     let json_str = serde_json::to_string(&json_val).unwrap();
 
-    let parsed: AppSettings = serde_json::from_str(&json_str)
-        .expect("Should deserialize legacy json with default tts");
+    let parsed: AppSettings =
+        serde_json::from_str(&json_str).expect("Should deserialize legacy json with default tts");
     assert_eq!(parsed.tts.active_provider, "web_speech");
     assert_eq!(parsed.tts.speed, 1.0);
     assert_eq!(parsed.tts.volume, 1.0);
@@ -67,8 +67,7 @@ fn test_app_settings_deserialization_with_missing_tts() {
 
 #[test]
 fn test_settings_manager_syncs_llm_and_translation() {
-    let temp_dir =
-        std::env::temp_dir().join(format!("visiglot_test_cfg_{}", uuid::Uuid::new_v4()));
+    let temp_dir = std::env::temp_dir().join(format!("visiglot_test_cfg_{}", uuid::Uuid::new_v4()));
     let manager = SettingsManager::new(temp_dir.clone());
 
     let mut cfg = manager.get();
@@ -80,7 +79,10 @@ fn test_settings_manager_syncs_llm_and_translation() {
 
     let loaded = manager.get();
     assert_eq!(loaded.llm.api_url, "http://127.0.0.1:1234/v1");
-    assert_eq!(loaded.translation.openai_api_url, "http://127.0.0.1:1234/v1");
+    assert_eq!(
+        loaded.translation.openai_api_url,
+        "http://127.0.0.1:1234/v1"
+    );
     assert_eq!(loaded.translation.openai_api_key, "lm-studio-key");
     assert_eq!(loaded.translation.openai_model, "qwen2.5");
 
@@ -150,14 +152,15 @@ fn test_app_settings_resolve_plugin_config_map_merges_aliases() {
         "dynamic:demo_ocr".to_string(),
         serde_json::json!({ "api_key": "k1", "timeout": 10 }),
     );
-    app.plugin_configs.insert(
-        "demo".to_string(),
-        serde_json::json!({ "model": "v2" }),
-    );
+    app.plugin_configs
+        .insert("demo".to_string(), serde_json::json!({ "model": "v2" }));
 
     let merged_ocr = app.resolve_plugin_config_map("demo", true);
     assert_eq!(merged_ocr.get("model").and_then(|v| v.as_str()), Some("v2"));
-    assert_eq!(merged_ocr.get("api_key").and_then(|v| v.as_str()), Some("k1"));
+    assert_eq!(
+        merged_ocr.get("api_key").and_then(|v| v.as_str()),
+        Some("k1")
+    );
     assert_eq!(merged_ocr.get("timeout").and_then(|v| v.as_i64()), Some(10));
 
     let merged_tr = app.resolve_plugin_config_map("dynamic:demo", false);

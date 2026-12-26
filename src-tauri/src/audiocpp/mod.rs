@@ -16,9 +16,9 @@ use crate::runtime_models::{
 };
 use client::{AudioCppClient, AudioCppSpeechOptions};
 use process::{
-    collect_models_search_dirs, find_audiocpp_binary_with_app_data, find_free_port,
-    is_audiocpp_installed, spawn_audiocpp_server_with_dirs_and_hf, wait_for_server_healthy,
-    ActiveAudioCppProcess, AudioCppSpawnOptions,
+    ActiveAudioCppProcess, AudioCppSpawnOptions, collect_models_search_dirs,
+    find_audiocpp_binary_with_app_data, find_free_port, is_audiocpp_installed,
+    spawn_audiocpp_server_with_dirs_and_hf, wait_for_server_healthy,
 };
 
 pub struct AudioCppRuntimeOverrides<'a> {
@@ -123,9 +123,10 @@ impl AudioCppServer {
 
     pub fn is_running(&mut self) -> bool {
         if let Some(proc) = self.active_process.as_mut()
-            && let Ok(None) = proc.child.try_wait() {
-                return true;
-            }
+            && let Ok(None) = proc.child.try_wait()
+        {
+            return true;
+        }
         false
     }
 
@@ -162,15 +163,14 @@ impl AudioCppServer {
 
         if let Some(proc) = self.active_process.as_mut()
             && let Ok(None) = proc.child.try_wait()
-                && self.backend_type.as_deref() == Some(requested_backend)
-                    && (requested_expert_layers.is_none()
-                        || self.cpu_expert_layers == requested_expert_layers)
-                    && (requested_drama_model.is_none()
-                        || self.drama_model == requested_drama_model)
-                    && (requested_device.is_none() || self.device_id == requested_device)
-                {
-                    return Ok(proc.port);
-                }
+            && self.backend_type.as_deref() == Some(requested_backend)
+            && (requested_expert_layers.is_none()
+                || self.cpu_expert_layers == requested_expert_layers)
+            && (requested_drama_model.is_none() || self.drama_model == requested_drama_model)
+            && (requested_device.is_none() || self.device_id == requested_device)
+        {
+            return Ok(proc.port);
+        }
 
         self.active_process = None;
 
@@ -238,7 +238,8 @@ impl AudioCppServer {
         duration_seconds: f32,
         options: AudioCppGenOptions<'_>,
     ) -> Result<Vec<u8>, String> {
-        let port = self.ensure_started_full(options.backend_override, None, None, options.device_id)?;
+        let port =
+            self.ensure_started_full(options.backend_override, None, None, options.device_id)?;
         let client = AudioCppClient::new(port);
 
         block_on_current_thread(client.generate_audio(
@@ -298,7 +299,12 @@ impl AudioCppServer {
         let port = self.ensure_started_full(backend_override, None, None, device_id)?;
         let client = AudioCppClient::new(port);
 
-        block_on_current_thread(client.transcribe(audio_path, model_id, language, transcription_mode))?
+        block_on_current_thread(client.transcribe(
+            audio_path,
+            model_id,
+            language,
+            transcription_mode,
+        ))?
     }
 
     pub fn verify(&mut self, request: WhisperVerifyRequest) -> Result<WhisperVerifyResult, String> {
@@ -309,9 +315,10 @@ impl AudioCppServer {
             .unwrap_or(&request.model_path);
         let model_id = match request.asr_backend {
             crate::runtime_models::AsrBackend::Qwen3Asr
-                if qwen_ref.to_ascii_lowercase().contains("1.7b") => {
-                    "qwen3-asr-1.7b"
-                }
+                if qwen_ref.to_ascii_lowercase().contains("1.7b") =>
+            {
+                "qwen3-asr-1.7b"
+            }
             crate::runtime_models::AsrBackend::CrisperWhisper => "crisperwhisper",
             crate::runtime_models::AsrBackend::MossTranscribeDiarize => "moss-transcribe-diarize",
             _ => "qwen3-asr",

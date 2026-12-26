@@ -15,7 +15,7 @@ pub use common::*;
 pub use csv_parser::CsvParser;
 pub use ffmpeg::{FfmpegExtractor, SubtitleTrackInfo};
 pub use merger::DualSubMerger;
-pub use models::{normalize_subtitle_ids, SubtitleEntry, SubtitleProject};
+pub use models::{SubtitleEntry, SubtitleProject, normalize_subtitle_ids};
 pub use prompts::SubtitlePrompts;
 pub use srt_parser::SrtParser;
 pub use vtt_parser::VttParser;
@@ -57,12 +57,20 @@ impl SubtitleService {
             "srt" => {
                 let mut entries = SrtParser::parse_file(path)?;
                 normalize_subtitle_ids(&mut entries);
-                Ok(SubtitleProject::new(file_path.to_string(), "srt".to_string(), entries))
+                Ok(SubtitleProject::new(
+                    file_path.to_string(),
+                    "srt".to_string(),
+                    entries,
+                ))
             }
             "vtt" => {
                 let mut entries = VttParser::parse_file(path)?;
                 normalize_subtitle_ids(&mut entries);
-                Ok(SubtitleProject::new(file_path.to_string(), "vtt".to_string(), entries))
+                Ok(SubtitleProject::new(
+                    file_path.to_string(),
+                    "vtt".to_string(),
+                    entries,
+                ))
             }
             "mkv" | "mp4" => {
                 // If video file, extract track 0 to temp srt and load
@@ -72,11 +80,15 @@ impl SubtitleService {
                 let mut entries = SrtParser::parse_file(&temp_srt)?;
                 normalize_subtitle_ids(&mut entries);
                 let _ = fs::remove_file(temp_srt);
-                let mut project = SubtitleProject::new(file_path.to_string(), "srt".to_string(), entries);
+                let mut project =
+                    SubtitleProject::new(file_path.to_string(), "srt".to_string(), entries);
                 project.origin_video_file = Some(file_path.to_string());
                 Ok(project)
             }
-            _ => Err("Nieobsługiwany format pliku. Obsługiwane: .srt, .vtt, .ass, .ssa, .mkv, .mp4".to_string()),
+            _ => Err(
+                "Nieobsługiwany format pliku. Obsługiwane: .srt, .vtt, .ass, .ssa, .mkv, .mp4"
+                    .to_string(),
+            ),
         }
     }
 

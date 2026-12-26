@@ -39,7 +39,12 @@ async fn test_deepl_validation() {
         Ok(t) => println!("  DeepL returned: {}", t),
         Err(e) => {
             println!("  [EXPECTED ERROR] DeepL without key: {}", e);
-            assert!(e.contains("DeepL API Key") || e.contains("API key") || e.contains("Nie znaleziono") || e.contains("key"));
+            assert!(
+                e.contains("DeepL API Key")
+                    || e.contains("API key")
+                    || e.contains("Nie znaleziono")
+                    || e.contains("key")
+            );
         }
     }
 }

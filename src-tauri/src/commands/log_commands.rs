@@ -1,5 +1,5 @@
-use tauri::Manager;
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SystemDiagnostics {
@@ -99,13 +99,30 @@ fn sample_process_resource_metrics() -> ProcessResourceMetrics {
         ticks / 10_000
     };
 
-    let round1 = |bytes: usize| -> f64 { ((bytes as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0 };
+    let round1 =
+        |bytes: usize| -> f64 { ((bytes as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0 };
 
     ProcessResourceMetrics {
-        rss_mb: if mem_ok { round1(pmc.WorkingSetSize) } else { 0.0 },
-        private_mb: if mem_ok { round1(pmc.PrivateUsage) } else { 0.0 },
-        peak_rss_mb: if mem_ok { round1(pmc.PeakWorkingSetSize) } else { 0.0 },
-        cpu_time_ms: if time_ok { to_ms(kernel) + to_ms(user) } else { 0 },
+        rss_mb: if mem_ok {
+            round1(pmc.WorkingSetSize)
+        } else {
+            0.0
+        },
+        private_mb: if mem_ok {
+            round1(pmc.PrivateUsage)
+        } else {
+            0.0
+        },
+        peak_rss_mb: if mem_ok {
+            round1(pmc.PeakWorkingSetSize)
+        } else {
+            0.0
+        },
+        cpu_time_ms: if time_ok {
+            to_ms(kernel) + to_ms(user)
+        } else {
+            0
+        },
         source: "win32_kernel".to_string(),
     }
 }
@@ -120,8 +137,12 @@ fn sample_process_resource_metrics() -> ProcessResourceMetrics {
         for line in status.lines() {
             let mut parts = line.split_whitespace();
             let Some(key) = parts.next() else { continue };
-            let Some(val_str) = parts.next() else { continue };
-            let Ok(val) = val_str.parse::<f64>() else { continue };
+            let Some(val_str) = parts.next() else {
+                continue;
+            };
+            let Ok(val) = val_str.parse::<f64>() else {
+                continue;
+            };
             match key {
                 "VmRSS:" => rss_kb = val,
                 "VmHWM:" => peak_kb = val,
@@ -229,7 +250,11 @@ pub async fn get_recent_backend_logs(
 
     let count = lines.unwrap_or(200);
     let content = std::fs::read_to_string(&log_file).map_err(|e| {
-        format!("Nie można odczytać pliku logów ({}): {}", log_file.display(), e)
+        format!(
+            "Nie można odczytać pliku logów ({}): {}",
+            log_file.display(),
+            e
+        )
     })?;
 
     let all_lines: Vec<String> = content.lines().map(|s| s.to_string()).collect();

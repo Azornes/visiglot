@@ -8,7 +8,12 @@ use std::path::PathBuf;
 struct PiperConfig {
     #[serde(default = "default_voice")]
     voice: String, // np. "pl_PL-gosia-medium", "pl_PL-darkman-medium", "en_US-lessac-medium"
-    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "models_dir",
+        alias = "models_path",
+        alias = "model_dir"
+    )]
     piper_models_dir: String,
     #[serde(default, alias = "piper_device", alias = "execution_device")]
     device: String,
@@ -88,9 +93,9 @@ impl TtsEngine for PiperTtsPlugin {
             &self.config.piper_models_dir,
             local_data.as_deref(),
         ) {
-            PiperCliSynthesisOutcome::Synthesized(wav_bytes) => {
-                ROk(RString::from(TtsAudioResponse::from_wav_bytes_json(&wav_bytes, 22050)))
-            }
+            PiperCliSynthesisOutcome::Synthesized(wav_bytes) => ROk(RString::from(
+                TtsAudioResponse::from_wav_bytes_json(&wav_bytes, 22050),
+            )),
             PiperCliSynthesisOutcome::MissingVoiceModel { models_dir } => {
                 let guide = format!(
                     "[Piper TTS] Głos '{}' nie został odnaleziony w katalogu '{}'.\n\
@@ -154,11 +159,19 @@ mod tests {
             return;
         }
 
-        let res = plugin.synthesize(RStr::from("Test syntezy mowy"), RStr::from("pl"), RStr::from("pl_PL-gosia-medium"));
+        let res = plugin.synthesize(
+            RStr::from("Test syntezy mowy"),
+            RStr::from("pl"),
+            RStr::from("pl_PL-gosia-medium"),
+        );
         assert!(res.is_ok(), "Piper synthesize failed: {:?}", res.err());
         let json_str = res.unwrap().to_string();
         let resp: TtsAudioResponse = serde_json::from_str(&json_str).unwrap();
-        assert!(!resp.audio_base64.is_empty(), "Audio base64 should not be empty, message: {:?}", resp.message);
+        assert!(
+            !resp.audio_base64.is_empty(),
+            "Audio base64 should not be empty, message: {:?}",
+            resp.message
+        );
         assert_eq!(resp.format, "wav");
     }
 
@@ -171,10 +184,8 @@ mod tests {
 
     #[test]
     fn test_piper_missing_model_returns_guidance_message() {
-        let tmp_dir = std::env::temp_dir().join(format!(
-            "visiglot_piper_plugin_miss_{}",
-            std::process::id()
-        ));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_piper_plugin_miss_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp_dir);
         let mut plugin = PiperTtsPlugin::new();
         let cfg = serde_json::json!({
@@ -185,11 +196,21 @@ mod tests {
         plugin.init(RStr::from(cfg.as_str())).unwrap();
 
         let res = plugin
-            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("missing_voice_xyz"))
+            .synthesize(
+                RStr::from("Hello"),
+                RStr::from("en"),
+                RStr::from("missing_voice_xyz"),
+            )
             .expect("missing model should return JSON guidance");
         let parsed: TtsAudioResponse = serde_json::from_str(res.as_str()).unwrap();
         assert!(parsed.audio_base64.is_empty());
-        assert!(parsed.message.as_deref().unwrap_or_default().contains("[Piper TTS]"));
+        assert!(
+            parsed
+                .message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("[Piper TTS]")
+        );
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }
@@ -206,10 +227,8 @@ mod tests {
 
     #[test]
     fn test_piper_missing_exe_returns_guidance_when_voice_exists() {
-        let tmp_dir = std::env::temp_dir().join(format!(
-            "visiglot_piper_no_exe_{}",
-            std::process::id()
-        ));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_piper_no_exe_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp_dir);
         std::fs::write(tmp_dir.join("custom_voice.onnx"), b"dummy-onnx").unwrap();
         std::fs::write(tmp_dir.join("custom_voice.onnx.json"), b"{}").unwrap();
@@ -223,11 +242,21 @@ mod tests {
         plugin.init(RStr::from(cfg.as_str())).unwrap();
 
         let res = plugin
-            .synthesize(RStr::from("Hello"), RStr::from("en"), RStr::from("custom_voice"))
+            .synthesize(
+                RStr::from("Hello"),
+                RStr::from("en"),
+                RStr::from("custom_voice"),
+            )
             .expect("missing piper.exe should return guidance JSON");
         let parsed: TtsAudioResponse = serde_json::from_str(res.as_str()).unwrap();
         assert!(parsed.audio_base64.is_empty());
-        assert!(parsed.message.as_deref().unwrap_or_default().contains("piper.exe"));
+        assert!(
+            parsed
+                .message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("piper.exe")
+        );
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

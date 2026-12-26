@@ -170,7 +170,9 @@ pub fn resolve_profile_dir(subfolder: &str) -> PathBuf {
 }
 
 /// Uruchamia proces przeglądarki Chromium z portem CDP, profilem i flagami izolacji.
-pub async fn spawn_cdp_browser(options: &BrowserLaunchOptions<'_>) -> Result<std::process::Child, String> {
+pub async fn spawn_cdp_browser(
+    options: &BrowserLaunchOptions<'_>,
+) -> Result<std::process::Child, String> {
     let browser_exe = crate::detect_browser_path(options.browser_type, options.custom_path.unwrap_or_default())
         .ok_or_else(|| "Nie odnaleziono wspieranej przeglądarki Chromium (Chrome, Edge, Brave). Podaj ścieżkę w Ustawieniach.".to_string())?;
 
@@ -213,19 +215,35 @@ pub async fn spawn_cdp_browser(options: &BrowserLaunchOptions<'_>) -> Result<std
         cmd.creation_flags(0x00000200); // CREATE_NEW_PROCESS_GROUP
     }
 
-    let child = cmd
-        .spawn()
-        .map_err(|e| format!("Błąd uruchamiania procesu przeglądarki {:?}: {}", browser_exe, e))?;
+    let child = cmd.spawn().map_err(|e| {
+        format!(
+            "Błąd uruchamiania procesu przeglądarki {:?}: {}",
+            browser_exe, e
+        )
+    })?;
 
-    if wait_for_cdp_port(options.port, Duration::from_secs(10), Duration::from_millis(250)).await {
+    if wait_for_cdp_port(
+        options.port,
+        Duration::from_secs(10),
+        Duration::from_millis(250),
+    )
+    .await
+    {
         return Ok(child);
     }
 
-    Err(format!("Przeglądarka uruchomiona, lecz port CDP {} nie odpowiada po 10 sekundach", options.port))
+    Err(format!(
+        "Przeglądarka uruchomiona, lecz port CDP {} nie odpowiada po 10 sekundach",
+        options.port
+    ))
 }
 
 /// Odpytuje port debugera o WebSocket URL aktywnej karty spełniającej filtr URL.
-pub async fn get_tab_ws_by_url_filter<F>(port: u16, timeout: Duration, filter: F) -> Result<String, String>
+pub async fn get_tab_ws_by_url_filter<F>(
+    port: u16,
+    timeout: Duration,
+    filter: F,
+) -> Result<String, String>
 where
     F: Fn(&str) -> bool,
 {
@@ -267,7 +285,10 @@ where
         }
     }
 
-    Err(format!("Błąd: brak aktywnej karty z debuggerem na porcie {}", port))
+    Err(format!(
+        "Błąd: brak aktywnej karty z debuggerem na porcie {}",
+        port
+    ))
 }
 
 /// Znajduje pasującą kartę CDP (opcjonalnie ją aktywując) albo otwiera nową z `target_url` i zwraca jej WebSocket URL.

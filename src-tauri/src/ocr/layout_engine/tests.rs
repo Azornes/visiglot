@@ -25,12 +25,8 @@ fn test_inpaint_stroke_patch_masks_only_individual_letters() {
         w: 30.0,
         h: 20.0,
     };
-    let (rect, patch) = inpaint_stroke_patch_clean(
-        &img,
-        &tight,
-        [245, 245, 250, 255],
-        [28, 30, 34, 255],
-    );
+    let (rect, patch) =
+        inpaint_stroke_patch_clean(&img, &tight, [245, 245, 250, 255], [28, 30, 34, 255]);
 
     let ox = (10.0 - rect.x).round() as u32;
     let oy = (8.0 - rect.y).round() as u32;

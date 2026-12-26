@@ -136,7 +136,10 @@ fn extract_vision_poly_box(poly: Option<&serde_json::Value>) -> (i32, i32, u32, 
     let mut max_x = i32::MIN;
     let mut max_y = i32::MIN;
 
-    if let Some(vertices) = poly.and_then(|p| p.get("vertices")).and_then(|v| v.as_array()) {
+    if let Some(vertices) = poly
+        .and_then(|p| p.get("vertices"))
+        .and_then(|v| v.as_array())
+    {
         for v in vertices {
             let x = v.get("x").and_then(|n| n.as_i64()).unwrap_or(0) as i32;
             let y = v.get("y").and_then(|n| n.as_i64()).unwrap_or(0) as i32;
@@ -319,11 +322,7 @@ pub fn rgba_slice_to_rgba_image(
 
 /// Konwertuje surowy bufor `RGBA8` na `image::RgbImage` z kompozycją alfa na białym tle.
 #[cfg(feature = "image_core")]
-pub fn rgba_to_rgb_image(
-    rgba: &[u8],
-    width: u32,
-    height: u32,
-) -> Result<image::RgbImage, String> {
+pub fn rgba_to_rgb_image(rgba: &[u8], width: u32, height: u32) -> Result<image::RgbImage, String> {
     let rgb_vec = rgba_to_rgb_white_bg_bytes(rgba, width, height)?;
     image::RgbImage::from_raw(width, height, rgb_vec)
         .ok_or_else(|| "Niepoprawny bufor obrazu RGB".to_string())
@@ -336,7 +335,10 @@ pub fn rgba_to_png_base64(rgba: &[u8], width: u32, height: u32) -> Result<String
     let img_buf = rgba_slice_to_rgba_image(rgba, width, height)?;
     let mut png_bytes = Vec::new();
     img_buf
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
         .map_err(|e| format!("Błąd kodowania PNG: {e}"))?;
     Ok(base64::engine::general_purpose::STANDARD.encode(&png_bytes))
 }
@@ -382,8 +384,8 @@ impl GoogleVisionClient {
         width: u32,
         height: u32,
     ) -> Result<OcrStructuredResult, GoogleVisionCallError> {
-        let b64 = rgba_to_png_base64(rgba, width, height)
-            .map_err(GoogleVisionCallError::ImageEncode)?;
+        let b64 =
+            rgba_to_png_base64(rgba, width, height).map_err(GoogleVisionCallError::ImageEncode)?;
         let payload = build_google_vision_annotate_payload(&b64);
 
         let mut req = self.client.post(request.url);
@@ -497,8 +499,14 @@ mod tests {
 
     #[test]
     fn test_scale_norm1000_bbox() {
-        assert_eq!(scale_norm1000_bbox(&[100.0, 200.0, 500.0, 400.0], 1000, 500), (100, 100, 400, 100));
-        assert_eq!(scale_norm1000_bbox(&[10.0, 20.0], 800, 600), (0, 0, 800, 600));
+        assert_eq!(
+            scale_norm1000_bbox(&[100.0, 200.0, 500.0, 400.0], 1000, 500),
+            (100, 100, 400, 100)
+        );
+        assert_eq!(
+            scale_norm1000_bbox(&[10.0, 20.0], 800, 600),
+            (0, 0, 800, 600)
+        );
     }
 
     #[test]
@@ -518,6 +526,14 @@ mod tests {
         let parsed = parse_google_vision_response(&json);
         assert_eq!(parsed.text, "Line One");
         assert_eq!(parsed.lines.len(), 1);
-        assert_eq!((parsed.lines[0].x, parsed.lines[0].y, parsed.lines[0].width, parsed.lines[0].height), (5, 10, 40, 20));
+        assert_eq!(
+            (
+                parsed.lines[0].x,
+                parsed.lines[0].y,
+                parsed.lines[0].width,
+                parsed.lines[0].height
+            ),
+            (5, 10, 40, 20)
+        );
     }
 }

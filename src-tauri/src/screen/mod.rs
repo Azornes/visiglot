@@ -1,14 +1,14 @@
 pub mod capture;
 pub mod change_detect;
-pub mod window_tracker;
 #[cfg(windows)]
 pub mod snipping;
+pub mod window_tracker;
 
-pub use capture::{capture_region, capture_region_raw, ScreenBounds};
+pub use capture::{ScreenBounds, capture_region, capture_region_raw};
 pub use change_detect::{
-    compute_rgba_dhash, dhash_hamming_distance, has_significant_visual_change,
-    RoiChangeWatchEngine, RoiFrameStatus, RoiWatchConfig, RoiWatchEvaluation,
+    RoiChangeWatchEngine, RoiFrameStatus, RoiWatchConfig, RoiWatchEvaluation, compute_rgba_dhash,
+    dhash_hamming_distance, has_significant_visual_change,
 };
-pub use window_tracker::{extract_exe_basename, get_foreground_window_info, ForegroundWindowInfo};
 #[cfg(windows)]
 pub use snipping::run_native_snipping_overlay;
+pub use window_tracker::{ForegroundWindowInfo, extract_exe_basename, get_foreground_window_info};

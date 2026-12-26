@@ -3,7 +3,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use chrono::Utc;
 use tempfile::NamedTempFile;
 
@@ -59,14 +59,15 @@ pub(crate) fn sanitize_id(raw: &str) -> String {
 }
 
 fn project_file_path(settings: &SettingsManager, project_id: &str) -> Result<PathBuf, String> {
-    Ok(audiobooks_projects_dir(settings)?.join(format!("{}.audiobook.json", sanitize_id(project_id))))
+    Ok(audiobooks_projects_dir(settings)?
+        .join(format!("{}.audiobook.json", sanitize_id(project_id))))
 }
 
 fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|e| format!("Cannot create directory: {e}"))?;
-    let payload =
-        serde_json::to_vec_pretty(value).map_err(|e| format!("Failed to serialize project: {e}"))?;
+    let payload = serde_json::to_vec_pretty(value)
+        .map_err(|e| format!("Failed to serialize project: {e}"))?;
     let mut temp = NamedTempFile::new_in(parent)
         .map_err(|e| format!("Cannot create temporary project file: {e}"))?;
     temp.write_all(&payload)
@@ -86,7 +87,12 @@ pub(crate) fn summarize_project(project: &AudiobookProject) -> AudiobookProjectS
     for ch in &project.chapters {
         for seg in &ch.segments {
             segment_count += 1;
-            if seg.status == "completed" && seg.audio_file.as_deref().is_some_and(|p| !p.trim().is_empty()) {
+            if seg.status == "completed"
+                && seg
+                    .audio_file
+                    .as_deref()
+                    .is_some_and(|p| !p.trim().is_empty())
+            {
                 completed_segments += 1;
                 if ch.included {
                     total_duration += seg.audio_duration.unwrap_or(0.0);
@@ -132,7 +138,10 @@ pub(crate) fn save_project_to_library(
 
 pub(crate) fn load_project_from_path(path: &Path) -> Result<AudiobookProject, String> {
     if !path.is_file() {
-        return Err(format!("Audiobook project file not found: {}", path.display()));
+        return Err(format!(
+            "Audiobook project file not found: {}",
+            path.display()
+        ));
     }
     let meta = fs::metadata(path).map_err(|e| format!("Cannot inspect project file: {e}"))?;
     if meta.len() > MAX_PROJECT_BYTES {
@@ -174,7 +183,10 @@ pub(crate) fn list_library_projects(
         match load_project_from_path(&path) {
             Ok(proj) => summaries.push(summarize_project(&proj)),
             Err(err) => {
-                log::warn!("[Audiobooks] Skipping unreadable project {}: {err}", path.display());
+                log::warn!(
+                    "[Audiobooks] Skipping unreadable project {}: {err}",
+                    path.display()
+                );
             }
         }
     }

@@ -1,7 +1,7 @@
 use super::downloader::{ppocrv6_asset_urls, validate_file_magic};
-use crate::download_stream::{format_error_chain, parse_retry_after_secs};
-use super::{parse_content_range_total, resolve_part_path};
 use super::*;
+use super::{parse_content_range_total, resolve_part_path};
+use crate::download_stream::{format_error_chain, parse_retry_after_secs};
 use std::path::Path;
 
 #[test]
@@ -18,7 +18,8 @@ fn test_canonical_engine_name_aliases() {
 
 #[test]
 fn test_validate_file_magic() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_magic_test_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_magic_test_{}", uuid::Uuid::new_v4()));
     let _ = std::fs::create_dir_all(&tmp_dir);
 
     let zip_file = tmp_dir.join("ok.zip");
@@ -41,16 +42,26 @@ fn test_to_clean_abs_path_strips_verbatim_prefix() {
     let cwd = std::env::current_dir().unwrap();
     let cleaned = to_clean_abs_path(&cwd);
     let s = cleaned.to_string_lossy();
-    assert!(!s.starts_with(r"\\?\"), "Path should not retain \\\\?\\ prefix: {}", s);
+    assert!(
+        !s.starts_with(r"\\?\"),
+        "Path should not retain \\\\?\\ prefix: {}",
+        s
+    );
 }
 
 #[test]
 fn test_normalize_ppocr_tier() {
     assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("tiny"), "tiny");
     assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("small"), "small");
-    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("medium"), "medium");
+    assert_eq!(
+        ocr_translator_sdk::normalize_ppocrv6_tier("medium"),
+        "medium"
+    );
     assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("base"), "medium");
-    assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier("server"), "medium");
+    assert_eq!(
+        ocr_translator_sdk::normalize_ppocrv6_tier("server"),
+        "medium"
+    );
     assert_eq!(ocr_translator_sdk::normalize_ppocrv6_tier(""), "small");
 }
 
@@ -70,7 +81,10 @@ fn test_part_file_path_appends_part_suffix() {
 
 #[test]
 fn test_parse_content_range_total() {
-    assert_eq!(parse_content_range_total("bytes 0-1023/1829618"), Some(1829618));
+    assert_eq!(
+        parse_content_range_total("bytes 0-1023/1829618"),
+        Some(1829618)
+    );
     assert_eq!(parse_content_range_total("bytes */4096"), Some(4096));
     assert_eq!(parse_content_range_total("bytes 0-10/*"), None);
     assert_eq!(parse_content_range_total("bytes */0"), None);
@@ -83,7 +97,10 @@ fn test_parse_retry_after_secs() {
     assert_eq!(parse_retry_after_secs("1.2"), Some(2));
     assert_eq!(parse_retry_after_secs("120"), Some(10));
     assert_eq!(parse_retry_after_secs("0"), None);
-    assert_eq!(parse_retry_after_secs("Wed, 21 Oct 2026 07:28:00 GMT"), None);
+    assert_eq!(
+        parse_retry_after_secs("Wed, 21 Oct 2026 07:28:00 GMT"),
+        None
+    );
 }
 
 #[test]
@@ -101,8 +118,14 @@ fn test_format_error_chain_includes_nested_sources() {
         }
     }
 
-    let err = Outer(std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timed out"));
-    assert_eq!(format_error_chain(&err), "outer failure -> connect timed out");
+    let err = Outer(std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        "connect timed out",
+    ));
+    assert_eq!(
+        format_error_chain(&err),
+        "outer failure -> connect timed out"
+    );
 }
 
 #[test]
@@ -127,7 +150,8 @@ fn test_ppocrv6_asset_urls_prefers_huggingface_and_github_mirrors() {
 
 #[test]
 fn test_resolve_engine_models_dir_aliases_and_fallback() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_models_dir_test_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_models_dir_test_{}", uuid::Uuid::new_v4()));
     for sub in ["whistle", "tesseract", "capture2text"] {
         std::fs::create_dir_all(tmp_dir.join(sub)).unwrap();
     }
@@ -137,18 +161,34 @@ fn test_resolve_engine_models_dir_aliases_and_fallback() {
     })
     .unwrap();
 
-    assert_eq!(resolve_engine_models_dir("whistle_speech", &sm), tmp_dir.join("whistle"));
-    assert_eq!(resolve_engine_models_dir("whistle_stt", &sm), tmp_dir.join("whistle"));
-    assert_eq!(resolve_engine_models_dir("tesseract_ocr", &sm), tmp_dir.join("tesseract"));
-    assert_eq!(resolve_engine_models_dir("capture2text_ocr", &sm), tmp_dir.join("capture2text"));
-    assert_eq!(resolve_engine_models_dir("custom_unknown", &sm), tmp_dir.join("custom_unknown"));
+    assert_eq!(
+        resolve_engine_models_dir("whistle_speech", &sm),
+        tmp_dir.join("whistle")
+    );
+    assert_eq!(
+        resolve_engine_models_dir("whistle_stt", &sm),
+        tmp_dir.join("whistle")
+    );
+    assert_eq!(
+        resolve_engine_models_dir("tesseract_ocr", &sm),
+        tmp_dir.join("tesseract")
+    );
+    assert_eq!(
+        resolve_engine_models_dir("capture2text_ocr", &sm),
+        tmp_dir.join("capture2text")
+    );
+    assert_eq!(
+        resolve_engine_models_dir("custom_unknown", &sm),
+        tmp_dir.join("custom_unknown")
+    );
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
 #[test]
 fn test_find_tesseract_and_capture2text_in_custom_dirs() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_exe_find_test_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_exe_find_test_{}", uuid::Uuid::new_v4()));
     let tess_dir = tmp_dir.join("tess");
     let c2t_dir = tmp_dir.join("c2t");
     std::fs::create_dir_all(tess_dir.join("bin")).unwrap();
@@ -174,7 +214,8 @@ fn test_find_tesseract_and_capture2text_in_custom_dirs() {
 
 #[test]
 fn test_check_model_status_cactus_mirage_and_whistle() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_cactus_status_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_cactus_status_{}", uuid::Uuid::new_v4()));
     let mirage_dir = tmp_dir.join("mirage");
     let whistle_dir = tmp_dir.join("whistle");
     std::fs::create_dir_all(&mirage_dir).unwrap();
@@ -187,7 +228,8 @@ fn test_check_model_status_cactus_mirage_and_whistle() {
     .unwrap();
 
     // Missing initially
-    let mirage_missing = status::check_model_status_impl("mirage_ocr".into(), "".into(), &sm).unwrap();
+    let mirage_missing =
+        status::check_model_status_impl("mirage_ocr".into(), "".into(), &sm).unwrap();
     assert!(!mirage_missing.installed);
     assert!(!mirage_missing.has_binary);
     assert_eq!(mirage_missing.model_id, "mirage");
@@ -204,7 +246,8 @@ fn test_check_model_status_cactus_mirage_and_whistle() {
     // Whistle supports safetensors fallback in default dir
     std::fs::write(whistle_dir.join("whistle.safetensors"), b"safe-whistle").unwrap();
     std::fs::write(whistle_dir.join("libcactus.dll"), b"dll").unwrap();
-    let whistle_safe = status::check_model_status_impl("whistle_stt".into(), "".into(), &sm).unwrap();
+    let whistle_safe =
+        status::check_model_status_impl("whistle_stt".into(), "".into(), &sm).unwrap();
     assert!(whistle_safe.installed);
     assert!(whistle_safe.has_binary);
     assert_eq!(whistle_safe.model_id, "whistle");
@@ -229,7 +272,8 @@ fn test_check_model_status_cactus_mirage_and_whistle() {
 
 #[test]
 fn test_check_model_status_rapid_ocr_and_pp_ocrv6() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_ppocr_status_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_ppocr_status_{}", uuid::Uuid::new_v4()));
     let rapid_dir = tmp_dir.join("rapid_ocr");
     let pp_dir = tmp_dir.join("pp_ocrv6");
     std::fs::create_dir_all(&rapid_dir).unwrap();
@@ -273,7 +317,8 @@ fn test_check_model_status_rapid_ocr_and_pp_ocrv6() {
 
 #[test]
 fn test_find_piper_exe_checks_models_dir_and_nested_subdirs() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_piper_exe_find_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_piper_exe_find_{}", uuid::Uuid::new_v4()));
     let bin_dir = tmp_dir.join("bin");
     let nested_dir = tmp_dir.join("piper");
     std::fs::create_dir_all(&bin_dir).unwrap();
@@ -305,7 +350,10 @@ fn test_find_piper_exe_checks_models_dir_and_nested_subdirs() {
 
 #[test]
 fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_resolve_defaults_{}", uuid::Uuid::new_v4()));
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "visiglot_resolve_defaults_{}",
+        uuid::Uuid::new_v4()
+    ));
     let piper_dir = tmp_dir.join("piper");
     let pocket_dir = tmp_dir.join("pocket_tts");
     std::fs::create_dir_all(&piper_dir).unwrap();
@@ -313,7 +361,10 @@ fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
     let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
 
     assert_eq!(types::resolve_piper_voice("", &sm), "pl_PL-gosia-medium");
-    assert_eq!(types::resolve_piper_voice(" en_US-amy-medium ", &sm), "en_US-amy-medium");
+    assert_eq!(
+        types::resolve_piper_voice(" en_US-amy-medium ", &sm),
+        "en_US-amy-medium"
+    );
     assert_eq!(types::resolve_pocket_tier("", &sm), "18.2m");
     assert_eq!(types::resolve_pocket_tier(" 100m ", &sm), "100m");
     assert_eq!(types::resolve_ppocr_tier("", &sm), "small");
@@ -327,7 +378,10 @@ fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
     })
     .unwrap();
 
-    assert_eq!(types::resolve_piper_voice("   ", &sm), "pl_PL-darkman-medium");
+    assert_eq!(
+        types::resolve_piper_voice("   ", &sm),
+        "pl_PL-darkman-medium"
+    );
     assert_eq!(types::resolve_pocket_tier("", &sm), "custom-pocket");
     assert_eq!(types::resolve_ppocr_tier("", &sm), "medium");
 
@@ -335,7 +389,8 @@ fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
     assert_eq!(piper_status.model_id, "pl_PL-darkman-medium");
     assert!(!piper_status.installed);
 
-    let pocket_status = status::check_model_status_impl("pocket_tts".into(), "".into(), &sm).unwrap();
+    let pocket_status =
+        status::check_model_status_impl("pocket_tts".into(), "".into(), &sm).unwrap();
     assert_eq!(pocket_status.model_id, "custom-pocket");
     assert!(!pocket_status.installed);
 
@@ -344,7 +399,8 @@ fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
 
 #[test]
 fn test_resolve_engine_models_dir_and_opus_pair_from_plugin_configs() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_plugin_cfg_dir_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_plugin_cfg_dir_{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&tmp_dir).unwrap();
     let sm = Arc::new(SettingsManager::new(tmp_dir.clone()));
 
@@ -372,7 +428,8 @@ fn test_resolve_engine_models_dir_and_opus_pair_from_plugin_configs() {
 
 #[test]
 fn test_check_model_status_tesseract_and_capture2text() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_ext_ocr_status_{}", uuid::Uuid::new_v4()));
+    let tmp_dir =
+        std::env::temp_dir().join(format!("visiglot_ext_ocr_status_{}", uuid::Uuid::new_v4()));
     let tess_dir = tmp_dir.join("tesseract");
     let tessdata_dir = tess_dir.join("tessdata");
     let c2t_dir = tmp_dir.join("capture2text");
@@ -402,7 +459,8 @@ fn test_check_model_status_tesseract_and_capture2text() {
     })
     .unwrap();
 
-    let tess_status = status::check_model_status_impl("tesseract_ocr".into(), "".into(), &sm).unwrap();
+    let tess_status =
+        status::check_model_status_impl("tesseract_ocr".into(), "".into(), &sm).unwrap();
     assert_eq!(tess_status.engine, "tesseract_ocr");
     assert_eq!(tess_status.model_id, "tesseract");
     assert!(tess_status.installed);
@@ -415,12 +473,16 @@ fn test_check_model_status_tesseract_and_capture2text() {
     assert!(tess_status.total_size_bytes > 0);
     assert!(tess_status.resolved_binary_path.is_some());
 
-    let c2t_status = status::check_model_status_impl("capture2text_ocr".into(), "".into(), &sm).unwrap();
+    let c2t_status =
+        status::check_model_status_impl("capture2text_ocr".into(), "".into(), &sm).unwrap();
     assert_eq!(c2t_status.engine, "capture2text_ocr");
     assert_eq!(c2t_status.model_id, "capture2text");
     assert!(c2t_status.installed);
     assert!(c2t_status.has_binary);
-    assert_eq!(c2t_status.binary_name.as_deref(), Some("Capture2Text_CLI.exe"));
+    assert_eq!(
+        c2t_status.binary_name.as_deref(),
+        Some("Capture2Text_CLI.exe")
+    );
     assert_eq!(c2t_status.files.len(), 2);
     assert!(c2t_status.files[0].exists);
     assert!(c2t_status.files[1].exists);
@@ -432,7 +494,10 @@ fn test_check_model_status_tesseract_and_capture2text() {
 
 #[test]
 fn test_check_model_status_pp_doclayout_primary_and_legacy() {
-    let tmp_dir = std::env::temp_dir().join(format!("visiglot_doclayout_status_{}", uuid::Uuid::new_v4()));
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "visiglot_doclayout_status_{}",
+        uuid::Uuid::new_v4()
+    ));
     let doclayout_dir = tmp_dir.join("pp_doclayout");
     std::fs::create_dir_all(&doclayout_dir).unwrap();
 
@@ -444,13 +509,15 @@ fn test_check_model_status_pp_doclayout_primary_and_legacy() {
 
     let legacy_file = doclayout_dir.join("pp_doclayout.onnx");
     std::fs::write(&legacy_file, b"legacy").unwrap();
-    let legacy_status = status::check_model_status_impl("pp_doclayout".into(), "".into(), &sm).unwrap();
+    let legacy_status =
+        status::check_model_status_impl("pp_doclayout".into(), "".into(), &sm).unwrap();
     assert!(legacy_status.installed);
     assert_eq!(legacy_status.files[0].file_name, "pp_doclayout.onnx");
 
     let primary_file = doclayout_dir.join("pp_doclayout_s.onnx");
     std::fs::write(&primary_file, b"primary").unwrap();
-    let primary_status = status::check_model_status_impl("pp_doclayout".into(), "".into(), &sm).unwrap();
+    let primary_status =
+        status::check_model_status_impl("pp_doclayout".into(), "".into(), &sm).unwrap();
     assert!(primary_status.installed);
     assert_eq!(primary_status.files[0].file_name, "pp_doclayout_s.onnx");
 

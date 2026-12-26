@@ -9,17 +9,17 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use crate::speech::chunking::{chunk_audio, join_transcripts, MAX_CHUNK_SAMPLES};
+use crate::speech::chunking::{MAX_CHUNK_SAMPLES, chunk_audio, join_transcripts};
 use crate::speech::language_detection::{
     detect_spoken_language_voxlingua, speech_head, unload_langid_cache,
 };
 use crate::speech::post_process::echoes_vocabulary;
 use crate::speech::transcribe_ffi::{
-    find_runtime_dll, is_windows_x64_emulated_on_arm64, unload_silero_vad_cache,
-    TranscribeDeviceInfo,
+    TranscribeDeviceInfo, find_runtime_dll, is_windows_x64_emulated_on_arm64,
+    unload_silero_vad_cache,
 };
 use crate::speech::vad::SAMPLE_RATE;
 
@@ -32,12 +32,12 @@ mod protocol;
 mod tests;
 
 pub use audio_io::{
-    decode_wav_to_mono_at_rate, decode_wav_to_mono_at_rate_with_cache, encode_16khz_mono_wav,
-    resample_mono_to_rate, resample_mono_to_rate_with_cache, ResamplerCache,
+    ResamplerCache, decode_wav_to_mono_at_rate, decode_wav_to_mono_at_rate_with_cache,
+    encode_16khz_mono_wav, resample_mono_to_rate, resample_mono_to_rate_with_cache,
 };
 pub(crate) use audio_io::{make_vad_scorer_factory, open_vad_scorer};
 pub use protocol::run_worker_stdio_loop;
-use protocol::{terminate_pid, write_json_line, write_pcm, WorkerReq, WorkerResp};
+use protocol::{WorkerReq, WorkerResp, terminate_pid, write_json_line, write_pcm};
 
 pub const WORKER_FLAG: &str = "--transcribe-worker";
 pub const CPU_ONLY_FLAG: &str = "--transcribe-cpu-only";
@@ -67,11 +67,7 @@ const CPU_DEADLINES: Deadlines = Deadlines {
 
 impl Deadlines {
     fn for_device(on_gpu: bool) -> Self {
-        if on_gpu {
-            GPU_DEADLINES
-        } else {
-            CPU_DEADLINES
-        }
+        if on_gpu { GPU_DEADLINES } else { CPU_DEADLINES }
     }
 
     fn audio(&self, samples: usize) -> Duration {
@@ -238,7 +234,8 @@ impl LiveWorker {
                             }
                         }
                         Err(e) => {
-                            let _ = resp_tx.send(Err(format!("Worker STT przerwał połączenie: {e}")));
+                            let _ =
+                                resp_tx.send(Err(format!("Worker STT przerwał połączenie: {e}")));
                             break;
                         }
                     }
@@ -337,7 +334,13 @@ impl LiveWorker {
         if guard.is_empty() {
             return String::new();
         }
-        let lines: Vec<&str> = guard.iter().rev().take(6).rev().map(|s| s.as_str()).collect();
+        let lines: Vec<&str> = guard
+            .iter()
+            .rev()
+            .take(6)
+            .rev()
+            .map(|s| s.as_str())
+            .collect();
         format!(" [stderr: {}]", lines.join(" | "))
     }
 
@@ -370,13 +373,14 @@ impl LiveWorker {
             )));
         }
         if let Some(samples) = pcm
-            && let Err(e) = write_pcm(&mut self.stdin, samples) {
-                active_pid.store(0, Ordering::Release);
-                return Err(WorkerCallError::WorkerLost(format!(
-                    "{e}{}",
-                    self.stderr_summary()
-                )));
-            }
+            && let Err(e) = write_pcm(&mut self.stdin, samples)
+        {
+            active_pid.store(0, Ordering::Release);
+            return Err(WorkerCallError::WorkerLost(format!(
+                "{e}{}",
+                self.stderr_summary()
+            )));
+        }
 
         let recv_res = self.resp_rx.recv_timeout(deadline);
         active_pid.store(0, Ordering::Release);
@@ -576,10 +580,11 @@ impl TranscribeSupervisor {
             device_index,
             mark,
         } = target;
-        let err = match self.ensure_worker(guard, dll_path, model_path, force_cpu, device_index, mark) {
-            Ok(_) => return Ok(guard.as_mut().unwrap()),
-            Err(e) => e,
-        };
+        let err =
+            match self.ensure_worker(guard, dll_path, model_path, force_cpu, device_index, mark) {
+                Ok(_) => return Ok(guard.as_mut().unwrap()),
+                Err(e) => e,
+            };
         if !force_cpu && err.is_worker_lost() {
             log::warn!(
                 "[TranscribeSupervisor] GPU load failed{context_label} ({}), retrying on CPU",
@@ -606,9 +611,16 @@ impl TranscribeSupervisor {
         let force_cpu = self.resolve_force_cpu(device_pref.eq_ignore_ascii_case("cpu"));
         let mark = self.cancel_mark();
         let mut guard = self.worker.lock().unwrap();
-        self.ensure_worker(&mut guard, &dll_path, model_path, force_cpu, device_index, mark)
-            .map(|_| ())
-            .map_err(|err| err.into_message())
+        self.ensure_worker(
+            &mut guard,
+            &dll_path,
+            model_path,
+            force_cpu,
+            device_index,
+            mark,
+        )
+        .map(|_| ())
+        .map_err(|err| err.into_message())
     }
 
     fn ensure_worker<'a>(
@@ -630,7 +642,14 @@ impl TranscribeSupervisor {
             device_index
         };
         let needs_respawn = match guard.as_mut() {
-            Some(w) if w.matches(dll_path, model_path, effective_force_cpu, effective_device_idx) => {
+            Some(w)
+                if w.matches(
+                    dll_path,
+                    model_path,
+                    effective_force_cpu,
+                    effective_device_idx,
+                ) =>
+            {
                 matches!(w.child.try_wait(), Ok(Some(_)) | Err(_))
             }
             _ => true,
@@ -948,9 +967,7 @@ impl TranscribeSupervisor {
             .cloned()
             .collect();
 
-        if matching_prefs.len() == 1
-            && !caps.is_some_and(|c| c.supports_language_detect)
-        {
+        if matching_prefs.len() == 1 && !caps.is_some_and(|c| c.supports_language_detect) {
             return matching_prefs[0].clone();
         }
 
@@ -1110,64 +1127,65 @@ impl TranscribeSupervisor {
             translate_to_english,
             mark,
         } = req;
-        let attempt = |cpu_flag: bool| -> Result<(BatchTranscribeResult, bool), (WorkerCallError, bool)> {
-            let mut guard = self.worker.lock().unwrap();
-            let worker_was_alive = guard.is_some();
-            let eff_dev = if cpu_flag { None } else { device_index };
-            let worker = self
-                .ensure_worker(&mut guard, dll_path, model_path, cpu_flag, eff_dev, mark)
-                .map_err(|e| (e, false))?;
-            let uses_vocab = worker.supports_vocabulary && !vocabulary.is_empty();
-            let eff_prompt = if worker.supports_context_prompt {
-                prompt.trim().to_string()
-            } else {
-                String::new()
-            };
-            let deadline = Deadlines::for_device(!worker.force_cpu).run(pcm.len());
-            let resp = worker
-                .request_with_deadline(
-                    &WorkerReq::TranscribeBatch {
-                        n_samples: pcm.len(),
-                        lang: lang.to_string(),
-                        vocabulary: if uses_vocab {
-                            vocabulary.to_vec()
+        let attempt =
+            |cpu_flag: bool| -> Result<(BatchTranscribeResult, bool), (WorkerCallError, bool)> {
+                let mut guard = self.worker.lock().unwrap();
+                let worker_was_alive = guard.is_some();
+                let eff_dev = if cpu_flag { None } else { device_index };
+                let worker = self
+                    .ensure_worker(&mut guard, dll_path, model_path, cpu_flag, eff_dev, mark)
+                    .map_err(|e| (e, false))?;
+                let uses_vocab = worker.supports_vocabulary && !vocabulary.is_empty();
+                let eff_prompt = if worker.supports_context_prompt {
+                    prompt.trim().to_string()
+                } else {
+                    String::new()
+                };
+                let deadline = Deadlines::for_device(!worker.force_cpu).run(pcm.len());
+                let resp = worker
+                    .request_with_deadline(
+                        &WorkerReq::TranscribeBatch {
+                            n_samples: pcm.len(),
+                            lang: lang.to_string(),
+                            vocabulary: if uses_vocab {
+                                vocabulary.to_vec()
+                            } else {
+                                Vec::new()
+                            },
+                            prompt: eff_prompt,
+                            translate_to_english: translate_to_english && worker.supports_translate,
+                        },
+                        Some(pcm),
+                        deadline,
+                        &self.cancel_epoch,
+                        mark,
+                        &self.active_pid,
+                    )
+                    .map_err(|e| (e, worker_was_alive))?;
+                match resp {
+                    WorkerResp::Transcript { text, .. } => {
+                        let final_text = if uses_vocab && echoes_vocabulary(&text, vocabulary) {
+                            String::new()
                         } else {
-                            Vec::new()
-                        },
-                        prompt: eff_prompt,
-                        translate_to_english: translate_to_english && worker.supports_translate,
-                    },
-                    Some(pcm),
-                    deadline,
-                    &self.cancel_epoch,
-                    mark,
-                    &self.active_pid,
-                )
-                .map_err(|e| (e, worker_was_alive))?;
-            match resp {
-                WorkerResp::Transcript { text, .. } => {
-                    let final_text = if uses_vocab && echoes_vocabulary(&text, vocabulary) {
-                        String::new()
-                    } else {
-                        text
-                    };
-                    Ok((
-                        BatchTranscribeResult {
-                            text: final_text,
-                            vocabulary_prompted: uses_vocab,
-                        },
-                        !worker.force_cpu,
-                    ))
+                            text
+                        };
+                        Ok((
+                            BatchTranscribeResult {
+                                text: final_text,
+                                vocabulary_prompted: uses_vocab,
+                            },
+                            !worker.force_cpu,
+                        ))
+                    }
+                    WorkerResp::Error { message } => Err((WorkerCallError::Remote(message), false)),
+                    _ => Err((
+                        WorkerCallError::WorkerLost(
+                            "Nieoczekiwana odpowiedź transkrypcji".to_string(),
+                        ),
+                        worker_was_alive,
+                    )),
                 }
-                WorkerResp::Error { message } => Err((WorkerCallError::Remote(message), false)),
-                _ => Err((
-                    WorkerCallError::WorkerLost(
-                        "Nieoczekiwana odpowiedź transkrypcji".to_string(),
-                    ),
-                    worker_was_alive,
-                )),
-            }
-        };
+            };
 
         match attempt(force_cpu) {
             Ok((res, ran_on_gpu)) => {
@@ -1301,7 +1319,13 @@ fn run_isolated_device_probe(
         if guard.is_empty() {
             String::new()
         } else {
-            let lines: Vec<&str> = guard.iter().rev().take(4).rev().map(String::as_str).collect();
+            let lines: Vec<&str> = guard
+                .iter()
+                .rev()
+                .take(4)
+                .rev()
+                .map(String::as_str)
+                .collect();
             format!(" [stderr: {}]", lines.join(" | "))
         }
     };

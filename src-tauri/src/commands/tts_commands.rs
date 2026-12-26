@@ -2,7 +2,7 @@ use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::gemini_api::GeminiApiClient;
 use crate::runtime_models::TtsSynthesisOptions;
-use crate::tts::{resolve_gemini_tts_config, TtsAudioResponse, TtsManager};
+use crate::tts::{TtsAudioResponse, TtsManager, resolve_gemini_tts_config};
 use std::sync::Arc;
 use tauri::State;
 

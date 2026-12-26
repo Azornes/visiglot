@@ -1,26 +1,26 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
-use super::capture::win_capture::{
-    make_top_down_bgra_bitmap_info, OwnedMemorySurface, ScreenDcGuard,
-};
 use super::capture::ScreenBounds;
+use super::capture::win_capture::{
+    OwnedMemorySurface, ScreenDcGuard, make_top_down_bgra_bitmap_info,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
-use windows::core::w;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CreatePen, CreateSolidBrush, DeleteObject, EndPaint, FillRect, GetDIBits,
-    GetStockObject, InvalidateRect, LineTo, MoveToEx, Rectangle, SelectObject, SetBkMode,
-    SetDIBits, SetTextColor, TextOutW, DIB_RGB_COLORS, HBITMAP, HDC, HOLLOW_BRUSH, PAINTSTRUCT,
-    PS_DOT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    BeginPaint, BitBlt, CreatePen, CreateSolidBrush, DIB_RGB_COLORS, DeleteObject, EndPaint,
+    FillRect, GetDIBits, GetStockObject, HBITMAP, HDC, HOLLOW_BRUSH, InvalidateRect, LineTo,
+    MoveToEx, PAINTSTRUCT, PS_DOT, PS_SOLID, Rectangle, SRCCOPY, SelectObject, SetBkMode,
+    SetDIBits, SetTextColor, TRANSPARENT, TextOutW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetSystemMetrics, GetWindowLongPtrW, LoadCursorW, PostQuitMessage, RegisterClassW, SetCursor,
-    SetWindowLongPtrW, ShowWindow, TranslateMessage, GWLP_USERDATA, IDC_CROSS, MSG,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_SHOW,
-    WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetMessageW,
+    GetSystemMetrics, GetWindowLongPtrW, IDC_CROSS, LoadCursorW, MSG, PostQuitMessage,
+    RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    SW_SHOW, SetCursor, SetWindowLongPtrW, ShowWindow, TranslateMessage, WNDCLASSW,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
+use windows::core::w;
 
 static IS_SNIPPING_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -59,7 +59,8 @@ unsafe extern "system" fn snipping_wnd_proc(
 
     match msg {
         WM_CREATE => {
-            let create_struct = lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW;
+            let create_struct =
+                lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW;
             if !create_struct.is_null() {
                 let init_state = (*create_struct).lpCreateParams as usize;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, init_state as isize);
@@ -219,12 +220,7 @@ unsafe extern "system" fn snipping_wnd_proc(
 
                         let _ = SetBkMode(state.hdc_back, TRANSPARENT);
                         let _ = SetTextColor(state.hdc_back, COLORREF(0x00FFFFFF));
-                        let _ = TextOutW(
-                            state.hdc_back,
-                            left + 8,
-                            badge_y + 4,
-                            &badge_utf16,
-                        );
+                        let _ = TextOutW(state.hdc_back, left + 8, badge_y + 4, &badge_utf16);
                     }
                 }
 
@@ -265,7 +261,10 @@ unsafe extern "system" fn snipping_wnd_proc(
 
 pub fn run_native_snipping_overlay() -> Option<ScreenBounds> {
     // Prevent multiple concurrent snipping overlays
-    if IS_SNIPPING_ACTIVE.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+    if IS_SNIPPING_ACTIVE
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
         log::warn!("[Snipping] Overlay already active, ignoring request");
         return None;
     }
@@ -307,7 +306,8 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
     );
 
     // 2. Create dimmed snapshot (pixel multiply by 0.5 for instant dark overlay)
-    let Ok(dimmed_surface) = OwnedMemorySurface::create(screen_dc.hdc(), virtual_w, virtual_h) else {
+    let Ok(dimmed_surface) = OwnedMemorySurface::create(screen_dc.hdc(), virtual_w, virtual_h)
+    else {
         return None;
     };
 

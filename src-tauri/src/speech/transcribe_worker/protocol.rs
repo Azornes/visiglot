@@ -4,7 +4,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::CPU_ONLY_FLAG;
-use crate::speech::transcribe_ffi::{list_transcribe_devices, TranscribeDeviceInfo, TranscribeHandle};
+use crate::speech::transcribe_ffi::{
+    TranscribeDeviceInfo, TranscribeHandle, list_transcribe_devices,
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -105,7 +107,7 @@ pub(super) fn read_pcm<R: Read>(r: &mut R, n_samples: usize) -> Result<Vec<f32>,
 #[cfg(windows)]
 pub(super) fn terminate_pid(pid: u32) {
     use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
     if pid == 0 {
         return;
     }
@@ -212,13 +214,15 @@ pub fn run_worker_stdio_loop() -> i32 {
                     message: format!("Błąd odczytu PCM: {e}"),
                 },
                 Ok(pcm) => match handle.as_mut() {
-                    Some(h) => match h.run_batch(&pcm, &lang, &vocabulary, &prompt, translate_to_english) {
-                        Ok((text, detected_language)) => WorkerResp::Transcript {
-                            text,
-                            detected_language,
-                        },
-                        Err(message) => WorkerResp::Error { message },
-                    },
+                    Some(h) => {
+                        match h.run_batch(&pcm, &lang, &vocabulary, &prompt, translate_to_english) {
+                            Ok((text, detected_language)) => WorkerResp::Transcript {
+                                text,
+                                detected_language,
+                            },
+                            Err(message) => WorkerResp::Error { message },
+                        }
+                    }
                     None => WorkerResp::Error {
                         message: "Model ASR nie jest załadowany".to_string(),
                     },
@@ -243,9 +247,10 @@ pub fn run_worker_stdio_loop() -> i32 {
                 },
                 Ok(pcm) => match handle.as_mut() {
                     Some(h) => match h.stream_feed(&pcm) {
-                        Ok(Some((committed, tentative))) => {
-                            WorkerResp::StreamUpdate { committed, tentative }
-                        }
+                        Ok(Some((committed, tentative))) => WorkerResp::StreamUpdate {
+                            committed,
+                            tentative,
+                        },
                         Ok(None) => WorkerResp::Ok,
                         Err(message) => WorkerResp::Error { message },
                     },

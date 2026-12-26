@@ -165,7 +165,11 @@ pub(super) fn sample_box_text_color(
                 continue;
             }
             let lum = rgb_luminance((p[0], p[1], p[2]));
-            let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
+            let contrast = if is_dark_bg {
+                lum - bg_lum
+            } else {
+                bg_lum - lum
+            };
             if contrast > 16.0 {
                 candidates.push((p[0], p[1], p[2], contrast));
             }
@@ -190,7 +194,10 @@ pub(super) fn sample_box_text_color(
     }
 
     let count = take_count as u64;
-    Some((((sr / count) as u8, (sg / count) as u8, (sb / count) as u8), count as u32))
+    Some((
+        ((sr / count) as u8, (sg / count) as u8, (sb / count) as u8),
+        count as u32,
+    ))
 }
 
 pub(crate) fn parse_hex_color(hex: &str) -> Option<(u8, u8, u8)> {
@@ -298,8 +305,8 @@ pub(super) fn sample_box_background_color(
 
             // Reject high-contrast text glyph strokes falsely identified as background:
             // (e.g. white text pixels on a dark/metallic surface, or black text on light surface)
-            let is_text_glyph = (outer_lum < 125.0 && dom_lum > 145.0)
-                || (outer_lum > 135.0 && dom_lum < 75.0);
+            let is_text_glyph =
+                (outer_lum < 125.0 && dom_lum > 145.0) || (outer_lum > 135.0 && dom_lum < 75.0);
 
             if !is_text_glyph && color_dist_rgb(dom_color, outer_bg) > 35 {
                 return dom_color;
@@ -368,7 +375,11 @@ pub fn measure_block_typography_from_image(
                 continue;
             }
             let lum = rgb_luminance((p[0], p[1], p[2]));
-            let contrast = if is_dark_bg { lum - bg_lum } else { bg_lum - lum };
+            let contrast = if is_dark_bg {
+                lum - bg_lum
+            } else {
+                bg_lum - lum
+            };
             if contrast > contrast_threshold {
                 count += 1;
             }

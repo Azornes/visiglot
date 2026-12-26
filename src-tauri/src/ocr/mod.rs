@@ -10,8 +10,8 @@ pub use cleaner::clean_ocr_text;
 pub use dynamic::{DynamicExtensionInfo, DynamicOcrManager, DynamicOcrProvider};
 pub use native_plugin::NativePluginOcr;
 pub use tool_detection::{
-    detect_capture2text_exe_from_config, detect_tesseract_exe_from_config, find_external_ocr_exe,
-    ExternalOcrTool,
+    ExternalOcrTool, detect_capture2text_exe_from_config, detect_tesseract_exe_from_config,
+    find_external_ocr_exe,
 };
 pub use trait_def::{
     BlockKind, ColorSpan, DetectedLine, DetectedWord, HorizontalAlign, OcrProvider,
@@ -152,7 +152,11 @@ fn first_non_empty_json_str<'a>(
     keys: &[&str],
 ) -> &'a str {
     keys.iter()
-        .find_map(|key| obj.get(*key).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()))
+        .find_map(|key| {
+            obj.get(*key)
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+        })
         .unwrap_or("")
 }
 
@@ -179,7 +183,12 @@ pub fn is_ocr_config_json_available(plugin_id: &str, config_json: &str) -> bool 
         };
         let models_dir = first_non_empty_json_str(
             obj,
-            &["pp_ocrv6_models_dir", "models_dir", "models_path", "model_dir"],
+            &[
+                "pp_ocrv6_models_dir",
+                "models_dir",
+                "models_path",
+                "model_dir",
+            ],
         );
         return crate::commands::model_commands::has_ppocrv6_det_in_config(models_dir, tier);
     }
@@ -204,8 +213,12 @@ pub fn is_ocr_config_json_available(plugin_id: &str, config_json: &str) -> bool 
             })
             .is_some(),
         "baidu" => parsed_obj.as_ref().is_some_and(|obj| {
-            !first_non_empty_json_str(obj, &["baidu_api_key"]).trim().is_empty()
-                && !first_non_empty_json_str(obj, &["baidu_secret_key"]).trim().is_empty()
+            !first_non_empty_json_str(obj, &["baidu_api_key"])
+                .trim()
+                .is_empty()
+                && !first_non_empty_json_str(obj, &["baidu_secret_key"])
+                    .trim()
+                    .is_empty()
         }),
         "google_vision_ocr" => parsed_obj.as_ref().is_some_and(|obj| {
             !first_non_empty_json_str(obj, &["google_vision_creds_path"])
@@ -219,7 +232,12 @@ pub fn is_ocr_config_json_available(plugin_id: &str, config_json: &str) -> bool 
             let model_path = first_non_empty_json_str(obj, &["one_ocr_model_path", "model_path"]);
             let models_dir = first_non_empty_json_str(
                 obj,
-                &["one_ocr_models_dir", "models_dir", "models_path", "model_dir"],
+                &[
+                    "one_ocr_models_dir",
+                    "models_dir",
+                    "models_path",
+                    "model_dir",
+                ],
             );
             let local_data = dirs::data_local_dir();
             ocr_translator_sdk::detect_one_ocr_artifact(
@@ -255,7 +273,12 @@ impl OcrEngineManager {
         if let Some(tier) = app_settings.first_plugin_config_str(&["pp_ocrv6"], &["tier"]) {
             ocr.pp_ocrv6_tier = ocr_translator_sdk::normalize_ppocrv6_tier(&tier).to_string();
         }
-        apply_plugin_override(&mut ocr.pp_ocrv6_device, app_settings, "pp_ocrv6", &["device"]);
+        apply_plugin_override(
+            &mut ocr.pp_ocrv6_device,
+            app_settings,
+            "pp_ocrv6",
+            &["device"],
+        );
         apply_plugin_override(
             &mut ocr.pp_ocrv6_models_dir,
             app_settings,
@@ -263,7 +286,12 @@ impl OcrEngineManager {
             &["models_dir", "models_path", "model_dir"],
         );
 
-        apply_plugin_override(&mut ocr.rapid_ocr_device, app_settings, "rapid_ocr", &["device"]);
+        apply_plugin_override(
+            &mut ocr.rapid_ocr_device,
+            app_settings,
+            "rapid_ocr",
+            &["device"],
+        );
         apply_plugin_override(
             &mut ocr.rapid_ocr_models_dir,
             app_settings,
@@ -271,7 +299,12 @@ impl OcrEngineManager {
             &["models_dir", "models_path", "model_dir"],
         );
 
-        apply_plugin_override(&mut ocr.pp_doclayout_device, app_settings, "pp_doclayout", &["device"]);
+        apply_plugin_override(
+            &mut ocr.pp_doclayout_device,
+            app_settings,
+            "pp_doclayout",
+            &["device"],
+        );
         apply_plugin_override(
             &mut ocr.pp_doclayout_model_path,
             app_settings,
@@ -283,7 +316,12 @@ impl OcrEngineManager {
             &mut ocr.one_ocr_models_dir,
             app_settings,
             "one_ocr",
-            &["models_dir", "models_path", "model_dir", "one_ocr_models_dir"],
+            &[
+                "models_dir",
+                "models_path",
+                "model_dir",
+                "one_ocr_models_dir",
+            ],
         );
         apply_plugin_override(
             &mut ocr.one_ocr_dll_path,
@@ -405,59 +443,81 @@ impl OcrEngineManager {
                 "medium" => "PP-OCRv6 Medium",
                 _ => "PP-OCRv6 Small",
             };
-            return Some((tier_display.to_string(), Box::new(NativePluginOcr::new("pp_ocrv6", &tier_config))));
+            return Some((
+                tier_display.to_string(),
+                Box::new(NativePluginOcr::new("pp_ocrv6", &tier_config)),
+            ));
         }
 
         match canonical.as_ref() {
-            "windows_ocr" => {
-                Some(("Windows OCR".to_string(), Box::new(NativePluginOcr::new("windows_ocr", &config_json))))
-            }
-            "one_ocr" => {
-                Some(("Windows OneOCR".to_string(), Box::new(NativePluginOcr::new("one_ocr", &config_json))))
-            }
+            "windows_ocr" => Some((
+                "Windows OCR".to_string(),
+                Box::new(NativePluginOcr::new("windows_ocr", &config_json)),
+            )),
+            "one_ocr" => Some((
+                "Windows OneOCR".to_string(),
+                Box::new(NativePluginOcr::new("one_ocr", &config_json)),
+            )),
             "google_free" => {
-                let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_ocr_config(app, "google_vision_free"));
+                let dyn_cfg = app_settings
+                    .and_then(|app| Self::resolve_dynamic_ocr_config(app, "google_vision_free"));
                 Some((
                     "Google Vision Free".to_string(),
-                    Box::new(dynamic::DynamicOcrProvider::with_config("google_vision_free", dyn_cfg)),
+                    Box::new(dynamic::DynamicOcrProvider::with_config(
+                        "google_vision_free",
+                        dyn_cfg,
+                    )),
                 ))
             }
-            "tesseract" => {
-                Some(("Tesseract".to_string(), Box::new(NativePluginOcr::new("tesseract_ocr", &config_json))))
-            }
-            "rapid_ocr" => {
-                Some(("RapidOCR".to_string(), Box::new(NativePluginOcr::new("rapid_ocr", &config_json))))
-            }
-            "baidu" => {
-                Some(("Baidu AIP".to_string(), Box::new(NativePluginOcr::new("baidu_ocr", &config_json))))
-            }
-            "capture2text" => {
-                Some(("Capture2Text".to_string(), Box::new(NativePluginOcr::new("capture2text_ocr", &config_json))))
-            }
-            "google_vision_ocr" => {
-                Some(("Google Cloud Vision".to_string(), Box::new(NativePluginOcr::new("google_vision_ocr", &config_json))))
-            }
-            "mirage_ocr" => {
-                Some(("Mirage OCR".to_string(), Box::new(NativePluginOcr::new("mirage_ocr", &config_json))))
-            }
+            "tesseract" => Some((
+                "Tesseract".to_string(),
+                Box::new(NativePluginOcr::new("tesseract_ocr", &config_json)),
+            )),
+            "rapid_ocr" => Some((
+                "RapidOCR".to_string(),
+                Box::new(NativePluginOcr::new("rapid_ocr", &config_json)),
+            )),
+            "baidu" => Some((
+                "Baidu AIP".to_string(),
+                Box::new(NativePluginOcr::new("baidu_ocr", &config_json)),
+            )),
+            "capture2text" => Some((
+                "Capture2Text".to_string(),
+                Box::new(NativePluginOcr::new("capture2text_ocr", &config_json)),
+            )),
+            "google_vision_ocr" => Some((
+                "Google Cloud Vision".to_string(),
+                Box::new(NativePluginOcr::new("google_vision_ocr", &config_json)),
+            )),
+            "mirage_ocr" => Some((
+                "Mirage OCR".to_string(),
+                Box::new(NativePluginOcr::new("mirage_ocr", &config_json)),
+            )),
 
-            "pp_doclayout" => {
-                Some(("PP-DocLayout-S".to_string(), Box::new(NativePluginOcr::new("pp_doclayout", &config_json))))
-            }
+            "pp_doclayout" => Some((
+                "PP-DocLayout-S".to_string(),
+                Box::new(NativePluginOcr::new("pp_doclayout", &config_json)),
+            )),
             other => {
                 let clean_id = other.strip_prefix("dynamic:").unwrap_or(other);
                 for dyn_p in dynamic::get_dynamic_ocr_providers() {
                     if dyn_p.manifest.id == clean_id {
-                        let dyn_cfg = app_settings.and_then(|app| Self::resolve_dynamic_ocr_config(app, clean_id));
+                        let dyn_cfg = app_settings
+                            .and_then(|app| Self::resolve_dynamic_ocr_config(app, clean_id));
                         return Some((
                             dyn_p.manifest.name.clone(),
-                            Box::new(dynamic::DynamicOcrProvider::with_config(&dyn_p.manifest.id, dyn_cfg)),
+                            Box::new(dynamic::DynamicOcrProvider::with_config(
+                                &dyn_p.manifest.id,
+                                dyn_cfg,
+                            )),
                         ));
                     }
                 }
                 let clean_plugin_id = other.strip_prefix("plugin:").unwrap_or(other);
                 for plugin in native_mgr.list_plugins() {
-                    if plugin.has_ocr && (plugin.id == clean_plugin_id || plugin.name == clean_plugin_id) {
+                    if plugin.has_ocr
+                        && (plugin.id == clean_plugin_id || plugin.name == clean_plugin_id)
+                    {
                         return Some((
                             plugin.name.clone(),
                             Box::new(NativePluginOcr::new(plugin.id, &config_json)),
@@ -478,15 +538,19 @@ impl OcrEngineManager {
     ) -> Vec<MultiOcrResult> {
         let mut providers = Vec::new();
         for engine_id in engines {
-            if let Some((name, provider)) = Self::build_provider_for_app(app_settings, engine_id, settings) {
+            if let Some((name, provider)) =
+                Self::build_provider_for_app(app_settings, engine_id, settings)
+            {
                 providers.push((engine_id.clone(), name, provider));
             }
         }
 
         if providers.is_empty()
-            && let Some((name, provider)) = Self::build_provider_for_app(app_settings, "windows_ocr", settings) {
-                providers.push(("windows_ocr".to_string(), name, provider));
-            }
+            && let Some((name, provider)) =
+                Self::build_provider_for_app(app_settings, "windows_ocr", settings)
+        {
+            providers.push(("windows_ocr".to_string(), name, provider));
+        }
 
         let bytes_arc = Arc::new(image_bytes.to_vec());
         let lang_string = lang.to_string();
@@ -568,7 +632,9 @@ impl OcrEngineManager {
             enabled_ids.push("windows_ocr".to_string());
         }
 
-        let results = Self::run_ocr_multi_for_app(app_settings, &enabled_ids, settings, image_bytes, lang).await;
+        let results =
+            Self::run_ocr_multi_for_app(app_settings, &enabled_ids, settings, image_bytes, lang)
+                .await;
 
         if results.len() == 1 {
             let res = &results[0];
@@ -635,7 +701,10 @@ mod tests {
 
         assert_eq!(canonicalize_ocr_id("google_free"), "google_free");
         assert_eq!(canonicalize_ocr_id("google_vision_free"), "google_free");
-        assert_eq!(canonicalize_ocr_id("dynamic:google_vision_free"), "google_free");
+        assert_eq!(
+            canonicalize_ocr_id("dynamic:google_vision_free"),
+            "google_free"
+        );
 
         assert_eq!(canonicalize_ocr_id("tesseract"), "tesseract");
         assert_eq!(canonicalize_ocr_id("tesseract_ocr"), "tesseract");
@@ -652,7 +721,10 @@ mod tests {
 
         assert_eq!(canonicalize_ocr_id("google_api"), "google_vision_ocr");
         assert_eq!(canonicalize_ocr_id("google_vision"), "google_vision_ocr");
-        assert_eq!(canonicalize_ocr_id("google_vision_ocr"), "google_vision_ocr");
+        assert_eq!(
+            canonicalize_ocr_id("google_vision_ocr"),
+            "google_vision_ocr"
+        );
 
         assert_eq!(canonicalize_ocr_id("pp_ocrv6"), "pp_ocrv6");
         assert_eq!(canonicalize_ocr_id("pp_ocrv6:tiny"), "pp_ocrv6:tiny");
@@ -707,13 +779,22 @@ mod tests {
         let settings = OcrSettings::default();
         assert_eq!(settings.active_engine, "windows_ocr");
         assert!(!settings.is_multi_engine);
-        assert!(settings.selected_multi_engines.contains(&"windows_ocr".to_string()));
-        assert!(settings.selected_multi_engines.contains(&"google_free".to_string()));
+        assert!(
+            settings
+                .selected_multi_engines
+                .contains(&"windows_ocr".to_string())
+        );
+        assert!(
+            settings
+                .selected_multi_engines
+                .contains(&"google_free".to_string())
+        );
     }
 
     #[test]
     fn test_effective_ocr_settings_applies_plugin_configs_and_global_dir() {
-        let tmp_global = std::env::temp_dir().join(format!("visiglot_global_ocr_{}", std::process::id()));
+        let tmp_global =
+            std::env::temp_dir().join(format!("visiglot_global_ocr_{}", std::process::id()));
         let pp_dir = tmp_global.join("pp_ocrv6");
         let _ = std::fs::create_dir_all(&pp_dir);
 
@@ -730,7 +811,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp_global);
 
         assert_eq!(resolved.pp_ocrv6_tier, "medium");
-        assert_eq!(resolved.pp_ocrv6_models_dir, pp_dir.to_string_lossy().to_string());
+        assert_eq!(
+            resolved.pp_ocrv6_models_dir,
+            pp_dir.to_string_lossy().to_string()
+        );
     }
 
     #[test]
@@ -746,7 +830,10 @@ mod tests {
         );
 
         let resolved = OcrEngineManager::effective_ocr_settings(&app_settings);
-        assert_eq!(resolved.capture2text_exe_path, "C:\\Tools\\Capture2Text_CLI.exe");
+        assert_eq!(
+            resolved.capture2text_exe_path,
+            "C:\\Tools\\Capture2Text_CLI.exe"
+        );
         assert_eq!(resolved.tesseract_exe_path, "C:\\Tools\\tesseract.exe");
     }
 
@@ -774,7 +861,10 @@ mod tests {
         assert_eq!(resolved.rapid_ocr_device, "cuda");
         assert_eq!(resolved.rapid_ocr_models_dir, "D:\\Models\\Rapid");
         assert_eq!(resolved.pp_doclayout_device, "directml");
-        assert_eq!(resolved.pp_doclayout_model_path, "D:\\Models\\doclayout.onnx");
+        assert_eq!(
+            resolved.pp_doclayout_model_path,
+            "D:\\Models\\doclayout.onnx"
+        );
         assert_eq!(resolved.one_ocr_models_dir, "D:\\OneOcr");
         assert_eq!(resolved.one_ocr_dll_path, "D:\\OneOcr\\oneocr.dll");
         assert_eq!(resolved.one_ocr_model_path, "D:\\OneOcr\\oneocr.onemodel");
@@ -790,7 +880,8 @@ mod tests {
         let cfg = OcrEngineManager::resolve_dynamic_ocr_config(&app, "ocr_space").unwrap();
         assert_eq!(cfg["api_key"], "test_personal_key");
 
-        let cfg_dyn = OcrEngineManager::resolve_dynamic_ocr_config(&app, "dynamic:ocr_space").unwrap();
+        let cfg_dyn =
+            OcrEngineManager::resolve_dynamic_ocr_config(&app, "dynamic:ocr_space").unwrap();
         assert_eq!(cfg_dyn["api_key"], "test_personal_key");
 
         let cfg_none = OcrEngineManager::resolve_dynamic_ocr_config(&app, "non_existent_plugin");
@@ -818,8 +909,14 @@ mod tests {
     fn test_is_ocr_config_json_available_rejects_invalid_json_consistently() {
         assert!(!is_ocr_config_json_available("pp_ocrv6", "{invalid json"));
         assert!(!is_ocr_config_json_available("baidu_ocr", "{invalid json"));
-        assert!(!is_ocr_config_json_available("tesseract_ocr", "{invalid json"));
-        assert!(!is_ocr_config_json_available("google_vision_ocr", "{invalid json"));
+        assert!(!is_ocr_config_json_available(
+            "tesseract_ocr",
+            "{invalid json"
+        ));
+        assert!(!is_ocr_config_json_available(
+            "google_vision_ocr",
+            "{invalid json"
+        ));
         assert!(is_ocr_config_json_available(
             "baidu",
             r#"{"baidu_api_key":"k","baidu_secret_key":"s"}"#

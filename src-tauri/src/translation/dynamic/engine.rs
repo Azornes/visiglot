@@ -1,5 +1,5 @@
 use crate::dynamic_extensions::{
-    call_exported_entrypoint, execute_js_plugin_call, JsPluginCallSpec,
+    JsPluginCallSpec, call_exported_entrypoint, execute_js_plugin_call,
 };
 
 #[derive(Clone, Default)]
@@ -9,7 +9,13 @@ const TRANSLATE_CALL_SPEC: JsPluginCallSpec = JsPluginCallSpec {
     log_tag: "DynamicTranslatorJS",
     error_label: "tłumacza",
     fallback_fn_name: "translate",
-    result_fields: &["translatedText", "translated_text", "translation", "result", "text"],
+    result_fields: &[
+        "translatedText",
+        "translated_text",
+        "translation",
+        "result",
+        "text",
+    ],
     serialize_if_key: None,
     missing_result_err: "Metoda 'translate' musi zwrócić string lub obiekt z polem 'translatedText' / 'result'",
 };
@@ -46,7 +52,12 @@ impl DynamicScriptEngine {
                     ctx,
                     translator_val,
                     &["translate"],
-                    (text.as_str(), from_lang.as_str(), to_lang.as_str(), context_obj),
+                    (
+                        text.as_str(),
+                        from_lang.as_str(),
+                        to_lang.as_str(),
+                        context_obj,
+                    ),
                 )
             },
         )

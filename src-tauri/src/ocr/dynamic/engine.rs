@@ -1,5 +1,5 @@
 use crate::dynamic_extensions::{
-    call_exported_entrypoint, execute_js_plugin_call, JsPluginCallSpec,
+    JsPluginCallSpec, call_exported_entrypoint, execute_js_plugin_call,
 };
 
 #[derive(Clone, Default)]

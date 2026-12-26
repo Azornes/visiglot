@@ -49,11 +49,11 @@ pub fn audio_mime_type(format: &str) -> &'static str {
 }
 
 #[cfg(feature = "whisper_client")]
+use crate::SpeechEngine;
+#[cfg(feature = "whisper_client")]
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 #[cfg(feature = "whisper_client")]
 use serde::Deserialize;
-#[cfg(feature = "whisper_client")]
-use crate::SpeechEngine;
 
 #[cfg(feature = "whisper_client")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,7 +159,12 @@ impl SpeechEngine for GenericWhisperEngine {
                     format!("{}/audio/transcriptions", base_url.trim_end_matches('/'))
                 };
 
-                (ep, Some(key.to_string()), "whisper-1".to_string(), "OpenAI Whisper")
+                (
+                    ep,
+                    Some(key.to_string()),
+                    "whisper-1".to_string(),
+                    "OpenAI Whisper",
+                )
             }
             WhisperProviderKind::Groq => {
                 let key = if !self.config.groq_api_key.trim().is_empty() {
@@ -269,7 +274,10 @@ pub fn execute_whisper_transcription(
     if !resp.status().is_success() {
         let status = resp.status();
         let err_body = resp.text().unwrap_or_default();
-        return Err(format!("{} zwróciło błąd {}: {}", provider_name, status, err_body));
+        return Err(format!(
+            "{} zwróciło błąd {}: {}",
+            provider_name, status, err_body
+        ));
     }
 
     let json: Value = resp
@@ -313,9 +321,15 @@ mod tests {
     fn test_generic_whisper_engine_init_and_missing_keys() {
         let mut openai_engine = GenericWhisperEngine::openai();
         assert_eq!(openai_engine.kind(), WhisperProviderKind::OpenAi);
-        let res_err = openai_engine.transcribe(RSlice::from_slice(&[]), RStr::from("wav"), RStr::from("en"));
+        let res_err =
+            openai_engine.transcribe(RSlice::from_slice(&[]), RStr::from("wav"), RStr::from("en"));
         assert!(res_err.is_err());
-        assert!(res_err.unwrap_err().to_string().contains("Brak klucza API OpenAI w ustawieniach"));
+        assert!(
+            res_err
+                .unwrap_err()
+                .to_string()
+                .contains("Brak klucza API OpenAI w ustawieniach")
+        );
 
         let cfg = r#"{"openai_api_key":"sk-key-123","openai_api_url":"https://api.openai.com/v1"}"#;
         assert!(openai_engine.init(RStr::from(cfg)).is_ok());
@@ -323,15 +337,25 @@ mod tests {
 
         let groq_engine = GenericWhisperEngine::groq();
         assert_eq!(groq_engine.kind(), WhisperProviderKind::Groq);
-        let groq_err = groq_engine.transcribe(RSlice::from_slice(&[]), RStr::from("wav"), RStr::from("en"));
+        let groq_err =
+            groq_engine.transcribe(RSlice::from_slice(&[]), RStr::from("wav"), RStr::from("en"));
         assert!(groq_err.is_err());
-        assert!(groq_err.unwrap_err().to_string().contains("Brak klucza API Groq w ustawieniach"));
+        assert!(
+            groq_err
+                .unwrap_err()
+                .to_string()
+                .contains("Brak klucza API Groq w ustawieniach")
+        );
 
         let mut custom_engine = GenericWhisperEngine::custom();
         assert_eq!(custom_engine.kind(), WhisperProviderKind::Custom);
-        let custom_cfg = r#"{"custom_endpoint":"http://localhost:8000/v1","custom_model":"custom-m"}"#;
+        let custom_cfg =
+            r#"{"custom_endpoint":"http://localhost:8000/v1","custom_model":"custom-m"}"#;
         assert!(custom_engine.init(RStr::from(custom_cfg)).is_ok());
-        assert_eq!(custom_engine.config().custom_endpoint, "http://localhost:8000/v1");
+        assert_eq!(
+            custom_engine.config().custom_endpoint,
+            "http://localhost:8000/v1"
+        );
         assert_eq!(custom_engine.config().custom_model, "custom-m");
     }
 }

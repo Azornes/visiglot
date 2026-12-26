@@ -1,8 +1,8 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
-use ocr_translator_sdk::cactus::{call_cactus_cstring, CactusEngineSlot, CactusLoadSpec};
+use ocr_translator_sdk::cactus::{CactusEngineSlot, CactusLoadSpec, call_cactus_cstring};
 use ocr_translator_sdk::*;
 use serde::{Deserialize, Serialize};
-use std::ffi::{c_char, c_int, CString};
+use std::ffi::{CString, c_char, c_int};
 use std::path::PathBuf;
 
 type CactusStreamProcessFn = unsafe extern "C" fn(
@@ -14,10 +14,8 @@ type CactusStreamProcessFn = unsafe extern "C" fn(
     out_buffer_len: c_int,
 ) -> c_int;
 
-type CactusStreamStopFn = unsafe extern "C" fn(
-    out_buffer: *mut c_char,
-    out_buffer_len: c_int,
-) -> c_int;
+type CactusStreamStopFn =
+    unsafe extern "C" fn(out_buffer: *mut c_char, out_buffer_len: c_int) -> c_int;
 
 type CactusResetFn = unsafe extern "C" fn();
 
@@ -29,7 +27,13 @@ struct WhistleConfig {
     language: String,
     #[serde(default, alias = "whistle_dll_path", alias = "dll_path")]
     cactus_dll_path: String,
-    #[serde(default, alias = "model_path", alias = "whistle_model_path", alias = "models_dir", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "model_path",
+        alias = "whistle_model_path",
+        alias = "models_dir",
+        alias = "model_dir"
+    )]
     whistle_model_path: String,
     #[allow(dead_code)]
     #[serde(default, alias = "whistle_device", alias = "execution_device")]
@@ -89,7 +93,12 @@ pub fn normalize_whistle_lang(lang: &str, fallback_config_lang: &str) -> &'stati
         clean.as_str()
     };
 
-    let prefix = candidate.split(&['-', '_'][..]).next().unwrap_or("").trim().to_lowercase();
+    let prefix = candidate
+        .split(&['-', '_'][..])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
     match prefix.as_str() {
         "pl" | "pol" | "polish" => "pl",
         "en" | "eng" | "english" => "en",
@@ -172,7 +181,8 @@ fn decode_wav_to_16khz_mono_f32(audio_bytes: &[u8]) -> Result<Vec<f32>, String> 
             .collect::<Result<Vec<f32>, _>>()
             .map_err(|e| format!("Błąd odczytu próbek WAV (float): {e}"))?,
         hound::SampleFormat::Int => {
-            let max_val = ((1i64 << (spec.bits_per_sample.saturating_sub(1).min(31))) as f32).max(1.0);
+            let max_val =
+                ((1i64 << (spec.bits_per_sample.saturating_sub(1).min(31))) as f32).max(1.0);
             reader
                 .samples::<i32>()
                 .map(|s| s.map(|v| (v as f32 / max_val).clamp(-1.0, 1.0)))
@@ -194,7 +204,9 @@ fn decode_wav_to_16khz_mono_f32(audio_bytes: &[u8]) -> Result<Vec<f32>, String> 
         return Ok(mono);
     }
 
-    let out_len = ((mono.len() as f64) * 16_000.0 / (src_rate as f64)).round().max(1.0) as usize;
+    let out_len = ((mono.len() as f64) * 16_000.0 / (src_rate as f64))
+        .round()
+        .max(1.0) as usize;
     let mut resampled = Vec::with_capacity(out_len);
     for i in 0..out_len {
         let src_pos = (i as f64) * (src_rate as f64) / 16_000.0;
@@ -230,7 +242,7 @@ impl SpeechEngine for WhistleSttPlugin {
                 return RResult::RErr(sdk_io_err(
                     std::io::ErrorKind::InvalidInput,
                     format!("[Whistle STT] {err}"),
-                ))
+                ));
             }
         };
         if samples.is_empty() {
@@ -263,54 +275,70 @@ impl SpeechEngine for WhistleSttPlugin {
             symbol_label: "cactus_stream_transcribe_process",
         };
 
-        let text = match ENGINE_SLOT.with_loaded(&spec, |engine| {
-            // Resetujemy stan strumienia przed każdym zadaniem, aby uniknąć stanu z poprzedniego nagrania.
-            if let Ok(reset_fn) = unsafe { engine.cactus.lib.get::<CactusResetFn>(b"cactus_reset\0") } {
-                unsafe { reset_fn() };
-            }
-            let stop_fn: CactusStreamStopFn = unsafe {
-                *engine.cactus.lib.get(b"cactus_stream_transcribe_stop\0").map_err(|e| {
+        let text =
+            match ENGINE_SLOT.with_loaded(&spec, |engine| {
+                // Resetujemy stan strumienia przed każdym zadaniem, aby uniknąć stanu z poprzedniego nagrania.
+                if let Ok(reset_fn) =
+                    unsafe { engine.cactus.lib.get::<CactusResetFn>(b"cactus_reset\0") }
+                {
+                    unsafe { reset_fn() };
+                }
+                let stop_fn: CactusStreamStopFn =
+                    unsafe {
+                        *engine.cactus.lib.get(b"cactus_stream_transcribe_stop\0").map_err(|e| {
                     (
                         std::io::ErrorKind::NotFound,
                         format!("[Whistle STT] Brak symbolu cactus_stream_transcribe_stop: {e}"),
                     )
                 })?
-            };
+                    };
 
-            let mut collected: Vec<String> = Vec::new();
-            // cactus_stream_transcribe_process ma wewnętrzny limit okna (480 000 próbek = 30s).
-            for chunk in samples.chunks(400_000) {
-                let proc_out = call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
-                    (engine.func)(
-                        chunk.as_ptr(),
-                        chunk.len() as c_int,
-                        lang_c.as_ptr(),
-                        options_c.as_ptr(),
-                        out_ptr,
-                        out_len,
-                    )
-                })
-                .map_err(|err| (std::io::ErrorKind::Other, format!("[Whistle STT] Błąd transkrypcji: {err}")))?;
-                let proc_text = extract_whistle_text(&proc_out);
-                if !proc_text.is_empty() {
-                    collected.push(proc_text);
+                let mut collected: Vec<String> = Vec::new();
+                // cactus_stream_transcribe_process ma wewnętrzny limit okna (480 000 próbek = 30s).
+                for chunk in samples.chunks(400_000) {
+                    let proc_out =
+                        call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
+                            (engine.func)(
+                                chunk.as_ptr(),
+                                chunk.len() as c_int,
+                                lang_c.as_ptr(),
+                                options_c.as_ptr(),
+                                out_ptr,
+                                out_len,
+                            )
+                        })
+                        .map_err(|err| {
+                            (
+                                std::io::ErrorKind::Other,
+                                format!("[Whistle STT] Błąd transkrypcji: {err}"),
+                            )
+                        })?;
+                    let proc_text = extract_whistle_text(&proc_out);
+                    if !proc_text.is_empty() {
+                        collected.push(proc_text);
+                    }
                 }
-            }
 
-            let stop_out = call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
-                stop_fn(out_ptr, out_len)
-            })
-            .map_err(|err| (std::io::ErrorKind::Other, format!("[Whistle STT] Błąd finalizacji strumienia: {err}")))?;
-            let stop_text = extract_whistle_text(&stop_out);
-            if !stop_text.is_empty() {
-                // `stop_text` zawiera pełny zakumulowany tekst lub końcowy segment.
-                return Ok(stop_text);
-            }
-            Ok(collected.join(" "))
-        }) {
-            Ok(s) => s,
-            Err((kind, msg)) => return RResult::RErr(sdk_io_err(kind, msg)),
-        };
+                let stop_out =
+                    call_cactus_cstring(65536, &engine.cactus, |out_ptr, out_len| unsafe {
+                        stop_fn(out_ptr, out_len)
+                    })
+                    .map_err(|err| {
+                        (
+                            std::io::ErrorKind::Other,
+                            format!("[Whistle STT] Błąd finalizacji strumienia: {err}"),
+                        )
+                    })?;
+                let stop_text = extract_whistle_text(&stop_out);
+                if !stop_text.is_empty() {
+                    // `stop_text` zawiera pełny zakumulowany tekst lub końcowy segment.
+                    return Ok(stop_text);
+                }
+                Ok(collected.join(" "))
+            }) {
+                Ok(s) => s,
+                Err((kind, msg)) => return RResult::RErr(sdk_io_err(kind, msg)),
+            };
 
         ROk(RString::from(text))
     }

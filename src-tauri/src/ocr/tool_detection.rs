@@ -8,7 +8,8 @@ pub fn get_configured_plugin_exe(
     legacy_path: &str,
 ) -> Option<PathBuf> {
     for pid in plugin_ids {
-        if let Some(raw_path) = app_settings.first_plugin_config_str(&[*pid], &["executable_path"]) {
+        if let Some(raw_path) = app_settings.first_plugin_config_str(&[*pid], &["executable_path"])
+        {
             let p = PathBuf::from(raw_path);
             if p.is_file() {
                 return Some(p);
@@ -111,11 +112,8 @@ pub fn find_external_ocr_exe(
 ) -> Option<PathBuf> {
     if check_configured
         && let Some(s) = app_settings
-        && let Some(p) = get_configured_plugin_exe(
-            s,
-            tool.plugin_ids(),
-            tool.legacy_configured_path(s),
-        )
+        && let Some(p) =
+            get_configured_plugin_exe(s, tool.plugin_ids(), tool.legacy_configured_path(s))
     {
         return Some(to_clean_abs_path(&p));
     }
@@ -137,7 +135,10 @@ mod tests {
 
     #[test]
     fn test_find_tesseract_and_capture2text_in_custom_dirs() {
-        let tmp_dir = std::env::temp_dir().join(format!("visiglot_tool_detect_test_{}", uuid::Uuid::new_v4()));
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "visiglot_tool_detect_test_{}",
+            uuid::Uuid::new_v4()
+        ));
         let tess_dir = tmp_dir.join("tess");
         let c2t_dir = tmp_dir.join("c2t");
         std::fs::create_dir_all(tess_dir.join("bin")).unwrap();
@@ -169,7 +170,8 @@ mod tests {
 
     #[test]
     fn test_get_configured_plugin_exe() {
-        let tmp_dir = std::env::temp_dir().join(format!("visiglot_cfg_exe_test_{}", uuid::Uuid::new_v4()));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_cfg_exe_test_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp_dir).unwrap();
         let fake_exe = tmp_dir.join("my_ocr.exe");
         std::fs::write(&fake_exe, b"MZ").unwrap();
@@ -192,7 +194,8 @@ mod tests {
             "tesseract".to_string(),
             serde_json::json!({ "executable_path": fake_exe.to_string_lossy() }),
         );
-        let fallback_res = get_configured_plugin_exe(&app_settings, &["tesseract_ocr", "tesseract"], "");
+        let fallback_res =
+            get_configured_plugin_exe(&app_settings, &["tesseract_ocr", "tesseract"], "");
         assert_eq!(fallback_res, Some(fake_exe.clone()));
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
@@ -200,7 +203,8 @@ mod tests {
 
     #[test]
     fn test_find_configured_tesseract_and_capture2text_paths() {
-        let tmp_dir = std::env::temp_dir().join(format!("visiglot_cfg_tools_test_{}", uuid::Uuid::new_v4()));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_cfg_tools_test_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp_dir).unwrap();
         let tess_custom = tmp_dir.join("custom_tess.exe");
         let c2t_custom = tmp_dir.join("custom_c2t.exe");
@@ -215,11 +219,21 @@ mod tests {
         std::fs::create_dir_all(&empty_models).unwrap();
 
         assert_eq!(
-            find_external_ocr_exe(ExternalOcrTool::Tesseract, &empty_models, Some(&app_settings), true),
+            find_external_ocr_exe(
+                ExternalOcrTool::Tesseract,
+                &empty_models,
+                Some(&app_settings),
+                true
+            ),
             Some(to_clean_abs_path(&tess_custom))
         );
         assert_eq!(
-            find_external_ocr_exe(ExternalOcrTool::Capture2Text, &empty_models, Some(&app_settings), true),
+            find_external_ocr_exe(
+                ExternalOcrTool::Capture2Text,
+                &empty_models,
+                Some(&app_settings),
+                true
+            ),
             Some(to_clean_abs_path(&c2t_custom))
         );
 
@@ -231,7 +245,12 @@ mod tests {
             serde_json::json!({ "executable_path": tess_plugin.to_string_lossy() }),
         );
         assert_eq!(
-            find_external_ocr_exe(ExternalOcrTool::Tesseract, &empty_models, Some(&app_settings), true),
+            find_external_ocr_exe(
+                ExternalOcrTool::Tesseract,
+                &empty_models,
+                Some(&app_settings),
+                true
+            ),
             Some(to_clean_abs_path(&tess_plugin))
         );
 

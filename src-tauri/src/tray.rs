@@ -10,8 +10,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::commands::model_commands::types::resolve_engine_models_dir;
 use crate::config::{AppSettings, SettingsManager};
 use crate::runtime_models::native_inventory::list_transcribe_cpp_catalog_entries;
-use crate::speech::recordings_history::SpeechRecordingsManager;
 use crate::speech::SpeechManager;
+use crate::speech::recordings_history::SpeechRecordingsManager;
 
 const TRAY_ID: &str = "visiglot-tray";
 
@@ -184,7 +184,8 @@ fn build_menu(app: &AppHandle, phase: TrayPhase) -> Result<Menu<tauri::Wry>, Str
         ("ar", "العربية (ar)"),
     ];
     for (code, label) in lang_choices {
-        let checked = active_lang == code || (code != "auto" && active_lang.starts_with(&format!("{code}-")));
+        let checked =
+            active_lang == code || (code != "auto" && active_lang.starts_with(&format!("{code}-")));
         let item = CheckMenuItem::with_id(
             app,
             format!("tray_lang:{code}"),
@@ -229,7 +230,8 @@ fn build_menu(app: &AppHandle, phase: TrayPhase) -> Result<Menu<tauri::Wry>, Str
                             .map(|b| b.default_model_ref())
                             .unwrap_or(""),
                     ) || (backend == "whisper"
-                        && model_value.eq_ignore_ascii_case(&settings.speech.whisper_model_tier)))));
+                        && model_value
+                            .eq_ignore_ascii_case(&settings.speech.whisper_model_tier)))));
         if installed || active_matches_provider {
             let item = CheckMenuItem::with_id(
                 app,
@@ -251,9 +253,8 @@ fn build_menu(app: &AppHandle, phase: TrayPhase) -> Result<Menu<tauri::Wry>, Str
     }
     let model_sub = model_builder.build().map_err(|e| e.to_string())?;
 
-    let show_item =
-        MenuItem::with_id(app, "tray_show", tr.show_window, true, None::<&str>)
-            .map_err(|e| e.to_string())?;
+    let show_item = MenuItem::with_id(app, "tray_show", tr.show_window, true, None::<&str>)
+        .map_err(|e| e.to_string())?;
     let quit_item = MenuItem::with_id(app, "tray_quit", tr.quit, true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let sep1 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
@@ -261,14 +262,9 @@ fn build_menu(app: &AppHandle, phase: TrayPhase) -> Result<Menu<tauri::Wry>, Str
 
     let mut builder = MenuBuilder::new(app).item(&status_item);
     if phase != TrayPhase::Idle {
-        let cancel_item = MenuItem::with_id(
-            app,
-            "tray_cancel",
-            tr.cancel_dictation,
-            true,
-            None::<&str>,
-        )
-        .map_err(|e| e.to_string())?;
+        let cancel_item =
+            MenuItem::with_id(app, "tray_cancel", tr.cancel_dictation, true, None::<&str>)
+                .map_err(|e| e.to_string())?;
         builder = builder.item(&cancel_item);
     }
     builder = builder
@@ -295,7 +291,9 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
         return;
     }
     if event_id == "tray_cancel" {
-        if let Some(audio_mgr) = app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>() {
+        if let Some(audio_mgr) =
+            app.try_state::<Arc<crate::speech::audio_capture::NativeAudioManager>>()
+        {
             audio_mgr.cancel_recording();
         }
         crate::speech::transcribe_worker::get_transcribe_supervisor().cancel();
@@ -315,7 +313,8 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
     if event_id == "tray_repaste" {
         let app_clone = app.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = crate::commands::speech_commands::repaste_last_transcript_impl(&app_clone).await;
+            let _ =
+                crate::commands::speech_commands::repaste_last_transcript_impl(&app_clone).await;
         });
         return;
     }
@@ -324,7 +323,9 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
             && let Some(text) = rec.get_last_transcript()
         {
             use tauri_plugin_clipboard_manager::ClipboardExt;
-            if let Some(watcher) = app.try_state::<Arc<crate::clipboard_watcher::ClipboardWatcher>>() {
+            if let Some(watcher) =
+                app.try_state::<Arc<crate::clipboard_watcher::ClipboardWatcher>>()
+            {
                 watcher.set_last_text(&text);
             }
             let _ = app.clipboard().write_text(text);
@@ -342,15 +343,16 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
         return;
     }
     if let Some(model_id) = event_id.strip_prefix("tray_model:")
-        && let Some(sm) = app.try_state::<Arc<SettingsManager>>() {
-            let mut next = sm.get();
-            next.speech.active_provider =
-                SpeechManager::canonical_provider_for_gguf_model(model_id).to_string();
-            next.speech.runtime_model = model_id.to_string();
-            let _ = sm.save(next.clone());
-            let _ = app.emit("settings-updated-from-backend", next);
-            refresh_tray(app);
-        }
+        && let Some(sm) = app.try_state::<Arc<SettingsManager>>()
+    {
+        let mut next = sm.get();
+        next.speech.active_provider =
+            SpeechManager::canonical_provider_for_gguf_model(model_id).to_string();
+        next.speech.runtime_model = model_id.to_string();
+        let _ = sm.save(next.clone());
+        let _ = app.emit("settings-updated-from-backend", next);
+        refresh_tray(app);
+    }
 }
 
 pub fn init_tray(app: &AppHandle) -> Result<(), String> {

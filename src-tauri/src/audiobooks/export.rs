@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::Emitter;
 use tempfile::tempdir;
@@ -11,16 +11,14 @@ use tempfile::tempdir;
 use crate::audio::{probe_duration, write_pcm_s16le_wav};
 use crate::runtime_utils::background_command;
 
-use super::ffmpeg_builder::{
-    build_ffmetadata_with_options, build_final_ffmpeg_args, build_video_book_ass,
-    escape_concat_path, measure_two_pass_loudnorm, normalize_export_format_ext, validate_target_lufs,
-    ChapterMarker, FinalEncodeArgs, ResolvedSfxCue,
-};
 #[cfg(test)]
 use super::ffmpeg_builder::build_ffmetadata;
-use super::models::{
-    AudiobookExportProgressEvent, AudiobookExportRequest, AudiobookExportResult,
+use super::ffmpeg_builder::{
+    ChapterMarker, FinalEncodeArgs, ResolvedSfxCue, build_ffmetadata_with_options,
+    build_final_ffmpeg_args, build_video_book_ass, escape_concat_path, measure_two_pass_loudnorm,
+    normalize_export_format_ext, validate_target_lufs,
 };
+use super::models::{AudiobookExportProgressEvent, AudiobookExportRequest, AudiobookExportResult};
 
 #[derive(Default, Clone)]
 pub struct AudiobookExportCancel(pub Arc<AtomicBool>);
@@ -117,8 +115,12 @@ pub(crate) fn apply_edge_micro_fades_pcm16_wav(
     if fade_in_ms == 0 && fade_out_ms == 0 {
         return Ok(());
     }
-    let reader = hound::WavReader::open(wav_path)
-        .map_err(|e| format!("Failed reading WAV for micro-fade {}: {e}", wav_path.display()))?;
+    let reader = hound::WavReader::open(wav_path).map_err(|e| {
+        format!(
+            "Failed reading WAV for micro-fade {}: {e}",
+            wav_path.display()
+        )
+    })?;
     let spec = reader.spec();
     if spec.sample_format != hound::SampleFormat::Int || spec.bits_per_sample != 16 {
         return Ok(());
@@ -222,9 +224,13 @@ pub(crate) fn export_audiobook_sync(
     cancel_flag: &AudiobookExportCancel,
     request: AudiobookExportRequest,
 ) -> Result<AudiobookExportResult, String> {
-    export_audiobook_core(cancel_flag, request, |stage, current, total, progress, msg| {
-        emit_progress(app, stage, current, total, progress, msg);
-    })
+    export_audiobook_core(
+        cancel_flag,
+        request,
+        |stage, current, total, progress, msg| {
+            emit_progress(app, stage, current, total, progress, msg);
+        },
+    )
 }
 
 pub(crate) fn export_audiobook_core<F>(
@@ -242,7 +248,10 @@ where
         "opus" | "mp4" => 48_000,
         _ => 24_000,
     };
-    let sample_rate = request.sample_rate.unwrap_or(default_sr).clamp(16_000, 48_000);
+    let sample_rate = request
+        .sample_rate
+        .unwrap_or(default_sr)
+        .clamp(16_000, 48_000);
     let channels: u16 = if request.mono.unwrap_or(true) { 1 } else { 2 };
     let bitrate_kbps = request
         .bitrate_kbps
@@ -346,42 +355,44 @@ where
 
         let handles: Vec<_> = (0..worker_count)
             .map(|_| {
-                scope.spawn(move || loop {
-                    if cancel_flag.is_cancelled() {
-                        return;
-                    }
-                    if err_ref.lock().is_ok_and(|g| g.is_some()) {
-                        return;
-                    }
-                    let idx = next_ref.fetch_add(1, Ordering::AcqRel);
-                    let Some((slot, src, dst)) = jobs_ref.get(idx) else {
-                        return;
-                    };
-                    match normalize_clip_to_wav(src, dst, sample_rate, channels) {
-                        Ok(dur_sec) => {
-                            if let Err(err) = apply_edge_micro_fades_pcm16_wav(
-                                dst,
-                                DEFAULT_EDGE_FADE_IN_MS,
-                                DEFAULT_EDGE_FADE_OUT_MS,
-                            ) {
-                                log::warn!(
-                                    "[Audiobooks][microfade:skipped] path={} error={err}",
-                                    dst.display()
-                                );
-                            }
-                            let ms = (dur_sec.max(0.0) * 1000.0).round() as u64;
-                            if let Ok(mut guard) = dur_ref.lock() {
-                                guard[*slot] = ms;
-                            }
-                            done_ref.fetch_add(1, Ordering::AcqRel);
-                        }
-                        Err(err) => {
-                            if let Ok(mut guard) = err_ref.lock()
-                                && guard.is_none()
-                            {
-                                *guard = Some(err);
-                            }
+                scope.spawn(move || {
+                    loop {
+                        if cancel_flag.is_cancelled() {
                             return;
+                        }
+                        if err_ref.lock().is_ok_and(|g| g.is_some()) {
+                            return;
+                        }
+                        let idx = next_ref.fetch_add(1, Ordering::AcqRel);
+                        let Some((slot, src, dst)) = jobs_ref.get(idx) else {
+                            return;
+                        };
+                        match normalize_clip_to_wav(src, dst, sample_rate, channels) {
+                            Ok(dur_sec) => {
+                                if let Err(err) = apply_edge_micro_fades_pcm16_wav(
+                                    dst,
+                                    DEFAULT_EDGE_FADE_IN_MS,
+                                    DEFAULT_EDGE_FADE_OUT_MS,
+                                ) {
+                                    log::warn!(
+                                        "[Audiobooks][microfade:skipped] path={} error={err}",
+                                        dst.display()
+                                    );
+                                }
+                                let ms = (dur_sec.max(0.0) * 1000.0).round() as u64;
+                                if let Ok(mut guard) = dur_ref.lock() {
+                                    guard[*slot] = ms;
+                                }
+                                done_ref.fetch_add(1, Ordering::AcqRel);
+                            }
+                            Err(err) => {
+                                if let Ok(mut guard) = err_ref.lock()
+                                    && guard.is_none()
+                                {
+                                    *guard = Some(err);
+                                }
+                                return;
+                            }
                         }
                     }
                 })
@@ -394,11 +405,23 @@ where
     });
 
     if cancel_flag.is_cancelled() {
-        on_progress("cancelled", completed_count.load(Ordering::Acquire), total_segments, 0.0, "Export cancelled");
+        on_progress(
+            "cancelled",
+            completed_count.load(Ordering::Acquire),
+            total_segments,
+            0.0,
+            "Export cancelled",
+        );
         return Err("Export cancelled".to_string());
     }
     if let Some(err) = first_error.into_inner().ok().flatten() {
-        on_progress("failed", completed_count.load(Ordering::Acquire), total_segments, 0.0, &err);
+        on_progress(
+            "failed",
+            completed_count.load(Ordering::Acquire),
+            total_segments,
+            0.0,
+            &err,
+        );
         return Err(err);
     }
 
@@ -471,9 +494,13 @@ where
                 clip.pause_ms
             };
 
-            if let Some(sil_path) =
-                ensure_silence_wav(&mut silence_cache, work_dir.path(), pause_ms, sample_rate, channels)?
-            {
+            if let Some(sil_path) = ensure_silence_wav(
+                &mut silence_cache,
+                work_dir.path(),
+                pause_ms,
+                sample_rate,
+                channels,
+            )? {
                 let sil_line = format!("file '{}'", escape_concat_path(&sil_path));
                 concat_lines.push(sil_line.clone());
                 cursor_ms += pause_ms as u64;
@@ -852,7 +879,11 @@ mod tests {
         });
         assert!(m4b_args.contains(&"ipod".to_string()));
         assert!(m4b_args.contains(&"attached_pic".to_string()));
-        assert!(m4b_args.iter().any(|a| a.starts_with("highpass=f=80,deesser") && a.contains("loudnorm=I=-16.0")));
+        assert!(
+            m4b_args
+                .iter()
+                .any(|a| a.starts_with("highpass=f=80,deesser") && a.contains("loudnorm=I=-16.0"))
+        );
 
         let sfx = [ResolvedSfxCue {
             path: PathBuf::from("boom.wav"),
@@ -907,7 +938,12 @@ mod tests {
 
         let ass = build_video_book_ass(
             "My Book",
-            &[(0, 2500, "Chapter 1".to_string(), "Hello {world}!".to_string())],
+            &[(
+                0,
+                2500,
+                "Chapter 1".to_string(),
+                "Hello {world}!".to_string(),
+            )],
         );
         assert!(ass.contains("Dialogue: 0,0:00:00.00,0:00:02.50,Chapter,,0,0,0,,Chapter 1"));
         assert!(ass.contains("Hello (world)!"));
@@ -1033,8 +1069,16 @@ mod tests {
             .map(|r| r.unwrap())
             .collect();
         assert_eq!(samples.len(), 3200);
-        assert!(samples[0].abs() < 200, "start edge should fade in near 0, got {}", samples[0]);
-        assert!(samples[3199].abs() < 200, "end edge should fade out near 0, got {}", samples[3199]);
+        assert!(
+            samples[0].abs() < 200,
+            "start edge should fade in near 0, got {}",
+            samples[0]
+        );
+        assert!(
+            samples[3199].abs() < 200,
+            "end edge should fade out near 0, got {}",
+            samples[3199]
+        );
         assert_eq!(samples[1600], 20_000, "center sample must remain untouched");
     }
 }

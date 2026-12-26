@@ -1,8 +1,8 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
-use ocr_translator_sdk::cactus::{call_cactus_cstring, CactusEngineSlot, CactusLoadSpec};
+use ocr_translator_sdk::cactus::{CactusEngineSlot, CactusLoadSpec, call_cactus_cstring};
 use ocr_translator_sdk::*;
 use serde::Deserialize;
-use std::ffi::{c_char, c_int, CString};
+use std::ffi::{CString, c_char, c_int};
 use std::path::PathBuf;
 
 type CactusDescribeFn = unsafe extern "C" fn(
@@ -22,9 +22,22 @@ static ENGINE_SLOT: CactusEngineSlot<CactusDescribeFn> = CactusEngineSlot::new()
 struct MirageConfig {
     #[serde(default)]
     language: String,
-    #[serde(default, alias = "dll_path", alias = "mirage_dll", alias = "cactus_dll")]
+    #[serde(
+        default,
+        alias = "dll_path",
+        alias = "mirage_dll",
+        alias = "cactus_dll"
+    )]
     mirage_dll_path: String,
-    #[serde(default, alias = "model_path", alias = "mirage_model", alias = "weights_path", alias = "models_dir", alias = "model_dir", alias = "models_path")]
+    #[serde(
+        default,
+        alias = "model_path",
+        alias = "mirage_model",
+        alias = "weights_path",
+        alias = "models_dir",
+        alias = "model_dir",
+        alias = "models_path"
+    )]
     mirage_model_path: String,
     #[serde(default, alias = "mirage_device", alias = "execution_device")]
     #[allow(dead_code)]
@@ -51,7 +64,15 @@ impl MirageOcrPlugin {
     fn find_cactus_dll(&self) -> Option<PathBuf> {
         cactus::find_cactus_dll(
             &self.config.mirage_dll_path,
-            &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "bin", "../../models/mirage"],
+            &[
+                "models/mirage",
+                "src-tauri/models/mirage",
+                "models",
+                "plugins/mirage",
+                "plugins",
+                "bin",
+                "../../models/mirage",
+            ],
         )
     }
 
@@ -60,7 +81,14 @@ impl MirageOcrPlugin {
             "CACTUS_MIRAGE_WEIGHTS",
             &self.config.mirage_model_path,
             &["mirage.cact"],
-            &["models/mirage", "src-tauri/models/mirage", "models", "plugins/mirage", "plugins", "../../models/mirage"],
+            &[
+                "models/mirage",
+                "src-tauri/models/mirage",
+                "models",
+                "plugins/mirage",
+                "plugins",
+                "../../models/mirage",
+            ],
         )
     }
 }
@@ -105,7 +133,12 @@ impl OcrEngine for MirageOcrPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         if rgba_ptr.is_empty() || width == 0 || height == 0 {
             return ROk(RString::from(""));
         }
@@ -145,7 +178,10 @@ impl OcrEngine for MirageOcrPlugin {
                     width as c_int,
                     height as c_int,
                     options_json.as_ptr(),
-                    lang_c.as_ref().map(|c| c.as_ptr()).unwrap_or(std::ptr::null()),
+                    lang_c
+                        .as_ref()
+                        .map(|c| c.as_ptr())
+                        .unwrap_or(std::ptr::null()),
                     std::ptr::null(),
                     out_ptr,
                     out_len,
@@ -169,7 +205,12 @@ impl OcrEngine for MirageOcrPlugin {
         let mut words_collected = Vec::new();
 
         for item in mirage_resp.text {
-            let text_val = item.string.or(item.text).unwrap_or_default().trim().to_string();
+            let text_val = item
+                .string
+                .or(item.text)
+                .unwrap_or_default()
+                .trim()
+                .to_string();
             if text_val.is_empty() {
                 continue;
             }
@@ -194,7 +235,10 @@ impl OcrEngine for MirageOcrPlugin {
             for obj in mirage_resp.objects {
                 if let Some(name) = obj.name {
                     let lower = name.to_lowercase();
-                    if lower.contains("text") || lower.contains("label") || lower.contains("caption") {
+                    if lower.contains("text")
+                        || lower.contains("label")
+                        || lower.contains("caption")
+                    {
                         let (x, y, w, h) = obj
                             .bbox
                             .as_deref()
@@ -255,14 +299,19 @@ impl OcrEngine for MirageOcrPlugin {
             }
         }
 
-        let full_text = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+        let full_text = lines
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         let structured = OcrStructuredResult {
             text: full_text,
             lines,
         };
 
-        let result_json = serde_json::to_string(&structured).unwrap_or_else(|_| structured.text.clone());
+        let result_json =
+            serde_json::to_string(&structured).unwrap_or_else(|_| structured.text.clone());
         ROk(RString::from(result_json))
     }
 }

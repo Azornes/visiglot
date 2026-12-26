@@ -283,7 +283,10 @@ mod tests {
         // Verify configSchema loaded from manifest.json
         let gem = mgr.list().into_iter().find(|e| e.id == "gemini").unwrap();
         assert!(
-            gem.config_schema.as_ref().map(|s| !s.is_empty()).unwrap_or(false),
+            gem.config_schema
+                .as_ref()
+                .map(|s| !s.is_empty())
+                .unwrap_or(false),
             "gemini manifest should expose configSchema"
         );
 
@@ -309,7 +312,11 @@ mod tests {
             .expect("hy_mt3 manifest should be loaded");
         assert_eq!(hymt3.execution_type.as_deref(), Some("llm"));
         assert!(
-            hymt3.config_schema.as_ref().map(|s| s.len() >= 5).unwrap_or(false),
+            hymt3
+                .config_schema
+                .as_ref()
+                .map(|s| s.len() >= 5)
+                .unwrap_or(false),
             "hy_mt3 manifest should expose configSchema fields"
         );
 
@@ -406,7 +413,11 @@ mod tests {
 
         let captured = server_handle.await.unwrap();
         let messages = captured["messages"].as_array().unwrap();
-        assert_eq!(messages.len(), 1, "Hy-MT3 should use a single user message without a system prompt");
+        assert_eq!(
+            messages.len(),
+            1,
+            "Hy-MT3 should use a single user message without a system prompt"
+        );
         assert_eq!(messages[0]["role"], "user");
         let prompt_content = messages[0]["content"].as_str().unwrap();
         assert!(prompt_content.contains("Polish"));
@@ -467,7 +478,13 @@ mod tests {
                 extract_text_or_fields(
                     ctx,
                     res,
-                    &["translatedText", "translated_text", "translation", "result", "text"],
+                    &[
+                        "translatedText",
+                        "translated_text",
+                        "translation",
+                        "result",
+                        "text",
+                    ],
                     None,
                     "missing translation",
                 )
@@ -604,7 +621,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_translator_manager_validates_missing_and_disabled_plugin() {
-        let temp_dir = std::env::temp_dir().join(format!("test_tr_ext_val_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("test_tr_ext_val_{}", uuid::Uuid::new_v4()));
         let plugin_dir = temp_dir.join("disabled_tr");
         std::fs::create_dir_all(&plugin_dir).unwrap();
         std::fs::write(

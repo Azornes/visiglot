@@ -28,8 +28,8 @@ pub fn extract_exe_basename(path: &str) -> String {
 pub fn get_foreground_window_info() -> Option<ForegroundWindowInfo> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
@@ -94,7 +94,9 @@ mod tests {
     #[test]
     fn extracts_exe_basename_across_separators() {
         assert_eq!(
-            extract_exe_basename(r"C:\Program Files\Steam\steamapps\common\ELDEN RING\Game\eldenring.exe"),
+            extract_exe_basename(
+                r"C:\Program Files\Steam\steamapps\common\ELDEN RING\Game\eldenring.exe"
+            ),
             "eldenring.exe"
         );
         assert_eq!(extract_exe_basename("/usr/bin/mpv"), "mpv");

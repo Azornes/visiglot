@@ -1,5 +1,5 @@
-use crate::dynamic_extensions::LoadedDynamicExtension;
 use super::engine::DynamicOcrScriptEngine;
+use crate::dynamic_extensions::LoadedDynamicExtension;
 use base64::Engine;
 
 crate::define_dynamic_extension_manager!(
@@ -94,7 +94,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_ocr_manager_validates_missing_and_disabled_plugin() {
-        let temp_dir = std::env::temp_dir().join(format!("test_ocr_ext_val_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("test_ocr_ext_val_{}", uuid::Uuid::new_v4()));
         let plugin_dir = temp_dir.join("disabled_ocr");
         std::fs::create_dir_all(&plugin_dir).unwrap();
         std::fs::write(

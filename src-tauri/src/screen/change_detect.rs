@@ -54,8 +54,7 @@ pub fn has_significant_visual_change(
     min_hamming_bits: u32,
     min_luma_delta: f32,
 ) -> bool {
-    dhash_hamming_distance(prev_hash, curr_hash) >= min_hamming_bits
-        || luma_delta >= min_luma_delta
+    dhash_hamming_distance(prev_hash, curr_hash) >= min_hamming_bits || luma_delta >= min_luma_delta
 }
 
 /// Configuration for the Rust-side pixel-level ROI stability watcher.

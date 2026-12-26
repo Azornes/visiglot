@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
 use super::{
     ModelInventoryRequest, ModelQuantOption, PythonBackendRuntimeStatus, PythonLoadedModelInfo,
-    PythonModelBackendInfo, PythonModelCacheEntry, PythonModelCacheSummary,
-    PythonModelCatalogItem, PythonModelInventoryItem, PythonModelOperationResult,
+    PythonModelBackendInfo, PythonModelCacheEntry, PythonModelCacheSummary, PythonModelCatalogItem,
+    PythonModelInventoryItem, PythonModelOperationResult,
 };
+use crate::audiocpp::process::inspect_drama3_gguf_models_in_dirs;
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../catalog.json");
 
@@ -204,7 +204,11 @@ pub fn resolve_hf_hub_cache_root(configured: Option<&Path>) -> Option<PathBuf> {
         return Some(normalize_hf_hub_candidate(cfg));
     }
 
-    for env_key in ["VISIGLOT_HF_CACHE_DIR", "HUGGINGFACE_HUB_CACHE", "HF_HUB_CACHE"] {
+    for env_key in [
+        "VISIGLOT_HF_CACHE_DIR",
+        "HUGGINGFACE_HUB_CACHE",
+        "HF_HUB_CACHE",
+    ] {
         if let Ok(val) = std::env::var(env_key) {
             let trimmed = val.trim();
             if !trimmed.is_empty() {
@@ -432,7 +436,10 @@ pub fn resolve_gguf_download_spec_with_quant(
 
 /// Returns ordered `(quant_label, local_filename)` candidates for a model entry
 /// so runtime loaders and inventory detection recognize every installed quantization.
-pub fn list_gguf_candidate_filenames(backend: &str, reference: &str) -> Vec<(Option<String>, String)> {
+pub fn list_gguf_candidate_filenames(
+    backend: &str,
+    reference: &str,
+) -> Vec<(Option<String>, String)> {
     let catalog = load_catalog();
     let Some(entry) = find_catalog_entry(&catalog, backend, reference) else {
         return Vec::new();
@@ -440,8 +447,16 @@ pub fn list_gguf_candidate_filenames(backend: &str, reference: &str) -> Vec<(Opt
     let mut out: Vec<(Option<String>, String)> = Vec::new();
     let mut seen = HashSet::new();
 
-    if let Some(default_file) = entry.gguf_file.as_deref().map(str::trim).filter(|s| !s.is_empty())
-        && let Some(fname) = default_file.rsplit('/').next().map(str::trim).filter(|s| !s.is_empty())
+    if let Some(default_file) = entry
+        .gguf_file
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        && let Some(fname) = default_file
+            .rsplit('/')
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
         && seen.insert(fname.to_ascii_lowercase())
     {
         let label = entry
@@ -530,23 +545,25 @@ fn find_gguf_spec_on_disk(
             if exact.is_file() {
                 return Some(PathBuf::from(clean_path_string(&exact)));
             }
-            if allow_any_gguf_in_target_dir && folder.is_dir()
-                && let Ok(entries) = fs::read_dir(&folder) {
-                    let mut matches: Vec<PathBuf> = entries
-                        .flatten()
-                        .map(|e| e.path())
-                        .filter(|p| {
-                            p.is_file()
-                                && p.extension()
-                                    .and_then(|e| e.to_str())
-                                    .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
-                        })
-                        .collect();
-                    matches.sort();
-                    if let Some(first) = matches.into_iter().next() {
-                        return Some(PathBuf::from(clean_path_string(&first)));
-                    }
+            if allow_any_gguf_in_target_dir
+                && folder.is_dir()
+                && let Ok(entries) = fs::read_dir(&folder)
+            {
+                let mut matches: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.is_file()
+                            && p.extension()
+                                .and_then(|e| e.to_str())
+                                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                    })
+                    .collect();
+                matches.sort();
+                if let Some(first) = matches.into_iter().next() {
+                    return Some(PathBuf::from(clean_path_string(&first)));
                 }
+            }
         }
     }
     None
@@ -587,19 +604,20 @@ fn inspect_hf_repo_dir(repo_dir: &Path, folder_name: &str) -> Option<ScannedHfCa
     let mut downloaded = false;
     let mut snapshot_names = Vec::new();
     if snapshots.is_dir()
-        && let Ok(entries) = fs::read_dir(&snapshots) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    if let Some(name) = entry.file_name().to_str() {
-                        snapshot_names.push(name.to_string());
-                    }
-                    if snapshot_has_files(&path) {
-                        downloaded = true;
-                    }
+        && let Ok(entries) = fs::read_dir(&snapshots)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if let Some(name) = entry.file_name().to_str() {
+                    snapshot_names.push(name.to_string());
+                }
+                if snapshot_has_files(&path) {
+                    downloaded = true;
                 }
             }
         }
+    }
     let refs_main = repo_dir.join("refs").join("main");
     let mut revision = fs::read_to_string(&refs_main)
         .ok()
@@ -683,9 +701,10 @@ pub fn scan_hf_cache_entries(
 fn load_catalog() -> CatalogFile {
     if let Ok(path) = super::find_catalog_path()
         && let Ok(content) = fs::read_to_string(&path)
-            && let Ok(parsed) = serde_json::from_str::<CatalogFile>(&content) {
-                return parsed;
-            }
+        && let Ok(parsed) = serde_json::from_str::<CatalogFile>(&content)
+    {
+        return parsed;
+    }
     serde_json::from_str::<CatalogFile>(EMBEDDED_CATALOG_JSON).unwrap_or(CatalogFile {
         models: HashMap::new(),
         backends: HashMap::new(),
@@ -717,15 +736,17 @@ fn is_valid_hf_repo_id(reference: &str) -> bool {
 
 fn resolve_alias(catalog: &CatalogFile, backend: &str, reference: &str) -> String {
     if matches!(backend, "whisper" | "crisperwhisper")
-        && let Some(entries) = catalog.models.get(backend) {
-            for entry in entries {
-                if entry.value.eq_ignore_ascii_case(reference)
-                    && let Some(model_id) = &entry.model_id
-                        && model_id != &entry.value {
-                            return model_id.clone();
-                        }
+        && let Some(entries) = catalog.models.get(backend)
+    {
+        for entry in entries {
+            if entry.value.eq_ignore_ascii_case(reference)
+                && let Some(model_id) = &entry.model_id
+                && model_id != &entry.value
+            {
+                return model_id.clone();
             }
         }
+    }
     reference.to_string()
 }
 
@@ -865,7 +886,11 @@ pub fn list_transcribe_cpp_catalog_entries() -> Vec<(String, String, String)> {
         }
         for entry in entries {
             if let Some(repo_file) = entry.gguf_file.as_deref()
-                && let Some(fname) = repo_file.rsplit('/').next().map(str::trim).filter(|s| !s.is_empty())
+                && let Some(fname) = repo_file
+                    .rsplit('/')
+                    .next()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
                 && seen_filenames.insert(fname.to_ascii_lowercase())
             {
                 out.push((backend.clone(), entry.value.clone(), fname.to_string()));
@@ -937,8 +962,12 @@ pub fn native_model_inventory(
                     find_catalog_requirements(&catalog, &backend, &reference, &reference);
                 let downloaded = !drama_ggufs.is_empty();
                 let location = drama_ggufs.first().map(|entry| entry.path.clone());
-                let size_bytes = downloaded
-                    .then(|| drama_ggufs.iter().map(|entry| entry.size_bytes).sum::<u64>());
+                let size_bytes = downloaded.then(|| {
+                    drama_ggufs
+                        .iter()
+                        .map(|entry| entry.size_bytes)
+                        .sum::<u64>()
+                });
                 let status = if downloaded {
                     "downloaded"
                 } else if audiocpp_installed {
@@ -980,8 +1009,8 @@ pub fn native_model_inventory(
             let available_quants = find_catalog_entry(&catalog, &backend, &reference)
                 .map(collect_entry_quants)
                 .unwrap_or_default();
-            let repo_id = is_valid_hf_repo_id(&resolved_reference)
-                .then(|| resolved_reference.clone());
+            let repo_id =
+                is_valid_hf_repo_id(&resolved_reference).then(|| resolved_reference.clone());
             let (estimated_size_bytes, estimated_vram_gb, cuda_recommended) =
                 find_catalog_requirements(&catalog, &backend, &reference, &resolved_reference);
 
@@ -1000,7 +1029,9 @@ pub fn native_model_inventory(
                 None => (None, None),
             };
             let local_match = gguf_path
-                .or_else(|| find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs))
+                .or_else(|| {
+                    find_local_model_in_search_dirs(&reference, &resolved_reference, search_dirs)
+                })
                 .or_else(|| find_transcribe_gguf_for_ref(&backend, &reference, search_dirs));
             let hf_match = repo_id
                 .as_deref()
@@ -1026,10 +1057,11 @@ pub fn native_model_inventory(
                         is_gguf,
                     )
                 } else if let Some(hf) = hf_match {
-                    let rev = hf
-                        .revision
-                        .as_deref()
-                        .unwrap_or(if hf.downloaded { "cached" } else { "not-downloaded" });
+                    let rev = hf.revision.as_deref().unwrap_or(if hf.downloaded {
+                        "cached"
+                    } else {
+                        "not-downloaded"
+                    });
                     (
                         hf.downloaded,
                         Some(clean_path_string(&hf.location)),
@@ -1097,7 +1129,9 @@ pub fn native_model_inventory(
                 message: if can_dl && gguf_spec.is_some() {
                     Some("Ready to download official GGUF via native Rust.".to_string())
                 } else if can_dl {
-                    Some("Ready to download directly from Hugging Face via native Rust.".to_string())
+                    Some(
+                        "Ready to download directly from Hugging Face via native Rust.".to_string(),
+                    )
                 } else {
                     None
                 },
@@ -1238,7 +1272,8 @@ pub fn native_model_cache_summary(
     for req in requests {
         let resolved = resolve_alias(&catalog, req.backend.trim(), req.model_path.trim());
         if is_valid_hf_repo_id(&resolved) {
-            protected_folders.insert(format!("models--{}", resolved.replace('/', "--")).to_lowercase());
+            protected_folders
+                .insert(format!("models--{}", resolved.replace('/', "--")).to_lowercase());
         }
     }
 
@@ -1312,21 +1347,23 @@ pub fn native_delete_hf_cache_model_with_quant(
             .map(|(_, p)| p)
         };
         if let Some(gguf_path) = found_path
-            && gguf_path.is_file() && !gguf_path.is_symlink() {
-                fs::remove_file(&gguf_path)
-                    .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
-                return Ok(PythonModelOperationResult {
-                    backend: backend.to_string(),
-                    configured_reference: model_path.to_string(),
-                    resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
-                    downloaded: false,
-                    already_present: false,
-                    deleted: true,
-                    location: None,
-                    size_bytes: None,
-                    message: "Local GGUF model removed".to_string(),
-                });
-            }
+            && gguf_path.is_file()
+            && !gguf_path.is_symlink()
+        {
+            fs::remove_file(&gguf_path)
+                .map_err(|e| format!("Failed to remove local GGUF model file: {e}"))?;
+            return Ok(PythonModelOperationResult {
+                backend: backend.to_string(),
+                configured_reference: model_path.to_string(),
+                resolved_reference: Some(format!("{}/{}", spec.repo_id, spec.repo_file_path)),
+                downloaded: false,
+                already_present: false,
+                deleted: true,
+                location: None,
+                size_bytes: None,
+                message: "Local GGUF model removed".to_string(),
+            });
+        }
     }
 
     let catalog = load_catalog();
@@ -1521,15 +1558,18 @@ mod tests {
         assert_eq!(whisper_med.repo_file_path, "whisper-medium-Q8_0.gguf");
         assert_eq!(whisper_med.target_dir_name, "transcribe");
 
-        let parakeet = resolve_gguf_download_spec("parakeet", "parakeet-ultra").expect("parakeet ultra");
+        let parakeet =
+            resolve_gguf_download_spec("parakeet", "parakeet-ultra").expect("parakeet ultra");
         assert_eq!(parakeet.repo_id, "handy-computer/parakeet-ultra-gguf");
         assert_eq!(parakeet.repo_file_path, "parakeet-ultra-Q8_0.gguf");
         assert_eq!(parakeet.target_dir_name, "transcribe");
 
-        let cohere =
-            resolve_gguf_download_spec("cohere-transcribe", "cohere-transcribe-03-2026")
-                .expect("cohere spec");
-        assert_eq!(cohere.repo_id, "handy-computer/cohere-transcribe-03-2026-gguf");
+        let cohere = resolve_gguf_download_spec("cohere-transcribe", "cohere-transcribe-03-2026")
+            .expect("cohere spec");
+        assert_eq!(
+            cohere.repo_id,
+            "handy-computer/cohere-transcribe-03-2026-gguf"
+        );
         assert_eq!(cohere.target_dir_name, "transcribe");
 
         let temp = tempfile::tempdir().expect("temp dir");
@@ -1623,10 +1663,15 @@ mod tests {
         assert_eq!(q4.local_filename, "cohere-transcribe-2.0-Q4_K_M.gguf");
         assert!(q4.sha256.is_some());
 
-        let candidates = list_gguf_candidate_filenames("cohere-transcribe", "cohere-transcribe-2.0");
+        let candidates =
+            list_gguf_candidate_filenames("cohere-transcribe", "cohere-transcribe-2.0");
         assert!(candidates.len() >= 4);
         assert_eq!(candidates[0].1, "cohere-transcribe-2.0-Q8_0.gguf");
-        assert!(candidates.iter().any(|(q, f)| q.as_deref() == Some("Q4_K_M") && f == &q4.local_filename));
+        assert!(
+            candidates
+                .iter()
+                .any(|(q, f)| q.as_deref() == Some("Q4_K_M") && f == &q4.local_filename)
+        );
 
         let temp = tempfile::tempdir().expect("temp dir");
         let transcribe_dir = temp.path().join("transcribe");
@@ -1713,15 +1758,25 @@ mod tests {
                 "non-hex sha256 for {model_id}"
             );
             for companion in &spec.companion_files {
-                let csha = companion.sha256.as_deref().expect("companion sha256 must be present");
-                assert_eq!(csha.len(), 64, "invalid companion sha256 length for {model_id}/{}", companion.local_filename);
+                let csha = companion
+                    .sha256
+                    .as_deref()
+                    .expect("companion sha256 must be present");
+                assert_eq!(
+                    csha.len(),
+                    64,
+                    "invalid companion sha256 length for {model_id}/{}",
+                    companion.local_filename
+                );
                 assert!(
                     csha.chars().all(|c| c.is_ascii_hexdigit()),
-                    "non-hex companion sha256 for {model_id}/{}", companion.local_filename
+                    "non-hex companion sha256 for {model_id}/{}",
+                    companion.local_filename
                 );
             }
         }
-        let zonos = resolve_gguf_download_spec("audiocpp", "zonos3-mini").expect("zonos3-mini spec");
+        let zonos =
+            resolve_gguf_download_spec("audiocpp", "zonos3-mini").expect("zonos3-mini spec");
         assert_eq!(zonos.companion_files.len(), 2);
     }
 }

@@ -89,12 +89,11 @@ where
 {
     tokio::task::spawn_blocking(move || {
         let rt = Runtime::new().map_err(|e| format!("Błąd tworzenia QuickJS runtime: {e}"))?;
-        let ctx = Context::full(&rt).map_err(|e| format!("Błąd tworzenia kontekstu QuickJS: {e}"))?;
+        let ctx =
+            Context::full(&rt).map_err(|e| format!("Błąd tworzenia kontekstu QuickJS: {e}"))?;
 
-        let lang_info_borrowed: Vec<(&str, &str)> = lang_info
-            .iter()
-            .map(|(k, v)| (*k, v.as_str()))
-            .collect();
+        let lang_info_borrowed: Vec<(&str, &str)> =
+            lang_info.iter().map(|(k, v)| (*k, v.as_str())).collect();
 
         let result = ctx.with(|ctx| {
             setup_common_js_globals(

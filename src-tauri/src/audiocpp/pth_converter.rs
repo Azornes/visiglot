@@ -188,7 +188,9 @@ impl<'a> PickleVm<'a> {
             self.pos += 1;
         }
         if self.pos >= self.data.len() {
-            return Err(format!("Unterminated pickle line starting at offset {start}"));
+            return Err(format!(
+                "Unterminated pickle line starting at offset {start}"
+            ));
         }
         let line = std::str::from_utf8(&self.data[start..self.pos])
             .map_err(|e| format!("Invalid UTF-8 in pickle line: {e}"))?
@@ -213,7 +215,10 @@ impl<'a> PickleVm<'a> {
             }
             items.push(top);
         }
-        Err(format!("Missing MARK on pickle stack near offset {}", self.pos))
+        Err(format!(
+            "Missing MARK on pickle stack near offset {}",
+            self.pos
+        ))
     }
 
     fn run(mut self) -> Result<PickleValue, String> {
@@ -294,8 +299,9 @@ impl<'a> PickleVm<'a> {
                         .map_err(|_| "64-bit string/bytes length overflow".to_string())?;
                     let bytes = self.read_exact(len)?;
                     if op == 0x8d {
-                        self.stack
-                            .push(PickleValue::String(String::from_utf8_lossy(bytes).into_owned()));
+                        self.stack.push(PickleValue::String(
+                            String::from_utf8_lossy(bytes).into_owned(),
+                        ));
                     } else {
                         self.stack.push(PickleValue::Bytes(bytes.to_vec()));
                     }
@@ -471,9 +477,10 @@ impl<'a> PickleVm<'a> {
                     // BUILD (mutate state of top object)
                     let state = self.pop()?;
                     if let Some(PickleValue::Dict(dict)) = self.stack.last_mut()
-                        && let PickleValue::Dict(extra) = state {
-                            dict.extend(extra);
-                        }
+                        && let PickleValue::Dict(extra) = state
+                    {
+                        dict.extend(extra);
+                    }
                 }
                 0x99 => {
                     // FROZENSET
@@ -536,16 +543,18 @@ fn eval_reduce(callable: &PickleValue, args: &PickleValue) -> Result<PickleValue
 
     if module == "collections" && name == "OrderedDict" {
         if let PickleValue::Tuple(arg_items) = args
-            && let Some(PickleValue::List(pairs)) = arg_items.first() {
-                let mut dict = Vec::with_capacity(pairs.len());
-                for item in pairs {
-                    if let PickleValue::Tuple(kv) = item
-                        && kv.len() == 2 {
-                            dict.push((kv[0].clone(), kv[1].clone()));
-                        }
+            && let Some(PickleValue::List(pairs)) = arg_items.first()
+        {
+            let mut dict = Vec::with_capacity(pairs.len());
+            for item in pairs {
+                if let PickleValue::Tuple(kv) = item
+                    && kv.len() == 2
+                {
+                    dict.push((kv[0].clone(), kv[1].clone()));
                 }
-                return Ok(PickleValue::Dict(dict));
             }
+            return Ok(PickleValue::Dict(dict));
+        }
         return Ok(PickleValue::Dict(Vec::new()));
     }
 
@@ -567,7 +576,7 @@ fn eval_reduce(callable: &PickleValue, args: &PickleValue) -> Result<PickleValue
             other => {
                 return Err(format!(
                     "Expected StorageRef as first arg to {name}, got {other:?}"
-                ))
+                ));
             }
         };
         let storage_offset_elems = arg_items[1]
@@ -683,7 +692,10 @@ fn copy_tensor_bytes(
         if rank == 0 {
             let end = offset_bytes + elem_size;
             if end > storage_bytes.len() {
-                return Err(format!("Storage '{}' too short for scalar", meta.storage.key));
+                return Err(format!(
+                    "Storage '{}' too short for scalar",
+                    meta.storage.key
+                ));
             }
             buf.copy_from_slice(&storage_bytes[offset_bytes..end]);
         } else {
@@ -733,7 +745,9 @@ struct SafetensorEntryHeader<'a> {
     data_offsets: [usize; 2],
 }
 
-fn find_pth_zip_prefix<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<(String, String), String> {
+fn find_pth_zip_prefix<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+) -> Result<(String, String), String> {
     for i in 0..archive.len() {
         let entry = archive
             .by_index(i)
@@ -752,9 +766,16 @@ fn find_pth_zip_prefix<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<(S
     Err("Could not locate data.pkl inside PyTorch zip archive".to_string())
 }
 
-pub fn convert_pth_to_safetensors(pth_path: &Path, safetensors_path: &Path) -> Result<PathBuf, String> {
-    let file = File::open(pth_path)
-        .map_err(|e| format!("Failed opening PyTorch checkpoint {}: {e}", pth_path.display()))?;
+pub fn convert_pth_to_safetensors(
+    pth_path: &Path,
+    safetensors_path: &Path,
+) -> Result<PathBuf, String> {
+    let file = File::open(pth_path).map_err(|e| {
+        format!(
+            "Failed opening PyTorch checkpoint {}: {e}",
+            pth_path.display()
+        )
+    })?;
     let mut archive = ZipArchive::new(file)
         .map_err(|e| format!("Invalid PyTorch zip checkpoint {}: {e}", pth_path.display()))?;
 
@@ -770,7 +791,8 @@ pub fn convert_pth_to_safetensors(pth_path: &Path, safetensors_path: &Path) -> R
             .map_err(|e| format!("Failed reading pickle bytes from {pkl_name}: {e}"))?;
     }
 
-    let big_endian_source = if let Ok(mut bo_entry) = archive.by_name(&format!("{prefix}byteorder")) {
+    let big_endian_source = if let Ok(mut bo_entry) = archive.by_name(&format!("{prefix}byteorder"))
+    {
         let mut bo = String::new();
         let _ = bo_entry.read_to_string(&mut bo);
         bo.trim() == "big"
@@ -843,7 +865,12 @@ pub fn convert_pth_to_safetensors(pth_path: &Path, safetensors_path: &Path) -> R
             .and_then(|_| out.write_all(&header_bytes))
             .and_then(|_| out.write_all(&data_buffer))
             .and_then(|_| out.flush())
-            .map_err(|e| format!("Failed writing safetensors file {}: {e}", tmp_path.display()))?;
+            .map_err(|e| {
+                format!(
+                    "Failed writing safetensors file {}: {e}",
+                    tmp_path.display()
+                )
+            })?;
     }
     if safetensors_path.exists() {
         let _ = fs::remove_file(safetensors_path);
@@ -905,8 +932,8 @@ pub fn ensure_dots_latent_stats_safetensors(model_dir: &Path) -> Result<PathBuf,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     fn build_synthetic_pickle_state_dict() -> Vec<u8> {
         let mut p = Vec::new();
@@ -1024,7 +1051,8 @@ mod tests {
         assert_eq!(header["encoder.bias"]["dtype"], "F32");
         assert_eq!(header["encoder.bias"]["shape"], serde_json::json!([2]));
         let enc_off = header["encoder.bias"]["data_offsets"].as_array().unwrap();
-        let enc_bytes = &payload[enc_off[0].as_u64().unwrap() as usize..enc_off[1].as_u64().unwrap() as usize];
+        let enc_bytes =
+            &payload[enc_off[0].as_u64().unwrap() as usize..enc_off[1].as_u64().unwrap() as usize];
         let mut floats = Vec::new();
         for c in enc_bytes.as_chunks::<4>().0 {
             floats.push(f32::from_le_bytes(*c));
@@ -1034,7 +1062,8 @@ mod tests {
         assert_eq!(header["decoder.matrix"]["dtype"], "I32");
         assert_eq!(header["decoder.matrix"]["shape"], serde_json::json!([2, 2]));
         let dec_off = header["decoder.matrix"]["data_offsets"].as_array().unwrap();
-        let dec_bytes = &payload[dec_off[0].as_u64().unwrap() as usize..dec_off[1].as_u64().unwrap() as usize];
+        let dec_bytes =
+            &payload[dec_off[0].as_u64().unwrap() as usize..dec_off[1].as_u64().unwrap() as usize];
         let mut ints = Vec::new();
         for c in dec_bytes.as_chunks::<4>().0 {
             ints.push(i32::from_le_bytes(*c));

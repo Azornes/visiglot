@@ -384,12 +384,8 @@ pub fn inspect_gguf_file(path: &Path) -> Result<GgufInspectResult, String> {
                 return Ok(GgufInspectResult {
                     architecture,
                     name: meta.get_str("general.name").map(str::to_string),
-                    supports_streaming: meta
-                        .get_bool("stt.capability.streaming")
-                        .unwrap_or(false),
-                    supports_translate: meta
-                        .get_bool("stt.capability.translate")
-                        .unwrap_or(false),
+                    supports_streaming: meta.get_bool("stt.capability.streaming").unwrap_or(false),
+                    supports_translate: meta.get_bool("stt.capability.translate").unwrap_or(false),
                     supports_vocabulary: meta
                         .get_bool("stt.capability.vocabulary")
                         .unwrap_or(false),
@@ -399,7 +395,9 @@ pub fn inspect_gguf_file(path: &Path) -> Result<GgufInspectResult, String> {
                     compatibility,
                 });
             }
-            Err(GgufError::Truncated { needed }) if n > 0 && read_total < FILE_PREFIX_READ_LIMIT => {
+            Err(GgufError::Truncated { needed })
+                if n > 0 && read_total < FILE_PREFIX_READ_LIMIT =>
+            {
                 let next_cap = (read_total * 2).max(needed).min(FILE_PREFIX_READ_LIMIT);
                 if next_cap <= buf.len() {
                     return Err("Nagłówek GGUF przekracza limit odczytu".to_string());
@@ -503,7 +501,10 @@ mod tests {
     #[test]
     fn arch_compatibility_classifies_known_and_unknown_arches() {
         assert_eq!(arch_compatibility(Some("cohere_v2")), "compatible");
-        assert_eq!(arch_compatibility(Some("granite_speech5_ctc")), "compatible");
+        assert_eq!(
+            arch_compatibility(Some("granite_speech5_ctc")),
+            "compatible"
+        );
         assert_eq!(arch_compatibility(Some("sensevoice")), "compatible");
         assert_eq!(arch_compatibility(Some("gigaam")), "compatible");
         assert_eq!(arch_compatibility(Some("llama")), "maybe_incompatible");

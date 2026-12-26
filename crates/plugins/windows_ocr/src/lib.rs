@@ -27,9 +27,9 @@ impl WindowsOcrPlugin {
 
     #[cfg(windows)]
     fn get_engine(&self) -> Result<windows::Media::Ocr::OcrEngine, String> {
-        use windows::core::HSTRING;
         use windows::Globalization::Language;
         use windows::Media::Ocr::OcrEngine;
+        use windows::core::HSTRING;
 
         unsafe {
             let _ = windows::Win32::System::WinRT::RoInitialize(
@@ -102,10 +102,7 @@ impl WindowsOcrPlugin {
 
         let mut lines_data = Vec::new();
         for line in winrt_lines {
-            let line_text = line
-                .Text()
-                .map(|h| h.to_string_lossy())
-                .unwrap_or_default();
+            let line_text = line.Text().map(|h| h.to_string_lossy()).unwrap_or_default();
 
             let words = line.Words().ok();
             let mut words_data = Vec::new();
@@ -116,10 +113,7 @@ impl WindowsOcrPlugin {
 
             if let Some(words) = words {
                 for word in words {
-                    let w_text = word
-                        .Text()
-                        .map(|h| h.to_string_lossy())
-                        .unwrap_or_default();
+                    let w_text = word.Text().map(|h| h.to_string_lossy()).unwrap_or_default();
                     if let Ok(rect) = word.BoundingRect() {
                         let wx = rect.X;
                         let wy = rect.Y;
@@ -194,7 +188,12 @@ impl OcrEngine for WindowsOcrPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         if rgba_ptr.is_empty() || width == 0 || height == 0 {
             return ROk(RString::from(""));
         }
@@ -237,7 +236,10 @@ mod tests {
         assert_eq!(resolve_windows_ocr_language("auto"), None);
         assert_eq!(resolve_windows_ocr_language("pl").as_deref(), Some("pl-PL"));
         assert_eq!(resolve_windows_ocr_language("zh").as_deref(), Some("zh-CN"));
-        assert_eq!(resolve_windows_ocr_language("en-GB").as_deref(), Some("en-GB"));
+        assert_eq!(
+            resolve_windows_ocr_language("en-GB").as_deref(),
+            Some("en-GB")
+        );
     }
 
     #[test]

@@ -283,8 +283,10 @@ pub async fn install_plugin_file(
             }
         }
 
-        Err("Plik JSON nie jest prawidłowym pakietem wtyczki (brak wymaganego identyfikatora 'id')"
-            .to_string())
+        Err(
+            "Plik JSON nie jest prawidłowym pakietem wtyczki (brak wymaganego identyfikatora 'id')"
+                .to_string(),
+        )
     } else {
         Err("Obsługiwane są wyłącznie pliki wtyczek .dll, .js lub .json".to_string())
     }
@@ -314,8 +316,8 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
     )
     .await?;
 
-    let url_parsed = reqwest::Url::parse(&final_url)
-        .map_err(|e| format!("Nieprawidłowy adres URL: {}", e))?;
+    let url_parsed =
+        reqwest::Url::parse(&final_url).map_err(|e| format!("Nieprawidłowy adres URL: {}", e))?;
 
     let default_name = "downloaded_plugin.js";
     let mut file_name = url_parsed

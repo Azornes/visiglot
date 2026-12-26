@@ -249,7 +249,17 @@ fn encode_chapter_mp3(
     let mp3_path = work_dir.join(format!("{slug}.mp3"));
 
     let output = background_command("ffmpeg")
-        .args(["-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i"])
+        .args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+        ])
         .arg(&concat_path)
         .args([
             "-ar",

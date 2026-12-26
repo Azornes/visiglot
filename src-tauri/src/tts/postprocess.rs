@@ -9,8 +9,8 @@ use serde::Deserialize;
 
 use crate::{
     audio::{
-        analysis::analyze_audio_quality, convert_audio_to_mp3, probe_duration,
-        trim_leading_trailing_silence, AudioQualityMetrics,
+        AudioQualityMetrics, analysis::analyze_audio_quality, convert_audio_to_mp3, probe_duration,
+        trim_leading_trailing_silence,
     },
     subtitles::models::SubtitleEntry,
     time_utils::parse_timestamp_seconds,
@@ -89,13 +89,12 @@ pub(crate) fn postprocess_generated_entry_with_options(
         .into());
     }
 
-    if trim_silence
-        && let Err(err) = trim_leading_trailing_silence(&source_path) {
-            log::warn!(
-                "[POSTPROCESS][subtitle {}][trim:skipped] error={err}",
-                entry.index + 1
-            );
-        }
+    if trim_silence && let Err(err) = trim_leading_trailing_silence(&source_path) {
+        log::warn!(
+            "[POSTPROCESS][subtitle {}][trim:skipped] error={err}",
+            entry.index + 1
+        );
+    }
 
     let final_path = if source_path.extension().and_then(|value| value.to_str()) == Some("wav") {
         let file_name = source_path
@@ -246,8 +245,14 @@ mod tests {
     fn classifies_timing_quality_from_catalog_rules() {
         let rules = shared_audio_timing_rules();
         assert_eq!(timing_quality_for_duration(2.0, 2.0, rules), Some("fits"));
-        assert_eq!(timing_quality_for_duration(2.4, 2.0, rules), Some("needs-speedup"));
-        assert_eq!(timing_quality_for_duration(4.0, 2.0, rules), Some("too-long"));
+        assert_eq!(
+            timing_quality_for_duration(2.4, 2.0, rules),
+            Some("needs-speedup")
+        );
+        assert_eq!(
+            timing_quality_for_duration(4.0, 2.0, rules),
+            Some("too-long")
+        );
     }
 
     #[test]

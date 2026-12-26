@@ -1,7 +1,7 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
-use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
+use ort::session::builder::GraphOptimizationLevel;
 use ort::value::TensorRef;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,12 @@ use std::path::{Path, PathBuf};
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
 struct OpusMtConfig {
-    #[serde(default, alias = "models_dir", alias = "models_path", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "models_dir",
+        alias = "models_path",
+        alias = "model_dir"
+    )]
     opus_models_dir: String,
     #[serde(default)]
     default_from: String,
@@ -125,7 +130,12 @@ impl OpusMtTranslatorPlugin {
         None
     }
 
-    fn translate_inner(&self, text_str: &str, from_norm: &str, to_norm: &str) -> Result<String, String> {
+    fn translate_inner(
+        &self,
+        text_str: &str,
+        from_norm: &str,
+        to_norm: &str,
+    ) -> Result<String, String> {
         let pair_dir_opt = self.find_model_pair_dir(from_norm, to_norm);
 
         if pair_dir_opt.is_none() {
@@ -175,20 +185,32 @@ impl OpusMtTranslatorPlugin {
 
         let enc_path = enc_path.unwrap();
         let dec_path = dec_path.unwrap();
-        let cache_key = format!("{}:{}:{}", pair_dir.display(), enc_path.display(), dec_path.display());
+        let cache_key = format!(
+            "{}:{}:{}",
+            pair_dir.display(),
+            enc_path.display(),
+            dec_path.display()
+        );
 
         let use_gpu = is_directml_device(&self.config.device);
-        let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
+        let device_str = if use_gpu {
+            "gpu".to_string()
+        } else {
+            "cpu".to_string()
+        };
 
         OPUS_ENGINE_SLOT.with_or_init(
             (cache_key, device_str),
             |_key| {
-                let tok_str = std::fs::read_to_string(&tok_path)
-                    .map_err(|e| format!("Błąd odczytu tokenizera {}: {}", tok_path.display(), e))?;
+                let tok_str = std::fs::read_to_string(&tok_path).map_err(|e| {
+                    format!("Błąd odczytu tokenizera {}: {}", tok_path.display(), e)
+                })?;
                 // Naprawa błędu serializacji Hugging Face Transformers.js (Precompiled normalizer z null precompiled_charsmap)
                 let cleaned_tok_str = sanitize_opus_mt_tokenizer_json(&tok_str);
-                let tokenizer = tokenizers::from_bytes(cleaned_tok_str.as_bytes())
-                    .map_err(|e| format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e))?;
+                let tokenizer =
+                    tokenizers::from_bytes(cleaned_tok_str.as_bytes()).map_err(|e| {
+                        format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e)
+                    })?;
 
                 let build_sess = |path: &Path| -> Result<Session, String> {
                     commit_ort_session_with_dml_fallback(
@@ -215,9 +237,13 @@ impl OpusMtTranslatorPlugin {
                     if let Some(eos) = json_cfg.get("eos_token_id").and_then(|v| v.as_i64()) {
                         eos_token_id = eos;
                     }
-                    if let Some(start) = json_cfg.get("decoder_start_token_id").and_then(|v| v.as_i64()) {
+                    if let Some(start) = json_cfg
+                        .get("decoder_start_token_id")
+                        .and_then(|v| v.as_i64())
+                    {
                         decoder_start_token_id = start;
-                    } else if let Some(pad) = json_cfg.get("pad_token_id").and_then(|v| v.as_i64()) {
+                    } else if let Some(pad) = json_cfg.get("pad_token_id").and_then(|v| v.as_i64())
+                    {
                         decoder_start_token_id = pad;
                     }
                 }
@@ -259,7 +285,9 @@ impl OpusMtTranslatorPlugin {
                     "attention_mask" => att_mask_tensor,
                 ];
 
-                let enc_outputs = cached.encoder.run(enc_inputs)
+                let enc_outputs = cached
+                    .encoder
+                    .run(enc_inputs)
                     .map_err(|e| format!("Błąd inferencji enkodera: {}", e))?;
 
                 let (enc_shape, enc_data) = enc_outputs[0]
@@ -281,10 +309,19 @@ impl OpusMtTranslatorPlugin {
                     let use_cache_tensor = TensorRef::from_array_view(([1], &[false][..]))
                         .map_err(|e| e.to_string())?;
 
-                    let has_cache_branch = cached.decoder.inputs().iter().any(|inp| inp.name() == "use_cache_branch");
-                    let has_enc_mask = cached.decoder.inputs().iter().any(|inp| inp.name() == "encoder_attention_mask");
-                    let dec_att_mask_tensor = TensorRef::from_array_view(([1, seq_len], &att_mask[..]))
-                        .map_err(|e| e.to_string())?;
+                    let has_cache_branch = cached
+                        .decoder
+                        .inputs()
+                        .iter()
+                        .any(|inp| inp.name() == "use_cache_branch");
+                    let has_enc_mask = cached
+                        .decoder
+                        .inputs()
+                        .iter()
+                        .any(|inp| inp.name() == "encoder_attention_mask");
+                    let dec_att_mask_tensor =
+                        TensorRef::from_array_view(([1, seq_len], &att_mask[..]))
+                            .map_err(|e| e.to_string())?;
 
                     let dec_outputs = match (has_cache_branch, has_enc_mask) {
                         (true, true) => cached.decoder.run(ort::inputs![
@@ -321,7 +358,9 @@ impl OpusMtTranslatorPlugin {
                     let mut best_val = f32::NEG_INFINITY;
                     let offset = (cur_len - 1) * vocab_size;
                     if offset + vocab_size <= logits_slice.len() {
-                        for (idx, &val) in logits_slice[offset..offset + vocab_size].iter().enumerate() {
+                        for (idx, &val) in
+                            logits_slice[offset..offset + vocab_size].iter().enumerate()
+                        {
                             if val > best_val {
                                 best_val = val;
                                 best_id = idx;
@@ -341,7 +380,9 @@ impl OpusMtTranslatorPlugin {
                     &generated_ids[..]
                 };
 
-                cached.tokenizer.decode(tokens_to_decode, &tokenizers::DecodeOptions::default())
+                cached
+                    .tokenizer
+                    .decode(tokens_to_decode, &tokenizers::DecodeOptions::default())
                     .map_err(|e| format!("Błąd dekodowania tokenów: {}", e))
             },
         )
@@ -353,7 +394,12 @@ impl TranslatorEngine for OpusMtTranslatorPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
+    fn translate(
+        &self,
+        text: RStr<'_>,
+        from: RStr<'_>,
+        to: RStr<'_>,
+    ) -> RResult<RString, RBoxError> {
         let text_str = text.as_str().trim();
         if text_str.is_empty() {
             return ROk(RString::from(""));
@@ -431,9 +477,16 @@ mod tests {
     fn test_translate_real_model_if_present() {
         let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let models_dir = manifest_dir.join("../../..").join("models").join("opus_mt");
-        eprintln!("Models dir: {:?}, exists: {}", models_dir, models_dir.exists());
+        eprintln!(
+            "Models dir: {:?}, exists: {}",
+            models_dir,
+            models_dir.exists()
+        );
         if !models_dir.join("opus-mt-pl-en").exists() {
-            eprintln!("Pair dir does not exist: {:?}", models_dir.join("opus-mt-pl-en"));
+            eprintln!(
+                "Pair dir does not exist: {:?}",
+                models_dir.join("opus-mt-pl-en")
+            );
             return;
         }
 
@@ -446,11 +499,22 @@ mod tests {
         .to_string();
         plugin.init(RStr::from(cfg.as_str())).unwrap();
 
-        let res = plugin.translate(RStr::from("Witaj świecie"), RStr::from("pl"), RStr::from("en"));
+        let res = plugin.translate(
+            RStr::from("Witaj świecie"),
+            RStr::from("pl"),
+            RStr::from("en"),
+        );
         assert!(res.is_ok(), "Translation failed: {:?}", res.err());
         let translated = res.unwrap().to_string();
         eprintln!("Opus-MT translated: {:?}", translated);
-        assert!(!translated.trim().is_empty(), "Translation should not be empty");
-        assert!(!translated.contains("Brak lokalnego modelu"), "Model should be loaded: {}", translated);
+        assert!(
+            !translated.trim().is_empty(),
+            "Translation should not be empty"
+        );
+        assert!(
+            !translated.contains("Brak lokalnego modelu"),
+            "Model should be loaded: {}",
+            translated
+        );
     }
 }

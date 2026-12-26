@@ -31,8 +31,8 @@ impl CsvParser {
         entries: &[SubtitleEntry],
         use_translated: bool,
     ) -> Result<(), String> {
-        let file = File::create(path.as_ref())
-            .map_err(|e| format!("Cannot create CSV file: {e}"))?;
+        let file =
+            File::create(path.as_ref()).map_err(|e| format!("Cannot create CSV file: {e}"))?;
         let mut writer = BufWriter::new(file);
 
         write_csv_row(

@@ -238,10 +238,20 @@ pub fn parse_piper_voice_id(model_id: &str) -> (String, String, String, String) 
         let name = parts[1];
         let quality = parts[2];
         let lang = locale.split('_').next().unwrap_or("pl");
-        (lang.to_string(), locale.to_string(), name.to_string(), quality.to_string())
+        (
+            lang.to_string(),
+            locale.to_string(),
+            name.to_string(),
+            quality.to_string(),
+        )
     } else {
         // Fallback for non-standard IDs
-        ("pl".to_string(), "pl_PL".to_string(), clean.to_string(), "medium".to_string())
+        (
+            "pl".to_string(),
+            "pl_PL".to_string(),
+            clean.to_string(),
+            "medium".to_string(),
+        )
     }
 }
 
@@ -301,9 +311,7 @@ pub(super) fn resolve_piper_voice(model_id: &str, settings_manager: &SettingsMan
 }
 
 pub(super) fn resolve_pocket_tier(model_id: &str, settings_manager: &SettingsManager) -> String {
-    resolve_configured_model_id(model_id, settings_manager, "18.2m", |s| {
-        &s.tts.pocket_tier
-    })
+    resolve_configured_model_id(model_id, settings_manager, "18.2m", |s| &s.tts.pocket_tier)
 }
 
 pub(super) fn resolve_ppocr_tier(model_id: &str, settings_manager: &SettingsManager) -> String {

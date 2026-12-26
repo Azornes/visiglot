@@ -2,13 +2,13 @@ pub mod engine;
 pub mod manager;
 pub mod provider;
 
-pub use engine::DynamicOcrScriptEngine;
-pub use manager::{
-    default_extensions_dir, get_dynamic_ocr_engines, get_dynamic_ocr_providers, get_manager,
-    reload_dynamic_ocr_engines, toggle_dynamic_ocr_engine, DynamicOcrManager,
-};
 pub use crate::dynamic_extensions::{
     DynamicExtensionInfo, DynamicExtensionManifest, LoadedDynamicExtension,
+};
+pub use engine::DynamicOcrScriptEngine;
+pub use manager::{
+    DynamicOcrManager, default_extensions_dir, get_dynamic_ocr_engines, get_dynamic_ocr_providers,
+    get_manager, reload_dynamic_ocr_engines, toggle_dynamic_ocr_engine,
 };
 pub use provider::DynamicOcrProvider;
 
@@ -23,5 +23,8 @@ pub fn set_captcha_token(token: &str) {
 }
 
 pub fn get_captcha_token() -> Option<String> {
-    LATEST_CAPTCHA_TOKEN.read().ok().and_then(|guard| guard.clone())
+    LATEST_CAPTCHA_TOKEN
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())
 }

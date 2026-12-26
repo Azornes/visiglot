@@ -41,8 +41,12 @@ pub(crate) struct FinalEncodeArgs<'a> {
 pub(crate) fn resolve_mastering_filter_chain(preset: Option<&str>) -> Option<&'static str> {
     match preset.unwrap_or("").trim().to_ascii_lowercase().as_str() {
         "voice-clean" => Some("highpass=f=80,deesser=i=0.4:m=0.5,alimiter=limit=0.95"),
-        "voice-warm" => Some("highpass=f=70,equalizer=f=180:t=q:w=1.2:g=2.5,equalizer=f=3500:t=q:w=1.5:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,alimiter=limit=0.95"),
-        "broadcast" => Some("highpass=f=85,deesser=i=0.5:m=0.5,acompressor=threshold=-18dB:ratio=3.5:attack=10:release=150:makeup=2,alimiter=limit=0.92"),
+        "voice-warm" => Some(
+            "highpass=f=70,equalizer=f=180:t=q:w=1.2:g=2.5,equalizer=f=3500:t=q:w=1.5:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,alimiter=limit=0.95",
+        ),
+        "broadcast" => Some(
+            "highpass=f=85,deesser=i=0.5:m=0.5,acompressor=threshold=-18dB:ratio=3.5:attack=10:release=150:makeup=2,alimiter=limit=0.92",
+        ),
         _ => None,
     }
 }
@@ -162,7 +166,9 @@ pub(crate) fn validate_target_lufs(raw: f32) -> Result<f32, String> {
     Ok(raw)
 }
 
-pub(crate) fn parse_loudnorm_stats(stderr: &str) -> Option<(String, String, String, String, String)> {
+pub(crate) fn parse_loudnorm_stats(
+    stderr: &str,
+) -> Option<(String, String, String, String, String)> {
     let start = stderr.rfind('{')?;
     let end = stderr[start..].find('}')? + start + 1;
     let json: serde_json::Value = serde_json::from_str(&stderr[start..end]).ok()?;
@@ -370,7 +376,8 @@ pub(crate) fn build_final_ffmpeg_args(spec: &FinalEncodeArgs<'_>) -> Vec<String>
             filter_parts.push(format!(
                 "[bgraw][vsc]sidechaincompress=threshold=0.03:ratio={duck_ratio:.2}:attack=120:release=600[bgduck]"
             ));
-            filter_parts.push("[vmain][bgduck]amix=inputs=2:duration=first:normalize=0[vbgm]".to_string());
+            filter_parts
+                .push("[vmain][bgduck]amix=inputs=2:duration=first:normalize=0[vbgm]".to_string());
             current_voice = "[vbgm]".to_string();
         }
 

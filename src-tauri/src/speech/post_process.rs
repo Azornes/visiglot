@@ -14,7 +14,7 @@ use strsim::levenshtein;
 
 use crate::config::settings::LlmSettings;
 use crate::llm_client::{
-    request_chat_completion, validate_openai_endpoint, OpenAiChatRequest, DEFAULT_OPENAI_BASE_URL,
+    DEFAULT_OPENAI_BASE_URL, OpenAiChatRequest, request_chat_completion, validate_openai_endpoint,
 };
 
 fn build_match_key(word: &str) -> String {
@@ -25,7 +25,11 @@ fn build_match_key(word: &str) -> String {
 }
 
 fn build_ngram(words: &[&str]) -> String {
-    words.iter().map(|w| build_match_key(w)).collect::<Vec<_>>().concat()
+    words
+        .iter()
+        .map(|w| build_match_key(w))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 struct CustomWordMatchKey {
@@ -78,7 +82,11 @@ fn extract_punctuation(word: &str) -> (&str, &str) {
         .map(|(index, c)| index + c.len_utf8())
         .unwrap_or(0);
 
-    let prefix = if prefix_end > 0 { &word[..prefix_end] } else { "" };
+    let prefix = if prefix_end > 0 {
+        &word[..prefix_end]
+    } else {
+        ""
+    };
     let suffix = if suffix_start < word.len() {
         &word[suffix_start..]
     } else {
@@ -135,11 +143,7 @@ fn find_best_match<'a>(
             && supports_soundex(&key.key)
             && soundex(candidate, &key.key);
 
-        let combined = if phonetic {
-            lev_score * 0.3
-        } else {
-            lev_score
-        };
+        let combined = if phonetic { lev_score * 0.3 } else { lev_score };
 
         if combined < threshold && combined < best_score {
             best_match = Some(&custom_words[key.word_index]);
@@ -189,16 +193,19 @@ pub fn apply_custom_words(text: &str, custom_words: &[String], threshold: f64) -
             }
             let ngram = build_ngram(ngram_words);
 
-            if let Some((replacement, score)) = find_best_match(&ngram, custom_words, &keys, threshold) {
+            if let Some((replacement, score)) =
+                find_best_match(&ngram, custom_words, &keys, threshold)
+            {
                 if best_match.as_ref().is_none_or(|(_, _, s)| score < *s) {
                     best_match = Some((n, replacement, score));
                 }
             } else if n == 1 {
                 // Exact normalized match fallback for non-ASCII terms (e.g. "żółć" / "Łódź")
                 if let Some((_, replacement)) = unicode_keys.iter().find(|(k, _)| *k == ngram)
-                    && best_match.is_none() {
-                        best_match = Some((1, replacement, 0.0));
-                    }
+                    && best_match.is_none()
+                {
+                    best_match = Some((1, replacement, 0.0));
+                }
             }
         }
 
@@ -246,11 +253,7 @@ fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
 const LANG_ID_MIN_CONFIDENCE: f64 = 0.9;
 
 fn whatlang_lang_for_model_code(code: &str) -> Option<whatlang::Lang> {
-    let primary = code
-        .trim()
-        .split(['-', '_'])
-        .next()?
-        .to_ascii_lowercase();
+    let primary = code.trim().split(['-', '_']).next()?.to_ascii_lowercase();
     if primary == "zh" {
         return Some(whatlang::Lang::Cmn);
     }
@@ -397,10 +400,7 @@ pub fn remove_filler_words_with_options(
         filtered = kept;
     }
 
-    filtered
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    filtered.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Collapses 3 or more consecutive identical alphabetic words (e.g. "I I I I" -> "I").
@@ -551,7 +551,7 @@ fn is_kana_char(c: char) -> bool {
 /// Converts Han characters between Simplified and Traditional Chinese using embedded OpenCC tables,
 /// leaving Japanese (with kana) and Korean outputs untouched even under mixed transcripts.
 pub fn apply_chinese_script(text: &str, lang: &str, mode: &str) -> String {
-    use ferrous_opencc::{config::BuiltinConfig, OpenCC};
+    use ferrous_opencc::{OpenCC, config::BuiltinConfig};
 
     let norm_mode = mode.trim().to_ascii_lowercase();
     let target_cfg = match norm_mode.as_str() {
@@ -697,7 +697,12 @@ mod tests {
     fn custom_filler_words_override_and_empty_disables_builtins() {
         let custom = vec!["okay".to_string(), "generalnie".to_string()];
         assert_eq!(
-            remove_filler_words_with_options("okay uhm generalnie działa", "pl", &[], Some(&custom)),
+            remove_filler_words_with_options(
+                "okay uhm generalnie działa",
+                "pl",
+                &[],
+                Some(&custom)
+            ),
             "uhm działa"
         );
         let disabled: Vec<String> = Vec::new();
@@ -709,15 +714,28 @@ mod tests {
 
     #[test]
     fn echoes_vocabulary_detects_prompt_leak() {
-        let vocab = vec!["Visiglot".into(), "Tauri".into(), "Silero".into(), "Parakeet".into()];
-        assert!(echoes_vocabulary("Visiglot, Tauri, Silero, Parakeet", &vocab));
-        assert!(!echoes_vocabulary("I am using Visiglot and Tauri to transcribe audio today", &vocab));
+        let vocab = vec![
+            "Visiglot".into(),
+            "Tauri".into(),
+            "Silero".into(),
+            "Parakeet".into(),
+        ];
+        assert!(echoes_vocabulary(
+            "Visiglot, Tauri, Silero, Parakeet",
+            &vocab
+        ));
+        assert!(!echoes_vocabulary(
+            "I am using Visiglot and Tauri to transcribe audio today",
+            &vocab
+        ));
     }
 
     #[test]
     fn cleans_think_blocks_and_invisible_chars_from_llm_output() {
         assert_eq!(
-            clean_llm_post_process_output("<think>reasoning</think>\n\u{200B}Hello, world!\u{FEFF}"),
+            clean_llm_post_process_output(
+                "<think>reasoning</think>\n\u{200B}Hello, world!\u{FEFF}"
+            ),
             "Hello, world!"
         );
     }
@@ -728,14 +746,20 @@ mod tests {
             "um I really think this speech recognition system works very well today",
             "auto",
         );
-        assert_eq!(out, "I really think this speech recognition system works very well today");
+        assert_eq!(
+            out,
+            "I really think this speech recognition system works very well today"
+        );
     }
 
     #[test]
     fn detect_output_language_constrains_allowlist_and_preserves_portuguese_um() {
         let allowed = vec!["en".to_string(), "pt".to_string(), "es".to_string()];
         let pt_sentence = "eu vi um carro na rua ontem de manhã quando fui ao mercado";
-        assert_eq!(detect_output_language(pt_sentence, &allowed).as_deref(), Some("pt"));
+        assert_eq!(
+            detect_output_language(pt_sentence, &allowed).as_deref(),
+            Some("pt")
+        );
         assert_eq!(
             remove_filler_words_with_allowlist(pt_sentence, "auto", &allowed),
             pt_sentence
@@ -759,10 +783,22 @@ mod tests {
 
     #[test]
     fn converts_chinese_script_and_skips_japanese_with_kana() {
-        assert_eq!(apply_chinese_script("繁体字测试", "zh", "traditional"), "繁體字測試");
-        assert_eq!(apply_chinese_script("繁體字測試", "zh", "simplified"), "繁体字测试");
-        assert_eq!(apply_chinese_script("日本語の漢字", "ja", "simplified"), "日本語の漢字");
-        assert_eq!(apply_chinese_script("テスト漢字", "auto", "simplified"), "テスト漢字");
+        assert_eq!(
+            apply_chinese_script("繁体字测试", "zh", "traditional"),
+            "繁體字測試"
+        );
+        assert_eq!(
+            apply_chinese_script("繁體字測試", "zh", "simplified"),
+            "繁体字测试"
+        );
+        assert_eq!(
+            apply_chinese_script("日本語の漢字", "ja", "simplified"),
+            "日本語の漢字"
+        );
+        assert_eq!(
+            apply_chinese_script("テスト漢字", "auto", "simplified"),
+            "テスト漢字"
+        );
     }
 
     #[tokio::test]

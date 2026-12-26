@@ -118,13 +118,17 @@ mod tests {
         let mgr = get_native_plugin_manager();
         let _ = mgr.reload();
 
-        let tmp_dir = std::env::temp_dir().join(format!("visiglot_native_ocr_avail_{}", uuid::Uuid::new_v4()));
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "visiglot_native_ocr_avail_{}",
+            uuid::Uuid::new_v4()
+        ));
         std::fs::create_dir_all(&tmp_dir).unwrap();
 
         if mgr.has_ocr("tesseract_ocr") {
             let fake_tess = tmp_dir.join("tesseract.exe");
             std::fs::write(&fake_tess, b"MZ").unwrap();
-            let cfg = serde_json::json!({ "tesseract_exe_path": fake_tess.to_string_lossy() }).to_string();
+            let cfg = serde_json::json!({ "tesseract_exe_path": fake_tess.to_string_lossy() })
+                .to_string();
             let ocr = NativePluginOcr::new("tesseract_ocr", cfg);
             assert!(ocr.is_available());
         }
@@ -132,7 +136,8 @@ mod tests {
         if mgr.has_ocr("capture2text_ocr") {
             let fake_c2t = tmp_dir.join("Capture2Text_CLI.exe");
             std::fs::write(&fake_c2t, b"MZ").unwrap();
-            let cfg = serde_json::json!({ "capture2text_exe_path": fake_c2t.to_string_lossy() }).to_string();
+            let cfg = serde_json::json!({ "capture2text_exe_path": fake_c2t.to_string_lossy() })
+                .to_string();
             let ocr = NativePluginOcr::new("capture2text_ocr", cfg);
             assert!(ocr.is_available());
         }
@@ -155,10 +160,8 @@ mod tests {
 
     #[test]
     fn test_has_one_ocr_available_with_configured_paths_and_models_dir() {
-        let tmp_dir = std::env::temp_dir().join(format!(
-            "visiglot_one_ocr_avail_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("visiglot_one_ocr_avail_{}", uuid::Uuid::new_v4()));
         let snip_dir = tmp_dir.join("SnippingTool");
         std::fs::create_dir_all(&snip_dir).unwrap();
         let dll = snip_dir.join("oneocr.dll");
@@ -170,20 +173,27 @@ mod tests {
             "one_ocr_models_dir": tmp_dir.to_string_lossy()
         })
         .to_string();
-        assert!(crate::ocr::is_ocr_config_json_available("one_ocr", &cfg_dir));
+        assert!(crate::ocr::is_ocr_config_json_available(
+            "one_ocr", &cfg_dir
+        ));
 
         let cfg_alias = serde_json::json!({
             "models_dir": tmp_dir.to_string_lossy()
         })
         .to_string();
-        assert!(crate::ocr::is_ocr_config_json_available("one_ocr", &cfg_alias));
+        assert!(crate::ocr::is_ocr_config_json_available(
+            "one_ocr", &cfg_alias
+        ));
 
         let cfg_explicit = serde_json::json!({
             "one_ocr_dll_path": dll.to_string_lossy(),
             "one_ocr_model_path": model.to_string_lossy()
         })
         .to_string();
-        assert!(crate::ocr::is_ocr_config_json_available("one_ocr", &cfg_explicit));
+        assert!(crate::ocr::is_ocr_config_json_available(
+            "one_ocr",
+            &cfg_explicit
+        ));
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

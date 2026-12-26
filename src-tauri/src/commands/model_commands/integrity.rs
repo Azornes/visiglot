@@ -123,7 +123,10 @@ mod tests {
 
     #[test]
     fn parses_content_range_headers_cleanly() {
-        assert_eq!(parse_content_range_total("bytes 1024-2047/4096"), Some(4096));
+        assert_eq!(
+            parse_content_range_total("bytes 1024-2047/4096"),
+            Some(4096)
+        );
         assert_eq!(parse_content_range_total("bytes 0-99/*"), None);
         assert_eq!(parse_content_range_total("invalid"), None);
     }
@@ -131,7 +134,10 @@ mod tests {
     #[test]
     fn resolves_part_path_preserving_extension() {
         let p = resolve_part_path(Path::new("models/piper/pl_PL-gosia-medium.onnx"));
-        assert_eq!(p, PathBuf::from("models/piper/pl_PL-gosia-medium.onnx.part"));
+        assert_eq!(
+            p,
+            PathBuf::from("models/piper/pl_PL-gosia-medium.onnx.part")
+        );
     }
 
     #[test]

@@ -3,6 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "cactus")]
+pub mod cactus;
+#[cfg(feature = "cdp_browser")]
+pub mod cdp;
 pub mod languages;
 pub mod ocr_detection;
 pub mod ocr_types;
@@ -13,30 +17,25 @@ pub mod protocols;
 pub mod rapidocr_helper;
 pub mod tts;
 pub mod whisper;
-#[cfg(feature = "cactus")]
-pub mod cactus;
-#[cfg(feature = "cdp_browser")]
-pub mod cdp;
 pub use languages::{
     normalize_canonical_code, to_baidu_ocr_code, to_bcp47_code, to_deepl_source, to_deepl_target,
     to_english_name, to_google_code, to_tesseract_code,
 };
 pub use ocr_detection::{
-    detect_capture2text_exe, detect_one_ocr_artifact, detect_tesseract_exe,
-    find_capture2text_in_candidates, find_capture2text_in_dir, find_exe_in_path,
-    find_one_ocr_in_dir, find_tesseract_in_candidates, is_directml_device,
+    ONE_OCR_PACKAGE_PREFIXES, ONE_OCR_SUBDIRS, OneOcrPackageArtifact,
+    PP_DOCLAYOUT_LEGACY_DIR_MODEL, PP_DOCLAYOUT_LEGACY_REL_PATHS, PP_DOCLAYOUT_PRIMARY_MODEL,
+    PluginModelDirSpec, PpOcrV6AssetNames, detect_capture2text_exe, detect_one_ocr_artifact,
+    detect_tesseract_exe, find_capture2text_in_candidates, find_capture2text_in_dir,
+    find_exe_in_path, find_one_ocr_in_dir, find_tesseract_in_candidates, is_directml_device,
     normalize_ppocrv6_tier, one_ocr_local_candidate_dirs, plugin_model_candidate_dirs,
     ppocrv6_asset_names, resolve_one_ocr_explicit_paths, resolve_plugin_models_dir,
     resolve_plugin_models_dir_with, resolve_pp_doclayout_model_in_dir, to_clean_abs_path,
-    OneOcrPackageArtifact, PluginModelDirSpec, PpOcrV6AssetNames, ONE_OCR_PACKAGE_PREFIXES,
-    ONE_OCR_SUBDIRS, PP_DOCLAYOUT_LEGACY_DIR_MODEL, PP_DOCLAYOUT_LEGACY_REL_PATHS,
-    PP_DOCLAYOUT_PRIMARY_MODEL,
 };
 pub use ocr_types::{
+    BlockKind, DetectedLine, DetectedWord, OcrStructuredResult,
     build_google_vision_annotate_payload, build_ocr_structured_json_from_quads,
     parse_google_vision_response, quad_points_to_rect, rgba_to_bgra, rgba_to_rgb_white_bg_bytes,
-    scale_norm1000_bbox, validate_rgba_buffer, BlockKind, DetectedLine, DetectedWord,
-    OcrStructuredResult,
+    scale_norm1000_bbox, validate_rgba_buffer,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -49,12 +48,12 @@ pub struct HookProcessInfo {
     #[serde(default)]
     pub anticheat_name: Option<String>,
 }
-#[cfg(feature = "image_core")]
-pub use ocr_types::{rgba_slice_to_rgba_image, rgba_to_rgb_image};
 #[cfg(feature = "image_png")]
 pub use ocr_types::rgba_to_png_base64;
 #[cfg(feature = "vision_client")]
 pub use ocr_types::{GoogleVisionCallError, GoogleVisionClient, GoogleVisionRequest};
+#[cfg(feature = "image_core")]
+pub use ocr_types::{rgba_slice_to_rgba_image, rgba_to_rgb_image};
 #[cfg(feature = "ort_session")]
 pub use ort_helper::commit_ort_session_with_dml_fallback;
 #[cfg(feature = "rapidocr_fallback")]
@@ -75,7 +74,12 @@ impl<K, V> CachedEngineSlot<K, V> {
         }
     }
 
-    pub fn with_or_init<FBuild, FRun, R>(&self, key: K, build: FBuild, run: FRun) -> Result<R, String>
+    pub fn with_or_init<FBuild, FRun, R>(
+        &self,
+        key: K,
+        build: FBuild,
+        run: FRun,
+    ) -> Result<R, String>
     where
         K: PartialEq,
         FBuild: FnOnce(&K) -> Result<V, String>,
@@ -373,45 +377,53 @@ macro_rules! export_visiglot_plugin {
     };
 }
 pub use protocols::*;
-pub use tts::{
-    build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe, resolve_http_tts_params,
-    resolve_piper_models_dir, resolve_piper_voice_files, run_piper_cli_synthesis,
-    synthesize_piper_cli_to_wav_bytes, HttpTtsEngineConfig, HttpTtsProviderKind,
-    PiperCliSynthesisOutcome, ResolvedHttpTtsParams, TtsAudioResponse,
-};
 #[cfg(feature = "tts_client")]
-pub use tts::{execute_openai_tts, GenericHttpTtsEngine, OpenAiTtsRequest};
-pub use whisper::{audio_mime_type, to_whisper_lang};
+pub use tts::{GenericHttpTtsEngine, OpenAiTtsRequest, execute_openai_tts};
+pub use tts::{
+    HttpTtsEngineConfig, HttpTtsProviderKind, PiperCliSynthesisOutcome, ResolvedHttpTtsParams,
+    TtsAudioResponse, build_openai_tts_payload, create_wav_pcm16_mono, find_piper_exe,
+    resolve_http_tts_params, resolve_piper_models_dir, resolve_piper_voice_files,
+    run_piper_cli_synthesis, synthesize_piper_cli_to_wav_bytes,
+};
 #[cfg(feature = "whisper_client")]
 pub use whisper::{
-    execute_whisper_transcription, GenericWhisperEngine, WhisperEngineConfig, WhisperProviderKind,
+    GenericWhisperEngine, WhisperEngineConfig, WhisperProviderKind, execute_whisper_transcription,
 };
+pub use whisper::{audio_mime_type, to_whisper_lang};
 
 /// Canonical PowerShell script for Windows Media OCR (extracts text, lines and bounding boxes).
 pub const WIN_OCR_PS1: &str = include_str!("win_ocr.ps1");
 
 use abi_stable::{
-    declare_root_module_statics,
+    StableAbi, declare_root_module_statics,
     library::RootModule,
-    package_version_strings,
-    sabi_trait,
+    package_version_strings, sabi_trait,
     sabi_types::VersionStrings,
     std_types::{RBox, RBoxError, ROption, RResult, RSlice, RStr, RString},
-    StableAbi,
 };
 
 // 1. Interfejs silnika OCR
 #[sabi_trait]
 pub trait OcrEngine: Send + Sync {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError>;
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError>;
 }
 
 // 2. Interfejs silnika Tłumacza
 #[sabi_trait]
 pub trait TranslatorEngine: Send + Sync {
     fn init(&mut self, config_json: RStr<'_>) -> RResult<(), RBoxError>;
-    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError>;
+    fn translate(
+        &self,
+        text: RStr<'_>,
+        from: RStr<'_>,
+        to: RStr<'_>,
+    ) -> RResult<RString, RBoxError>;
 }
 
 // 3. Interfejs silnika transkrypcji mowy (Speech-to-Text / Audio)
@@ -538,9 +550,8 @@ pub fn detect_browser_path(browser_type: &str, custom_path: &str) -> Option<std:
     }
 
     if btype == "brave" || btype == "auto" {
-        let brave_candidates = [
-            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-        ];
+        let brave_candidates =
+            [r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"];
         for c in &brave_candidates {
             let p = std::path::Path::new(c);
             if p.exists() {
@@ -844,7 +855,9 @@ mod tests {
             name: String,
         }
 
-        let mut cfg = SampleCfg { name: "orig".to_string() };
+        let mut cfg = SampleCfg {
+            name: "orig".to_string(),
+        };
         assert!(init_json_config(&mut cfg, RStr::from("")).is_ok());
         assert_eq!(cfg.name, "orig");
 
@@ -859,7 +872,11 @@ mod tests {
 
         let err_res = into_rresult(Err::<(), _>("boom"));
         assert!(err_res.unwrap_err().to_string().contains("boom"));
-        assert!(sdk_io_err(std::io::ErrorKind::NotFound, "missing").to_string().contains("missing"));
+        assert!(
+            sdk_io_err(std::io::ErrorKind::NotFound, "missing")
+                .to_string()
+                .contains("missing")
+        );
     }
 
     #[test]

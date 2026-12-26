@@ -1,8 +1,21 @@
 pub fn is_action_or_vote_bar(text: &str) -> bool {
     let lower = text.trim().to_lowercase();
     let keywords = [
-        "głosuj", "odpowiedz", "nagródź", "udostępnij", "glosuj", "nagr6d", "udostepnij",
-        "vote", "reply", "share", "award", "save", "hide", "report", "follow",
+        "głosuj",
+        "odpowiedz",
+        "nagródź",
+        "udostępnij",
+        "glosuj",
+        "nagr6d",
+        "udostepnij",
+        "vote",
+        "reply",
+        "share",
+        "award",
+        "save",
+        "hide",
+        "report",
+        "follow",
     ];
     let match_count = keywords.iter().filter(|&&kw| lower.contains(kw)).count();
     match_count >= 2
@@ -39,23 +52,42 @@ pub fn is_key_value_or_metadata_row(text: &str) -> bool {
     let trimmed = text.trim();
     if let Some(colon_pos) = trimmed.find(':') {
         let key = trimmed[..colon_pos].trim();
-        if !key.eq_ignore_ascii_case("http") && !key.eq_ignore_ascii_case("https")
+        if !key.eq_ignore_ascii_case("http")
+            && !key.eq_ignore_ascii_case("https")
             && !key.is_empty()
-                && key.len() <= 35
-                && !key.contains('.')
-                && !key.contains('?')
-                && !key.contains('!')
-            {
-                return true;
-            }
+            && key.len() <= 35
+            && !key.contains('.')
+            && !key.contains('?')
+            && !key.contains('!')
+        {
+            return true;
+        }
     }
 
     let lower = trimmed.to_lowercase();
     let meta_prefixes = [
-        "liczba serii", "liczba odcinków", "data dodania", "rozmiar:", "seedów", "peerów",
-        "pobrano", "komentarze", "dodał", "kategoria:", "format:", "jakość:", "waga:",
-        "czas trwania", "język:", "napisy:", "lektor:", "dubbing:", "reżyseria:", "obsada:",
-        "rok produkcji", "kraj produkcji",
+        "liczba serii",
+        "liczba odcinków",
+        "data dodania",
+        "rozmiar:",
+        "seedów",
+        "peerów",
+        "pobrano",
+        "komentarze",
+        "dodał",
+        "kategoria:",
+        "format:",
+        "jakość:",
+        "waga:",
+        "czas trwania",
+        "język:",
+        "napisy:",
+        "lektor:",
+        "dubbing:",
+        "reżyseria:",
+        "obsada:",
+        "rok produkcji",
+        "kraj produkcji",
     ];
     for prefix in meta_prefixes {
         if lower.starts_with(prefix) {

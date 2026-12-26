@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -142,7 +142,9 @@ fn apply_schema_migrations(conn: &mut Connection) -> rusqlite::Result<()> {
 
 fn ensure_fts_rebuilt_once(conn: &Connection) {
     let ready: Option<String> = conn
-        .query_row("SELECT value FROM meta WHERE key = 'fts5_ready'", [], |r| r.get(0))
+        .query_row("SELECT value FROM meta WHERE key = 'fts5_ready'", [], |r| {
+            r.get(0)
+        })
         .optional()
         .ok()
         .flatten();
@@ -150,7 +152,10 @@ fn ensure_fts_rebuilt_once(conn: &Connection) {
         return;
     }
     if conn
-        .execute("INSERT INTO recordings_fts(recordings_fts) VALUES('rebuild')", [])
+        .execute(
+            "INSERT INTO recordings_fts(recordings_fts) VALUES('rebuild')",
+            [],
+        )
         .is_ok()
     {
         let _ = conn.execute(
@@ -251,7 +256,9 @@ impl SpeechRecordingsManager {
         let _ = fs::create_dir_all(&audio_dir);
 
         let mut conn = Connection::open(&db_path).unwrap_or_else(|err| {
-            log::warn!("[SpeechHistory] Failed opening SQLite DB ({err}); using in-memory fallback");
+            log::warn!(
+                "[SpeechHistory] Failed opening SQLite DB ({err}); using in-memory fallback"
+            );
             Connection::open_in_memory().expect("in-memory sqlite")
         });
         if let Err(err) = apply_schema_migrations(&mut conn) {
@@ -300,9 +307,10 @@ impl SpeechRecordingsManager {
         let mut removed_files: Vec<String> = Vec::new();
 
         if let Some(cutoff) = cutoff_ms {
-            if let Ok(mut stmt) = conn
-                .prepare("SELECT wav_filename FROM recordings WHERE saved = 0 AND timestamp_ms < ?1")
-                && let Ok(rows) = stmt.query_map(params![cutoff], |r| r.get::<_, Option<String>>(0))
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT wav_filename FROM recordings WHERE saved = 0 AND timestamp_ms < ?1",
+            ) && let Ok(rows) =
+                stmt.query_map(params![cutoff], |r| r.get::<_, Option<String>>(0))
             {
                 for f in rows.flatten().flatten() {
                     removed_files.push(f);
@@ -523,7 +531,13 @@ impl SpeechRecordingsManager {
                 let start = format_srt_ts(cursor_ms);
                 let end = format_srt_ts(cursor_ms + dur);
                 cursor_ms += dur + 200;
-                out.push(format!("{}\n{} --> {}\n{}\n", idx + 1, start, end, e.text.trim()));
+                out.push(format!(
+                    "{}\n{} --> {}\n{}\n",
+                    idx + 1,
+                    start,
+                    end,
+                    e.text.trim()
+                ));
             }
             return out.join("\n");
         }
@@ -539,7 +553,12 @@ impl SpeechRecordingsManager {
                     .unwrap_or_default();
                 format!(
                     "[{} | {} | {} | {:.1}s{}]\n{}\n",
-                    e.timestamp_ms, e.provider, e.language, dur_s, src, e.text.trim()
+                    e.timestamp_ms,
+                    e.provider,
+                    e.language,
+                    dur_s,
+                    src,
+                    e.text.trim()
                 )
             })
             .collect::<Vec<_>>()
@@ -709,7 +728,10 @@ mod tests {
         let list = mgr.list_entries();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, "legacy-1");
-        assert_eq!(mgr.get_last_transcript().as_deref(), Some("Migrated from JSON"));
+        assert_eq!(
+            mgr.get_last_transcript().as_deref(),
+            Some("Migrated from JSON")
+        );
         assert!(!legacy_path.exists());
         assert!(base.join("history.json.migrated.bak").is_file());
         let _ = fs::remove_dir_all(&dir);

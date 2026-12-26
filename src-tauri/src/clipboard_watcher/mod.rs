@@ -2,16 +2,17 @@ mod input_sim;
 mod selection;
 
 use crate::config::SettingsManager;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 pub use input_sim::*;
 pub use selection::{
-    capture_selected_text, paste_text_to_focused_window, paste_text_to_focused_window_with_config,
-    paste_text_to_focused_window_with_options, paste_text_to_focused_window_with_restore,
-    trigger_selection_replace, trigger_selection_translate, PasteOptions,
+    PasteOptions, capture_selected_text, paste_text_to_focused_window,
+    paste_text_to_focused_window_with_config, paste_text_to_focused_window_with_options,
+    paste_text_to_focused_window_with_restore, trigger_selection_replace,
+    trigger_selection_translate,
 };
 
 #[derive(Clone, serde::Serialize)]
@@ -186,7 +187,9 @@ impl ClipboardWatcher {
         let last_text = self.last_text.clone();
 
         tauri::async_runtime::spawn(async move {
-            log::info!("[ClipboardWatcher] Started monitoring system clipboard (polling fallback).");
+            log::info!(
+                "[ClipboardWatcher] Started monitoring system clipboard (polling fallback)."
+            );
             while is_running.load(Ordering::Relaxed) {
                 tokio::time::sleep(tokio::time::Duration::from_millis(400)).await;
 
@@ -207,7 +210,9 @@ impl ClipboardWatcher {
                             drop(guard);
                             let payload = ClipboardCapturedPayload {
                                 text: trimmed.to_string(),
-                                auto_translate: settings.translation.clipboard_watcher_auto_translate,
+                                auto_translate: settings
+                                    .translation
+                                    .clipboard_watcher_auto_translate,
                             };
                             let _ = app_handle.emit("clipboard-text-captured", payload);
                         }
@@ -310,7 +315,9 @@ async fn handle_clipboard_update_event(
         }
     }
 
-    log::debug!("[ClipboardWatcher] Could not read clipboard text after retries (non-text content or permanent lock).");
+    log::debug!(
+        "[ClipboardWatcher] Could not read clipboard text after retries (non-text content or permanent lock)."
+    );
 }
 
 #[cfg(test)]
@@ -341,8 +348,8 @@ mod tests {
             AddClipboardFormatListener, RemoveClipboardFormatListener,
         };
         use windows::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, UnregisterClassW,
-            HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSW,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, RegisterClassW,
+            UnregisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSW,
         };
         use windows::core::w;
 
@@ -388,7 +395,11 @@ mod tests {
             assert!(res.is_ok(), "AddClipboardFormatListener failed: {:?}", res);
 
             let res_rm = RemoveClipboardFormatListener(hwnd);
-            assert!(res_rm.is_ok(), "RemoveClipboardFormatListener failed: {:?}", res_rm);
+            assert!(
+                res_rm.is_ok(),
+                "RemoveClipboardFormatListener failed: {:?}",
+                res_rm
+            );
 
             let _ = DestroyWindow(hwnd);
             let _ = UnregisterClassW(class_name, None);

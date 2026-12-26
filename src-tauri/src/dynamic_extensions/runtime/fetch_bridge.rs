@@ -1,8 +1,7 @@
-use rquickjs::{function::Opt, Ctx, Function, Object, Result as QResult, Value};
+use rquickjs::{Ctx, Function, Object, Result as QResult, Value, function::Opt};
 use std::collections::HashMap;
 
-pub const DEFAULT_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 pub(super) fn install_fetch_and_context<'js>(
     ctx: &Ctx<'js>,
@@ -26,9 +25,9 @@ pub(super) fn install_fetch_and_context<'js>(
                 if let Ok(m) = opts.get::<_, String>("method")
                     && let Ok(parsed_method) =
                         reqwest::Method::from_bytes(m.to_uppercase().as_bytes())
-                    {
-                        method = parsed_method;
-                    }
+                {
+                    method = parsed_method;
+                }
                 if let Ok(body) = opts.get::<_, String>("body") {
                     body_str = Some(body);
                 }
@@ -78,9 +77,10 @@ pub(super) fn install_fetch_and_context<'js>(
                         header_pairs.push((key.clone(), val_str.to_string()));
                         if key == "set-cookie"
                             && let Some(pair) = val_str.split(';').next().map(str::trim)
-                                && !pair.is_empty() {
-                                    cookie_parts.push(pair.to_string());
-                                }
+                            && !pair.is_empty()
+                        {
+                            cookie_parts.push(pair.to_string());
+                        }
                     }
                 }
                 let headers_json =
@@ -95,15 +95,13 @@ pub(super) fn install_fetch_and_context<'js>(
             });
 
             match res {
-                Ok((status, final_url, text, headers_json, cookies_str)) => {
-                    Ok(vec![
-                        status.to_string(),
-                        final_url,
-                        text,
-                        headers_json,
-                        cookies_str,
-                    ])
-                }
+                Ok((status, final_url, text, headers_json, cookies_str)) => Ok(vec![
+                    status.to_string(),
+                    final_url,
+                    text,
+                    headers_json,
+                    cookies_str,
+                ]),
                 Err(err) => Ok(vec![
                     "0".to_string(),
                     url,

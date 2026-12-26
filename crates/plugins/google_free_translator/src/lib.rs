@@ -21,7 +21,12 @@ impl TranslatorEngine for GoogleFreeTranslator {
         ROk(())
     }
 
-    fn translate(&self, text: RStr<'_>, from: RStr<'_>, to: RStr<'_>) -> RResult<RString, RBoxError> {
+    fn translate(
+        &self,
+        text: RStr<'_>,
+        from: RStr<'_>,
+        to: RStr<'_>,
+    ) -> RResult<RString, RBoxError> {
         let params = google_translate_query_params(text.as_str(), from.as_str(), to.as_str());
 
         let mut headers = HeaderMap::new();
@@ -30,9 +35,20 @@ impl TranslatorEngine for GoogleFreeTranslator {
             HeaderValue::from_static(GOOGLE_TRANSLATE_USER_AGENT),
         );
 
-        let res = match self.client.get(GOOGLE_TRANSLATE_URL).headers(headers).query(&params).send() {
+        let res = match self
+            .client
+            .get(GOOGLE_TRANSLATE_URL)
+            .headers(headers)
+            .query(&params)
+            .send()
+        {
             Ok(r) => r,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e.to_string(),
+                )));
+            }
         };
 
         if !res.status().is_success() {
@@ -44,7 +60,12 @@ impl TranslatorEngine for GoogleFreeTranslator {
 
         let json: Value = match res.json() {
             Ok(j) => j,
-            Err(e) => return RResult::RErr(RBoxError::new(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))),
+            Err(e) => {
+                return RResult::RErr(RBoxError::new(std::io::Error::new(
+                    std::io::ErrorKind::Other,
+                    e.to_string(),
+                )));
+            }
         };
 
         let result = parse_google_translate_response(&json, text.as_str());

@@ -2,13 +2,15 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::sync::LazyLock;
 
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use regex::Regex;
 
 use crate::audiobooks::models::AudiobookMetadata;
 
 use super::xml_zip::{decode_xml_entities, parse_attrs, strip_html_tags};
-use super::{decode_text_bytes, normalize_inline_ws, CoverAsset, ParsedAudiobookDocument, RawChapter};
+use super::{
+    CoverAsset, ParsedAudiobookDocument, RawChapter, decode_text_bytes, normalize_inline_ws,
+};
 
 static RE_FB2_TITLE_INFO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<title-info\b[^>]*>(.*?)</title-info>").expect("fb2 ti"));
@@ -32,8 +34,9 @@ static RE_FB2_SECTION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<section\b[^>]*>(.*?)</section>").expect("fb2 section"));
 static RE_FB2_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<title\b[^>]*>(.*?)</title>").expect("fb2 title"));
-static RE_FB2_P: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<(?:p|v|subtitle)\b[^>]*>(.*?)</(?:p|v|subtitle)>").expect("fb2 p"));
+static RE_FB2_P: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?is)<(?:p|v|subtitle)\b[^>]*>(.*?)</(?:p|v|subtitle)>").expect("fb2 p")
+});
 static RE_FB2_BINARY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<binary\b([^>]*)>(.*?)</binary>").expect("fb2 bin"));
 

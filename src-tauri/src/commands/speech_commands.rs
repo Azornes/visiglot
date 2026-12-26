@@ -1,21 +1,21 @@
 use crate::audiocpp::AudioCppState;
 use crate::config::SettingsManager;
 use crate::plugins::get_native_plugin_manager;
+use crate::speech::SpeechManager;
 use crate::speech::audio_capture::{
     CaptureSessionKind, NativeAudioDevice, NativeAudioManager, NativeRecordingResult,
 };
-use crate::speech::gguf_meta::{inspect_gguf_file, GgufInspectResult};
+use crate::speech::gguf_meta::{GgufInspectResult, inspect_gguf_file};
 use crate::speech::hotkey_coordinator::DictationHotkeyManager;
 use crate::speech::recordings_history::{SpeechRecordingEntry, SpeechRecordingsManager};
 use crate::speech::transcribe_ffi::TranscribeDeviceInfo;
 use crate::speech::transcribe_worker::get_transcribe_supervisor;
-use crate::speech::SpeechManager;
-use base64::Engine;
-use std::path::PathBuf;
 use abi_stable::std_types::{RResult, RSlice, RStr};
+use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 static CHROME_LISTENING: AtomicBool = AtomicBool::new(false);
@@ -30,15 +30,12 @@ pub struct ChromeSpeechEvent {
 }
 
 #[tauri::command]
-pub async fn start_chrome_speech(
-    lang: String,
-    app_handle: AppHandle,
-) -> Result<(), String> {
+pub async fn start_chrome_speech(lang: String, app_handle: AppHandle) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         let mgr = get_native_plugin_manager();
-        let mut engine = mgr
-            .create_speech("chrome_speech")
-            .ok_or_else(|| "Wtyczka 'chrome_speech.dll' nie została znaleziona w folderze plugins/".to_string())?;
+        let mut engine = mgr.create_speech("chrome_speech").ok_or_else(|| {
+            "Wtyczka 'chrome_speech.dll' nie została znaleziona w folderze plugins/".to_string()
+        })?;
 
         let _ = engine.init(RStr::from("{}"));
         match engine.transcribe(
@@ -59,16 +56,18 @@ pub async fn start_chrome_speech(
                                 RSlice::from_slice(&[]),
                                 RStr::from("__CMD__"),
                                 RStr::from("poll"),
-                            ) {
-                                let s = evt_str.as_str().trim();
-                                if !s.is_empty()
-                                    && let Ok(event) = serde_json::from_str::<ChromeSpeechEvent>(s) {
-                                        if event.r#type == "ended" || event.r#type == "error" {
-                                            CHROME_LISTENING.store(false, Ordering::SeqCst);
-                                        }
-                                        let _ = app.emit("chrome-speech-event", event);
-                                    }
+                            )
+                        {
+                            let s = evt_str.as_str().trim();
+                            if !s.is_empty()
+                                && let Ok(event) = serde_json::from_str::<ChromeSpeechEvent>(s)
+                            {
+                                if event.r#type == "ended" || event.r#type == "error" {
+                                    CHROME_LISTENING.store(false, Ordering::SeqCst);
+                                }
+                                let _ = app.emit("chrome-speech-event", event);
                             }
+                        }
                     }
                 });
                 Ok(())
@@ -91,7 +90,11 @@ pub async fn stop_chrome_speech(
     tokio::task::spawn_blocking(move || {
         let mgr = get_native_plugin_manager();
         if let Some(engine) = mgr.create_speech("chrome_speech") {
-            let cmd = if mode == "close_on_stop" { "terminate" } else { "stop" };
+            let cmd = if mode == "close_on_stop" {
+                "terminate"
+            } else {
+                "stop"
+            };
             let _ = engine.transcribe(
                 RSlice::from_slice(&[]),
                 RStr::from("__CMD__"),
@@ -196,21 +199,25 @@ fn record_transcription_if_nonempty(
         return;
     }
     let speech = settings_manager.get().speech;
-    let used_provider = input.provider.unwrap_or_else(|| speech.active_provider.clone());
+    let used_provider = input
+        .provider
+        .unwrap_or_else(|| speech.active_provider.clone());
     let used_model = resolve_used_speech_model_label(&speech, &used_provider);
     let duration_ms = crate::audio::wav_duration_ms(input.source_bytes);
-    let _ = rec_mgr.record_entry(crate::speech::recordings_history::RecordSpeechEntryRequest {
-        audio_bytes: input.stored_bytes,
-        audio_ext: input.format,
-        source_file: input.source_path,
-        duration_ms,
-        provider: &used_provider,
-        model: &used_model,
-        language: input.lang,
-        text: input.text,
-        save_to_history: speech.save_recordings_history,
-        retention: &speech.recording_retention,
-    });
+    let _ = rec_mgr.record_entry(
+        crate::speech::recordings_history::RecordSpeechEntryRequest {
+            audio_bytes: input.stored_bytes,
+            audio_ext: input.format,
+            source_file: input.source_path,
+            duration_ms,
+            provider: &used_provider,
+            model: &used_model,
+            language: input.lang,
+            text: input.text,
+            save_to_history: speech.save_recordings_history,
+            retention: &speech.recording_retention,
+        },
+    );
     crate::tray::refresh_tray(app_handle);
 }
 
@@ -791,7 +798,11 @@ pub fn get_speech_recording_audio(
     rec_mgr: State<'_, Arc<SpeechRecordingsManager>>,
 ) -> Result<String, String> {
     let (bytes, ext) = rec_mgr.read_audio_bytes(&id)?;
-    Ok(crate::audio::encode_audio_data_url(&bytes, &ext, "audio/wav"))
+    Ok(crate::audio::encode_audio_data_url(
+        &bytes,
+        &ext,
+        "audio/wav",
+    ))
 }
 
 #[tauri::command]
@@ -852,7 +863,9 @@ pub async fn retranscribe_speech_recording(
     let text = res?;
     let used_model = model_override
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| resolve_used_speech_model_label(&override_settings.speech, &effective_provider));
+        .unwrap_or_else(|| {
+            resolve_used_speech_model_label(&override_settings.speech, &effective_provider)
+        });
     let updated = rec_mgr.update_entry_text(
         &id,
         &text,
@@ -1102,7 +1115,7 @@ pub async fn detect_speech_turn(
 
 #[cfg(test)]
 mod tests {
-    use super::{read_audio_cue_data_url, SettingsRestoreGuard};
+    use super::{SettingsRestoreGuard, read_audio_cue_data_url};
     use crate::config::SettingsManager;
 
     #[test]

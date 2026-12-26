@@ -1,7 +1,7 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RSlice, RStr, RString};
 use ocr_translator_sdk::*;
 use ort::{
-    session::{builder::GraphOptimizationLevel, Session},
+    session::{Session, builder::GraphOptimizationLevel},
     value::TensorRef,
 };
 use serde::{Deserialize, Serialize};
@@ -9,29 +9,29 @@ use std::path::PathBuf;
 
 /// 23 klasy układu dokumentu i ekranu z benchmarku PP-DocLayout-S
 pub const DOC_LAYOUT_CLASSES: &[&str] = &[
-    "paragraph",        // 0: Akapit tekstu / blok wypowiedzi
-    "title",            // 1: Tytuł
-    "header",           // 2: Nagłówek sekcji
-    "footer",           // 3: Stopka strony
-    "figure",           // 4: Ilustracja / grafika
-    "table",            // 5: Tabela
-    "equation",         // 6: Równanie matematyczne
-    "caption",          // 7: Podpis pod grafiką / tabelą
-    "footnote",         // 8: Przypis dolny
-    "reference",        // 9: Bibliografia / odnośnik
-    "sidebar",          // 10: Pasek boczny / panel UI
-    "speech_bubble",    // 11: Dymek dialogowy (komiks / gra)
-    "list",             // 12: Lista punktowana
-    "code",             // 13: Blok kodu źródłowego
-    "stamp",            // 14: Pieczęć / znak wodny
-    "signature",        // 15: Podpis odręczny
-    "subtitle",         // 16: Podtytuł / belka dialogowa
-    "seal",             // 17: Godło / pieczęć urzędowa
-    "chart",            // 18: Wykres
-    "formula",          // 19: Formuła chemiczna / fizyczna
-    "abstract",         // 20: Streszczenie
-    "toc",              // 21: Spis treści
-    "index",            // 22: Indeks haseł
+    "paragraph",     // 0: Akapit tekstu / blok wypowiedzi
+    "title",         // 1: Tytuł
+    "header",        // 2: Nagłówek sekcji
+    "footer",        // 3: Stopka strony
+    "figure",        // 4: Ilustracja / grafika
+    "table",         // 5: Tabela
+    "equation",      // 6: Równanie matematyczne
+    "caption",       // 7: Podpis pod grafiką / tabelą
+    "footnote",      // 8: Przypis dolny
+    "reference",     // 9: Bibliografia / odnośnik
+    "sidebar",       // 10: Pasek boczny / panel UI
+    "speech_bubble", // 11: Dymek dialogowy (komiks / gra)
+    "list",          // 12: Lista punktowana
+    "code",          // 13: Blok kodu źródłowego
+    "stamp",         // 14: Pieczęć / znak wodny
+    "signature",     // 15: Podpis odręczny
+    "subtitle",      // 16: Podtytuł / belka dialogowa
+    "seal",          // 17: Godło / pieczęć urzędowa
+    "chart",         // 18: Wykres
+    "formula",       // 19: Formuła chemiczna / fizyczna
+    "abstract",      // 20: Streszczenie
+    "toc",           // 21: Spis treści
+    "index",         // 22: Indeks haseł
 ];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -69,7 +69,12 @@ pub struct LayoutStructuredResult {
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
 struct DocLayoutConfig {
-    #[serde(default, alias = "pp_doclayout_model_path", alias = "models_dir", alias = "model_dir")]
+    #[serde(
+        default,
+        alias = "pp_doclayout_model_path",
+        alias = "models_dir",
+        alias = "model_dir"
+    )]
     model_path: String,
     #[serde(default)]
     score_threshold: Option<f32>,
@@ -167,7 +172,12 @@ impl OcrEngine for PpDocLayoutPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         if rgba_ptr.is_empty() || width == 0 || height == 0 {
             let empty_res = LayoutStructuredResult::default();
             let json_str = serde_json::to_string(&empty_res).unwrap_or_default();
@@ -215,7 +225,12 @@ impl OcrEngine for PpDocLayoutPlugin {
         };
 
         let rgb_img = image::DynamicImage::ImageRgba8(rgba_img).into_rgb8();
-        let resized = image::imageops::resize(&rgb_img, target_w, target_h, image::imageops::FilterType::Triangle);
+        let resized = image::imageops::resize(
+            &rgb_img,
+            target_w,
+            target_h,
+            image::imageops::FilterType::Triangle,
+        );
 
         let mean = [0.485f32, 0.456, 0.406];
         let std = [0.229f32, 0.224, 0.225];
@@ -237,7 +252,11 @@ impl OcrEngine for PpDocLayoutPlugin {
         let scale_factor = [scale_y, scale_x];
 
         let use_gpu = is_directml_device(&self.config.device);
-        let device_str = if use_gpu { "gpu".to_string() } else { "cpu".to_string() };
+        let device_str = if use_gpu {
+            "gpu".to_string()
+        } else {
+            "cpu".to_string()
+        };
         let threshold = self.config.score_threshold.unwrap_or(0.20);
 
         let mut raw_elements = match DOCLAYOUT_SLOT.with_or_init(
@@ -258,8 +277,8 @@ impl OcrEngine for PpDocLayoutPlugin {
                     &chw_data[..],
                 ))
                 .map_err(|e| e.to_string())?;
-                let scale_tensor =
-                    TensorRef::from_array_view(([1, 2], &scale_factor[..])).map_err(|e| e.to_string())?;
+                let scale_tensor = TensorRef::from_array_view(([1, 2], &scale_factor[..]))
+                    .map_err(|e| e.to_string())?;
 
                 let outputs = session
                     .run(ort::inputs![
@@ -268,8 +287,9 @@ impl OcrEngine for PpDocLayoutPlugin {
                     ])
                     .map_err(|e| format!("Błąd wykonania inferencji PP-DocLayout: {:#}", e))?;
 
-                let (out_shape, out_slice) =
-                    outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+                let (out_shape, out_slice) = outputs[0]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| e.to_string())?;
 
                 let num_elements = if out_shape.len() == 2 {
                     out_shape[0] as usize
@@ -346,14 +366,18 @@ impl OcrEngine for PpDocLayoutPlugin {
         };
 
         // Sortuj elementy malejąco po wiarygodności (score)
-        raw_elements.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        raw_elements.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         // Non-Maximum Suppression (NMS) - odrzucaj zduplikowane lub silnie nachodzące kontenery (IoU > 0.55)
         let mut elements = Vec::new();
         for candidate in raw_elements {
-            let overlaps = elements.iter().any(|kept: &LayoutElement| {
-                Self::calculate_iou(kept, &candidate) > 0.55
-            });
+            let overlaps = elements
+                .iter()
+                .any(|kept: &LayoutElement| Self::calculate_iou(kept, &candidate) > 0.55);
             if !overlaps {
                 elements.push(candidate);
             }
@@ -396,7 +420,17 @@ impl OcrEngine for PpDocLayoutPlugin {
         } else {
             elements
                 .iter()
-                .map(|e| format!("{}: ({}, {}) {}x{} ({:.0}%)", e.label, e.x, e.y, e.width, e.height, e.score * 100.0))
+                .map(|e| {
+                    format!(
+                        "{}: ({}, {}) {}x{} ({:.0}%)",
+                        e.label,
+                        e.x,
+                        e.y,
+                        e.width,
+                        e.height,
+                        e.score * 100.0
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\n")
         };
@@ -454,7 +488,8 @@ mod tests {
 
     #[test]
     fn test_resolve_model_path_prefers_configured_file() {
-        let tmp = std::env::temp_dir().join(format!("visiglot_doclayout_path_{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("visiglot_doclayout_path_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let model_file = tmp.join("custom_doclayout.onnx");
         std::fs::write(&model_file, b"onnx").unwrap();
@@ -475,10 +510,15 @@ mod tests {
         // Test with blank image
         let blank_rgba = vec![255u8; 4 * 640 * 480];
         let res = plugin.recognize(RSlice::from_slice(&blank_rgba), 640, 480);
-        assert!(res.is_ok(), "PP-DocLayout recognize should succeed: {:?}", res.err());
+        assert!(
+            res.is_ok(),
+            "PP-DocLayout recognize should succeed: {:?}",
+            res.err()
+        );
 
         // Test with real fixture image
-        let fixture_path = std::path::PathBuf::from("../../../src-tauri/tests/fixtures/test_code.png");
+        let fixture_path =
+            std::path::PathBuf::from("../../../src-tauri/tests/fixtures/test_code.png");
         if fixture_path.exists() {
             let img = image::open(&fixture_path).expect("failed to open fixture");
             let rgba = img.to_rgba8();
@@ -486,9 +526,16 @@ mod tests {
             let raw_bytes = rgba.into_raw();
             let res2 = plugin.recognize(RSlice::from_slice(&raw_bytes), w, h);
             assert!(res2.is_ok());
-            let parsed: LayoutStructuredResult = serde_json::from_str(res2.unwrap().as_str()).unwrap();
-            assert!(!parsed.lines.is_empty(), "Lines should not be empty on fixture");
-            assert!(!parsed.elements.is_empty(), "Elements should not be empty on fixture");
+            let parsed: LayoutStructuredResult =
+                serde_json::from_str(res2.unwrap().as_str()).unwrap();
+            assert!(
+                !parsed.lines.is_empty(),
+                "Lines should not be empty on fixture"
+            );
+            assert!(
+                !parsed.elements.is_empty(),
+                "Elements should not be empty on fixture"
+            );
 
             // Also test synthetic game menu image (dark background + yellow title box)
             let mut menu_img = image::RgbaImage::new(760, 420);
@@ -504,13 +551,22 @@ mod tests {
             let menu_bytes = menu_img.into_raw();
             let res_menu = plugin.recognize(RSlice::from_slice(&menu_bytes), 760, 420);
             assert!(res_menu.is_ok());
-            let parsed_menu: LayoutStructuredResult = serde_json::from_str(res_menu.unwrap().as_str()).unwrap();
-            assert!(!parsed_menu.lines.is_empty(), "Synthetic menu header should be detected");
+            let parsed_menu: LayoutStructuredResult =
+                serde_json::from_str(res_menu.unwrap().as_str()).unwrap();
+            assert!(
+                !parsed_menu.lines.is_empty(),
+                "Synthetic menu header should be detected"
+            );
             let found_header = parsed_menu.lines.iter().find(|l| {
-                (l.layout_class.as_deref() == Some("header") || l.layout_class.as_deref() == Some("title"))
+                (l.layout_class.as_deref() == Some("header")
+                    || l.layout_class.as_deref() == Some("title"))
                     && l.width >= 400
             });
-            assert!(found_header.is_some(), "Should find a title/header element: {:?}", parsed_menu.lines);
+            assert!(
+                found_header.is_some(),
+                "Should find a title/header element: {:?}",
+                parsed_menu.lines
+            );
             let h = found_header.unwrap();
             assert_eq!(h.block_kind, Some(BlockKind::Header));
             assert!(h.x >= 0 && h.width >= 400);

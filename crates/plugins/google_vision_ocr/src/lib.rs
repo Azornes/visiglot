@@ -33,7 +33,12 @@ impl OcrEngine for GoogleVisionOcrPlugin {
         init_json_config(&mut self.config, config_json)
     }
 
-    fn recognize(&self, rgba_ptr: RSlice<'_, u8>, width: u32, height: u32) -> RResult<RString, RBoxError> {
+    fn recognize(
+        &self,
+        rgba_ptr: RSlice<'_, u8>,
+        width: u32,
+        height: u32,
+    ) -> RResult<RString, RBoxError> {
         let key = self.config.google_vision_creds_path.trim();
         if key.is_empty() {
             return RResult::RErr(RBoxError::new(std::io::Error::new(
@@ -42,37 +47,34 @@ impl OcrEngine for GoogleVisionOcrPlugin {
             )));
         }
 
-        let url = format!("https://vision.googleapis.com/v1/images:annotate?key={}", key);
+        let url = format!(
+            "https://vision.googleapis.com/v1/images:annotate?key={}",
+            key
+        );
         let req = GoogleVisionRequest {
             url: &url,
             extra_headers: &[],
             raw_json_body: false,
             check_http_status: false,
         };
-        match self.client.execute_rgba(&req, rgba_ptr.as_slice(), width, height) {
+        match self
+            .client
+            .execute_rgba(&req, rgba_ptr.as_slice(), width, height)
+        {
             Ok(parsed) => ROk(RString::from(parsed.text)),
-            Err(GoogleVisionCallError::ImageEncode(err)) => {
-                RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    err,
-                )))
-            }
-            Err(GoogleVisionCallError::ApiError(err)) => {
-                RResult::RErr(RBoxError::new(std::io::Error::other(format!(
-                    "Google Vision API error: {}",
-                    err
-                ))))
-            }
+            Err(GoogleVisionCallError::ImageEncode(err)) => RResult::RErr(RBoxError::new(
+                std::io::Error::new(std::io::ErrorKind::InvalidData, err),
+            )),
+            Err(GoogleVisionCallError::ApiError(err)) => RResult::RErr(RBoxError::new(
+                std::io::Error::other(format!("Google Vision API error: {}", err)),
+            )),
             Err(GoogleVisionCallError::Network(err))
             | Err(GoogleVisionCallError::JsonParse(err)) => {
                 RResult::RErr(RBoxError::new(std::io::Error::other(err)))
             }
-            Err(GoogleVisionCallError::HttpStatus(status)) => {
-                RResult::RErr(RBoxError::new(std::io::Error::other(format!(
-                    "Google Vision HTTP error: {}",
-                    status
-                ))))
-            }
+            Err(GoogleVisionCallError::HttpStatus(status)) => RResult::RErr(RBoxError::new(
+                std::io::Error::other(format!("Google Vision HTTP error: {}", status)),
+            )),
         }
     }
 }

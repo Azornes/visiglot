@@ -33,7 +33,23 @@ pub fn clean_ocr_text(text: &str, settings: &TextCleanSettings) -> String {
                 let is_pure_noise = trimmed.chars().all(|c| {
                     c.is_ascii_punctuation()
                         || c.is_whitespace()
-                        || matches!(c, '·' | '•' | '°' | '¬' | '¦' | '§' | '©' | '®' | '™' | '—' | '–' | '…' | '»' | '«' | '丨')
+                        || matches!(
+                            c,
+                            '·' | '•'
+                                | '°'
+                                | '¬'
+                                | '¦'
+                                | '§'
+                                | '©'
+                                | '®'
+                                | '™'
+                                | '—'
+                                | '–'
+                                | '…'
+                                | '»'
+                                | '«'
+                                | '丨'
+                        )
                 });
 
                 if is_pure_noise {
@@ -41,8 +57,12 @@ pub fn clean_ocr_text(text: &str, settings: &TextCleanSettings) -> String {
                 } else {
                     // Oczyść też wiodące i kończące kreski pionowe | / l / ¦ będące artefaktem ramek okien
                     let stripped = trimmed
-                        .trim_start_matches(|c: char| matches!(c, '|' | '¦' | '丨' | 'l' if trimmed.len() > 3))
-                        .trim_end_matches(|c: char| matches!(c, '|' | '¦' | '丨' if trimmed.len() > 3))
+                        .trim_start_matches(
+                            |c: char| matches!(c, '|' | '¦' | '丨' | 'l' if trimmed.len() > 3),
+                        )
+                        .trim_end_matches(
+                            |c: char| matches!(c, '|' | '¦' | '丨' if trimmed.len() > 3),
+                        )
                         .trim();
                     Some(stripped.to_string())
                 }
@@ -71,7 +91,9 @@ pub fn clean_ocr_text(text: &str, settings: &TextCleanSettings) -> String {
         }
 
         if let Ok(re) = Regex::new(&rule.pattern) {
-            result = re.replace_all(&result, rule.replacement.as_str()).to_string();
+            result = re
+                .replace_all(&result, rule.replacement.as_str())
+                .to_string();
         }
     }
 
@@ -119,7 +141,10 @@ fn strip_outer_dialogue_brackets(text: &str) -> Option<String> {
     ];
 
     for (open, close) in pairs {
-        if text.starts_with(open) && text.ends_with(close) && text.len() > open.len_utf8() + close.len_utf8() {
+        if text.starts_with(open)
+            && text.ends_with(close)
+            && text.len() > open.len_utf8() + close.len_utf8()
+        {
             let start = open.len_utf8();
             let end = text.len() - close.len_utf8();
             return Some(text[start..end].trim().to_string());
@@ -137,7 +162,10 @@ mod tests {
     #[test]
     fn test_collapse_repeated_chars() {
         assert_eq!(collapse_repeated_chars("aaaaa", 2), "aa");
-        assert_eq!(collapse_repeated_chars("Hellooooo world!!!!!!", 2), "Helloo world!!");
+        assert_eq!(
+            collapse_repeated_chars("Hellooooo world!!!!!!", 2),
+            "Helloo world!!"
+        );
         assert_eq!(collapse_repeated_chars("ああああああ", 2), "ああ");
         assert_eq!(collapse_repeated_chars("abc", 2), "abc");
     }
@@ -172,7 +200,10 @@ mod tests {
         };
 
         assert_eq!(clean_ocr_text("【Bohater】", &settings), "Bohater");
-        assert_eq!(clean_ocr_text("「To jest test」", &settings), "To jest test");
+        assert_eq!(
+            clean_ocr_text("「To jest test」", &settings),
+            "To jest test"
+        );
         assert_eq!(clean_ocr_text("[Player 1]", &settings), "Player 1");
     }
 
@@ -204,6 +235,9 @@ mod tests {
         };
 
         let text = "Walka rozpoczęta! HP: 100/100 foo walka";
-        assert_eq!(clean_ocr_text(text, &settings), "Walka rozpoczęta!  bar walka");
+        assert_eq!(
+            clean_ocr_text(text, &settings),
+            "Walka rozpoczęta!  bar walka"
+        );
     }
 }

@@ -153,7 +153,11 @@ mod tests {
         let mut active = Vec::new();
         insert(
             &mut active,
-            notice("paste_failed", DictationNoticeLevel::Error, DictationNoticeSource::Dictation),
+            notice(
+                "paste_failed",
+                DictationNoticeLevel::Error,
+                DictationNoticeSource::Dictation,
+            ),
         );
         insert(
             &mut active,
@@ -176,7 +180,11 @@ mod tests {
 
         insert(
             &mut active,
-            notice("model_load_failed", DictationNoticeLevel::Error, DictationNoticeSource::Model),
+            notice(
+                "model_load_failed",
+                DictationNoticeLevel::Error,
+                DictationNoticeSource::Model,
+            ),
         );
         assert_eq!(headline(&active).unwrap().code, "model_load_failed");
 

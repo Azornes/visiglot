@@ -53,20 +53,23 @@ pub fn needs_recompile(src_path: &Path, dll_file: &Path) -> bool {
     // Jeśli to folder wtyczki, rekursywnie sprawdzamy Cargo.toml oraz pliki w folderze src
     let cargo_toml = src_path.join("Cargo.toml");
     if let Ok(t) = fs::metadata(&cargo_toml).and_then(|m| m.modified())
-        && t > dll_time {
-            return true;
-        }
+        && t > dll_time
+    {
+        return true;
+    }
 
     let src_dir = src_path.join("src");
     if src_dir.exists()
-        && let Ok(entries) = fs::read_dir(&src_dir) {
-            for entry in entries.flatten() {
-                if let Ok(t) = fs::metadata(entry.path()).and_then(|m| m.modified())
-                    && t > dll_time {
-                        return true;
-                    }
+        && let Ok(entries) = fs::read_dir(&src_dir)
+    {
+        for entry in entries.flatten() {
+            if let Ok(t) = fs::metadata(entry.path()).and_then(|m| m.modified())
+                && t > dll_time
+            {
+                return true;
             }
         }
+    }
 
     false
 }
@@ -89,12 +92,13 @@ pub fn resolve_sdk_path() -> Option<PathBuf> {
 
     // Sprawdź obok pliku wykonywalnego
     if let Ok(exe) = std::env::current_exe()
-        && let Some(parent) = exe.parent() {
-            let p = parent.join("ocr_translator_sdk");
-            if p.exists() {
-                return Some(p);
-            }
+        && let Some(parent) = exe.parent()
+    {
+        let p = parent.join("ocr_translator_sdk");
+        if p.exists() {
+            return Some(p);
         }
+    }
 
     None
 }
@@ -234,7 +238,11 @@ pub fn auto_compile_plugins_with_callback(
     let entries = match fs::read_dir(src_dir) {
         Ok(e) => e,
         Err(err) => {
-            log::warn!("Nie można odczytać folderu wtyczek {}: {}", src_dir.display(), err);
+            log::warn!(
+                "Nie można odczytać folderu wtyczek {}: {}",
+                src_dir.display(),
+                err
+            );
             return 0;
         }
     };
@@ -259,7 +267,10 @@ pub fn auto_compile_plugins_with_callback(
                 let target_dll = abs_bin_dir.join(&dll_name);
 
                 if needs_recompile(&item_path, &target_dll) {
-                    log::info!("Wykryto zmiany w kodzie wtyczki '{}'. Kompilowanie...", folder_name);
+                    log::info!(
+                        "Wykryto zmiany w kodzie wtyczki '{}'. Kompilowanie...",
+                        folder_name
+                    );
 
                     match run_cargo_release_build(&item_path, &abs_cache_dir) {
                         Ok(()) => {
@@ -279,13 +290,17 @@ pub fn auto_compile_plugins_with_callback(
                                 }
                             }
                         }
-                        Err(err) => log::error!("Błąd kompilacji wtyczki '{}': {}", folder_name, err),
+                        Err(err) => {
+                            log::error!("Błąd kompilacji wtyczki '{}': {}", folder_name, err)
+                        }
                     }
                 }
             }
         }
         // SCENARIUSZ B: Pojedynczy plik .rs (np. plugins_src/echo_translator.rs)
-        else if item_path.is_file() && item_path.extension().and_then(|s| s.to_str()) == Some("rs") {
+        else if item_path.is_file()
+            && item_path.extension().and_then(|s| s.to_str()) == Some("rs")
+        {
             let file_stem = item_path
                 .file_stem()
                 .unwrap_or_default()
@@ -296,16 +311,30 @@ pub fn auto_compile_plugins_with_callback(
 
             if needs_recompile(&item_path, &target_dll) {
                 if let Some(sdk) = &sdk_path {
-                    log::info!("Wykryto pojedynczy plik wtyczki '{}.rs'. Kompilowanie...", file_stem);
-                    match compile_single_rs_file(&item_path, &file_stem, &target_dll, &abs_cache_dir, sdk) {
+                    log::info!(
+                        "Wykryto pojedynczy plik wtyczki '{}.rs'. Kompilowanie...",
+                        file_stem
+                    );
+                    match compile_single_rs_file(
+                        &item_path,
+                        &file_stem,
+                        &target_dll,
+                        &abs_cache_dir,
+                        sdk,
+                    ) {
                         Ok(()) => {
                             compiled_count += 1;
                             on_compiled(&target_dll);
                         }
-                        Err(e) => log::error!("Błąd kompilacji pliku {}: {}", item_path.display(), e),
+                        Err(e) => {
+                            log::error!("Błąd kompilacji pliku {}: {}", item_path.display(), e)
+                        }
                     }
                 } else {
-                    log::warn!("Nie znaleziono ocr_translator_sdk, nie można skompilować {}.rs", file_stem);
+                    log::warn!(
+                        "Nie znaleziono ocr_translator_sdk, nie można skompilować {}.rs",
+                        file_stem
+                    );
                 }
             }
         }
@@ -366,10 +395,16 @@ serde_json = "1.0"
     if source_dll.exists() {
         fs::copy(&source_dll, target_dll).map_err(|e| e.to_string())?;
         touch_file(target_dll);
-        log::info!("Wtyczka pojedynczego pliku '{}.rs' skompilowana pomyślnie!", plugin_name);
+        log::info!(
+            "Wtyczka pojedynczego pliku '{}.rs' skompilowana pomyślnie!",
+            plugin_name
+        );
         Ok(())
     } else {
-        Err(format!("Nie znaleziono wyjściowego pliku {}", source_dll.display()))
+        Err(format!(
+            "Nie znaleziono wyjściowego pliku {}",
+            source_dll.display()
+        ))
     }
 }
 

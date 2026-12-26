@@ -1,12 +1,12 @@
+use super::normalize_inline_ws;
+use super::xml_zip::from_hex;
+use encoding_rs::WINDOWS_1252;
+use regex::Regex;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::sync::LazyLock;
-use encoding_rs::WINDOWS_1252;
-use regex::Regex;
-use super::normalize_inline_ws;
-use super::xml_zip::from_hex;
 
 pub(super) fn extract_pdf_text(path: &Path) -> Result<String, String> {
     if let Ok(text) = extract_pdf_text_via_cli(path) {
@@ -190,13 +190,16 @@ fn parse_tounicode_cmap(stream_bytes: &[u8], out_map: &mut HashMap<(usize, u32),
     }
     static RE_BFCHAR_BLOCK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?s)beginbfchar(.*?)endbfchar").expect("bfchar block"));
-    static RE_BFCHAR_PAIR: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>").expect("bfchar pair"));
+    static RE_BFCHAR_PAIR: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>").expect("bfchar pair")
+    });
     static RE_BFRANGE_BLOCK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?s)beginbfrange(.*?)endbfrange").expect("bfrange block"));
     static RE_BFRANGE_LINE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?s)<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(?:<([0-9A-Fa-f\s]+)>|\[(.*?)\])")
-            .expect("bfrange line")
+        Regex::new(
+            r"(?s)<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(?:<([0-9A-Fa-f\s]+)>|\[(.*?)\])",
+        )
+        .expect("bfrange line")
     });
     static RE_HEX_TOKEN: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"<([0-9A-Fa-f\s]+)>").expect("hex token"));
@@ -277,9 +280,7 @@ fn decode_pdf_text_with_cmap(raw: &[u8], cmap: &HashMap<(usize, u32), String>) -
                 continue;
             }
         }
-        if has_one_byte
-            && let Some(mapped) = cmap.get(&(1, raw[i] as u32))
-        {
+        if has_one_byte && let Some(mapped) = cmap.get(&(1, raw[i] as u32)) {
             out.push_str(mapped);
             matched_any = true;
             i += 1;
@@ -529,8 +530,7 @@ pub(crate) fn render_pdf_pages_for_ocr(
         .arg(&prefix)
         .output()
         .map_err(|_| {
-            "Scanned PDF OCR fallback requires 'pdftoppm' (Poppler) installed on PATH."
-                .to_string()
+            "Scanned PDF OCR fallback requires 'pdftoppm' (Poppler) installed on PATH.".to_string()
         })?;
     if !output.status.success() {
         return Err(format!(
@@ -591,4 +591,3 @@ mod tests {
         );
     }
 }
-

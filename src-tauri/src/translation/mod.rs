@@ -79,9 +79,17 @@ impl TranslationManager {
                         serde_json::Value::String(model.to_string()),
                     );
                 }
-            } else if (app_settings.llm.api_url.to_ascii_lowercase().contains(&lower)
+            } else if (app_settings
+                .llm
+                .api_url
+                .to_ascii_lowercase()
+                .contains(&lower)
                 || app_settings.llm.model.to_ascii_lowercase().contains(&lower)
-                || app_settings.llm.translation_model.to_ascii_lowercase().contains(&lower))
+                || app_settings
+                    .llm
+                    .translation_model
+                    .to_ascii_lowercase()
+                    .contains(&lower))
                 && !app_settings.llm.api_key.trim().is_empty()
             {
                 merged.insert(
@@ -106,7 +114,9 @@ impl TranslationManager {
         plugin_id: &str,
         system_prompt: Option<&str>,
     ) -> Option<serde_json::Value> {
-        let mut merged = match app_settings.and_then(|app| Self::resolve_dynamic_translator_config(app, plugin_id)) {
+        let mut merged = match app_settings
+            .and_then(|app| Self::resolve_dynamic_translator_config(app, plugin_id))
+        {
             Some(serde_json::Value::Object(map)) => map,
             _ => serde_json::Map::new(),
         };
@@ -134,9 +144,10 @@ impl TranslationManager {
                 .cloned()
                 .collect();
             if !active_glossary.is_empty()
-                && let Ok(val) = serde_json::to_value(active_glossary) {
-                    merged.insert("glossary_entries".to_string(), val);
-                }
+                && let Ok(val) = serde_json::to_value(active_glossary)
+            {
+                merged.insert("glossary_entries".to_string(), val);
+            }
         }
 
         if merged.is_empty() {
@@ -193,7 +204,10 @@ impl TranslationManager {
             }
             return Box::new(UnavailableTranslatorProvider {
                 requested_id: active.to_string(),
-                reason: format!("Natywna wtyczka '{}' nie jest załadowana w plugins/.", stripped),
+                reason: format!(
+                    "Natywna wtyczka '{}' nie jest załadowana w plugins/.",
+                    stripped
+                ),
             });
         }
 
@@ -209,24 +223,30 @@ impl TranslationManager {
         }
 
         match active {
-            "GoogleFree" | "google_free" | "google_free_translator" => {
-                Box::new(NativePluginTranslator::new("google_free_translator", config_json))
-            }
+            "GoogleFree" | "google_free" | "google_free_translator" => Box::new(
+                NativePluginTranslator::new("google_free_translator", config_json),
+            ),
             "DeepL" | "deepl" | "deepl_translator" => {
                 Box::new(NativePluginTranslator::new("deepl_translator", config_json))
             }
             "OpenAI" | "ChatGPT" | "CustomLLM" | "custom_llm" | "custom_llm_translator" => {
-                Box::new(NativePluginTranslator::new("custom_llm_translator", config_json))
+                Box::new(NativePluginTranslator::new(
+                    "custom_llm_translator",
+                    config_json,
+                ))
             }
-            "GrokWeb" | "grok_web" | "grok_web_translator" => {
-                Box::new(NativePluginTranslator::new("grok_web_translator", config_json))
-            }
+            "GrokWeb" | "grok_web" | "grok_web_translator" => Box::new(
+                NativePluginTranslator::new("grok_web_translator", config_json),
+            ),
             "Grok" | "grok" | "grok_translator" => {
                 Box::new(NativePluginTranslator::new("grok_translator", config_json))
             }
             "opus_mt" | "opus_mt_translator" => {
                 if native_mgr.has_translator("opus_mt_translator") {
-                    Box::new(NativePluginTranslator::new("opus_mt_translator", config_json))
+                    Box::new(NativePluginTranslator::new(
+                        "opus_mt_translator",
+                        config_json,
+                    ))
                 } else {
                     Box::new(UnavailableTranslatorProvider {
                         requested_id: active.to_string(),

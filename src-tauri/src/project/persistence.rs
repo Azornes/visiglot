@@ -6,7 +6,7 @@ use serde_json::Value;
 use tempfile::NamedTempFile;
 
 use crate::subtitles::models::{
-    normalize_subtitle_ids, DubbingProjectAsset, DubbingProjectAssetReport, DubbingProjectDocument,
+    DubbingProjectAsset, DubbingProjectAssetReport, DubbingProjectDocument, normalize_subtitle_ids,
 };
 
 pub(crate) const DUB_PROJECT_SCHEMA_VERSION: u32 = 2;
@@ -42,9 +42,10 @@ where
     F: Fn(&str) -> String + Copy,
 {
     if let Some(path) = value.as_deref()
-        && !path.trim().is_empty() {
-            *value = Some(transform(path));
-        }
+        && !path.trim().is_empty()
+    {
+        *value = Some(transform(path));
+    }
 }
 
 fn map_json_path<F>(value: &mut Value, transform: F)
@@ -52,9 +53,10 @@ where
     F: Fn(&str) -> String + Copy,
 {
     if let Value::String(path) = value
-        && !path.trim().is_empty() {
-            *value = Value::String(transform(path));
-        }
+        && !path.trim().is_empty()
+    {
+        *value = Value::String(transform(path));
+    }
 }
 
 fn transform_project_asset_paths<F>(document: &mut DubbingProjectDocument, transform: F)
@@ -189,9 +191,10 @@ pub(crate) fn contains_non_empty_secret_key(value: &Value) -> Option<&'static st
         Value::Object(map) => {
             for key in FORBIDDEN_SECRET_KEYS {
                 if let Some(secret) = map.get(*key).and_then(Value::as_str)
-                    && !secret.trim().is_empty() {
-                        return Some(*key);
-                    }
+                    && !secret.trim().is_empty()
+                {
+                    return Some(*key);
+                }
             }
             for child in map.values() {
                 if let Some(found) = contains_non_empty_secret_key(child) {
@@ -338,7 +341,9 @@ pub(crate) fn validate_dubbing_project(document: &DubbingProjectDocument) -> Res
         return Err("Project settings must be a JSON object".to_string());
     }
     if let Some(secret_key) = contains_non_empty_secret_key(&document.settings) {
-        return Err(format!("Project files must not contain an API key ({secret_key})"));
+        return Err(format!(
+            "Project files must not contain an API key ({secret_key})"
+        ));
     }
     if !document.model_profiles.is_null() && !document.model_profiles.is_array() {
         return Err("Model profiles must be a JSON array".to_string());

@@ -1,12 +1,12 @@
 use std::{error::Error, fs, path::Path};
 
-use rustfft::{num_complex::Complex, FftPlanner};
+use rustfft::{FftPlanner, num_complex::Complex};
 
 use crate::runtime_utils::background_command;
 use crate::speech::audio_decode::decode_audio_owned_bytes_to_mono_pcm_cached;
 use crate::speech::transcribe_worker::ResamplerCache;
 
-use super::{probe_duration, AudioQualityMetrics};
+use super::{AudioQualityMetrics, probe_duration};
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SignalQualitySummary {
@@ -257,11 +257,7 @@ pub(crate) fn analyze_audio_quality(path: &Path) -> Result<AudioQualityMetrics, 
 
 fn parse_lufs_metric(output: &str) -> Option<f32> {
     output.lines().find_map(|line| {
-        let value = line
-            .trim()
-            .strip_prefix("I:")?
-            .split_whitespace()
-            .next()?;
+        let value = line.trim().strip_prefix("I:")?.split_whitespace().next()?;
         value.parse::<f32>().ok()
     })
 }
@@ -279,11 +275,7 @@ fn parse_true_peak_metric(output: &str) -> Option<f32> {
 
 fn parse_db_metric(output: &str, marker: &str) -> Option<f32> {
     output.lines().find_map(|line| {
-        let value = line
-            .split_once(marker)?
-            .1
-            .split_whitespace()
-            .next()?;
+        let value = line.split_once(marker)?.1.split_whitespace().next()?;
         value.parse::<f32>().ok()
     })
 }

@@ -82,8 +82,12 @@ fn render_aligned_track_wav_bytes(
     let mut mix = vec![0_i32; total_frames.saturating_mul(ch)];
 
     for clip in clips {
-        let mut reader = hound::WavReader::open(&clip.wav_path)
-            .map_err(|e| format!("Failed opening normalized clip '{}': {e}", clip.wav_path.display()))?;
+        let mut reader = hound::WavReader::open(&clip.wav_path).map_err(|e| {
+            format!(
+                "Failed opening normalized clip '{}': {e}",
+                clip.wav_path.display()
+            )
+        })?;
         let start_frame = ((sample_rate as u64) * clip.start_ms / 1000) as usize;
         let start_idx = start_frame.saturating_mul(ch);
         if start_idx >= mix.len() {
@@ -92,7 +96,12 @@ fn render_aligned_track_wav_bytes(
         let samples = reader
             .samples::<i16>()
             .collect::<Result<Vec<i16>, _>>()
-            .map_err(|e| format!("Failed reading WAV samples '{}': {e}", clip.wav_path.display()))?;
+            .map_err(|e| {
+                format!(
+                    "Failed reading WAV samples '{}': {e}",
+                    clip.wav_path.display()
+                )
+            })?;
         let copy_len = samples.len().min(mix.len() - start_idx);
         for (dst, src) in mix[start_idx..start_idx + copy_len]
             .iter_mut()
@@ -159,7 +168,10 @@ where
             idx + 1,
             total_tracks,
             pct,
-            &format!("Writing Audacity track {}/{total_tracks} ({speaker})...", idx + 1),
+            &format!(
+                "Writing Audacity track {}/{total_tracks} ({speaker})...",
+                idx + 1
+            ),
         );
         let filename = format!("track_{:02}_{}.wav", idx + 1, sanitize_track_slug(&speaker));
         let wav_bytes = render_aligned_track_wav_bytes(

@@ -1,6 +1,6 @@
 use std::{error::Error, fmt, time::Duration};
 
-use crate::llm_client::{send_json_request, HttpJsonError};
+use crate::llm_client::{HttpJsonError, send_json_request};
 use reqwest::RequestBuilder;
 use serde::Serialize;
 use serde_json::Value;
