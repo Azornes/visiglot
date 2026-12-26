@@ -1,0 +1,75 @@
+# Fast PR description, verification notes, screenshot, secret, private-path, and
+# changelog fragment check.
+#
+# Security model on `pull_request_target`:
+#   - Checks out ONLY the base branch's `scripts/` directory with `persist-credentials: false`.
+#   - NEVER checks out or executes pull request head code.
+#   - Reads PR metadata, body, file list, and `changes/*.md` strictly as data via the GitHub API.
+#   - Never interpolates `${{ github.event.pull_request.* }}` into shell `run:` commands.
+name: PR description
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  push:
+    branches: [master]
+    paths:
+      - "scripts/pr-description.mjs"
+      - "scripts/pr-description.test.mjs"
+      - "scripts/changelog.mjs"
+      - "scripts/changelog.test.mjs"
+      - ".github/workflows/pr-description.yml"
+  pull_request:
+    paths:
+      - "scripts/pr-description.mjs"
+      - "scripts/pr-description.test.mjs"
+      - "scripts/changelog.mjs"
+      - "scripts/changelog.test.mjs"
+      - ".github/workflows/pr-description.yml"
+
+permissions: {}
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test PR & changelog scripts
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Run unit tests
+        run: node --test scripts/changelog.test.mjs scripts/pr-description.test.mjs
+
+  description:
+    name: Check PR description & screenshots
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Check PR description via GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pr-description.mjs --event "$GITHUB_EVENT_PATH" --apply

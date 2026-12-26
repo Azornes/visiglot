@@ -1,0 +1,142 @@
+# Closes open issues labeled `needs info` after 14 days without a reply following a
+# maintainer's last comment, and automatically removes the label / reopens the issue
+# if the original author replies.
+name: Needs info
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Log actions without closing issues"
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  close-unanswered:
+    name: Close unanswered needs-info issues
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        with:
+          script: |
+            const LABEL = 'needs info';
+            const DAYS = 14;
+            const MARKER = '<!-- visiglot:needs-info-closed -->';
+            const NOTE = 'Closing for now because more details are still needed. Reply here with the requested info and this issue will reopen automatically.';
+            const MAINTAINERS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+            const dryRun = process.env.DRY_RUN === 'true';
+            const { owner, repo } = context.repo;
+            const now = Date.now();
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              labels: LABEL,
+              per_page: 100,
+            });
+
+            let closed = 0;
+            for (const issue of issues) {
+              if (issue.pull_request) continue;
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: issue.number,
+                per_page: 100,
+              });
+              const last = comments[comments.length - 1];
+              if (!last || !MAINTAINERS.includes(last.author_association)) continue;
+              const ageDays = Math.floor((now - Date.parse(last.created_at)) / 86400000);
+              if (ageDays < DAYS) continue;
+
+              closed += 1;
+              if (dryRun) {
+                core.info(`#${issue.number}: would close (${ageDays} days since maintainer comment)`);
+                continue;
+              }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: `${NOTE}\n\n${MARKER}`,
+              });
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: issue.number,
+                state: 'closed',
+                state_reason: 'not_planned',
+              });
+              core.info(`#${issue.number}: closed after ${ageDays} days`);
+            }
+            core.info(`${issues.length} labeled, ${closed} ${dryRun ? 'would be ' : ''}closed.`);
+
+  reporter-answered:
+    name: Reopen on reporter reply
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == github.event.issue.user.login
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency:
+      group: needs-info-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const LABEL = 'needs info';
+            const MARKER = '<!-- visiglot:needs-info-closed -->';
+            const BOT = 'github-actions[bot]';
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+
+            if (issue.labels.some((l) => l.name === LABEL)) {
+              await github.rest.issues
+                .removeLabel({ owner, repo, issue_number: issue.number, name: LABEL })
+                .catch((err) => {
+                  if (err.status !== 404) throw err;
+                });
+            }
+            if (issue.state !== 'closed') return;
+
+            const events = await github.paginate(github.rest.issues.listEvents, {
+              owner,
+              repo,
+              issue_number: issue.number,
+              per_page: 100,
+            });
+            const lastClose = events.filter((e) => e.event === 'closed').pop();
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: issue.number,
+              per_page: 100,
+            });
+            const hasMarker = comments.some((c) => c.user?.login === BOT && (c.body ?? '').includes(MARKER));
+            if (lastClose?.actor?.login === BOT && hasMarker) {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: issue.number,
+                state: 'open',
+              });
+              core.info(`#${issue.number}: reopened after reporter reply`);
+            }
