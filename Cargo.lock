@@ -4768,7 +4768,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -4786,7 +4786,7 @@ dependencies = [
  "ocr_translator_sdk",
  "serde",
  "serde_json",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
