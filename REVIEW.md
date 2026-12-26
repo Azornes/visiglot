@@ -12,6 +12,8 @@ Do not waste review cycles manually re-checking what CI blocks automatically:
 - `oxlint --deny-warnings` and `tsc --noEmit && vite build`
 - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-deps -- -D warnings` (when backend files change)
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` minus the 8 tests that require local prebuilt `.dll` plugins (when backend files change)
+- `PR description` (`scripts/pr-description.mjs`, run from `master` via API only): `Verified:` / `Not verified:` lines, UI screenshots or `Screenshots: none (<reason>)`, no leaked local paths or secrets, and valid `changes/*.md` changelog fragments
+- `Comment guard` (`scripts/comment-guard.mjs`): automatically minimizes obvious download-and-run/encoded/archive malware lures from outside accounts
 
 ## Every PR
 

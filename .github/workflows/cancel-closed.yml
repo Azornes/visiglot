@@ -1,0 +1,41 @@
+# Cancels queued or running `pull_request` workflows when a same-repository pull request
+# is closed or merged, keeping CI runners available for active PRs and `master`.
+name: Cancel closed pull request runs
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  cancel:
+    name: Cancel obsolete PR runs
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel queued and in-progress runs for closed PR branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          branch=$(printf '%s' "$BRANCH" | jq -sRr @uri)
+          for status in queued in_progress waiting pending requested; do
+            gh api --paginate \
+              "repos/$REPO/actions/runs?event=pull_request&branch=$branch&status=$status&per_page=100" \
+              | jq -r --arg repo "$REPO" \
+                '.workflow_runs[] | select(.head_repository.full_name == $repo) | .id'
+          done | sort -u | while read -r id; do
+            [ -z "$id" ] && continue
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            if gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null 2>&1; then
+              echo "Cancelled run $id"
+            else
+              echo "Run $id already finished"
+            fi
+          done

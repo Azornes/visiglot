@@ -1,0 +1,143 @@
+# Hides ClickFix / fake-fix malware lures posted by outside accounts on issues,
+# pull requests, and discussions (e.g. "paste this into PowerShell" download-and-run
+# pipelines, encoded commands, LOLBins, and password-protected external archives).
+#
+# Security model:
+#   - Text is treated strictly as data; never interpolated into shell commands.
+#   - Checker code always runs from the default branch, never from a fork.
+name: Comment guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+  discussion:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+  push:
+    branches: [master]
+    paths:
+      - "scripts/comment-guard.mjs"
+      - "scripts/comment-guard.test.mjs"
+      - ".github/workflows/comment-guard.yml"
+  pull_request:
+    paths:
+      - "scripts/comment-guard.mjs"
+      - "scripts/comment-guard.test.mjs"
+      - ".github/workflows/comment-guard.yml"
+
+permissions: {}
+
+jobs:
+  test:
+    name: Test comment guard
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Run unit tests
+        run: node --test scripts/comment-guard.test.mjs
+
+  guard:
+    name: Scan comment for unsafe lures
+    if: >-
+      github.event_name != 'push' &&
+      github.event_name != 'pull_request' &&
+      !endsWith(github.actor, '[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      discussions: write
+    concurrency:
+      group: comment-guard-${{ github.event.issue.number || github.event.discussion.number || github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const path = require('node:path');
+            const guard = await import(
+              pathToFileURL(path.join(process.env.GITHUB_WORKSPACE, 'scripts/comment-guard.mjs')).href
+            );
+            const { owner, repo } = context.repo;
+            const ev = context.eventName;
+            const p = context.payload;
+            const isComment = ev === 'issue_comment' || ev === 'discussion_comment';
+            const subject = isComment ? p.comment : ev === 'issues' ? p.issue : p.discussion;
+            const where = subject.html_url;
+
+            if (guard.isTrusted(subject.user, subject.author_association)) {
+              core.info(`${where}: trusted author or bot, skipped`);
+              return;
+            }
+
+            const text = isComment ? subject.body : `${subject.title ?? ''}\n${subject.body ?? ''}`;
+            const hit = guard.findLure(text);
+            if (!hit) {
+              core.info(`${where}: clean`);
+              return;
+            }
+
+            // Never echo the raw lure into public workflow logs.
+            core.warning(`${where}: flagged by ${hit.rule} (${hit.why})`);
+
+            if (isComment) {
+              await github.graphql(
+                'mutation($id: ID!) { minimizeComment(input: { subjectId: $id, classifier: SPAM }) { minimizedComment { isMinimized } } }',
+                { id: subject.node_id },
+              );
+              core.info(`${where}: minimized as spam`);
+            }
+
+            const tag = `<!-- visiglot:comment-guard:${subject.node_id} -->`;
+            const note = `${guard.formatWarning(isComment ? 'comment' : 'post', hit.why)}\n${tag}`;
+
+            if (ev === 'issue_comment' || ev === 'issues') {
+              const n = p.issue.number;
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: n,
+                per_page: 100,
+              });
+              if (!comments.some((c) => (c.body ?? '').includes(tag))) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: n, body: note });
+              }
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: n,
+                labels: ['unsafe comment hidden'],
+              });
+            } else {
+              const q = await github.graphql(
+                'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { discussion(number: $n) { id comments(last: 100) { nodes { body } } } } }',
+                { o: owner, r: repo, n: p.discussion.number },
+              );
+              const d = q.repository.discussion;
+              if (!d.comments.nodes.some((c) => (c.body ?? '').includes(tag))) {
+                await github.graphql(
+                  'mutation($id: ID!, $b: String!) { addDiscussionComment(input: { discussionId: $id, body: $b }) { comment { url } } }',
+                  { id: d.id, b: note },
+                );
+              }
+            }

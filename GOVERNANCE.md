@@ -29,9 +29,10 @@ Requests are evaluated against Visiglot's core principles:
 
 1. Open-ended feature ideas start in Discussions (or an agreed Issue) before implementation.
 2. Pull requests must pass required CI checks (`CI gate`, which aggregates frontend checks and Rust backend checks when backend files change).
-3. Pull requests are reviewed against [REVIEW.md](REVIEW.md) as it exists on `master`, never the PR's copy.
-4. Changes affecting `.github/`, `scripts/`, `Cargo.toml`, `package.json`, `catalog.json`, native plugins, QuickJS extensions, or `src/shared-ui` are read line-by-line before merging.
-5. External PRs must include honest `Verified:` / `Not verified:` notes, plus Before/After screenshots for visible UI changes.
+3. An automated `PR description` check runs safely via the GitHub API (never executing PR code) to verify `Verified:` / `Not verified:`, changelog fragments in `changes/`, absence of local paths/secrets, and screenshots for UI changes (auto-drafting outside PRs missing screenshots until updated).
+4. Pull requests are reviewed against [REVIEW.md](REVIEW.md) as it exists on `master`, never the PR's copy.
+5. Changes affecting `.github/`, `scripts/`, `Cargo.toml`, `package.json`, `catalog.json`, native plugins, QuickJS extensions, or `src/shared-ui` are read line-by-line before merging.
+6. Maintainers can trigger manual unsigned Windows test installers via `PR Test Build` (`workflow_dispatch`). Automated hygiene workflows cancel obsolete runs on closed PRs, close inactive `needs info` issues after 14 days (auto-reopening on reporter reply), and minimize obvious malware/ClickFix lures posted in comments.
 
 ## AI-Assisted Contributions
 

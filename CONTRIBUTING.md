@@ -44,8 +44,9 @@ Note: 8 tests in `src-tauri/src/plugins/manager.rs` expect prebuilt `plugins/*.d
 ## Pull Requests & Screenshots
 
 - Use the [Pull Request template](.github/PULL_REQUEST_TEMPLATE.md) and write a short summary in your own words.
-- Attach **Before / After screenshots** for any visible UI change (include dark/light themes and Arabic `ar` RTL when layout or text changes). For backend/CI/docs-only changes, write `Screenshots: none (<reason>)`.
+- Attach **Before / After screenshots** for any visible UI change (include dark/light themes and Arabic `ar` RTL when layout or text changes). For backend/CI/docs-only changes, write `Screenshots: none (<reason>)`. External PRs changing UI files without screenshots or a `Screenshots: none (<reason>)` note are automatically labeled `needs-screenshots` and moved to draft until updated.
 - Fill in `Verified:` and `Not verified:` honestly — do not skip verification notes.
+- For user-visible changes, add a changelog fragment in [`changes/`](changes/README.md) with `node scripts/changelog.mjs new <Added|Changed|Deprecated|Removed|Fixed|Security>` instead of editing a shared changelog file.
 - **AI-assisted PRs** are welcome when disclosed in the PR template, understood by the author, and verified against the real app/checks.
 - Do not include local paths, credentials, API keys, or browser/Playwright snapshot files.
 - See [REVIEW.md](REVIEW.md) for the checklist reviewers use (always read from `master`).
