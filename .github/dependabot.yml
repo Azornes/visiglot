@@ -44,6 +44,25 @@ updates:
         applies-to: security-updates
         update-types: ["minor", "patch"]
 
+  - package-ecosystem: npm
+    directory: /.github/e2e
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+    labels: ["dependencies"]
+    groups:
+      e2e-tooling:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+      e2e-tooling-security:
+        applies-to: security-updates
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: cargo
     directory: /
     schedule:
