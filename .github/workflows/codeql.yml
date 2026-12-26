@@ -1,4 +1,4 @@
-# CodeQL static security analysis for JavaScript/TypeScript and GitHub Actions workflows.
+# CodeQL static security analysis for Rust, JavaScript/TypeScript, and GitHub Actions workflows.
 name: CodeQL
 
 on:
@@ -20,7 +20,7 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       actions: read
       contents: read
@@ -32,6 +32,8 @@ jobs:
           - language: actions
             build-mode: none
           - language: javascript-typescript
+            build-mode: none
+          - language: rust
             build-mode: none
     steps:
       - name: Checkout repository

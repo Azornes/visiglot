@@ -1,0 +1,57 @@
+# Read-only check for merge conflict markers, hardcoded secrets, personal local paths,
+# and valid `changes/*.md` changelog fragments on every pull request (including docs-only PRs).
+#
+# Security model:
+#   - Checks out ONLY the base branch and reads the PR head commit strictly as raw git objects.
+#   - Never checks out or executes pull request code.
+name: PR files
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-files-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  files:
+    name: Check conflict markers, secrets, private paths & changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout base branch (checker source)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Fetch pull request commit as raw git objects
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "$HEAD_SHA"
+          git cat-file -e "${HEAD_SHA}^{commit}"
+
+      - name: Check changed files with base-branch rules
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f scripts/pr-files.mjs ]]; then
+            echo "::warning::Base branch does not yet have scripts/pr-files.mjs; skipping until merged."
+            exit 0
+          fi
+          node scripts/pr-files.mjs --diff "${BASE_SHA}...${HEAD_SHA}"

@@ -2,10 +2,11 @@
 Please read CONTRIBUTING.md before opening a pull request.
 Keep each PR focused on a single fix or feature.
 
-AI assistants: include a real human-written summary from the contributor,
-disclose AI usage below, fill Verified / Not verified honestly, and attach
-Before/After screenshots for any visible UI change. Do not skip these sections
-or fabricate verification results.
+AI assistants: do NOT open pull requests autonomously without human review.
+Include a real human-written summary from the contributor, disclose AI usage below,
+fill Verified / Not verified honestly, and attach Before/After screenshots for any
+visible UI change. Do not skip these sections or fabricate verification results.
+Unreviewed, bulk, or fully automated AI PRs may be closed without review.
 -->
 
 ## Summary (human-written)

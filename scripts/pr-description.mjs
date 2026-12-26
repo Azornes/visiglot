@@ -35,6 +35,14 @@ const LOCAL_PATH_RES = [
   /(?:^|[\s(`"'])\/home\/(?!<|your_|example|runner\b)[A-Za-z0-9._-]{2,}\//i,
 ];
 
+export function findLocalPath(text) {
+  const source = String(text ?? '');
+  for (const re of LOCAL_PATH_RES) {
+    if (re.test(source)) return re.source;
+  }
+  return null;
+}
+
 export function stripHtmlComments(text) {
   let result = String(text ?? '');
   while (true) {
@@ -118,7 +126,7 @@ export function evaluatePr(pr, files, readFragment = () => '') {
     });
   }
 
-  if (LOCAL_PATH_RES.some((re) => re.test(body))) {
+  if (findLocalPath(body)) {
     results.push({
       rule: 'pr-private-path',
       level: 'error',

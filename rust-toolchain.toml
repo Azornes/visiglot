@@ -1,0 +1,4 @@
+# Stable Rust toolchain matching MSRV >= 1.97 (see src-tauri/Cargo.toml).
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
