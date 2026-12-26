@@ -39,6 +39,27 @@ jobs:
       - name: Verify frontend gates
         run: npm test && npm run lint
 
+      - name: Generate release notes from changelog fragments
+        id: notes
+        shell: bash
+        run: |
+          FRAGMENTS="$(node scripts/changelog.mjs show)"
+          {
+            echo "body<<VISIGLOT_NOTES_EOF"
+            echo "Automated Windows release build for Visiglot."
+            echo ""
+            if [[ "$FRAGMENTS" != "_No unreleased changelog fragments._" ]]; then
+              echo "## What's Changed"
+              echo ""
+              echo "$FRAGMENTS"
+              echo ""
+            fi
+            cat <<'SMART_EOF'
+          > **Note on Windows SmartScreen:** Release binaries are currently unsigned (no Authenticode code-signing certificate yet), so Windows Defender SmartScreen may display an "Unknown publisher" warning. You can inspect the source code, verify the build in GitHub Actions, or build locally from source with `npm run tauri build`.
+          SMART_EOF
+            echo "VISIGLOT_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
@@ -50,9 +71,6 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Visiglot v__VERSION__
-          releaseBody: |
-            Automated Windows release build for Visiglot v__VERSION__.
-
-            > **Note on Windows SmartScreen:** Release binaries are currently unsigned (no Authenticode code-signing certificate yet), so Windows Defender SmartScreen may display an "Unknown publisher" warning. You can inspect the source code, verify the build in GitHub Actions, or build locally from source with `npm run tauri build`.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false

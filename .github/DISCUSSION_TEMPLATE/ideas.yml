@@ -1,0 +1,32 @@
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea for Visiglot. Starting proposals here helps align on scope and design before opening a pull request.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the workflow or limitation you ran into.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed idea
+      description: Explain how you imagine this working.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives
+      description: Optional notes on existing options or workarounds.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Willing to help?
+      options:
+        - label: I would be interested in opening a PR after the design is agreed.
