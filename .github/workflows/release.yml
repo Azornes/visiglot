@@ -5,14 +5,15 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   build-windows:
     name: Build & Publish Windows Release
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository with submodules
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,11 +86,18 @@ jobs:
           TAG="v${VERSION}"
           OUT="SHA256SUMS.txt"
           : > "$OUT"
+          BUNDLE_DIRS=()
+          [[ -d target/release/bundle ]] && BUNDLE_DIRS+=(target/release/bundle)
+          [[ -d src-tauri/target/release/bundle ]] && BUNDLE_DIRS+=(src-tauri/target/release/bundle)
+          if [[ ${#BUNDLE_DIRS[@]} -eq 0 ]]; then
+            echo "::error::No bundle directory found under target/release/bundle or src-tauri/target/release/bundle."
+            exit 1
+          fi
           while IFS= read -r -d '' file; do
             dir="$(dirname "$file")"
             base="$(basename "$file")"
             (cd "$dir" && sha256sum "$base") >> "$OUT"
-          done < <(find src-tauri/target/release/bundle -type f \( -name '*.exe' -o -name '*.msi' \) -print0)
+          done < <(find "${BUNDLE_DIRS[@]}" -type f \( -name '*.exe' -o -name '*.msi' \) -print0)
           if [[ ! -s "$OUT" ]]; then
             echo "::error::No installer artifacts found to checksum."
             exit 1
