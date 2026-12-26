@@ -74,3 +74,26 @@ jobs:
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
+
+      - name: Generate and upload SHA256SUMS.txt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          TAG="v${VERSION}"
+          OUT="SHA256SUMS.txt"
+          : > "$OUT"
+          while IFS= read -r -d '' file; do
+            dir="$(dirname "$file")"
+            base="$(basename "$file")"
+            (cd "$dir" && sha256sum "$base") >> "$OUT"
+          done < <(find src-tauri/target/release/bundle -type f \( -name '*.exe' -o -name '*.msi' \) -print0)
+          if [[ ! -s "$OUT" ]]; then
+            echo "::error::No installer artifacts found to checksum."
+            exit 1
+          fi
+          sort -k2 "$OUT" -o "$OUT"
+          cat "$OUT"
+          gh release upload "$TAG" "$OUT" --clobber
