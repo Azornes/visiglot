@@ -20,7 +20,7 @@ tokio-tungstenite = { version = "0.24", optional = true }
 rapidocr-core = { version = "0.2.2", default-features = false, features = ["directml"], optional = true }
 libloading = { version = "0.7", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
-ort = { version = "=2.0.0-rc.12", features = ["directml"], optional = true }
+ort = { version = "=2.0.0-rc.15", features = ["directml"], optional = true }
 
 [features]
 default = []
