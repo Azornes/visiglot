@@ -379,12 +379,12 @@ mod tests {
 
     #[test]
     fn strip_windows_verbatim_prefix_normalizes_drive_paths() {
-        let regular = PathBuf::from(r"D:\Programowanie\Visiglot\plugins_cache");
+        let regular = PathBuf::from(r"C:\Projects\Visiglot\plugins_cache");
         assert_eq!(strip_windows_verbatim_prefix(regular.clone()), regular);
 
         #[cfg(windows)]
         {
-            let verbatim = PathBuf::from(r"\\?\D:\Programowanie\Visiglot\plugins_cache");
+            let verbatim = PathBuf::from(r"\\?\C:\Projects\Visiglot\plugins_cache");
             assert_eq!(strip_windows_verbatim_prefix(verbatim), regular);
 
             let unc = PathBuf::from(r"\\?\UNC\server\share\plugins_cache");

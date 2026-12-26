@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 authors = ["Azornes"]
 license = "MIT"
+homepage = "https://github.com/Azornes/visiglot"
+repository = "https://github.com/Azornes/visiglot"
 description = "Universal Native Plugin SDK for Visiglot using abi_stable"
 
 [dependencies]
