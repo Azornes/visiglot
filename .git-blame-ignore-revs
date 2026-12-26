@@ -1,0 +1,5 @@
+# Reformat-only commits ignored by `git blame` (and GitHub Blame view).
+# Usage locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format Rust workspace with cargo fmt --all
+e7eb37a0757e24db9d71420f56e32da1aee70b35
