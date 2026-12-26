@@ -93,7 +93,7 @@ impl WindowsOcrPlugin {
             .RecognizeAsync(&software_bitmap)
             .map_err(|e| format!("Błąd RecognizeAsync: {}", e))?;
         let ocr_result = async_op
-            .get()
+            .join()
             .map_err(|e| format!("Błąd oczekiwania na wynik Windows OCR: {}", e))?;
 
         let winrt_lines = ocr_result
@@ -104,7 +104,7 @@ impl WindowsOcrPlugin {
         for line in winrt_lines {
             let line_text = line
                 .Text()
-                .map(|h| h.to_string())
+                .map(|h| h.to_string_lossy())
                 .unwrap_or_default();
 
             let words = line.Words().ok();
@@ -118,7 +118,7 @@ impl WindowsOcrPlugin {
                 for word in words {
                     let w_text = word
                         .Text()
-                        .map(|h| h.to_string())
+                        .map(|h| h.to_string_lossy())
                         .unwrap_or_default();
                     if let Ok(rect) = word.BoundingRect() {
                         let wx = rect.X;
@@ -165,7 +165,7 @@ impl WindowsOcrPlugin {
 
         let full_text = ocr_result
             .Text()
-            .map(|h| h.to_string())
+            .map(|h| h.to_string_lossy())
             .unwrap_or_else(|_| {
                 lines_data
                     .iter()

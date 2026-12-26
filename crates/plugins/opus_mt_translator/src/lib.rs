@@ -187,7 +187,7 @@ impl OpusMtTranslatorPlugin {
                     .map_err(|e| format!("Błąd odczytu tokenizera {}: {}", tok_path.display(), e))?;
                 // Naprawa błędu serializacji Hugging Face Transformers.js (Precompiled normalizer z null precompiled_charsmap)
                 let cleaned_tok_str = sanitize_opus_mt_tokenizer_json(&tok_str);
-                let tokenizer = tokenizers::Tokenizer::from_bytes(cleaned_tok_str.as_bytes())
+                let tokenizer = tokenizers::from_bytes(cleaned_tok_str.as_bytes())
                     .map_err(|e| format!("Błąd ładowania tokenizera {}: {}", tok_path.display(), e))?;
 
                 let build_sess = |path: &Path| -> Result<Session, String> {
@@ -232,11 +232,20 @@ impl OpusMtTranslatorPlugin {
             },
             |cached| {
                 // 1. Tokenizacja wejścia
-                let encoding = cached.tokenizer.encode(text_str, true)
+                let encodings = cached
+                    .tokenizer
+                    .encode(text_str, &tokenizers::EncodeOptions::default())
+                    .wait()
                     .map_err(|e| format!("Błąd tokenizacji tekstu: {}", e))?;
+                let encoding = encodings
+                    .first()
+                    .ok_or_else(|| "Błąd tokenizacji tekstu: pusty wynik".to_string())?;
 
-                let in_ids: Vec<i64> = encoding.get_ids().iter().map(|&x| x as i64).collect();
-                let att_mask: Vec<i64> = encoding.get_attention_mask().iter().map(|&x| x as i64).collect();
+                let in_ids: Vec<i64> = encoding.ids().iter().map(|&x| x as i64).collect();
+                let att_mask: Vec<i64> = encoding
+                    .attention_mask()
+                    .map(|m| m.iter().map(|&x| x as i64).collect())
+                    .unwrap_or_else(|| vec![1i64; in_ids.len()]);
                 let seq_len = in_ids.len();
 
                 let in_ids_tensor = TensorRef::from_array_view(([1, seq_len], &in_ids[..]))
@@ -332,7 +341,7 @@ impl OpusMtTranslatorPlugin {
                     &generated_ids[..]
                 };
 
-                cached.tokenizer.decode(tokens_to_decode, true)
+                cached.tokenizer.decode(tokens_to_decode, &tokenizers::DecodeOptions::default())
                     .map_err(|e| format!("Błąd dekodowania tokenów: {}", e))
             },
         )

@@ -93,7 +93,7 @@ pub async fn evaluate_js(ws_url: &str, js_code: &str, timeout: Duration) -> Resu
         }
     });
 
-    let msg = Message::Text(payload.to_string());
+    let msg = Message::Text(payload.to_string().into());
     ws_stream
         .send(msg)
         .await

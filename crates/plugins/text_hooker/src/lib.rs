@@ -8,7 +8,7 @@ use std::time::Duration;
 
 #[cfg(windows)]
 use windows::{
-    Win32::Foundation::{BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM},
+    Win32::Foundation::{HWND, INVALID_HANDLE_VALUE, LPARAM},
     Win32::Storage::FileSystem::{ReadFile, PIPE_ACCESS_DUPLEX},
     Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_MESSAGE,
@@ -20,6 +20,7 @@ use windows::{
         EnumWindows, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
         IsWindowVisible,
     },
+    core::BOOL,
 };
 
 pub fn detect_anticheat(name: &str, title: &str) -> (bool, Option<String>) {
@@ -235,7 +236,7 @@ impl TextHookEngine for TextHookPlugin {
                         let mut name = String::new();
                         if let Ok(process_handle) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) {
                             let mut name_buf = [0u16; 512];
-                            let name_len = GetModuleFileNameExW(process_handle, None, &mut name_buf);
+                            let name_len = GetModuleFileNameExW(Some(process_handle), None, &mut name_buf);
                             if name_len > 0 {
                                 let full_path = String::from_utf16_lossy(&name_buf[..name_len as usize]);
                                 if let Some(file_name) = std::path::Path::new(&full_path).file_name() {

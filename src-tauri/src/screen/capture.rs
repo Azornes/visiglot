@@ -13,7 +13,6 @@ pub struct ScreenBounds {
 #[cfg(windows)]
 pub(super) mod win_capture {
     use super::*;
-    use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
@@ -43,7 +42,7 @@ pub(super) mod win_capture {
 
     impl ScreenDcGuard {
         pub(in super::super) fn acquire() -> Result<Self, String> {
-            let hdc_screen = unsafe { GetDC(HWND(std::ptr::null_mut())) };
+            let hdc_screen = unsafe { GetDC(None) };
             if hdc_screen.is_invalid() {
                 return Err("Failed to get screen DC".to_string());
             }
@@ -58,7 +57,7 @@ pub(super) mod win_capture {
     impl Drop for ScreenDcGuard {
         fn drop(&mut self) {
             unsafe {
-                ReleaseDC(HWND(std::ptr::null_mut()), self.0);
+                ReleaseDC(None, self.0);
             }
         }
     }
@@ -76,7 +75,7 @@ pub(super) mod win_capture {
             height: i32,
         ) -> Result<Self, String> {
             unsafe {
-                let hdc = CreateCompatibleDC(hdc_screen);
+                let hdc = CreateCompatibleDC(Some(hdc_screen));
                 if hdc.is_invalid() {
                     return Err("Failed to create memory DC".to_string());
                 }
@@ -85,7 +84,7 @@ pub(super) mod win_capture {
                     let _ = DeleteDC(hdc);
                     return Err("Failed to create compatible bitmap".to_string());
                 }
-                let old_bmp = SelectObject(hdc, hbitmap);
+                let old_bmp = SelectObject(hdc, hbitmap.into());
                 Ok(Self {
                     hdc,
                     hbitmap,
@@ -99,7 +98,7 @@ pub(super) mod win_capture {
         fn drop(&mut self) {
             unsafe {
                 SelectObject(self.hdc, self.old_bmp);
-                let _ = DeleteObject(self.hbitmap);
+                let _ = DeleteObject(self.hbitmap.into());
                 let _ = DeleteDC(self.hdc);
             }
         }
@@ -124,7 +123,7 @@ pub(super) mod win_capture {
                 0,
                 width,
                 height,
-                screen_dc.hdc(),
+                Some(screen_dc.hdc()),
                 bounds.x,
                 bounds.y,
                 SRCCOPY,

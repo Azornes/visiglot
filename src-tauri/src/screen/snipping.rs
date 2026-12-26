@@ -64,11 +64,11 @@ unsafe extern "system" fn snipping_wnd_proc(
                 let init_state = (*create_struct).lpCreateParams as usize;
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, init_state as isize);
             }
-            let _ = SetCursor(LoadCursorW(None, IDC_CROSS).unwrap_or_default());
+            let _ = SetCursor(Some(LoadCursorW(None, IDC_CROSS).unwrap_or_default()));
             LRESULT(0)
         }
         WM_SETCURSOR => {
-            let _ = SetCursor(LoadCursorW(None, IDC_CROSS).unwrap_or_default());
+            let _ = SetCursor(Some(LoadCursorW(None, IDC_CROSS).unwrap_or_default()));
             LRESULT(1)
         }
         WM_LBUTTONDOWN => {
@@ -80,7 +80,7 @@ unsafe extern "system" fn snipping_wnd_proc(
                 state.start_y = ((lparam.0 as i32 >> 16) & 0xFFFF) as i16 as i32;
                 state.current_x = state.start_x;
                 state.current_y = state.start_y;
-                let _ = InvalidateRect(hwnd, None, false);
+                let _ = InvalidateRect(Some(hwnd), None, false);
             }
             LRESULT(0)
         }
@@ -89,7 +89,7 @@ unsafe extern "system" fn snipping_wnd_proc(
                 let state = &mut *state_ptr;
                 state.current_x = (lparam.0 as i32 & 0xFFFF) as i16 as i32;
                 state.current_y = ((lparam.0 as i32 >> 16) & 0xFFFF) as i16 as i32;
-                let _ = InvalidateRect(hwnd, None, false);
+                let _ = InvalidateRect(Some(hwnd), None, false);
             }
             LRESULT(0)
         }
@@ -153,7 +153,7 @@ unsafe extern "system" fn snipping_wnd_proc(
                     0,
                     state.virtual_w,
                     state.virtual_h,
-                    state.hdc_dimmed,
+                    Some(state.hdc_dimmed),
                     0,
                     0,
                     SRCCOPY,
@@ -177,7 +177,7 @@ unsafe extern "system" fn snipping_wnd_proc(
                             top,
                             width,
                             height,
-                            state.hdc_orig,
+                            Some(state.hdc_orig),
                             left,
                             top,
                             SRCCOPY,
@@ -185,7 +185,7 @@ unsafe extern "system" fn snipping_wnd_proc(
 
                         // Orange rectangle border (#F97316 -> 0x001673F9 BGR)
                         let pen = CreatePen(PS_SOLID, 2, COLORREF(0x001673F9));
-                        let old_pen = SelectObject(state.hdc_back, pen);
+                        let old_pen = SelectObject(state.hdc_back, pen.into());
                         let hollow_brush = GetStockObject(HOLLOW_BRUSH);
                         let old_brush = SelectObject(state.hdc_back, hollow_brush);
 
@@ -193,7 +193,7 @@ unsafe extern "system" fn snipping_wnd_proc(
 
                         SelectObject(state.hdc_back, old_brush);
                         SelectObject(state.hdc_back, old_pen);
-                        let _ = DeleteObject(pen);
+                        let _ = DeleteObject(pen.into());
 
                         // Dimension badge (e.g. "450 × 120 px")
                         let badge_str = format!("{} × {} px", width, height);
@@ -215,7 +215,7 @@ unsafe extern "system" fn snipping_wnd_proc(
 
                         let bg_brush = CreateSolidBrush(COLORREF(0x001E170F)); // Slate dark
                         let _ = FillRect(state.hdc_back, &badge_rect, bg_brush);
-                        let _ = DeleteObject(bg_brush);
+                        let _ = DeleteObject(bg_brush.into());
 
                         let _ = SetBkMode(state.hdc_back, TRANSPARENT);
                         let _ = SetTextColor(state.hdc_back, COLORREF(0x00FFFFFF));
@@ -230,13 +230,13 @@ unsafe extern "system" fn snipping_wnd_proc(
 
                 // 3. Draw crosshairs across cursor
                 let cross_pen = CreatePen(PS_DOT, 1, COLORREF(0x00B0B0B0));
-                let old_cross_pen = SelectObject(state.hdc_back, cross_pen);
+                let old_cross_pen = SelectObject(state.hdc_back, cross_pen.into());
                 let _ = MoveToEx(state.hdc_back, 0, cur_y, None);
                 let _ = LineTo(state.hdc_back, state.virtual_w, cur_y);
                 let _ = MoveToEx(state.hdc_back, cur_x, 0, None);
                 let _ = LineTo(state.hdc_back, cur_x, state.virtual_h);
                 SelectObject(state.hdc_back, old_cross_pen);
-                let _ = DeleteObject(cross_pen);
+                let _ = DeleteObject(cross_pen.into());
 
                 // 4. Blit backbuffer to window DC
                 let _ = BitBlt(
@@ -245,7 +245,7 @@ unsafe extern "system" fn snipping_wnd_proc(
                     0,
                     state.virtual_w,
                     state.virtual_h,
-                    state.hdc_back,
+                    Some(state.hdc_back),
                     0,
                     0,
                     SRCCOPY,
@@ -300,7 +300,7 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
         0,
         virtual_w,
         virtual_h,
-        screen_dc.hdc(),
+        Some(screen_dc.hdc()),
         virtual_x,
         virtual_y,
         SRCCOPY,
@@ -332,7 +332,7 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
             chunk[2] = (chunk[2] as u16 * 128 / 255) as u8; // R
         }
         let _ = SetDIBits(
-            dimmed_surface.hdc,
+            Some(dimmed_surface.hdc),
             dimmed_surface.hbitmap,
             0,
             virtual_h as u32,
@@ -348,7 +348,7 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
             0,
             virtual_w,
             virtual_h,
-            orig_surface.hdc,
+            Some(orig_surface.hdc),
             0,
             0,
             SRCCOPY,

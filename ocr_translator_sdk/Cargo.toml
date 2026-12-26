@@ -12,11 +12,11 @@ abi_stable = "0.11.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 reqwest = { version = "0.13", features = ["blocking", "json", "multipart"], optional = true }
-base64 = { version = "0.22", optional = true }
-dirs = { version = "6.0", optional = true }
+base64 = { version = "0.23.1", optional = true }
+dirs = { version = "7.0.0", optional = true }
 futures-util = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["full"], optional = true }
-tokio-tungstenite = { version = "0.24", optional = true }
+tokio-tungstenite = { version = "0.30.0", optional = true }
 rapidocr-core = { version = "0.3.1", default-features = false, features = ["directml"], optional = true }
 libloading = { version = "0.9", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
@@ -39,7 +39,7 @@ vision_client = ["image_png", "dep:reqwest"]
 ort_session = ["dep:ort"]
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_System_Registry",
 ] }

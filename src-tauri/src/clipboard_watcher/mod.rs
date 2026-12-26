@@ -110,7 +110,7 @@ impl ClipboardWatcher {
                         0,
                         0,
                         0,
-                        HWND_MESSAGE,
+                        Some(HWND_MESSAGE),
                         None,
                         None,
                         None,
@@ -230,7 +230,7 @@ impl ClipboardWatcher {
                 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
                 unsafe {
                     let hwnd = HWND(hwnd_raw as *mut _);
-                    let _ = PostMessageW(hwnd, WM_USER_STOP, WPARAM(0), LPARAM(0));
+                    let _ = PostMessageW(Some(hwnd), WM_USER_STOP, WPARAM(0), LPARAM(0));
                 }
             }
         }
@@ -375,7 +375,7 @@ mod tests {
                 0,
                 0,
                 0,
-                HWND_MESSAGE,
+                Some(HWND_MESSAGE),
                 None,
                 None,
                 None,
