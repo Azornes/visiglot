@@ -10,6 +10,7 @@ Do not waste review cycles manually re-checking what CI blocks automatically:
 
 - Frontend tests (`src/shared-ui` tests, 4-locale `i18n` parity & zero-Polish-leak check, IPC type parity via `generate-ipc-types.mjs --check`, unit tests)
 - `oxlint --deny-warnings` and `tsc --noEmit && vite build`
+- `cargo fmt --all -- --check` (formatting revision ignored via `.git-blame-ignore-revs`)
 - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-deps -- -D warnings` (when backend files change)
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` minus the 8 tests that require local prebuilt `.dll` plugins (when backend files change)
 - `PR description` (`scripts/pr-description.mjs`, run from `master` via API only): `Verified:` / `Not verified:` lines, UI screenshots or `Screenshots: none (<reason>)`, no leaked local paths or secrets, and valid `changes/*.md` changelog fragments
@@ -18,8 +19,6 @@ Do not waste review cycles manually re-checking what CI blocks automatically:
 - `CodeQL` (`actions`, `javascript-typescript`, `rust`, `build-mode: none`) and weekly `OpenSSF Scorecard` (`scorecard.yml`)
 - `Comment guard` (`scripts/comment-guard.mjs`): automatically minimizes obvious download-and-run/encoded/archive malware lures from outside accounts
 - Advisory `E2E Smoke` (`e2e.yml`): Chromium smoke test (`scripts/e2e-smoke.mjs`) against production `vite preview` (currently outside `CI gate`)
-
-> Note: `rust-toolchain.toml` pins `stable` with `rustfmt` and `clippy`, but blocking `cargo fmt --all -- --check` is not yet enabled in `ci.yml` because the existing workspace has pre-existing formatting drift. Do not run unrelated whole-repo reformats inside feature or bugfix PRs.
 
 ## Every PR
 
