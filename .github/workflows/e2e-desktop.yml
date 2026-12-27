@@ -1,0 +1,126 @@
+# Real Windows Desktop E2E smoke test (Tauri 2 + WebView2 via tauri-driver).
+# Manual (`workflow_dispatch`) and weekly scheduled run so normal PR CI stays fast.
+name: Desktop E2E (Windows)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-smoke:
+    name: Tauri WebView2 smoke test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - name: Install matching msedgedriver for WebView2 Runtime
+        id: edgedriver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $regPaths = @(
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+            'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          )
+          $wvVersion = $null
+          foreach ($rp in $regPaths) {
+            if (Test-Path $rp) {
+              $pv = (Get-ItemProperty -Path $rp -Name 'pv' -ErrorAction SilentlyContinue).pv
+              if ($pv) { $wvVersion = $pv.Trim(); break }
+            }
+          }
+          if (-not $wvVersion) {
+            throw "Could not detect installed Microsoft Edge WebView2 Runtime version."
+          }
+          $major = $wvVersion.Split('.')[0]
+          Write-Host "Detected WebView2 Runtime version: $wvVersion (major: $major)"
+          $driverDir = Join-Path $env:RUNNER_TEMP 'msedgedriver'
+          New-Item -ItemType Directory -Force -Path $driverDir | Out-Null
+          $zipPath = Join-Path $driverDir 'edgedriver_win64.zip'
+
+          $urls = @(
+            "https://msedgedriver.microsoft.com/$wvVersion/edgedriver_win64.zip"
+          )
+          try {
+            $latestResp = (Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}_WINDOWS" -UseBasicParsing).Content
+            $latestVer = $latestResp.Trim()
+            if ($latestVer -and $latestVer -ne $wvVersion) {
+              $urls += "https://msedgedriver.microsoft.com/$latestVer/edgedriver_win64.zip"
+            }
+          } catch {
+            Write-Warning "Could not query LATEST_RELEASE_${major}_WINDOWS: $_"
+          }
+
+          $downloaded = $false
+          foreach ($url in $urls) {
+            try {
+              Write-Host "Downloading $url ..."
+              Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "Download failed for ${url}: $_"
+            }
+          }
+          if (-not $downloaded) {
+            throw "Failed to download matching msedgedriver for WebView2 $wvVersion."
+          }
+          Expand-Archive -Path $zipPath -DestinationPath $driverDir -Force
+          $driverExe = Join-Path $driverDir 'msedgedriver.exe'
+          if (-not (Test-Path $driverExe)) {
+            throw "msedgedriver.exe missing after extraction."
+          }
+          "$driverDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "MSEDGEDRIVER_PATH=$driverExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $driverExe --version
+
+      - name: Install pinned tauri-driver
+        shell: pwsh
+        run: |
+          cargo install tauri-driver --version 2.2.0 --locked
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri release executable (no installer bundle)
+        run: npm run tauri build -- --no-bundle
+
+      - name: Run real Windows desktop smoke test
+        env:
+          E2E_SCREENSHOT_PATH: ${{ runner.temp }}\desktop-e2e.png
+          E2E_DRIVER_LOG_PATH: ${{ runner.temp }}\tauri-driver.log
+        run: node scripts/e2e-desktop-smoke.mjs
+
+      - name: Upload desktop smoke screenshot and driver log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-e2e-artifacts
+          path: |
+            ${{ runner.temp }}/desktop-e2e.png
+            ${{ runner.temp }}/tauri-driver.log
+          if-no-files-found: ignore
+          retention-days: 7

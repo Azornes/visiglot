@@ -13,7 +13,7 @@ Always run verification before committing:
 - **Frontend Test, Lint & Build (~2.5s)**:
   `npm test && npm run lint && npm run build` (`lint` runs `oxlint --deny-warnings` — 0 warnings enforced; `test` includes `shared-ui`, strict 4-locale i18n parity/leak checks, and all Node unit test suites)
 - **Automated E2E UI Smoke Test (Chromium via `playwright-cli`)**:
-  `npm run test:e2e` (against running dev server at `E2E_BASE_URL`, default `http://localhost:3000`; verifies boot, OCR Translator Single/Multi & Presets modal, Subtitles EN i18n, History search/filter/pin, AI Assistant Chat, Benchmarks Diff/Markdown/Trends sparklines, Settings Backup & Restore and extracted tabs, Arabic `ar` RTL layout & bounds, and theme toggle with 0 console/page errors)
+  `npm run test:e2e` (runs 7 isolated specs from `scripts/e2e/specs/` via `scripts/e2e/runner.mjs` against `E2E_BASE_URL`, default `http://localhost:3000`: `ocr-and-batch`, `subtitles-and-dubbing`, `audiobooks`, `history-chat-benchmarks`, `settings-and-modals`, `windows-and-csp` checking exact production CSP from `src-tauri/tauri.conf.json` + all 3 secondary windows, and `locales-persistence-errors`; supports `--list` and `--spec=<name[,name]>`; optional real Windows WebView2 smoke test lives in `.github/workflows/e2e-desktop.yml` / `scripts/e2e-desktop-smoke.mjs`)
 - **Dev / Preview / Release**:
   - `npm run dev` — Vite dev server on `0.0.0.0` with automatic port resolution (`VITE_PORT` in Tauri > automatic `3000` in Google AI Studio > `PORT` > default local `5173` for Tauri `devUrl: http://127.0.0.1:5173`).
   - `npm run preview` — serves production `dist/` on `0.0.0.0` using the same dynamic port resolution.
