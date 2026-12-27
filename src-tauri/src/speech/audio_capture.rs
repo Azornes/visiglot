@@ -7,7 +7,7 @@
 use std::f32::consts::PI;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -331,7 +331,11 @@ impl LiveStreamBridge {
     /// Called AFTER `CaptureSink` has been dropped so the channel closes cleanly.
     fn finalize(self) -> Option<(String, bool)> {
         self.stop_flag.store(true, Ordering::Release);
-        let rx = self.result_rx.lock().unwrap().take()?;
+        let rx = self
+            .result_rx
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()?;
         let timeout = match self.kind {
             LiveBridgeKind::Streaming => Duration::from_secs(15),
             LiveBridgeKind::Chunked => Duration::from_secs(90),
@@ -748,11 +752,17 @@ impl NativeAudioManager {
     }
 
     pub fn invalidate_device_cache(&self) {
-        *self.cached_device.lock().unwrap() = None;
+        *self
+            .cached_device
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     pub fn sync_from_settings(&self, app_handle: &tauri::AppHandle, speech: &SpeechSettings) {
-        *self.app_handle.lock().unwrap() = Some(app_handle.clone());
+        *self
+            .app_handle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(app_handle.clone());
         let prev_always_on = self
             .always_on
             .swap(speech.always_on_microphone, Ordering::AcqRel);
@@ -763,7 +773,7 @@ impl NativeAudioManager {
         let should_drop_cached = self
             .cached_device
             .lock()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
             .is_some_and(|(cached_pref, _)| cached_pref != &pref);
         if should_drop_cached {
@@ -776,7 +786,7 @@ impl NativeAudioManager {
             return;
         }
         {
-            let mut idle_guard = self.open_mic.lock().unwrap();
+            let mut idle_guard = self.open_mic.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(mic) = idle_guard.as_ref()
                 && (mic.device_pref != pref
                     || mic.channel != speech.microphone_channel
@@ -791,7 +801,11 @@ impl NativeAudioManager {
         if speech.always_on_microphone
             && !self.is_recording()
             && !self.is_continuous_active()
-            && self.open_mic.lock().unwrap().is_none()
+            && self
+                .open_mic
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_none()
         {
             let speech_clone = speech.clone();
             let app_clone = app_handle.clone();
@@ -807,7 +821,17 @@ impl NativeAudioManager {
     }
 
     fn prewarm_stream(&self, speech: &SpeechSettings) {
-        if self.active.lock().unwrap().is_some() || self.open_mic.lock().unwrap().is_some() {
+        if self
+            .active
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+            || self
+                .open_mic
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_some()
+        {
             return;
         }
         let (vad, _vad_backend) = build_smoothed_vad(speech, VAD_OFFLINE_HANGOVER_MS, false);
@@ -821,8 +845,14 @@ impl NativeAudioManager {
             frames_per_chunk,
         ) {
             Ok(mic) => {
-                let mut guard = self.open_mic.lock().unwrap();
-                if guard.is_none() && self.active.lock().unwrap().is_none() {
+                let mut guard = self.open_mic.lock().unwrap_or_else(PoisonError::into_inner);
+                if guard.is_none()
+                    && self
+                        .active
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .is_none()
+                {
                     *guard = Some(mic);
                     log::info!("[NativeAudio] Pre-warmed AlwaysOn microphone stream");
                 } else {
@@ -836,7 +866,12 @@ impl NativeAudioManager {
     }
 
     pub fn close_idle_stream(&self) {
-        if let Some(old) = self.open_mic.lock().unwrap().take() {
+        if let Some(old) = self
+            .open_mic
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
             let _ = old.recorder.close();
             log::debug!("[NativeAudio] Closed idle microphone stream");
         }
@@ -859,7 +894,11 @@ impl NativeAudioManager {
                 if let Some(mgr) = app.try_state::<Arc<NativeAudioManager>>()
                     && close_gen.load(Ordering::SeqCst) == target_gen
                     && !mgr.always_on.load(Ordering::Acquire)
-                    && mgr.active.lock().unwrap().is_none()
+                    && mgr
+                        .active
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .is_none()
                 {
                     log::debug!(
                         "[NativeAudio] Closing idle microphone stream after {:?}",
@@ -898,7 +937,11 @@ impl NativeAudioManager {
             };
         }
 
-        if let Some((cached_pref, cached_id)) = self.cached_device.lock().unwrap().as_ref()
+        if let Some((cached_pref, cached_id)) = self
+            .cached_device
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
             && cached_pref == trimmed
         {
             return DeviceResolution {
@@ -912,7 +955,11 @@ impl NativeAudioManager {
                 .iter()
                 .find(|d| d.id == trimmed || d.name.eq_ignore_ascii_case(trimmed))
         {
-            *self.cached_device.lock().unwrap() = Some((trimmed.to_string(), d.id.clone()));
+            *self
+                .cached_device
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) =
+                Some((trimmed.to_string(), d.id.clone()));
             return DeviceResolution {
                 id: Some(d.id.clone()),
                 from_cache: false,
@@ -1071,7 +1118,10 @@ impl NativeAudioManager {
     }
 
     fn restore_mute_if_needed(&self) {
-        let mut guard = self.mute_state.lock().unwrap();
+        let mut guard = self
+            .mute_state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if guard.did_mute {
             if guard.prev_muted != Some(true) {
                 let _ = win_set_system_mute(false);
@@ -1365,7 +1415,10 @@ impl NativeAudioManager {
         lang: &str,
         streaming_model_path: Option<PathBuf>,
     ) -> Result<&'static str, String> {
-        *self.app_handle.lock().unwrap() = Some(app_handle.clone());
+        *self
+            .app_handle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(app_handle.clone());
         self.always_on
             .store(settings.always_on_microphone, Ordering::Release);
         self.lazy_stream_close
@@ -1373,7 +1426,12 @@ impl NativeAudioManager {
         self.close_generation.fetch_add(1, Ordering::SeqCst);
 
         // Stop any prior session cleanly first
-        if self.active.lock().unwrap().is_some() {
+        if self
+            .active
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+        {
             let _ = self.stop_internal(false);
         }
 
@@ -1410,7 +1468,7 @@ impl NativeAudioManager {
 
         // Reuse pre-warmed AlwaysOn/lazy-closed microphone stream if compatible
         let cached_open = {
-            let mut guard = self.open_mic.lock().unwrap();
+            let mut guard = self.open_mic.lock().unwrap_or_else(PoisonError::into_inner);
             match guard.take() {
                 Some(mic)
                     if mic.is_reusable(
@@ -1521,7 +1579,7 @@ impl NativeAudioManager {
         }
 
         let session_id = self.session_counter.fetch_add(1, Ordering::AcqRel) + 1;
-        *self.active.lock().unwrap() = Some(ActiveCapture {
+        *self.active.lock().unwrap_or_else(PoisonError::into_inner) = Some(ActiveCapture {
             mic,
             kind,
             vad_backend,
@@ -1561,7 +1619,7 @@ impl NativeAudioManager {
                         },
                     );
                     if want_mute {
-                        let mut guard = mute_state.lock().unwrap();
+                        let mut guard = mute_state.lock().unwrap_or_else(PoisonError::into_inner);
                         if !guard.did_mute
                             && sess_counter.load(Ordering::Acquire) == session_id
                             && rec_flag.load(Ordering::Acquire)
@@ -1578,13 +1636,17 @@ impl NativeAudioManager {
 
     fn stop_internal(&self, encode_wav: bool) -> Result<Option<NativeRecordingResult>, String> {
         let pending_tail = if encode_wav {
-            self.active.lock().unwrap().as_ref().and_then(|c| {
-                if c.kind == CaptureSessionKind::Dictation && c.extra_recording_buffer_ms > 0 {
-                    Some((c.session_id, c.extra_recording_buffer_ms))
-                } else {
-                    None
-                }
-            })
+            self.active
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .and_then(|c| {
+                    if c.kind == CaptureSessionKind::Dictation && c.extra_recording_buffer_ms > 0 {
+                        Some((c.session_id, c.extra_recording_buffer_ms))
+                    } else {
+                        None
+                    }
+                })
         } else {
             None
         };
@@ -1601,7 +1663,7 @@ impl NativeAudioManager {
         }
 
         let capture = {
-            let mut guard = self.active.lock().unwrap();
+            let mut guard = self.active.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some((expected_id, _)) = pending_tail
                 && guard.as_ref().is_none_or(|c| c.session_id != expected_id)
             {
@@ -1654,13 +1716,17 @@ impl NativeAudioManager {
                 || self.lazy_stream_close.load(Ordering::Acquire));
 
         if keep_warm {
-            let mut idle_guard = self.open_mic.lock().unwrap();
+            let mut idle_guard = self.open_mic.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(old) = idle_guard.replace(capture.mic) {
                 let _ = old.recorder.close();
             }
             drop(idle_guard);
             if !self.always_on.load(Ordering::Acquire) {
-                let app = self.app_handle.lock().unwrap().clone();
+                let app = self
+                    .app_handle
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
                 self.schedule_lazy_close(app);
             }
         } else {

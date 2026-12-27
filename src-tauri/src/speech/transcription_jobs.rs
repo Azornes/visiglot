@@ -9,7 +9,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -99,7 +99,7 @@ impl SpeechJobQueue {
 
     fn ensure_worker(&self, app: &AppHandle) {
         let (lock, _) = &*self.state;
-        let mut st = lock.lock().unwrap();
+        let mut st = lock.lock().unwrap_or_else(PoisonError::into_inner);
         if st.started {
             return;
         }
@@ -124,7 +124,7 @@ impl SpeechJobQueue {
         };
         {
             let (lock, cv) = &*self.state;
-            let mut st = lock.lock().unwrap();
+            let mut st = lock.lock().unwrap_or_else(PoisonError::into_inner);
             st.cancels
                 .insert(task.job_id.clone(), Arc::clone(&task.cancel));
             st.jobs.insert(task.job_id.clone(), job.clone());
@@ -196,7 +196,7 @@ impl SpeechJobQueue {
 
     pub fn cancel(&self, app: &AppHandle, job_id: &str) -> bool {
         let (lock, _) = &*self.state;
-        let mut st = lock.lock().unwrap();
+        let mut st = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let flag = st.cancels.get(job_id).cloned();
         let Some(flag) = flag else {
             return false;
@@ -215,7 +215,7 @@ impl SpeechJobQueue {
 
     pub fn list(&self) -> Vec<SpeechTranscriptionJob> {
         let (lock, _) = &*self.state;
-        let st = lock.lock().unwrap();
+        let st = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut out: Vec<_> = st.jobs.values().cloned().collect();
         out.sort_by(|a, b| a.job_id.cmp(&b.job_id));
         out
@@ -230,7 +230,7 @@ fn update_status(
 ) {
     let (lock, _) = &**state;
     let snapshot = {
-        let mut st = lock.lock().unwrap();
+        let mut st = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let job = st.jobs.get_mut(job_id);
         if let Some(j) = job {
             j.status = status;
@@ -261,7 +261,7 @@ fn worker_loop(app: AppHandle, state: Arc<(Mutex<QueueState>, Condvar)>) {
     loop {
         let task = {
             let (lock, cv) = &*state;
-            let mut st = lock.lock().unwrap();
+            let mut st = lock.lock().unwrap_or_else(PoisonError::into_inner);
             loop {
                 if let Some(t) = st.retranscribe_queue.pop_front() {
                     break t;
@@ -269,7 +269,7 @@ fn worker_loop(app: AppHandle, state: Arc<(Mutex<QueueState>, Condvar)>) {
                 if let Some(t) = st.file_queue.pop_front() {
                     break t;
                 }
-                st = cv.wait(st).unwrap();
+                st = cv.wait(st).unwrap_or_else(PoisonError::into_inner);
             }
         };
 
@@ -307,7 +307,10 @@ fn worker_loop(app: AppHandle, state: Arc<(Mutex<QueueState>, Condvar)>) {
             }
         }
         let (lock, _) = &*state;
-        lock.lock().unwrap().cancels.remove(&task.job_id);
+        lock.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .cancels
+            .remove(&task.job_id);
     }
 }
 

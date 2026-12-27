@@ -2,7 +2,7 @@
 //! supporting minimize-to-tray, instant cancel, repaste last transcript, and quick language/model switching.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
@@ -361,7 +361,10 @@ pub fn init_tray(app: &AppHandle) -> Result<(), String> {
         .map(|m| m.get())
         .unwrap_or_default();
     let initial_visible = settings.speech.show_tray_icon;
-    let phase = TRAY_STATE.lock().unwrap().phase;
+    let phase = TRAY_STATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .phase;
     let snapshot = compute_menu_snapshot(app, phase);
     let menu = build_menu(app, phase)?;
 
@@ -389,7 +392,7 @@ pub fn init_tray(app: &AppHandle) -> Result<(), String> {
 
     let tray = builder.build(app).map_err(|e| e.to_string())?;
     let _ = tray.set_visible(initial_visible);
-    let mut rt = TRAY_STATE.lock().unwrap();
+    let mut rt = TRAY_STATE.lock().unwrap_or_else(PoisonError::into_inner);
     rt.tray = Some(tray);
     rt.visible = initial_visible;
     rt.last_snapshot = Some(snapshot);
@@ -437,7 +440,7 @@ fn compute_menu_snapshot(app: &AppHandle, phase: TrayPhase) -> MenuSnapshot {
 pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let mut rt = TRAY_STATE.lock().unwrap();
+        let mut rt = TRAY_STATE.lock().unwrap_or_else(PoisonError::into_inner);
         if rt.visible == visible {
             return;
         }
@@ -454,7 +457,7 @@ pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
 
 pub fn set_tray_phase(app: &AppHandle, phase: TrayPhase) {
     {
-        let mut st = TRAY_STATE.lock().unwrap();
+        let mut st = TRAY_STATE.lock().unwrap_or_else(PoisonError::into_inner);
         if st.phase == phase {
             return;
         }
@@ -466,10 +469,13 @@ pub fn set_tray_phase(app: &AppHandle, phase: TrayPhase) {
 pub fn refresh_tray(app: &AppHandle) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let phase = TRAY_STATE.lock().unwrap().phase;
+        let phase = TRAY_STATE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .phase;
         let next_snapshot = compute_menu_snapshot(&app_clone, phase);
         {
-            let rt = TRAY_STATE.lock().unwrap();
+            let rt = TRAY_STATE.lock().unwrap_or_else(PoisonError::into_inner);
             if rt.last_snapshot.as_ref() == Some(&next_snapshot) {
                 return;
             }
@@ -483,7 +489,7 @@ pub fn refresh_tray(app: &AppHandle) {
             TrayPhase::Recording => tr.status_recording,
             TrayPhase::Transcribing => tr.status_transcribing,
         };
-        let mut guard = TRAY_STATE.lock().unwrap();
+        let mut guard = TRAY_STATE.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(tray) = guard.tray.as_ref() {
             let _ = tray.set_menu(Some(menu));
             let _ = tray.set_tooltip(Some(tip));

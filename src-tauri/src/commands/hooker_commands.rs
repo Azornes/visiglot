@@ -5,7 +5,7 @@ pub use ocr_translator_sdk::HookProcessInfo;
 use ocr_translator_sdk::TextHookEngineBox;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
@@ -90,8 +90,14 @@ impl TextHookerService {
             .into_result()
             .map_err(|e| format!("Błąd podłączania pod proces PID {}: {:?}", pid, e))?;
 
-        *self.current_pid.lock().unwrap() = Some(pid);
-        *self.current_name.lock().unwrap() = Some(process_name.clone());
+        *self
+            .current_pid
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(pid);
+        *self
+            .current_name
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(process_name.clone());
 
         self.polling_running.store(true, Ordering::SeqCst);
         let running = Arc::clone(&self.polling_running);
@@ -99,7 +105,7 @@ impl TextHookerService {
         let engine_arc = Arc::new(Mutex::new(engine));
         {
             // Przechowaj kopię referencji w polu engine
-            let mut eng_lock = self.engine.lock().unwrap();
+            let mut eng_lock = self.engine.lock().unwrap_or_else(PoisonError::into_inner);
             // Ponieważ abi_stable Trait Object nie implementuje Clone, przenosimy do Mutex
             // i będziemy odpytywać w wątku tła
             *eng_lock = None;
@@ -149,18 +155,35 @@ impl TextHookerService {
 
     pub fn detach(&self) -> Result<(), String> {
         self.polling_running.store(false, Ordering::SeqCst);
-        *self.current_pid.lock().unwrap() = None;
-        *self.current_name.lock().unwrap() = None;
+        *self
+            .current_pid
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        *self
+            .current_name
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         Ok(())
     }
 
     pub fn get_status(&self) -> HookStatus {
         let is_attached = self.polling_running.load(Ordering::SeqCst)
-            && self.current_pid.lock().unwrap().is_some();
+            && self
+                .current_pid
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_some();
         HookStatus {
             is_attached,
-            pid: *self.current_pid.lock().unwrap(),
-            process_name: self.current_name.lock().unwrap().clone(),
+            pid: *self
+                .current_pid
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            process_name: self
+                .current_name
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
         }
     }
 }

@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -357,7 +357,7 @@ impl SpeechRecordingsManager {
             save_to_history,
             retention,
         } = req;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         Self::set_last_transcript_locked(&conn, text);
 
         if !save_to_history {
@@ -426,7 +426,7 @@ impl SpeechRecordingsManager {
         model: &str,
         language: &str,
     ) -> Result<SpeechRecordingEntry, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         Self::set_last_transcript_locked(&conn, new_text);
         let changed = conn
             .execute(
@@ -447,7 +447,7 @@ impl SpeechRecordingsManager {
     }
 
     pub fn toggle_saved(&self, id: &str) -> Result<bool, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         let current: Option<i64> = conn
             .query_row(
                 "SELECT saved FROM recordings WHERE id = ?1",
@@ -469,7 +469,7 @@ impl SpeechRecordingsManager {
     }
 
     pub fn list_entries(&self) -> Vec<SpeechRecordingEntry> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         let Ok(mut stmt) = conn.prepare(
             "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text, saved
              FROM recordings ORDER BY saved DESC, timestamp_ms DESC, rowid DESC",
@@ -487,7 +487,7 @@ impl SpeechRecordingsManager {
         if trimmed.is_empty() {
             return self.list_entries();
         }
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(fts_query) = build_fts_match_query(trimmed)
             && let Ok(mut stmt) = conn.prepare(
                 "SELECT r.id, r.timestamp_ms, r.wav_filename, r.source_file, r.duration_ms,
@@ -566,7 +566,7 @@ impl SpeechRecordingsManager {
     }
 
     pub fn get_entry(&self, id: &str) -> Option<SpeechRecordingEntry> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         conn.query_row(
             "SELECT id, timestamp_ms, wav_filename, source_file, duration_ms, provider, model, language, text
              FROM recordings WHERE id = ?1",
@@ -609,7 +609,7 @@ impl SpeechRecordingsManager {
     }
 
     pub fn delete_entry(&self, id: &str) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         let fname: Option<String> = conn
             .query_row(
                 "SELECT wav_filename FROM recordings WHERE id = ?1",
@@ -627,7 +627,7 @@ impl SpeechRecordingsManager {
     }
 
     pub fn clear_all(&self) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         if let Ok(mut stmt) = conn.prepare("SELECT wav_filename FROM recordings")
             && let Ok(rows) = stmt.query_map([], |r| r.get::<_, Option<String>>(0))
         {
@@ -641,7 +641,7 @@ impl SpeechRecordingsManager {
     }
 
     pub fn get_last_transcript(&self) -> Option<String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         let from_meta: Option<String> = conn
             .query_row(
                 "SELECT value FROM meta WHERE key = 'last_transcript'",
