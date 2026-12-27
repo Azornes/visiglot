@@ -114,6 +114,133 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_capture2text_exports_and_config_aliases() {
+        assert_eq!(plugin_name().as_str(), "Capture2Text OCR");
+        assert!(create_ocr().is_some());
+
+        let mut plugin = Capture2TextOcrPlugin::default();
+        assert!(plugin.config.capture2text_exe_path.is_empty());
+
+        for field in [
+            "capture2text_exe_path",
+            "exe_path",
+            "executable_path",
+            "path",
+        ] {
+            let cfg = format!(r#"{{"{field}":"C:\\c2t\\Capture2Text_CLI.exe","language":"ja"}}"#);
+            assert!(plugin.init(RStr::from(cfg.as_str())).is_ok());
+            assert_eq!(
+                plugin.config.capture2text_exe_path, r"C:\c2t\Capture2Text_CLI.exe",
+                "alias {field} failed"
+            );
+            assert_eq!(plugin.config.language, "ja");
+        }
+
+        // Empty and invalid JSON preserve current config.
+        assert!(plugin.init(RStr::from("")).is_ok());
+        assert!(plugin.init(RStr::from("{invalid")).is_ok());
+        assert_eq!(plugin.config.language, "ja");
+
+        // Partial JSON resets omitted fields to serde defaults.
+        assert!(plugin.init(RStr::from(r#"{"language":"de"}"#)).is_ok());
+        assert!(plugin.config.capture2text_exe_path.is_empty());
+        assert_eq!(plugin.config.language, "de");
+    }
+
+    #[test]
+    fn test_capture2text_map_language() {
+        let cases = [
+            ("en", "English"),
+            ("ENG", "English"),
+            ("  English ", "English"),
+            ("de", "German"),
+            ("deu", "German"),
+            ("ger", "German"),
+            ("german", "German"),
+            ("fr", "French"),
+            ("fra", "French"),
+            ("fre", "French"),
+            ("french", "French"),
+            ("ja", "Japanese"),
+            ("jpn", "Japanese"),
+            ("japanese", "Japanese"),
+            ("ko", "Korean"),
+            ("kor", "Korean"),
+            ("korean", "Korean"),
+            ("ru", "Russian"),
+            ("rus", "Russian"),
+            ("russian", "Russian"),
+            ("es", "Spanish"),
+            ("spa", "Spanish"),
+            ("spanish", "Spanish"),
+            ("zh", "Chinese - Simplified"),
+            ("zho", "Chinese - Simplified"),
+            ("chi", "Chinese - Simplified"),
+            ("chinese", "Chinese - Simplified"),
+            ("Chinese - Simplified", "Chinese - Simplified"),
+            // Unsupported/unknown languages currently fall back to English.
+            ("pl", "English"),
+            ("auto", "English"),
+            ("", "English"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                Capture2TextOcrPlugin::map_language(input),
+                expected,
+                "input={input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_capture2text_exe_path_and_invalid_rgba_error() {
+        let dummy_exe = unique_temp_file_path("c2t_dummy_exe", "exe");
+        std::fs::write(&dummy_exe, b"stub").unwrap();
+        let _guard = TempFileGuard(dummy_exe.clone());
+
+        let mut plugin = Capture2TextOcrPlugin::new();
+        let cfg = serde_json::json!({
+            "exe_path": dummy_exe.to_string_lossy(),
+            "language": "en"
+        });
+        plugin.init(RStr::from(cfg.to_string().as_str())).unwrap();
+        assert_eq!(plugin.exe_path(), to_clean_abs_path(&dummy_exe));
+
+        // Validation fails before spawning the dummy executable.
+        let err = plugin
+            .recognize(RSlice::from_slice(&[0u8; 4]), 2, 2)
+            .unwrap_err();
+        assert!(err.to_string().contains("Niekompletny bufor RGBA"));
+        assert_eq!(
+            err.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::InvalidData
+        );
+
+        let overflow_err = plugin
+            .recognize(RSlice::from_slice(&[]), u32::MAX, u32::MAX)
+            .unwrap_err();
+        assert!(overflow_err.to_string().contains("Przepełnienie"));
+
+        let missing_exe = unique_temp_file_path("c2t_missing_exe", "exe");
+        let missing_cfg = serde_json::json!({
+            "path": missing_exe.to_string_lossy(),
+        });
+        plugin
+            .init(RStr::from(missing_cfg.to_string().as_str()))
+            .unwrap();
+        if !plugin.exe_path().is_file() {
+            let not_found = plugin
+                .recognize(RSlice::from_slice(&[255u8; 4]), 1, 1)
+                .unwrap_err();
+            assert!(not_found.to_string().contains("Capture2Text"));
+            assert_eq!(
+                not_found.downcast_ref::<std::io::Error>().unwrap().kind(),
+                std::io::ErrorKind::NotFound
+            );
+        }
+    }
+
+    #[test]
     fn test_capture2text_cli_recognition_if_present() {
         let plugin = Capture2TextOcrPlugin::new();
         let exe_path = plugin.exe_path();

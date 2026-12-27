@@ -523,6 +523,52 @@ impl CdpBrowserManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    async fn spawn_mock_cdp_http<F>(
+        handler: F,
+    ) -> (u16, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>)
+    where
+        F: Fn(&str) -> (&'static str, String) + Send + Sync + 'static,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let reqs_clone = requests.clone();
+        let handler = Arc::new(handler);
+
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let reqs = reqs_clone.clone();
+                let handler = handler.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let Ok(n) = stream.read(&mut buf).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req.lines().next().unwrap_or("").to_string();
+                    reqs.lock().unwrap().push(first_line.clone());
+                    let (status, body) = handler(&first_line);
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        (port, requests, task)
+    }
 
     #[test]
     fn test_detect_browser_path_custom_file_and_profile_dir() {
@@ -555,11 +601,245 @@ mod tests {
         assert_eq!(CdpBrowserManager::clean_markdown_fences(plain), plain);
     }
 
+    #[test]
+    fn test_clean_markdown_fences_edge_cases() {
+        assert_eq!(
+            CdpBrowserManager::clean_markdown_fences("  ```json\n{\"a\":1}\n```  "),
+            "{\"a\":1}"
+        );
+        assert_eq!(CdpBrowserManager::clean_markdown_fences("```\n```"), "");
+        assert_eq!(CdpBrowserManager::clean_markdown_fences("```"), "");
+        assert_eq!(
+            CdpBrowserManager::clean_markdown_fences("```text\nline1\nline2"),
+            "line1\nline2"
+        );
+        let prefixed = "Here:\n```text\nhello\n```";
+        assert_eq!(CdpBrowserManager::clean_markdown_fences(prefixed), prefixed);
+        // Leading spaces before closing fence are not stripped by starts_with("```")
+        let indented_close = "```\nhello\n  ```";
+        assert_eq!(
+            CdpBrowserManager::clean_markdown_fences(indented_close),
+            "hello\n  ```"
+        );
+    }
+
     #[tokio::test]
     async fn test_is_port_open_returns_false_on_closed_port() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let unused_port = listener.local_addr().unwrap().port();
         drop(listener);
         assert!(!CdpBrowserManager::is_port_open(unused_port).await);
+    }
+
+    #[tokio::test]
+    async fn test_ensure_browser_running_when_port_already_open() {
+        let (port, reqs, task) = spawn_mock_cdp_http(|line| {
+            if line.starts_with("GET /json/version ") {
+                ("200 OK", r#"{"Browser":"Mock"}"#.to_string())
+            } else {
+                ("404 Not Found", "{}".to_string())
+            }
+        })
+        .await;
+
+        let res = CdpBrowserManager::ensure_browser_running(
+            "nonexistent-browser",
+            "Z:/definitely/missing/browser.exe",
+            "",
+            port,
+            "https://grok.com",
+        )
+        .await;
+        assert!(res.is_ok());
+        assert!(
+            reqs.lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.starts_with("GET /json/version "))
+        );
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn test_get_or_create_grok_tab_ws_reuses_and_activates_matching_tab() {
+        let (port, reqs, task) = spawn_mock_cdp_http(|line| {
+            if line.starts_with("GET /json/list ") {
+                (
+                    "200 OK",
+                    serde_json::json!([
+                        {
+                            "id": "bg1",
+                            "type": "background_page",
+                            "url": "https://grok.com/bg",
+                            "webSocketDebuggerUrl": "ws://127.0.0.1/bg"
+                        },
+                        {
+                            "id": "other",
+                            "type": "page",
+                            "url": "https://example.com",
+                            "webSocketDebuggerUrl": "ws://127.0.0.1/other"
+                        },
+                        {
+                            "id": "grok42",
+                            "type": "page",
+                            "url": "https://GROK.X.AI/chat",
+                            "webSocketDebuggerUrl": "ws://127.0.0.1:9999/devtools/page/grok42"
+                        }
+                    ])
+                    .to_string(),
+                )
+            } else if line.starts_with("POST /json/activate/grok42 ") {
+                ("200 OK", r#""Target activated""#.to_string())
+            } else {
+                ("404 Not Found", "{}".to_string())
+            }
+        })
+        .await;
+
+        let ws = CdpBrowserManager::get_or_create_grok_tab_ws(port, "https://grok.com")
+            .await
+            .unwrap();
+        assert_eq!(ws, "ws://127.0.0.1:9999/devtools/page/grok42");
+        assert!(
+            reqs.lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.starts_with("POST /json/activate/grok42 "))
+        );
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn test_get_or_create_grok_tab_ws_creates_new_tab_when_missing() {
+        let (port, reqs, task) = spawn_mock_cdp_http(|line| {
+            if line.starts_with("GET /json/list ") {
+                (
+                    "200 OK",
+                    serde_json::json!([
+                        {
+                            "id": "other",
+                            "type": "page",
+                            "url": "https://example.com",
+                            "webSocketDebuggerUrl": "ws://127.0.0.1/other"
+                        }
+                    ])
+                    .to_string(),
+                )
+            } else if line.starts_with("PUT /json/new?https://grok.com ") {
+                (
+                    "200 OK",
+                    serde_json::json!({
+                        "id": "new1",
+                        "type": "page",
+                        "url": "https://grok.com",
+                        "webSocketDebuggerUrl": "ws://127.0.0.1:9999/devtools/page/new1"
+                    })
+                    .to_string(),
+                )
+            } else {
+                ("404 Not Found", "{}".to_string())
+            }
+        })
+        .await;
+
+        let ws = CdpBrowserManager::get_or_create_grok_tab_ws(port, "https://grok.com")
+            .await
+            .unwrap();
+        assert_eq!(ws, "ws://127.0.0.1:9999/devtools/page/new1");
+        assert!(
+            reqs.lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.starts_with("PUT /json/new?https://grok.com "))
+        );
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn test_get_or_create_grok_tab_ws_errors_on_missing_ws_url_and_bad_json() {
+        let (bad_port, _, bad_task) =
+            spawn_mock_cdp_http(|_| ("200 OK", "{not-json".to_string())).await;
+        let err = CdpBrowserManager::get_or_create_grok_tab_ws(bad_port, "https://grok.com")
+            .await
+            .unwrap_err();
+        assert!(err.contains("Błąd parsowania JSON kart"));
+        bad_task.abort();
+
+        let (missing_port, _, missing_task) = spawn_mock_cdp_http(|line| {
+            if line.starts_with("GET /json/list ") {
+                ("200 OK", "[]".to_string())
+            } else {
+                (
+                    "200 OK",
+                    serde_json::json!({
+                        "id": "new2",
+                        "type": "page",
+                        "url": "https://grok.com"
+                    })
+                    .to_string(),
+                )
+            }
+        })
+        .await;
+        let err = CdpBrowserManager::get_or_create_grok_tab_ws(missing_port, "https://grok.com")
+            .await
+            .unwrap_err();
+        assert!(err.contains("nie posiada webSocketDebuggerUrl"));
+        missing_task.abort();
+    }
+
+    #[tokio::test]
+    async fn test_check_status_closed_port_and_ws_failure() {
+        let closed_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed_port = closed_listener.local_addr().unwrap().port();
+        drop(closed_listener);
+
+        let closed_status =
+            CdpBrowserManager::check_status(closed_port, "", "https://grok.com").await;
+        assert!(!closed_status.is_running);
+        assert!(!closed_status.is_connected);
+        assert!(!closed_status.is_logged_in);
+        assert_eq!(closed_status.port, closed_port);
+
+        let ws_url = format!("ws://127.0.0.1:{closed_port}/devtools/page/1");
+        let ws_url_for_handler = ws_url.clone();
+        let (port, _, task) = spawn_mock_cdp_http(move |line| {
+            if line.starts_with("GET /json/version ") {
+                ("200 OK", r#"{"Browser":"Mock"}"#.to_string())
+            } else if line.starts_with("GET /json/list ") {
+                (
+                    "200 OK",
+                    serde_json::json!([
+                        {
+                            "id": "tab1",
+                            "type": "page",
+                            "url": "https://grok.com/chat",
+                            "webSocketDebuggerUrl": ws_url_for_handler
+                        }
+                    ])
+                    .to_string(),
+                )
+            } else {
+                ("200 OK", "ok".to_string())
+            }
+        })
+        .await;
+
+        let status = CdpBrowserManager::check_status(port, "", "https://grok.com").await;
+        assert!(status.is_running);
+        assert!(!status.is_connected);
+        assert!(!status.is_logged_in);
+        assert!(
+            status
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("Błąd komunikacji JS"))
+        );
+
+        let eval_err = CdpBrowserManager::evaluate_js(&ws_url, "1+1")
+            .await
+            .unwrap_err();
+        assert!(eval_err.contains("Błąd połączenia WebSocket"));
+        task.abort();
     }
 }

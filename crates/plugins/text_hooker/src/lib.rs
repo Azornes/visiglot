@@ -413,3 +413,140 @@ impl TextHookEngine for TextHookPlugin {
 }
 
 export_visiglot_plugin!(name: "Native Game Text Hooker", text_hook: TextHookPlugin::new());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_detect_anticheat_all_categories() {
+        let cases = [
+            ("VALORANT-Win64-Shipping.exe", "VALORANT", "Riot Vanguard"),
+            ("LeagueClient.exe", "Game", "Riot Vanguard"),
+            ("game.exe", "Riot Vanguard Tray", "Riot Vanguard"),
+            ("EasyAntiCheat_EOS.exe", "Game", "Easy Anti-Cheat (EAC)"),
+            ("game.exe", "Elden Ring", "Easy Anti-Cheat (EAC)"),
+            ("r5apex.exe", "Apex Legends", "Easy Anti-Cheat (EAC)"),
+            ("BEService.exe", "Service", "BattlEye"),
+            ("game.exe", "EscapeFromTarkov", "BattlEye"),
+            ("GenshinImpact.exe", "Genshin", "HoYoProtect / Anti-Cheat"),
+            (
+                "StarRail.exe",
+                "Honkai: Star Rail",
+                "HoYoProtect / Anti-Cheat",
+            ),
+            ("Warzone.exe", "Launcher", "Activision Ricochet"),
+            ("game.exe", "Call of Duty: BlackOps", "Activision Ricochet"),
+            ("cs2.exe", "Counter-Strike 2", "Valve Anti-Cheat (VAC)"),
+            ("game.exe", "Team Fortress 2", "Valve Anti-Cheat (VAC)"),
+            (
+                "helldivers2.exe",
+                "Game",
+                "Kernel Anti-Cheat (GameGuard/EAAC/ACE)",
+            ),
+            (
+                "game.exe",
+                "Denuvo Anti-Cheat Service",
+                "Kernel Anti-Cheat (GameGuard/EAAC/ACE)",
+            ),
+            ("Overwatch.exe", "Game", "Blizzard Warden / Defense Matrix"),
+            (
+                "game.exe",
+                "World of Warcraft",
+                "Blizzard Warden / Defense Matrix",
+            ),
+            (
+                "custom_anticheat.exe",
+                "Launcher",
+                "System Ochrony Anti-Cheat",
+            ),
+            ("my-anti-cheat.exe", "Launcher", "System Ochrony Anti-Cheat"),
+        ];
+
+        for (name, title, expected) in cases {
+            let (detected, label) = detect_anticheat(name, title);
+            assert!(detected, "expected detection for ({name}, {title})");
+            assert_eq!(label.as_deref(), Some(expected), "({name}, {title})");
+        }
+    }
+
+    #[test]
+    fn test_detect_anticheat_clean_priority_and_known_quirks() {
+        assert_eq!(detect_anticheat("notepad.exe", "Untitled"), (false, None));
+        assert_eq!(detect_anticheat("vn.exe", "Steins;Gate"), (false, None));
+        assert_eq!(detect_anticheat("", ""), (false, None));
+
+        // Priority: Vanguard branch runs before BattlEye branch.
+        assert_eq!(
+            detect_anticheat("valorant.exe", "BattlEye"),
+            (true, Some("Riot Vanguard".to_string()))
+        );
+
+        // Generic branch 9 currently checks only process name, not window title.
+        assert_eq!(
+            detect_anticheat("game.exe", "Custom Anti-Cheat"),
+            (false, None)
+        );
+        assert_eq!(
+            detect_anticheat("game.exe", "Custom Anticheat"),
+            (false, None)
+        );
+
+        // HoYoProtect keywords omit spaces, so spaced window title alone misses detection.
+        assert_eq!(
+            detect_anticheat("game.exe", "Honkai: Star Rail"),
+            (false, None)
+        );
+
+        // Current substring matching catches benign words containing "eac" or "cod".
+        assert_eq!(
+            detect_anticheat("teacher.exe", "Notes"),
+            (true, Some("Easy Anti-Cheat (EAC)".to_string()))
+        );
+        assert_eq!(
+            detect_anticheat("codec_tool.exe", "Media"),
+            (true, Some("Activision Ricochet".to_string()))
+        );
+    }
+
+    #[test]
+    fn test_text_hook_plugin_exports_init_and_queue_lifecycle() {
+        assert_eq!(plugin_name().as_str(), "Native Game Text Hooker");
+        assert!(create_text_hook().is_some());
+
+        let mut plugin = TextHookPlugin::default();
+        assert!(!plugin.is_attached());
+        assert_eq!(plugin.poll_text().unwrap().as_str(), "");
+        assert!(plugin.init(RStr::from("")).is_ok());
+        assert!(plugin.init(RStr::from("{invalid")).is_ok());
+        assert!(plugin.init(RStr::from("{}")).is_ok());
+
+        // Populate state directly to avoid spawning the global Windows named pipe thread in unit tests.
+        *plugin.attached_pid.lock().unwrap() = Some(1234);
+        plugin.pipe_running.store(true, Ordering::SeqCst);
+        {
+            let mut q = plugin.text_queue.lock().unwrap();
+            q.push_back("first line".to_string());
+            q.push_back("second line".to_string());
+        }
+        assert!(plugin.is_attached());
+        assert_eq!(plugin.poll_text().unwrap().as_str(), "first line");
+
+        assert!(plugin.detach().is_ok());
+        assert!(!plugin.is_attached());
+        assert!(!plugin.pipe_running.load(Ordering::SeqCst));
+        assert_eq!(plugin.poll_text().unwrap().as_str(), "");
+    }
+
+    #[test]
+    fn test_text_hook_list_processes_returns_valid_json() {
+        let plugin = TextHookPlugin::new();
+        let json = plugin.list_processes().unwrap();
+        let parsed: Vec<HookProcessInfo> =
+            serde_json::from_str(json.as_str()).expect("valid HookProcessInfo JSON array");
+        for proc_info in &parsed {
+            assert_ne!(proc_info.pid, 0);
+            assert!(!proc_info.title.is_empty());
+        }
+    }
+}

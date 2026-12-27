@@ -609,5 +609,357 @@ mod tests {
             parse_chat_completion_response(&err_resp).unwrap_err(),
             "LLM error: Invalid model"
         );
+
+        let raw_err_resp: ChatCompletionResponse =
+            serde_json::from_str(r#"{"error":"rate_limited"}"#).unwrap();
+        assert_eq!(
+            parse_chat_completion_response(&raw_err_resp).unwrap_err(),
+            r#"LLM error response: "rate_limited""#
+        );
+
+        let empty_choices_resp: ChatCompletionResponse =
+            serde_json::from_str(r#"{"choices":[]}"#).unwrap();
+        assert_eq!(
+            parse_chat_completion_response(&empty_choices_resp).unwrap_err(),
+            "Empty response from LLM"
+        );
+
+        assert_eq!(
+            parse_chat_completion_response(&ChatCompletionResponse::default()).unwrap_err(),
+            "Empty response from LLM"
+        );
+    }
+
+    #[cfg(feature = "llm_client")]
+    mod llm_client_tests {
+        use super::*;
+        use crate::TranslatorEngine;
+        use abi_stable::std_types::RStr;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+        use std::thread;
+        use std::time::Duration;
+
+        fn spawn_mock_http_server(
+            status_line: &'static str,
+            content_type: &'static str,
+            body: String,
+        ) -> (String, mpsc::Receiver<String>, thread::JoinHandle<()>) {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+            let addr = listener.local_addr().expect("local_addr");
+            let (tx, rx) = mpsc::channel();
+            let handle = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 4096];
+                let header_end = loop {
+                    let n = stream.read(&mut buf).expect("read request");
+                    if n == 0 {
+                        break None;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                    if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break Some(pos + 4);
+                    }
+                };
+                if let Some(end) = header_end {
+                    let headers = String::from_utf8_lossy(&raw[..end]);
+                    let content_len = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (k, v) = line.split_once(':')?;
+                            if k.trim().eq_ignore_ascii_case("content-length") {
+                                v.trim().parse::<usize>().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(0);
+                    while raw.len() < end + content_len {
+                        let n = stream.read(&mut buf).expect("read body");
+                        if n == 0 {
+                            break;
+                        }
+                        raw.extend_from_slice(&buf[..n]);
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&raw).into_owned());
+                let resp = format!(
+                    "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+            });
+            (format!("http://{addr}"), rx, handle)
+        }
+
+        fn split_http_request(raw: &str) -> (&str, Value) {
+            let (head, body) = raw
+                .split_once("\r\n\r\n")
+                .expect("HTTP header/body separator");
+            let json: Value = serde_json::from_str(body).expect("valid JSON request body");
+            (head, json)
+        }
+
+        #[test]
+        fn test_openai_compatible_translate_loopback_success_and_headers() {
+            let (base_url, rx, h) = spawn_mock_http_server(
+                "200 OK",
+                "application/json",
+                r#"{"choices":[{"message":{"role":"assistant","content":"  Witaj świecie  "}}]}"#
+                    .to_string(),
+            );
+            let mut engine = GenericChatTranslatorEngine::openai_compatible();
+            assert_eq!(engine.kind, ChatTranslatorKind::OpenAiCompatible);
+
+            let cfg = json!({
+                "openai_api_url": format!("{base_url}/v1/"),
+                "openai_api_key": "sk-test-123",
+                "openai_model": "",
+                "custom_prompt": ""
+            });
+            assert!(engine.init(RStr::from(cfg.to_string().as_str())).is_ok());
+
+            let out = engine
+                .translate(
+                    RStr::from("Hello world"),
+                    RStr::from("en"),
+                    RStr::from("pl"),
+                )
+                .unwrap();
+            let raw = rx.recv().unwrap();
+            h.join().unwrap();
+
+            assert_eq!(out.as_str(), "Witaj świecie");
+            let (head, payload) = split_http_request(&raw);
+            assert!(head.starts_with("POST /v1/chat/completions HTTP/1.1"));
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("authorization: bearer sk-test-123")
+            );
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("content-type: application/json")
+            );
+            assert_eq!(payload["model"], DEFAULT_OPENAI_MODEL);
+            assert_eq!(payload["temperature"], 0.3);
+            assert!(
+                payload["messages"][0]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Polish")
+            );
+            assert_eq!(payload["messages"][1]["content"], "Hello world");
+        }
+
+        #[test]
+        fn test_openai_compatible_full_endpoint_custom_prompt_and_chat_mode() {
+            // Full endpoint URL should not duplicate /chat/completions; empty key omits Authorization;
+            // custom_prompt overrides default system prompt.
+            let (base_url, rx, h) = spawn_mock_http_server(
+                "200 OK",
+                "application/json",
+                r#"{"choices":[{"message":{"content":"Custom OK"}}]}"#.to_string(),
+            );
+            let mut engine = GenericChatTranslatorEngine::openai_compatible();
+            let cfg = json!({
+                "openai_api_url": format!("{base_url}/api/chat/completions"),
+                "openai_api_key": "   ",
+                "openai_model": "  my-model  ",
+                "custom_prompt": "  Reply strictly in upper case.  "
+            });
+            engine.init(RStr::from(cfg.to_string().as_str())).unwrap();
+
+            let out = engine
+                .translate(RStr::from("ping"), RStr::from("en"), RStr::from("pl"))
+                .unwrap();
+            let raw = rx.recv().unwrap();
+            h.join().unwrap();
+
+            assert_eq!(out.as_str(), "Custom OK");
+            let (head, payload) = split_http_request(&raw);
+            assert!(head.starts_with("POST /api/chat/completions HTTP/1.1"));
+            assert!(!head.to_ascii_lowercase().contains("authorization:"));
+            assert_eq!(payload["model"], "my-model");
+            assert_eq!(
+                payload["messages"][0]["content"],
+                "Reply strictly in upper case."
+            );
+
+            // from = "chat" uses Donghua assistant prompt; existing bearer prefix is preserved.
+            let (base_url2, rx2, h2) = spawn_mock_http_server(
+                "200 OK",
+                "application/json",
+                r#"{"choices":[{"message":{"content":"Odpowiedź"}}]}"#.to_string(),
+            );
+            let cfg2 = json!({
+                "openai_api_url": base_url2,
+                "openai_api_key": "bearer preformatted-token",
+                "openai_model": "gpt-4o",
+                "custom_prompt": ""
+            });
+            engine.init(RStr::from(cfg2.to_string().as_str())).unwrap();
+
+            let out2 = engine
+                .translate(
+                    RStr::from("Co to xianxia?"),
+                    RStr::from("chat"),
+                    RStr::from("pl"),
+                )
+                .unwrap();
+            let raw2 = rx2.recv().unwrap();
+            h2.join().unwrap();
+            assert_eq!(out2.as_str(), "Odpowiedź");
+            let (head2, payload2) = split_http_request(&raw2);
+            assert!(
+                head2
+                    .to_ascii_lowercase()
+                    .contains("authorization: bearer preformatted-token")
+            );
+            assert!(
+                payload2["messages"][0]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Donghua")
+            );
+        }
+
+        #[test]
+        fn test_openai_compatible_error_paths_and_init_retention() {
+            let mut engine = GenericChatTranslatorEngine::openai_compatible();
+
+            // HTTP 500 error
+            let (base_url, _rx, h) = spawn_mock_http_server(
+                "500 Internal Server Error",
+                "text/plain",
+                "server exploded".to_string(),
+            );
+            let cfg = json!({
+                "openai_api_url": base_url,
+                "openai_api_key": "sk-err"
+            });
+            engine.init(RStr::from(cfg.to_string().as_str())).unwrap();
+            // Empty/malformed init keeps previous valid config.
+            engine.init(RStr::from("")).unwrap();
+            engine.init(RStr::from("{not-json")).unwrap();
+            let http_err = engine
+                .translate(RStr::from("Hi"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err()
+                .to_string();
+            h.join().unwrap();
+            assert!(http_err.contains("LLM API error (500"));
+            assert!(http_err.contains("server exploded"));
+
+            // Malformed JSON body on HTTP 200
+            let (base_url, _rx, h) =
+                spawn_mock_http_server("200 OK", "application/json", "{not-json".to_string());
+            engine
+                .init(RStr::from(
+                    json!({ "openai_api_url": base_url }).to_string().as_str(),
+                ))
+                .unwrap();
+            let parse_err = engine
+                .translate(RStr::from("Hi"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err()
+                .to_string();
+            h.join().unwrap();
+            assert!(parse_err.contains("Failed to parse LLM response"));
+
+            // API error JSON on HTTP 200
+            let (base_url, _rx, h) = spawn_mock_http_server(
+                "200 OK",
+                "application/json",
+                r#"{"error":{"message":"bad key"}}"#.to_string(),
+            );
+            engine
+                .init(RStr::from(
+                    json!({ "openai_api_url": base_url }).to_string().as_str(),
+                ))
+                .unwrap();
+            let api_err = engine
+                .translate(RStr::from("Hi"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err()
+                .to_string();
+            h.join().unwrap();
+            assert!(api_err.contains("LLM error: bad key"));
+
+            // Empty choices on HTTP 200
+            let (base_url, _rx, h) = spawn_mock_http_server(
+                "200 OK",
+                "application/json",
+                r#"{"choices":[]}"#.to_string(),
+            );
+            engine
+                .init(RStr::from(
+                    json!({ "openai_api_url": base_url }).to_string().as_str(),
+                ))
+                .unwrap();
+            let empty_err = engine
+                .translate(RStr::from("Hi"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err()
+                .to_string();
+            h.join().unwrap();
+            assert!(empty_err.contains("Empty response from LLM"));
+
+            // Closed loopback port yields network error without touching the internet.
+            let closed_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let closed_addr = closed_listener.local_addr().unwrap();
+            drop(closed_listener);
+            engine
+                .init(RStr::from(
+                    json!({ "openai_api_url": format!("http://{closed_addr}") })
+                        .to_string()
+                        .as_str(),
+                ))
+                .unwrap();
+            let net_err = engine
+                .translate(RStr::from("Hi"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err()
+                .to_string();
+            assert!(net_err.contains("LLM network error"));
+        }
+
+        #[test]
+        fn test_grok_missing_key_and_test_mode() {
+            let mut engine = GenericChatTranslatorEngine::grok();
+            assert_eq!(engine.kind, ChatTranslatorKind::Grok);
+
+            let err = engine
+                .translate(RStr::from("Hello"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err();
+            assert!(err.to_string().contains("Brak klucza API x.ai Grok"));
+            assert_eq!(
+                err.downcast_ref::<std::io::Error>().unwrap().kind(),
+                std::io::ErrorKind::NotFound
+            );
+
+            // Whitespace-only key and lowercase "test" prefix still return NotFound.
+            engine
+                .init(RStr::from(
+                    r#"{"openai_api_key":"   ","prompt_prefix":"test"}"#,
+                ))
+                .unwrap();
+            let err_ws = engine
+                .translate(RStr::from("Hello"), RStr::from("en"), RStr::from("pl"))
+                .unwrap_err();
+            assert!(err_ws.to_string().contains("Brak klucza API x.ai Grok"));
+
+            // Exact "TEST" prefix returns offline mock translation.
+            engine
+                .init(RStr::from(
+                    r#"{"openai_api_key":"  ","prompt_prefix":"TEST"}"#,
+                ))
+                .unwrap();
+            // Empty / invalid init keeps TEST config.
+            engine.init(RStr::from("")).unwrap();
+            engine.init(RStr::from("{bad")).unwrap();
+            let out = engine
+                .translate(RStr::from("こんにちは"), RStr::from("ja"), RStr::from("en"))
+                .unwrap();
+            assert_eq!(out.as_str(), "[TEST] [Grok AI (ja -> en)]: こんにちは");
+        }
     }
 }
