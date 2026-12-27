@@ -1,6 +1,7 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
 use serde::Deserialize;
+#[cfg(test)]
 use std::path::PathBuf;
 
 #[derive(Default, Deserialize, Clone)]
@@ -51,6 +52,7 @@ impl PiperTtsPlugin {
         }
     }
 
+    #[cfg(test)]
     fn resolve_models_dir(&self) -> PathBuf {
         let local_data = dirs::data_local_dir();
         resolve_piper_models_dir(&self.config.piper_models_dir, local_data.as_deref())

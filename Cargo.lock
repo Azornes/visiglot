@@ -10004,7 +10004,6 @@ name = "windows_ocr"
 version = "0.1.0"
 dependencies = [
  "abi_stable",
- "image",
  "ocr_translator_sdk",
  "serde",
  "serde_json",
