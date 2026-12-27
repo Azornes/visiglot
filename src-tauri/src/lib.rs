@@ -32,6 +32,27 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 pub const WEBVIEW2_FAST_ARGS: &str = "--proxy-server=direct:// --proxy-bypass-list=* --disable-features=WinHttpProxyResolver,msWebOOUI,msPdfOOUI,msSmartScreenProtection,msSmartScreenPua,msEdgeTranslate --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run --no-default-browser-check";
 
+/// Merges `WEBVIEW2_FAST_ARGS` with any pre-existing `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`
+/// value so WebDriver (`msedgedriver` / `tauri-driver`) flags like `--remote-debugging-port`
+/// and user-supplied overrides are preserved instead of overwritten.
+pub fn merge_webview2_browser_args(existing: Option<&str>) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let existing_trimmed = existing.unwrap_or("").trim();
+    if !existing_trimmed.is_empty() {
+        parts.extend(existing_trimmed.split_whitespace().map(str::to_string));
+    }
+    for flag in WEBVIEW2_FAST_ARGS.split_whitespace() {
+        let key = flag.split('=').next().unwrap_or(flag);
+        let already_present = parts
+            .iter()
+            .any(|p| p == flag || p.split('=').next() == Some(key));
+        if !already_present {
+            parts.push(flag.to_string());
+        }
+    }
+    parts.join(" ")
+}
+
 pub fn get_or_create_quick_popup(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
     if let Some(w) = app.get_webview_window("quick-popup") {
         return Ok(w);
@@ -636,7 +657,12 @@ pub fn run() {
 
     #[cfg(target_os = "windows")]
     unsafe {
-        std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", WEBVIEW2_FAST_ARGS);
+        let merged = merge_webview2_browser_args(
+            std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+                .ok()
+                .as_deref(),
+        );
+        std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", merged);
     }
 
     let mut builder = tauri::Builder::default();
@@ -1427,6 +1453,20 @@ mod shortcut_tests {
         assert!(!should_minimize_to_tray(false, true, false));
         assert!(!should_minimize_to_tray(true, true, true));
         assert!(!should_minimize_to_tray(false, false, true));
+    }
+
+    #[test]
+    fn merge_webview2_browser_args_preserves_existing_flags() {
+        let merged_empty = merge_webview2_browser_args(None);
+        assert_eq!(merged_empty, WEBVIEW2_FAST_ARGS);
+
+        let merged_wd = merge_webview2_browser_args(Some(
+            "--remote-debugging-port=9222 --proxy-server=http://127.0.0.1:8080",
+        ));
+        assert!(merged_wd.contains("--remote-debugging-port=9222"));
+        assert!(merged_wd.contains("--proxy-server=http://127.0.0.1:8080"));
+        assert!(!merged_wd.contains("--proxy-server=direct://"));
+        assert!(merged_wd.contains("--disable-background-networking"));
     }
 
     #[test]
