@@ -1,6 +1,6 @@
 [package]
 name = "visiglot"
-version = "3.1.1"
+version = "3.1.2"
 description = "Visiglot - Screen OCR, Live Translation & Subtitle Processing Desktop Application"
 authors = ["Azornes"]
 license = "MIT"
