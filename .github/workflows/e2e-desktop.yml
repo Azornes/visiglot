@@ -1,4 +1,4 @@
-# Real Windows Desktop E2E smoke test (Tauri 2 + WebView2 via tauri-driver).
+# Real Windows Desktop E2E smoke test (Tauri 2 + WebView2 via CDP).
 # Manual (`workflow_dispatch`) and weekly scheduled run so normal PR CI stays fast.
 name: Desktop E2E (Windows)
 
@@ -36,119 +36,60 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Install matching msedgedriver for WebView2 Runtime
-        id: edgedriver
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $regPaths = @(
-            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
-            'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          )
-          $wvVersion = $null
-          foreach ($rp in $regPaths) {
-            if (Test-Path $rp) {
-              $pv = (Get-ItemProperty -Path $rp -Name 'pv' -ErrorAction SilentlyContinue).pv
-              if ($pv) { $wvVersion = $pv.Trim(); break }
-            }
-          }
-          if (-not $wvVersion) {
-            throw "Could not detect installed Microsoft Edge WebView2 Runtime version."
-          }
-          $major = $wvVersion.Split('.')[0]
-          Write-Host "Detected WebView2 Runtime version: $wvVersion (major: $major)"
-          $driverDir = Join-Path $env:RUNNER_TEMP 'msedgedriver'
-          New-Item -ItemType Directory -Force -Path $driverDir | Out-Null
-          $zipPath = Join-Path $driverDir 'edgedriver_win64.zip'
-
-          $urls = @(
-            "https://msedgedriver.microsoft.com/$wvVersion/edgedriver_win64.zip"
-          )
-          try {
-            $latestResp = (Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}_WINDOWS" -UseBasicParsing).Content
-            $latestVer = $latestResp.Trim()
-            if ($latestVer -and $latestVer -ne $wvVersion) {
-              $urls += "https://msedgedriver.microsoft.com/$latestVer/edgedriver_win64.zip"
-            }
-          } catch {
-            Write-Warning "Could not query LATEST_RELEASE_${major}_WINDOWS: $_"
-          }
-
-          $downloaded = $false
-          foreach ($url in $urls) {
-            try {
-              Write-Host "Downloading $url ..."
-              Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
-              $downloaded = $true
-              break
-            } catch {
-              Write-Warning "Download failed for ${url}: $_"
-            }
-          }
-          if (-not $downloaded) {
-            throw "Failed to download matching msedgedriver for WebView2 $wvVersion."
-          }
-          Expand-Archive -Path $zipPath -DestinationPath $driverDir -Force
-          $driverExe = Join-Path $driverDir 'msedgedriver.exe'
-          if (-not (Test-Path $driverExe)) {
-            throw "msedgedriver.exe missing after extraction."
-          }
-          "$driverDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "MSEDGEDRIVER_PATH=$driverExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          & $driverExe --version
-
-      - name: Install pinned tauri-driver
-        shell: pwsh
-        run: |
-          cargo install tauri-driver --version 2.2.0 --locked
-
       - name: Install frontend dependencies
         run: npm ci
 
       - name: Build Tauri release executable (no installer bundle)
         run: npm run tauri build -- --no-bundle
 
+      - name: Enable scoped WebView2 CDP policy for elevated CI runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keyPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $keyPath -Force | Out-Null
+          $argsVal = '--remote-debugging-port=9222 --proxy-server=direct:// --proxy-bypass-list=* --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check'
+          New-ItemProperty -Path $keyPath -Name 'visiglot.exe' -PropertyType String -Value $argsVal -Force | Out-Null
+          Write-Host "Configured scoped HKLM WebView2 CDP policy for visiglot.exe"
+
       - name: Run real Windows desktop smoke test
         env:
+          E2E_CDP_PORT: '9222'
           E2E_SCREENSHOT_PATH: ${{ runner.temp }}\desktop-e2e.png
-          E2E_DRIVER_LOG_PATH: ${{ runner.temp }}\tauri-driver.log
+          E2E_APP_LOG_PATH: ${{ runner.temp }}\desktop-app.log
         run: node scripts/e2e-desktop-smoke.mjs
+
+      - name: Remove scoped WebView2 CDP policy
+        if: always()
+        shell: pwsh
+        run: |
+          $keyPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          if (Test-Path $keyPath) {
+            Remove-ItemProperty -Path $keyPath -Name 'visiglot.exe' -ErrorAction SilentlyContinue
+          }
 
       - name: Collect startup diagnostics on failure
         if: failure()
         shell: pwsh
         run: |
-          Write-Host "=== tauri-driver.log ==="
-          $drvLog = Join-Path $env:RUNNER_TEMP 'tauri-driver.log'
-          if (Test-Path $drvLog) { Get-Content $drvLog -Tail 80 } else { Write-Host "(missing)" }
-          Write-Host "=== Direct launch exit-code probe ==="
-          $exe = Resolve-Path 'target\release\visiglot.exe' -ErrorAction SilentlyContinue
-          if ($exe) {
-            $p = Start-Process -FilePath $exe.Path -PassThru -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'app-out.log') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'app-err.log')
-            Start-Sleep -Seconds 5
-            if ($p.HasExited) {
-              Write-Host "visiglot.exe exited early with code: $($p.ExitCode) (0x$($p.ExitCode.ToString('X8')))"
-            } else {
-              Write-Host "visiglot.exe stayed alive for 5s (PID $($p.Id)); stopping probe"
-              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-            }
-            foreach ($lf in @('app-out.log', 'app-err.log')) {
-              $lp = Join-Path $env:RUNNER_TEMP $lf
-              if (Test-Path $lp) { Write-Host "--- $lf ---"; Get-Content $lp -Tail 40 }
-            }
+          $appLog = Join-Path $env:RUNNER_TEMP 'desktop-app.log'
+          if (Test-Path $appLog) {
+            Write-Host "=== desktop-app.log ==="
+            Get-Content $appLog -Tail 80
           }
-          Write-Host "=== App log files ==="
-          Get-ChildItem -Path $env:APPDATA, $env:LOCALAPPDATA -Filter '*visiglot*' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 FullName, Length
+          $wvLog = Get-ChildItem -Path $env:LOCALAPPDATA -Filter 'Visiglot.log' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($wvLog) {
+            Write-Host "=== $($wvLog.FullName) ==="
+            Get-Content $wvLog.FullName -Tail 80
+          }
 
-      - name: Upload desktop smoke screenshot and driver log
+      - name: Upload desktop smoke screenshot and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-e2e-artifacts
           path: |
             ${{ runner.temp }}/desktop-e2e.png
-            ${{ runner.temp }}/tauri-driver.log
-            ${{ runner.temp }}/app-out.log
-            ${{ runner.temp }}/app-err.log
+            ${{ runner.temp }}/desktop-app.log
           if-no-files-found: ignore
           retention-days: 7
