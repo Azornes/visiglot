@@ -45,6 +45,11 @@ Run `cargo test --manifest-path src-tauri/Cargo.toml --lib plugins::manager::tes
 # Frontend (includes shared-ui, i18n parity, IPC parity, unit tests)
 npm test && npm run lint && npm run build
 
+# Modular browser E2E suite (runs against E2E_BASE_URL, default http://localhost:3000)
+# List specs: node scripts/e2e-smoke.mjs --list
+# Run one spec: E2E_BASE_URL=http://127.0.0.1:3000 node scripts/e2e-smoke.mjs --spec=windows-and-csp
+npm run test:e2e
+
 # Rust backend
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-deps -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --lib
