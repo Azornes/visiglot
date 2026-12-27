@@ -168,8 +168,8 @@ jobs:
       - name: Test ocr_translator_sdk (--all-features)
         run: cargo test -p ocr_translator_sdk --all-features --lib
 
-      - name: Check all 27 native plugin crates
-        run: cargo check --workspace --exclude visiglot --exclude ocr_translator_sdk
+      - name: Clippy all 27 native plugin crates
+        run: cargo clippy --workspace --exclude visiglot --exclude ocr_translator_sdk --all-targets --no-deps -- -D warnings
 
   e2e:
     name: E2E Smoke

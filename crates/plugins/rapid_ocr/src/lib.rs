@@ -193,7 +193,7 @@ mod tests {
         let engine_res = plugin.build_engine();
         println!(
             "Engine build result: {:?}",
-            engine_res.as_ref().map(|_| "OK").map_err(|e| e)
+            engine_res.as_ref().map(|_| "OK")
         );
     }
 

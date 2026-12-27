@@ -28,6 +28,17 @@ Thank you for your interest in contributing. Please follow the [Code of Conduct]
 - **Shared UI submodule (`src/shared-ui`)**: Do not commit unrelated submodule pointer updates here. Read `src/shared-ui/AGENT_RULES.md` and submit shared UI changes to [`Azornes/shared-ui`](https://github.com/Azornes/shared-ui) first.
 - **Plugins & Extensions**: Native `.dll` plugins live in `crates/plugins/` (targeting `ocr_translator_sdk`); JS scrapers live in `extensions/`. Never commit compiled `plugins/*.dll` binaries, models, or secrets.
 
+### Building Native Plugins Locally
+
+Build each native plugin individually rather than passing multiple `-p` flags at once (a combined workspace build unifies optional features on `ocr_translator_sdk` and inflates small DLLs — for example `windows_ocr.dll` grows from ~366 KB to ~24 MB):
+
+```bash
+cargo build --release -p <plugin_name>
+cp target/release/<plugin_name>.dll plugins/<plugin_name>.dll
+```
+
+Run `cargo test --manifest-path src-tauri/Cargo.toml --lib plugins::manager::tests` locally to verify ABI loading against the rebuilt `.dll` files.
+
 ## Verification Before Opening a PR
 
 ```bash
