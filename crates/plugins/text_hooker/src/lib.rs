@@ -165,6 +165,12 @@ pub struct TextHookPlugin {
     pipe_running: Arc<AtomicBool>,
 }
 
+impl Default for TextHookPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TextHookPlugin {
     pub fn new() -> Self {
         Self {
@@ -229,7 +235,9 @@ impl TextHookPlugin {
                                 s.trim().to_string()
                             } else if raw_slice.len() % 2 == 0 {
                                 let u16_slice: Vec<u16> = raw_slice
-                                    .chunks_exact(2)
+                                    .as_chunks::<2>()
+                                    .0
+                                    .iter()
                                     .map(|c| u16::from_le_bytes([c[0], c[1]]))
                                     .collect();
                                 String::from_utf16_lossy(&u16_slice).trim().to_string()
@@ -237,10 +245,10 @@ impl TextHookPlugin {
                                 String::from_utf8_lossy(raw_slice).trim().to_string()
                             };
 
-                            if !text.is_empty() {
-                                if let Ok(mut q) = queue.lock() {
-                                    q.push_back(text);
-                                }
+                            if !text.is_empty()
+                                && let Ok(mut q) = queue.lock()
+                            {
+                                q.push_back(text);
                             }
                         }
 
@@ -351,9 +359,7 @@ impl TextHookEngine for TextHookPlugin {
             }
 
             // Sortuj procesy alfabetycznie po tytule okna
-            state
-                .0
-                .sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+            state.0.sort_by_key(|a| a.title.to_lowercase());
 
             let json = serde_json::to_string(&state.0).unwrap_or_else(|_| "[]".to_string());
             ROk(RString::from(json))
@@ -390,10 +396,10 @@ impl TextHookEngine for TextHookPlugin {
     }
 
     fn poll_text(&mut self) -> RResult<RString, RBoxError> {
-        if let Ok(mut q) = self.text_queue.lock() {
-            if let Some(text) = q.pop_front() {
-                return ROk(RString::from(text));
-            }
+        if let Ok(mut q) = self.text_queue.lock()
+            && let Some(text) = q.pop_front()
+        {
+            return ROk(RString::from(text));
         }
         ROk(RString::from(""))
     }

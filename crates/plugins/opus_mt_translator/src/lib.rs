@@ -107,13 +107,7 @@ impl OpusMtTranslatorPlugin {
             dir.join(format!("{}-{}", from, to)),
         ];
 
-        for c in candidates {
-            if c.is_dir() {
-                return Some(c);
-            }
-        }
-
-        None
+        candidates.into_iter().find(|c| c.is_dir())
     }
 
     fn locate_file_in_dir(dir: &Path, names: &[&str]) -> Option<PathBuf> {
@@ -419,10 +413,7 @@ impl TranslatorEngine for OpusMtTranslatorPlugin {
 
         match self.translate_inner(text_str, &from_norm, &to_norm) {
             Ok(translated) => ROk(RString::from(translated)),
-            Err(e) => RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                e,
-            ))),
+            Err(e) => RResult::RErr(RBoxError::new(std::io::Error::other(e))),
         }
     }
 }

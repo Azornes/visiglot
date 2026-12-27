@@ -382,10 +382,7 @@ impl SpeechEngine for ChromeSpeechPlugin {
                 "start" => {
                     let target_lang = String::from_utf8_lossy(audio_bytes.as_slice());
                     if let Err(e) = service.start_listening(&target_lang) {
-                        return RResult::RErr(RBoxError::new(std::io::Error::new(
-                            std::io::ErrorKind::Other,
-                            e,
-                        )));
+                        return RResult::RErr(RBoxError::new(std::io::Error::other(e)));
                     }
                     return ROk(RString::from("ok"));
                 }

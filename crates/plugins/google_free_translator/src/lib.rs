@@ -8,6 +8,12 @@ pub struct GoogleFreeTranslator {
     client: Client,
 }
 
+impl Default for GoogleFreeTranslator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GoogleFreeTranslator {
     pub fn new() -> Self {
         Self {
@@ -44,27 +50,21 @@ impl TranslatorEngine for GoogleFreeTranslator {
         {
             Ok(r) => r,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
             }
         };
 
         if !res.status().is_success() {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("HTTP error {}", res.status()),
-            )));
+            return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                "HTTP error {}",
+                res.status()
+            ))));
         }
 
         let json: Value = match res.json() {
             Ok(j) => j,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
             }
         };
 
