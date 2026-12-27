@@ -19,7 +19,27 @@ pub(super) mod win_capture {
         SRCCOPY, SelectObject,
     };
 
+    const MAX_CAPTURE_BYTES: usize = 256 * 1024 * 1024;
+
+    pub(in super::super) fn checked_rgba_byte_len(
+        width: i32,
+        height: i32,
+    ) -> Result<usize, String> {
+        if width <= 0 || height <= 0 {
+            return Err("Invalid screen bounds".to_string());
+        }
+        (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|px| px.checked_mul(4))
+            .filter(|&n| n <= MAX_CAPTURE_BYTES)
+            .ok_or_else(|| "Capture region exceeds safety limits".to_string())
+    }
+
     pub(in super::super) fn make_top_down_bgra_bitmap_info(width: i32, height: i32) -> BITMAPINFO {
+        let bi_size_image = checked_rgba_byte_len(width, height)
+            .ok()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0);
         BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -28,7 +48,7 @@ pub(super) mod win_capture {
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
-                biSizeImage: (width * height * 4) as u32,
+                biSizeImage: bi_size_image,
                 biXPelsPerMeter: 0,
                 biYPelsPerMeter: 0,
                 biClrUsed: 0,
@@ -85,6 +105,11 @@ pub(super) mod win_capture {
                     return Err("Failed to create compatible bitmap".to_string());
                 }
                 let old_bmp = SelectObject(hdc, hbitmap.into());
+                if old_bmp.0.is_null() || old_bmp.0 == -1isize as *mut std::ffi::c_void {
+                    let _ = DeleteObject(hbitmap.into());
+                    let _ = DeleteDC(hdc);
+                    return Err("Failed to select compatible bitmap into memory DC".to_string());
+                }
                 Ok(Self {
                     hdc,
                     hbitmap,
@@ -110,11 +135,11 @@ pub(super) mod win_capture {
         let width = bounds.width;
         let height = bounds.height;
 
-        if width <= 0 || height <= 0 {
-            return Err("Invalid screen bounds".to_string());
-        }
+        let byte_len = checked_rgba_byte_len(width, height)?;
+        let _bi_size = u32::try_from(byte_len)
+            .map_err(|_| "Capture region exceeds 32-bit DIB buffer limit".to_string())?;
 
-        unsafe {
+        let buffer = unsafe {
             let screen_dc = ScreenDcGuard::acquire()?;
             let surface = OwnedMemorySurface::create(screen_dc.hdc(), width, height)?;
 
@@ -137,7 +162,7 @@ pub(super) mod win_capture {
 
             let mut bmi = make_top_down_bgra_bitmap_info(width, height);
 
-            let mut buffer = vec![0u8; (width * height * 4) as usize];
+            let mut buffer = vec![0u8; byte_len];
             let lines = GetDIBits(
                 surface.hdc,
                 surface.hbitmap,
@@ -151,25 +176,25 @@ pub(super) mod win_capture {
             drop(surface);
             drop(screen_dc);
 
-            if lines == 0 {
+            if lines == 0 || lines as i32 != height {
                 return Err("GetDIBits failed".to_string());
             }
+            buffer
+        };
 
-            // GDI returns BGRA, convert to RGBA
-            let mut img_buf = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(width as u32, height as u32);
-            for y in 0..height as u32 {
-                for x in 0..width as u32 {
-                    let idx = ((y * (width as u32) + x) * 4) as usize;
-                    let b = buffer[idx];
-                    let g = buffer[idx + 1];
-                    let r = buffer[idx + 2];
-                    let a = 255u8;
-                    img_buf.put_pixel(x, y, Rgba([r, g, b, a]));
-                }
+        // GDI returns BGRA, convert to RGBA
+        let mut img_buf = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(width as u32, height as u32);
+        for y in 0..height as u32 {
+            for x in 0..width as u32 {
+                let idx = ((y as usize) * (width as usize) + (x as usize)) * 4;
+                let b = buffer[idx];
+                let g = buffer[idx + 1];
+                let r = buffer[idx + 2];
+                img_buf.put_pixel(x, y, Rgba([r, g, b, 255u8]));
             }
-
-            Ok(img_buf)
         }
+
+        Ok(img_buf)
     }
 }
 
@@ -188,12 +213,16 @@ pub fn capture_region_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>,
 pub fn capture_region(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<Vec<u8>, String> {
     let left = x1.min(x2);
     let top = y1.min(y2);
-    let width = (x1 - x2).abs();
-    let height = (y1 - y2).abs();
+    let width_u64 = (x1 as i64 - x2 as i64).unsigned_abs();
+    let height_u64 = (y1 as i64 - y2 as i64).unsigned_abs();
 
-    if width <= 0 || height <= 0 {
+    if width_u64 == 0 || height_u64 == 0 {
         return Err("Area width and height must be greater than 0".to_string());
     }
+    let width =
+        i32::try_from(width_u64).map_err(|_| "Capture region exceeds safety limits".to_string())?;
+    let height = i32::try_from(height_u64)
+        .map_err(|_| "Capture region exceeds safety limits".to_string())?;
 
     #[cfg(windows)]
     {
@@ -256,6 +285,16 @@ mod tests {
         assert_eq!(bmi.bmiHeader.biPlanes, 1);
         assert_eq!(bmi.bmiHeader.biBitCount, 32);
         assert_eq!(bmi.bmiHeader.biSizeImage, 320 * 180 * 4);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn checked_rgba_byte_len_rejects_overflow_and_oversized_regions() {
+        assert_eq!(win_capture::checked_rgba_byte_len(10, 10).unwrap(), 400);
+        assert!(win_capture::checked_rgba_byte_len(0, 10).is_err());
+        assert!(win_capture::checked_rgba_byte_len(32768, 32769).is_err());
+        assert!(win_capture::checked_rgba_byte_len(i32::MAX, 2).is_err());
+        assert!(capture_region(i32::MIN, 0, i32::MAX, 10).is_err());
     }
 
     #[cfg(windows)]

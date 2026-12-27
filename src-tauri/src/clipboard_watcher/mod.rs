@@ -143,7 +143,7 @@ impl ClipboardWatcher {
                     );
 
                     let mut msg = MSG::default();
-                    while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
                         if msg.message == WM_USER_STOP {
                             log::debug!("[ClipboardWatcher] Received stop signal, terminating message loop.");
                             break;
