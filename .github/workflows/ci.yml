@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,12 +29,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check Rust/backend changes
+      - name: Check changed areas
         id: filter
         shell: bash
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
@@ -43,6 +45,7 @@ jobs:
           fi
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           CHANGED="$(git diff --name-only "$BASE" "${{ github.sha }}")"
@@ -52,6 +55,11 @@ jobs:
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$CHANGED" | grep -qE '^(src/|index\.html$|public/|vite\.config\.ts$|tsconfig\.json$|package\.json$|package-lock\.json$|scripts/e2e-smoke\.mjs$|\.github/e2e/|\.github/workflows/e2e\.yml$|\.github/workflows/ci\.yml$)'; then
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "e2e=false" >> "$GITHUB_OUTPUT"
           fi
 
   frontend:
@@ -163,9 +171,15 @@ jobs:
       - name: Check all 27 native plugin crates
         run: cargo check --workspace --exclude visiglot --exclude ocr_translator_sdk
 
+  e2e:
+    name: E2E Smoke
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    uses: ./.github/workflows/e2e.yml
+
   ci-gate:
     name: CI gate
-    needs: [changes, frontend, rust, plugins]
+    needs: [changes, frontend, rust, plugins, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -176,8 +190,9 @@ jobs:
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           RUST_RESULT: ${{ needs.rust.result }}
           PLUGINS_RESULT: ${{ needs.plugins.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
         run: |
-          echo "changes=$CHANGES_RESULT frontend=$FRONTEND_RESULT rust=$RUST_RESULT plugins=$PLUGINS_RESULT"
+          echo "changes=$CHANGES_RESULT frontend=$FRONTEND_RESULT rust=$RUST_RESULT plugins=$PLUGINS_RESULT e2e=$E2E_RESULT"
           if [[ "$CHANGES_RESULT" != "success" ]]; then
             echo "::error::Change detection job did not succeed ($CHANGES_RESULT)."
             exit 1
@@ -192,5 +207,9 @@ jobs:
           fi
           if [[ "$PLUGINS_RESULT" != "success" && "$PLUGINS_RESULT" != "skipped" ]]; then
             echo "::error::SDK & plugins job did not succeed ($PLUGINS_RESULT)."
+            exit 1
+          fi
+          if [[ "$E2E_RESULT" != "success" && "$E2E_RESULT" != "skipped" ]]; then
+            echo "::error::E2E Smoke job did not succeed ($E2E_RESULT)."
             exit 1
           fi

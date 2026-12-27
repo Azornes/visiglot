@@ -18,7 +18,7 @@ Do not waste review cycles manually re-checking what CI blocks automatically:
 - `Supply chain` (`scripts/supply-chain.mjs`, run from `master` against raw git objects): Trojan Source / bidi controls, code hidden after long runs of spaces/tabs, unsafe `pull_request_target` / workflow script injections, VS Code `folderOpen` autorun tasks, and suspicious install/build scripts
 - `CodeQL` (`actions`, `javascript-typescript`, `rust`, `build-mode: none`) and weekly `OpenSSF Scorecard` (`scorecard.yml`)
 - `Comment guard` (`scripts/comment-guard.mjs`): automatically minimizes obvious download-and-run/encoded/archive malware lures from outside accounts
-- Advisory `E2E Smoke` (`e2e.yml`): Chromium smoke test (`scripts/e2e-smoke.mjs`) against production `vite preview` (currently outside `CI gate`)
+- `E2E Smoke` (`e2e.yml`, aggregated into `CI gate` when frontend/E2E files change): Chromium smoke test (`scripts/e2e-smoke.mjs`) against production `vite preview`
 
 ## Every PR
 
