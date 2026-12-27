@@ -1,38 +1,13 @@
-# Advisory browser E2E smoke test (Chromium via playwright-cli against production `vite preview`).
-# Kept outside `CI gate` initially so CI runtime stays fast while flake-freedom is verified.
+# Browser E2E smoke test (Chromium via hash-pinned playwright-cli against production `vite preview`).
+# Invoked by `.github/workflows/ci.yml` (`CI gate`) when frontend/E2E files change, and runnable manually.
 name: E2E Smoke
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - "src/**"
-      - "index.html"
-      - "vite.config.ts"
-      - "package.json"
-      - "package-lock.json"
-      - "scripts/e2e-smoke.mjs"
-      - ".github/e2e/**"
-      - ".github/workflows/e2e.yml"
-  pull_request:
-    branches: [master]
-    paths:
-      - "src/**"
-      - "index.html"
-      - "vite.config.ts"
-      - "package.json"
-      - "package-lock.json"
-      - "scripts/e2e-smoke.mjs"
-      - ".github/e2e/**"
-      - ".github/workflows/e2e.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   smoke:
