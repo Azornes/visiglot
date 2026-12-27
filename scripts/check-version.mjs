@@ -1,6 +1,6 @@
 // Zero-dependency version consistency check for Visiglot.
 // Ensures package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json,
-// README.md badge, src/App.tsx fallback, and src/components/settings/SettingsView.tsx fallback
+// README.md badge, src/App.tsx fallback, and src/components/settings/sections/settingsTabLoaders.ts fallback
 // all declare the exact same SemVer version string.
 //
 // Usage:
@@ -28,7 +28,9 @@ function extractCargoPackageVersion(tomlText) {
 
 function extractFallbackVersion(tsText) {
   const m =
-    /const\s+VISIGLOT_APP_VERSION\s*=[\s\S]{0,200}?:\s*'([^']+)'/.exec(String(tsText ?? ''));
+    /(?:export\s+)?const\s+VISIGLOT_APP_VERSION\s*=[\s\S]{0,200}?:\s*'([^']+)'/.exec(
+      String(tsText ?? ''),
+    );
   return m ? m[1] : null;
 }
 
@@ -65,8 +67,8 @@ export function checkVersionConsistency(files) {
 
   add('src/App.tsx (fallback)', extractFallbackVersion(files.appTsx));
   add(
-    'src/components/settings/SettingsView.tsx (fallback)',
-    extractFallbackVersion(files.settingsViewTsx),
+    'src/components/settings/sections/settingsTabLoaders.ts (fallback)',
+    extractFallbackVersion(files.settingsTabLoadersTs ?? files.settingsViewTsx),
   );
 
   const mismatches = readings.filter((r) => !expected || r.value !== expected);
@@ -82,7 +84,7 @@ export function readProjectVersionFiles(rootDir = process.cwd()) {
     tauriConfJson: read('src-tauri/tauri.conf.json'),
     readmeMd: read('README.md'),
     appTsx: read('src/App.tsx'),
-    settingsViewTsx: read('src/components/settings/SettingsView.tsx'),
+    settingsTabLoadersTs: read('src/components/settings/sections/settingsTabLoaders.ts'),
   };
 }
 

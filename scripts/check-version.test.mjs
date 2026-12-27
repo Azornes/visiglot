@@ -15,8 +15,8 @@ function makeFixtures(overrides = {}) {
     readmeMd:
       '<img alt="Version v3.1.2" src="https://img.shields.io/badge/v3.1.2-0D2A4A?style=for-the-badge">',
     appTsx: "const VISIGLOT_APP_VERSION =\n  typeof __VISIGLOT_APP_VERSION__ === 'string'\n    ? __VISIGLOT_APP_VERSION__\n    : '3.1.2';",
-    settingsViewTsx:
-      "const VISIGLOT_APP_VERSION =\n  typeof __VISIGLOT_APP_VERSION__ === 'string'\n    ? __VISIGLOT_APP_VERSION__\n    : '3.1.2';",
+    settingsTabLoadersTs:
+      "export const VISIGLOT_APP_VERSION =\n  typeof __VISIGLOT_APP_VERSION__ === 'string'\n    ? __VISIGLOT_APP_VERSION__\n    : '3.1.2';",
     ...overrides,
   };
 }
@@ -28,7 +28,7 @@ test('passes when all version locations match', () => {
   assert.equal(res.mismatches.length, 0);
 });
 
-test('flags stale package-lock.json and SettingsView.tsx fallback versions', () => {
+test('flags stale package-lock.json and settingsTabLoaders.ts fallback versions', () => {
   const res = checkVersionConsistency(
     makeFixtures({
       packageLockJson: JSON.stringify({
@@ -36,8 +36,8 @@ test('flags stale package-lock.json and SettingsView.tsx fallback versions', () 
         version: '3.1.0',
         packages: { '': { name: 'visiglot', version: '3.1.0' } },
       }),
-      settingsViewTsx:
-        "const VISIGLOT_APP_VERSION =\n  typeof __VISIGLOT_APP_VERSION__ === 'string'\n    ? __VISIGLOT_APP_VERSION__\n    : '3.1.0';",
+      settingsTabLoadersTs:
+        "export const VISIGLOT_APP_VERSION =\n  typeof __VISIGLOT_APP_VERSION__ === 'string'\n    ? __VISIGLOT_APP_VERSION__\n    : '3.1.0';",
     }),
   );
   assert.equal(res.ok, false);
