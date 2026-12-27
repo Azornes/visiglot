@@ -10,6 +10,8 @@
  *   - settings-and-modals
  *   - windows-and-csp
  *   - locales-persistence-errors
+ *   - rtl-views-audit
+ *   - shortcuts-and-altgr
  *
  * Usage:
  *   npm run test:e2e
@@ -26,6 +28,8 @@ import { spec as historyChatBenchmarksSpec } from './e2e/specs/history-chat-benc
 import { spec as settingsAndModalsSpec } from './e2e/specs/settings-and-modals.mjs';
 import { buildWindowsAndCspSpec } from './e2e/specs/windows-and-csp.mjs';
 import { spec as localesPersistenceErrorsSpec } from './e2e/specs/locales-persistence-errors.mjs';
+import { spec as rtlViewsAuditSpec } from './e2e/specs/rtl-views-audit.mjs';
+import { spec as shortcutsAndAltgrSpec } from './e2e/specs/shortcuts-and-altgr.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const KEEP_SCREENSHOT = process.env.E2E_SCREENSHOT_PATH || '';
@@ -65,6 +69,8 @@ async function main() {
     settingsAndModalsSpec,
     buildWindowsAndCspSpec(BASE_URL),
     localesPersistenceErrorsSpec,
+    rtlViewsAuditSpec,
+    shortcutsAndAltgrSpec,
   ];
 
   const { listOnly, specFilter } = parseArgs(process.argv.slice(2));
