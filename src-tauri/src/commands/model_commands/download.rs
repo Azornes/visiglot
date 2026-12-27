@@ -7,9 +7,9 @@ use super::downloader::{
 use super::integrity::verify_file_sha256;
 use super::status::check_model_status_impl;
 use super::types::{
-    CactusModelSpec, MIRAGE_CACTUS_SPEC, ModelStatus, WHISTLE_CACTUS_SPEC, parse_piper_voice_id,
-    resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair, resolve_piper_voice,
-    resolve_pocket_tier, resolve_ppocr_tier, sync_ocr_exe_path_in_settings,
+    CactusModelSpec, MIRAGE_CACTUS_SPEC, ModelStatus, WHISTLE_CACTUS_SPEC, find_pocket_tts_in_dir,
+    parse_piper_voice_id, resolve_cactus_paths, resolve_engine_models_dir, resolve_opus_pair,
+    resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier, sync_ocr_exe_path_in_settings,
 };
 use crate::config::SettingsManager;
 use crate::download_stream::ResilientDownloadClients;
@@ -263,41 +263,46 @@ pub(super) async fn download_model_impl(
         }
         "pocket" | "pocket_tts" => {
             let tier = resolve_pocket_tier(&model_id, settings_manager);
-            let target_path = dir.join("tts_b6369a24.safetensors");
-            let tokenizer_path = dir.join("tokenizer.model");
-            let voice_path = dir.join("embeddings").join("alba.safetensors");
+            let abs_dir = to_clean_abs_path(&dir);
+            let _ = std::fs::create_dir_all(&abs_dir);
 
-            let weights_url = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tts_b6369a24.safetensors";
-            let tokenizer_url = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/tokenizer.model";
-            let voice_url = "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/main/embeddings/alba.safetensors";
+            if find_pocket_tts_in_dir(&abs_dir).is_none() {
+                let zip_name = "pocket-tts-3.3.0-x86_64-pc-windows-msvc.zip";
+                let zip_url = "https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1/pocket-tts-3.3.0-x86_64-pc-windows-msvc.zip";
+                let target_zip = abs_dir.join(zip_name);
 
-            download_file_with_progress(
-                client,
-                tokenizer_url,
-                &tokenizer_path,
-                &engine,
-                &tier,
-                &app_handle,
-            )
-            .await?;
-            download_file_with_progress(
-                client,
-                voice_url,
-                &voice_path,
-                &engine,
-                &tier,
-                &app_handle,
-            )
-            .await?;
-            download_file_with_progress(
-                client,
-                weights_url,
-                &target_path,
-                &engine,
-                &tier,
-                &app_handle,
-            )
-            .await?;
+                download_and_extract_archive(
+                    ArchiveDownloadSpec {
+                        clients: client,
+                        url: zip_url,
+                        archive_path: &target_zip,
+                        extract_dir: &abs_dir,
+                        engine: &engine,
+                        model_id: &tier,
+                        progress_label: zip_name,
+                        user_agent: None,
+                        magic_prefix: Some((b"PK\x03\x04", "ZIP archive")),
+                        expected_sha256: Some(
+                            "98753041f2e65744b989776f87bccb93f1f574a08afe1890c5427ec94cd6309c",
+                        ),
+                    },
+                    &app_handle,
+                )
+                .await?;
+
+                if !abs_dir.join("pocket-tts.exe").is_file()
+                    && let Some(nested_exe) = find_pocket_tts_in_dir(&abs_dir)
+                    && let Some(nested_dir) = nested_exe.parent()
+                    && nested_dir != abs_dir.as_path()
+                {
+                    flatten_extracted_subdir(&abs_dir, nested_dir, true);
+                }
+            }
+
+            if find_pocket_tts_in_dir(&abs_dir).is_none() {
+                return Err("pocket-tts.exe was not found in the downloaded archive".to_string());
+            }
+
             let status = check_model_status_impl(engine.clone(), tier.clone(), settings_manager)?;
             (tier, status)
         }
