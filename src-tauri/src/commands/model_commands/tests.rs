@@ -393,6 +393,17 @@ fn test_resolve_model_defaults_for_piper_pocket_and_ppocr() {
         status::check_model_status_impl("pocket_tts".into(), "".into(), &sm).unwrap();
     assert_eq!(pocket_status.model_id, "custom-pocket");
     assert!(!pocket_status.installed);
+    assert!(!pocket_status.has_binary);
+    assert_eq!(pocket_status.binary_name.as_deref(), Some("pocket-tts.exe"));
+
+    let nested_pocket = pocket_dir.join("pocket-tts-3.3.0-x86_64-pc-windows-msvc");
+    std::fs::create_dir_all(&nested_pocket).unwrap();
+    std::fs::write(nested_pocket.join("pocket-tts.exe"), b"MZ").unwrap();
+    let pocket_nested =
+        status::check_model_status_impl("pocket_tts".into(), "".into(), &sm).unwrap();
+    assert!(pocket_nested.installed);
+    assert!(pocket_nested.has_binary);
+    assert_eq!(pocket_nested.total_size_bytes, 2);
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

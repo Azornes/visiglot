@@ -1,7 +1,8 @@
 use super::types::{
     CactusModelSpec, MIRAGE_CACTUS_SPEC, ModelFileInfo, ModelStatus, WHISTLE_CACTUS_SPEC,
-    calculate_tool_size, check_file_info, resolve_cactus_paths, resolve_engine_models_dir,
-    resolve_opus_pair, resolve_piper_voice, resolve_pocket_tier, resolve_ppocr_tier,
+    calculate_tool_size, check_file_info, find_pocket_tts_in_dir, resolve_cactus_paths,
+    resolve_engine_models_dir, resolve_opus_pair, resolve_piper_voice, resolve_pocket_tier,
+    resolve_ppocr_tier,
 };
 use crate::config::SettingsManager;
 use crate::ocr::tool_detection::{ExternalOcrTool, find_external_ocr_exe, to_clean_abs_path};
@@ -149,30 +150,24 @@ pub(crate) fn check_model_status_impl(
         }
         "pocket" | "pocket_tts" => {
             let tier = resolve_pocket_tier(&model_id, settings_manager);
-            let f_weights = check_file_info(&dir.join("tts_b6369a24.safetensors"));
-            let f_tok_model = check_file_info(&dir.join("tokenizer.model"));
-            let f_tok_json = check_file_info(&dir.join("tokenizer.json"));
-            let f_tok = if f_tok_json.exists {
-                f_tok_json
-            } else {
-                f_tok_model
-            };
-            let f_voice = check_file_info(&dir.join("embeddings").join("alba.safetensors"));
-            let installed = f_weights.exists && f_tok.exists && f_voice.exists;
-            let total_size = f_weights.size_bytes.unwrap_or(0)
-                + f_tok.size_bytes.unwrap_or(0)
-                + f_voice.size_bytes.unwrap_or(0);
+            let found_exe = find_pocket_tts_in_dir(&dir);
+            let f_exe = found_exe
+                .as_deref()
+                .map(check_file_info)
+                .unwrap_or_else(|| check_file_info(&dir.join("pocket-tts.exe")));
+            let installed = f_exe.exists;
+            let total_size = f_exe.size_bytes.unwrap_or(0);
 
             Ok(ModelStatus {
                 engine,
                 model_id: tier,
                 installed,
                 destination_dir: dir.to_string_lossy().to_string(),
-                files: vec![f_weights, f_tok, f_voice],
+                files: vec![f_exe],
                 total_size_bytes: total_size,
-                has_binary: true,
-                binary_name: None,
-                resolved_binary_path: None,
+                has_binary: installed,
+                binary_name: Some("pocket-tts.exe".to_string()),
+                resolved_binary_path: found_exe.map(|p| p.to_string_lossy().to_string()),
             })
         }
         "rapid_ocr" | "rapidocr" => {

@@ -1,76 +1,40 @@
 use abi_stable::std_types::{RBoxError, ROk, RResult, RStr, RString};
 use ocr_translator_sdk::*;
-use pocket_tts::{ModelState, TTSModel};
 use serde::Deserialize;
-use std::collections::HashMap;
-use std::io::Cursor;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
-const WEIGHTS_FILENAME: &str = "tts_b6369a24.safetensors";
-const TOKENIZER_MODEL_FILENAME: &str = "tokenizer.model";
-const TOKENIZER_JSON_FILENAME: &str = "tokenizer.json";
-const DEFAULT_VOICE_NAME: &str = "alba";
+const POCKET_TTS_EXE_NAME: &str = "pocket-tts.exe";
 
-const B6369A24_CONFIG_YAML: &str = r#"# sig: b6369a24
-flow_lm:
-  dtype: float32
-  flow:
-    depth: 6
-    dim: 512
-  transformer:
-    d_model: 1024
-    hidden_scale: 4
-    max_period: 10000
-    num_heads: 16
-    num_layers: 6
-  lookup_table:
-    dim: 1024
-    n_bins: 4000
-    tokenizer: sentencepiece
-    tokenizer_path: tokenizer.model
-
-mimi:
-  dtype: float32
-  sample_rate: 24000
-  channels: 1
-  frame_rate: 12.5
-  seanet:
-    dimension: 512
-    channels: 1
-    n_filters: 64
-    n_residual_layers: 1
-    ratios:
-    - 6
-    - 5
-    - 4
-    kernel_size: 7
-    residual_kernel_size: 3
-    last_kernel_size: 3
-    dilation_base: 2
-    pad_mode: constant
-    compress: 2
-  transformer:
-    d_model: 512
-    num_heads: 8
-    num_layers: 2
-    layer_scale: 0.01
-    context: 250
-    dim_feedforward: 2048
-    input_dimension: 512
-    output_dimensions:
-    - 512
-  quantizer:
-    dimension: 32
-    output_dimension: 512
-"#;
-
-struct CachedPocketRuntime {
-    model: TTSModel,
-    voice_states: HashMap<PathBuf, ModelState>,
-}
-
-static POCKET_RUNTIME_SLOT: CachedEngineSlot<(PathBuf, PathBuf), CachedPocketRuntime> =
-    CachedEngineSlot::new();
+const KNOWN_LANGUAGE_KEYS: &[&str] = &[
+    "english",
+    "english_2026-01",
+    "english_2026-04",
+    "english_2026-09",
+    "english_2026-09_2",
+    "english_2026-10",
+    "english_2026-10_wer_rl",
+    "english_drifting_26-09",
+    "english_18m_2026-10",
+    "english_18m_refl_2026-10",
+    "english_7m_2026-10",
+    "english_7m_refl_2026-10",
+    "english_2m_2026-10",
+    "english_2m_refl_2026-10",
+    "french",
+    "french_24l",
+    "german",
+    "german_24l",
+    "portuguese",
+    "portuguese_24l",
+    "italian",
+    "italian_24l",
+    "spanish",
+    "spanish_24l",
+    "dutch",
+    "dutch_24l",
+];
 
 #[derive(Default, Deserialize, Clone)]
 #[allow(dead_code)]
@@ -90,6 +54,8 @@ struct PocketTtsConfig {
     device: String,
     #[serde(default = "default_sample_rate")]
     sample_rate: u32,
+    #[serde(default)]
+    quantize: bool,
 }
 
 fn default_tier() -> String {
@@ -98,6 +64,164 @@ fn default_tier() -> String {
 
 fn default_sample_rate() -> u32 {
     24000
+}
+
+fn find_pocket_tts_exe_in_dir(dir: &Path) -> Option<PathBuf> {
+    for rel in [
+        dir.join(POCKET_TTS_EXE_NAME),
+        dir.join("bin").join(POCKET_TTS_EXE_NAME),
+    ] {
+        if rel.is_file() {
+            return Some(rel);
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                let nested = p.join(POCKET_TTS_EXE_NAME);
+                if nested.is_file() {
+                    return Some(nested);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn find_pocket_tts_exe(models_dir: &Path, local_data_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(found) = find_pocket_tts_exe_in_dir(models_dir) {
+        return Some(found);
+    }
+
+    for rel in [
+        Path::new("models/pocket_tts"),
+        Path::new("src-tauri/models/pocket_tts"),
+        Path::new("models/tts/pocket_tts"),
+        Path::new("plugins_bin/pocket_tts"),
+    ] {
+        if let Some(found) = find_pocket_tts_exe_in_dir(rel) {
+            return Some(found);
+        }
+    }
+
+    if let Some(local_data) = local_data_dir {
+        let appdata_dir = local_data
+            .join("visiglot")
+            .join("models")
+            .join("pocket_tts");
+        if let Some(found) = find_pocket_tts_exe_in_dir(&appdata_dir) {
+            return Some(found);
+        }
+    }
+
+    ocr_translator_sdk::ocr_detection::find_exe_in_path(POCKET_TTS_EXE_NAME)
+}
+
+fn map_iso_to_pocket_language(lang: &str) -> Option<&'static str> {
+    let norm = lang.trim().to_ascii_lowercase();
+    let prefix = norm.split(['-', '_']).next().unwrap_or("");
+    match prefix {
+        "en" | "english" => Some("english"),
+        "fr" | "french" => Some("french"),
+        "de" | "german" => Some("german"),
+        "pt" | "portuguese" => Some("portuguese"),
+        "it" | "italian" => Some("italian"),
+        "es" | "spanish" => Some("spanish"),
+        "nl" | "dutch" => Some("dutch"),
+        _ => None,
+    }
+}
+
+fn resolve_pocket_language(tier: &str, lang: &str) -> String {
+    let clean_tier = tier.trim().to_ascii_lowercase();
+    if let Some(&known) = KNOWN_LANGUAGE_KEYS.iter().find(|&&k| k == clean_tier) {
+        return known.to_string();
+    }
+
+    if let Some(mapped_lang) = map_iso_to_pocket_language(lang)
+        && mapped_lang != "english"
+        && matches!(
+            clean_tier.as_str(),
+            "" | "default" | "18.2m" | "18m" | "100m"
+        )
+    {
+        return mapped_lang.to_string();
+    }
+
+    match clean_tier.as_str() {
+        "18.2m" | "18m" => "english_18m_2026-10".to_string(),
+        "7m" => "english_7m_2026-10".to_string(),
+        "2m" => "english_2m_2026-10".to_string(),
+        _ => map_iso_to_pocket_language(lang)
+            .unwrap_or("english")
+            .to_string(),
+    }
+}
+
+fn resolve_pocket_voice(dir: &Path, voice_arg: &str) -> Option<String> {
+    let trimmed = voice_arg.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("default") {
+        return None;
+    }
+
+    let direct = PathBuf::from(trimmed);
+    if direct.is_file() {
+        return Some(direct.to_string_lossy().to_string());
+    }
+
+    let safe_name = trimmed.strip_suffix(".safetensors").unwrap_or(trimmed);
+    let local_candidates = [
+        dir.join("embeddings")
+            .join(format!("{safe_name}.safetensors")),
+        dir.join(format!("{safe_name}.safetensors")),
+        dir.join("voices").join(format!("{safe_name}.safetensors")),
+        dir.join(format!("{trimmed}.wav")),
+        dir.join("voices").join(format!("{trimmed}.wav")),
+    ];
+    for cand in &local_candidates {
+        if cand.is_file() {
+            return Some(cand.to_string_lossy().to_string());
+        }
+    }
+
+    Some(trimmed.to_string())
+}
+
+fn build_cli_args(
+    output_wav: &Path,
+    language: &str,
+    voice: Option<&str>,
+    quantize: bool,
+) -> Vec<String> {
+    let mut args = vec![
+        "generate".to_string(),
+        "--quiet".to_string(),
+        "--text".to_string(),
+        "-".to_string(),
+        "--language".to_string(),
+        language.to_string(),
+        "--output-path".to_string(),
+        output_wav.to_string_lossy().to_string(),
+    ];
+    if let Some(v) = voice {
+        args.push("--voice".to_string());
+        args.push(v.to_string());
+    }
+    if quantize {
+        args.push("--quantize".to_string());
+    }
+    args
+}
+
+fn read_wav_sample_rate(wav_bytes: &[u8], fallback: u32) -> u32 {
+    if wav_bytes.len() >= 28 && &wav_bytes[0..4] == b"RIFF" && &wav_bytes[8..12] == b"WAVE" {
+        let sr = u32::from_le_bytes([wav_bytes[24], wav_bytes[25], wav_bytes[26], wav_bytes[27]]);
+        if sr >= 8000 {
+            return sr;
+        }
+    }
+    fallback
 }
 
 pub struct PocketTtsPlugin {
@@ -119,6 +243,7 @@ impl PocketTtsPlugin {
                 voice: String::new(),
                 device: String::new(),
                 sample_rate: default_sample_rate(),
+                quantize: false,
             },
         }
     }
@@ -141,179 +266,73 @@ impl PocketTtsPlugin {
         };
         let local_data = dirs::data_local_dir();
         resolve_plugin_models_dir_with(&spec, local_data.as_deref(), |dir| {
-            usize::from(dir.join(WEIGHTS_FILENAME).is_file())
+            usize::from(find_pocket_tts_exe_in_dir(dir).is_some())
         })
     }
 
-    fn resolve_tokenizer_path(dir: &Path) -> Option<PathBuf> {
-        let json_path = dir.join(TOKENIZER_JSON_FILENAME);
-        if json_path.is_file() {
-            return Some(json_path);
-        }
-        let sp_path = dir.join(TOKENIZER_MODEL_FILENAME);
-        if sp_path.is_file() {
-            return Some(sp_path);
-        }
-        None
-    }
-
-    fn resolve_voice_prompt_path(dir: &Path, voice_arg: &str) -> Option<PathBuf> {
-        let trimmed = voice_arg.trim();
-        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("default") {
-            let direct = PathBuf::from(trimmed);
-            if direct.is_file() {
-                return Some(direct);
-            }
-
-            let safe_name = trimmed.strip_suffix(".safetensors").unwrap_or(trimmed);
-            let named_candidates = [
-                dir.join("embeddings")
-                    .join(format!("{}.safetensors", safe_name)),
-                dir.join(format!("{}.safetensors", safe_name)),
-                dir.join("voices")
-                    .join(format!("{}.safetensors", safe_name)),
-                dir.join(format!("{}.wav", trimmed)),
-                dir.join("voices").join(format!("{}.wav", trimmed)),
-            ];
-            for cand in &named_candidates {
-                if cand.is_file() {
-                    return Some(cand.clone());
-                }
-            }
-        }
-
-        let defaults = [
-            dir.join("embeddings")
-                .join(format!("{}.safetensors", DEFAULT_VOICE_NAME)),
-            dir.join(format!("{}.safetensors", DEFAULT_VOICE_NAME)),
-            dir.join("voices")
-                .join(format!("{}.safetensors", DEFAULT_VOICE_NAME)),
-        ];
-        for cand in &defaults {
-            if cand.is_file() {
-                return Some(cand.clone());
-            }
-        }
-
-        if let Ok(entries) = std::fs::read_dir(dir.join("embeddings")) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file()
-                    && p.extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| e.eq_ignore_ascii_case("safetensors"))
-                {
-                    return Some(p);
-                }
-            }
-        }
-
-        None
-    }
-
-    fn synthesize_native(
+    fn synthesize_cli(
         &self,
         text_str: &str,
+        lang_str: &str,
         voice_arg: &str,
     ) -> Result<TtsAudioResponse, String> {
         let dir = self.resolve_models_dir();
-        let weights_path = dir.join(WEIGHTS_FILENAME);
-        let tokenizer_path = Self::resolve_tokenizer_path(&dir);
-        let voice_path = Self::resolve_voice_prompt_path(&dir, voice_arg);
-
-        if !weights_path.is_file() || tokenizer_path.is_none() || voice_path.is_none() {
-            let mut missing = Vec::new();
-            if !weights_path.is_file() {
-                missing.push(WEIGHTS_FILENAME.to_string());
-            }
-            if tokenizer_path.is_none() {
-                missing.push(TOKENIZER_MODEL_FILENAME.to_string());
-            }
-            if voice_path.is_none() {
-                missing.push(format!("embeddings/{}.safetensors", DEFAULT_VOICE_NAME));
-            }
+        let local_data = dirs::data_local_dir();
+        let Some(exe_path) = find_pocket_tts_exe(&dir, local_data.as_deref()) else {
             let guide = format!(
-                "[Pocket TTS] Brak wymaganych plików modelu w katalogu '{}': {}.\n\
-                Kliknij „Pobierz model” w ustawieniach wtyczki Pocket TTS, aby pobrać wagi i domyślny profil głosu (100% lokalny silnik Rust/Candle, bez Pythona).",
-                dir.display(),
-                missing.join(", ")
+                "[Pocket TTS] Nie znaleziono oficjalnego pliku binarnego '{}' w katalogu '{}'.\n\
+                Kliknij „Pobierz model” w ustawieniach wtyczki Pocket TTS, aby automatycznie pobrać oficjalny runtime kyutai-labs/pocket-tts (bez Pythona).",
+                POCKET_TTS_EXE_NAME,
+                dir.display()
             );
             return Ok(TtsAudioResponse::guidance(self.config.sample_rate, guide));
+        };
+
+        let language = resolve_pocket_language(&self.config.model_tier, lang_str);
+        let voice = resolve_pocket_voice(&dir, voice_arg);
+
+        let temp_wav = unique_temp_file_path("visiglot_pocket_tts", "wav");
+        let _temp_guard = TempFileGuard(temp_wav.clone());
+
+        let args = build_cli_args(&temp_wav, &language, voice.as_deref(), self.config.quantize);
+        let mut cmd = Command::new(&exe_path);
+        cmd.args(&args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        apply_no_window_flag(&mut cmd);
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Nie udało się uruchomić '{}': {}", exe_path.display(), e))?;
+
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(text_str.as_bytes()).map_err(|e| {
+                format!("Nie udało się przekazać tekstu do Pocket TTS (stdin): {e}")
+            })?;
         }
 
-        let tokenizer_path = tokenizer_path.unwrap();
-        let voice_path = voice_path.unwrap();
+        let output = child
+            .wait_with_output()
+            .map_err(|e| format!("Błąd oczekiwania na proces Pocket TTS: {e}"))?;
 
-        POCKET_RUNTIME_SLOT.with_or_init(
-            (weights_path, tokenizer_path),
-            |(w_path, t_path)| {
-                let weights_bytes = std::fs::read(w_path).map_err(|e| {
-                    format!(
-                        "Nie udało się odczytać wag Pocket TTS '{}': {}",
-                        w_path.display(),
-                        e
-                    )
-                })?;
-                let tokenizer_bytes = std::fs::read(t_path).map_err(|e| {
-                    format!(
-                        "Nie udało się odczytać tokenizera Pocket TTS '{}': {}",
-                        t_path.display(),
-                        e
-                    )
-                })?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "Pocket TTS CLI zakończył się błędem ({}): {}",
+                output.status,
+                stderr.trim()
+            ));
+        }
 
-                let model = TTSModel::load_from_bytes(
-                    B6369A24_CONFIG_YAML.as_bytes(),
-                    &weights_bytes,
-                    &tokenizer_bytes,
-                )
-                .map_err(|e| format!("Błąd inicjalizacji modelu Pocket TTS (Candle): {}", e))?;
-
-                Ok(CachedPocketRuntime {
-                    model,
-                    voice_states: HashMap::new(),
-                })
-            },
-            |runtime| {
-                if !runtime.voice_states.contains_key(&voice_path) {
-                    let is_wav = voice_path
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
-                    let state = if is_wav {
-                        runtime.model.get_voice_state(&voice_path)
-                    } else {
-                        runtime.model.get_voice_state_from_prompt_file(&voice_path)
-                    }
-                    .map_err(|e| {
-                        format!(
-                            "Nie udało się załadować profilu głosu '{}': {}",
-                            voice_path.display(),
-                            e
-                        )
-                    })?;
-                    runtime.voice_states.insert(voice_path.clone(), state);
-                }
-
-                let voice_state = runtime
-                    .voice_states
-                    .get(&voice_path)
-                    .ok_or_else(|| "Nie znaleziono stanu głosu Pocket TTS".to_string())?;
-
-                let audio = runtime
-                    .model
-                    .generate_with_pauses(text_str, voice_state)
-                    .map_err(|e| format!("Błąd generowania mowy Pocket TTS: {}", e))?;
-
-                let sample_rate = runtime.model.sample_rate as u32;
-                let mut wav_cursor = Cursor::new(Vec::new());
-                pocket_tts::audio::write_wav_to_writer(&mut wav_cursor, &audio, sample_rate)
-                    .map_err(|e| format!("Błąd zapisu bufora WAV: {}", e))?;
-
-                let wav_bytes = wav_cursor.into_inner();
-                Ok(TtsAudioResponse::from_wav_bytes(&wav_bytes, sample_rate))
-            },
-        )
+        let wav_bytes = std::fs::read(&temp_wav).map_err(|e| {
+            format!(
+                "Nie udało się odczytać wygenerowanego pliku WAV '{}': {e}",
+                temp_wav.display()
+            )
+        })?;
+        let sample_rate = read_wav_sample_rate(&wav_bytes, self.config.sample_rate);
+        Ok(TtsAudioResponse::from_wav_bytes(&wav_bytes, sample_rate))
     }
 }
 
@@ -325,7 +344,7 @@ impl TtsEngine for PocketTtsPlugin {
     fn synthesize(
         &self,
         text: RStr<'_>,
-        _lang: RStr<'_>,
+        lang: RStr<'_>,
         voice: RStr<'_>,
     ) -> RResult<RString, RBoxError> {
         let text_str = text.as_str().trim();
@@ -342,7 +361,7 @@ impl TtsEngine for PocketTtsPlugin {
             self.config.voice.as_str()
         };
 
-        match self.synthesize_native(text_str, effective_voice) {
+        match self.synthesize_cli(text_str, lang.as_str(), effective_voice) {
             Ok(resp) => {
                 let json = serde_json::to_string(&resp).unwrap_or_default();
                 ROk(RString::from(json))
@@ -359,39 +378,92 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_embedded_config_parses_cleanly() {
-        let cfg: pocket_tts::config::Config =
-            serde_yaml::from_str(B6369A24_CONFIG_YAML).expect("valid embedded b6369a24 config");
-        assert_eq!(cfg.flow_lm.transformer.d_model, 1024);
-        assert_eq!(cfg.flow_lm.transformer.num_heads, 16);
-        assert_eq!(cfg.flow_lm.lookup_table.n_bins, 4000);
-        assert_eq!(cfg.mimi.sample_rate, 24000);
-    }
-
-    #[test]
-    fn test_missing_model_returns_rust_guide_without_python() {
+    fn test_missing_binary_returns_official_guide_without_python() {
         let mut plugin = PocketTtsPlugin::new();
         plugin.config.pocket_models_dir = std::env::temp_dir()
             .join("visiglot_nonexistent_pocket_test")
             .to_string_lossy()
             .to_string();
         let resp = plugin
-            .synthesize_native("Hello world", "alba")
+            .synthesize_cli("Hello world", "en", "alba")
             .expect("returns Ok guide");
         assert!(resp.audio_base64.is_empty());
         let msg = resp.message.expect("diagnostic message present");
         assert!(!msg.contains("pip install"));
-        assert!(msg.contains("Rust/Candle"));
+        assert!(msg.contains("kyutai-labs/pocket-tts"));
+        assert!(msg.contains(POCKET_TTS_EXE_NAME));
     }
 
     #[test]
-    fn test_resolve_models_dir_prefers_dir_with_weights() {
+    fn test_resolve_models_dir_prefers_dir_with_exe() {
         let tmp = std::env::temp_dir().join(format!("visiglot_pocket_dir_{}", std::process::id()));
-        std::fs::create_dir_all(&tmp).unwrap();
-        std::fs::write(tmp.join(WEIGHTS_FILENAME), b"weights").unwrap();
+        let nested = tmp.join("pocket-tts-3.3.0-x86_64-pc-windows-msvc");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join(POCKET_TTS_EXE_NAME), b"MZ").unwrap();
+
         let mut plugin = PocketTtsPlugin::new();
         plugin.config.pocket_models_dir = tmp.to_string_lossy().to_string();
         assert_eq!(plugin.resolve_models_dir(), tmp);
+        assert!(find_pocket_tts_exe_in_dir(&tmp).is_some());
+
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_resolve_pocket_language_mapping() {
+        assert_eq!(
+            resolve_pocket_language("18.2m", "en"),
+            "english_18m_2026-10"
+        );
+        assert_eq!(resolve_pocket_language("18.2m", "de"), "german");
+        assert_eq!(resolve_pocket_language("100m", "fr-FR"), "french");
+        assert_eq!(resolve_pocket_language("7m", "en"), "english_7m_2026-10");
+        assert_eq!(resolve_pocket_language("2m", "en"), "english_2m_2026-10");
+        assert_eq!(resolve_pocket_language("spanish_24l", "en"), "spanish_24l");
+        assert_eq!(resolve_pocket_language("100m", "pl"), "english");
+    }
+
+    #[test]
+    fn test_resolve_pocket_voice_local_and_builtin() {
+        let tmp =
+            std::env::temp_dir().join(format!("visiglot_pocket_voice_{}", std::process::id()));
+        let emb = tmp.join("embeddings");
+        std::fs::create_dir_all(&emb).unwrap();
+        let local_voice = emb.join("alba.safetensors");
+        std::fs::write(&local_voice, b"prompt").unwrap();
+
+        assert_eq!(resolve_pocket_voice(&tmp, ""), None);
+        assert_eq!(resolve_pocket_voice(&tmp, "default"), None);
+        assert_eq!(
+            resolve_pocket_voice(&tmp, "alba"),
+            Some(local_voice.to_string_lossy().to_string())
+        );
+        assert_eq!(
+            resolve_pocket_voice(&tmp, "estelle"),
+            Some("estelle".to_string())
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_build_cli_args_uses_stdin_and_optional_flags() {
+        let args = build_cli_args(Path::new("out.wav"), "german", Some("juergen"), true);
+        assert_eq!(
+            args,
+            vec![
+                "generate",
+                "--quiet",
+                "--text",
+                "-",
+                "--language",
+                "german",
+                "--output-path",
+                "out.wav",
+                "--voice",
+                "juergen",
+                "--quantize",
+            ]
+        );
     }
 }

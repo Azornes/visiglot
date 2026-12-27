@@ -314,6 +314,29 @@ pub(super) fn resolve_pocket_tier(model_id: &str, settings_manager: &SettingsMan
     resolve_configured_model_id(model_id, settings_manager, "18.2m", |s| &s.tts.pocket_tier)
 }
 
+pub(super) fn find_pocket_tts_in_dir(dir: &Path) -> Option<PathBuf> {
+    for candidate in [
+        dir.join("pocket-tts.exe"),
+        dir.join("bin").join("pocket-tts.exe"),
+    ] {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                let nested = p.join("pocket-tts.exe");
+                if nested.is_file() {
+                    return Some(nested);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn resolve_ppocr_tier(model_id: &str, settings_manager: &SettingsManager) -> String {
     resolve_configured_model_id(model_id, settings_manager, "small", |s| {
         &s.ocr.pp_ocrv6_tier
