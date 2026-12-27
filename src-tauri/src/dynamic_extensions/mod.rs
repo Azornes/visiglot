@@ -434,4 +434,106 @@ mod tests {
             assert_eq!(parsed["gvLine"]["height"], 18);
         });
     }
+
+    #[test]
+    fn test_all_bundled_extensions_load_and_evaluate_in_quickjs() {
+        use rquickjs::CatchResultExt;
+
+        let extensions_root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../extensions");
+        let rt = Runtime::new().expect("create QuickJS runtime");
+        let client = reqwest::Client::new();
+
+        let mut total_checked = 0usize;
+        for (category, entrypoints) in [
+            ("ocr", &["recognize", "ocr"][..]),
+            ("translators", &["translate"][..]),
+        ] {
+            let category_dir = extensions_root.join(category);
+            assert!(
+                category_dir.is_dir(),
+                "Missing bundled extensions directory: {}",
+                category_dir.display()
+            );
+
+            let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(&category_dir)
+                .expect("read category dir")
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .filter(|path| path.is_dir())
+                .collect();
+            dirs.sort();
+            assert!(
+                !dirs.is_empty(),
+                "No extensions found in {}",
+                category_dir.display()
+            );
+
+            let mut seen_ids = std::collections::HashSet::new();
+            for ext_dir in dirs {
+                let loaded = load_single_extension(&ext_dir).unwrap_or_else(|e| {
+                    panic!("Failed to load extension {}: {e}", ext_dir.display())
+                });
+                let id_key = loaded.manifest.id.to_lowercase();
+                assert!(
+                    seen_ids.insert(id_key),
+                    "Duplicate extension id '{}' in category '{}' ({})",
+                    loaded.manifest.id,
+                    category,
+                    ext_dir.display()
+                );
+
+                // Fresh Context per extension prevents cross-extension global state leakage.
+                let ctx = Context::full(&rt).expect("create QuickJS context");
+                ctx.with(|ctx| {
+                    setup_common_js_globals(&ctx, &client, "TestBundledExt", &[], None)
+                        .expect("setup QuickJS globals");
+
+                    // Ensure module evaluation never performs network I/O.
+                    ctx.eval::<(), _>(
+                        r#"
+                        globalThis.context.fetch = function() {
+                            throw new Error("Network requests are forbidden during extension load validation");
+                        };
+                        "#,
+                    )
+                    .expect("stub context.fetch");
+
+                    let exported =
+                        evaluate_module_or_script(&ctx, &loaded.script_code, entrypoints[0])
+                            .catch(&ctx)
+                            .unwrap_or_else(|e| {
+                                panic!(
+                                    "Failed to evaluate {} ({}): {e}",
+                                    loaded.manifest.id,
+                                    ext_dir.display()
+                                )
+                            });
+
+                    let has_entrypoint = if exported.as_function().is_some() {
+                        true
+                    } else if let Some(obj) = exported.as_object() {
+                        entrypoints
+                            .iter()
+                            .any(|name| obj.get::<_, rquickjs::Function>(*name).is_ok())
+                    } else {
+                        false
+                    };
+                    assert!(
+                        has_entrypoint,
+                        "Extension '{}' ({}) does not export a default function or any of {:?}",
+                        loaded.manifest.id,
+                        ext_dir.display(),
+                        entrypoints
+                    );
+                });
+
+                total_checked += 1;
+            }
+        }
+
+        assert!(
+            total_checked >= 2,
+            "Expected bundled OCR and translator extensions to be verified"
+        );
+    }
 }
