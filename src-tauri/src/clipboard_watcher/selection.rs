@@ -35,8 +35,8 @@ unsafe fn process_integrity_level(
 ) -> windows::core::Result<u32> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{
-        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL,
-        TOKEN_QUERY, TokenIntegrityLevel,
+        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, IsValidSid,
+        TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel,
     };
     use windows::Win32::System::Threading::OpenProcessToken;
 
@@ -56,9 +56,30 @@ unsafe fn process_integrity_level(
         let _ = CloseHandle(token);
         queried?;
 
+        if (written as usize) < std::mem::size_of::<TOKEN_MANDATORY_LABEL>() {
+            return Err(windows::core::Error::from_hresult(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
         let sid = (*buffer.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
-        let count = u32::from(*GetSidSubAuthorityCount(sid));
-        Ok(*GetSidSubAuthority(sid, count.saturating_sub(1)))
+        if sid.0.is_null() || !IsValidSid(sid).as_bool() {
+            return Err(windows::core::Error::from_hresult(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
+        let count_ptr = GetSidSubAuthorityCount(sid);
+        if count_ptr.is_null() || *count_ptr == 0 {
+            return Err(windows::core::Error::from_hresult(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
+        let sub_ptr = GetSidSubAuthority(sid, u32::from(*count_ptr - 1));
+        if sub_ptr.is_null() {
+            return Err(windows::core::Error::from_hresult(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
+        Ok(*sub_ptr)
     }
 }
 
@@ -460,6 +481,14 @@ fn capture_windows_clipboard_snapshot() -> Option<SavedClipboardSnapshot> {
     capture_windows_clipboard_snapshot_with_owner(windows::Win32::Foundation::HWND::default())
 }
 
+#[cfg(any(test, windows))]
+fn is_safe_hglobal_clipboard_format(format: u32) -> bool {
+    // Allowlist only HGLOBAL-backed byte formats (plus registered app formats 0xC000..=0xFFFF).
+    // Excludes GDI/handle-bearing formats such as CF_PALETTE, CF_ENHMETAFILE, CF_METAFILEPICT,
+    // CF_DSP*, and CF_OWNERDISPLAY whose clipboard handles are not raw HGLOBAL byte buffers.
+    matches!(format, 1 | 7 | 8 | 13 | 15 | 16 | 17 | 0xC000..=0xFFFF)
+}
+
 #[cfg(windows)]
 fn capture_windows_clipboard_snapshot_with_owner(
     owner: windows::Win32::Foundation::HWND,
@@ -487,14 +516,16 @@ fn capture_windows_clipboard_snapshot_with_owner(
         while fmt != 0 {
             if let Ok(handle) = GetClipboardData(fmt) {
                 if fmt == CF_BITMAP.0 as u32 {
-                    if let Ok(copied) = CopyImage(handle, IMAGE_BITMAP, 0, 0, IMAGE_FLAGS(0)) {
+                    if let Ok(copied) = CopyImage(handle, IMAGE_BITMAP, 0, 0, IMAGE_FLAGS(0))
+                        && !copied.is_invalid()
+                    {
                         entries.push(SavedClipboardEntry {
                             format: fmt,
                             bytes: None,
                             bitmap_ptr: Some(copied.0 as isize),
                         });
                     }
-                } else if !handle.is_invalid() {
+                } else if is_safe_hglobal_clipboard_format(fmt) && !handle.is_invalid() {
                     let hglobal = HGLOBAL(handle.0);
                     let size = GlobalSize(hglobal);
                     if size > 0 && size <= MAX_FORMAT_BYTES {
@@ -587,8 +618,13 @@ fn restore_windows_clipboard_snapshot(mut snapshot: SavedClipboardSnapshot) -> R
                 {
                     entry.bitmap_ptr = Some(ptr);
                 }
-            } else if let Some(bytes) = &entry.bytes {
-                let _ = set_clipboard_hglobal_bytes(entry.format, bytes);
+            } else if let Some(bytes) = &entry.bytes
+                && !set_clipboard_hglobal_bytes(entry.format, bytes)
+            {
+                log::debug!(
+                    "[Clipboard] Failed to restore clipboard format {}",
+                    entry.format
+                );
             }
         }
 
@@ -679,7 +715,7 @@ mod delayed_paste {
         set_clipboard_hglobal_bytes,
     };
     use crate::clipboard_watcher::ClipboardWatcher;
-    use std::sync::{Arc, Mutex, Once, mpsc};
+    use std::sync::{Arc, Mutex, Once, PoisonError, mpsc};
     use std::time::{Duration, Instant};
     use tauri::{AppHandle, Manager};
     use windows::Win32::Foundation::{
@@ -787,7 +823,7 @@ mod delayed_paste {
             return;
         };
         let (lost, has_receipt) = {
-            let mut st = prev.state.lock().unwrap();
+            let mut st = prev.state.lock().unwrap_or_else(PoisonError::into_inner);
             st.cancelled = true;
             (st.ownership_lost, st.any_receipt_after_injection())
         };
@@ -795,7 +831,7 @@ mod delayed_paste {
         if prev.auto_submit && has_receipt {
             send_auto_submit_once(&prev, 0);
         }
-        let seq = *prev.sequence.lock().unwrap();
+        let seq = *prev.sequence.lock().unwrap_or_else(PoisonError::into_inner);
         if !lost && get_clipboard_sequence_number() == seq {
             settle_shared(&prev);
         }
@@ -847,7 +883,8 @@ mod delayed_paste {
                         let shared = &*ptr;
                         let now = Instant::now();
                         let (finish, lost, has_receipt, injection_failed) = {
-                            let mut st = shared.state.lock().unwrap();
+                            let mut st =
+                                shared.state.lock().unwrap_or_else(PoisonError::into_inner);
                             let should_finish = st.cancelled
                                 || matches!(
                                     evaluate_delayed_paste(&st, now),
@@ -874,7 +911,10 @@ mod delayed_paste {
                             if shared.auto_submit && has_receipt {
                                 send_auto_submit_once(shared, shared.auto_submit_delay_ms);
                             }
-                            let seq = *shared.sequence.lock().unwrap();
+                            let seq = *shared
+                                .sequence
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner);
                             if !lost && get_clipboard_sequence_number() == seq {
                                 settle_shared(shared);
                             }
@@ -996,13 +1036,23 @@ mod delayed_paste {
                     Arc::into_raw(Arc::clone(&shared_worker)) as isize,
                 );
 
-                *shared_worker.snapshot.lock().unwrap() =
+                *shared_worker
+                    .snapshot
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) =
                     capture_windows_clipboard_snapshot_with_owner(hwnd);
 
                 match publish(hwnd) {
                     Ok(seq) => {
-                        *shared_worker.sequence.lock().unwrap() = seq;
-                        shared_worker.state.lock().unwrap().published_at = Instant::now();
+                        *shared_worker
+                            .sequence
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner) = seq;
+                        shared_worker
+                            .state
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .published_at = Instant::now();
                         if let Ok(mut slot) = PENDING.lock() {
                             *slot = Some(Arc::clone(&shared_worker));
                         }
@@ -1010,7 +1060,7 @@ mod delayed_paste {
                         let _ = ready_tx.send(Ok(()));
 
                         let mut msg = MSG::default();
-                        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
                             let _ = DispatchMessageW(&msg);
                         }
                         let _ = KillTimer(Some(hwnd), TIMER_ID);
@@ -1222,6 +1272,22 @@ mod tests {
             evaluate_delayed_paste(&st4, base + DELAYED_RESTORE_TIMEOUT),
             DelayedWaitDecision::Finish
         );
+    }
+
+    #[test]
+    fn is_safe_hglobal_clipboard_format_excludes_gdi_and_metafile_handles() {
+        assert!(is_safe_hglobal_clipboard_format(1)); // CF_TEXT
+        assert!(is_safe_hglobal_clipboard_format(8)); // CF_DIB
+        assert!(is_safe_hglobal_clipboard_format(13)); // CF_UNICODETEXT
+        assert!(is_safe_hglobal_clipboard_format(15)); // CF_HDROP
+        assert!(is_safe_hglobal_clipboard_format(17)); // CF_DIBV5
+        assert!(is_safe_hglobal_clipboard_format(0xC001)); // registered format
+        assert!(!is_safe_hglobal_clipboard_format(2)); // CF_BITMAP (handled via CopyImage)
+        assert!(!is_safe_hglobal_clipboard_format(3)); // CF_METAFILEPICT
+        assert!(!is_safe_hglobal_clipboard_format(9)); // CF_PALETTE
+        assert!(!is_safe_hglobal_clipboard_format(14)); // CF_ENHMETAFILE
+        assert!(!is_safe_hglobal_clipboard_format(0x0080)); // CF_OWNERDISPLAY
+        assert!(!is_safe_hglobal_clipboard_format(0x0082)); // CF_DSPBITMAP
     }
 
     #[cfg(windows)]

@@ -1451,6 +1451,9 @@ pub struct SileroVad {
 }
 
 unsafe impl Send for SileroVad {}
+// SAFETY: Required by `VoiceActivityDetector: Send + Sync` (src-tauri/src/speech/vad.rs).
+// All methods that call into the underlying C session take `&mut self`, so concurrent
+// shared `&SileroVad` references cannot mutate `model` or `session`.
 unsafe impl Sync for SileroVad {}
 
 impl Drop for SileroVad {

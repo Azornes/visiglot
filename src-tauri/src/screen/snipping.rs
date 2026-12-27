@@ -419,7 +419,7 @@ unsafe fn run_snipping_internal() -> Option<ScreenBounds> {
 
     // 5. Message pump for modal snipping window
     let mut msg = MSG::default();
-    while GetMessageW(&mut msg, None, 0, 0).into() {
+    while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
         let _ = TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
