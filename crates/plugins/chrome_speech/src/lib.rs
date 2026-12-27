@@ -424,6 +424,35 @@ export_visiglot_plugin!(name: "Google Chrome WebSpeech Bridge", speech: ChromeSp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+
+    fn make_isolated_core(
+        chrome_path: Option<PathBuf>,
+        server_port: Option<u16>,
+    ) -> ChromeSpeechCore {
+        let (command_tx, _) = broadcast::channel(32);
+        ChromeSpeechCore {
+            chrome_path,
+            app_data_dir: std::env::temp_dir()
+                .join(format!("chrome_speech_unit_{}", std::process::id())),
+            is_running: Arc::new(AtomicBool::new(false)),
+            idle_generation: Arc::new(AtomicU64::new(0)),
+            command_tx,
+            pending_cmd: Arc::new(Mutex::new(None)),
+            server_port: Arc::new(Mutex::new(server_port)),
+            child_process: Arc::new(Mutex::new(None)),
+            event_queue: Arc::new(Mutex::new(VecDeque::new())),
+        }
+    }
+
+    async fn send_raw_http(port: u16, request: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut resp = Vec::new();
+        stream.read_to_end(&mut resp).await.unwrap();
+        String::from_utf8_lossy(&resp).into_owned()
+    }
 
     #[test]
     fn resolves_bcp47_codes_via_sdk() {
@@ -437,6 +466,29 @@ mod tests {
     }
 
     #[test]
+    fn resolves_bcp47_edge_cases() {
+        assert_eq!(resolve_chrome_speech_lang("   "), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("AUTO"), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("wykryj"), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("automatyczny"), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("Polish"), "pl-PL");
+        assert_eq!(resolve_chrome_speech_lang("fr"), "fr-FR");
+        assert_eq!(resolve_chrome_speech_lang("es"), "es-ES");
+        assert_eq!(resolve_chrome_speech_lang("it"), "it-IT");
+        assert_eq!(resolve_chrome_speech_lang("ja"), "ja-JP");
+        assert_eq!(resolve_chrome_speech_lang("ko"), "ko-KR");
+        assert_eq!(resolve_chrome_speech_lang("zh"), "zh-CN");
+        assert_eq!(resolve_chrome_speech_lang("ru"), "ru-RU");
+        assert_eq!(resolve_chrome_speech_lang("uk"), "uk-UA");
+        assert_eq!(resolve_chrome_speech_lang("ar"), "ar-SA");
+        assert_eq!(resolve_chrome_speech_lang("hi"), "hi-IN");
+        assert_eq!(resolve_chrome_speech_lang("  en_US  "), "en-US");
+        assert_eq!(resolve_chrome_speech_lang("zh_Hant_TW"), "zh-Hant-TW");
+        // Unknown single token falls back via normalize_canonical_code("zz") -> "en" -> "en-US"
+        assert_eq!(resolve_chrome_speech_lang("zz"), "en-US");
+    }
+
+    #[test]
     fn detects_custom_chrome_binary_path() {
         let tmp =
             std::env::temp_dir().join(format!("chrome_speech_test_{}.exe", std::process::id()));
@@ -446,5 +498,213 @@ mod tests {
             Some(tmp.clone())
         );
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn plugin_metadata_and_default_trait() {
+        fn build_default<T: Default>() -> T {
+            T::default()
+        }
+        assert_eq!(plugin_name().as_str(), "Google Chrome WebSpeech Bridge");
+        assert!(create_speech().is_some());
+        let _plugin = build_default::<ChromeSpeechPlugin>();
+    }
+
+    #[test]
+    fn command_and_event_serde_roundtrip() {
+        let cmd: ChromeCommand = serde_json::from_str(r#"{"action":"stop"}"#).unwrap();
+        assert_eq!(cmd.action, "stop");
+        assert!(cmd.lang.is_empty());
+
+        let event: ChromeSpeechEvent =
+            serde_json::from_str(r#"{"type":"final","text":"Hello"}"#).unwrap();
+        assert_eq!(event.r#type, "final");
+        assert_eq!(event.text.as_deref(), Some("Hello"));
+        assert!(event.error.is_none());
+
+        let err_event: ChromeSpeechEvent =
+            serde_json::from_str(r#"{"type":"error","error":"not-allowed"}"#).unwrap();
+        assert_eq!(err_event.r#type, "error");
+        assert!(err_event.text.is_none());
+        assert_eq!(err_event.error.as_deref(), Some("not-allowed"));
+    }
+
+    #[test]
+    fn ensure_chrome_running_and_start_listening_error_without_port_or_binary() {
+        let core_no_port = make_isolated_core(None, None);
+        assert!(!core_no_port.is_available());
+        let err = core_no_port.ensure_chrome_running().unwrap_err();
+        assert!(err.contains("nie został jeszcze zainicjalizowany"));
+        let start_err = core_no_port.start_listening("pl").unwrap_err();
+        assert!(start_err.contains("nie został jeszcze zainicjalizowany"));
+        assert_eq!(core_no_port.idle_generation.load(Ordering::SeqCst), 1);
+
+        let core_no_chrome = make_isolated_core(None, Some(12345));
+        let err = core_no_chrome.ensure_chrome_running().unwrap_err();
+        assert!(err.contains("Nie odnaleziono przeglądarki Google Chrome"));
+    }
+
+    #[test]
+    fn stop_terminate_and_poll_event_fifo() {
+        let core = make_isolated_core(None, Some(12345));
+        let mut rx = core.command_tx.subscribe();
+        core.is_running.store(true, Ordering::SeqCst);
+
+        assert!(core.stop_listening().is_ok());
+        assert!(!core.is_running.load(Ordering::SeqCst));
+        assert_eq!(rx.try_recv().unwrap().action, "stop");
+        assert_eq!(
+            core.pending_cmd.lock().unwrap().as_ref().unwrap().action,
+            "stop"
+        );
+
+        core.terminate();
+        assert_eq!(rx.try_recv().unwrap().action, "stop");
+        assert_eq!(rx.try_recv().unwrap().action, "exit");
+
+        assert!(core.poll_event().is_none());
+        core.event_queue
+            .lock()
+            .unwrap()
+            .push_back(ChromeSpeechEvent {
+                r#type: "interim".to_string(),
+                text: Some("first".to_string()),
+                error: None,
+            });
+        core.event_queue
+            .lock()
+            .unwrap()
+            .push_back(ChromeSpeechEvent {
+                r#type: "final".to_string(),
+                text: Some("second".to_string()),
+                error: None,
+            });
+        assert_eq!(core.poll_event().unwrap().text.as_deref(), Some("first"));
+        assert_eq!(core.poll_event().unwrap().text.as_deref(), Some("second"));
+        assert!(core.poll_event().is_none());
+    }
+
+    #[tokio::test]
+    async fn http_server_routes_commands_events_and_queue_bound() {
+        let core = Arc::new(make_isolated_core(None, None));
+        let server_core = core.clone();
+        let server_task = tokio::spawn(async move {
+            let _ = server_core.run_http_server().await;
+        });
+
+        let port = loop {
+            if let Some(p) = *core.server_port.lock().unwrap() {
+                break p;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+
+        let root_resp = send_raw_http(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(root_resp.starts_with("HTTP/1.1 200 OK"));
+        assert!(root_resp.contains("Content-Type: text/html; charset=utf-8"));
+        assert!(root_resp.contains("webkitSpeechRecognition"));
+
+        let index_resp =
+            send_raw_http(port, "GET /index.html HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(index_resp.starts_with("HTTP/1.1 200 OK"));
+
+        let not_found_resp =
+            send_raw_http(port, "GET /missing HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(not_found_resp.starts_with("HTTP/1.1 404 Not Found"));
+
+        // Pending command takes precedence and is consumed once
+        *core.pending_cmd.lock().unwrap() = Some(ChromeCommand {
+            action: "start".to_string(),
+            lang: "en-GB".to_string(),
+        });
+        let cmd_resp =
+            send_raw_http(port, "GET /command HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(cmd_resp.starts_with("HTTP/1.1 200 OK"));
+        let cmd_body = cmd_resp.split("\r\n\r\n").nth(1).unwrap();
+        let parsed_cmd: ChromeCommand = serde_json::from_str(cmd_body).unwrap();
+        assert_eq!(parsed_cmd.action, "start");
+        assert_eq!(parsed_cmd.lang, "en-GB");
+        assert!(core.pending_cmd.lock().unwrap().is_none());
+
+        // Event lifecycle updates is_running and ignores malformed JSON
+        let post_event = |body: &str| {
+            format!(
+                "POST /event HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        };
+
+        let r = send_raw_http(port, &post_event(r#"{"type":"started"}"#)).await;
+        assert!(r.ends_with("\r\n\r\nok"));
+        assert!(core.is_running.load(Ordering::SeqCst));
+
+        let _ = send_raw_http(port, &post_event(r#"{"type":"interim","text":"hi"}"#)).await;
+        assert!(core.is_running.load(Ordering::SeqCst));
+
+        let _ = send_raw_http(port, &post_event("{malformed")).await;
+        assert!(core.is_running.load(Ordering::SeqCst));
+
+        let _ = send_raw_http(port, &post_event(r#"{"type":"error","error":"denied"}"#)).await;
+        assert!(!core.is_running.load(Ordering::SeqCst));
+
+        let _ = send_raw_http(port, &post_event(r#"{"type":"started"}"#)).await;
+        assert!(core.is_running.load(Ordering::SeqCst));
+        let _ = send_raw_http(port, &post_event(r#"{"type":"ended"}"#)).await;
+        assert!(!core.is_running.load(Ordering::SeqCst));
+
+        assert_eq!(core.poll_event().unwrap().r#type, "started");
+        assert_eq!(core.poll_event().unwrap().text.as_deref(), Some("hi"));
+        assert_eq!(core.poll_event().unwrap().error.as_deref(), Some("denied"));
+        assert_eq!(core.poll_event().unwrap().r#type, "started");
+        assert_eq!(core.poll_event().unwrap().r#type, "ended");
+        assert!(core.poll_event().is_none());
+
+        // Queue overflow drops oldest events beyond > 100 check (retains newest 101)
+        for i in 0..105 {
+            let body = format!(r#"{{"type":"final","text":"msg-{i}"}}"#);
+            let _ = send_raw_http(port, &post_event(&body)).await;
+        }
+        assert_eq!(core.event_queue.lock().unwrap().len(), 101);
+        assert_eq!(core.poll_event().unwrap().text.as_deref(), Some("msg-4"));
+
+        // Broadcast command wakes up a long-polling GET /command request
+        let poll_task = tokio::spawn(async move {
+            send_raw_http(port, "GET /command HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let _ = core.command_tx.send(ChromeCommand {
+            action: "stop".to_string(),
+            lang: String::new(),
+        });
+        let poll_resp = poll_task.await.unwrap();
+        let poll_body = poll_resp.split("\r\n\r\n").nth(1).unwrap();
+        let polled_cmd: ChromeCommand = serde_json::from_str(poll_body).unwrap();
+        assert_eq!(polled_cmd.action, "stop");
+
+        server_task.abort();
+    }
+
+    #[test]
+    fn plugin_transcribe_rejects_non_cmd_and_unknown_cmd() {
+        let plugin = ChromeSpeechPlugin::new();
+        let wav_err = plugin
+            .transcribe(
+                RSlice::from_slice(b"WAV"),
+                RStr::from("wav"),
+                RStr::from("pl"),
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(wav_err.contains("WebSpeech API"));
+
+        let unknown_cmd_err = plugin
+            .transcribe(
+                RSlice::from_slice(&[]),
+                RStr::from("__CMD__"),
+                RStr::from("unknown_action"),
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(unknown_cmd_err.contains("WebSpeech API"));
     }
 }

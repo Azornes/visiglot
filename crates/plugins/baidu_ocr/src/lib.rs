@@ -160,8 +160,121 @@ mod tests {
     #[test]
     fn test_baidu_ocr_uses_sdk_language_adapter() {
         assert_eq!(to_baidu_ocr_code("zh"), "CHN_ENG");
+        assert_eq!(to_baidu_ocr_code("zh-CN"), "CHN_ENG");
         assert_eq!(to_baidu_ocr_code("en"), "ENG");
         assert_eq!(to_baidu_ocr_code("ja"), "JAP");
+        assert_eq!(to_baidu_ocr_code("Japanese"), "JAP");
+        assert_eq!(to_baidu_ocr_code("ko"), "KOR");
+        assert_eq!(to_baidu_ocr_code("fr"), "FRE");
+        assert_eq!(to_baidu_ocr_code("es"), "SPA");
+        assert_eq!(to_baidu_ocr_code("pt"), "POR");
+        assert_eq!(to_baidu_ocr_code("de"), "GER");
+        assert_eq!(to_baidu_ocr_code("it"), "ITA");
+        assert_eq!(to_baidu_ocr_code("ru"), "RUS");
+        assert_eq!(to_baidu_ocr_code("pl"), "auto_detect");
         assert_eq!(to_baidu_ocr_code("auto"), "auto_detect");
+        // Unknown values normalize to "en" in normalize_canonical_code, yielding "ENG".
+        assert_eq!(to_baidu_ocr_code("unknown"), "ENG");
+    }
+
+    #[test]
+    fn test_baidu_plugin_exports_and_init_config() {
+        assert_eq!(plugin_name().as_str(), "Baidu AIP OCR");
+        assert!(create_ocr().is_some());
+
+        let mut plugin = BaiduOcrPlugin::default();
+        assert!(plugin.config.baidu_api_key.is_empty());
+        assert!(plugin.config.baidu_secret_key.is_empty());
+
+        assert!(
+            plugin
+                .init(RStr::from(
+                    r#"{"baidu_app_id":"123","baidu_api_key":"ak","baidu_secret_key":"sk","language":"ja"}"#
+                ))
+                .is_ok()
+        );
+        assert_eq!(plugin.config.baidu_app_id, "123");
+        assert_eq!(plugin.config.baidu_api_key, "ak");
+        assert_eq!(plugin.config.baidu_secret_key, "sk");
+        assert_eq!(plugin.config.language, "ja");
+
+        // Empty and invalid JSON preserve current config.
+        assert!(plugin.init(RStr::from("")).is_ok());
+        assert!(plugin.init(RStr::from("{bad")).is_ok());
+        assert_eq!(plugin.config.baidu_api_key, "ak");
+
+        // Partial JSON resets omitted fields via serde defaults.
+        assert!(
+            plugin
+                .init(RStr::from(r#"{"baidu_api_key":"only-key"}"#))
+                .is_ok()
+        );
+        assert_eq!(plugin.config.baidu_api_key, "only-key");
+        assert!(plugin.config.baidu_secret_key.is_empty());
+        assert!(plugin.config.language.is_empty());
+    }
+
+    #[test]
+    fn test_baidu_missing_credentials_errors() {
+        let rgba = [255u8; 4];
+
+        let mut plugin = BaiduOcrPlugin::new();
+        let err = plugin
+            .recognize(RSlice::from_slice(&rgba), 1, 1)
+            .unwrap_err();
+        assert!(err.to_string().contains("Baidu"));
+        assert!(plugin.fetch_token().unwrap_err().contains("Baidu"));
+
+        plugin
+            .init(RStr::from(r#"{"baidu_api_key":"key-only"}"#))
+            .unwrap();
+        assert!(plugin.fetch_token().unwrap_err().contains("Baidu"));
+
+        plugin
+            .init(RStr::from(
+                r#"{"baidu_api_key":"   ","baidu_secret_key":"\t"}"#,
+            ))
+            .unwrap();
+        assert!(plugin.fetch_token().unwrap_err().contains("Baidu"));
+    }
+
+    #[test]
+    fn test_baidu_response_deserialization() {
+        let token_ok: BaiduTokenResponse =
+            serde_json::from_str(r#"{"access_token":"tok123"}"#).unwrap();
+        assert_eq!(token_ok.access_token.as_deref(), Some("tok123"));
+        assert!(token_ok.error_description.is_none());
+
+        let token_err: BaiduTokenResponse =
+            serde_json::from_str(r#"{"error_description":"invalid client"}"#).unwrap();
+        assert!(token_err.access_token.is_none());
+        assert_eq!(
+            token_err.error_description.as_deref(),
+            Some("invalid client")
+        );
+
+        let ocr_ok: BaiduOcrResponse =
+            serde_json::from_str(r#"{"words_result":[{"words":"line1"},{"words":"line2"}]}"#)
+                .unwrap();
+        let joined = ocr_ok
+            .words_result
+            .unwrap()
+            .into_iter()
+            .map(|w| w.words)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(joined, "line1\nline2");
+
+        let ocr_err: BaiduOcrResponse =
+            serde_json::from_str(r#"{"error_msg":"Open api daily request limit reached"}"#)
+                .unwrap();
+        assert_eq!(
+            ocr_err.error_msg.as_deref(),
+            Some("Open api daily request limit reached")
+        );
+
+        let ocr_empty: BaiduOcrResponse = serde_json::from_str("{}").unwrap();
+        assert!(ocr_empty.words_result.is_none());
+        assert!(ocr_empty.error_msg.is_none());
     }
 }

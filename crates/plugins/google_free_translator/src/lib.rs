@@ -74,3 +74,90 @@ impl TranslatorEngine for GoogleFreeTranslator {
 }
 
 export_visiglot_plugin!(name: "Google Translate", translator: GoogleFreeTranslator::new());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn test_google_free_plugin_exports_default_and_init() {
+        assert_eq!(plugin_name().as_str(), "Google Translate");
+        assert!(create_translator().is_some());
+
+        let mut plugin = GoogleFreeTranslator::default();
+        assert!(plugin.init(RStr::from("")).is_ok());
+        assert!(plugin.init(RStr::from(r#"{"unused":true}"#)).is_ok());
+        assert!(plugin.init(RStr::from("{malformed")).is_ok());
+
+        let _new_plugin = GoogleFreeTranslator::new();
+        assert!(GOOGLE_TRANSLATE_URL.starts_with("https://"));
+        assert!(!GOOGLE_TRANSLATE_USER_AGENT.is_empty());
+    }
+
+    #[test]
+    fn test_google_translate_query_params_mapping() {
+        let params = google_translate_query_params("Cześć\n世界", "auto", "zh");
+        assert_eq!(
+            params,
+            [
+                ("client", "dict-chrome-ex"),
+                ("sl", "auto"),
+                ("tl", "zh-CN"),
+                ("q", "Cześć\n世界"),
+            ]
+        );
+
+        let params_names = google_translate_query_params("", "Polish", "unknown-lang");
+        assert_eq!(params_names[1], ("sl", "pl"));
+        assert_eq!(params_names[2], ("tl", "en"));
+        assert_eq!(params_names[3], ("q", ""));
+    }
+
+    #[test]
+    fn test_parse_google_translate_response_formats_and_malformed_inputs() {
+        assert_eq!(
+            parse_google_translate_response(&json!([["Witaj", "Hello"]]), "fb"),
+            "Witaj"
+        );
+        assert_eq!(
+            parse_google_translate_response(&json!(["Cześć"]), "fb"),
+            "Cześć"
+        );
+        assert_eq!(
+            parse_google_translate_response(
+                &json!({
+                    "sentences": [
+                        { "trans": "Pierwsze " },
+                        { "orig": "ignored" },
+                        { "trans": 42 },
+                        { "trans": "drugie" }
+                    ]
+                }),
+                "fb"
+            ),
+            "Pierwsze drugie"
+        );
+
+        for malformed in [
+            json!(null),
+            json!(true),
+            json!(123),
+            json!("raw string"),
+            json!({}),
+            json!([]),
+            json!([[]]),
+            json!([[null]]),
+            json!([123]),
+            json!({ "sentences": [] }),
+            json!({ "sentences": [{ "orig": "only orig" }] }),
+            json!({ "sentences": [{ "trans": "" }] }),
+        ] {
+            assert_eq!(
+                parse_google_translate_response(&malformed, "fallback"),
+                "fallback",
+                "unexpected result for {malformed}"
+            );
+        }
+    }
+}
