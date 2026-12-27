@@ -78,7 +78,7 @@ export const SubtitleTimeShiftBar: React.FC<SubtitleTimeShiftBarProps> = ({
 
       {/* Row 1: Time Shift ±ms */}
       <div className="pt-1.5 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fg-dim)] mr-1">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fg-dim)] me-1">
           <Clock size={11} className="text-[var(--accent)]" />
           <span>{t('subtitles.timeShiftTitle')}</span>
         </span>
@@ -95,7 +95,7 @@ export const SubtitleTimeShiftBar: React.FC<SubtitleTimeShiftBarProps> = ({
           </button>
         ))}
 
-        <div className="inline-flex items-center gap-1 ml-1">
+        <div className="inline-flex items-center gap-1 ms-1">
           <input
             type="number"
             data-testid="subtitles-timeshift-custom-input"
@@ -118,7 +118,7 @@ export const SubtitleTimeShiftBar: React.FC<SubtitleTimeShiftBarProps> = ({
         </div>
 
         {selectedCount > 0 && (
-          <label className="inline-flex items-center gap-1 text-[10.5px] text-[var(--fg-dim)] cursor-pointer select-none ml-1">
+          <label className="inline-flex items-center gap-1 text-[10.5px] text-[var(--fg-dim)] cursor-pointer select-none ms-1">
             <input
               type="checkbox"
               checked={onlySelected}
@@ -132,7 +132,7 @@ export const SubtitleTimeShiftBar: React.FC<SubtitleTimeShiftBarProps> = ({
 
       {/* Row 2: Auto-Glossary Discovery */}
       <div className="pt-1.5 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fg-dim)] mr-1">
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fg-dim)] me-1">
           <BookOpen size={11} className="text-[var(--accent)]" />
           <span>{t('subtitles.glossaryDiscoveryTitle')}</span>
         </span>

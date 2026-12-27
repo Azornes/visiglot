@@ -19,6 +19,7 @@ import {
   type FinalizeVoiceTranscriptOptions,
 } from './voiceTranscriptFinalizer';
 import type { AppSettings } from '../../types';
+import { logger } from '../../services/logger';
 
 export interface UseOcrVoiceCaptureParams {
   settings: AppSettings;
@@ -374,7 +375,7 @@ export function useOcrVoiceCapture({
         onNativeFallback: (nativeErr) => {
           void api.hideDictationOverlay().catch(() => {});
           void playDictationStartCue(settings);
-          console.warn('Native capture failed, falling back to WebAudio recorder:', nativeErr);
+          logger.warn('Voice', 'Native capture failed, falling back to WebAudio recorder', nativeErr);
         },
       });
     } catch (err: unknown) {
@@ -439,7 +440,7 @@ export function useOcrVoiceCapture({
             autoPasteMode: 'setting-only',
           });
         } catch (err) {
-          console.warn('Continuous VAD transcribe error:', err);
+          logger.warn('Voice', 'Continuous VAD transcribe error', err);
         }
       });
       continuousUnlistenersRef.current.push(unMic, unUtt);

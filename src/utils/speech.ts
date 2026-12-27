@@ -1,6 +1,7 @@
 import { toBcp47LanguageTag } from './languages.ts';
 import type { TtsSettings } from '../types';
 import { api } from '../api/tauri.ts';
+import { logger } from '../services/logger.ts';
 
 let activeAudio: HTMLAudioElement | null = null;
 
@@ -84,7 +85,7 @@ export function speakText(
       provider,
       voice: voiceName,
     }).catch((err) => {
-      console.error('Backend TTS error, falling back to Web Speech:', err);
+      logger.error('TTS', 'Backend TTS error, falling back to Web Speech', err);
       // Fallback do Web Speech
       speakWithWebSpeech(text, options.langCode, speed, pitch, volume, voiceName, options);
     });
@@ -139,7 +140,7 @@ function speakWithWebSpeech(
     window.speechSynthesis.speak(utterance);
     return true;
   } catch (err) {
-    console.error('Web Speech synthesis error:', err);
+    logger.error('TTS', 'Web Speech synthesis error', err);
     return false;
   }
 }
@@ -198,7 +199,7 @@ export async function speakWithBackend(
 
     if (result.format === 'web_speech' || !result.audio_base64) {
       if (result.message && !result.audio_base64) {
-        console.warn('TTS message from backend:', result.message);
+        logger.warn('TTS', 'TTS message from backend', result.message);
       }
       return speakWithWebSpeech(
         text,
@@ -226,7 +227,7 @@ export async function speakWithBackend(
           onError: (e) => {
             activeAudio = null;
             if (options.onError) options.onError(e);
-            console.error('Audio playback error:', e);
+            logger.error('TTS', 'Audio playback error', e);
             resolve(false);
           },
         }
@@ -237,7 +238,7 @@ export async function speakWithBackend(
       audio.play().catch((err) => {
         activeAudio = null;
         if (options.onError) options.onError(err);
-        console.error('Failed to play synthesized audio:', err);
+        logger.error('TTS', 'Failed to play synthesized audio', err);
         resolve(false);
       });
     });

@@ -19,6 +19,7 @@ import { useEdgeSpeechPack } from '../../../hooks/useEdgeSpeechPack';
 import { useMicLevelTest } from '../../../hooks/useMicLevelTest';
 import { soundEffects } from '../../../shared-ui';
 import { isBrowserPolyfillRuntime } from '../../../api/tauriBrowserPolyfill';
+import { logger } from '../../../services/logger';
 
 const EDGE_SPEECH_PACK_DEPS = {
   checkStatus: checkEdgeModelStatus,
@@ -64,7 +65,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
       .then((devices) => {
         if (lifecycle.mounted) setAudioDevices(devices);
       })
-      .catch((err) => console.warn('Could not enumerate audio devices:', err));
+      .catch((err) => logger.warn('Voice', 'Could not enumerate audio devices', err));
 
     return () => {
       lifecycle.mounted = false;
@@ -276,7 +277,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                     },
                   })
                 }
-                className="w-full h-[30px] pl-7 pr-3 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
+                className="w-full h-[30px] ps-7 pe-3 bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-md text-[11px] text-[var(--fg)] outline-none focus:border-[var(--accent)] cursor-pointer truncate"
               >
                 <option value="default">
                   {t('ocr.middleCard.defaultMic', { defaultValue: 'Default system microphone' })}
@@ -287,7 +288,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                   </option>
                 ))}
               </select>
-              <Mic size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--accent)] pointer-events-none" />
+              <Mic size={12} className="absolute start-2 top-1/2 -translate-y-1/2 text-[var(--accent)] pointer-events-none" />
             </div>
           </div>
 
@@ -416,7 +417,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center justify-between truncate">
                 <span className="truncate font-medium">Whistle STT (Cactus ~17.9 MB)</span>
-                <span className="text-[10px] text-emerald-400 font-mono shrink-0 ml-1">
+                <span className="text-[10px] text-emerald-400 font-mono shrink-0 ms-1">
                   {t('ocr.middleCard.localOfflineBadge', { defaultValue: 'Local offline' })}
                 </span>
               </div>
@@ -446,7 +447,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center justify-between truncate">
                 <span className="truncate font-medium">Groq Whisper (whisper-large-v3-turbo)</span>
-                <span className="text-[10px] text-amber-400 font-mono shrink-0 ml-1">
+                <span className="text-[10px] text-amber-400 font-mono shrink-0 ms-1">
                   {t('ocr.middleCard.cloudFastBadge', { defaultValue: 'Cloud ~0.15s' })}
                 </span>
               </div>
@@ -456,7 +457,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="flex-1 min-w-0 h-[30px] px-2.5 bg-[var(--bg)] border border-[var(--border)] rounded-md text-[11px] text-[var(--fg)] flex items-center justify-between truncate">
                 <span className="truncate font-medium">OpenAI Whisper (whisper-1)</span>
-                <span className="text-[10px] text-sky-400 font-mono shrink-0 ml-1">
+                <span className="text-[10px] text-sky-400 font-mono shrink-0 ms-1">
                   {t('ocr.middleCard.cloudApiBadge', { defaultValue: 'Cloud API' })}
                 </span>
               </div>
@@ -541,7 +542,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                 style={{ width: `${Math.min(100, Math.max(0, displayVolume))}%` }}
               />
             </div>
-            <span className="font-mono text-[9.5px] text-[var(--fg-dim)] shrink-0 w-8 text-right">
+            <span className="font-mono text-[9.5px] text-[var(--fg-dim)] shrink-0 w-8 text-end">
               {displayVolume}%
             </span>
           </div>
@@ -655,7 +656,7 @@ export const MiddleCardVoice: React.FC<MiddleCardVoiceProps> = ({
                     await onTranscribeAudioFile(selected);
                   }
                 } catch (err) {
-                  console.warn('Audio file picker failed:', err);
+                  logger.warn('Voice', 'Audio file picker failed', err);
                 }
               }}
               className="px-2 py-1 rounded text-[10.5px] font-medium transition-all flex items-center gap-1 border cursor-pointer bg-[var(--bg)] border-[var(--border)] text-[var(--fg-dim)] hover:text-[var(--fg)] hover:border-[var(--border-strong)]"

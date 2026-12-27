@@ -56,7 +56,7 @@ export const HistoryBatchToolbar: React.FC<HistoryBatchToolbarProps> = ({
                 : `${t('history.selectAll')} (${filteredCount})`}
             </button>
 
-            <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-[var(--border)] text-[10.5px] text-[var(--fg-dim)] select-none">
+            <div className="hidden lg:flex items-center gap-2 ps-2 border-s border-[var(--border)] text-[10.5px] text-[var(--fg-dim)] select-none">
               <span className="flex items-center gap-1" title={t('history.rangeSelectHint')}>
                 <kbd className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] font-mono text-[9.5px] text-[var(--fg)]">Shift+Click</kbd>
                 <span>{t('history.rangeSelect')}</span>
@@ -117,7 +117,7 @@ export const HistoryBatchToolbar: React.FC<HistoryBatchToolbarProps> = ({
             <button
               type="button"
               onClick={onExitSelectionMode}
-              className="p-1 rounded-lg text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors ml-1"
+              className="p-1 rounded-lg text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-white/10 transition-colors ms-1"
               title={`${t('common.cancel')} (Esc)`}
             >
               <X size={14} />

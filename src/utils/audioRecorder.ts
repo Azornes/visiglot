@@ -6,6 +6,7 @@ import i18n from '../i18n';
 import { toBcp47LanguageTag } from './languages.ts';
 import { stripDataUrlPrefix } from './imageClipboard.ts';
 import { encodePcm16MonoWavBuffer } from './wavCodec.ts';
+import { logger } from '../shared-ui/services/logger.ts';
 
 export function pcmToWav(samples: Float32Array, sampleRate: number = 16000): Blob {
   const buffer = encodePcm16MonoWavBuffer(samples, sampleRate);
@@ -88,7 +89,7 @@ export async function getAudioInputDevices(): Promise<AudioInputDevice[]> {
         groupId: d.groupId,
       }));
   } catch (err) {
-    console.error('[AudioRecorder] Failed to enumerate audio input devices:', err);
+    logger.error('AudioRecorder', 'Failed to enumerate audio input devices', err);
     return [];
   }
 }
@@ -209,7 +210,11 @@ export class AudioRecorder {
       });
     } catch (err) {
       if (deviceId && deviceId !== 'default') {
-        console.warn(`[AudioRecorder] Could not open microphone ${deviceId}, falling back to default...`, err);
+        logger.warn(
+          'AudioRecorder',
+          `Could not open microphone ${deviceId}, falling back to default...`,
+          err
+        );
         this.mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             channelCount: 1,
@@ -509,7 +514,7 @@ export async function checkEdgeModelStatus(
       if (res === 'unavailable' || res === false) return 'unavailable';
       return String(res) as EdgeModelStatus;
     } catch (err) {
-      console.warn('[Edge Speech] checkEdgeModelStatus error:', err);
+      logger.warn('EdgeSpeech', 'checkEdgeModelStatus error', err);
     }
   }
 
@@ -621,7 +626,7 @@ export function startWebSpeechRecognition(
     try {
       recognition.processLocally = options.processLocally;
     } catch (err) {
-      console.warn('[Edge Speech] Failed to set processLocally:', err);
+      logger.warn('EdgeSpeech', 'Failed to set processLocally', err);
     }
   }
 
@@ -629,7 +634,7 @@ export function startWebSpeechRecognition(
     try {
       recognition.quality = options.quality;
     } catch (err) {
-      console.warn('[Edge Speech] Failed to set quality:', err);
+      logger.warn('EdgeSpeech', 'Failed to set quality', err);
     }
   }
 

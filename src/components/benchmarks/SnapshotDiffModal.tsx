@@ -598,7 +598,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                     <div className="text-[20px] font-bold text-emerald-400 tabular-nums mt-0.5">
                       {diffReport.improvedCount}
                       {diffReport.addedCount > 0 && (
-                        <span className="text-[11px] font-mono text-sky-400 ml-1.5">
+                        <span className="text-[11px] font-mono text-sky-400 ms-1.5">
                           +{diffReport.addedCount}{' '}
                           {t('benchmarks.snapshotDiff.statusAdded', { defaultValue: 'Added' })}
                         </span>
@@ -612,7 +612,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                     <div className="text-[20px] font-bold text-rose-400 tabular-nums mt-0.5">
                       {diffReport.regressedCount}
                       {diffReport.removedCount > 0 && (
-                        <span className="text-[11px] font-mono text-amber-400 ml-1.5">
+                        <span className="text-[11px] font-mono text-amber-400 ms-1.5">
                           -{diffReport.removedCount}{' '}
                           {t('benchmarks.snapshotDiff.statusRemoved', { defaultValue: 'Removed' })}
                         </span>
@@ -713,7 +713,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
 
                 {/* Delta Table */}
                 <div className="border border-[var(--border)] rounded-xl overflow-x-auto max-h-[360px] overflow-y-auto">
-                  <table className="w-full text-left border-collapse text-[12px]">
+                  <table className="w-full text-start border-collapse text-[12px]">
                     <thead className="sticky top-0 bg-[var(--panel)] border-b border-[var(--border)] text-[10.5px] uppercase tracking-wider text-[var(--fg-dim)]">
                       <tr>
                         <th className="py-2 px-3">
@@ -722,20 +722,20 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                         <th className="py-2 px-3">
                           {t('benchmarks.snapshotDiff.colStatus', { defaultValue: 'Status' })}
                         </th>
-                        <th className="py-2 px-3 text-right">
+                        <th className="py-2 px-3 text-end">
                           {t('benchmarks.snapshotDiff.colScore', { defaultValue: 'Score (Δ)' })}
                         </th>
-                        <th className="py-2 px-3 text-right">
+                        <th className="py-2 px-3 text-end">
                           {t('benchmarks.snapshotDiff.colWarmP50', {
                             defaultValue: 'Warm P50 (Δ)',
                           })}
                         </th>
-                        <th className="py-2 px-3 text-right">
+                        <th className="py-2 px-3 text-end">
                           {t('benchmarks.snapshotDiff.colGhosting', {
                             defaultValue: 'Ghosting (Δ)',
                           })}
                         </th>
-                        <th className="py-2 px-3 text-right">
+                        <th className="py-2 px-3 text-end">
                           {t('benchmarks.snapshotDiff.colValue', { defaultValue: 'Value (Δ)' })}
                         </th>
                       </tr>
@@ -773,7 +773,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                               </div>
                             </td>
                             <td className="py-2 px-3">{statusBadge(row.status)}</td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            <td className="py-2 px-3 text-end font-mono tabular-nums">
                               <span className="text-[var(--fg-dim)] text-[11px]">
                                 {row.baselineScore} → {row.currentScore}
                               </span>{' '}
@@ -789,7 +789,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                 ({formatSignedDelta(row.deltaScore)})
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            <td className="py-2 px-3 text-end font-mono tabular-nums">
                               <span className="text-[var(--fg-dim)] text-[11px]">
                                 {row.baselineWarmP50Ms} → {row.currentWarmP50Ms} ms
                               </span>{' '}
@@ -805,7 +805,7 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                 ({formatSignedDelta(row.deltaWarmP50Ms, ' ms')})
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            <td className="py-2 px-3 text-end font-mono tabular-nums">
                               {row.deltaGhostingPct !== null ? (
                                 <span
                                   className={`font-bold ${
@@ -822,11 +822,11 @@ export const SnapshotDiffModal: React.FC<SnapshotDiffModalProps> = ({
                                 <span className="text-[var(--fg-dim)]">—</span>
                               )}
                             </td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            <td className="py-2 px-3 text-end font-mono tabular-nums">
                               <span className="text-[var(--fg)]">{row.currentValueScore}</span>
                               {row.deltaValueScore !== 0 && (
                                 <span
-                                  className={`ml-1 text-[11px] font-bold ${
+                                  className={`ms-1 text-[11px] font-bold ${
                                     row.deltaValueScore > 0 ? 'text-emerald-400' : 'text-rose-400'
                                   }`}
                                 >

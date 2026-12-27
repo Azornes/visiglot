@@ -12,6 +12,7 @@ import {
 } from '../shared-ui/i18n/index.ts';
 import type { SupportedLocale, TranslationDictionary } from '../shared-ui/i18n/index.ts';
 import enAppTranslations from './locales/en.json' with { type: 'json' };
+import { logger } from '../shared-ui/services/logger.ts';
 
 type LazyLocale = Exclude<SupportedLocale, 'en'>;
 
@@ -94,7 +95,7 @@ export async function changeLanguage(locale: string): Promise<void> {
   try {
     await ensureAppLocaleLoaded(norm);
   } catch (err) {
-    console.error(`[i18n] Failed to load lazy app locale "${norm}":`, err);
+    logger.error('i18n', `Failed to load lazy app locale "${norm}"`, err);
   }
   await sharedChangeLanguage(norm);
 }

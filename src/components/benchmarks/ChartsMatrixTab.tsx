@@ -420,7 +420,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {matrixMode === 'ocr' && (
-            <div className="flex items-center gap-1 pr-2 border-r border-[var(--border)]">
+            <div className="flex items-center gap-1 pe-2 border-e border-[var(--border)]">
               {(
                 [
                   { id: 'all', label: t('benchmarks.filterAll', { defaultValue: 'All' }) },
@@ -466,7 +466,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           <div className="relative">
             <Search
               size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
+              className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)]"
             />
             <input
               type="text"
@@ -478,7 +478,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
               aria-label={t('benchmarks.matrixSearchPlaceholder', {
                 defaultValue: 'Search engine...',
               })}
-              className="pl-7 pr-3 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11.5px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] w-40"
+              className="ps-7 pe-3 py-1 rounded-lg bg-[var(--control-bg)] border border-[var(--border)] text-[11.5px] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)] w-40"
             />
           </div>
         </div>
@@ -635,7 +635,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
           className={matrixVirtual.isVirtualized ? 'max-h-[68vh] overflow-auto' : 'overflow-x-auto'}
         >
         {matrixMode === 'ocr' ? (
-          <table className="w-full text-left border-collapse min-w-[640px]">
+          <table className="w-full text-start border-collapse min-w-[640px]">
             <thead>
               <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
                 <th className="py-2 px-2">
@@ -729,7 +729,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     </th>
                   </>
                 )}
-                <th className="py-2 px-2 text-right">
+                <th className="py-2 px-2 text-end">
                   {t('benchmarks.colAction', { defaultValue: 'Action' })}
                 </th>
               </tr>
@@ -865,7 +865,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                           <span className="text-[10px] text-[var(--fg-dim)]">
                             {e.badge}
                             {e.tested && e.syntheticScore !== undefined && (
-                              <span className="ml-1.5 font-mono text-[9.5px] text-[var(--fg-dim)]">
+                              <span className="ms-1.5 font-mono text-[9.5px] text-[var(--fg-dim)]">
                                 • Syntetyk {e.syntheticScore} pkt
                                 {e.realWorldScore !== null && e.realWorldScore !== undefined
                                   ? ` • RW PNG ${e.realWorldScore} pkt`
@@ -995,7 +995,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     )}
 
                     <td
-                      className="py-2 px-2 text-right"
+                      className="py-2 px-2 text-end"
                       onClick={(ev) => ev.stopPropagation()}
                     >
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -1045,7 +1045,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             </tbody>
           </table>
         ) : (
-          <table className="w-full text-left border-collapse min-w-[640px]">
+          <table className="w-full text-start border-collapse min-w-[640px]">
             <thead>
               <tr className="border-b border-[var(--border)] text-[10.5px] font-bold uppercase text-[var(--fg-dim)]">
                 <th className="py-2 px-2">
@@ -1142,7 +1142,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     </th>
                   </>
                 )}
-                <th className="py-2 px-2 text-right">
+                <th className="py-2 px-2 text-end">
                   {t('benchmarks.colAction', { defaultValue: 'Action' })}
                 </th>
               </tr>
@@ -1360,7 +1360,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
                     )}
 
                     <td
-                      className="py-2 px-2 text-right"
+                      className="py-2 px-2 text-end"
                       onClick={(ev) => ev.stopPropagation()}
                     >
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -1419,7 +1419,7 @@ export const ChartsMatrixTab: React.FC<ChartsMatrixTabProps> = ({
             </span>
           </div>
 
-          <table className="w-full text-left border-collapse min-w-[640px] text-[11px]">
+          <table className="w-full text-start border-collapse min-w-[640px] text-[11px]">
             <thead>
               <tr className="border-b border-[var(--border)] text-[10px] uppercase text-[var(--fg-dim)] font-bold">
                 <th className="py-1.5 px-2">{t('benchmarks.colEngine', { defaultValue: 'Engine' })}</th>

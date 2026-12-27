@@ -526,7 +526,7 @@ export function App() {
           setShowWhatsNewModal(true);
         }
       })
-      .catch((err) => console.error('Failed to load settings:', err));
+      .catch((err) => logger.error('Settings', 'Failed to load settings', err));
   }, []);
 
   useEffect(() => {
@@ -699,7 +699,7 @@ export function App() {
     saveCachedUiSettings(newSettings.ui);
     setSettings(newSettings);
     api.saveSettings(newSettings).catch((err) => {
-      console.error('Failed to save settings:', err);
+      logger.error('Settings', 'Failed to save settings', err);
     });
   }, []);
 
@@ -742,7 +742,7 @@ export function App() {
           },
         };
         api.saveSettings(updated).catch((err) => {
-          console.error('Failed to save preset settings:', err);
+          logger.error('Settings', 'Failed to save preset settings', err);
         });
         return updated;
       });

@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import i18n from '../i18n/index.ts';
 import { downloadTextFile } from '../shared-ui/utils/download.ts';
+import { logger } from '../shared-ui/services/logger.ts';
 
 const t = (key: string): string => String(i18n.t(key));
 
@@ -1513,7 +1514,7 @@ export function parsePluginConfigsBackup(
       return data as Record<string, Record<string, string | number | boolean>>;
     }
   } catch (err) {
-    console.error('Failed to parse plugin configs backup:', err);
+    logger.error('Plugins', 'Failed to parse plugin configs backup', err);
   }
   return null;
 }

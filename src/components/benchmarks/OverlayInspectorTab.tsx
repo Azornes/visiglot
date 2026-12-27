@@ -363,7 +363,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
             >
               {inspectorEvaluation.avgTypographyScore}/100
               {isTextOnlyScan && (
-                <span className="ml-1 text-[10px] font-semibold opacity-90">(GT)</span>
+                <span className="ms-1 text-[10px] font-semibold opacity-90">(GT)</span>
               )}
             </span>
             <span
@@ -861,7 +861,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
           )}
 
           {/* Compact List of All Blocks */}
-          <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pr-1">
+          <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pe-1">
             {inspectorEvaluation.blocks.map((blk) => {
               const isSel = activeBlockEval?.blockId === blk.blockId;
               const blkWcag = wcagSummary?.blocks.find((w) => w.blockId === blk.blockId);
@@ -870,7 +870,7 @@ export const OverlayInspectorTab: React.FC<OverlayInspectorTabProps> = ({
                   key={blk.blockId}
                   type="button"
                   onClick={() => onSelectBlock(blk.blockId)}
-                  className={`px-2.5 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`px-2.5 py-2 rounded-lg border text-start transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                     isSel
                       ? 'bg-[var(--accent)]/12 border-[var(--accent)] text-[var(--fg-heading)]'
                       : 'bg-[var(--control-bg)]/35 border-[var(--border)] text-[var(--fg)] hover:bg-[var(--panel-hover)]'

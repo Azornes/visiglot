@@ -442,7 +442,7 @@ export const ChatView = memo(({
         {showSidebar && (
           <aside
             data-testid="chat-threads-sidebar"
-            className="w-56 shrink-0 border-r border-[var(--border)] bg-[var(--panel)]/50 flex flex-col p-2.5 gap-2 overflow-hidden"
+            className="w-56 shrink-0 border-e border-[var(--border)] bg-[var(--panel)]/50 flex flex-col p-2.5 gap-2 overflow-hidden"
           >
             <button
               type="button"
@@ -457,7 +457,7 @@ export const ChatView = memo(({
             <div className="relative">
               <Search
                 size={12}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
+                className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
               />
               <input
                 type="text"
@@ -465,20 +465,20 @@ export const ChatView = memo(({
                 value={threadSearch}
                 onChange={(e) => setThreadSearch(e.target.value)}
                 placeholder={t('chat.searchThreadsPlaceholder')}
-                className="w-full pl-7 pr-6 py-1 text-[11px] rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                className="w-full ps-7 pe-6 py-1 text-[11px] rounded-md bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
               />
               {threadSearch && (
                 <button
                   type="button"
                   onClick={() => setThreadSearch('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
+                  className="absolute end-1.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] cursor-pointer"
                 >
                   <X size={11} />
                 </button>
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
+            <div className="flex-1 overflow-y-auto space-y-1 pe-0.5">
               {filteredThreads.map((th) => {
                 const isSelected = th.id === activeThread?.id;
                 return (

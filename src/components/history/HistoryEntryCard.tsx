@@ -272,7 +272,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
         data-testid={`history-entry-card-${item.id}`}
         onClick={(e) => onSelect(e, item, idx, false)}
         className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 p-2.5 hover:bg-[var(--panel)]/40 transition-colors group cursor-pointer ${
-          isSelected ? 'bg-[var(--accent)]/[0.12] border-l-2 border-l-[var(--accent)]' : ''
+          isSelected ? 'bg-[var(--accent)]/[0.12] border-s-2 border-s-[var(--accent)]' : ''
         }`}
       >
         {/* Left: Checkbox, Star, Time & Provider */}
@@ -292,14 +292,14 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
         {/* Middle: Content Previews */}
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2 min-w-0 w-full text-xs">
           <div className="truncate text-[var(--fg)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--border)]/60 select-text">
-            <span className="text-[9.5px] uppercase font-semibold text-[var(--fg-dim)] mr-1">
+            <span className="text-[9.5px] uppercase font-semibold text-[var(--fg-dim)] me-1">
               SRC:
             </span>
             {highlightMatch(item.source_text.replace(/\s+/g, ' '), searchTerm)}
           </div>
           {item.translated_text ? (
             <div className="truncate text-[var(--fg-heading)] font-mono text-[11px] bg-[var(--control-bg)] px-2 py-1 rounded border border-[var(--accent)]/30 select-text">
-              <span className="text-[9.5px] uppercase font-semibold text-[var(--accent)] mr-1">
+              <span className="text-[9.5px] uppercase font-semibold text-[var(--accent)] me-1">
                 TR:
               </span>
               {highlightMatch(item.translated_text.replace(/\s+/g, ' '), searchTerm)}
@@ -439,7 +439,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] flex items-center gap-1.5">
                 <ScanText size={12} />
                 <span>{t('history.source')}</span>
-                <span className="text-[10px] text-[var(--fg-dim)]/70 font-mono font-normal ml-1">
+                <span className="text-[10px] text-[var(--fg-dim)]/70 font-mono font-normal ms-1">
                   &bull; {srcStats.words} {t('history.words')} ({srcStats.chars} {t('history.chars')})
                 </span>
               </span>
@@ -519,7 +519,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
                   <Languages size={12} />
                   <span>{t('history.translation')}</span>
                   {trStats && (
-                    <span className="text-[10px] text-[var(--accent)]/70 font-mono font-normal ml-1">
+                    <span className="text-[10px] text-[var(--accent)]/70 font-mono font-normal ms-1">
                       &bull; {trStats.words} {t('history.words')} ({trStats.chars} {t('history.chars')})
                     </span>
                   )}

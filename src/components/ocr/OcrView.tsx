@@ -742,7 +742,7 @@ export const OcrView = memo(({
     api.checkOcrEnginesAvailability()
       .then(setOcrAvailability)
       .catch((err) => {
-        console.warn('Backend OCR availability check fallback:', err);
+        logger.warn('OCR', 'Backend OCR availability check fallback', err);
       });
   }, [settings.ocr, settings.disabled_plugins]);
 
@@ -899,9 +899,18 @@ export const OcrView = memo(({
   ]);
 
   useEffect(() => {
-    api.getDynamicTranslators().then(setDynamicTranslators).catch(console.error);
-    api.getDynamicOcrEngines().then(setDynamicOcrEngines).catch(console.error);
-    api.getNativePlugins().then(setNativePlugins).catch(console.error);
+    api
+      .getDynamicTranslators()
+      .then(setDynamicTranslators)
+      .catch((err) => logger.error('OCR', 'Failed to load dynamic translators', err));
+    api
+      .getDynamicOcrEngines()
+      .then(setDynamicOcrEngines)
+      .catch((err) => logger.error('OCR', 'Failed to load dynamic OCR engines', err));
+    api
+      .getNativePlugins()
+      .then(setNativePlugins)
+      .catch((err) => logger.error('OCR', 'Failed to load native plugins', err));
 
     let unlisten: (() => void) | undefined;
     let unlistenPlugins: (() => void) | undefined;
@@ -962,7 +971,7 @@ export const OcrView = memo(({
           // Route Game Text Hooker through the full pipeline (TM, Glossary, Failover, Rolling Context, History, Auto-TTS, HUD)
           await runTranslationForHookRef.current(text);
         } catch (err) {
-          console.error('Failed to auto-translate game hook text:', err);
+          logger.error('GameHook', 'Failed to auto-translate game hook text', err);
         }
       }
     }).then((unsub) => {
@@ -982,7 +991,7 @@ export const OcrView = memo(({
       const list = await api.getHookableProcesses();
       setHookableProcesses(list);
     } catch (err) {
-      console.error('Failed to load hookable processes:', err);
+      logger.error('GameHook', 'Failed to load hookable processes', err);
       setStatusMessage(t('ocr.statusHookListError', { error: String(err) }));
     } finally {
       setIsFetchingProcesses(false);
@@ -998,7 +1007,7 @@ export const OcrView = memo(({
         setShowHookModal(false);
         setStatusMessage(t('ocr.statusHookAttached', { name: proc.name, pid: proc.pid }));
       } catch (err) {
-        console.error('Failed to attach process:', err);
+        logger.error('GameHook', 'Failed to attach process', err);
         setStatusMessage(t('ocr.statusHookAttachError', { error: String(err) }));
       }
     },
@@ -1011,7 +1020,7 @@ export const OcrView = memo(({
       setHookStatus({ is_attached: false });
       setStatusMessage(t('ocr.statusHookDetached'));
     } catch (err) {
-      console.error('Failed to detach process:', err);
+      logger.error('GameHook', 'Failed to detach process', err);
     }
   }, [setStatusMessage, t]);
 
@@ -1517,7 +1526,7 @@ export const OcrView = memo(({
                         setOcrText(cleaned);
                         setStatusMessage(t('ocr.statusTextCleaned'));
                       } catch (err) {
-                        console.error('Failed to clean text:', err);
+                        logger.error('OCR', 'Failed to clean text', err);
                       }
                     }}
                     disabled={!ocrText}

@@ -4,6 +4,7 @@ import { useTranslation } from '../../../i18n';
 import { RadioOptionGrid } from '../../common/RadioOptionGrid';
 import type { AppSettings } from '../../../types';
 import { readTextFromClipboard } from '../../../shared-ui';
+import { logger } from '../../../services/logger';
 
 export interface MiddleCardTextInputProps {
   settings: AppSettings;
@@ -84,7 +85,7 @@ export const MiddleCardTextInput: React.FC<MiddleCardTextInputProps> = ({
       );
       onTranslateNow(clip);
     } catch (err) {
-      console.error('Clipboard read error:', err);
+      logger.error('Clipboard', 'Clipboard read error', err);
       setStatusMessage(
         t('ocr.middleCard.clipboardErrorStatus', {
           error: String(err),

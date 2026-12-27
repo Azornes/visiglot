@@ -361,14 +361,14 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
             </button>
 
             {isBackupMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-60 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs animate-fadeIn">
+              <div className="absolute end-0 top-full mt-1.5 w-60 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs animate-fadeIn">
                 <button
                   type="button"
                   onClick={() => {
                     setIsBackupMenuOpen(false);
                     fileInputRef.current?.click();
                   }}
-                  className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 flex items-center gap-2.5 text-start text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
                 >
                   <UploadCloud size={14} className="text-[var(--accent)] shrink-0" />
                   <div>
@@ -383,7 +383,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
                     setIsBackupMenuOpen(false);
                     setShowUrlInput(true);
                   }}
-                  className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 flex items-center gap-2.5 text-start text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
                 >
                   <Globe size={14} className="text-sky-400 shrink-0" />
                   <div>
@@ -400,7 +400,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
                     setIsBackupMenuOpen(false);
                     handleExportConfigs();
                   }}
-                  className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 flex items-center gap-2.5 text-start text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
                 >
                   <Download size={14} className="text-emerald-400 shrink-0" />
                   <div>
@@ -415,7 +415,7 @@ export const PluginHeaderDropzone: React.FC<PluginHeaderDropzoneProps> = ({
                     setIsBackupMenuOpen(false);
                     jsonImportRef.current?.click();
                   }}
-                  className="w-full px-3 py-2 flex items-center gap-2.5 text-left text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 flex items-center gap-2.5 text-start text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors cursor-pointer"
                 >
                   <Upload size={14} className="text-amber-400 shrink-0" />
                   <div>
