@@ -8,7 +8,7 @@ Only check the sections triggered by the PR diff. When the same type of miss hap
 
 Do not waste review cycles manually re-checking what CI blocks automatically:
 
-- Frontend tests (`src/shared-ui` tests, 4-locale `i18n` parity & zero-Polish-leak check, IPC type parity via `generate-ipc-types.mjs --check`, unit tests)
+- Frontend tests (`src/shared-ui` tests, 4-locale `i18n` parity & zero-Polish-leak check, version consistency via `scripts/check-version.mjs`, IPC type parity via `generate-ipc-types.mjs --check`, unit tests)
 - `oxlint --deny-warnings` and `tsc --noEmit && vite build`
 - `cargo fmt --all -- --check` (formatting revision ignored via `.git-blame-ignore-revs`)
 - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-deps -- -D warnings` (when backend files change)
