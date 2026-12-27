@@ -35,7 +35,7 @@ Requests are evaluated against Visiglot's core principles:
 4. Static security analysis (`CodeQL` for `actions`, `javascript-typescript`, and `rust`) and weekly `OpenSSF Scorecard` monitor repository health.
 5. Pull requests are reviewed against [REVIEW.md](REVIEW.md) as it exists on `master`, never the PR's copy.
 6. Changes affecting `.github/`, `scripts/`, `Cargo.toml`, `package.json`, `catalog.json`, native plugins, QuickJS extensions, or `src/shared-ui` are read line-by-line before merging.
-7. Maintainers can trigger manual unsigned Windows test installers via `PR Test Build` (`workflow_dispatch`). Advisory `E2E Smoke` runs `scripts/e2e-smoke.mjs` against production `vite preview`. Automated hygiene workflows cancel obsolete runs on closed PRs, close inactive `needs info` issues after 14 days (auto-reopening on reporter reply), and minimize obvious malware/ClickFix lures posted in comments.
+7. Maintainers can trigger manual unsigned Windows test installers via `PR Test Build` (`workflow_dispatch`). `E2E Smoke` runs `scripts/e2e-smoke.mjs` against production `vite preview` as part of `CI gate` when frontend/E2E files change. Automated hygiene workflows cancel obsolete runs on closed PRs, close inactive `needs info` issues after 14 days (auto-reopening on reporter reply), and minimize obvious malware/ClickFix lures posted in comments.
 
 ## AI-Assisted Contributions
 
