@@ -114,6 +114,32 @@ jobs:
           E2E_DRIVER_LOG_PATH: ${{ runner.temp }}\tauri-driver.log
         run: node scripts/e2e-desktop-smoke.mjs
 
+      - name: Collect startup diagnostics on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          Write-Host "=== tauri-driver.log ==="
+          $drvLog = Join-Path $env:RUNNER_TEMP 'tauri-driver.log'
+          if (Test-Path $drvLog) { Get-Content $drvLog -Tail 80 } else { Write-Host "(missing)" }
+          Write-Host "=== Direct launch exit-code probe ==="
+          $exe = Resolve-Path 'target\release\visiglot.exe' -ErrorAction SilentlyContinue
+          if ($exe) {
+            $p = Start-Process -FilePath $exe.Path -PassThru -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'app-out.log') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'app-err.log')
+            Start-Sleep -Seconds 5
+            if ($p.HasExited) {
+              Write-Host "visiglot.exe exited early with code: $($p.ExitCode) (0x$($p.ExitCode.ToString('X8')))"
+            } else {
+              Write-Host "visiglot.exe stayed alive for 5s (PID $($p.Id)); stopping probe"
+              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            }
+            foreach ($lf in @('app-out.log', 'app-err.log')) {
+              $lp = Join-Path $env:RUNNER_TEMP $lf
+              if (Test-Path $lp) { Write-Host "--- $lf ---"; Get-Content $lp -Tail 40 }
+            }
+          }
+          Write-Host "=== App log files ==="
+          Get-ChildItem -Path $env:APPDATA, $env:LOCALAPPDATA -Filter '*visiglot*' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 20 FullName, Length
+
       - name: Upload desktop smoke screenshot and driver log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -122,5 +148,7 @@ jobs:
           path: |
             ${{ runner.temp }}/desktop-e2e.png
             ${{ runner.temp }}/tauri-driver.log
+            ${{ runner.temp }}/app-out.log
+            ${{ runner.temp }}/app-err.log
           if-no-files-found: ignore
           retention-days: 7
