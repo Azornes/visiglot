@@ -629,7 +629,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                   }
                   className="w-28 accent-[var(--accent)]"
                 />
-                <span className="font-mono text-xs text-[var(--fg)] w-12 text-right">
+                <span className="font-mono text-xs text-[var(--fg)] w-12 text-end">
                   {formData.speech.hold_threshold_ms ?? 350} ms
                 </span>
               </div>
@@ -653,7 +653,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 }
                 className="w-28 accent-[var(--accent)]"
               />
-              <span className="font-mono text-xs text-[var(--fg)] w-14 text-right tabular-nums">
+              <span className="font-mono text-xs text-[var(--fg)] w-14 text-end tabular-nums">
                 {formData.speech.extra_recording_buffer_ms ?? 0} ms
               </span>
             </div>
@@ -973,7 +973,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                 }
                 className="w-28 accent-[var(--accent)]"
               />
-              <span className="font-mono text-xs text-[var(--fg)] w-10 text-right tabular-nums">
+              <span className="font-mono text-xs text-[var(--fg)] w-10 text-end tabular-nums">
                 {Math.round((formData.speech.audio_feedback_volume ?? 1) * 100)}%
               </span>
             </div>
@@ -1181,7 +1181,7 @@ export const SpeechSettingsTab: React.FC<SpeechSettingsTabProps> = ({
                     }
                     className="w-24 accent-[var(--accent)]"
                   />
-                  <span className="font-mono w-10 text-right">
+                  <span className="font-mono w-10 text-end">
                     {(formData.speech.word_correction_threshold ?? 0.18).toFixed(2)}
                   </span>
                 </div>

@@ -720,7 +720,7 @@ export const HistoryView = React.memo(({
             <div className="relative flex items-center">
               <Search
                 size={13}
-                className="absolute left-2.5 text-[var(--fg-dim)] pointer-events-none"
+                className="absolute start-2.5 text-[var(--fg-dim)] pointer-events-none"
               />
               <input
                 ref={searchInputRef}
@@ -729,13 +729,13 @@ export const HistoryView = React.memo(({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={`${t('history.searchPlaceholder')} (Ctrl+F)`}
-                className="bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg pl-8 pr-7 py-1 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
+                className="bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg ps-8 pe-7 py-1 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
+                  className="absolute end-2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 rounded cursor-pointer"
                   title={t('history.clearSearch')}
                 >
                   <X size={11} />
@@ -837,12 +837,12 @@ export const HistoryView = React.memo(({
               {showExportMenu && (
                 <div
                   data-testid="history-export-menu"
-                  className="absolute right-0 mt-1.5 w-56 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
+                  className="absolute end-0 mt-1.5 w-56 bg-[var(--menu-bg)] border border-[var(--border-strong)] rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
                 >
                   <button
                     type="button"
                     onClick={handleCopyAllVisible}
-                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                    className="w-full text-start px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
                   >
                     <Copy size={13} className="text-[var(--accent)]" />
                     <span>{t('history.copyAll')}</span>
@@ -850,7 +850,7 @@ export const HistoryView = React.memo(({
                   <button
                     type="button"
                     onClick={handleExportTxt}
-                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                    className="w-full text-start px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
                   >
                     <Download size={13} className="text-emerald-400" />
                     <span>{t('history.exportTxt')}</span>
@@ -858,7 +858,7 @@ export const HistoryView = React.memo(({
                   <button
                     type="button"
                     onClick={handleExportJson}
-                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                    className="w-full text-start px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
                   >
                     <Download size={13} className="text-blue-400" />
                     <span>{t('history.exportJson')}</span>
@@ -868,7 +868,7 @@ export const HistoryView = React.memo(({
                     type="button"
                     data-testid="history-export-markdown"
                     onClick={handleExportMarkdown}
-                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                    className="w-full text-start px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
                   >
                     <FileText size={13} className="text-purple-400" />
                     <span>{t('history.exportMarkdown')}</span>
@@ -877,7 +877,7 @@ export const HistoryView = React.memo(({
                     type="button"
                     data-testid="history-export-csv"
                     onClick={handleExportCsv}
-                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                    className="w-full text-start px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
                   >
                     <Download size={13} className="text-cyan-400" />
                     <span>{t('history.exportCsv')}</span>
@@ -886,7 +886,7 @@ export const HistoryView = React.memo(({
                     type="button"
                     data-testid="history-export-anki"
                     onClick={handleExportAnki}
-                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
+                    className="w-full text-start px-3 py-2 text-xs flex items-center gap-2 text-[var(--fg)] hover:bg-[var(--panel-hover)] transition-colors"
                   >
                     <BookOpen size={13} className="text-amber-400" />
                     <span>{t('history.exportAnki')}</span>
@@ -1140,7 +1140,7 @@ export const HistoryView = React.memo(({
               type="button"
               onClick={() => setPreviewThumbnailUrl(null)}
               aria-label={t('common.close')}
-              className="absolute top-2 right-2 icon-btn icon-btn-sm bg-black/60 text-white"
+              className="absolute top-2 end-2 icon-btn icon-btn-sm bg-black/60 text-white"
             >
               <X size={14} />
             </button>

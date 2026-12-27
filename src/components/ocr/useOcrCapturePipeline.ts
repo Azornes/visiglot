@@ -905,7 +905,7 @@ export function useOcrCapturePipeline({
         setOcrText(clipText);
         await executeTranslationRef.current(clipText);
       } catch (err) {
-        console.error('Failed to read clipboard:', err);
+        logger.error('Clipboard', 'Failed to read clipboard', err);
         setStatusMessage(t('ocr.statusClipboardError', { error: String(err) }));
       }
     });

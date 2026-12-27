@@ -264,7 +264,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="text-right font-mono tabular-nums">
+              <div className="text-end font-mono tabular-nums">
                 <span className="text-[10px] uppercase text-[var(--fg-dim)] block">
                   {t('benchmarks.drilldown.overallScore', { defaultValue: 'Overall score' })}
                 </span>
@@ -422,7 +422,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1">
+              <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pe-1">
                 {report.cloneEvidence.map((ev, idx) => (
                   <div
                     key={idx}
@@ -441,7 +441,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
                       </span>
                       {ev.canonicalOutput}
                     </div>
-                    <div className="md:col-span-1 text-right font-mono font-bold tabular-nums">
+                    <div className="md:col-span-1 text-end font-mono font-bold tabular-nums">
                       <span
                         className={`px-1.5 py-0.5 rounded ${
                           ev.exactMatch
@@ -610,7 +610,7 @@ export const EngineDrilldownModal: React.FC<EngineDrilldownModalProps> = ({
             </label>
           </div>
 
-          <div className="flex flex-col gap-2.5 max-h-[52vh] overflow-y-auto pr-1">
+          <div className="flex flex-col gap-2.5 max-h-[52vh] overflow-y-auto pe-1">
             {visibleDiffItems.length === 0 ? (
               <div className="p-4 rounded-xl bg-[var(--control-bg)]/40 border border-dashed border-[var(--border)] text-center text-[11.5px] text-[var(--fg-dim)]">
                 {t('benchmarks.drilldown.noMatchingSharedSamples', {

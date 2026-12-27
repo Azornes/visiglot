@@ -94,28 +94,28 @@ const ManualInputLeftRow = memo(
         style={{ contain: 'layout style' }}
         className={`h-6 flex items-center px-2 whitespace-pre cursor-pointer ${
           isActiveMismatch
-            ? 'bg-[var(--accent)]/20 border-l-4 border-[var(--accent)]'
+            ? 'bg-[var(--accent)]/20 border-s-4 border-[var(--accent)]'
             : isProbableDrift
-              ? 'bg-amber-500/20 border-l-2 border-amber-500'
+              ? 'bg-amber-500/20 border-s-2 border-amber-500'
               : `${isEven ? 'bg-transparent' : 'bg-[var(--control-bg)]/25'} data-[hovered=true]:bg-[var(--panel-hover)]`
         }`}
       >
-        <span className="text-[var(--fg-dim)] select-none mr-2 w-7 text-right flex-shrink-0 font-medium">
+        <span className="text-[var(--fg-dim)] select-none me-2 w-7 text-end flex-shrink-0 font-medium">
           {idx + 1}.
         </span>
-        <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] mr-2 flex-shrink-0 opacity-80">
+        <span className="text-[10px] text-[var(--accent)] font-mono select-none px-1 rounded bg-[var(--control-bg)] me-2 flex-shrink-0 opacity-80">
           {shortStartTime}
         </span>
         {isProbableDrift && (
           <span
-            className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 mr-1.5 select-none shrink-0"
+            className="text-[10px] text-amber-400 font-semibold flex items-center gap-0.5 px-1 rounded bg-amber-500/20 me-1.5 select-none shrink-0"
             title={probableGapTooltip}
           >
             <AlertTriangle size={10} />
             <span>{probableGapBadge}</span>
           </span>
         )}
-        <span className="text-[var(--fg)] pr-4">{flatOrig}</span>
+        <span className="text-[var(--fg)] pe-4">{flatOrig}</span>
       </div>
     );
   }
@@ -711,13 +711,13 @@ export const ManualInputDialog = ({
             title={isProbableDrift ? probableGapTooltip : undefined}
           >
             {isProbableDrift && (
-              <AlertTriangle size={11} className="text-amber-400 mr-0.5 shrink-0" />
+              <AlertTriangle size={11} className="text-amber-400 me-0.5 shrink-0" />
             )}
           </div>
 
           <span
             onClick={() => handleLeftLineClick(idx)}
-            className={`text-[11px] cursor-pointer ml-auto pr-1 ${
+            className={`text-[11px] cursor-pointer ms-auto pe-1 ${
               isMissing
                 ? 'text-[var(--c-errored)] font-semibold'
                 : isExtra
@@ -759,11 +759,11 @@ export const ManualInputDialog = ({
 
       let rowBg = isEven ? '' : 'bg-[var(--control-bg)]/15';
       if (isActiveMismatch) {
-        rowBg = 'bg-[var(--accent)]/18 border-l-2 border-[var(--accent)]';
+        rowBg = 'bg-[var(--accent)]/18 border-s-2 border-[var(--accent)]';
       } else if (isProbableDrift) {
-        rowBg = 'bg-amber-500/15 border-l-2 border-amber-500/75';
+        rowBg = 'bg-amber-500/15 border-s-2 border-amber-500/75';
       } else if (isExtra || isMissing) {
-        rowBg = 'bg-[var(--c-errored)]/10 border-l-2 border-[var(--c-errored)]/60';
+        rowBg = 'bg-[var(--c-errored)]/10 border-s-2 border-[var(--c-errored)]/60';
       }
 
       return <div key={idx} className={`h-6 w-full ${rowBg}`} />;
@@ -819,7 +819,7 @@ export const ManualInputDialog = ({
           </h2>
           {!isMatch && errorMessage && (
             <span
-              className="hidden lg:inline-block text-[11px] text-[var(--fg-dim)] truncate max-w-[300px] border-l border-[var(--border)] pl-2"
+              className="hidden lg:inline-block text-[11px] text-[var(--fg-dim)] truncate max-w-[300px] border-s border-[var(--border)] ps-2"
               title={errorMessage}
             >
               {errorMessage}
@@ -977,7 +977,7 @@ export const ManualInputDialog = ({
 
           <div className="flex items-center gap-1 shrink-0">
             {/* Undo & Redo Buttons */}
-            <div className="flex items-center gap-1 border-r border-[var(--border)] pr-1 mr-0.5">
+            <div className="flex items-center gap-1 border-e border-[var(--border)] pe-1 me-0.5">
               <button
                 type="button"
                 onClick={handleUndo}
@@ -1058,7 +1058,7 @@ export const ManualInputDialog = ({
 
           {/* Right Column Content (Virtualized Gutter + Textarea) */}
           <div className="bg-[var(--bg-card)] flex overflow-x-auto min-w-0">
-            <div className="w-16 select-none py-2 bg-[var(--control-bg)]/40 border-r border-[var(--border)] font-mono text-xs flex-shrink-0">
+            <div className="w-16 select-none py-2 bg-[var(--control-bg)]/40 border-e border-[var(--border)] font-mono text-xs flex-shrink-0">
               <div
                 ref={gutterColumnRef}
                 onMouseOver={handleDelegatedMouseOver}
@@ -1127,7 +1127,7 @@ export const ManualInputDialog = ({
         </div>
 
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="hidden md:flex items-center gap-2.5 text-[11px] text-[var(--fg-dim)] mr-1 whitespace-nowrap">
+          <div className="hidden md:flex items-center gap-2.5 text-[11px] text-[var(--fg-dim)] me-1 whitespace-nowrap">
             <span>
               {t('subtitles.expectedLines', { defaultValue: 'Expected lines: {{count}}', count: expectedCount })}
             </span>

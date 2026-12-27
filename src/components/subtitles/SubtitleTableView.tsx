@@ -144,12 +144,12 @@ const SubtitleTableRow = memo(
     let rowStyle = 'hover:bg-[var(--panel-hover)]';
     if (isSelected) {
       rowStyle =
-        'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-l-4 border-l-[var(--accent)] text-[var(--fg-heading)]';
+        'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] border-s-4 border-s-[var(--accent)] text-[var(--fg-heading)]';
     } else if (isTranslating) {
       rowStyle = 'bg-[rgba(108,158,221,0.15)] animate-pulse';
     } else if (cleanupCandidate !== undefined) {
       rowStyle =
-        'bg-rose-500/12 border-l-4 border-l-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
+        'bg-rose-500/12 border-s-4 border-s-rose-500/85 hover:bg-rose-500/20 text-[var(--fg)]';
     } else if (entry.is_edited) {
       rowStyle = 'bg-[rgba(232,130,58,0.08)] text-[var(--c-awaiting_permission)]';
     } else if (entry.is_translated) {
@@ -274,7 +274,7 @@ const SubtitleTableRow = memo(
           <div
             onDoubleClick={() => onStartEditing(entry.index, 'original', entry.original_text)}
             onContextMenu={(e) => onRowContextMenu(entry.index, 'original', e)}
-            className="pr-2 text-[var(--fg)] truncate select-text content-font"
+            className="pe-2 text-[var(--fg)] truncate select-text content-font"
             title={entry.original_text}
           >
             {editingField === 'original' ? (
@@ -309,7 +309,7 @@ const SubtitleTableRow = memo(
             )
           }
           onContextMenu={(e) => onRowContextMenu(entry.index, 'translated', e)}
-          className="pr-1 truncate select-text content-font"
+          className="pe-1 truncate select-text content-font"
         >
           {editingField === 'translated' ? (
             <input
@@ -1102,7 +1102,7 @@ export const SubtitleTableView = memo(({
                   onPlayDubAudio(contextMenu.index!);
                   setContextMenu(null);
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
               >
                 <Volume2 size={13} color="var(--accent)" />
                 <span>{t('subtitles.dubbingPlayAudioBtn')}</span>
@@ -1116,7 +1116,7 @@ export const SubtitleTableView = memo(({
                 onTranslateSelected(effectiveIndices);
                 setContextMenu(null);
               }}
-              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
             >
               <Play size={13} color="var(--c-working)" />
               <span>{t('subtitles.translateSelected', { defaultValue: 'Translate selected' })}</span>
@@ -1132,7 +1132,7 @@ export const SubtitleTableView = memo(({
                 setContextMenu(null);
               }
             }}
-            className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-left transition ${
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-start transition ${
               canShiftUp
                 ? 'hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer'
                 : 'opacity-40 cursor-not-allowed text-[var(--fg-dim)]'
@@ -1151,7 +1151,7 @@ export const SubtitleTableView = memo(({
                 setContextMenu(null);
               }
             }}
-            className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-left transition ${
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-start transition ${
               canShiftDown
                 ? 'hover:bg-[var(--panel-hover)] text-[var(--fg)] cursor-pointer'
                 : 'opacity-40 cursor-not-allowed text-[var(--fg-dim)]'
@@ -1169,7 +1169,7 @@ export const SubtitleTableView = memo(({
               onDeleteTranslations(effectiveIndices);
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-awaiting_permission)] text-left transition cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-awaiting_permission)] text-start transition cursor-pointer"
           >
             <Eraser size={13} />
             <span>{t('subtitles.clearTranslations', { defaultValue: 'Clear translations' })}</span>
@@ -1181,7 +1181,7 @@ export const SubtitleTableView = memo(({
               onDeleteEntries(effectiveIndices);
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition font-semibold cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-start transition font-semibold cursor-pointer"
           >
             <Trash2 size={13} />
             <span>{t('subtitles.deleteEntries', { defaultValue: 'Permanently delete selected subtitles' })}</span>
@@ -1197,7 +1197,7 @@ export const SubtitleTableView = memo(({
                   if (cand) onIgnoreCleanupCandidate(cand);
                   setContextMenu(null);
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
               >
                 <EyeOff size={13} className="text-rose-400" />
                 <span>{t('subtitles.ignoreCleanupPattern')}</span>
@@ -1213,7 +1213,7 @@ export const SubtitleTableView = memo(({
                 onManualInputSelected(effectiveIndices);
                 setContextMenu(null);
               }}
-              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
             >
               <Edit3 size={13} color="var(--accent)" />
               <span>{t('subtitles.manualInputSelected', { defaultValue: 'Manual fix / edit batch...' })}</span>
@@ -1227,7 +1227,7 @@ export const SubtitleTableView = memo(({
                 onBulkPasteFromIndex(contextMenu.index!);
                 setContextMenu(null);
               }}
-              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
             >
               <ClipboardPaste size={13} color="var(--accent)" />
               <span>{t('subtitles.bulkPasteFromHere', { defaultValue: 'Bulk paste from this row...' })}</span>
@@ -1245,7 +1245,7 @@ export const SubtitleTableView = memo(({
               await writeTextToClipboard(textToCopy);
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
           >
             <Copy size={13} />
             <span>{t('subtitles.copyOriginal', { defaultValue: 'Copy original text' })}</span>
@@ -1261,7 +1261,7 @@ export const SubtitleTableView = memo(({
               await writeTextToClipboard(textToCopy);
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
           >
             <Copy size={13} />
             <span>{t('subtitles.copyTranslation', { defaultValue: 'Copy translation' })}</span>
@@ -1275,7 +1275,7 @@ export const SubtitleTableView = memo(({
               onSelectAll();
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
           >
             <CheckSquare size={13} color="var(--accent)" />
             <span>{t('subtitles.selectAll', { defaultValue: 'Select all (Ctrl+A)' })}</span>
@@ -1287,7 +1287,7 @@ export const SubtitleTableView = memo(({
               onClearSelection();
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-left transition cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-start transition cursor-pointer"
           >
             <Square size={13} />
             <span>{t('subtitles.deselectAll', { defaultValue: 'Deselect all (Esc)' })}</span>
@@ -1311,7 +1311,7 @@ export const SubtitleTableView = memo(({
               onSelectAll();
               setContextMenu(null);
             }}
-            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-left transition cursor-pointer"
+            className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg)] text-start transition cursor-pointer"
           >
             <CheckSquare size={13} color="var(--accent)" />
             <span>{t('subtitles.selectAll', { defaultValue: 'Select all (Ctrl+A)' })}</span>
@@ -1323,7 +1323,7 @@ export const SubtitleTableView = memo(({
                 onClearSelection();
                 setContextMenu(null);
               }}
-              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-left transition cursor-pointer"
+              className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--fg-dim)] hover:text-[var(--fg)] text-start transition cursor-pointer"
             >
               <Square size={13} />
               <span>{t('subtitles.deselectAll', { defaultValue: 'Deselect all (Esc)' })}</span>
@@ -1338,7 +1338,7 @@ export const SubtitleTableView = memo(({
                   onClearAllTranslations();
                   setContextMenu(null);
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-left transition cursor-pointer"
+                className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--panel-hover)] rounded text-[var(--c-errored)] text-start transition cursor-pointer"
               >
                 <Eraser size={13} />
                 <span>{t('subtitles.clearAllTranslations', { defaultValue: 'Clear all translations' })}</span>

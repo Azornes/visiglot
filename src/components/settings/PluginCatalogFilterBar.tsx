@@ -90,7 +90,7 @@ export function CatalogFilterDropdown<T extends string>({
           <button
             type="button"
             onClick={() => onToggle(dropdownKey)}
-            className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-l-xl"
+            className="px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:bg-[var(--accent)]/10 rounded-s-xl"
             title={changeTooltip}
           >
             {activeOption.icon ?? activeIcon}
@@ -107,7 +107,7 @@ export function CatalogFilterDropdown<T extends string>({
               onChange(allValue);
               onClose();
             }}
-            className="pr-2 pl-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
+            className="pe-2 ps-0.5 py-1.5 hover:opacity-80 cursor-pointer text-[var(--accent)]"
             title={clearTooltip}
           >
             <X size={12} />
@@ -117,7 +117,7 @@ export function CatalogFilterDropdown<T extends string>({
 
       {isOpen && (
         <div
-          className={`absolute left-0 top-full mt-1.5 ${menuWidthClass} py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs`}
+          className={`absolute start-0 top-full mt-1.5 ${menuWidthClass} py-1 rounded-xl bg-[var(--panel)] border border-[var(--border)] shadow-xl z-50 text-xs`}
         >
           <button
             type="button"
@@ -125,7 +125,7 @@ export function CatalogFilterDropdown<T extends string>({
               onChange(allValue);
               onClose();
             }}
-            className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+            className={`w-full px-3 py-1.5 flex items-center justify-between text-start cursor-pointer transition-colors ${
               value === allValue
                 ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
                 : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
@@ -145,7 +145,7 @@ export function CatalogFilterDropdown<T extends string>({
                   onChange(item.id);
                   onClose();
                 }}
-                className={`w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                className={`w-full px-3 py-1.5 flex items-center justify-between text-start cursor-pointer transition-colors ${
                   value === item.id
                     ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold'
                     : 'text-[var(--fg)] hover:bg-[var(--panel-hover)]/40'
@@ -343,17 +343,17 @@ export function PluginCatalogFilterBar<TCategory extends string>({
             placeholder={searchPlaceholder}
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
+            className="w-full ps-8 pe-7 py-1.5 text-xs rounded-xl bg-[var(--control-bg)]/70 border border-[var(--border)] text-[var(--fg)] placeholder-[var(--fg-dim)] outline-none focus:border-[var(--accent)] transition-all"
           />
           <Search
             size={13}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
+            className="absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] pointer-events-none"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
+              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-dim)] hover:text-[var(--fg)] p-0.5 cursor-pointer"
               title={t('plugin.clearSearchTooltip', { defaultValue: 'Clear search' })}
             >
               <X size={12} />
@@ -447,11 +447,11 @@ export function PluginCatalogFilterBar<TCategory extends string>({
             {statusToggle.count}
           </span>
           {statusToggle.active && (
-            <X size={11} className="opacity-70 hover:opacity-100 -mr-0.5" />
+            <X size={11} className="opacity-70 hover:opacity-100 -me-0.5" />
           )}
         </button>
 
-        <div className="flex items-center gap-2 shrink-0 ml-auto select-none">
+        <div className="flex items-center gap-2 shrink-0 ms-auto select-none">
           <span className="text-[11px] text-[var(--fg-dim)]">
             {filteredCount === totalInCategoryCount ? (
               <span>
@@ -473,7 +473,7 @@ export function PluginCatalogFilterBar<TCategory extends string>({
             <button
               type="button"
               onClick={onClearFilters}
-              className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ml-1"
+              className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer font-medium ms-1"
               title={t('plugin.resetAllFilters', {
                 defaultValue: 'Reset all filters and search',
               })}

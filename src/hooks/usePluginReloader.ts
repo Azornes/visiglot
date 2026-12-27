@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { logger } from '../shared-ui/services/logger.ts';
 
 export interface UsePluginReloaderOptions<T> {
   load: () => Promise<T[]>;
@@ -70,7 +71,7 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
         }
       })
       .catch((err) => {
-        console.error(err);
+        logger.error('Plugins', 'Failed to load plugins', err);
       });
 
     let unlisten: (() => void) | undefined;
@@ -127,7 +128,7 @@ export function usePluginReloader<T extends { id: string; enabled?: boolean }>(
         if (typeof window !== 'undefined' && typeof window.alert === 'function') {
           window.alert(`${errorMessagePrefix}: ${err}`);
         } else {
-          console.error(`${errorMessagePrefix}:`, err);
+          logger.error('Plugins', errorMessagePrefix, err);
         }
       }
     },

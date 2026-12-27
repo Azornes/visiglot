@@ -62,7 +62,7 @@ export function getSettingsMethodIcon(type: string) {
     case 'neural':
       return <Sparkles size={10.5} className="shrink-0 text-indigo-400" />;
     default:
-      return <ShieldCheck size={10.5} className="shrink-0 text-zinc-400" />;
+      return <ShieldCheck size={10.5} className="shrink-0 text-[var(--fg-dim)]" />;
   }
 }
 
@@ -250,8 +250,8 @@ export function useSettingsPluginCatalog({
         return {
           status: 'disabled',
           label: t('plugin.statusDisabled'),
-          badgeClass: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/25',
-          dotColor: 'bg-zinc-400',
+          badgeClass: 'bg-[var(--chip-bg)] text-[var(--fg-dim)] border-[var(--border)]',
+          dotColor: 'bg-[var(--fg-dim)]',
           hint: t('plugin.readinessHintDisabled'),
         };
       }
