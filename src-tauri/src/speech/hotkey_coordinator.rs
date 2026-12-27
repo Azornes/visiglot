@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -129,6 +129,21 @@ pub fn shortcut_to_handy_keys(raw: &str) -> String {
         .join("+")
 }
 
+fn take_due_pending_release(
+    state: &mut HotkeyRuntimeState,
+    now: Instant,
+) -> Option<PendingRelease> {
+    if state
+        .pending_release
+        .as_ref()
+        .is_some_and(|pending| now >= pending.deadline)
+    {
+        state.pending_release.take()
+    } else {
+        None
+    }
+}
+
 fn emit_action(
     app: &AppHandle,
     action: &str,
@@ -227,7 +242,7 @@ impl DictationHotkeyManager {
             let _ = self
                 .tx
                 .lock()
-                .unwrap()
+                .unwrap_or_else(PoisonError::into_inner)
                 .send(CoordinatorCmd::ProcessingFinished);
         }
     }
@@ -236,11 +251,15 @@ impl DictationHotkeyManager {
         if !self.available.load(Ordering::Acquire) {
             return DictationHotkeySyncResult::default();
         }
-        let _ = self.tx.lock().unwrap().send(CoordinatorCmd::SyncMode {
-            trigger_mode: s.speech.speech_trigger_mode.clone(),
-            hold_threshold_ms: s.speech.hold_threshold_ms,
-            cancel_on_escape: s.speech.cancel_dictation_on_escape,
-        });
+        let _ =
+            self.tx
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .send(CoordinatorCmd::SyncMode {
+                    trigger_mode: s.speech.speech_trigger_mode.clone(),
+                    hold_threshold_ms: s.speech.hold_threshold_ms,
+                    cancel_on_escape: s.speech.cancel_dictation_on_escape,
+                });
 
         let parse_binding = |raw: &str, label: &str| -> (Option<String>, bool) {
             let trimmed = raw.trim();
@@ -274,14 +293,12 @@ impl DictationHotkeyManager {
             self.registered.store(false, Ordering::Release);
         }
 
-        let _ = self
-            .tx
-            .lock()
-            .unwrap()
-            .send(CoordinatorCmd::RegisterHotkeys {
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(
+            CoordinatorCmd::RegisterHotkeys {
                 primary,
                 post_process,
-            });
+            },
+        );
         DictationHotkeySyncResult {
             primary_ok,
             post_process_ok,
@@ -289,8 +306,17 @@ impl DictationHotkeyManager {
     }
 
     pub fn shutdown(&self) {
-        let _ = self.tx.lock().unwrap().send(CoordinatorCmd::Shutdown);
-        if let Some(h) = self.thread.lock().unwrap().take() {
+        let _ = self
+            .tx
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(CoordinatorCmd::Shutdown);
+        if let Some(h) = self
+            .thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
             let _ = h.join();
         }
     }
@@ -480,13 +506,9 @@ impl DictationHotkeyManager {
     }
 
     fn flush_pending_release(app: &AppHandle, state: &mut HotkeyRuntimeState) {
-        let Some(pending) = state.pending_release.as_ref() else {
+        let Some(pending) = take_due_pending_release(state, Instant::now()) else {
             return;
         };
-        if Instant::now() < pending.deadline {
-            return;
-        }
-        let pending = state.pending_release.take().unwrap();
         let started = state.press_started_at.take();
         let force_llm = state.active_force_llm;
 
@@ -770,6 +792,24 @@ mod tests {
         assert_eq!(poll_timeout_for_state(&state), IDLE_POLL_INTERVAL);
         state.press_started_at = Some(Instant::now());
         assert_eq!(poll_timeout_for_state(&state), ACTIVE_HOLD_POLL_INTERVAL);
+    }
+
+    #[test]
+    fn take_due_pending_release_only_consumes_expired_entry() {
+        let mut state = HotkeyRuntimeState::new("push_to_talk".to_string(), 300, true);
+        let base = Instant::now();
+        assert!(take_due_pending_release(&mut state, base).is_none());
+
+        state.pending_release = Some(PendingRelease {
+            deadline: base + RELEASE_GRACE,
+            released_at: base,
+        });
+        assert!(take_due_pending_release(&mut state, base + Duration::from_millis(10)).is_none());
+        assert!(state.pending_release.is_some());
+
+        let taken = take_due_pending_release(&mut state, base + RELEASE_GRACE);
+        assert_eq!(taken.map(|p| p.released_at), Some(base));
+        assert!(state.pending_release.is_none());
     }
 
     #[test]

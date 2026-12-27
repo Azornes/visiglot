@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativePluginInfo {
@@ -277,7 +277,11 @@ impl NativePluginManager {
     fn load_plugins_from_disk(&self, skip_dll_names: &HashSet<String>) -> Vec<NativePluginInfo> {
         let started = std::time::Instant::now();
         let search_dirs = Self::get_plugin_directories();
-        let existing_snapshot: HashMap<String, LoadedPlugin> = self.plugins.read().unwrap().clone();
+        let existing_snapshot: HashMap<String, LoadedPlugin> = self
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let previous_count = existing_snapshot.len();
         let mut loaded = existing_snapshot;
 
@@ -323,7 +327,7 @@ impl NativePluginManager {
             );
         }
 
-        let mut lock = self.plugins.write().unwrap();
+        let mut lock = self.plugins.write().unwrap_or_else(PoisonError::into_inner);
         *lock = loaded;
 
         let mut list: Vec<NativePluginInfo> = lock.values().map(|p| p.info.clone()).collect();
@@ -354,12 +358,19 @@ impl NativePluginManager {
             return;
         }
 
-        let _guard = self.build_lock.lock().unwrap();
+        let _guard = self
+            .build_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         for (src_dir, bin_dir, cache_dir) in &roots {
             auto_compile_plugins_with_callback(src_dir, bin_dir, cache_dir, &mut |dll_path| {
-                let mut loaded = self.plugins.read().unwrap().clone();
+                let mut loaded = self
+                    .plugins
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
                 if Self::try_load_dll_into_map(dll_path, &mut loaded) {
-                    *self.plugins.write().unwrap() = loaded;
+                    *self.plugins.write().unwrap_or_else(PoisonError::into_inner) = loaded;
                     on_updated(&self.list_plugins());
                 }
             });
@@ -373,7 +384,10 @@ impl NativePluginManager {
     /// Skanuje foldery, kompiluje ewentualne zmiany i ładuje wszystkie wykryte kompatybilne wtyczki .dll
     pub fn reload(&self) -> Vec<NativePluginInfo> {
         {
-            let _guard = self.build_lock.lock().unwrap();
+            let _guard = self
+                .build_lock
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             let roots = Self::plugin_build_roots();
             for (src_dir, bin_dir, cache_dir) in &roots {
                 auto_compile_plugins_with_callback(src_dir, bin_dir, cache_dir, &mut |_| {});
@@ -384,7 +398,7 @@ impl NativePluginManager {
 
     /// Zwraca listę informacji o załadowanych wtyczkach posortowaną alfabetycznie
     pub fn list_plugins(&self) -> Vec<NativePluginInfo> {
-        let lock = self.plugins.read().unwrap();
+        let lock = self.plugins.read().unwrap_or_else(PoisonError::into_inner);
         let mut list: Vec<NativePluginInfo> = lock.values().map(|p| p.info.clone()).collect();
         list.sort_by_key(|a| a.name.to_lowercase());
         list
@@ -399,7 +413,7 @@ impl NativePluginManager {
         plugin_id: &str,
         extract: impl FnOnce(&PluginModule_Ref) -> ROption<T>,
     ) -> Option<T> {
-        let lock = self.plugins.read().unwrap();
+        let lock = self.plugins.read().unwrap_or_else(PoisonError::into_inner);
         let plugin = lock.get(plugin_id)?;
         match extract(&plugin.module_ref) {
             ROption::RSome(engine) => Some(engine),
@@ -412,7 +426,7 @@ impl NativePluginManager {
         plugin_id: &str,
         pred: impl FnOnce(&NativePluginInfo) -> bool,
     ) -> bool {
-        let lock = self.plugins.read().unwrap();
+        let lock = self.plugins.read().unwrap_or_else(PoisonError::into_inner);
         lock.get(plugin_id).map(|p| pred(&p.info)).unwrap_or(false)
     }
 
@@ -474,7 +488,7 @@ impl NativePluginManager {
 
     /// Zwraca ID pierwszej dostępnej wtyczki z obsługą Text Hookera
     pub fn find_first_text_hook(&self) -> Option<String> {
-        let lock = self.plugins.read().unwrap();
+        let lock = self.plugins.read().unwrap_or_else(PoisonError::into_inner);
         lock.values()
             .find(|p| p.info.has_text_hook)
             .map(|p| p.info.id.clone())
