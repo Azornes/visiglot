@@ -1470,6 +1470,28 @@ mod shortcut_tests {
     }
 
     #[test]
+    fn tauri_conf_contains_valid_updater_plugin_config() {
+        let raw = include_str!("../tauri.conf.json");
+        let parsed: serde_json::Value =
+            serde_json::from_str(raw).expect("tauri.conf.json must be valid JSON");
+        let updater = parsed
+            .get("plugins")
+            .and_then(|p| p.get("updater"))
+            .expect("plugins.updater must be present to prevent tauri-plugin-updater init panic");
+        assert!(
+            updater.get("pubkey").and_then(|v| v.as_str()).is_some(),
+            "plugins.updater.pubkey must be a string"
+        );
+        assert!(
+            updater
+                .get("endpoints")
+                .and_then(|v| v.as_array())
+                .is_some(),
+            "plugins.updater.endpoints must be an array"
+        );
+    }
+
+    #[test]
     fn dictation_overlay_expands_for_streaming_phase() {
         assert_eq!(
             dictation_overlay_dimensions("recording"),
