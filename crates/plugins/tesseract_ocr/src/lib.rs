@@ -15,6 +15,12 @@ pub struct TesseractOcrPlugin {
     config: TesseractConfig,
 }
 
+impl Default for TesseractOcrPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TesseractOcrPlugin {
     pub fn new() -> Self {
         Self {

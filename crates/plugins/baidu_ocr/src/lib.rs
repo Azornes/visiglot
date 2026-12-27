@@ -38,6 +38,12 @@ pub struct BaiduOcrPlugin {
     config: BaiduConfig,
 }
 
+impl Default for BaiduOcrPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BaiduOcrPlugin {
     pub fn new() -> Self {
         Self {
@@ -88,10 +94,7 @@ impl OcrEngine for BaiduOcrPlugin {
         let token = match self.fetch_token() {
             Ok(t) => t,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e,
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e)));
             }
         };
 
@@ -117,28 +120,22 @@ impl OcrEngine for BaiduOcrPlugin {
         let res = match self.client.post(&url).form(&params).send() {
             Ok(r) => r,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
             }
         };
 
         let resp: BaiduOcrResponse = match res.json() {
             Ok(j) => j,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
             }
         };
 
         if let Some(err) = resp.error_msg {
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("Baidu AIP OCR error: {}", err),
-            )));
+            return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                "Baidu AIP OCR error: {}",
+                err
+            ))));
         }
 
         if let Some(words) = resp.words_result {

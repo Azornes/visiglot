@@ -15,6 +15,12 @@ pub struct DeepLTranslator {
     config: DeepLConfig,
 }
 
+impl Default for DeepLTranslator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl DeepLTranslator {
     pub fn new() -> Self {
         Self {
@@ -60,37 +66,28 @@ impl TranslatorEngine for DeepLTranslator {
         {
             Ok(r) => r,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
             }
         };
 
         if !res.status().is_success() {
             let err_text = res.text().unwrap_or_default();
-            return RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                format!("DeepL API error: {}", err_text),
-            )));
+            return RResult::RErr(RBoxError::new(std::io::Error::other(format!(
+                "DeepL API error: {}",
+                err_text
+            ))));
         }
 
         let resp: DeepLResponse = match res.json() {
             Ok(j) => j,
             Err(e) => {
-                return RResult::RErr(RBoxError::new(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                )));
+                return RResult::RErr(RBoxError::new(std::io::Error::other(e.to_string())));
             }
         };
 
         match parse_deepl_response(&resp, text.as_str()) {
             Ok(trans) => ROk(RString::from(trans)),
-            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                err,
-            ))),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(err))),
         }
     }
 }

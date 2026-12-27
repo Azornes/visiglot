@@ -40,12 +40,11 @@ impl WindowsOcrPlugin {
         let requested_lang = self.config.language.trim();
         if let Some(bcp_lang) = resolve_windows_ocr_language(requested_lang) {
             let hstr = HSTRING::from(bcp_lang.as_str());
-            if let Ok(lang_obj) = Language::CreateLanguage(&hstr) {
-                if let Ok(true) = OcrEngine::IsLanguageSupported(&lang_obj) {
-                    if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&lang_obj) {
-                        return Ok(engine);
-                    }
-                }
+            if let Ok(lang_obj) = Language::CreateLanguage(&hstr)
+                && let Ok(true) = OcrEngine::IsLanguageSupported(&lang_obj)
+                && let Ok(engine) = OcrEngine::TryCreateFromLanguage(&lang_obj)
+            {
+                return Ok(engine);
             }
         }
 
@@ -53,10 +52,10 @@ impl WindowsOcrPlugin {
             return Ok(engine);
         }
 
-        if let Ok(en_lang) = Language::CreateLanguage(&HSTRING::from("en-US")) {
-            if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&en_lang) {
-                return Ok(engine);
-            }
+        if let Ok(en_lang) = Language::CreateLanguage(&HSTRING::from("en-US"))
+            && let Ok(engine) = OcrEngine::TryCreateFromLanguage(&en_lang)
+        {
+            return Ok(engine);
         }
 
         Err("Nie udało się zainicjalizować silnika Windows OCR dla zainstalowanych pakietów językowych".to_string())
@@ -200,10 +199,7 @@ impl OcrEngine for WindowsOcrPlugin {
 
         match self.run_ocr(rgba_ptr.as_slice(), width, height) {
             Ok(json_or_text) => ROk(RString::from(json_or_text)),
-            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                err,
-            ))),
+            Err(err) => RResult::RErr(RBoxError::new(std::io::Error::other(err))),
         }
     }
 }
