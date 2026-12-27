@@ -67,7 +67,7 @@ import { ActiveEngineConfigCard, type ActiveEngineStatusSummary } from '../commo
 const VISIGLOT_APP_VERSION =
   typeof __VISIGLOT_APP_VERSION__ === 'string' && __VISIGLOT_APP_VERSION__.length > 0
     ? __VISIGLOT_APP_VERSION__
-    : '3.1.2';
+    : '3.1.3';
 import { PluginConfigRenderer } from '../common/PluginConfigRenderer';
 import {
   getPluginDisplayMeta,
