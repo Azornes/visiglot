@@ -18,6 +18,8 @@ The maintainer makes final decisions on scope, architecture, and merges. Proposa
 - **Ideas, feature proposals, and questions:** [Discussions](https://github.com/Azornes/visiglot/discussions)
 - **Concrete changes:** Pull Requests
 
+Current priorities are tracked in [ROADMAP.md](ROADMAP.md).
+
 Requests are evaluated against Visiglot's core principles:
 
 - **Local-first and privacy-respecting:** user API keys remain local, settings backups redact secrets by default, and the live MCP bridge stays opt-in on loopback (`127.0.0.1`) with a bearer token.
