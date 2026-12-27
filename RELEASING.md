@@ -24,8 +24,13 @@ If any fragments are missing or need edits, update them via a normal PR before t
 Update the version consistently across:
 
 - `package.json` (`"version"`)
-- `src-tauri/Cargo.toml` (`version`)
+- `package-lock.json` (`"version"` and `packages[""].version`)
+- `src-tauri/Cargo.toml` (`version`) and `Cargo.lock`
 - `src-tauri/tauri.conf.json` (`"version"`)
+- `README.md` (version badge)
+- `src/App.tsx` and `src/components/settings/SettingsView.tsx` (`VISIGLOT_APP_VERSION` fallback)
+
+Verify all locations match automatically with `npm run test:version` (also included in `npm test`).
 
 Run verification locally:
 
