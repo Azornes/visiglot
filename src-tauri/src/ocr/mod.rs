@@ -774,10 +774,19 @@ mod tests {
     #[test]
     fn test_build_provider_resolution() {
         let settings = OcrSettings::default();
-        assert!(OcrEngineManager::build_provider("windows_ocr", &settings).is_some());
-        assert!(OcrEngineManager::build_provider("windows_local", &settings).is_some());
-        assert!(OcrEngineManager::build_provider("one_ocr", &settings).is_some());
-        assert!(OcrEngineManager::build_provider("oneocr", &settings).is_some());
+        if cfg!(windows) {
+            assert!(OcrEngineManager::build_provider("windows_ocr", &settings).is_some());
+            assert!(OcrEngineManager::build_provider("windows_local", &settings).is_some());
+            assert!(OcrEngineManager::build_provider("one_ocr", &settings).is_some());
+            assert!(OcrEngineManager::build_provider("oneocr", &settings).is_some());
+            assert!(OcrEngineManager::build_provider("capture2text", &settings).is_some());
+        } else {
+            assert!(OcrEngineManager::build_provider("windows_ocr", &settings).is_none());
+            assert!(OcrEngineManager::build_provider("windows_local", &settings).is_none());
+            assert!(OcrEngineManager::build_provider("one_ocr", &settings).is_none());
+            assert!(OcrEngineManager::build_provider("oneocr", &settings).is_none());
+            assert!(OcrEngineManager::build_provider("capture2text", &settings).is_none());
+        }
         assert!(OcrEngineManager::build_provider("google_free", &settings).is_some());
         assert!(OcrEngineManager::build_provider("google_vision_free", &settings).is_some());
         assert!(OcrEngineManager::build_provider("rapid_ocr", &settings).is_some());
@@ -798,12 +807,17 @@ mod tests {
     #[test]
     fn test_ocr_settings_defaults() {
         let settings = OcrSettings::default();
-        assert_eq!(settings.active_engine, "windows_ocr");
+        let expected_default = if cfg!(windows) {
+            "windows_ocr"
+        } else {
+            "rapid_ocr"
+        };
+        assert_eq!(settings.active_engine, expected_default);
         assert!(!settings.is_multi_engine);
         assert!(
             settings
                 .selected_multi_engines
-                .contains(&"windows_ocr".to_string())
+                .contains(&expected_default.to_string())
         );
         assert!(
             settings
