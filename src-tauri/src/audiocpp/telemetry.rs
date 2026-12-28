@@ -137,6 +137,17 @@ impl AudioCppTelemetry {
             .is_ok_and(|inner| inner.loaded_models.contains(&key))
     }
 
+    pub fn loaded_models_snapshot(&self) -> Vec<String> {
+        self.inner
+            .lock()
+            .map(|inner| {
+                let mut list: Vec<String> = inner.loaded_models.iter().cloned().collect();
+                list.sort();
+                list
+            })
+            .unwrap_or_default()
+    }
+
     pub fn emit_phase(
         &self,
         phase: &str,

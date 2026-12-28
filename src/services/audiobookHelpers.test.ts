@@ -15,6 +15,7 @@ import {
   createEmptySegment,
   detectDialogueSpeakers,
   filterAudiobookSegments,
+  formatAudiobookChapterTitle,
   formatAudiobookDuration,
   formatAudiobookProgressDuration,
   formatFileSize,
@@ -408,4 +409,6 @@ test('countAudiobookSegmentsByFilter, formatAudiobookProgressDuration, and forma
   assert.equal(formatTtsModelLabel('audiocpp', 'C:\\models\\voxcpm-q8.gguf'), 'voxcpm-q8');
   assert.equal(formatTtsModelLabel('gemini-tts', 'gemini-2.5-flash-preview-tts'), 'gemini-2.5-flash-tts');
   assert.equal(formatTtsModelLabel('piper_tts', ''), 'piper_tts');
+  assert.equal(formatAudiobookChapterTitle('1', 'Rozdział'), 'Rozdział 1');
+  assert.equal(formatAudiobookChapterTitle('Prolog', 'Rozdział'), 'Prolog');
 });

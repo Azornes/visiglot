@@ -18,7 +18,7 @@ import type {
   AudiobookProjectSummary,
   VoiceProfile,
 } from '../../types';
-import { formatAudiobookDuration, isSegmentReady } from '../../services/audiobookHelpers';
+import { formatAudiobookChapterTitle, formatAudiobookDuration, isSegmentReady } from '../../services/audiobookHelpers';
 
 export interface AudiobookChaptersSidebarProps {
   mode: 'chapters' | 'library';
@@ -282,7 +282,12 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                 ) : (
                   <span className="flex-1 min-w-0 truncate text-[12px] font-medium text-[var(--fg-heading)] flex items-center gap-1">
                     <BookOpen size={11} className="shrink-0 text-[var(--fg-dim)]" />
-                    <span className="truncate">{ch.title}</span>
+                    <span className="truncate">
+                      {formatAudiobookChapterTitle(
+                        ch.title,
+                        t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })
+                      )}
+                    </span>
                   </span>
                 )}
               </div>
@@ -300,7 +305,7 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                     type="button"
                     disabled={idx === 0}
                     onClick={() => onMoveChapter(ch.id, -1)}
-                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] disabled:opacity-30 cursor-pointer"
+                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     title={t('audiobooks.moveUp', { defaultValue: 'Move up' })}
                   >
                     <ArrowUp size={11} />
@@ -309,7 +314,7 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                     type="button"
                     disabled={idx === chapters.length - 1}
                     onClick={() => onMoveChapter(ch.id, 1)}
-                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] disabled:opacity-30 cursor-pointer"
+                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     title={t('audiobooks.moveDown', { defaultValue: 'Move down' })}
                   >
                     <ArrowDown size={11} />
@@ -329,7 +334,7 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                     type="button"
                     disabled={chapters.length <= 1}
                     onClick={() => onDeleteChapter(ch.id)}
-                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] hover:text-[var(--c-errored)] disabled:opacity-30 cursor-pointer"
+                    className="p-0.5 rounded hover:bg-[var(--panel-hover)] hover:text-[var(--c-errored)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     title={t('audiobooks.deleteChapter', { defaultValue: 'Delete chapter' })}
                   >
                     <Trash2 size={11} />

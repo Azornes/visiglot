@@ -369,6 +369,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     cancelGeneration,
   } = useAudiobookQueue({
     settings,
+    isActive,
     projectRef,
     activeChapter,
     commitProject,
@@ -735,6 +736,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             chapter={activeChapter}
             voiceProfiles={settings.tts.voice_profiles ?? []}
             externalFilter={workspacePreset === 'qa' ? 'flagged' : undefined}
+            hideDspBadges={workspacePreset === 'script'}
             onUserFilterChange={(nextFilter) => {
               if (workspacePreset === 'qa' && nextFilter !== 'flagged') {
                 setWorkspacePreset('full');

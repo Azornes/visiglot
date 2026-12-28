@@ -290,6 +290,17 @@ export function formatTtsModelLabel(provider: string, model?: string | null): st
   return prov;
 }
 
+/**
+ * Formats bare numeric chapter titles (e.g. `"1"`) consistently across sidebar and header.
+ */
+export function formatAudiobookChapterTitle(title: string, chapterLabel: string): string {
+  const trimmed = (title || '').trim();
+  if (/^\d+$/.test(trimmed)) {
+    return `${chapterLabel} ${trimmed}`;
+  }
+  return title;
+}
+
 export function reindexSegments(segments: AudiobookSegment[]): AudiobookSegment[] {
   return segments.map((seg, index) => ({ ...seg, index }));
 }

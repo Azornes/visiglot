@@ -36,6 +36,7 @@ pub(crate) struct AudioCppStatusResponse {
     pub incompatible_whisper_bin_models: Vec<String>,
     pub drama3_models: Vec<AudioCppGgufEntry>,
     pub asr_models: Vec<AudioCppAsrEntry>,
+    pub loaded_models: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -564,6 +565,15 @@ pub(crate) fn audiocpp_status(
     settings_manager: State<'_, Arc<SettingsManager>>,
 ) -> AudioCppStatusResponse {
     let env = resolve_audiocpp_runtime_env(state.inner(), settings_manager.inner());
+    let loaded_models = if env.is_running {
+        state
+            .inner()
+            .lock()
+            .map(|s| s.telemetry().loaded_models_snapshot())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     AudioCppStatusResponse {
         installed: env.is_installed,
         running: env.is_running,
@@ -574,6 +584,7 @@ pub(crate) fn audiocpp_status(
             &env.search_dirs,
             env.hf_hub_root.as_deref(),
         ),
+        loaded_models,
     }
 }
 

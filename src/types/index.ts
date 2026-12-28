@@ -1446,6 +1446,7 @@ export interface AudioCppStatusResponse {
   incompatibleWhisperBinModels: string[];
   drama3Models: AudioCppGgufEntry[];
   asrModels: AudioCppAsrEntry[];
+  loadedModels?: string[];
 }
 
 export interface AudioCppDownloadProgress {

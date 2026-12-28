@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  AudioWaveform,
   BookOpenCheck,
   CheckCircle2,
+  Gauge,
   Loader2,
   Merge,
   Mic,
@@ -25,6 +26,7 @@ import type { AudiobookChapter, AudiobookSegment, VoiceProfile } from '../../typ
 import {
   countAudiobookSegmentsByFilter,
   filterAudiobookSegments,
+  formatAudiobookChapterTitle,
   formatAudiobookDuration,
   isSegmentReady,
   type AudiobookSegmentFilter,
@@ -63,6 +65,7 @@ export interface AudiobookSegmentListProps {
   onPreviewSpokenText?: (segmentId: string) => void;
   spokenPreviews?: Record<string, string>;
   externalFilter?: AudiobookSegmentFilter;
+  hideDspBadges?: boolean;
   onUserFilterChange?: (filter: AudiobookSegmentFilter) => void;
 }
 
@@ -93,6 +96,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   onPreviewSpokenText,
   spokenPreviews = {},
   externalFilter,
+  hideDspBadges = false,
   onUserFilterChange,
 }) => {
   const { t } = useTranslation();
@@ -134,9 +138,10 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   const hasMoreSegments = visibleSegments.length > renderedSegments.length;
   const readyCountInChapter = chapter.segments.filter(isSegmentReady).length;
   const filterCounts = countAudiobookSegmentsByFilter(chapter.segments);
-  const displayChapterTitle = /^\d+$/.test(chapter.title.trim())
-    ? `${t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })} ${chapter.title.trim()}`
-    : chapter.title;
+  const displayChapterTitle = formatAudiobookChapterTitle(
+    chapter.title,
+    t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })
+  );
 
   const filterChips: Array<{ id: AudiobookSegmentFilter; label: string }> = [
     { id: 'all', label: t('audiobooks.filterAll', { defaultValue: 'All' }) },
@@ -267,7 +272,8 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
       </div>
 
       {/* Scrollable segment cards */}
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
+      <div className="flex-1 overflow-y-auto p-3">
+        <div className="w-full max-w-[1200px] mx-auto flex flex-col gap-2.5">
         {visibleSegments.length === 0 ? (
           <div className="text-[12px] text-[var(--fg-dim)] text-center py-10">
             {chapter.segments.length === 0
@@ -348,28 +354,42 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         <span>{formatAudiobookDuration(seg.audioDuration || 0)}</span>
                       </span>
                     )}
-                    {typeof seg.audioLufs === 'number' && (
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] tabular-nums">
+                    {!hideDspBadges && typeof seg.audioLufs === 'number' && (
+                      <span
+                        className="px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg-dim)] tabular-nums"
+                        title={t('audiobooks.dspLufsTooltip', {
+                          lufs: seg.audioLufs.toFixed(1),
+                          defaultValue:
+                            'Integrated loudness: {{lufs}} LUFS (typical audiobook target: -18 to -16 LUFS)',
+                        })}
+                      >
                         {seg.audioLufs.toFixed(1)} LUFS
                       </span>
                     )}
-                    {typeof seg.audioSnrDb === 'number' && (
+                    {!hideDspBadges && typeof seg.audioSnrDb === 'number' && (
                       <span
                         className={`px-1.5 py-0.5 rounded border tabular-nums ${
                           seg.audioSnrDb < 12
                             ? 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
                             : 'bg-[var(--control-bg)] border-[var(--border)] text-[var(--fg-dim)]'
                         }`}
-                        title={
+                        title={[
+                          t('audiobooks.dspSnrTooltip', {
+                            snr: seg.audioSnrDb.toFixed(1),
+                            defaultValue:
+                              'Signal-to-noise ratio (~{{snr}} dB; higher is cleaner, >30 dB is very clean)',
+                          }),
                           typeof seg.audioCrestDb === 'number'
-                            ? `SNR ~${seg.audioSnrDb.toFixed(1)} dB · Crest ${seg.audioCrestDb.toFixed(1)} dB`
-                            : `SNR ~${seg.audioSnrDb.toFixed(1)} dB`
-                        }
+                            ? `Crest ${seg.audioCrestDb.toFixed(1)} dB`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       >
                         SNR {Math.round(seg.audioSnrDb)} dB
                       </span>
                     )}
-                    {typeof seg.audioClippingRatio === 'number' && seg.audioClippingRatio >= 0.005 && (
+                    {!hideDspBadges && typeof seg.audioClippingRatio === 'number' && seg.audioClippingRatio >= 0.005 && (
                       <span
                         className="px-1.5 py-0.5 rounded border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)] font-medium tabular-nums"
                         title={t('audiobooks.dspClippingTooltip', {
@@ -380,7 +400,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         {t('audiobooks.dspClipBadge', { defaultValue: 'CLIP' })} {(seg.audioClippingRatio * 100).toFixed(1)}%
                       </span>
                     )}
-                    {typeof seg.audioHfRolloffRatio === 'number' && seg.audioHfRolloffRatio < 0.002 && (
+                    {!hideDspBadges && typeof seg.audioHfRolloffRatio === 'number' && seg.audioHfRolloffRatio < 0.002 && (
                       <span
                         className="px-1.5 py-0.5 rounded border border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)] font-medium"
                         title={t('audiobooks.dspMuffledTooltip', {
@@ -390,7 +410,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         {t('audiobooks.dspMuffledBadge', { defaultValue: 'MUFFLED' })}
                       </span>
                     )}
-                    {typeof seg.asrVerificationScore === 'number' && (
+                    {!hideDspBadges && typeof seg.asrVerificationScore === 'number' && (
                       <span
                         data-testid={`audiobook-asr-badge-${fullIndex}`}
                         className="px-1.5 py-0.5 rounded border font-medium tabular-nums"
@@ -422,7 +442,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         ASR {Math.round(seg.asrVerificationScore * 100)}%
                       </span>
                     )}
-                    {typeof seg.speakerSimilarity === 'number' && (
+                    {!hideDspBadges && typeof seg.speakerSimilarity === 'number' && (
                       <span
                         data-testid={`audiobook-spk-badge-${fullIndex}`}
                         className="px-1.5 py-0.5 rounded border font-medium tabular-nums"
@@ -508,7 +528,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                             : 'border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)]'
                         }`}
                       >
-                        <Activity size={10} />
+                        <AudioWaveform size={11} />
                       </button>
                     )}
 
@@ -569,9 +589,11 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                         className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center cursor-pointer"
                         title={t('audiobooks.reanalyzeAudio', { defaultValue: 'Re-analyze audio quality (LUFS / peak / silence)' })}
                       >
-                        <Activity size={11} />
+                        <Gauge size={11} />
                       </button>
                     )}
+
+                    <div className="w-px h-3.5 bg-[var(--border)] mx-0.5 shrink-0 hidden sm:block" />
 
                     <button
                       type="button"
@@ -597,7 +619,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       type="button"
                       disabled={fullIndex < 0 || fullIndex + 1 >= chapter.segments.length}
                       onClick={() => onMergeWithNext(seg.id)}
-                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       title={t('audiobooks.mergeNext', { defaultValue: 'Merge with next segment' })}
                     >
                       <Merge size={11} />
@@ -607,7 +629,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       type="button"
                       disabled={fullIndex <= 0}
                       onClick={() => onMoveSegment(seg.id, -1)}
-                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       title={t('audiobooks.moveUp', { defaultValue: 'Move up' })}
                     >
                       <ArrowUp size={11} />
@@ -617,11 +639,13 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                       type="button"
                       disabled={fullIndex < 0 || fullIndex + 1 >= chapter.segments.length}
                       onClick={() => onMoveSegment(seg.id, 1)}
-                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                      className="h-6 w-6 rounded border border-[var(--border)] bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg)] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       title={t('audiobooks.moveDown', { defaultValue: 'Move down' })}
                     >
                       <ArrowDown size={11} />
                     </button>
+
+                    <div className="w-px h-3.5 bg-[var(--border)] mx-0.5 shrink-0 hidden sm:block" />
 
                     <button
                       type="button"
@@ -838,6 +862,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
             </button>
           </div>
         )}
+        </div>
       </div>
     </section>
   );

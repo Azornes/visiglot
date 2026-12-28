@@ -40,6 +40,7 @@ const MAX_SEGMENT_RETRIES = 3;
 
 export interface UseAudiobookQueueParams {
   settings: AppSettings;
+  isActive?: boolean;
   projectRef: React.MutableRefObject<AudiobookProject | null>;
   activeChapter: AudiobookChapter | null;
   commitProject: (updater: (prev: AudiobookProject) => AudiobookProject) => void;
@@ -48,6 +49,7 @@ export interface UseAudiobookQueueParams {
 
 export function useAudiobookQueue({
   settings,
+  isActive = true,
   projectRef,
   activeChapter,
   commitProject,
@@ -168,6 +170,33 @@ export function useAudiobookQueue({
       unlistenModel?.();
     };
   }, [projectRef]);
+
+  // Seed initial audio.cpp residency dot whenever the tab activates or TTS model changes.
+  const isAudioCppProvider = (settings.tts.active_provider || '').toLowerCase() === 'audiocpp';
+  useEffect(() => {
+    if (!isActive || !isAudioCppProvider) return;
+    let cancelled = false;
+    const rawModel = (settings.tts.model || '').trim().toLowerCase();
+    const expectedModel = rawModel && !rawModel.endsWith('.gguf') ? rawModel : 'drama-3';
+    void api
+      .getAudioCppStatus()
+      .then((status) => {
+        if (cancelled) return;
+        if (!status.running) {
+          setModelResidency('idle');
+          return;
+        }
+        const loaded = status.loadedModels ?? [];
+        const isLoaded = loaded.some((id) => id.toLowerCase() === expectedModel);
+        setModelResidency(isLoaded ? 'loaded' : 'idle');
+      })
+      .catch(() => {
+        if (!cancelled) setModelResidency(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive, isAudioCppProvider, settings.tts.model]);
 
   const runGenerationQueue = useCallback(
     async (targets: AudiobookQueueTarget[], forceRegenerate: boolean) => {
@@ -821,7 +850,7 @@ export function useAudiobookQueue({
     phaseEvent,
     phaseMessage: phaseEvent?.message ?? null,
     progressStats,
-    modelResidency,
+    modelResidency: isAudioCppProvider ? modelResidency : null,
     handleGenerateMissing,
     handleGenerateFailed,
     handleGenerateChapter,

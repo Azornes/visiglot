@@ -176,6 +176,8 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
     stats.segmentCount > 0
       ? Math.round((stats.completedCount / stats.segmentCount) * 100)
       : 0;
+  const completionPctLabel =
+    stats.completedCount > 0 && completionPct === 0 ? '<1' : String(completionPct);
   const licenseSuffix =
     ttsLicenseInfo &&
     (ttsLicenseInfo.tier === 'non-commercial' || ttsLicenseInfo.tier === 'conditional')
@@ -277,7 +279,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                     disabled={!canUndo}
                     onClick={onUndo}
                     title={t('audiobooks.undo', { defaultValue: 'Undo (Ctrl+Z)' })}
-                    className="h-7 px-2 hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-35 cursor-pointer"
+                    className="h-7 px-2 hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Undo2 size={12} />
                   </button>
@@ -286,7 +288,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                     disabled={!canRedo}
                     onClick={onRedo}
                     title={t('audiobooks.redo', { defaultValue: 'Redo (Ctrl+Shift+Z)' })}
-                    className="h-7 px-2 border-s border-[var(--border)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-35 cursor-pointer"
+                    className="h-7 px-2 border-s border-[var(--border)] hover:bg-[var(--panel-hover)] text-[var(--fg-dim)] hover:text-[var(--fg-heading)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Redo2 size={12} />
                   </button>
@@ -545,12 +547,16 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
             </span>
             <span
               data-testid="audiobook-summary-stats"
+              title={t('audiobooks.durationIncludesPausesHint', {
+                defaultValue:
+                  'Includes segment and chapter pauses (individual cards show clip length only)',
+              })}
               className="tabular-nums text-[var(--fg)]"
             >
               {t('audiobooks.summaryStatsCompact', {
                 completed: stats.completedCount,
                 total: stats.segmentCount,
-                pct: completionPct,
+                pct: completionPctLabel,
                 duration: progressDurationLabel,
                 chapters: stats.includedChapterCount,
                 defaultValue: '{{completed}}/{{total}} ({{pct}}%) · {{duration}} · {{chapters}} ch',
@@ -558,11 +564,14 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
             </span>
             <div
               className="w-16 h-1.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] overflow-hidden shrink-0 hidden sm:block"
-              title={`${completionPct}%`}
+              title={`${completionPctLabel}%`}
             >
               <div
                 className="h-full bg-[var(--c-working)] transition-all duration-200"
-                style={{ width: `${completionPct}%` }}
+                style={{
+                  width: `${completionPct}%`,
+                  minWidth: stats.completedCount > 0 ? '3px' : undefined,
+                }}
               />
             </div>
             {qaStats && qaStats.avgAsrPct !== null && (
