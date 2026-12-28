@@ -1,11 +1,10 @@
 //! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
 use super::ClipboardWatcher;
+use super::input_sim::{get_cursor_pos, simulate_ctrl_c, simulate_paste_chord};
 #[cfg(windows)]
-use super::input_sim::wait_for_modifiers_release;
 use super::input_sim::{
-    get_cursor_pos, simulate_auto_submit_key, simulate_ctrl_c, simulate_direct_text,
-    simulate_paste_chord,
+    simulate_auto_submit_key, simulate_direct_text, wait_for_modifiers_release,
 };
 use crate::config::SettingsManager;
 use std::sync::Arc;
@@ -342,6 +341,7 @@ pub async fn paste_text_to_focused_window_with_config(
     }
 
     let pre_delay_ms = opts.paste_delay_ms.clamp(0, 2000);
+    #[cfg_attr(not(windows), allow(unused_variables))]
     let post_delay_ms = opts.paste_delay_after_ms.clamp(0, 2000);
 
     #[cfg(windows)]

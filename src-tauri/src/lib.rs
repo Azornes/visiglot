@@ -845,27 +845,28 @@ pub fn run() {
 
                 // Apply initial window titlebar theme color matching sidebar
                 let ui_settings = settings_manager.get().ui;
-                let is_dark = ui_settings.theme != "light";
-                let initial_topbar_bg = match ui_settings.theme_preset.as_str() {
-                    "chatgpt" => if is_dark { "#2d2d2d" } else { "#f9f9f9" },
-                    "oled" => if is_dark { "#161616" } else { "#f8f8f8" },
-                    "paper" => "#f8f7f2",
-                    "midnight" => if is_dark { "#182238" } else { "#f4f7fb" },
-                    "nord" => if is_dark { "#313847" } else { "#f4f7fb" },
-                    _ => if is_dark { "#2c2c2a" } else { "#f8f7f2" },
-                };
-                let initial_fg = if is_dark { "#faf9f5" } else { "#1f1e1b" };
-                if let Ok(hwnd) = window.hwnd() {
-                    let _ = commands::apply_native_window_theme_hwnd(
-                        hwnd.0 as isize,
-                        initial_topbar_bg,
-                        Some(initial_fg),
-                        Some(is_dark),
-                    );
-                }
-
                 #[cfg(target_os = "windows")]
-                harden_webview2_window(&window, true, false);
+                {
+                    let is_dark = ui_settings.theme != "light";
+                    let initial_topbar_bg = match ui_settings.theme_preset.as_str() {
+                        "chatgpt" => if is_dark { "#2d2d2d" } else { "#f9f9f9" },
+                        "oled" => if is_dark { "#161616" } else { "#f8f8f8" },
+                        "paper" => "#f8f7f2",
+                        "midnight" => if is_dark { "#182238" } else { "#f4f7fb" },
+                        "nord" => if is_dark { "#313847" } else { "#f4f7fb" },
+                        _ => if is_dark { "#2c2c2a" } else { "#f8f7f2" },
+                    };
+                    let initial_fg = if is_dark { "#faf9f5" } else { "#1f1e1b" };
+                    if let Ok(hwnd) = window.hwnd() {
+                        let _ = commands::apply_native_window_theme_hwnd(
+                            hwnd.0 as isize,
+                            initial_topbar_bg,
+                            Some(initial_fg),
+                            Some(is_dark),
+                        );
+                    }
+                    harden_webview2_window(&window, true, false);
+                }
 
                 // Reveal window only after size, position, maximization, and theme are configured.
                 // Never start hidden when the tray icon is disabled, or the app becomes unreachable.

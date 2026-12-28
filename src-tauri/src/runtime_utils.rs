@@ -12,6 +12,7 @@ pub(crate) fn strip_verbatim_path_prefix(raw: &str) -> &str {
 
 /// Build a subprocess `Command` that does not flash a console window on Windows.
 pub(crate) fn background_command(program: &str) -> Command {
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut command = Command::new(program);
     #[cfg(target_os = "windows")]
     {
@@ -23,6 +24,7 @@ pub(crate) fn background_command(program: &str) -> Command {
 
 /// Build a subprocess `Command` from an OS path without flashing a console window on Windows.
 pub(crate) fn background_path_command(program: &std::path::Path) -> Command {
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut command = Command::new(program);
     #[cfg(target_os = "windows")]
     {

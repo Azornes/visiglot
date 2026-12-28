@@ -9,8 +9,10 @@ use crate::ocr::trait_def::OcrStructuredResult;
 pub use heuristics::{
     is_action_or_vote_bar, is_key_value_or_metadata_row, is_user_metadata_header,
 };
+pub(crate) use sampling::parse_hex_color;
+#[cfg(target_os = "windows")]
+pub(crate) use sampling::rgb_luminance;
 pub use sampling::{MeasuredTypography, analyze_image_colors, measure_block_typography_from_image};
-pub(crate) use sampling::{parse_hex_color, rgb_luminance};
 pub use styling::enrich_lines_with_style;
 
 /// Deserializes raw OCR output (which may be JSON-encoded `OcrStructuredResult` or plain text)

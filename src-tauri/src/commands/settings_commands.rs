@@ -588,8 +588,16 @@ pub fn set_window_theme_color(
     text_color: Option<String>,
     is_dark: Option<bool>,
 ) -> Result<(), String> {
-    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-    apply_native_window_theme_hwnd(hwnd, &bg_color, text_color.as_deref(), is_dark)
+    #[cfg(target_os = "windows")]
+    {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        apply_native_window_theme_hwnd(hwnd, &bg_color, text_color.as_deref(), is_dark)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, bg_color, text_color, is_dark);
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

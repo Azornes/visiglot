@@ -1,5 +1,6 @@
 use image::{ImageBuffer, Rgba};
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use std::io::Cursor;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -211,21 +212,21 @@ pub fn capture_region_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>,
 }
 
 pub fn capture_region(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<Vec<u8>, String> {
-    let left = x1.min(x2);
-    let top = y1.min(y2);
     let width_u64 = (x1 as i64 - x2 as i64).unsigned_abs();
     let height_u64 = (y1 as i64 - y2 as i64).unsigned_abs();
 
     if width_u64 == 0 || height_u64 == 0 {
         return Err("Area width and height must be greater than 0".to_string());
     }
-    let width =
-        i32::try_from(width_u64).map_err(|_| "Capture region exceeds safety limits".to_string())?;
-    let height = i32::try_from(height_u64)
-        .map_err(|_| "Capture region exceeds safety limits".to_string())?;
 
     #[cfg(windows)]
     {
+        let left = x1.min(x2);
+        let top = y1.min(y2);
+        let width = i32::try_from(width_u64)
+            .map_err(|_| "Capture region exceeds safety limits".to_string())?;
+        let height = i32::try_from(height_u64)
+            .map_err(|_| "Capture region exceeds safety limits".to_string())?;
         let region_bounds = ScreenBounds {
             x: left,
             y: top,
@@ -240,6 +241,7 @@ pub fn capture_region(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<Vec<u8>, Str
     }
     #[cfg(not(windows))]
     {
+        let _ = (width_u64, height_u64);
         Err("Unsupported platform".to_string())
     }
 }

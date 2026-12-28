@@ -251,7 +251,7 @@ pub async fn start_interactive_snipping(
     multi_engines: Option<Vec<String>>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<Option<OcrResultPayload>, String> {
-    let bounds = tokio::task::spawn_blocking(|| {
+    let bounds: Option<ScreenBounds> = tokio::task::spawn_blocking(|| {
         #[cfg(windows)]
         {
             crate::screen::run_native_snipping_overlay()
