@@ -121,38 +121,57 @@ fn macos_autostart_path() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn write_or_remove_autostart_file(
+pub fn apply_autostart_at(
     path: &Path,
+    exe_path: &Path,
     enabled: bool,
-    content: impl FnOnce() -> String,
-    label: &str,
-) {
+    start_minimized: bool,
+) -> Result<(), String> {
     if enabled {
-        if let Some(parent) = path.parent()
-            && let Err(e) = std::fs::create_dir_all(parent)
-        {
-            log::warn!(
-                "[Autostart] Failed to create {label} directory {}: {e}",
-                parent.display()
-            );
-            return;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                format!(
+                    "Failed to create autostart directory {}: {e}",
+                    parent.display()
+                )
+            })?;
         }
-        if let Err(e) = std::fs::write(path, content()) {
-            log::warn!(
-                "[Autostart] Failed to write {label} file {}: {e}",
-                path.display()
-            );
-        } else {
+        #[cfg(target_os = "linux")]
+        let content = build_linux_desktop_entry(exe_path, start_minimized);
+        #[cfg(target_os = "macos")]
+        let content = build_macos_launch_agent_plist(exe_path, start_minimized);
+        std::fs::write(path, content)
+            .map_err(|e| format!("Failed to write autostart file {}: {e}", path.display()))?;
+    } else if path.exists() {
+        std::fs::remove_file(path)
+            .map_err(|e| format!("Failed to remove autostart file {}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn apply_autostart_with_log(path: &Path, enabled: bool, start_minimized: bool, label: &str) {
+    let exe = if enabled {
+        match std::env::current_exe() {
+            Ok(p) => p,
+            Err(e) => {
+                log::warn!("[Autostart] Cannot resolve current_exe path: {e}");
+                return;
+            }
+        }
+    } else {
+        std::path::PathBuf::new()
+    };
+
+    match apply_autostart_at(path, &exe, enabled, start_minimized) {
+        Ok(()) if enabled => {
             log::info!("[Autostart] Registered {label} entry ({})", path.display());
         }
-    } else if path.exists() {
-        if let Err(e) = std::fs::remove_file(path) {
-            log::warn!(
-                "[Autostart] Failed to remove {label} file {}: {e}",
-                path.display()
-            );
-        } else {
+        Ok(()) => {
             log::debug!("[Autostart] Removed {label} entry ({})", path.display());
+        }
+        Err(err) => {
+            log::warn!("[Autostart] {label}: {err}");
         }
     }
 }
@@ -239,15 +258,7 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
         log::warn!("[Autostart] Cannot resolve XDG autostart directory");
         return;
     };
-    let build = || {
-        let exe = std::env::current_exe().unwrap_or_default();
-        build_linux_desktop_entry(&exe, start_minimized)
-    };
-    if enabled && std::env::current_exe().is_err() {
-        log::warn!("[Autostart] Cannot resolve current_exe path");
-        return;
-    }
-    write_or_remove_autostart_file(&path, enabled, build, "Linux XDG");
+    apply_autostart_with_log(&path, enabled, start_minimized, "Linux XDG");
 }
 
 #[cfg(target_os = "macos")]
@@ -256,15 +267,7 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
         log::warn!("[Autostart] Cannot resolve macOS LaunchAgents directory");
         return;
     };
-    let build = || {
-        let exe = std::env::current_exe().unwrap_or_default();
-        build_macos_launch_agent_plist(&exe, start_minimized)
-    };
-    if enabled && std::env::current_exe().is_err() {
-        log::warn!("[Autostart] Cannot resolve current_exe path");
-        return;
-    }
-    write_or_remove_autostart_file(&path, enabled, build, "macOS LaunchAgent");
+    apply_autostart_with_log(&path, enabled, start_minimized, "macOS LaunchAgent");
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]

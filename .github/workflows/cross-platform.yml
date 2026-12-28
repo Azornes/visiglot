@@ -69,7 +69,8 @@ jobs:
             libasound2-dev libxdo-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libxcb1-dev libxcb-randr0-dev libx11-dev libx11-xcb-dev \
             libwayland-dev libpipewire-0.3-dev libdbus-1-dev libxkbcommon-dev \
-            clang libclang-dev patchelf
+            clang libclang-dev patchelf \
+            xvfb openbox xterm xdotool slop desktop-file-utils
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -109,6 +110,23 @@ jobs:
             --skip plugins::manager::tests::test_auto_build_single_rs_plugin \
             --skip plugins::manager::tests::test_load_and_run_native_grok_plugin \
             --skip plugins::manager::tests::test_text_hooker_plugin
+
+      - name: Runtime smoke tests (Linux Xvfb X11)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
+            set -euo pipefail
+            openbox &
+            WM_PID=$!
+            trap "kill $WM_PID 2>/dev/null || true" EXIT
+            sleep 1
+            cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime -- --ignored --nocapture --test-threads=1
+          '
+
+      - name: Runtime smoke tests (macOS plist, screencapture, probes)
+        if: runner.os == 'macOS'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime -- --ignored --nocapture --test-threads=1
 
       - name: Clippy and test ocr_translator_sdk (--all-features)
         run: |
