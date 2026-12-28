@@ -185,7 +185,7 @@ export const HistoryView = React.memo(({
   const virtualList = useVirtualList({
     containerRef: listContainerRef,
     itemCount: filtered.length,
-    itemHeight: viewMode === 'compact' ? 44 : 168,
+    itemHeight: viewMode === 'compact' ? 44 : 148,
     overscan: 6,
     threshold: 40,
   });
@@ -729,7 +729,7 @@ export const HistoryView = React.memo(({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={`${t('history.searchPlaceholder')} (Ctrl+F)`}
-                className="bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg ps-8 pe-7 py-1 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
+                className="h-7 bg-[var(--control-bg)] border border-[var(--border)] text-[var(--fg)] text-xs rounded-lg ps-8 pe-7 w-44 md:w-60 focus:outline-none focus:border-[var(--accent)] transition-colors placeholder:text-[var(--fg-dim)]/60"
               />
               {searchTerm && (
                 <button
@@ -744,11 +744,11 @@ export const HistoryView = React.memo(({
             </div>
 
             {/* View Mode Toggle (Cards vs Compact List) */}
-            <div className="flex items-center bg-[var(--control-bg)] border border-[var(--border)] rounded-lg p-0.5">
+            <div className="h-7 flex items-center bg-[var(--control-bg)] border border-[var(--border)] rounded-lg p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`h-full px-1.5 rounded-md transition-colors cursor-pointer flex items-center justify-center ${
                   viewMode === 'cards'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -760,7 +760,7 @@ export const HistoryView = React.memo(({
               <button
                 type="button"
                 onClick={() => setViewMode('compact')}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                className={`h-full px-1.5 rounded-md transition-colors cursor-pointer flex items-center justify-center ${
                   viewMode === 'compact'
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -775,7 +775,7 @@ export const HistoryView = React.memo(({
             <button
               type="button"
               onClick={() => setIsMonospace(!isMonospace)}
-              className={`p-1.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-xs transition-colors cursor-pointer ${
+              className={`h-7 w-7 inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-xs transition-colors cursor-pointer ${
                 isMonospace ? 'text-[var(--accent)] border-[var(--accent)]/50' : 'text-[var(--fg-dim)] hover:text-[var(--fg)]'
               }`}
               title={isMonospace ? t('history.fontSans') : t('history.fontMono')}
@@ -787,7 +787,7 @@ export const HistoryView = React.memo(({
             <button
               type="button"
               onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
-              className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs transition-colors flex items-center gap-1 cursor-pointer"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] text-xs transition-colors cursor-pointer"
               title={sortOrder === 'desc' ? t('history.sortNewest') : t('history.sortOldest')}
             >
               <ArrowUpDown size={12} />
@@ -803,7 +803,7 @@ export const HistoryView = React.memo(({
                   setSelectedIds(new Set());
                 }
               }}
-              className={`p-1.5 rounded-lg border text-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`h-7 px-2 rounded-lg border text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                 isSelectionMode
                   ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs font-medium'
                   : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
@@ -826,7 +826,7 @@ export const HistoryView = React.memo(({
                 data-testid="history-export-menu-btn"
                 disabled={filtered.length === 0}
                 onClick={() => setShowExportMenu(!showExportMenu)}
-                className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg disabled:opacity-40"
+                className="btn-secondary !h-7 !min-h-0 !py-0 !px-2.5 inline-flex items-center gap-1.5 text-[11px] rounded-lg disabled:opacity-40"
                 title={t('history.export')}
               >
                 <Download size={12} />
@@ -900,7 +900,7 @@ export const HistoryView = React.memo(({
               type="button"
               onClick={() => setShowClearConfirm(true)}
               disabled={history.length === 0}
-              className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg text-red-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 transition-colors"
+              className="btn-secondary !h-7 !min-h-0 !py-0 !px-2.5 inline-flex items-center gap-1.5 text-[11px] rounded-lg text-red-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 transition-colors"
               title={t('history.clearAll')}
             >
               <Trash2 size={12} />

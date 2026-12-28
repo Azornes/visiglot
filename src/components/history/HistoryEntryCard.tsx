@@ -28,7 +28,12 @@ import { LocaleFlagIcon } from '../../shared-ui';
 import { EngineIcon } from '../common/EngineIcons';
 import { normalizeLanguageCode } from '../../utils/languages';
 import { speakText } from '../../utils/speech';
-import { formatTimestamp, getTextStats, highlightMatch } from './historyHelpers';
+import {
+  formatProviderChipLabel,
+  formatTimestamp,
+  getTextStats,
+  highlightMatch,
+} from './historyHelpers';
 
 export interface HistoryEntryCardProps {
   variant?: 'card' | 'compact';
@@ -283,9 +288,12 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
             <span className="text-[11px] font-medium text-[var(--fg-heading)]">{formatted}</span>
             {relative && <span className="text-[9.5px] text-[var(--fg-dim)]">{relative}</span>}
           </div>
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg)] shrink-0">
+          <span
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-medium bg-[var(--chip-bg)] border border-[var(--border)] text-[var(--fg)] shrink-0 max-w-[140px]"
+            title={item.provider}
+          >
             <EngineIcon id={item.provider} size={10} />
-            <span>{item.provider}</span>
+            <span className="truncate">{formatProviderChipLabel(item.provider)}</span>
           </span>
         </div>
 
@@ -367,9 +375,12 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
           )}
 
           {/* Provider badge with Brand SVG */}
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] border border-[var(--border-strong)]/60 text-[var(--fg)]">
+          <span
+            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-[var(--chip-bg)] border border-[var(--border-strong)]/60 text-[var(--fg)] max-w-[180px]"
+            title={item.provider}
+          >
             <EngineIcon id={item.provider} size={11} />
-            <span>{item.provider}</span>
+            <span className="truncate">{formatProviderChipLabel(item.provider)}</span>
           </span>
 
           {/* Flags & Language direction badge */}
@@ -404,7 +415,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
               ) : (
                 <>
                   <Copy size={11} />
-                  <span>{t('history.translation')}</span>
+                  <span>{t('common.copy')}</span>
                 </>
               )}
             </button>
@@ -577,96 +588,99 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
         </div>
       </div>
 
-      {/* Inline Tags Bar */}
-      {(onUpdateTags || (item.tags && item.tags.length > 0)) && (
+      {/* Unified Compact Footer: Tags (start) + Expand/Collapse (end) */}
+      {(onUpdateTags || (item.tags && item.tags.length > 0) || isLong) && (
         <div
-          className="border-t border-[var(--border)]/40 bg-[var(--panel)]/15 px-3 py-1 flex flex-wrap items-center gap-1.5 text-[11px]"
+          className="border-t border-[var(--border)]/40 bg-[var(--panel)]/15 px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-[11px]"
           onClick={(e) => e.stopPropagation()}
         >
-          <Tag size={11} className="text-[var(--fg-dim)] shrink-0" />
-          {(item.tags || []).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] text-[var(--fg)]"
-            >
-              <button
-                type="button"
-                onClick={() => onToggleTagFilter(tag)}
-                className="hover:text-[var(--accent)] cursor-pointer"
-              >
-                #{tag}
-              </button>
-              {onUpdateTags && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveTag(item, tag)}
-                  aria-label={t('history.removeTagAria', { tag })}
-                  className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer"
-                >
-                  <X size={9} />
-                </button>
-              )}
-            </span>
-          ))}
-          {onUpdateTags &&
-            (addingTagForId === item.id ? (
-              <input
-                type="text"
-                data-testid={`history-tag-input-${item.id}`}
-                autoFocus
-                value={tagDraft}
-                onChange={(e) => onChangeTagDraft(e.target.value)}
-                onBlur={() => onCommitTag(item)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    onCommitTag(item);
-                  } else if (e.key === 'Escape') {
-                    onCancelAddTag();
-                  }
-                }}
-                placeholder={t('history.tagPlaceholder')}
-                className="px-1.5 py-0.5 text-[10.5px] w-24 rounded bg-[var(--control-bg)] border border-[var(--accent)] outline-none text-[var(--fg)]"
-              />
-            ) : (
-              <button
-                type="button"
-                data-testid={`history-add-tag-btn-${item.id}`}
-                onClick={() => onStartAddTag(item.id)}
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--control-bg)] transition-colors cursor-pointer"
-              >
-                <Plus size={10} />
-                <span>{t('history.addTag')}</span>
-              </button>
-            ))}
-        </div>
-      )}
-
-      {/* Single Unified Expand/Collapse Bar across full card width */}
-      {isLong && (
-        <div className="border-t border-[var(--border)]/40 bg-[var(--panel)]/25 px-3 py-1 flex items-center justify-center">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleExpand(item.id);
-            }}
-            className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 font-medium transition-colors"
-          >
-            {isExpanded ? (
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {(onUpdateTags || (item.tags && item.tags.length > 0)) && (
               <>
-                <ChevronUp size={12} />
-                <span>{t('history.showLess')}</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown size={12} />
-                <span>
-                  {t('history.showMore')} ({Math.max(srcStats.words, trStats?.words || 0)} {t('history.words')})
-                </span>
+                <Tag size={11} className="text-[var(--fg-dim)] shrink-0" />
+                {(item.tags || []).map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10.5px] text-[var(--fg)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onToggleTagFilter(tag)}
+                      className="hover:text-[var(--accent)] cursor-pointer"
+                    >
+                      #{tag}
+                    </button>
+                    {onUpdateTags && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveTag(item, tag)}
+                        aria-label={t('history.removeTagAria', { tag })}
+                        className="text-[var(--fg-dim)] hover:text-red-400 cursor-pointer"
+                      >
+                        <X size={9} />
+                      </button>
+                    )}
+                  </span>
+                ))}
+                {onUpdateTags &&
+                  (addingTagForId === item.id ? (
+                    <input
+                      type="text"
+                      data-testid={`history-tag-input-${item.id}`}
+                      autoFocus
+                      value={tagDraft}
+                      onChange={(e) => onChangeTagDraft(e.target.value)}
+                      onBlur={() => onCommitTag(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          onCommitTag(item);
+                        } else if (e.key === 'Escape') {
+                          onCancelAddTag();
+                        }
+                      }}
+                      placeholder={t('history.tagPlaceholder')}
+                      className="px-1.5 py-0.5 text-[10.5px] w-24 rounded bg-[var(--control-bg)] border border-[var(--accent)] outline-none text-[var(--fg)]"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`history-add-tag-btn-${item.id}`}
+                      onClick={() => onStartAddTag(item.id)}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] text-[var(--fg-dim)] hover:text-[var(--accent)] hover:bg-[var(--control-bg)] transition-colors cursor-pointer"
+                    >
+                      <Plus size={10} />
+                      <span>{t('history.addTag')}</span>
+                    </button>
+                  ))}
               </>
             )}
-          </button>
+          </div>
+
+          {isLong && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleExpand(item.id);
+              }}
+              className="text-[11px] text-[var(--accent)] hover:underline flex items-center gap-1 font-medium transition-colors ms-auto shrink-0 cursor-pointer"
+            >
+              {isExpanded ? (
+                <>
+                  <ChevronUp size={12} />
+                  <span>{t('history.showLess')}</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown size={12} />
+                  <span>
+                    {t('history.showMore')} ({Math.max(srcStats.words, trStats?.words || 0)} {t('history.words')})
+                  </span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>

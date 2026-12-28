@@ -3,6 +3,7 @@ import { Calendar, SlidersHorizontal, Star, Tag, X } from 'lucide-react';
 import type { HistoryItem } from '../../types';
 import { useTranslation } from '../../i18n';
 import { EngineIcon } from '../common/EngineIcons';
+import { formatProviderChipLabel } from './historyHelpers';
 
 export interface HistoryFiltersBarProps {
   history: HistoryItem[];
@@ -69,10 +70,12 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
       <button
         type="button"
         onClick={onToggleToday}
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer tabular-nums ${
           onlyToday
             ? 'bg-blue-600 text-white font-semibold shadow-xs'
-            : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-blue-500 border border-[var(--border)]'
+            : `bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-blue-500 border border-[var(--border)] ${
+                todayCount === 0 ? 'opacity-60 hover:opacity-100' : ''
+              }`
         }`}
       >
         <Calendar size={11} className={onlyToday ? 'text-white' : 'text-blue-500'} />
@@ -85,10 +88,12 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
         type="button"
         data-testid="history-filter-favorites"
         onClick={onToggleFavorites}
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer tabular-nums ${
           onlyFavorites
             ? 'bg-amber-500 text-black font-semibold shadow-xs'
-            : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-amber-500 border border-[var(--border)]'
+            : `bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-amber-500 border border-[var(--border)] ${
+                favoritesCount === 0 ? 'opacity-60 hover:opacity-100' : ''
+              }`
         }`}
       >
         <Star size={11} className={onlyFavorites ? 'fill-current' : 'text-amber-500'} />
@@ -100,21 +105,23 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
       {providers.map((p) => {
         const count = history.filter((i) => i.provider === p).length;
         const isSelected = selectedProvider === p && !onlyFavorites && !onlyToday;
+        const displayLabel = formatProviderChipLabel(p);
         return (
           <button
             key={p}
             type="button"
             data-testid={`history-filter-provider-${p}`}
+            title={displayLabel !== p ? p : undefined}
             onClick={() => onSelectProvider(isSelected ? 'all' : p)}
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition-all cursor-pointer max-w-[200px] tabular-nums ${
               isSelected
                 ? 'bg-[var(--accent)] text-white font-medium shadow-xs'
                 : 'bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)] border border-[var(--border)]'
             }`}
           >
             <EngineIcon id={p} size={11} />
-            <span>{p}</span>
-            <span className="opacity-60 text-[10px]">({count})</span>
+            <span className="truncate">{displayLabel}</span>
+            <span className="opacity-60 text-[10px] shrink-0">({count})</span>
           </button>
         );
       })}

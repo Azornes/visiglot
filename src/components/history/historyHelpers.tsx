@@ -64,3 +64,22 @@ export function highlightMatch(text: string, query: string): React.ReactNode {
     )
   );
 }
+
+/**
+ * Compacts long multi-engine provider labels (e.g. `Multi (GoogleFree, bing, ...)`)
+ * into `Multi (N)` while callers expose the full engine list via `title`.
+ */
+export function formatProviderChipLabel(provider: string): string {
+  const trimmed = (provider || '').trim();
+  const multiMatch = /^multi\s*\(([^)]+)\)$/i.exec(trimmed);
+  if (multiMatch) {
+    const engines = multiMatch[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (engines.length > 2) {
+      return `Multi (${engines.length})`;
+    }
+  }
+  return trimmed;
+}
