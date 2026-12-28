@@ -513,8 +513,9 @@ pub(crate) async fn generate_segment_audio(
 
     let _audiocpp_ctx_guard = if backend == "audiocpp" {
         audiocpp_backend.lock().ok().map(|server| {
-            server.telemetry().set_context(
-                crate::audiocpp::AudioCppActiveContext {
+            server
+                .telemetry()
+                .set_context(crate::audiocpp::AudioCppActiveContext {
                     model: model.clone(),
                     voice: Some(voice.clone()),
                     backend: backend.clone(),
@@ -523,8 +524,7 @@ pub(crate) async fn generate_segment_audio(
                         chapter_id: request.chapter_id.clone(),
                         segment_id: request.segment.id.clone(),
                     },
-                },
-            )
+                })
         })
     } else {
         emit_phase(

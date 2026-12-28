@@ -403,22 +403,20 @@ pub fn parse_audiocpp_log_line(line: &str) -> Option<ParsedAudioCppLog> {
             .to_string();
         let phase_lower = raw_phase.to_ascii_lowercase();
         let progress = extract_progress_fraction(trimmed);
-        let (phase, model_loaded, message) =
-            if phase_lower.contains("ready") || phase_lower.contains("loaded") || phase_lower == "done" {
-                ("model_loaded", Some(true), "Model loaded".to_string())
-            } else if phase_lower.contains("warm") || phase_lower.contains("graph") {
-                (
-                    "warming_up",
-                    Some(false),
-                    "Warming up model...".to_string(),
-                )
-            } else {
-                (
-                    "loading_model",
-                    Some(false),
-                    format!("Loading model ({raw_phase})..."),
-                )
-            };
+        let (phase, model_loaded, message) = if phase_lower.contains("ready")
+            || phase_lower.contains("loaded")
+            || phase_lower == "done"
+        {
+            ("model_loaded", Some(true), "Model loaded".to_string())
+        } else if phase_lower.contains("warm") || phase_lower.contains("graph") {
+            ("warming_up", Some(false), "Warming up model...".to_string())
+        } else {
+            (
+                "loading_model",
+                Some(false),
+                format!("Loading model ({raw_phase})..."),
+            )
+        };
         return Some(ParsedAudioCppLog {
             phase,
             progress,
@@ -445,8 +443,8 @@ mod tests {
         assert!((upload.progress.unwrap() - 0.42).abs() < 1e-4);
         assert_eq!(upload.detail.as_deref(), Some("42%"));
 
-        let server_pct = parse_audiocpp_log_line("server.load.progress: 75%")
-            .expect("should parse percentage");
+        let server_pct =
+            parse_audiocpp_log_line("server.load.progress: 75%").expect("should parse percentage");
         assert_eq!(server_pct.phase, "loading_model");
         assert!((server_pct.progress.unwrap() - 0.75).abs() < 1e-4);
 
@@ -471,10 +469,9 @@ mod tests {
         assert_eq!(backend.phase, "starting_server");
         assert_eq!(backend.detail.as_deref(), Some("CUDA"));
 
-        let warmed = parse_audiocpp_log_line(
-            "ggml_backend_cuda_graph_compute: CUDA graph warmup complete",
-        )
-        .expect("should parse warmup complete");
+        let warmed =
+            parse_audiocpp_log_line("ggml_backend_cuda_graph_compute: CUDA graph warmup complete")
+                .expect("should parse warmup complete");
         assert_eq!(warmed.phase, "model_loaded");
         assert_eq!(warmed.model_loaded, Some(true));
 
@@ -509,13 +506,15 @@ mod tests {
                 },
             });
             assert!(telemetry.ingest_log_line("drama.weights.upload_progress=0.33"));
-            assert!(telemetry.ingest_log_line(
-                "ggml_backend_cuda_graph_compute: CUDA graph warmup complete"
-            ));
+            assert!(
+                telemetry
+                    .ingest_log_line("ggml_backend_cuda_graph_compute: CUDA graph warmup complete")
+            );
             // Repeated warmup complete line is throttled.
-            assert!(telemetry.ingest_log_line(
-                "ggml_backend_cuda_graph_compute: CUDA graph warmup complete"
-            ));
+            assert!(
+                telemetry
+                    .ingest_log_line("ggml_backend_cuda_graph_compute: CUDA graph warmup complete")
+            );
             assert!(telemetry.is_model_loaded("drama-3"));
         }
 

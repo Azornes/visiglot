@@ -166,12 +166,8 @@ impl AudioCppServer {
         drama_model: Option<&str>,
         device_id: Option<i32>,
     ) -> Result<u16, String> {
-        let (port, _cold) = self.ensure_started_with_status(
-            backend,
-            cpu_expert_layers,
-            drama_model,
-            device_id,
-        )?;
+        let (port, _cold) =
+            self.ensure_started_with_status(backend, cpu_expert_layers, drama_model, device_id)?;
         Ok(port)
     }
 
@@ -270,7 +266,8 @@ impl AudioCppServer {
         let loaded_flag = block_on_current_thread(client.is_model_loaded(model_id))
             .ok()
             .flatten();
-        let is_loaded = loaded_flag.unwrap_or(!was_cold_start && self.telemetry.is_model_loaded(model_id));
+        let is_loaded =
+            loaded_flag.unwrap_or(!was_cold_start && self.telemetry.is_model_loaded(model_id));
         self.telemetry.set_model_loaded(model_id, is_loaded);
 
         if is_loaded {

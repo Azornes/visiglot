@@ -384,14 +384,14 @@ pub(crate) async fn generate_dubbing_for_entry(
 
     let _audiocpp_ctx_guard = if backend == "audiocpp" {
         audiocpp_backend.lock().ok().map(|server| {
-            server.telemetry().set_context(
-                crate::audiocpp::AudioCppActiveContext {
+            server
+                .telemetry()
+                .set_context(crate::audiocpp::AudioCppActiveContext {
                     model: model.clone(),
                     voice: Some(voice.clone()),
                     backend: backend.clone(),
                     target: crate::audiocpp::AudioCppTarget::Dubbing { row: entry.index },
-                },
-            )
+                })
         })
     } else {
         emit_dub_phase(

@@ -1030,14 +1030,26 @@ mod tests {
     #[test]
     fn parse_models_loaded_flag_supports_openai_and_array_shapes() {
         let openai = r#"{"data":[{"id":"drama-3","loaded":true},{"id":"voxcpm","loaded":false}]}"#;
-        assert_eq!(super::parse_models_loaded_flag(openai, "drama-3"), Some(true));
-        assert_eq!(super::parse_models_loaded_flag(openai, "VOXCPM"), Some(false));
+        assert_eq!(
+            super::parse_models_loaded_flag(openai, "drama-3"),
+            Some(true)
+        );
+        assert_eq!(
+            super::parse_models_loaded_flag(openai, "VOXCPM"),
+            Some(false)
+        );
         assert_eq!(super::parse_models_loaded_flag(openai, "missing"), None);
 
         let wrapped = r#"{"models":[{"id":"drama-3","loaded":false}]}"#;
-        assert_eq!(super::parse_models_loaded_flag(wrapped, "drama-3"), Some(false));
+        assert_eq!(
+            super::parse_models_loaded_flag(wrapped, "drama-3"),
+            Some(false)
+        );
 
         let bare = r#"[{"id":"qwen3-asr","loaded":true}]"#;
-        assert_eq!(super::parse_models_loaded_flag(bare, "qwen3-asr"), Some(true));
+        assert_eq!(
+            super::parse_models_loaded_flag(bare, "qwen3-asr"),
+            Some(true)
+        );
     }
 }
