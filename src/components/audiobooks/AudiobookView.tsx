@@ -174,6 +174,18 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     return project.chapters.find((c) => c.id === activeChapterId) ?? project.chapters[0] ?? null;
   }, [project, activeChapterId]);
 
+  const { prevChapter, nextChapter } = useMemo(() => {
+    if (!project || !activeChapter) {
+      return { prevChapter: null, nextChapter: null };
+    }
+    const idx = project.chapters.findIndex((c) => c.id === activeChapter.id);
+    if (idx < 0) return { prevChapter: null, nextChapter: null };
+    return {
+      prevChapter: idx > 0 ? project.chapters[idx - 1] : null,
+      nextChapter: idx + 1 < project.chapters.length ? project.chapters[idx + 1] : null,
+    };
+  }, [project, activeChapter]);
+
   const stats = useMemo(() => computeAudiobookStats(project), [project]);
   const qaStats = useMemo(() => computeAudiobookQaSummary(project), [project]);
 
@@ -820,6 +832,14 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             onSelectTake={handleSelectTake}
             onPreviewSpokenText={(segmentId) => void handlePreviewSpokenText(segmentId)}
             spokenPreviews={spokenPreviews}
+            prevChapterTitle={prevChapter?.title ?? null}
+            nextChapterTitle={nextChapter?.title ?? null}
+            onSelectPrevChapter={
+              prevChapter ? () => setActiveChapterId(prevChapter.id) : undefined
+            }
+            onSelectNextChapter={
+              nextChapter ? () => setActiveChapterId(nextChapter.id) : undefined
+            }
           />
         ) : (
           <div className="flex-1 flex items-center justify-center p-6">

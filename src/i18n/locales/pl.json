@@ -4955,6 +4955,8 @@
     "dspLufsTooltip": "Głośność zintegrowana: {{lufs}} LUFS (cel dla audiobooków: ok. -18 do -16 LUFS)",
     "dspSnrTooltip": "Odstęp sygnału od szumu (~{{snr}} dB; wyższa wartość = czystsze nagranie, >30 dB bardzo czyste)",
     "rangePlaceholderCompact": "1-5, 9",
+    "prevChapterNav": "Poprzedni: {{title}}",
+    "nextChapterNav": "Następny: {{title}}",
     "deleteProject": "Usuń projekt",
     "addChapter": "Dodaj",
     "includeChapter": "Uwzględnij rozdział w eksporcie",

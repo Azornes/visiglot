@@ -233,7 +233,7 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
               onKeyDown={(e) => {
                 if (!isEditing && (e.key === 'Enter' || e.key === ' ')) onSelectChapter(ch.id);
               }}
-              className={`rounded-lg border p-2 flex flex-col gap-1.5 transition-colors cursor-pointer ${
+              className={`group rounded-lg border p-2 flex flex-col gap-1.5 transition-colors cursor-pointer ${
                 isSelected
                   ? 'border-[var(--accent)] bg-[var(--accent)]/10'
                   : 'border-[var(--border)] bg-[var(--card-bg,var(--control-bg))] hover:border-[var(--border-strong)] hover:bg-[var(--panel-hover)]'
@@ -298,7 +298,11 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                   {durSec > 0 ? ` · ${formatAudiobookDuration(durSec)}` : ''}
                 </span>
                 <div
-                  className="flex items-center gap-0.5"
+                  className={`flex items-center gap-0.5 transition-opacity ${
+                    isSelected
+                      ? 'opacity-100'
+                      : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                  }`}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <button
@@ -341,6 +345,24 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
                   </button>
                 </div>
               </div>
+
+              {ch.segments.length > 0 && (() => {
+                const chPct = Math.round((readyCount / ch.segments.length) * 100);
+                const chDone = readyCount >= ch.segments.length;
+                return (
+                  <div className="h-1 w-full rounded-full bg-[var(--border)]/70 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        chDone ? 'bg-[var(--c-working)]' : 'bg-[var(--accent)]'
+                      }`}
+                      style={{
+                        width: `${chPct}%`,
+                        minWidth: readyCount > 0 ? '3px' : undefined,
+                      }}
+                    />
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -350,7 +372,13 @@ export const AudiobookChaptersSidebar: React.FC<AudiobookChaptersSidebarProps> =
       {activeChapter && (
         <div className="border-t border-[var(--border)] p-2.5 flex flex-col gap-2 bg-[var(--control-bg)]/50">
           <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--fg-dim)] truncate">
-            {t('audiobooks.chapterSettings', { defaultValue: 'Chapter settings' })}
+            {t('audiobooks.chapterSettings', { defaultValue: 'Chapter settings' })} ·{' '}
+            <span className="text-[var(--fg-heading)]">
+              {formatAudiobookChapterTitle(
+                activeChapter.title,
+                t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })
+              )}
+            </span>
           </div>
           <label className="flex items-center justify-between gap-2 text-[11px] text-[var(--fg)]">
             <span className="flex items-center gap-1 text-[var(--fg-dim)] shrink-0">

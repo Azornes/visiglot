@@ -4955,6 +4955,8 @@
     "dspLufsTooltip": "علوّ الصوت المتكامل: {{lufs}} LUFS (الهدف المعتاد للكتب الصوتية: ‎-18 إلى ‎-16 LUFS)",
     "dspSnrTooltip": "نسبة الإشارة إلى الضوضاء (~{{snr}} dB؛ الأعلى أنقى، أكثر من 30 dB نقي جداً)",
     "rangePlaceholderCompact": "1-5, 9",
+    "prevChapterNav": "السابق: {{title}}",
+    "nextChapterNav": "التالي: {{title}}",
     "deleteProject": "حذف المشروع",
     "addChapter": "إضافة",
     "includeChapter": "تضمين الفصل في التصدير",

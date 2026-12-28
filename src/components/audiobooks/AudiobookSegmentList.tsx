@@ -6,6 +6,8 @@ import {
   AudioWaveform,
   BookOpenCheck,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Gauge,
   Loader2,
   Merge,
@@ -67,6 +69,10 @@ export interface AudiobookSegmentListProps {
   externalFilter?: AudiobookSegmentFilter;
   hideDspBadges?: boolean;
   onUserFilterChange?: (filter: AudiobookSegmentFilter) => void;
+  prevChapterTitle?: string | null;
+  nextChapterTitle?: string | null;
+  onSelectPrevChapter?: () => void;
+  onSelectNextChapter?: () => void;
 }
 
 export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
@@ -98,6 +104,10 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   externalFilter,
   hideDspBadges = false,
   onUserFilterChange,
+  prevChapterTitle = null,
+  nextChapterTitle = null,
+  onSelectPrevChapter,
+  onSelectNextChapter,
 }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<AudiobookSegmentFilter>('all');
@@ -241,7 +251,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
               className="h-7 ps-6 pe-2 rounded-lg border border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg)] text-[11px] w-[170px] focus:outline-none focus:border-[var(--accent)]"
             />
           </div>
-          {onPlayChapter && readyCountInChapter > 0 && (
+          {onPlayChapter && (isPlayingChapter || readyCountInChapter > 1) && (
             <button
               type="button"
               onClick={() => (isPlayingChapter ? onStopPlayback() : onPlayChapter())}
@@ -731,18 +741,18 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 )}
 
                 {/* Per-segment controls footer */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--fg-dim)]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleSpoken(seg.id)}
-                      className="underline decoration-dotted hover:text-[var(--fg)] cursor-pointer"
-                    >
-                      {showSpoken
-                        ? t('audiobooks.hideSpokenOverride', { defaultValue: 'Hide TTS text' })
-                        : t('audiobooks.editSpokenOverride', { defaultValue: 'TTS text override' })}
-                    </button>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[10.5px] text-[var(--fg-dim)]">
+                  <button
+                    type="button"
+                    onClick={() => toggleSpoken(seg.id)}
+                    className="underline decoration-dotted hover:text-[var(--fg)] cursor-pointer"
+                  >
+                    {showSpoken
+                      ? t('audiobooks.hideSpokenOverride', { defaultValue: 'Hide TTS text' })
+                      : t('audiobooks.editSpokenOverride', { defaultValue: 'TTS text override' })}
+                  </button>
 
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <label className="flex items-center gap-1">
                       <span>{t('audiobooks.pauseMs', { defaultValue: 'Pause:' })}</span>
                       <input
@@ -860,6 +870,50 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
             >
               {t('audiobooks.showAllSegments', { defaultValue: 'Show all' })}
             </button>
+          </div>
+        )}
+        {(prevChapterTitle || nextChapterTitle) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 mt-1 border-t border-[var(--border)]/60">
+            {prevChapterTitle && onSelectPrevChapter ? (
+              <button
+                type="button"
+                data-testid="audiobook-prev-chapter-btn"
+                onClick={onSelectPrevChapter}
+                className="h-8 px-3 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] font-medium flex items-center gap-1.5 cursor-pointer max-w-[48%]"
+              >
+                <ChevronLeft size={13} className="shrink-0 rtl:rotate-180" />
+                <span className="truncate">
+                  {t('audiobooks.prevChapterNav', {
+                    title: formatAudiobookChapterTitle(
+                      prevChapterTitle,
+                      t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })
+                    ),
+                    defaultValue: 'Previous: {{title}}',
+                  })}
+                </span>
+              </button>
+            ) : (
+              <span />
+            )}
+            {nextChapterTitle && onSelectNextChapter ? (
+              <button
+                type="button"
+                data-testid="audiobook-next-chapter-btn"
+                onClick={onSelectNextChapter}
+                className="h-8 px-3 rounded-lg border border-[var(--border)] bg-[var(--panel)] hover:bg-[var(--panel-hover)] text-[var(--fg)] text-[11px] font-medium flex items-center gap-1.5 cursor-pointer max-w-[48%] ms-auto"
+              >
+                <span className="truncate">
+                  {t('audiobooks.nextChapterNav', {
+                    title: formatAudiobookChapterTitle(
+                      nextChapterTitle,
+                      t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })
+                    ),
+                    defaultValue: 'Next: {{title}}',
+                  })}
+                </span>
+                <ChevronRight size={13} className="shrink-0 rtl:rotate-180" />
+              </button>
+            ) : null}
           </div>
         )}
         </div>

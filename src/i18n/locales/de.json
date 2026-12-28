@@ -4955,6 +4955,8 @@
     "dspLufsTooltip": "Integrierte Lautheit: {{lufs}} LUFS (typischer Hörbuch-Zielwert: -18 bis -16 LUFS)",
     "dspSnrTooltip": "Signal-Rausch-Verhältnis (~{{snr}} dB; höher ist sauberer, >30 dB sehr sauber)",
     "rangePlaceholderCompact": "1-5, 9",
+    "prevChapterNav": "Zurück: {{title}}",
+    "nextChapterNav": "Weiter: {{title}}",
     "deleteProject": "Projekt löschen",
     "addChapter": "Hinzufügen",
     "includeChapter": "Kapitel in Export einschließen",

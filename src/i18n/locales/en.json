@@ -4955,6 +4955,8 @@
     "dspLufsTooltip": "Integrated loudness: {{lufs}} LUFS (typical audiobook target: -18 to -16 LUFS)",
     "dspSnrTooltip": "Signal-to-noise ratio (~{{snr}} dB; higher is cleaner, >30 dB is very clean)",
     "rangePlaceholderCompact": "1-5, 9",
+    "prevChapterNav": "Previous: {{title}}",
+    "nextChapterNav": "Next: {{title}}",
     "deleteProject": "Delete project",
     "addChapter": "Add",
     "includeChapter": "Include chapter in export",
