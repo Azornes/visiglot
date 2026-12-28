@@ -361,7 +361,7 @@ fn scale_pcm16_wav_volume(base_wav: &[u8], volume_pct: u8) -> Vec<u8> {
     out
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn static_cue_wav_with_volume(kind: &str, theme: &str, volume_pct: u8) -> &'static [u8] {
     let norm_theme = match theme.trim().to_ascii_lowercase().as_str() {
         "soft" => "soft",
