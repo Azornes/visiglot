@@ -81,3 +81,9 @@ updates:
       cargo-security:
         applies-to: security-updates
         update-types: ["minor", "patch"]
+    ignore:
+      # Pinned to 0.62.x to match webview2-com 0.39.1 (Interface trait used by
+      # harden_webview2_window in src-tauri/src/lib.rs). Revisit once
+      # webview2-com and Tauri/Wry upgrade past windows-core 0.62.
+      - dependency-name: "windows-core"
+        versions: [">= 0.63.0"]
