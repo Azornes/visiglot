@@ -78,6 +78,12 @@ pub(super) fn parse_html_document(raw_html: &str, fallback_title: &str) -> Parse
     }
 }
 
+fn advance_one_char(s: &str, idx: usize) -> usize {
+    s.get(idx..)
+        .and_then(|tail| tail.chars().next())
+        .map_or(s.len(), |ch| idx + ch.len_utf8())
+}
+
 fn rtf_to_plain_text(raw: &str) -> String {
     // Preserve group boundaries with `{}` so preceding control words (e.g. `\ansi`)
     // do not merge with letters immediately following a skipped group.
@@ -111,7 +117,7 @@ fn rtf_to_plain_text(raw: &str) -> String {
                             i += 3;
                             continue;
                         }
-                        i += 1;
+                        i = advance_one_char(&stripped, i);
                     }
                     b'~' => {
                         out.push(' ');
@@ -156,13 +162,13 @@ fn rtf_to_plain_text(raw: &str) -> String {
                                     };
                                     if let Some(ch) = char::from_u32(ucode) {
                                         out.push(ch);
-                                        // Skip single fallback character after \uN.
+                                        // Skip single fallback character after \uN (UTF-8 aware).
                                         if i < bytes.len()
                                             && bytes[i] != b'\\'
                                             && bytes[i] != b'{'
                                             && bytes[i] != b'}'
                                         {
-                                            i += 1;
+                                            i = advance_one_char(&stripped, i);
                                         }
                                     }
                                 }
@@ -170,21 +176,21 @@ fn rtf_to_plain_text(raw: &str) -> String {
                             _ => {}
                         }
                     }
-                    _ => i += 1,
+                    _ => i = advance_one_char(&stripped, i),
                 }
             }
             b => {
-                // Preserve valid UTF-8 sequences if present, else push ASCII byte.
+                // Preserve valid UTF-8 sequences if present, else step safely by char.
                 if b < 0x80 {
                     out.push(b as char);
                     i += 1;
                 } else {
-                    let s = &stripped[i..];
-                    if let Some(ch) = s.chars().next() {
-                        out.push(ch);
-                        i += ch.len_utf8();
-                    } else {
-                        i += 1;
+                    match stripped.get(i..).and_then(|s| s.chars().next()) {
+                        Some(ch) => {
+                            out.push(ch);
+                            i += ch.len_utf8();
+                        }
+                        None => i = stripped.len(),
                     }
                 }
             }
@@ -293,5 +299,23 @@ mod tests {
         let vdoc = parse_subtitle_book_document(vtt, "vtt", "Clip").unwrap();
         assert_eq!(vdoc.source_format, "vtt");
         assert_eq!(vdoc.chapters[0].paragraphs, vec!["First cue."]);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn html_rtf_and_subtitle_parsers_never_panic_on_arbitrary_utf8(input in "\\PC{0,240}") {
+            let _ = parse_html_document(&input, "fallback");
+            let _ = rtf_to_plain_text(&input);
+            let _ = parse_subtitle_book_document(&input, "srt", "fallback");
+            let _ = parse_subtitle_book_document(&input, "vtt", "fallback");
+        }
+
+        #[test]
+        fn rtf_escape_edge_sequences_never_panic(tail in "[ -~éżł]{0,20}") {
+            let sample = format!("{{\\rtf1\\u347{tail}\\'{tail}}}");
+            let _ = rtf_to_plain_text(&sample);
+        }
     }
 }

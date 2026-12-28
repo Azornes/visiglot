@@ -653,3 +653,86 @@ fn cosine_similarity_handles_identical_orthogonal_and_mismatch() {
     assert!(cosine_similarity_f32(&a, &c).unwrap().abs() < 1e-5);
     assert!(cosine_similarity_f32(&a, &[1.0]).is_err());
 }
+
+#[test]
+fn audio_export_filter_contract_edges_special_paths_atempo_and_loudnorm() {
+    let clips = [AudioExportClip {
+        audio_path: PathBuf::from(r"C:\My Clips\[ep,1];line\clip.wav"),
+        start: 0.0,
+        slot_duration: 1.0,
+        audio_duration: 4.5, // forces chained atempo=2.000,atempo=2.000,atempo=1.125
+    }];
+    let filter = build_audio_export_filter_with_config(
+        &clips,
+        2.0,
+        AudioExportFilterOptions {
+            target_lufs: Some(-16.0),
+            max_speedup: None,
+            normalize_per_clip: true,
+            clip_fade_ms: 20,
+        },
+    );
+
+    assert!(
+        !filter.contains("PTS-STARTPTSloudnorm"),
+        "asetpts and loudnorm must always be comma-separated: {filter}"
+    );
+    assert!(
+        filter.contains("C\\\\:/My Clips/\\[ep\\,1\\]\\;line/clip.wav"),
+        "special filter path characters must be escaped: {filter}"
+    );
+    assert!(
+        filter.contains("atempo=2.000,atempo=2.000,atempo=1.125"),
+        "factors above 2.0x must chain atempo stages: {filter}"
+    );
+    assert!(
+        filter.contains("asetpts=PTS-STARTPTS[clip0]"),
+        "clip output label must stay separated from asetpts: {filter}"
+    );
+    assert!(
+        filter.ends_with(",loudnorm=I=-16.0:TP=-1.5:LRA=11[out]"),
+        "global loudnorm stage must be comma-prefixed before [out]: {filter}"
+    );
+}
+
+#[test]
+fn video_mux_surround_contract_5_1_7_1_and_quad() {
+    let base = "[1:a:0]asetpts=PTS-STARTPTS[out]";
+    for (channels, layout, expected_bitrate, expected_voice_pan) in [
+        (6, Some("5.1(side)"), "384k", "FC=c0"),
+        (8, Some("7.1"), "448k", "FC=c0"),
+        (4, Some("quad"), "320k", "FL=0.707*c0|FR=0.707*c0"),
+    ] {
+        let spec =
+            resolve_surround_layout_spec(channels, layout).expect("surround spec must resolve");
+        assert_eq!(spec.aac_bitrate, expected_bitrate);
+        assert_eq!(spec.voice_pan, expected_voice_pan);
+
+        let mix = build_video_mux_filter_with_surround(
+            base,
+            true,
+            "mix",
+            0.7,
+            Some(1),
+            None,
+            Some(&spec),
+        );
+        assert!(mix.contains(&format!("channel_layouts={}", spec.layout)));
+        assert!(mix.contains(&format!("pan={}|{}", spec.layout, expected_voice_pan)));
+        assert!(mix.contains("[0:1]volume=0.700"));
+        assert!(!mix.contains("PTS-STARTPTSloudnorm"));
+
+        let duck = build_video_mux_filter_with_surround(
+            base,
+            true,
+            "duck",
+            1.0,
+            None,
+            Some(60.0),
+            Some(&spec),
+        );
+        assert!(duck.contains("sidechaincompress="));
+        assert!(duck.contains(&format!("pan={}|{}", spec.layout, spec.all_channels_pan)));
+    }
+    assert!(resolve_surround_layout_spec(2, Some("stereo")).is_none());
+}

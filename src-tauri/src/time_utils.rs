@@ -71,10 +71,7 @@ pub(crate) fn parse_export_time_parts(timestamp: &TimestampParts) -> (u32, u32, 
     let millis = timestamp
         .fraction
         .as_deref()
-        .and_then(|fraction| {
-            let padded = format!("{fraction:0<3}");
-            padded[..3.min(padded.len())].parse::<u32>().ok()
-        })
+        .and_then(parse_fraction_millis)
         .unwrap_or(0);
     let parts = timestamp
         .components

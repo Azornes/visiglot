@@ -136,6 +136,7 @@ jobs:
             'plugins::manager::tests::test_text_hooker_plugin'
           ) | ForEach-Object { '--skip', $_ }
           cargo test --manifest-path src-tauri/Cargo.toml --lib -- @skip
+          cargo test --manifest-path src-tauri/Cargo.toml --test property_tests
 
   plugins:
     name: SDK & plugins (check, clippy, tests)
@@ -170,6 +171,9 @@ jobs:
 
       - name: Clippy all 27 native plugin crates
         run: cargo clippy --workspace --exclude visiglot --exclude ocr_translator_sdk --all-targets --no-deps -- -D warnings
+
+      - name: Test all 27 native plugin crates
+        run: cargo test --workspace --exclude visiglot --exclude ocr_translator_sdk --lib
 
   e2e:
     name: E2E Smoke

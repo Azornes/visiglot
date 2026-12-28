@@ -70,7 +70,7 @@ jobs:
             libxcb1-dev libxcb-randr0-dev libx11-dev libx11-xcb-dev \
             libwayland-dev libpipewire-0.3-dev libdbus-1-dev libxkbcommon-dev \
             clang libclang-dev patchelf \
-            xvfb openbox xterm xdotool slop desktop-file-utils
+            xvfb openbox xterm xdotool xclip slop desktop-file-utils
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -110,6 +110,7 @@ jobs:
             --skip plugins::manager::tests::test_auto_build_single_rs_plugin \
             --skip plugins::manager::tests::test_load_and_run_native_grok_plugin \
             --skip plugins::manager::tests::test_text_hooker_plugin
+          cargo test --manifest-path src-tauri/Cargo.toml --test property_tests
 
       - name: Runtime smoke tests (Linux Xvfb X11)
         if: runner.os == 'Linux'
@@ -121,12 +122,12 @@ jobs:
             WM_PID=$!
             trap "kill $WM_PID 2>/dev/null || true" EXIT
             sleep 1
-            cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime -- --ignored --nocapture --test-threads=1
+            cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime -- --ignored --skip unix_abi_stable_loads_and_inits_built_plugins --nocapture --test-threads=1
           '
 
       - name: Runtime smoke tests (macOS plist, screencapture, probes)
         if: runner.os == 'macOS'
-        run: cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime -- --ignored --nocapture --test-threads=1
+        run: cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime -- --ignored --skip unix_abi_stable_loads_and_inits_built_plugins --nocapture --test-threads=1
 
       - name: Clippy and test ocr_translator_sdk (--all-features)
         run: |
@@ -144,6 +145,17 @@ jobs:
             --exclude text_hooker \
             --exclude capture2text_ocr \
             --all-targets --no-deps -- -D warnings
+
+      - name: Test cross-platform native plugins (excluding Windows-only)
+        run: |
+          cargo test --workspace \
+            --exclude visiglot \
+            --exclude ocr_translator_sdk \
+            --exclude windows_ocr \
+            --exclude one_ocr \
+            --exclude text_hooker \
+            --exclude capture2text_ocr \
+            --lib
 
       - name: Build cross-platform native plugins (release)
         # Windows-only plugins excluded: windows_ocr, one_ocr, text_hooker, capture2text_ocr
@@ -172,8 +184,51 @@ jobs:
           ls -la "$STAGE"
           tar -czf "visiglot-plugins-${{ matrix.platform }}.tar.gz" -C "$STAGE" .
 
+      - name: Verify ABI loading of built native plugins (${{ matrix.platform }})
+        env:
+          VISIGLOT_TEST_PLUGIN_DIR: ${{ github.workspace }}/dist-plugins-${{ matrix.platform }}
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --test cross_platform_runtime unix_abi_stable_loads_and_inits_built_plugins -- --ignored --nocapture --test-threads=1
+
       - name: Build Tauri app bundle (${{ matrix.bundles }})
         run: npm run tauri build -- --bundles "${{ matrix.bundles }}"
+
+      - name: Smoke test built Linux binary (ldd, --help, Xvfb launch)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN=""
+          for candidate in target/release/visiglot src-tauri/target/release/visiglot; do
+            if [[ -x "$candidate" ]]; then
+              BIN="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$BIN" ]]; then
+            echo "::error::Built Linux binary not found."
+            exit 1
+          fi
+          echo "Inspecting shared library dependencies of $BIN"
+          LDD_OUT="$(ldd "$BIN")"
+          echo "$LDD_OUT"
+          if echo "$LDD_OUT" | grep -q "not found"; then
+            echo "::error::Missing shared library dependency detected by ldd!"
+            exit 1
+          fi
+          HELP_OUT="$("$BIN" --help)"
+          echo "$HELP_OUT"
+          echo "$HELP_OUT" | grep -q "Visiglot CLI"
+          set +e
+          timeout --preserve-status 6 xvfb-run -a -s "-screen 0 1280x720x24" "$BIN" > /tmp/visiglot-smoke.log 2>&1
+          EXIT_CODE=$?
+          set -e
+          echo "Headless launch exit code: $EXIT_CODE"
+          cat /tmp/visiglot-smoke.log
+          if [[ "$EXIT_CODE" -ne 0 && "$EXIT_CODE" -ne 124 && "$EXIT_CODE" -ne 143 ]]; then
+            echo "::error::Visiglot binary crashed or exited unexpectedly (code=$EXIT_CODE)."
+            exit 1
+          fi
 
       - name: Collect release artifacts
         shell: bash

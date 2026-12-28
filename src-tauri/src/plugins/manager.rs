@@ -55,6 +55,42 @@ pub fn get_native_plugin_manager() -> &'static Arc<NativePluginManager> {
 }
 
 impl NativePluginManager {
+    /// Creates an empty manager instance without scanning default paths or running auto-build.
+    pub fn new_empty() -> Self {
+        Self {
+            plugins: RwLock::new(HashMap::new()),
+            build_lock: Mutex::new(()),
+        }
+    }
+
+    /// Loads compatible native plugin libraries strictly from `dir` without running `auto_build`.
+    pub fn load_plugins_from_dir(&self, dir: &Path) -> Vec<NativePluginInfo> {
+        let mut loaded = self
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+
+        if let Ok(entries) = fs::read_dir(dir) {
+            let mut paths: Vec<PathBuf> = entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| is_plugin_library_path(path))
+                .collect();
+            paths.sort();
+            for path in paths {
+                Self::try_load_dll_into_map(&path, &mut loaded);
+            }
+        }
+
+        let mut lock = self.plugins.write().unwrap_or_else(PoisonError::into_inner);
+        *lock = loaded;
+
+        let mut list: Vec<NativePluginInfo> = lock.values().map(|p| p.info.clone()).collect();
+        list.sort_by_key(|a| a.name.to_lowercase());
+        list
+    }
+
     /// Zwraca listę potencjalnych folderów, z których skanowane są pliki .dll
     pub fn get_plugin_directories() -> Vec<PathBuf> {
         let mut dirs = vec![

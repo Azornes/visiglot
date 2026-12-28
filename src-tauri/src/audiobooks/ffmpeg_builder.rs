@@ -540,3 +540,115 @@ pub(crate) fn build_final_ffmpeg_args(spec: &FinalEncodeArgs<'_>) -> Vec<String>
     args.push(spec.output_path.to_string_lossy().to_string());
     args
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_final_ffmpeg_args_never_uses_deprecated_filter_complex_script() {
+        let concat = Path::new("/tmp/book's dir/concat list.txt");
+        let meta = Path::new("/tmp/book's dir/meta.txt");
+        let cover = Path::new("/tmp/book's dir/cover.jpg");
+        let music = Path::new("/tmp/book's dir/bg music.mp3");
+        let ass = Path::new("/tmp/book's dir/captions:v1.ass");
+        let sfx = [ResolvedSfxCue {
+            path: PathBuf::from("/tmp/book's dir/sfx.wav"),
+            start_ms: 1500,
+            volume: 0.8,
+        }];
+
+        for fmt in ["m4b", "mp3", "opus", "flac", "wav", "mp4"] {
+            let out = PathBuf::from(format!("/tmp/out.{fmt}"));
+            let args = build_final_ffmpeg_args(&FinalEncodeArgs {
+                concat_path: concat,
+                metadata_path: meta,
+                cover_path: Some(cover),
+                output_path: &out,
+                format: fmt,
+                bitrate_kbps: 128,
+                sample_rate: 48_000,
+                normalize_loudness: true,
+                target_lufs: -16.0,
+                loudnorm_filter: None,
+                music_path: Some(music),
+                music_volume: 0.25,
+                music_duck_pct: 65.0,
+                sfx_cues: &sfx,
+                ass_path: (fmt == "mp4").then_some(ass),
+                total_duration_sec: 12.0,
+                mastering_preset: Some("voice-warm"),
+            });
+            assert!(
+                !args.iter().any(|a| a == "-filter_complex_script"),
+                "deprecated -filter_complex_script must never be emitted for {fmt}"
+            );
+            let fc_pos = args
+                .iter()
+                .position(|a| a == "-filter_complex")
+                .expect("expected inline -filter_complex");
+            let fc = &args[fc_pos + 1];
+            assert!(
+                fc.contains("sidechaincompress="),
+                "expected music ducking in filter_complex for {fmt}: {fc}"
+            );
+            assert!(
+                fc.contains("adelay=1500|1500"),
+                "expected SFX delay in filter_complex for {fmt}: {fc}"
+            );
+            assert!(
+                fc.contains("loudnorm=I=-16.0"),
+                "expected loudnorm in filter_complex for {fmt}: {fc}"
+            );
+            assert!(
+                !fc.contains("PTS-STARTPTSloudnorm"),
+                "filters must remain separated for {fmt}: {fc}"
+            );
+            if fmt == "mp4" {
+                assert!(
+                    fc.contains("subtitles='/tmp/book\\'s dir/captions\\:v1.ass'"),
+                    "ASS subtitle path must escape quotes and colons: {fc}"
+                );
+            }
+            assert_eq!(args.last().unwrap(), &out.to_string_lossy().to_string());
+        }
+    }
+
+    #[test]
+    fn escapes_ffmetadata_concat_and_ass_values() {
+        assert_eq!(
+            escape_ffmetadata_value("a=b;c#d\\e\r\nf"),
+            "a\\=b\\;c\\#d\\\\e\\\nf"
+        );
+        assert_eq!(
+            escape_concat_path(Path::new(r"C:\tmp\it's ok.wav")),
+            "C:/tmp/it'\\''s ok.wav"
+        );
+        assert_eq!(
+            escape_ffmpeg_filter_path(Path::new(r"C:\sub\a:b'c.ass")),
+            r"C\:/sub/a\:b\'c.ass"
+        );
+        assert_eq!(escape_ass_text("Hi\r\n{\\b1}yo"), "Hi\\N(\\b1)yo");
+    }
+
+    #[test]
+    fn parses_loudnorm_stats_and_validates_bounds() {
+        let stderr = r#"noise before {"input_i":"-18.4","input_tp":"-1.2","input_lra":"6.5","input_thresh":"-28.9","target_offset":"0.4"}"#;
+        assert_eq!(
+            parse_loudnorm_stats(stderr),
+            Some((
+                "-18.4".into(),
+                "-1.2".into(),
+                "6.5".into(),
+                "-28.9".into(),
+                "0.4".into()
+            ))
+        );
+        assert!(parse_loudnorm_stats("no json here").is_none());
+        assert!(validate_target_lufs(-16.0).is_ok());
+        assert!(validate_target_lufs(f32::NAN).is_err());
+        assert!(validate_target_lufs(-45.0).is_err());
+        assert!(normalize_export_format_ext("M4B").is_ok());
+        assert!(normalize_export_format_ext("exe").is_err());
+    }
+}

@@ -1,0 +1,14 @@
+# cargo-deny policy for Visiglot dependency security and source checks.
+# Run manually with: cargo deny check advisories sources
+
+[advisories]
+ignore = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "warn"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"

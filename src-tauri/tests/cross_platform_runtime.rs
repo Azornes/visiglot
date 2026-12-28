@@ -9,11 +9,13 @@ mod linux_runtime {
     use app_lib::autostart::apply_autostart_at;
     use app_lib::clipboard_watcher::{
         get_cursor_pos, simulate_auto_submit_key_blocking, simulate_ctrl_c, simulate_direct_text,
+        simulate_paste_chord,
     };
     use app_lib::screen::{
         ScreenBounds, capture_region, capture_region_raw, get_foreground_window_info,
         run_linux_region_picker,
     };
+    use std::io::Write;
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
@@ -282,6 +284,178 @@ mod linux_runtime {
         assert!(
             (bounds.width - 200).abs() <= 2 && (bounds.height - 120).abs() <= 2,
             "unexpected width/height: {bounds:?}"
+        );
+    }
+
+    fn set_x11_clipboard(text: &str) {
+        let mut child = Command::new("xclip")
+            .args(["-selection", "clipboard", "-in"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn xclip (is xclip installed?)");
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(text.as_bytes())
+                .expect("write clipboard text to xclip");
+        }
+        let status = child.wait().expect("wait for xclip");
+        assert!(status.success(), "xclip exited with {status}");
+    }
+
+    #[test]
+    #[ignore = "requires Linux Xvfb + openbox + xterm + xdotool + xclip CI runner"]
+    fn linux_enigo_paste_chord_pastes_from_clipboard() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let translations = "XTerm*vt100.translations: #override Ctrl Shift <Key>V: insert-selection(CLIPBOARD)\\n Shift <Key>Insert: insert-selection(CLIPBOARD)\\n Ctrl <Key>V: insert-selection(CLIPBOARD)";
+
+        for method in ["ctrl_v", "ctrl_shift_v", "shift_insert"] {
+            let expected = format!("PasteProbe_{method}");
+            let out_path = tmp.path().join(format!("{method}.txt"));
+            let script = format!(
+                "IFS= read -r line; printf '%s' \"$line\" > '{}'; sleep 10",
+                out_path.display()
+            );
+            let title = format!("VisiglotPasteProbe_{method}");
+            let child = Command::new("xterm")
+                .args([
+                    "-T",
+                    &title,
+                    "-geometry",
+                    "80x24+60+60",
+                    "-xrm",
+                    translations,
+                    "-e",
+                    "sh",
+                    "-c",
+                    &script,
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn xterm with clipboard translations");
+            let _term = ChildGuard(child);
+
+            focus_window_by_name(&title);
+            let _ = wait_for_focused_title(&title, Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(250));
+
+            set_x11_clipboard(&expected);
+            std::thread::sleep(Duration::from_millis(100));
+
+            rt.block_on(simulate_paste_chord(method))
+                .unwrap_or_else(|e| panic!("simulate_paste_chord({method}) failed: {e}"));
+            simulate_auto_submit_key_blocking("enter");
+
+            let pasted = wait_for_non_empty_file(&out_path, Duration::from_secs(5))
+                .unwrap_or_else(|| panic!("xterm must receive clipboard text for {method}"));
+            println!("[Linux enigo paste_chord] {method} -> {pasted:?}");
+            assert_eq!(pasted.trim(), expected);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires VISIGLOT_TEST_PLUGIN_DIR with compiled native plugins"]
+fn unix_abi_stable_loads_and_inits_built_plugins() {
+    use abi_stable::std_types::{ROk, RStr};
+    use app_lib::plugins::NativePluginManager;
+    use std::path::PathBuf;
+
+    let plugin_dir = std::env::var_os("VISIGLOT_TEST_PLUGIN_DIR")
+        .map(PathBuf::from)
+        .expect("VISIGLOT_TEST_PLUGIN_DIR must be set");
+    assert!(
+        plugin_dir.is_dir(),
+        "Plugin directory does not exist: {}",
+        plugin_dir.display()
+    );
+
+    let manager = NativePluginManager::new_empty();
+    let plugins = manager.load_plugins_from_dir(&plugin_dir);
+    println!(
+        "[ABI plugins] loaded {} plugins from {}",
+        plugins.len(),
+        plugin_dir.display()
+    );
+    assert!(
+        plugins.len() >= 20,
+        "Expected at least 20 cross-platform plugins loaded, got {}",
+        plugins.len()
+    );
+
+    for forbidden in ["windows_ocr", "one_ocr", "text_hooker", "capture2text_ocr"] {
+        assert!(
+            !plugins.iter().any(|p| p.id == forbidden),
+            "Windows-only plugin '{forbidden}' must not be loaded on Unix"
+        );
+    }
+
+    for info in &plugins {
+        assert!(
+            !info.name.trim().is_empty(),
+            "Empty plugin name for {}",
+            info.id
+        );
+        let has_any = info.has_ocr
+            || info.has_translator
+            || info.has_speech
+            || info.has_tts
+            || info.has_text_hook;
+        assert!(has_any, "Plugin '{}' exposes no capabilities", info.id);
+
+        if info.has_ocr {
+            let mut ocr = manager
+                .create_ocr(&info.id)
+                .unwrap_or_else(|| panic!("create_ocr failed for {}", info.id));
+            assert!(
+                matches!(ocr.init(RStr::from("{}")), ROk(())),
+                "ocr.init failed for {}",
+                info.id
+            );
+        }
+        if info.has_translator {
+            let mut translator = manager
+                .create_translator(&info.id)
+                .unwrap_or_else(|| panic!("create_translator failed for {}", info.id));
+            assert!(
+                matches!(translator.init(RStr::from("{}")), ROk(())),
+                "translator.init failed for {}",
+                info.id
+            );
+        }
+        if info.has_speech {
+            let mut speech = manager
+                .create_speech(&info.id)
+                .unwrap_or_else(|| panic!("create_speech failed for {}", info.id));
+            assert!(
+                matches!(speech.init(RStr::from("{}")), ROk(())),
+                "speech.init failed for {}",
+                info.id
+            );
+        }
+        if info.has_tts {
+            let mut tts = manager
+                .create_tts(&info.id)
+                .unwrap_or_else(|| panic!("create_tts failed for {}", info.id));
+            assert!(
+                matches!(tts.init(RStr::from("{}")), ROk(())),
+                "tts.init failed for {}",
+                info.id
+            );
+        }
+        println!(
+            "  ok [{}] {} (ocr={} trans={} stt={} tts={} hook={})",
+            info.id,
+            info.name,
+            info.has_ocr,
+            info.has_translator,
+            info.has_speech,
+            info.has_tts,
+            info.has_text_hook
         );
     }
 }

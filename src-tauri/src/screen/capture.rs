@@ -469,4 +469,46 @@ mod tests {
         assert!(!surface.hdc.is_invalid());
         assert!(!surface.hbitmap.is_invalid());
     }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn compute_rect_overlap_preserves_bounds_invariants(
+            tx in -10_000i32..=10_000,
+            ty in -10_000i32..=10_000,
+            tw in -200i32..=4000,
+            th in -200i32..=4000,
+            mx in -10_000i32..=10_000,
+            my in -10_000i32..=10_000,
+            mw in 0u32..=4000,
+            mh in 0u32..=4000,
+        ) {
+            let target = ScreenBounds {
+                x: tx,
+                y: ty,
+                width: tw,
+                height: th,
+            };
+            if let Some(ov) = compute_rect_overlap(&target, mx, my, mw, mh) {
+                proptest::prop_assert!(ov.width > 0 && ov.height > 0);
+                proptest::prop_assert!(ov.src_x.saturating_add(ov.width) <= mw);
+                proptest::prop_assert!(ov.src_y.saturating_add(ov.height) <= mh);
+                proptest::prop_assert!(ov.dst_x.saturating_add(ov.width) <= tw as u32);
+                proptest::prop_assert!(ov.dst_y.saturating_add(ov.height) <= th as u32);
+            }
+        }
+
+        #[test]
+        fn checked_rgba_byte_len_never_panics_and_respects_limit(
+            w in i32::MIN..=i32::MAX,
+            h in i32::MIN..=i32::MAX,
+        ) {
+            if let Ok(len) = checked_rgba_byte_len(w, h) {
+                proptest::prop_assert!(w > 0 && h > 0);
+                proptest::prop_assert!(len <= MAX_CAPTURE_BYTES);
+                proptest::prop_assert_eq!(len % 4, 0);
+            }
+        }
+    }
 }
