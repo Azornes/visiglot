@@ -15,7 +15,8 @@ pub fn get_cursor_pos() -> (i32, i32) {
 pub fn get_cursor_pos() -> (i32, i32) {
     use enigo::Mouse;
     enigo::Enigo::new(&enigo::Settings::default())
-        .and_then(|enigo| enigo.location().map_err(Into::into))
+        .ok()
+        .and_then(|enigo| enigo.location().ok())
         .unwrap_or((200, 200))
 }
 
