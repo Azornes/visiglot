@@ -271,7 +271,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
       <div
         data-testid={`history-entry-card-${item.id}`}
         onClick={(e) => onSelect(e, item, idx, false)}
-        className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 p-2.5 hover:bg-[var(--panel)]/40 transition-colors group cursor-pointer ${
+        className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-3 py-1.5 hover:bg-[var(--panel)]/40 transition-colors group cursor-pointer ${
           isSelected ? 'bg-[var(--accent)]/[0.12] border-s-2 border-s-[var(--accent)]' : ''
         }`}
       >
@@ -338,7 +338,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
     <div
       data-testid={`history-entry-card-${item.id}`}
       onClick={(e) => onSelect(e, item, idx, false)}
-      className={`group/card dense-card !bg-[var(--panel)]/15 border rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all duration-150 ${
+      className={`group/card dense-card !bg-[var(--panel)]/15 border rounded-lg overflow-hidden hover:border-[var(--accent)]/45 transition-colors duration-150 ${
         isSelectionMode ? 'cursor-pointer select-none' : ''
       } ${
         isSelected
@@ -349,7 +349,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
       }`}
     >
       {/* Unified Header Bar */}
-      <div className="dense-card-header !bg-[var(--panel)] !min-h-[36px] !py-1.5 !px-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="dense-card-header !bg-[var(--panel)] !min-h-[32px] !py-1 !px-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
         {/* Left: Star, Date, Relative Time, Engine Chip, Flag Badges */}
         <div className="flex flex-wrap items-center gap-2">
           {selectionCheckbox}
@@ -433,9 +433,9 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
       {/* Card Body - Clean 2-column split */}
       <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] bg-[var(--bg)]">
         {/* Left Column: Recognized Text (Original) */}
-        <div className="group/src p-3.5 flex flex-col justify-between">
+        <div className="group/src p-2.5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[var(--border)]/35 text-[11px]">
+            <div className="flex items-center justify-between pb-1 mb-1.5 border-b border-[var(--border)]/35 text-[11px]">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-dim)] flex items-center gap-1.5">
                 <ScanText size={12} />
                 <span>{t('history.source')}</span>
@@ -511,10 +511,10 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
         </div>
 
         {/* Right Column: Translated Text */}
-        <div className="group/tr p-3.5 flex flex-col justify-between bg-[var(--accent)]/[0.012]">
+        <div className="group/tr p-2.5 flex flex-col justify-between bg-[var(--accent)]/[0.012]">
           {item.translated_text ? (
             <div>
-              <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[var(--border)]/35 text-[11px]">
+              <div className="flex items-center justify-between pb-1 mb-1.5 border-b border-[var(--border)]/35 text-[11px]">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)] flex items-center gap-1.5">
                   <Languages size={12} />
                   <span>{t('history.translation')}</span>
@@ -580,7 +580,7 @@ export const HistoryEntryCard: React.FC<HistoryEntryCardProps> = React.memo(({
       {/* Inline Tags Bar */}
       {(onUpdateTags || (item.tags && item.tags.length > 0)) && (
         <div
-          className="border-t border-[var(--border)]/40 bg-[var(--panel)]/15 px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 text-[11px]"
+          className="border-t border-[var(--border)]/40 bg-[var(--panel)]/15 px-3 py-1 flex flex-wrap items-center gap-1.5 text-[11px]"
           onClick={(e) => e.stopPropagation()}
         >
           <Tag size={11} className="text-[var(--fg-dim)] shrink-0" />

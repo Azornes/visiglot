@@ -46,8 +46,8 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
   if (history.length === 0) return null;
 
   return (
-    <div className="px-3.5 py-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/50 text-xs bg-[var(--bg)] rounded-b-xl">
-      <span className="text-[var(--fg-dim)] text-[11px] font-medium mr-1 flex items-center gap-1">
+    <div className="px-3 py-1 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)]/60 text-xs bg-[var(--panel)]/60">
+      <span className="text-[var(--fg-dim)] text-[11px] font-medium me-1 flex items-center gap-1">
         <SlidersHorizontal size={11} />
         {t('history.filterAll')}:
       </span>
@@ -144,7 +144,7 @@ export const HistoryFiltersBar: React.FC<HistoryFiltersBarProps> = ({
         <button
           type="button"
           onClick={onClearSearchAndFilters}
-          className="ml-auto text-[11px] text-[var(--accent)] hover:underline flex items-center gap-0.5 cursor-pointer"
+          className="ms-auto text-[11px] text-[var(--accent)] hover:underline flex items-center gap-0.5 cursor-pointer"
         >
           <X size={11} />
           {t('history.clearSearch')}

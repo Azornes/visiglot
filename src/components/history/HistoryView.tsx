@@ -185,7 +185,7 @@ export const HistoryView = React.memo(({
   const virtualList = useVirtualList({
     containerRef: listContainerRef,
     itemCount: filtered.length,
-    itemHeight: viewMode === 'compact' ? 58 : 196,
+    itemHeight: viewMode === 'compact' ? 44 : 168,
     overscan: 6,
     threshold: 40,
   });
@@ -688,17 +688,17 @@ export const HistoryView = React.memo(({
   }, []);
 
   return (
-    <div className="flex flex-col h-full p-3 md:p-5 gap-3 overflow-hidden relative">
-      {/* Top Header Card - Exact .dense-card Standard */}
-      <div className="dense-card !overflow-visible relative z-20 flex-none border border-[var(--border)] rounded-xl shadow-xs">
-        <div className="dense-card-header flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+    <div className="flex flex-col h-full min-h-0 bg-[var(--bg)] overflow-hidden relative">
+      {/* Flat Edge-to-Edge Header & Filters Strip (matches Subtitles & Audiobooks) */}
+      <div className="shrink-0 !overflow-visible relative z-20 flex-none bg-[var(--panel)] border-b border-[var(--border)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
           {/* Title & Count Badge */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shadow-xs">
-              <History size={16} />
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0">
+              <History size={14} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <h3 className="font-semibold text-xs tracking-tight text-[var(--fg-heading)] m-0">
                   {t('history.title')}
                 </h3>
@@ -944,7 +944,7 @@ export const HistoryView = React.memo(({
 
         {/* Clear All Confirmation Banner */}
         {showClearConfirm && (
-          <div className="mx-3.5 mb-2.5 p-2.5 rounded-lg bg-red-950/40 border border-red-500/40 flex items-center justify-between gap-3 text-xs animate-in fade-in duration-150">
+          <div className="mx-3 mb-2 p-2 rounded-lg bg-red-950/40 border border-red-500/40 flex items-center justify-between gap-3 text-xs animate-in fade-in duration-150">
             <div className="flex items-center gap-2 text-red-200">
               <AlertTriangle size={14} className="text-red-400 shrink-0" />
               <span>
@@ -974,11 +974,13 @@ export const HistoryView = React.memo(({
         )}
       </div>
 
-      {/* History Items Container */}
+      {/* History Items Container (edge-to-edge scrolling surface) */}
       <div
         ref={listContainerRef}
         onScroll={virtualList.onScroll}
-        className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-xl p-2.5 md:p-3 overflow-y-auto space-y-2.5 shadow-inner"
+        className={`flex-1 min-h-0 bg-[var(--bg)] overflow-y-auto ${
+          viewMode === 'compact' && filtered.length > 0 ? 'p-0' : 'p-2'
+        }`}
       >
         {history.length === 0 ? (
           /* Empty State */
@@ -1028,8 +1030,8 @@ export const HistoryView = React.memo(({
           <div
             className={
               viewMode === 'compact'
-                ? 'divide-y divide-[var(--border)]/60 bg-[var(--bg)] border border-[var(--border)] rounded-lg overflow-hidden shadow-xs'
-                : 'space-y-2.5'
+                ? 'divide-y divide-[var(--border)]/60 border-b border-[var(--border)]/60 bg-[var(--bg)]'
+                : 'space-y-2'
             }
             style={
               virtualList.isVirtualized
