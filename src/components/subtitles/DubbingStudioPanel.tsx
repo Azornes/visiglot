@@ -1231,7 +1231,11 @@ export const DubbingStudioPanel: React.FC<DubbingStudioPanelProps> = memo(({
                 </span>
                 {selectedEntry?.audio_lufs !== undefined && selectedEntry?.audio_lufs !== null && (
                   <span className="text-[10.5px] font-mono text-[var(--fg-dim)]">
-                    {selectedEntry.audio_duration?.toFixed(2)}s | {selectedEntry.audio_lufs.toFixed(1)} LUFS | {selectedEntry.timing_quality || 'ok'}
+                    {typeof selectedEntry.audio_duration === 'number' &&
+                    Number.isFinite(selectedEntry.audio_duration)
+                      ? `${selectedEntry.audio_duration.toFixed(2)}s | `
+                      : ''}
+                    {selectedEntry.audio_lufs.toFixed(1)} LUFS | {selectedEntry.timing_quality || 'ok'}
                   </span>
                 )}
               </div>

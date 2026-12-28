@@ -232,16 +232,6 @@ pub(super) fn prepare_dub_export_filter(
     ))
 }
 
-fn write_temp_filter_script(
-    file_name: &str,
-    contents: &str,
-) -> Result<(tempfile::TempDir, PathBuf), String> {
-    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let filter_path = temp.path().join(file_name);
-    std::fs::write(&filter_path, contents).map_err(|error| error.to_string())?;
-    Ok((temp, filter_path))
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DubExportProgressEvent {
@@ -1255,9 +1245,6 @@ pub(super) fn export_video_blocking(
             surround_spec.as_ref(),
             use_external_background,
         );
-        let (_filter_temp, filter_path) =
-            write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
-
         let mut command = background_command("ffmpeg");
         command
             .arg("-hide_banner")
@@ -1273,7 +1260,7 @@ pub(super) fn export_video_blocking(
         if use_external_background && let Some(ref bg_path) = background_audio {
             command.arg("-i").arg(bg_path);
         }
-        command.arg("-filter_complex_script").arg(&filter_path);
+        command.arg("-filter_complex").arg(&full_filter);
 
         append_video_mux_stream_args_with_options(
             &mut command,
@@ -1324,9 +1311,6 @@ pub(super) fn export_video_blocking(
         use_external_background,
     );
 
-    let (_filter_temp, filter_path) =
-        write_temp_filter_script("video-dub-filter.txt", &full_filter)?;
-
     let mut command = background_command("ffmpeg");
     command
         .arg("-hide_banner")
@@ -1348,7 +1332,7 @@ pub(super) fn export_video_blocking(
     if use_external_background && let Some(ref bg_path) = background_audio {
         command.arg("-i").arg(bg_path);
     }
-    command.arg("-filter_complex_script").arg(&filter_path);
+    command.arg("-filter_complex").arg(&full_filter);
 
     append_video_mux_stream_args(&mut command, &request, probed_video.as_ref())?;
     command.arg("-shortest").arg(&request.output_path);
