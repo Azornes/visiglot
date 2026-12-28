@@ -6,14 +6,22 @@ use rapidocr_core::{
 
 pub use crate::ocr_detection::is_directml_device;
 
-/// Builds `InferenceOptions` configured for DirectML when `use_gpu` is true, or default CPU otherwise.
+/// Builds `InferenceOptions` configured for DirectML when `use_gpu` is true on Windows, or default CPU otherwise.
 pub fn build_rapidocr_inference_options(use_gpu: bool) -> InferenceOptions {
     let mut opts = InferenceOptions::default();
-    opts.execution_provider = if use_gpu {
-        ExecutionProvider::DirectMl
-    } else {
-        ExecutionProvider::Cpu
-    };
+    #[cfg(windows)]
+    {
+        opts.execution_provider = if use_gpu {
+            ExecutionProvider::DirectMl
+        } else {
+            ExecutionProvider::Cpu
+        };
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = use_gpu;
+        opts.execution_provider = ExecutionProvider::Cpu;
+    }
     opts
 }
 

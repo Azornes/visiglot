@@ -3,15 +3,27 @@ use serde::{Deserialize, Serialize};
 use super::{default_device, default_false, default_true};
 
 fn default_active_ocr_engine() -> String {
-    "windows_ocr".to_string()
+    if cfg!(windows) {
+        "windows_ocr".to_string()
+    } else {
+        "rapid_ocr".to_string()
+    }
 }
 
 fn default_multi_ocr_engines() -> Vec<String> {
-    vec![
-        "windows_ocr".to_string(),
-        "google_free".to_string(),
-        "rapid_ocr".to_string(),
-    ]
+    if cfg!(windows) {
+        vec![
+            "windows_ocr".to_string(),
+            "google_free".to_string(),
+            "rapid_ocr".to_string(),
+        ]
+    } else {
+        vec![
+            "rapid_ocr".to_string(),
+            "google_free".to_string(),
+            "tesseract".to_string(),
+        ]
+    }
 }
 
 fn default_max_duplicate_chars() -> u32 {

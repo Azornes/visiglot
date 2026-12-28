@@ -169,7 +169,59 @@ fn run_cargo_release_build(project_dir: &Path, cache_dir: &Path) -> Result<(), S
     }
 }
 
-/// Szybko wyznacza nazwy plików `.dll` wymagających rekompilacji względem źródeł (bez uruchamiania `cargo`).
+/// Native plugin IDs that depend on Windows-only APIs or Windows-only external binaries.
+/// These are never auto-compiled or loaded on Linux/macOS.
+pub const WINDOWS_ONLY_PLUGINS: &[&str] =
+    &["windows_ocr", "one_ocr", "text_hooker", "capture2text_ocr"];
+
+/// Returns `true` when `name` refers to a Windows-only plugin (folder name, stem, or lib filename).
+pub fn is_windows_only_plugin(name: &str) -> bool {
+    let normalized = plugin_id_from_filename(name)
+        .replace('-', "_")
+        .to_ascii_lowercase();
+    WINDOWS_ONLY_PLUGINS.contains(&normalized.as_str())
+}
+
+/// Returns the platform dynamic library filename for a native plugin stem
+/// (`foo.dll` on Windows, `libfoo.so` on Linux, `libfoo.dylib` on macOS).
+pub fn plugin_lib_filename(name: &str) -> String {
+    let crate_stem = name.replace('-', "_");
+    format!(
+        "{}{}{}",
+        std::env::consts::DLL_PREFIX,
+        crate_stem,
+        std::env::consts::DLL_SUFFIX
+    )
+}
+
+/// Extracts the canonical plugin ID from a library filename, stripping platform prefix/suffix
+/// (`libfoo.so` -> `foo`, `libfoo.dylib` -> `foo`, `foo.dll` -> `foo`).
+pub fn plugin_id_from_filename(file_name: &str) -> String {
+    let mut stem = file_name;
+    let suffix = std::env::consts::DLL_SUFFIX;
+    if !suffix.is_empty()
+        && stem.len() > suffix.len()
+        && stem[stem.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+    {
+        stem = &stem[..stem.len() - suffix.len()];
+    }
+    let prefix = std::env::consts::DLL_PREFIX;
+    if !prefix.is_empty()
+        && let Some(stripped) = stem.strip_prefix(prefix)
+    {
+        stem = stripped;
+    }
+    stem.to_string()
+}
+
+/// Returns `true` when `path` has the native dynamic library extension for the current OS.
+pub fn is_plugin_library_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(std::env::consts::DLL_EXTENSION))
+}
+
+/// Szybko wyznacza nazwy plików bibliotek wtyczek wymagających rekompilacji względem źródeł (bez uruchamiania `cargo`).
 pub fn collect_pending_dll_names(src_dir: &Path, bin_dir: &Path) -> HashSet<String> {
     let mut pending = HashSet::new();
     if should_skip_auto_build() || !src_dir.exists() {
@@ -188,7 +240,10 @@ pub fn collect_pending_dll_names(src_dir: &Path, bin_dir: &Path) -> HashSet<Stri
             let src_lib = item_path.join("src").join("lib.rs");
             if cargo_toml.exists() && src_lib.exists() {
                 let folder_name = item_path.file_name().unwrap_or_default().to_string_lossy();
-                let dll_name = format!("{}.dll", folder_name.replace('-', "_"));
+                if cfg!(not(windows)) && is_windows_only_plugin(&folder_name) {
+                    continue;
+                }
+                let dll_name = plugin_lib_filename(&folder_name);
                 if needs_recompile(&item_path, &abs_bin_dir.join(&dll_name)) {
                     pending.insert(dll_name.to_ascii_lowercase());
                 }
@@ -197,7 +252,10 @@ pub fn collect_pending_dll_names(src_dir: &Path, bin_dir: &Path) -> HashSet<Stri
             && item_path.extension().and_then(|s| s.to_str()) == Some("rs")
         {
             let file_stem = item_path.file_stem().unwrap_or_default().to_string_lossy();
-            let dll_name = format!("{}.dll", file_stem.replace('-', "_"));
+            if cfg!(not(windows)) && is_windows_only_plugin(&file_stem) {
+                continue;
+            }
+            let dll_name = plugin_lib_filename(&file_stem);
             if needs_recompile(&item_path, &abs_bin_dir.join(&dll_name)) {
                 pending.insert(dll_name.to_ascii_lowercase());
             }
@@ -263,7 +321,15 @@ pub fn auto_compile_plugins_with_callback(
                     .unwrap_or_default()
                     .to_string_lossy()
                     .to_string();
-                let dll_name = format!("{}.dll", folder_name.replace('-', "_"));
+                if cfg!(not(windows)) && is_windows_only_plugin(&folder_name) {
+                    log::debug!(
+                        "Pomijanie kompilacji wtyczki Windows-only '{}' na platformie {}",
+                        folder_name,
+                        std::env::consts::OS
+                    );
+                    continue;
+                }
+                let dll_name = plugin_lib_filename(&folder_name);
                 let target_dll = abs_bin_dir.join(&dll_name);
 
                 if needs_recompile(&item_path, &target_dll) {
@@ -306,7 +372,10 @@ pub fn auto_compile_plugins_with_callback(
                 .unwrap_or_default()
                 .to_string_lossy()
                 .to_string();
-            let dll_name = format!("{}.dll", file_stem.replace('-', "_"));
+            if cfg!(not(windows)) && is_windows_only_plugin(&file_stem) {
+                continue;
+            }
+            let dll_name = plugin_lib_filename(&file_stem);
             let target_dll = abs_bin_dir.join(&dll_name);
 
             if needs_recompile(&item_path, &target_dll) {
@@ -384,7 +453,7 @@ serde_json = "1.0"
     run_cargo_release_build(&gen_dir, cache_dir)
         .map_err(|err| format!("cargo build zakończył się błędem: {err}"))?;
 
-    let dll_name = format!("{}.dll", plugin_name.replace('-', "_"));
+    let dll_name = plugin_lib_filename(plugin_name);
     let compiled_dll = cache_dir.join("release").join(&dll_name);
     let fallback_dll = gen_dir.join("target").join("release").join(&dll_name);
     let source_dll = if compiled_dll.exists() {
@@ -438,5 +507,28 @@ mod tests {
             summary,
             "line 1 | error[E0425]: cannot find value `x` | error: could not compile `pocket_tts`"
         );
+    }
+
+    #[test]
+    fn plugin_library_helpers_handle_windows_only_and_current_os_naming() {
+        assert!(is_windows_only_plugin("windows_ocr"));
+        assert!(is_windows_only_plugin("one-ocr"));
+        assert!(is_windows_only_plugin("text_hooker"));
+        assert!(is_windows_only_plugin("capture2text_ocr"));
+        assert!(!is_windows_only_plugin("rapid_ocr"));
+        assert!(!is_windows_only_plugin("grok_translator"));
+
+        let lib_name = plugin_lib_filename("grok-translator");
+        assert_eq!(
+            lib_name,
+            format!(
+                "{}grok_translator{}",
+                std::env::consts::DLL_PREFIX,
+                std::env::consts::DLL_SUFFIX
+            )
+        );
+        assert_eq!(plugin_id_from_filename(&lib_name), "grok_translator");
+        assert!(is_plugin_library_path(Path::new(&lib_name)));
+        assert!(!is_plugin_library_path(Path::new("readme.txt")));
     }
 }

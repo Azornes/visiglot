@@ -450,14 +450,24 @@ impl OcrEngineManager {
         }
 
         match canonical.as_ref() {
-            "windows_ocr" => Some((
-                "Windows OCR".to_string(),
-                Box::new(NativePluginOcr::new("windows_ocr", &config_json)),
-            )),
-            "one_ocr" => Some((
-                "Windows OneOCR".to_string(),
-                Box::new(NativePluginOcr::new("one_ocr", &config_json)),
-            )),
+            "windows_ocr" => {
+                if cfg!(not(windows)) {
+                    return None;
+                }
+                Some((
+                    "Windows OCR".to_string(),
+                    Box::new(NativePluginOcr::new("windows_ocr", &config_json)),
+                ))
+            }
+            "one_ocr" => {
+                if cfg!(not(windows)) {
+                    return None;
+                }
+                Some((
+                    "Windows OneOCR".to_string(),
+                    Box::new(NativePluginOcr::new("one_ocr", &config_json)),
+                ))
+            }
             "google_free" => {
                 let dyn_cfg = app_settings
                     .and_then(|app| Self::resolve_dynamic_ocr_config(app, "google_vision_free"));
@@ -481,10 +491,15 @@ impl OcrEngineManager {
                 "Baidu AIP".to_string(),
                 Box::new(NativePluginOcr::new("baidu_ocr", &config_json)),
             )),
-            "capture2text" => Some((
-                "Capture2Text".to_string(),
-                Box::new(NativePluginOcr::new("capture2text_ocr", &config_json)),
-            )),
+            "capture2text" => {
+                if cfg!(not(windows)) {
+                    return None;
+                }
+                Some((
+                    "Capture2Text".to_string(),
+                    Box::new(NativePluginOcr::new("capture2text_ocr", &config_json)),
+                ))
+            }
             "google_vision_ocr" => Some((
                 "Google Cloud Vision".to_string(),
                 Box::new(NativePluginOcr::new("google_vision_ocr", &config_json)),
@@ -545,11 +560,17 @@ impl OcrEngineManager {
             }
         }
 
-        if providers.is_empty()
-            && let Some((name, provider)) =
-                Self::build_provider_for_app(app_settings, "windows_ocr", settings)
-        {
-            providers.push(("windows_ocr".to_string(), name, provider));
+        if providers.is_empty() {
+            let fallback_id = if cfg!(windows) {
+                "windows_ocr"
+            } else {
+                "rapid_ocr"
+            };
+            if let Some((name, provider)) =
+                Self::build_provider_for_app(app_settings, fallback_id, settings)
+            {
+                providers.push((fallback_id.to_string(), name, provider));
+            }
         }
 
         let bytes_arc = Arc::new(image_bytes.to_vec());

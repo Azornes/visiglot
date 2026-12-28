@@ -34,7 +34,9 @@ pub fn commit_ort_session_with_dml_fallback(
         Ok::<_, String>(builder)
     };
 
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut builder = make_builder(opt_level)?;
+    #[cfg(windows)]
     if use_gpu {
         match builder.with_execution_providers([ort::ep::DirectML::default().build()]) {
             Ok(mut gpu_builder) => match gpu_builder.commit_from_file(model_path) {
@@ -52,6 +54,12 @@ pub fn commit_ort_session_with_dml_fallback(
         return make_builder(opt_level)?
             .commit_from_file(model_path)
             .map_err(|e| e.to_string());
+    }
+    #[cfg(not(windows))]
+    if use_gpu {
+        eprintln!(
+            "[{log_tag}] DirectML GPU acceleration is Windows-only; using CPU execution provider"
+        );
     }
 
     builder

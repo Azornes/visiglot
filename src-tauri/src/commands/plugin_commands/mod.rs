@@ -120,7 +120,11 @@ mod tests {
         let bad_ext =
             install_plugin_file("plugin.txt".to_string(), Some(b"hello".to_vec()), None).await;
         assert!(bad_ext.is_err());
-        assert!(bad_ext.unwrap_err().contains(".dll, .js lub .json"));
+        assert!(
+            bad_ext
+                .unwrap_err()
+                .contains(&format!("{}, .js lub .json", std::env::consts::DLL_SUFFIX))
+        );
 
         let missing_js = install_plugin_file("demo.js".to_string(), None, None).await;
         assert!(missing_js.is_err());

@@ -1,0 +1,177 @@
+name: Cross-Platform Build (Linux & macOS)
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'src-tauri/**'
+      - 'ocr_translator_sdk/**'
+      - 'crates/plugins/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'catalog.json'
+      - 'subtitle_prompts.json'
+      - '.github/workflows/cross-platform.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'src-tauri/**'
+      - 'ocr_translator_sdk/**'
+      - 'crates/plugins/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'catalog.json'
+      - 'subtitle_prompts.json'
+      - '.github/workflows/cross-platform.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            bundles: deb
+            lib_prefix: lib
+            lib_ext: so
+          - os: macos-latest
+            platform: macos
+            bundles: app,dmg
+            lib_prefix: lib
+            lib_ext: dylib
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file pkg-config libssl-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
+            libasound2-dev libxdo-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            patchelf
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v0-cross-${{ matrix.platform }}
+          workspaces: .
+          cache-on-failure: true
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Clippy visiglot backend
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --no-deps -- -D warnings
+
+      - name: Test visiglot backend (cross-platform suite)
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib -- \
+            --skip plugins::manager::tests::load_plugins_from_disk_honors_skip_set_and_recovers_on_subsequent_scan \
+            --skip plugins::manager::tests::test_all_migrated_ocr_plugins \
+            --skip plugins::manager::tests::test_all_migrated_speech_plugins \
+            --skip plugins::manager::tests::test_all_migrated_translation_plugins \
+            --skip plugins::manager::tests::test_all_migrated_tts_plugins \
+            --skip plugins::manager::tests::test_auto_build_single_rs_plugin \
+            --skip plugins::manager::tests::test_load_and_run_native_grok_plugin \
+            --skip plugins::manager::tests::test_text_hooker_plugin
+
+      - name: Clippy and test ocr_translator_sdk (--all-features)
+        run: |
+          cargo clippy -p ocr_translator_sdk --all-features --all-targets --no-deps -- -D warnings
+          cargo test -p ocr_translator_sdk --all-features --lib
+
+      - name: Clippy cross-platform native plugins (excluding Windows-only)
+        # Windows-only plugins excluded: windows_ocr, one_ocr, text_hooker, capture2text_ocr
+        run: |
+          cargo clippy --workspace \
+            --exclude visiglot \
+            --exclude ocr_translator_sdk \
+            --exclude windows_ocr \
+            --exclude one_ocr \
+            --exclude text_hooker \
+            --exclude capture2text_ocr \
+            --all-targets --no-deps -- -D warnings
+
+      - name: Build cross-platform native plugins (release)
+        # Windows-only plugins excluded: windows_ocr, one_ocr, text_hooker, capture2text_ocr
+        run: |
+          set -euo pipefail
+          cargo build --release --workspace \
+            --exclude visiglot \
+            --exclude ocr_translator_sdk \
+            --exclude windows_ocr \
+            --exclude one_ocr \
+            --exclude text_hooker \
+            --exclude capture2text_ocr
+          STAGE="dist-plugins-${{ matrix.platform }}"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          for lib in target/release/${{ matrix.lib_prefix }}*.${{ matrix.lib_ext }}; do
+            [ -f "$lib" ] || continue
+            base="$(basename "$lib")"
+            case "$base" in
+              *app_lib*|*visiglot*|*windows_ocr*|*one_ocr*|*text_hooker*|*capture2text_ocr*)
+                continue
+                ;;
+            esac
+            cp "$lib" "$STAGE/"
+          done
+          ls -la "$STAGE"
+          tar -czf "visiglot-plugins-${{ matrix.platform }}.tar.gz" -C "$STAGE" .
+
+      - name: Build Tauri app bundle (${{ matrix.bundles }})
+        run: npm run tauri build -- --bundles "${{ matrix.bundles }}"
+
+      - name: Collect release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cp "visiglot-plugins-${{ matrix.platform }}.tar.gz" artifacts/
+          if [[ "${{ matrix.platform }}" == "linux" ]]; then
+            find target/release/bundle src-tauri/target/release/bundle -type f -name '*.deb' -exec cp {} artifacts/ \; 2>/dev/null || true
+          else
+            find target/release/bundle src-tauri/target/release/bundle -type f -name '*.dmg' -exec cp {} artifacts/ \; 2>/dev/null || true
+          fi
+          ls -la artifacts
+
+      - name: Upload cross-platform artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visiglot-${{ matrix.platform }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 7

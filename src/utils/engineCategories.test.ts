@@ -629,6 +629,20 @@ test('buildOcrSelectGroups filters unready OCR engines when hideUnready is true'
   assert.ok(configuredApi?.options.some((o) => o.value === 'baidu'));
 });
 
+test('buildOcrSelectGroups hides Windows-only OCR engines when includeWindowsOnly is false', () => {
+  const groups = buildOcrSelectGroups({
+    includeWindowsOnly: false,
+    capture2textExePath: '/usr/bin/capture2text',
+  });
+  const allValues = groups.flatMap((g) => g.options.map((o) => o.value));
+  assert.ok(!allValues.includes('windows_ocr'));
+  assert.ok(!allValues.includes('one_ocr'));
+  assert.ok(!allValues.includes('capture2text'));
+  assert.ok(allValues.includes('rapid_ocr'));
+  assert.ok(allValues.includes('pp_ocrv6'));
+  assert.ok(allValues.includes('tesseract'));
+});
+
 test('buildOcrSelectGroups handles external native OCR plugins and filters internal utilities like captcha_resolver', () => {
   const groups = buildOcrSelectGroups({
     nativePlugins: [

@@ -146,7 +146,8 @@ pub async fn install_plugin_file(
 
     let lower_name = clean_name.to_lowercase();
 
-    if lower_name.ends_with(".dll") {
+    let native_ext = std::env::consts::DLL_SUFFIX;
+    if lower_name.ends_with(native_ext) {
         let base_dir = NativePluginManager::get_primary_plugin_dir();
         std::fs::create_dir_all(&base_dir)
             .map_err(|e| format!("Błąd tworzenia folderu wtyczek: {}", e))?;
@@ -156,10 +157,10 @@ pub async fn install_plugin_file(
             && std::path::Path::new(src).exists()
         {
             std::fs::copy(src, &target_path)
-                .map_err(|e| format!("Błąd kopiowania pliku DLL: {}", e))?;
+                .map_err(|e| format!("Błąd kopiowania pliku biblioteki wtyczki: {}", e))?;
         } else if let Some(data) = file_data {
             std::fs::write(&target_path, data)
-                .map_err(|e| format!("Błąd zapisu pliku DLL: {}", e))?;
+                .map_err(|e| format!("Błąd zapisu pliku biblioteki wtyczki: {}", e))?;
         } else {
             return Err("Brak danych pliku źródłowego".to_string());
         }
@@ -168,7 +169,10 @@ pub async fn install_plugin_file(
             kind: "native".to_string(),
             file_name: clean_name,
             destination_path: target_path.to_string_lossy().to_string(),
-            message: "Pomyślnie zainstalowano bibliotekę wtyczki DLL".to_string(),
+            message: format!(
+                "Pomyślnie zainstalowano bibliotekę wtyczki ({})",
+                native_ext.to_ascii_uppercase()
+            ),
         })
     } else if lower_name.ends_with(".js") {
         let bytes = super::read_uploaded_or_local_bytes(
@@ -288,7 +292,9 @@ pub async fn install_plugin_file(
                 .to_string(),
         )
     } else {
-        Err("Obsługiwane są wyłącznie pliki wtyczek .dll, .js lub .json".to_string())
+        Err(format!(
+            "Obsługiwane są wyłącznie pliki wtyczek {native_ext}, .js lub .json"
+        ))
     }
 }
 
@@ -327,7 +333,9 @@ pub async fn install_plugin_from_url(url: String) -> Result<InstallPluginRespons
         .unwrap_or(default_name)
         .to_string();
 
-    if !file_name.ends_with(".js") && !file_name.ends_with(".dll") && !file_name.ends_with(".json")
+    if !file_name.ends_with(".js")
+        && !file_name.ends_with(std::env::consts::DLL_SUFFIX)
+        && !file_name.ends_with(".json")
     {
         file_name = format!("{}.js", file_name);
     }

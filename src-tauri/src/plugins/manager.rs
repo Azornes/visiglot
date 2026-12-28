@@ -1,5 +1,6 @@
 use crate::plugins::auto_build::{
     auto_compile_plugins_with_callback, collect_pending_dll_names, is_cargo_available,
+    is_plugin_library_path, is_windows_only_plugin, plugin_id_from_filename,
     should_skip_auto_build,
 };
 use abi_stable::std_types::ROption;
@@ -152,23 +153,34 @@ impl NativePluginManager {
         pending
     }
 
-    /// Rozpoznaje systemowe/runtime biblioteki `.dll` (niebędące wtyczkami `abi_stable`), aby nie mapować ich niepotrzebnie przy skanowaniu.
+    /// Rozpoznaje systemowe/runtime biblioteki (niebędące wtyczkami `abi_stable`), aby nie mapować ich niepotrzebnie przy skanowaniu.
     fn is_known_non_plugin_dll(file_name: &str) -> bool {
         let lower = file_name.to_ascii_lowercase();
+        let mut canonical = lower.as_str();
+        for ext in [".dll", ".so", ".dylib"] {
+            if let Some(stripped) = canonical.strip_suffix(ext) {
+                canonical = stripped;
+                break;
+            }
+        }
+        if let Some(stripped) = canonical.strip_prefix("lib") {
+            canonical = stripped;
+        }
         const EXACT_NON_PLUGINS: &[&str] = &[
-            "app_lib.dll",
-            "visiglot.dll",
-            "directml.dll",
-            "libcactus.dll",
-            "oneocr.dll",
-            "transcribe.dll",
-            "onnxruntime.dll",
-            "microsoft.ml.onnxruntime.dll",
-            "vulkan-1.dll",
-            "espeak-ng.dll",
-            "piper_phonemize.dll",
+            "app_lib",
+            "visiglot",
+            "directml",
+            "cactus",
+            "oneocr",
+            "transcribe",
+            "onnxruntime",
+            "microsoft.ml.onnxruntime",
+            "vulkan-1",
+            "vulkan",
+            "espeak-ng",
+            "piper_phonemize",
         ];
-        if EXACT_NON_PLUGINS.contains(&lower.as_str()) {
+        if EXACT_NON_PLUGINS.contains(&canonical) {
             return true;
         }
         const NON_PLUGIN_PREFIXES: &[&str] = &[
@@ -183,7 +195,7 @@ impl NativePluginManager {
         ];
         NON_PLUGIN_PREFIXES
             .iter()
-            .any(|prefix| lower.starts_with(prefix))
+            .any(|prefix| canonical.starts_with(prefix))
     }
 
     fn try_load_dll_into_map(path: &Path, loaded: &mut HashMap<String, LoadedPlugin>) -> bool {
@@ -195,11 +207,16 @@ impl NativePluginManager {
         if Self::is_known_non_plugin_dll(&file_name) {
             return false;
         }
-        let id = path
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
+        let id = plugin_id_from_filename(&file_name);
+        if cfg!(not(windows)) && is_windows_only_plugin(&id) {
+            log::debug!(
+                "Pominięto wtyczkę Windows-only [{}] ({}) na platformie {}",
+                id,
+                path.display(),
+                std::env::consts::OS
+            );
+            return false;
+        }
         if loaded.contains_key(&id) {
             return false;
         }
@@ -299,11 +316,7 @@ impl NativePluginManager {
 
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .is_some_and(|s| s.eq_ignore_ascii_case("dll"))
-                {
+                if is_plugin_library_path(&path) {
                     let file_name_lower = path
                         .file_name()
                         .unwrap_or_default()

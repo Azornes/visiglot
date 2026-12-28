@@ -147,6 +147,17 @@ export const BUILTIN_OCR_IDS = new Set([
   'captcha_resolver',
 ]);
 
+export function isWindowsDesktopHost(): boolean {
+  if (typeof navigator === 'undefined' || !navigator.userAgent) {
+    return true;
+  }
+  const ua = navigator.userAgent;
+  if (/macintosh|mac os x|darwin|linux|x11/i.test(ua) && !/android/i.test(ua)) {
+    return false;
+  }
+  return true;
+}
+
 export interface BuildOcrGroupsOptions {
   dynamicOcrEngines?: DynamicExtensionInfo[];
   nativePlugins?: NativePluginInfo[];
@@ -158,6 +169,7 @@ export interface BuildOcrGroupsOptions {
   googleVisionCredsPath?: string;
   ocrAvailability?: Record<string, boolean>;
   hideUnready?: boolean;
+  includeWindowsOnly?: boolean;
   locale?: string;
 }
 
@@ -175,6 +187,7 @@ export function buildOcrSelectGroups(
     googleVisionCredsPath = '',
     ocrAvailability = {},
     hideUnready = false,
+    includeWindowsOnly = isWindowsDesktopHost(),
   } = options;
 
   const isPluginDisabled = createPluginDisabledChecker(disabledPlugins, 'ocr');
@@ -200,9 +213,10 @@ export function buildOcrSelectGroups(
 
   const localOptions: SearchableSelectOption[] = [];
 
-  // 1. Windows OCR
-  const isWindowsReady = !isPluginDisabled('windows_ocr') && !isProbeUnavailable('windows_ocr');
-  if (isWindowsReady || !hideUnready) {
+  // 1. Windows OCR (Windows only)
+  const isWindowsReady =
+    includeWindowsOnly && !isPluginDisabled('windows_ocr') && !isProbeUnavailable('windows_ocr');
+  if (includeWindowsOnly && (isWindowsReady || !hideUnready)) {
     if (!isPluginDisabled('windows_ocr')) {
       localOptions.push({
         value: 'windows_ocr',
@@ -226,9 +240,10 @@ export function buildOcrSelectGroups(
     }
   }
 
-  // 1b. Windows OneOCR (Snipping Tool / Photos AI)
-  const isOneOcrReady = !isPluginDisabled('one_ocr') && !isProbeUnavailable('one_ocr');
-  if (isOneOcrReady || !hideUnready) {
+  // 1b. Windows OneOCR (Snipping Tool / Photos AI, Windows only)
+  const isOneOcrReady =
+    includeWindowsOnly && !isPluginDisabled('one_ocr') && !isProbeUnavailable('one_ocr');
+  if (includeWindowsOnly && (isOneOcrReady || !hideUnready)) {
     if (!isPluginDisabled('one_ocr')) {
       localOptions.push({
         value: 'one_ocr',
@@ -407,9 +422,10 @@ export function buildOcrSelectGroups(
     }
   }
 
-  // 7. Capture2Text
-  const c2tConfigured = Boolean(capture2textExePath?.trim()) && !isProbeUnavailable('capture2text');
-  if (c2tConfigured || !hideUnready) {
+  // 7. Capture2Text (Windows only)
+  const c2tConfigured =
+    includeWindowsOnly && Boolean(capture2textExePath?.trim()) && !isProbeUnavailable('capture2text');
+  if (includeWindowsOnly && (c2tConfigured || !hideUnready)) {
     if (!isPluginDisabled('capture2text_ocr') && !isPluginDisabled('capture2text')) {
       localOptions.push({
         value: 'capture2text',

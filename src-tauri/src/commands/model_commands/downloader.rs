@@ -408,31 +408,57 @@ fn extract_zip_native(zip_path: &Path, destination_dir: &Path) -> Result<(), Str
         ])
         .output();
 
-    if let Ok(out) = tar_status
+    if let Ok(ref out) = tar_status
         && out.status.success()
     {
         return Ok(());
     }
 
-    // 2. Fallback to PowerShell Expand-Archive
-    let ps_cmd = format!(
-        "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
-        zip_path.display(),
-        destination_dir.display()
-    );
+    // 2. Fallback to PowerShell Expand-Archive on Windows, or unzip on Unix
+    #[cfg(windows)]
+    {
+        let _ = tar_status;
+        let ps_cmd = format!(
+            "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+            zip_path.display(),
+            destination_dir.display()
+        );
 
-    let ps_status = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
-        .output()
-        .map_err(|e| format!("Błąd uruchamiania PowerShell do rozpakowania: {}", e))?;
+        let ps_status = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
+            .output()
+            .map_err(|e| format!("Błąd uruchamiania PowerShell do rozpakowania: {}", e))?;
 
-    if ps_status.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "Błąd rozpakowywania archiwum: {}",
-            String::from_utf8_lossy(&ps_status.stderr)
-        ))
+        if ps_status.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Błąd rozpakowywania archiwum: {}",
+                String::from_utf8_lossy(&ps_status.stderr)
+            ))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let tar_err = match &tar_status {
+            Ok(out) => String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            Err(e) => e.to_string(),
+        };
+        let unzip_status = std::process::Command::new("unzip")
+            .args([
+                "-o",
+                "-q",
+                zip_path.to_str().unwrap_or_default(),
+                "-d",
+                destination_dir.to_str().unwrap_or_default(),
+            ])
+            .output();
+        if let Ok(out) = unzip_status
+            && out.status.success()
+        {
+            return Ok(());
+        }
+        Err(format!("Błąd rozpakowywania archiwum (tar: {tar_err})"))
     }
 }
 
