@@ -1,10 +1,11 @@
 //! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
 use super::ClipboardWatcher;
-use super::input_sim::{get_cursor_pos, simulate_ctrl_c, simulate_paste_chord};
+use super::input_sim::{get_cursor_pos, simulate_ctrl_c};
 #[cfg(windows)]
 use super::input_sim::{
-    simulate_auto_submit_key, simulate_direct_text, wait_for_modifiers_release,
+    simulate_auto_submit_key, simulate_direct_text, simulate_paste_chord,
+    wait_for_modifiers_release,
 };
 use crate::config::SettingsManager;
 use std::sync::Arc;
@@ -113,6 +114,7 @@ fn foreground_integrity() -> ForegroundIntegrity {
 
 /// Returns `true` when the currently focused Windows window runs at a higher integrity level
 /// (e.g. Administrator), meaning UIPI will silently drop `SendInput` Ctrl+V.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn foreground_window_is_elevated() -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -655,6 +657,7 @@ struct DelayedTxState {
     last_receipt: Option<std::time::Instant>,
     ownership_lost: bool,
     cancelled: bool,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     auto_submit_sent: bool,
 }
 

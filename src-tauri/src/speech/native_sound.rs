@@ -3,11 +3,14 @@
 //! Uses Windows `winmm.dll` `PlaySoundW` (`SND_MEMORY | SND_ASYNC | SND_NODEFAULT`) via `libloading`,
 //! keeping synthesized PCM WAV buffers in `'static` storage so async playback never reads freed memory.
 
+#[cfg(any(windows, test))]
 use std::sync::OnceLock;
 
+#[cfg(any(windows, test))]
 const SAMPLE_RATE: u32 = 44_100;
 const MAX_CUSTOM_WAV_BYTES: u64 = 4 * 1024 * 1024;
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, Copy)]
 struct ToneSpec {
     freq_start: f32,
@@ -18,6 +21,7 @@ struct ToneSpec {
     triangle: bool,
 }
 
+#[cfg(any(windows, test))]
 fn render_tone_sequence_wav(notes: &[ToneSpec]) -> Vec<u8> {
     let total_ms = notes
         .iter()
@@ -80,6 +84,7 @@ fn render_tone_sequence_wav(notes: &[ToneSpec]) -> Vec<u8> {
     wav
 }
 
+#[cfg(any(windows, test))]
 fn cue_notes(kind: &str, theme: &str) -> &'static [ToneSpec] {
     match (kind, theme) {
         ("start", "soft") => &[
@@ -199,6 +204,7 @@ fn cue_notes(kind: &str, theme: &str) -> &'static [ToneSpec] {
     }
 }
 
+#[cfg(any(windows, test))]
 fn static_cue_wav(kind: &str, theme: &str) -> &'static [u8] {
     let norm_theme = match theme.trim().to_ascii_lowercase().as_str() {
         "soft" => "soft",
@@ -338,6 +344,7 @@ pub fn quantize_volume_pct(volume: f32) -> u8 {
     ((clamped * 20.0).round() as u8) * 5
 }
 
+#[cfg(any(windows, test))]
 fn scale_pcm16_wav_volume(base_wav: &[u8], volume_pct: u8) -> Vec<u8> {
     if volume_pct >= 100 || base_wav.len() <= 44 {
         return base_wav.to_vec();
@@ -354,6 +361,7 @@ fn scale_pcm16_wav_volume(base_wav: &[u8], volume_pct: u8) -> Vec<u8> {
     out
 }
 
+#[cfg(any(windows, test))]
 fn static_cue_wav_with_volume(kind: &str, theme: &str, volume_pct: u8) -> &'static [u8] {
     let norm_theme = match theme.trim().to_ascii_lowercase().as_str() {
         "soft" => "soft",

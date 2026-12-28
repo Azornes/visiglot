@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+#[cfg(windows)]
 const AUTOSTART_VALUE_NAME: &str = "Visiglot";
 
 /// Builds the Run-key command line for the given executable path and startup mode.

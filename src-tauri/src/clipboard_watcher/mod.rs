@@ -223,19 +223,17 @@ impl ClipboardWatcher {
     }
 
     pub fn stop(&self) {
-        if !self.is_running.swap(false, Ordering::SeqCst) {
-            return;
-        }
-
-        #[cfg(windows)]
-        {
-            let hwnd_raw = self.hwnd.load(Ordering::SeqCst);
-            if hwnd_raw != 0 {
-                use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-                use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-                unsafe {
-                    let hwnd = HWND(hwnd_raw as *mut _);
-                    let _ = PostMessageW(Some(hwnd), WM_USER_STOP, WPARAM(0), LPARAM(0));
+        if self.is_running.swap(false, Ordering::SeqCst) {
+            #[cfg(windows)]
+            {
+                let hwnd_raw = self.hwnd.load(Ordering::SeqCst);
+                if hwnd_raw != 0 {
+                    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+                    use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+                    unsafe {
+                        let hwnd = HWND(hwnd_raw as *mut _);
+                        let _ = PostMessageW(Some(hwnd), WM_USER_STOP, WPARAM(0), LPARAM(0));
+                    }
                 }
             }
         }

@@ -153,14 +153,14 @@ fn sample_process_resource_metrics() -> ProcessResourceMetrics {
     }
 
     let mut cpu_time_ms: u64 = 0;
-    if let Ok(stat) = std::fs::read_to_string("/proc/self/stat") {
-        if let Some(rparen) = stat.rfind(')') {
-            let fields: Vec<&str> = stat[rparen + 1..].split_whitespace().collect();
-            if fields.len() > 12 {
-                let utime: u64 = fields[11].parse().unwrap_or(0);
-                let stime: u64 = fields[12].parse().unwrap_or(0);
-                cpu_time_ms = (utime + stime) * 10;
-            }
+    if let Ok(stat) = std::fs::read_to_string("/proc/self/stat")
+        && let Some(rparen) = stat.rfind(')')
+    {
+        let fields: Vec<&str> = stat[rparen + 1..].split_whitespace().collect();
+        if fields.len() > 12 {
+            let utime: u64 = fields[11].parse().unwrap_or(0);
+            let stime: u64 = fields[12].parse().unwrap_or(0);
+            cpu_time_ms = (utime + stime) * 10;
         }
     }
 
