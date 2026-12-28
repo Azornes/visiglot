@@ -1,7 +1,70 @@
 use image::{ImageBuffer, Rgba};
 use serde::{Deserialize, Serialize};
-#[cfg(windows)]
 use std::io::Cursor;
+
+const MAX_CAPTURE_BYTES: usize = 256 * 1024 * 1024;
+
+pub(crate) fn checked_rgba_byte_len(width: i32, height: i32) -> Result<usize, String> {
+    if width <= 0 || height <= 0 {
+        return Err("Invalid screen bounds".to_string());
+    }
+    (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .filter(|&n| n <= MAX_CAPTURE_BYTES)
+        .ok_or_else(|| "Capture region exceeds safety limits".to_string())
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RectOverlap {
+    pub src_x: u32,
+    pub src_y: u32,
+    pub dst_x: u32,
+    pub dst_y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub(crate) fn compute_rect_overlap(
+    target: &ScreenBounds,
+    mon_x: i32,
+    mon_y: i32,
+    mon_w: u32,
+    mon_h: u32,
+) -> Option<RectOverlap> {
+    if target.width <= 0 || target.height <= 0 || mon_w == 0 || mon_h == 0 {
+        return None;
+    }
+    let tx0 = i64::from(target.x);
+    let ty0 = i64::from(target.y);
+    let tx1 = tx0 + i64::from(target.width);
+    let ty1 = ty0 + i64::from(target.height);
+
+    let mx0 = i64::from(mon_x);
+    let my0 = i64::from(mon_y);
+    let mx1 = mx0 + i64::from(mon_w);
+    let my1 = my0 + i64::from(mon_h);
+
+    let ox0 = tx0.max(mx0);
+    let oy0 = ty0.max(my0);
+    let ox1 = tx1.min(mx1);
+    let oy1 = ty1.min(my1);
+
+    if ox1 <= ox0 || oy1 <= oy0 {
+        return None;
+    }
+
+    Some(RectOverlap {
+        src_x: u32::try_from(ox0 - mx0).ok()?,
+        src_y: u32::try_from(oy0 - my0).ok()?,
+        dst_x: u32::try_from(ox0 - tx0).ok()?,
+        dst_y: u32::try_from(oy0 - ty0).ok()?,
+        width: u32::try_from(ox1 - ox0).ok()?,
+        height: u32::try_from(oy1 - oy0).ok()?,
+    })
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScreenBounds {
@@ -20,20 +83,11 @@ pub(super) mod win_capture {
         SRCCOPY, SelectObject,
     };
 
-    const MAX_CAPTURE_BYTES: usize = 256 * 1024 * 1024;
-
     pub(in super::super) fn checked_rgba_byte_len(
         width: i32,
         height: i32,
     ) -> Result<usize, String> {
-        if width <= 0 || height <= 0 {
-            return Err("Invalid screen bounds".to_string());
-        }
-        (width as usize)
-            .checked_mul(height as usize)
-            .and_then(|px| px.checked_mul(4))
-            .filter(|&n| n <= MAX_CAPTURE_BYTES)
-            .ok_or_else(|| "Capture region exceeds safety limits".to_string())
+        super::checked_rgba_byte_len(width, height)
     }
 
     pub(in super::super) fn make_top_down_bgra_bitmap_info(width: i32, height: i32) -> BITMAPINFO {
@@ -199,6 +253,86 @@ pub(super) mod win_capture {
     }
 }
 
+#[cfg(not(windows))]
+mod xcap_capture {
+    use super::*;
+    use image::imageops;
+
+    pub fn capture_screen_raw(
+        bounds: &ScreenBounds,
+    ) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
+        checked_rgba_byte_len(bounds.width, bounds.height)?;
+        let target_w = bounds.width as u32;
+        let target_h = bounds.height as u32;
+
+        let monitors =
+            xcap::Monitor::all().map_err(|e| format!("Screen enumeration failed: {e}"))?;
+        if monitors.is_empty() {
+            return Err("No displays detected for screen capture".to_string());
+        }
+
+        let mut composite =
+            ImageBuffer::<Rgba<u8>, Vec<u8>>::from_pixel(target_w, target_h, Rgba([0, 0, 0, 255]));
+        let mut matched_any = false;
+        let mut last_err: Option<String> = None;
+
+        for monitor in monitors {
+            let (Ok(mx), Ok(my), Ok(mw), Ok(mh)) =
+                (monitor.x(), monitor.y(), monitor.width(), monitor.height())
+            else {
+                continue;
+            };
+            let Some(ov) = compute_rect_overlap(bounds, mx, my, mw, mh) else {
+                continue;
+            };
+
+            let captured = match monitor.capture_region(ov.src_x, ov.src_y, ov.width, ov.height) {
+                Ok(img) => img,
+                Err(e) => {
+                    last_err = Some(format!("Screen capture failed: {e}"));
+                    continue;
+                }
+            };
+
+            // Preserve native HiDPI/Retina pixel sharpness when one monitor covers the whole region.
+            if ov.dst_x == 0 && ov.dst_y == 0 && ov.width == target_w && ov.height == target_h {
+                return Ok(captured);
+            }
+
+            if captured.width() == ov.width && captured.height() == ov.height {
+                imageops::replace(
+                    &mut composite,
+                    &captured,
+                    i64::from(ov.dst_x),
+                    i64::from(ov.dst_y),
+                );
+            } else {
+                let resized = imageops::resize(
+                    &captured,
+                    ov.width,
+                    ov.height,
+                    imageops::FilterType::Triangle,
+                );
+                imageops::replace(
+                    &mut composite,
+                    &resized,
+                    i64::from(ov.dst_x),
+                    i64::from(ov.dst_y),
+                );
+            }
+            matched_any = true;
+        }
+
+        if matched_any {
+            Ok(composite)
+        } else if let Some(err) = last_err {
+            Err(err)
+        } else {
+            Err("Capture region does not intersect any display".to_string())
+        }
+    }
+}
+
 pub fn capture_region_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>, Vec<u8>>, String> {
     #[cfg(windows)]
     {
@@ -206,8 +340,7 @@ pub fn capture_region_raw(bounds: &ScreenBounds) -> Result<ImageBuffer<Rgba<u8>,
     }
     #[cfg(not(windows))]
     {
-        let _ = bounds;
-        Err("Unsupported platform for screen capture".to_string())
+        xcap_capture::capture_screen_raw(bounds)
     }
 }
 
@@ -219,31 +352,23 @@ pub fn capture_region(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<Vec<u8>, Str
         return Err("Area width and height must be greater than 0".to_string());
     }
 
-    #[cfg(windows)]
-    {
-        let left = x1.min(x2);
-        let top = y1.min(y2);
-        let width = i32::try_from(width_u64)
-            .map_err(|_| "Capture region exceeds safety limits".to_string())?;
-        let height = i32::try_from(height_u64)
-            .map_err(|_| "Capture region exceeds safety limits".to_string())?;
-        let region_bounds = ScreenBounds {
-            x: left,
-            y: top,
-            width,
-            height,
-        };
-        let img = win_capture::capture_screen_raw(&region_bounds)?;
-        let mut bytes: Vec<u8> = Vec::new();
-        img.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?;
-        Ok(bytes)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (width_u64, height_u64);
-        Err("Unsupported platform".to_string())
-    }
+    let left = x1.min(x2);
+    let top = y1.min(y2);
+    let width =
+        i32::try_from(width_u64).map_err(|_| "Capture region exceeds safety limits".to_string())?;
+    let height = i32::try_from(height_u64)
+        .map_err(|_| "Capture region exceeds safety limits".to_string())?;
+    let region_bounds = ScreenBounds {
+        x: left,
+        y: top,
+        width,
+        height,
+    };
+    let img = capture_region_raw(&region_bounds)?;
+    let mut bytes: Vec<u8> = Vec::new();
+    img.write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -276,6 +401,42 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn compute_rect_overlap_handles_negative_and_multi_monitor_spans() {
+        let target = ScreenBounds {
+            x: -200,
+            y: 100,
+            width: 500,
+            height: 200,
+        };
+        // Secondary monitor left of primary (-1920..0)
+        assert_eq!(
+            compute_rect_overlap(&target, -1920, 0, 1920, 1080),
+            Some(RectOverlap {
+                src_x: 1720,
+                src_y: 100,
+                dst_x: 0,
+                dst_y: 0,
+                width: 200,
+                height: 200,
+            })
+        );
+        // Primary monitor (0..1920)
+        assert_eq!(
+            compute_rect_overlap(&target, 0, 0, 1920, 1080),
+            Some(RectOverlap {
+                src_x: 0,
+                src_y: 100,
+                dst_x: 200,
+                dst_y: 0,
+                width: 300,
+                height: 200,
+            })
+        );
+        // Disjoint monitor
+        assert_eq!(compute_rect_overlap(&target, 1920, 0, 1920, 1080), None);
     }
 
     #[cfg(windows)]

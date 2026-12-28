@@ -84,6 +84,23 @@ pub fn get_foreground_window_info() -> Option<ForegroundWindowInfo> {
 
 #[cfg(not(windows))]
 pub fn get_foreground_window_info() -> Option<ForegroundWindowInfo> {
+    let windows = xcap::Window::all().ok()?;
+    for window in windows {
+        if !window.is_focused().unwrap_or(false) {
+            continue;
+        }
+        let pid = window.pid().unwrap_or(0);
+        let window_title = window.title().unwrap_or_default().trim().to_string();
+        let process_name = extract_exe_basename(&window.app_name().unwrap_or_default());
+        if pid == 0 && process_name.is_empty() && window_title.is_empty() {
+            continue;
+        }
+        return Some(ForegroundWindowInfo {
+            process_name,
+            window_title,
+            pid,
+        });
+    }
     None
 }
 

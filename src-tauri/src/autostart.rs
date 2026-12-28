@@ -1,4 +1,4 @@
-//! Windows launch-at-login (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`) helper.
+//! Cross-platform launch-at-login helper (Windows Run key, Linux XDG `.desktop`, macOS LaunchAgent `.plist`).
 
 use std::path::Path;
 
@@ -12,6 +12,148 @@ pub fn build_autostart_command_line(exe_path: &Path, start_minimized: bool) -> S
         format!("\"{raw}\" --minimized")
     } else {
         format!("\"{raw}\"")
+    }
+}
+
+/// Escapes an argument for a freedesktop.org `.desktop` `Exec=` double-quoted token.
+pub fn escape_desktop_exec_arg(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' | '"' | '`' | '$' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '%' => out.push_str("%%"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Builds an XDG autostart `.desktop` entry for Linux desktop environments.
+pub fn build_linux_desktop_entry(exe_path: &Path, start_minimized: bool) -> String {
+    let exe_arg = escape_desktop_exec_arg(&exe_path.to_string_lossy());
+    let exec_line = if start_minimized {
+        format!("{exe_arg} --minimized")
+    } else {
+        exe_arg
+    };
+    format!(
+        "[Desktop Entry]\n\
+Type=Application\n\
+Version=1.0\n\
+Name=Visiglot\n\
+Comment=Screen OCR, live translation, and subtitle studio\n\
+Exec={exec_line}\n\
+Terminal=false\n\
+StartupNotify=false\n\
+X-GNOME-Autostart-enabled=true\n"
+    )
+}
+
+/// Escapes text for safe inclusion in XML/plist elements.
+pub fn escape_xml_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Builds a macOS `LaunchAgents` plist for launching Visiglot at user login.
+pub fn build_macos_launch_agent_plist(exe_path: &Path, start_minimized: bool) -> String {
+    let exe_xml = escape_xml_text(&exe_path.to_string_lossy());
+    let minimized_arg = if start_minimized {
+        "\n    <string>--minimized</string>"
+    } else {
+        ""
+    };
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.azornes.visiglot</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{exe_xml}</string>{minimized_arg}
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+</dict>
+</plist>
+"#
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn linux_autostart_path() -> Option<std::path::PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        return Some(
+            std::path::PathBuf::from(xdg)
+                .join("autostart")
+                .join("visiglot.desktop"),
+        );
+    }
+    dirs::config_dir().map(|dir| dir.join("autostart").join("visiglot.desktop"))
+}
+
+#[cfg(target_os = "macos")]
+fn macos_autostart_path() -> Option<std::path::PathBuf> {
+    dirs::home_dir().map(|home| {
+        home.join("Library")
+            .join("LaunchAgents")
+            .join("com.azornes.visiglot.plist")
+    })
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn write_or_remove_autostart_file(
+    path: &Path,
+    enabled: bool,
+    content: impl FnOnce() -> String,
+    label: &str,
+) {
+    if enabled {
+        if let Some(parent) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            log::warn!(
+                "[Autostart] Failed to create {label} directory {}: {e}",
+                parent.display()
+            );
+            return;
+        }
+        if let Err(e) = std::fs::write(path, content()) {
+            log::warn!(
+                "[Autostart] Failed to write {label} file {}: {e}",
+                path.display()
+            );
+        } else {
+            log::info!("[Autostart] Registered {label} entry ({})", path.display());
+        }
+    } else if path.exists() {
+        if let Err(e) = std::fs::remove_file(path) {
+            log::warn!(
+                "[Autostart] Failed to remove {label} file {}: {e}",
+                path.display()
+            );
+        } else {
+            log::debug!("[Autostart] Removed {label} entry ({})", path.display());
+        }
     }
 }
 
@@ -91,7 +233,41 @@ pub fn apply_autostart(enabled: bool, start_minimized: bool) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn apply_autostart(enabled: bool, start_minimized: bool) {
+    let Some(path) = linux_autostart_path() else {
+        log::warn!("[Autostart] Cannot resolve XDG autostart directory");
+        return;
+    };
+    let build = || {
+        let exe = std::env::current_exe().unwrap_or_default();
+        build_linux_desktop_entry(&exe, start_minimized)
+    };
+    if enabled && std::env::current_exe().is_err() {
+        log::warn!("[Autostart] Cannot resolve current_exe path");
+        return;
+    }
+    write_or_remove_autostart_file(&path, enabled, build, "Linux XDG");
+}
+
+#[cfg(target_os = "macos")]
+pub fn apply_autostart(enabled: bool, start_minimized: bool) {
+    let Some(path) = macos_autostart_path() else {
+        log::warn!("[Autostart] Cannot resolve macOS LaunchAgents directory");
+        return;
+    };
+    let build = || {
+        let exe = std::env::current_exe().unwrap_or_default();
+        build_macos_launch_agent_plist(&exe, start_minimized)
+    };
+    if enabled && std::env::current_exe().is_err() {
+        log::warn!("[Autostart] Cannot resolve current_exe path");
+        return;
+    }
+    write_or_remove_autostart_file(&path, enabled, build, "macOS LaunchAgent");
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn apply_autostart(_enabled: bool, _start_minimized: bool) {}
 
 #[cfg(test)]
@@ -109,5 +285,32 @@ mod tests {
             build_autostart_command_line(exe, true),
             r#""C:\Program Files\Visiglot\visiglot.exe" --minimized"#
         );
+    }
+
+    #[test]
+    fn builds_linux_desktop_entry_with_exec_escaping() {
+        let exe = Path::new("/opt/My Apps/visi$glot 100%");
+        let entry = build_linux_desktop_entry(exe, true);
+        assert!(entry.contains("[Desktop Entry]"));
+        assert!(entry.contains("Exec=\"/opt/My Apps/visi\\$glot 100%%\" --minimized"));
+        assert!(entry.contains("X-GNOME-Autostart-enabled=true"));
+
+        let simple = build_linux_desktop_entry(Path::new("/usr/bin/visiglot"), false);
+        assert!(simple.contains("Exec=\"/usr/bin/visiglot\"\n"));
+    }
+
+    #[test]
+    fn builds_macos_launch_agent_plist_with_xml_escaping() {
+        let exe = Path::new("/Applications/Visi & <Glot>.app/Contents/MacOS/visiglot");
+        let plist = build_macos_launch_agent_plist(exe, true);
+        assert!(plist.contains("<string>com.azornes.visiglot</string>"));
+        assert!(plist.contains(
+            "<string>/Applications/Visi &amp; &lt;Glot&gt;.app/Contents/MacOS/visiglot</string>"
+        ));
+        assert!(plist.contains("<string>--minimized</string>"));
+        assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"));
+
+        let minimal = build_macos_launch_agent_plist(Path::new("/usr/local/bin/visiglot"), false);
+        assert!(!minimal.contains("--minimized"));
     }
 }

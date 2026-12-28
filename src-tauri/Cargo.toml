@@ -63,6 +63,10 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 sha2 = "0.11.3"
 pathdiff = "0.2"
 
+[target.'cfg(not(windows))'.dependencies]
+enigo = "0.6.1"
+xcap = "0.11.0"
+
 [target.'cfg(windows)'.dependencies]
 window-vibrancy = "0.9.0"
 webview2-com = "0.39.1"

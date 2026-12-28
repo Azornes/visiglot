@@ -251,40 +251,69 @@ pub async fn start_interactive_snipping(
     multi_engines: Option<Vec<String>>,
     settings_state: State<'_, Arc<SettingsManager>>,
 ) -> Result<Option<OcrResultPayload>, String> {
-    let bounds: Option<ScreenBounds> = tokio::task::spawn_blocking(|| {
-        #[cfg(windows)]
-        {
-            crate::screen::run_native_snipping_overlay()
-        }
-        #[cfg(not(windows))]
-        {
-            None
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        let bytes = tokio::task::spawn_blocking(crate::screen::capture_macos_interactive_png)
+            .await
+            .map_err(|e| e.to_string())??;
+        let Some(bytes) = bytes else {
+            return Ok(None);
+        };
+        let settings = settings_state.get();
+        let effective_ocr = OcrEngineManager::effective_ocr_settings(&settings);
+        let payload = process_captured_region_ocr(
+            Some(&settings),
+            &bytes,
+            &lang,
+            engine,
+            multi_engines,
+            &effective_ocr,
+        )
+        .await?;
+        Ok(Some(payload))
+    }
 
-    let bounds = match bounds {
-        Some(b) => b,
-        None => return Ok(None),
-    };
+    #[cfg(not(target_os = "macos"))]
+    {
+        let bounds: Option<ScreenBounds> = tokio::task::spawn_blocking(|| {
+            #[cfg(windows)]
+            {
+                Ok::<Option<ScreenBounds>, String>(crate::screen::run_native_snipping_overlay())
+            }
+            #[cfg(target_os = "linux")]
+            {
+                crate::screen::run_linux_region_picker()
+            }
+            #[cfg(not(any(windows, target_os = "linux")))]
+            {
+                Ok::<Option<ScreenBounds>, String>(None)
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())??;
 
-    let x1 = bounds.x;
-    let y1 = bounds.y;
-    let x2 = bounds.x + bounds.width;
-    let y2 = bounds.y + bounds.height;
+        let bounds = match bounds {
+            Some(b) => b,
+            None => return Ok(None),
+        };
 
-    let payload = capture_process_and_save_bounds(
-        (x1, y1, x2, y2),
-        &lang,
-        engine,
-        multi_engines,
-        &settings_state,
-        true,
-    )
-    .await?;
+        let x1 = bounds.x;
+        let y1 = bounds.y;
+        let x2 = bounds.x + bounds.width;
+        let y2 = bounds.y + bounds.height;
 
-    Ok(Some(payload))
+        let payload = capture_process_and_save_bounds(
+            (x1, y1, x2, y2),
+            &lang,
+            engine,
+            multi_engines,
+            &settings_state,
+            true,
+        )
+        .await?;
+
+        Ok(Some(payload))
+    }
 }
 
 #[tauri::command]

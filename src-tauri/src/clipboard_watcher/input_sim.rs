@@ -13,7 +13,28 @@ pub fn get_cursor_pos() -> (i32, i32) {
 
 #[cfg(not(windows))]
 pub fn get_cursor_pos() -> (i32, i32) {
-    (200, 200)
+    use enigo::Mouse;
+    enigo::Enigo::new(&enigo::Settings::default())
+        .and_then(|enigo| enigo.location().map_err(Into::into))
+        .unwrap_or((200, 200))
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub(super) fn normalize_paste_method(method: &str) -> &'static str {
+    match method.trim().to_ascii_lowercase().as_str() {
+        "ctrl_shift_v" => "ctrl_shift_v",
+        "shift_insert" => "shift_insert",
+        _ => "ctrl_v",
+    }
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub(super) fn normalize_submit_key(key: &str) -> &'static str {
+    match key.trim().to_ascii_lowercase().as_str() {
+        "ctrl_enter" | "ctrl+enter" => "ctrl_enter",
+        "cmd_enter" | "super_enter" | "meta_enter" => "cmd_enter",
+        _ => "enter",
+    }
 }
 
 #[cfg(windows)]
@@ -299,21 +320,222 @@ pub async fn simulate_auto_submit_key(key: &str) {
 }
 
 #[cfg(not(windows))]
-pub async fn simulate_ctrl_c() {}
+mod unix_input {
+    use super::{normalize_paste_method, normalize_submit_key};
+    use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+    use std::time::Duration;
 
-#[cfg(not(windows))]
-pub async fn simulate_paste_chord(_method: &str) -> Result<(), String> {
-    Ok(())
+    #[cfg(target_os = "macos")]
+    const PRIMARY_MOD: Key = Key::Meta;
+    #[cfg(not(target_os = "macos"))]
+    const PRIMARY_MOD: Key = Key::Control;
+
+    #[cfg(target_os = "linux")]
+    fn is_wayland_session() -> bool {
+        std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn try_wtype(args: &[&str]) -> Option<Result<(), String>> {
+        if !is_wayland_session() {
+            return None;
+        }
+        match std::process::Command::new("wtype").args(args).status() {
+            Ok(status) if status.success() => Some(Ok(())),
+            Ok(status) => Some(Err(format!("wtype exited with status {status}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => Some(Err(format!("Failed to run wtype: {e}"))),
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn try_wtype(_args: &[&str]) -> Option<Result<(), String>> {
+        None
+    }
+
+    fn new_enigo() -> Result<Enigo, String> {
+        Enigo::new(&Settings {
+            release_keys_when_dropped: true,
+            ..Settings::default()
+        })
+        .map_err(|e| format!("Failed to initialize input simulator: {e}"))
+    }
+
+    fn tap_chord(enigo: &mut Enigo, modifiers: &[Key], key: Key) -> Result<(), String> {
+        let mut pressed = Vec::with_capacity(modifiers.len());
+        let mut result = Ok(());
+
+        for &modifier in modifiers {
+            if let Err(e) = enigo.key(modifier, Direction::Press) {
+                result = Err(format!("Failed to press modifier {modifier:?}: {e}"));
+                break;
+            }
+            pressed.push(modifier);
+            std::thread::sleep(Duration::from_millis(12));
+        }
+
+        if result.is_ok() {
+            if let Err(e) = enigo.key(key, Direction::Click) {
+                result = Err(format!("Failed to press key {key:?}: {e}"));
+            }
+            std::thread::sleep(Duration::from_millis(12));
+        }
+
+        for modifier in pressed.into_iter().rev() {
+            let _ = enigo.key(modifier, Direction::Release);
+            std::thread::sleep(Duration::from_millis(8));
+        }
+
+        result
+    }
+
+    pub fn send_copy_blocking() -> Result<(), String> {
+        if let Some(res) = try_wtype(&["-M", "ctrl", "c", "-m", "ctrl"]) {
+            return res;
+        }
+        let mut enigo = new_enigo()?;
+        tap_chord(&mut enigo, &[PRIMARY_MOD], Key::Unicode('c'))
+    }
+
+    pub fn send_paste_blocking(method: &str) -> Result<(), String> {
+        let normalized = normalize_paste_method(method);
+        let wtype_args: &[&str] = match normalized {
+            "ctrl_shift_v" => &[
+                "-M", "ctrl", "-M", "shift", "v", "-m", "shift", "-m", "ctrl",
+            ],
+            "shift_insert" => &["-M", "shift", "-k", "Insert", "-m", "shift"],
+            _ => &["-M", "ctrl", "v", "-m", "ctrl"],
+        };
+        if let Some(res) = try_wtype(wtype_args) {
+            return res;
+        }
+
+        let mut enigo = new_enigo()?;
+        match normalized {
+            "ctrl_shift_v" => tap_chord(&mut enigo, &[PRIMARY_MOD, Key::Shift], Key::Unicode('v')),
+            "shift_insert" => {
+                #[cfg(target_os = "macos")]
+                {
+                    tap_chord(&mut enigo, &[PRIMARY_MOD], Key::Unicode('v'))
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    tap_chord(&mut enigo, &[Key::Shift], Key::Insert)
+                }
+            }
+            _ => tap_chord(&mut enigo, &[PRIMARY_MOD], Key::Unicode('v')),
+        }
+    }
+
+    pub fn send_direct_text_blocking(text: &str) -> Result<(), String> {
+        let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+        if normalized.len() <= 32 * 1024
+            && let Some(res) = try_wtype(&["--", &normalized])
+        {
+            return res;
+        }
+
+        let mut enigo = new_enigo()?;
+        for (idx, line) in normalized.split('\n').enumerate() {
+            if idx > 0 {
+                enigo
+                    .key(Key::Return, Direction::Click)
+                    .map_err(|e| format!("Failed to send Return key: {e}"))?;
+                std::thread::sleep(Duration::from_millis(8));
+            }
+            if !line.is_empty() {
+                enigo
+                    .text(line)
+                    .map_err(|e| format!("Failed to type text: {e}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn send_submit_blocking(key: &str) -> Result<(), String> {
+        let normalized = normalize_submit_key(key);
+        let wtype_args: &[&str] = match normalized {
+            "ctrl_enter" => &["-M", "ctrl", "-k", "Return", "-m", "ctrl"],
+            "cmd_enter" => &["-M", "logo", "-k", "Return", "-m", "logo"],
+            _ => &["-k", "Return"],
+        };
+        if let Some(res) = try_wtype(wtype_args) {
+            return res;
+        }
+
+        let mut enigo = new_enigo()?;
+        match normalized {
+            "ctrl_enter" => tap_chord(&mut enigo, &[Key::Control], Key::Return),
+            "cmd_enter" => tap_chord(&mut enigo, &[Key::Meta], Key::Return),
+            _ => enigo
+                .key(Key::Return, Direction::Click)
+                .map_err(|e| format!("Failed to send Return key: {e}")),
+        }
+    }
 }
 
 #[cfg(not(windows))]
-pub async fn simulate_direct_text(_text: &str) {}
+pub async fn simulate_ctrl_c() {
+    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+    if let Ok(Err(err)) = tokio::task::spawn_blocking(unix_input::send_copy_blocking).await {
+        log::warn!("[InputSim] Failed to simulate copy shortcut: {err}");
+    }
+}
 
 #[cfg(not(windows))]
-pub async fn simulate_enter_key() {}
+pub async fn simulate_paste_chord(method: &str) -> Result<(), String> {
+    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+    let owned = method.to_string();
+    tokio::task::spawn_blocking(move || unix_input::send_paste_blocking(&owned))
+        .await
+        .map_err(|e| format!("Input simulator task failed: {e}"))?
+}
 
 #[cfg(not(windows))]
-pub fn simulate_auto_submit_key_blocking(_key: &str) {}
+pub async fn simulate_direct_text(text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    tokio::time::sleep(tokio::time::Duration::from_millis(20)).await;
+    let owned = text.to_string();
+    if let Ok(Err(err)) =
+        tokio::task::spawn_blocking(move || unix_input::send_direct_text_blocking(&owned)).await
+    {
+        log::warn!("[InputSim] Failed to simulate direct text input: {err}");
+    }
+}
 
 #[cfg(not(windows))]
-pub async fn simulate_auto_submit_key(_key: &str) {}
+pub async fn simulate_enter_key() {
+    simulate_auto_submit_key("enter").await;
+}
+
+#[cfg(not(windows))]
+pub fn simulate_auto_submit_key_blocking(key: &str) {
+    if let Err(err) = unix_input::send_submit_blocking(key) {
+        log::warn!("[InputSim] Failed to simulate submit key ({key}): {err}");
+    }
+}
+
+#[cfg(not(windows))]
+pub async fn simulate_auto_submit_key(key: &str) {
+    tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
+    let owned = key.to_string();
+    let _ = tokio::task::spawn_blocking(move || simulate_auto_submit_key_blocking(&owned)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_paste_and_submit_shortcuts() {
+        assert_eq!(normalize_paste_method("ctrl_shift_v"), "ctrl_shift_v");
+        assert_eq!(normalize_paste_method(" SHIFT_INSERT "), "shift_insert");
+        assert_eq!(normalize_paste_method("unknown"), "ctrl_v");
+
+        assert_eq!(normalize_submit_key("ctrl+enter"), "ctrl_enter");
+        assert_eq!(normalize_submit_key("meta_enter"), "cmd_enter");
+        assert_eq!(normalize_submit_key("enter"), "enter");
+    }
+}

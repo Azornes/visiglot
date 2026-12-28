@@ -1,11 +1,11 @@
 //! Selection capture, reliable delayed-render paste-back, UIPI elevation detection, and pop-up translation triggers.
 
 use super::ClipboardWatcher;
-use super::input_sim::{get_cursor_pos, simulate_ctrl_c};
 #[cfg(windows)]
+use super::input_sim::wait_for_modifiers_release;
 use super::input_sim::{
-    simulate_auto_submit_key, simulate_direct_text, simulate_paste_chord,
-    wait_for_modifiers_release,
+    get_cursor_pos, simulate_auto_submit_key, simulate_ctrl_c, simulate_direct_text,
+    simulate_paste_chord,
 };
 use crate::config::SettingsManager;
 use std::sync::Arc;
@@ -134,6 +134,8 @@ pub fn foreground_window_is_elevated() -> bool {
 pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
     #[cfg(windows)]
     let initial_seq = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+    #[cfg(not(windows))]
+    let previous_text = app_handle.clipboard().read_text().ok();
 
     #[cfg(windows)]
     {
@@ -151,16 +153,19 @@ pub async fn capture_selected_text(app_handle: &AppHandle) -> Option<String> {
         tokio::time::sleep(tokio::time::Duration::from_millis(25)).await;
 
         #[cfg(windows)]
-        let current_seq =
-            unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
-        #[cfg(windows)]
-        let changed = current_seq != initial_seq;
+        let changed = unsafe {
+            windows::Win32::System::DataExchange::GetClipboardSequenceNumber() != initial_seq
+        };
         #[cfg(not(windows))]
         let changed = true;
 
         if changed && let Ok(t) = app_handle.clipboard().read_text() {
             let trimmed = t.trim();
-            if !trimmed.is_empty() {
+            #[cfg(not(windows))]
+            let is_new = previous_text.as_deref().map(str::trim) != Some(trimmed);
+            #[cfg(windows)]
+            let is_new = true;
+            if is_new && !trimmed.is_empty() {
                 return Some(trimmed.to_string());
             }
         }
@@ -343,10 +348,8 @@ pub async fn paste_text_to_focused_window_with_config(
     }
 
     let pre_delay_ms = opts.paste_delay_ms.clamp(0, 2000);
-    #[cfg_attr(not(windows), allow(unused_variables))]
     let post_delay_ms = opts.paste_delay_after_ms.clamp(0, 2000);
 
-    #[cfg(windows)]
     if method == "direct" {
         if pre_delay_ms > 0 {
             tokio::time::sleep(tokio::time::Duration::from_millis(pre_delay_ms)).await;
@@ -401,10 +404,16 @@ pub async fn paste_text_to_focused_window_with_config(
     } else {
         None
     };
+    #[cfg(not(windows))]
+    let previous_clipboard_text = if opts.restore_clipboard {
+        app_handle.clipboard().read_text().ok()
+    } else {
+        None
+    };
 
     app_handle
         .clipboard()
-        .write_text(payload)
+        .write_text(payload.clone())
         .map_err(|e| format!("Błąd zapisu do schowka: {}", e))?;
 
     #[cfg(windows)]
@@ -414,17 +423,18 @@ pub async fn paste_text_to_focused_window_with_config(
         tokio::time::sleep(tokio::time::Duration::from_millis(pre_delay_ms)).await;
     }
 
-    #[cfg(windows)]
-    {
-        if let Err(err) = simulate_paste_chord(&method).await {
-            log::warn!("[Paste] Chord injection failed: {err}");
-        } else {
+    let paste_res = simulate_paste_chord(&method).await;
+    match &paste_res {
+        Ok(()) => {
             if post_delay_ms > 0 {
                 tokio::time::sleep(tokio::time::Duration::from_millis(post_delay_ms)).await;
             }
             if opts.auto_submit {
                 simulate_auto_submit_key(opts.auto_submit_key).await;
             }
+        }
+        Err(err) => {
+            log::warn!("[Paste] Chord injection failed: {err}");
         }
     }
 
@@ -442,6 +452,21 @@ pub async fn paste_text_to_focused_window_with_config(
             log::debug!("[Paste] Clipboard changed externally during paste; skipping restore");
         }
     }
+    #[cfg(not(windows))]
+    if let Some(prev_text) = previous_clipboard_text {
+        tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
+        if app_handle.clipboard().read_text().ok().as_deref() == Some(payload.as_str()) {
+            if let Some(watcher) = app_handle.try_state::<Arc<ClipboardWatcher>>() {
+                watcher.set_last_text(&prev_text);
+            }
+            if let Err(e) = app_handle.clipboard().write_text(prev_text) {
+                log::debug!("[Paste] Clipboard restore failed: {e}");
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    paste_res?;
 
     Ok(())
 }
