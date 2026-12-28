@@ -218,6 +218,78 @@ export function filterAudiobookSegments(
   });
 }
 
+export function countAudiobookSegmentsByFilter(
+  segments: readonly AudiobookSegment[]
+): Record<AudiobookSegmentFilter, number> {
+  const counts: Record<AudiobookSegmentFilter, number> = {
+    all: segments.length,
+    missing: 0,
+    completed: 0,
+    failed: 0,
+    warning: 0,
+    flagged: 0,
+  };
+  for (const seg of segments) {
+    if (isSegmentReady(seg)) {
+      counts.completed += 1;
+    } else {
+      counts.missing += 1;
+    }
+    if (seg.status === 'failed' || Boolean(seg.error?.trim())) {
+      counts.failed += 1;
+    }
+    if (seg.audioQuality === 'warning' || seg.audioQuality === 'critical') {
+      counts.warning += 1;
+    }
+    if (isSegmentFlaggedForQa(seg)) {
+      counts.flagged += 1;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Formats book duration cleanly so partial progress reads `0:05 / ~13:36:05`
+ * instead of replacing total estimated duration with `~0:05`.
+ */
+export function formatAudiobookProgressDuration(
+  stats: Pick<
+    AudiobookStats,
+    'completedCount' | 'missingCount' | 'completedDurationSec' | 'estimatedTotalDurationSec'
+  >
+): string {
+  const doneStr = formatAudiobookDuration(stats.completedDurationSec);
+  const estStr = formatAudiobookDuration(stats.estimatedTotalDurationSec);
+  if (stats.completedCount <= 0) {
+    return `~${estStr}`;
+  }
+  if (stats.missingCount <= 0) {
+    return doneStr;
+  }
+  return `${doneStr} / ~${estStr}`;
+}
+
+/**
+ * Derives a compact human-readable model label for the Audiobooks engine pill.
+ */
+export function formatTtsModelLabel(provider: string, model?: string | null): string {
+  const prov = (provider || '').trim() || 'web_speech';
+  const rawModel = (model || '').trim();
+  const baseName = rawModel ? rawModel.split(/[\\/]/).pop() || rawModel : '';
+  const cleaned = baseName.replace(/\.gguf$/i, '');
+
+  if (prov.toLowerCase() === 'audiocpp') {
+    return cleaned || 'drama-3';
+  }
+  if (prov.toLowerCase().includes('gemini') && cleaned) {
+    return cleaned.replace(/-preview/i, '');
+  }
+  if (cleaned && cleaned.toLowerCase() !== prov.toLowerCase()) {
+    return cleaned;
+  }
+  return prov;
+}
+
 export function reindexSegments(segments: AudiobookSegment[]): AudiobookSegment[] {
   return segments.map((seg, index) => ({ ...seg, index }));
 }

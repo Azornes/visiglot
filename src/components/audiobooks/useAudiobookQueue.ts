@@ -62,6 +62,9 @@ export function useAudiobookQueue({
   const [activeGeneratingSegmentId, setActiveGeneratingSegmentId] = useState<string | null>(null);
   const [phaseEvent, setPhaseEvent] = useState<AudiobookGenerationPhaseEvent | null>(null);
   const [progressStats, setProgressStats] = useState<DubbingProgressStats | null>(null);
+  const [modelResidency, setModelResidency] = useState<
+    'idle' | 'starting' | 'loading' | 'loaded' | null
+  >(null);
 
   const pauseRef = useRef(false);
   const cancelRef = useRef(false);
@@ -124,6 +127,16 @@ export function useAudiobookQueue({
         if (projectRef.current && ev.projectId === projectRef.current.id) {
           setPhaseEvent(ev);
         }
+        if (ev.backend?.toLowerCase() === 'audiocpp') {
+          if (ev.phase === 'starting_server') setModelResidency('starting');
+          else if (ev.phase === 'loading_model' || ev.phase === 'warming_up') {
+            setModelResidency('loading');
+          } else if (ev.modelLoaded === true || ev.phase === 'model_loaded') {
+            setModelResidency('loaded');
+          } else if (ev.phase === 'unloaded') {
+            setModelResidency('idle');
+          }
+        }
       })
       .then((fn) => {
         unlistenGen = fn;
@@ -132,7 +145,14 @@ export function useAudiobookQueue({
 
     void api
       .onAudioCppModelStatus((ev) => {
-        if (ev.phase === 'unloaded') {
+        if (ev.phase === 'starting_server') {
+          setModelResidency('starting');
+        } else if (ev.phase === 'loading_model' || ev.phase === 'warming_up') {
+          setModelResidency('loading');
+        } else if (ev.modelLoaded === true || ev.phase === 'model_loaded') {
+          setModelResidency('loaded');
+        } else if (ev.phase === 'unloaded') {
+          setModelResidency('idle');
           setPhaseEvent((prev) =>
             prev ? { ...prev, modelLoaded: false } : prev
           );
@@ -801,6 +821,7 @@ export function useAudiobookQueue({
     phaseEvent,
     phaseMessage: phaseEvent?.message ?? null,
     progressStats,
+    modelResidency,
     handleGenerateMissing,
     handleGenerateFailed,
     handleGenerateChapter,

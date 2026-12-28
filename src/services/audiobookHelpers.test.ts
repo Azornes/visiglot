@@ -11,11 +11,14 @@ import {
   computeAudiobookStats,
   computeNextRetrySeed,
   computeRetryDelayMs,
+  countAudiobookSegmentsByFilter,
   createEmptySegment,
   detectDialogueSpeakers,
   filterAudiobookSegments,
   formatAudiobookDuration,
+  formatAudiobookProgressDuration,
   formatFileSize,
+  formatTtsModelLabel,
   getAudiobookValidationIssues,
   isRateLimitError,
   mergeSegmentWithNext,
@@ -355,4 +358,54 @@ test('replaceTextAcrossChapters and applyCharacterRosterAcrossChapters update wh
   assert.equal(cast.chapters[0].segments[0].voiceProfileId, 'vp-jan');
   assert.equal(cast.chapters[0].segments[1].speaker, 'Jan Kowalski');
   assert.equal(cast.chapters[0].segments[1].stylePrompt, 'deep calm');
+});
+
+test('countAudiobookSegmentsByFilter, formatAudiobookProgressDuration, and formatTtsModelLabel work accurately', () => {
+  const proj = sampleProject();
+  proj.chapters[0].segments[0].status = 'completed';
+  proj.chapters[0].segments[0].audioFile = 'a.mp3';
+  proj.chapters[0].segments[0].audioQuality = 'warning';
+  proj.chapters[0].segments[1].status = 'failed';
+  proj.chapters[0].segments[1].error = 'boom';
+
+  const counts = countAudiobookSegmentsByFilter(proj.chapters[0].segments);
+  assert.equal(counts.all, 3);
+  assert.equal(counts.completed, 2);
+  assert.equal(counts.missing, 1);
+  assert.equal(counts.warning, 2);
+  assert.equal(counts.failed, 1);
+  assert.equal(counts.flagged, 3);
+
+  assert.equal(
+    formatAudiobookProgressDuration({
+      completedCount: 0,
+      missingCount: 1901,
+      completedDurationSec: 0,
+      estimatedTotalDurationSec: 48965,
+    }),
+    '~13:36:05'
+  );
+  assert.equal(
+    formatAudiobookProgressDuration({
+      completedCount: 1,
+      missingCount: 1900,
+      completedDurationSec: 5,
+      estimatedTotalDurationSec: 48965,
+    }),
+    '0:05 / ~13:36:05'
+  );
+  assert.equal(
+    formatAudiobookProgressDuration({
+      completedCount: 10,
+      missingCount: 0,
+      completedDurationSec: 125,
+      estimatedTotalDurationSec: 130,
+    }),
+    '2:05'
+  );
+
+  assert.equal(formatTtsModelLabel('audiocpp', ''), 'drama-3');
+  assert.equal(formatTtsModelLabel('audiocpp', 'C:\\models\\voxcpm-q8.gguf'), 'voxcpm-q8');
+  assert.equal(formatTtsModelLabel('gemini-tts', 'gemini-2.5-flash-preview-tts'), 'gemini-2.5-flash-tts');
+  assert.equal(formatTtsModelLabel('piper_tts', ''), 'piper_tts');
 });

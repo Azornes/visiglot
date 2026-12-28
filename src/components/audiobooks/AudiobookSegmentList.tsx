@@ -23,6 +23,7 @@ import { useTranslation } from '../../i18n';
 import { AudioSpectrogramPreview } from '../common/AudioSpectrogramPreview';
 import type { AudiobookChapter, AudiobookSegment, VoiceProfile } from '../../types';
 import {
+  countAudiobookSegmentsByFilter,
   filterAudiobookSegments,
   formatAudiobookDuration,
   isSegmentReady,
@@ -62,6 +63,7 @@ export interface AudiobookSegmentListProps {
   onPreviewSpokenText?: (segmentId: string) => void;
   spokenPreviews?: Record<string, string>;
   externalFilter?: AudiobookSegmentFilter;
+  onUserFilterChange?: (filter: AudiobookSegmentFilter) => void;
 }
 
 export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
@@ -91,6 +93,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   onPreviewSpokenText,
   spokenPreviews = {},
   externalFilter,
+  onUserFilterChange,
 }) => {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<AudiobookSegmentFilter>('all');
@@ -130,6 +133,10 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   const renderedSegments = visibleSegments.slice(0, effectiveLimit);
   const hasMoreSegments = visibleSegments.length > renderedSegments.length;
   const readyCountInChapter = chapter.segments.filter(isSegmentReady).length;
+  const filterCounts = countAudiobookSegmentsByFilter(chapter.segments);
+  const displayChapterTitle = /^\d+$/.test(chapter.title.trim())
+    ? `${t('audiobooks.chapterDefaultName', { defaultValue: 'Chapter' })} ${chapter.title.trim()}`
+    : chapter.title;
 
   const filterChips: Array<{ id: AudiobookSegmentFilter; label: string }> = [
     { id: 'all', label: t('audiobooks.filterAll', { defaultValue: 'All' }) },
@@ -147,25 +154,42 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
   return (
     <section className="flex-1 min-w-0 flex flex-col min-h-0 bg-[var(--bg)]">
       {/* Sub-header filter & search bar */}
-      <div className="px-3 py-2 border-b border-[var(--border)] bg-[var(--panel)]/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-1.5 border-b border-[var(--border)] bg-[var(--panel)]/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h2 className="text-[13px] font-semibold text-[var(--fg-heading)] me-2 truncate max-w-[260px]">
-            {chapter.title}
+          <h2 className="text-[12.5px] font-semibold text-[var(--fg-heading)] truncate max-w-[220px]">
+            {displayChapterTitle}
           </h2>
-          {filterChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => setFilter(chip.id)}
-              className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium border transition-colors cursor-pointer ${
-                filter === chip.id
-                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
-                  : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              {chip.label}
-            </button>
-          ))}
+          <span className="text-[10px] font-mono tabular-nums text-[var(--fg-dim)] bg-[var(--control-bg)] border border-[var(--border)] rounded px-1.5 py-0.5 me-1">
+            {t('audiobooks.chapterProgressBadge', {
+              ready: readyCountInChapter,
+              total: chapter.segments.length,
+              defaultValue: '{{ready}}/{{total}} ready',
+            })}
+          </span>
+          {filterChips.map((chip) => {
+            const count = filterCounts[chip.id];
+            const isSelected = effectiveFilter === chip.id;
+            const isZeroSecondary = chip.id !== 'all' && count === 0 && !isSelected;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => {
+                  setFilter(chip.id);
+                  onUserFilterChange?.(chip.id);
+                }}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium border transition-colors cursor-pointer tabular-nums ${
+                  isSelected
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                    : isZeroSecondary
+                      ? 'border-[var(--border)]/70 bg-[var(--control-bg)]/50 text-[var(--fg-dim)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
+                      : 'border-[var(--border)] bg-[var(--control-bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {chip.label} ({count})
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -183,7 +207,7 @@ export const AudiobookSegmentList: React.FC<AudiobookSegmentListProps> = ({
                 data-testid="audiobook-range-input"
                 value={rangeSpec}
                 onChange={(e) => setRangeSpec(e.target.value)}
-                placeholder="3-5, 9, 12-15"
+                placeholder={t('audiobooks.rangePlaceholderCompact', { defaultValue: '1-5, 9' })}
                 title={t('audiobooks.rangeRegenHint', {
                   defaultValue: 'Regenerate specific 1-based segment ranges (e.g. 3-5, 9, 12-15)',
                 })}

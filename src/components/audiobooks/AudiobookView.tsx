@@ -17,6 +17,7 @@ import {
   computeAudiobookQaSummary,
   computeAudiobookStats,
   createEmptySegment,
+  formatTtsModelLabel,
   makeAudiobookId,
   mergeSegmentWithNext,
   moveArrayItem,
@@ -356,6 +357,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
     phaseEvent,
     phaseMessage,
     progressStats,
+    modelResidency,
     handleGenerateMissing,
     handleGenerateFailed,
     handleGenerateChapter,
@@ -547,6 +549,7 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
   );
 
   const ttsProviderLabel = settings.tts.active_provider || 'web_speech';
+  const ttsModelLabel = formatTtsModelLabel(ttsProviderLabel, settings.tts.model);
   const ttsVoiceLabel = ttsProviderLabel.includes('gemini')
     ? settings.tts.gemini_voice || 'Kore'
     : settings.tts.voice || 'default';
@@ -585,8 +588,12 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         qaStats={qaStats}
         onRegenerateFlagged={handleRegenerateFlagged}
         ttsProviderLabel={ttsProviderLabel}
+        ttsModelLabel={ttsModelLabel}
         ttsVoiceLabel={ttsVoiceLabel}
         ttsLicenseInfo={ttsLicenseInfo}
+        modelResidency={modelResidency}
+        workspacePreset={workspacePreset}
+        onChangeWorkspacePreset={setWorkspacePreset}
         isGenerating={isGenerating}
         isPaused={isPaused}
         queueCompleted={queueCompleted}
@@ -694,34 +701,6 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
         </div>
       )}
 
-      {project && (
-        <div
-          data-testid="audiobook-workspace-switcher"
-          className="px-3 py-1 border-b border-[var(--border)] bg-[var(--panel)]/60 flex items-center justify-end gap-1 text-[10.5px]"
-        >
-          {(
-            [
-              ['full', t('audiobooks.workspaceFull', { defaultValue: 'Full' })],
-              ['script', t('audiobooks.workspaceScript', { defaultValue: 'Script' })],
-              ['qa', t('audiobooks.workspaceQa', { defaultValue: 'QA' })],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setWorkspacePreset(id)}
-              className={`h-6 px-2 rounded border transition-colors cursor-pointer ${
-                workspacePreset === id
-                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
-                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg-dim)] hover:text-[var(--fg)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {workspacePreset !== 'script' && (
           <AudiobookChaptersSidebar
@@ -756,6 +735,11 @@ export const AudiobookView: React.FC<AudiobookViewProps> = ({
             chapter={activeChapter}
             voiceProfiles={settings.tts.voice_profiles ?? []}
             externalFilter={workspacePreset === 'qa' ? 'flagged' : undefined}
+            onUserFilterChange={(nextFilter) => {
+              if (workspacePreset === 'qa' && nextFilter !== 'flagged') {
+                setWorkspacePreset('full');
+              }
+            }}
             playingSegmentId={playback.playingSegmentId}
             activeGeneratingSegmentId={activeGeneratingSegmentId}
             activePhaseLabel={activeGeneratingSegmentId ? activePhaseDisplay.compactLabel : null}

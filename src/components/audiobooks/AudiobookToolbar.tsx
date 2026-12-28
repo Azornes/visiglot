@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BookOpen,
   ClipboardPaste,
   Clock,
   Download,
   FilePlus2,
   FolderOpen,
+  Info,
   Library,
   Loader2,
   Pause,
@@ -28,6 +30,7 @@ import type { ActiveTtsLicenseInfo } from '../../utils/modelCenter';
 import type { AudiobookGenerationPhaseEvent, AudiobookProject } from '../../types';
 import {
   formatAudiobookDuration,
+  formatAudiobookProgressDuration,
   type AudiobookQaSummary,
   type AudiobookStats,
 } from '../../services/audiobookHelpers';
@@ -47,8 +50,12 @@ export interface AudiobookToolbarProps {
   qaStats?: AudiobookQaSummary | null;
   onRegenerateFlagged?: () => void;
   ttsProviderLabel: string;
+  ttsModelLabel?: string;
   ttsVoiceLabel: string;
   ttsLicenseInfo?: ActiveTtsLicenseInfo | null;
+  modelResidency?: 'idle' | 'starting' | 'loading' | 'loaded' | null;
+  workspacePreset?: 'full' | 'script' | 'qa';
+  onChangeWorkspacePreset?: (preset: 'full' | 'script' | 'qa') => void;
   isGenerating: boolean;
   isPaused: boolean;
   queueCompleted: number;
@@ -86,8 +93,12 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   qaStats,
   onRegenerateFlagged,
   ttsProviderLabel,
+  ttsModelLabel,
   ttsVoiceLabel,
   ttsLicenseInfo,
+  modelResidency = null,
+  workspacePreset = 'full',
+  onChangeWorkspacePreset,
   isGenerating,
   isPaused,
   queueCompleted,
@@ -130,8 +141,58 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
   const badgeColor = getModelBadgeColorVar(phaseDisplay.modelBadge);
   const toneColor = getPhaseToneColorVar(phaseDisplay.tone);
 
+  const isAudioCpp = ttsProviderLabel.toLowerCase() === 'audiocpp';
+  const effectiveModelLabel = ttsModelLabel || ttsProviderLabel;
+  const residencyColor =
+    modelResidency === 'loaded'
+      ? 'var(--c-working)'
+      : modelResidency === 'starting' || modelResidency === 'loading'
+        ? 'var(--c-new)'
+        : 'var(--fg-dim)';
+  const residencyTooltip = isAudioCpp
+    ? modelResidency === 'loaded'
+      ? t('audiobooks.modelResidencyLoaded', {
+          defaultValue: 'Model loaded in memory (ready)',
+        })
+      : modelResidency === 'starting'
+        ? t('audiobooks.modelResidencyStarting', {
+            defaultValue: 'audio.cpp server is starting…',
+          })
+        : modelResidency === 'loading'
+          ? t('audiobooks.modelResidencyLoading', {
+              defaultValue: 'Model is loading into memory…',
+            })
+          : t('audiobooks.modelResidencyIdle', {
+              defaultValue: 'Model not loaded yet (first run loads weights into memory)',
+            })
+    : '';
+  const rawAuthor = (project?.metadata.author || '').trim();
+  const isUnknownAuthor = !rawAuthor || rawAuthor.toLowerCase() === 'unknown';
+  const remainingEstimatedDuration = formatAudiobookDuration(
+    Math.max(0, stats.estimatedTotalDurationSec - stats.completedDurationSec)
+  );
+  const progressDurationLabel = formatAudiobookProgressDuration(stats);
+  const completionPct =
+    stats.segmentCount > 0
+      ? Math.round((stats.completedCount / stats.segmentCount) * 100)
+      : 0;
+  const licenseSuffix =
+    ttsLicenseInfo &&
+    (ttsLicenseInfo.tier === 'non-commercial' || ttsLicenseInfo.tier === 'conditional')
+      ? ` · ${ttsLicenseInfo.license}`
+      : '';
+  const engineButtonTooltip = [
+    `${ttsProviderLabel} · ${effectiveModelLabel} · ${ttsVoiceLabel}${licenseSuffix}`,
+    residencyTooltip,
+    t('audiobooks.configureTtsTooltip', {
+      defaultValue: 'Configure active TTS engine, voice cloning, and Voice Profiles',
+    }),
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return (
-    <header className="shrink-0 border-b border-[var(--border)] bg-[var(--panel)] px-3 py-2 flex flex-col gap-2">
+    <header className="shrink-0 border-b border-[var(--border)] bg-[var(--panel)] px-3 py-1.5 flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2 justify-between">
         {/* Left group: mode toggle + import/file actions */}
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -166,6 +227,8 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               <span>{t('audiobooks.chapters', { defaultValue: 'Chapters' })}</span>
             </button>
           </div>
+
+          <div className="w-px h-4 bg-[var(--border)] mx-0.5 shrink-0 hidden sm:block" />
 
           <button
             type="button"
@@ -206,6 +269,7 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
               >
                 <Save size={13} />
               </button>
+              <div className="w-px h-4 bg-[var(--border)] mx-0.5 shrink-0 hidden sm:block" />
               {onUndo && onRedo && (
                 <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control-bg)] overflow-hidden">
                   <button
@@ -266,34 +330,53 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenTtsSettings}
-            title={t('audiobooks.configureTtsTooltip', {
-              defaultValue: 'Configure active TTS engine, voice cloning, and Voice Profiles',
-            })}
-            className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer max-w-[230px]"
+            data-testid="audiobook-tts-engine-btn"
+            title={engineButtonTooltip}
+            className="h-7 px-2.5 rounded-lg bg-[var(--control-bg)] hover:bg-[var(--panel-hover)] border border-[var(--border)] text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer max-w-[260px]"
           >
-            <Settings2 size={12} className="text-[var(--accent)] shrink-0" />
-            <span className="truncate font-medium text-[var(--fg)]">{ttsProviderLabel}</span>
+            {isAudioCpp ? (
+              <span
+                data-testid="audiobook-model-residency-dot"
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  modelResidency === 'starting' || modelResidency === 'loading'
+                    ? 'animate-pulse'
+                    : ''
+                }`}
+                style={{ backgroundColor: residencyColor }}
+              />
+            ) : (
+              <Settings2 size={12} className="text-[var(--accent)] shrink-0" />
+            )}
+            <span className="truncate font-medium text-[var(--fg)]">{effectiveModelLabel}</span>
             <span className="text-[var(--fg-dim)]">·</span>
             <span className="truncate text-[var(--fg-dim)]">{ttsVoiceLabel}</span>
+            {ttsLicenseInfo &&
+              (ttsLicenseInfo.tier === 'non-commercial' ||
+                ttsLicenseInfo.tier === 'conditional') && (
+                <span
+                  data-testid="audiobook-tts-license-badge"
+                  title={t('audiobooks.licenseWarningTooltip', {
+                    model: ttsLicenseInfo.modelValue,
+                    license: ttsLicenseInfo.license,
+                    defaultValue: 'Model {{model}} uses license: {{license}}',
+                  })}
+                  className={`inline-flex items-center gap-0.5 ms-0.5 shrink-0 text-[10px] font-semibold ${
+                    ttsLicenseInfo.tier === 'non-commercial'
+                      ? 'text-[var(--c-errored)]'
+                      : 'text-[var(--fg-dim)]'
+                  }`}
+                >
+                  {ttsLicenseInfo.tier === 'non-commercial' ? (
+                    <>
+                      <AlertTriangle size={11} />
+                      <span>NC</span>
+                    </>
+                  ) : (
+                    <Info size={11} />
+                  )}
+                </span>
+              )}
           </button>
-          {ttsLicenseInfo &&
-            (ttsLicenseInfo.tier === 'non-commercial' || ttsLicenseInfo.tier === 'conditional') && (
-              <span
-                data-testid="audiobook-tts-license-badge"
-                title={t('audiobooks.licenseWarningTooltip', {
-                  model: ttsLicenseInfo.modelValue,
-                  license: ttsLicenseInfo.license,
-                  defaultValue: 'Model {{model}} uses license: {{license}}',
-                })}
-                className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase shrink-0 ${
-                  ttsLicenseInfo.tier === 'non-commercial'
-                    ? 'border-[var(--c-errored)]/60 bg-[var(--c-errored)]/12 text-[var(--c-errored)]'
-                    : 'border-[var(--c-new)]/60 bg-[var(--c-new)]/12 text-[var(--c-new)]'
-                }`}
-              >
-                {ttsLicenseInfo.tier === 'non-commercial' ? 'NC' : t('audiobooks.licenseConditionalShort', { defaultValue: 'License' })}
-              </span>
-            )}
 
           {project && !isGenerating && (
             <div className="relative">
@@ -302,6 +385,15 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
                   type="button"
                   onClick={onGenerateMissing}
                   data-testid="audiobook-generate-btn"
+                  title={
+                    stats.missingCount > 0
+                      ? t('audiobooks.generateMissingTooltip', {
+                          count: stats.missingCount,
+                          duration: remainingEstimatedDuration,
+                          defaultValue: 'Generate {{count}} missing segment(s) (~{{duration}} estimated)',
+                        })
+                      : t('audiobooks.regenerateAll', { defaultValue: 'Regenerate all segments' })
+                  }
                   className="h-7 px-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg,#fff)] text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Sparkles size={13} />
@@ -427,62 +519,114 @@ export const AudiobookToolbar: React.FC<AudiobookToolbarProps> = ({
         </div>
       </div>
 
-      {/* Compact status & progress strip */}
+      {/* Compact unified book overview + workspace switcher strip */}
       {project && (
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--fg-dim)]">
-          <span className="font-semibold text-[var(--fg-heading)] truncate max-w-[320px]">
-            {project.metadata.title || t('audiobooks.untitled', { defaultValue: 'Untitled Audiobook' })}
-          </span>
-          {project.metadata.author && (
-            <span className="truncate max-w-[200px]">— {project.metadata.author}</span>
-          )}
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[10px] uppercase">
-            {project.sourceFormat}
-          </span>
-          <span>
-            {t('audiobooks.summaryStats', {
-              completed: stats.completedCount,
-              total: stats.segmentCount,
-              chapters: stats.includedChapterCount,
-              duration: formatAudiobookDuration(
-                stats.completedCount > 0 ? stats.completedDurationSec : stats.estimatedTotalDurationSec
-              ),
-              defaultValue: '{{completed}}/{{total}} segments · {{chapters}} ch · ~{{duration}}',
-            })}
-          </span>
-          {qaStats && qaStats.avgAsrPct !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fg-dim)] pt-0.5 border-t border-[var(--border)]/60">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="font-semibold text-[var(--fg-heading)] truncate max-w-[300px]">
+              {project.metadata.title || t('audiobooks.untitled', { defaultValue: 'Untitled Audiobook' })}
+            </span>
+            {isUnknownAuthor ? (
+              <button
+                type="button"
+                onClick={onOpenMetadata}
+                title={t('audiobooks.editAuthorTooltip', {
+                  defaultValue: 'Click to set author & metadata',
+                })}
+                className="text-[var(--fg-dim)]/80 hover:text-[var(--accent)] underline decoration-dotted cursor-pointer truncate max-w-[160px]"
+              >
+                {t('audiobooks.unknownAuthor', { defaultValue: 'Unknown author' })}
+              </button>
+            ) : (
+              <span className="truncate max-w-[200px]">— {rawAuthor}</span>
+            )}
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--control-bg)] border border-[var(--border)] text-[9.5px] uppercase font-medium">
+              {project.sourceFormat}
+            </span>
             <span
-              data-testid="audiobook-qa-avg-asr"
-              className={`px-1.5 py-0.5 rounded border text-[10px] font-medium tabular-nums ${
-                qaStats.avgAsrPct >= 85
-                  ? 'border-[var(--c-working)]/50 bg-[var(--c-working)]/10 text-[var(--c-working)]'
-                  : qaStats.avgAsrPct >= 78
-                    ? 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
-                    : 'border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)]'
-              }`}
+              data-testid="audiobook-summary-stats"
+              className="tabular-nums text-[var(--fg)]"
             >
-              {t('audiobooks.avgAsrLabel', {
-                pct: qaStats.avgAsrPct,
-                count: qaStats.scoredCount,
-                defaultValue: 'Avg ASR {{pct}}% ({{count}})',
+              {t('audiobooks.summaryStatsCompact', {
+                completed: stats.completedCount,
+                total: stats.segmentCount,
+                pct: completionPct,
+                duration: progressDurationLabel,
+                chapters: stats.includedChapterCount,
+                defaultValue: '{{completed}}/{{total}} ({{pct}}%) · {{duration}} · {{chapters}} ch',
               })}
             </span>
-          )}
-          {qaStats && qaStats.flaggedTargets.length > 0 && !isGenerating && onRegenerateFlagged && (
-            <button
-              type="button"
-              data-testid="audiobook-regen-flagged-btn"
-              onClick={onRegenerateFlagged}
-              className="px-2 py-0.5 rounded border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 hover:bg-[var(--c-errored)]/20 text-[var(--c-errored)] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+            <div
+              className="w-16 h-1.5 rounded-full bg-[var(--control-bg)] border border-[var(--border)] overflow-hidden shrink-0 hidden sm:block"
+              title={`${completionPct}%`}
             >
-              <RotateCcw size={10} />
-              <span>
-                {t('audiobooks.regenFlaggedCount', {
-                  count: qaStats.flaggedTargets.length,
-                  defaultValue: 'Regenerate flagged ({{count}})',
+              <div
+                className="h-full bg-[var(--c-working)] transition-all duration-200"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            {qaStats && qaStats.avgAsrPct !== null && (
+              <span
+                data-testid="audiobook-qa-avg-asr"
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-medium tabular-nums ${
+                  qaStats.avgAsrPct >= 85
+                    ? 'border-[var(--c-working)]/50 bg-[var(--c-working)]/10 text-[var(--c-working)]'
+                    : qaStats.avgAsrPct >= 78
+                      ? 'border-[var(--c-new)]/50 bg-[var(--c-new)]/10 text-[var(--c-new)]'
+                      : 'border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 text-[var(--c-errored)]'
+                }`}
+              >
+                {t('audiobooks.avgAsrLabel', {
+                  pct: qaStats.avgAsrPct,
+                  count: qaStats.scoredCount,
+                  defaultValue: 'Avg ASR {{pct}}% ({{count}})',
                 })}
               </span>
-            </button>
+            )}
+            {qaStats && qaStats.flaggedTargets.length > 0 && !isGenerating && onRegenerateFlagged && (
+              <button
+                type="button"
+                data-testid="audiobook-regen-flagged-btn"
+                onClick={onRegenerateFlagged}
+                className="px-2 py-0.5 rounded border border-[var(--c-errored)]/50 bg-[var(--c-errored)]/10 hover:bg-[var(--c-errored)]/20 text-[var(--c-errored)] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw size={10} />
+                <span>
+                  {t('audiobooks.regenFlaggedCount', {
+                    count: qaStats.flaggedTargets.length,
+                    defaultValue: 'Regenerate flagged ({{count}})',
+                  })}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {onChangeWorkspacePreset && (
+            <div
+              data-testid="audiobook-workspace-switcher"
+              className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control-bg)] p-0.5 text-[10.5px] shrink-0"
+            >
+              {(
+                [
+                  ['full', t('audiobooks.workspaceFull', { defaultValue: 'Full' })],
+                  ['script', t('audiobooks.workspaceScript', { defaultValue: 'Script' })],
+                  ['qa', t('audiobooks.workspaceQa', { defaultValue: 'QA' })],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChangeWorkspacePreset(id)}
+                  className={`h-5 px-2 rounded-md transition-colors cursor-pointer ${
+                    workspacePreset === id
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg,#fff)] font-medium'
+                      : 'text-[var(--fg-dim)] hover:text-[var(--fg-heading)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}
